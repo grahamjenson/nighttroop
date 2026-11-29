@@ -51,7 +51,8 @@ func jsonHeaders(t *testing.T, headers map[string][]string) map[string]any {
 // Equals and Contains
 ////////
 
-// AssertEquals is ASSERT_EQUALS <expected> <actual>, e.g. ASSERT_EQUALS 101 "@0.sgv".
+// AssertEquals is ASSERT_EQUALS <expected> <actual>, e.g. ASSERT_EQUALS 101 "@0.sgv". The expected value can be looked
+// up as the actual one is, e.g. ASSERT_EQUALS ".created.0._id" "@0._id".
 type AssertEquals struct {
 	Path     string
 	Line     int
@@ -61,7 +62,10 @@ type AssertEquals struct {
 
 func (a AssertEquals) Execute(t *testing.T, name string, statusCode int, output any, headers http.Header, ctx map[string]any) error {
 	h := jsonHeaders(t, headers)
-	expected := normalizeStringSearch(a.Expected, output, h, ctx)
+	expected, err := lookUpExpected(a.Expected, output, h, ctx)
+	if err != nil {
+		t.Fatalf("%s:%d: ASSERT_EQUALS: %v", a.Path, a.Line, err)
+	}
 	actual := normalizeStringSearch(a.Actual, output, h, ctx)
 	prettyOutput, _ := MarshalJsonWithoutEscapeHTML(output)
 	message := fmt.Sprintf("ASSERT_EQUALS failed: expected %v:%T got %v:%T from [%v] output: %s", expected, expected, actual, actual, a.Actual, prettyOutput)
@@ -80,7 +84,10 @@ type AssertContains struct {
 
 func (a AssertContains) Execute(t *testing.T, name string, statusCode int, output any, headers http.Header, ctx map[string]any) error {
 	h := jsonHeaders(t, headers)
-	expected := normalizeStringSearch(a.Expected, output, h, ctx)
+	expected, err := lookUpExpected(a.Expected, output, h, ctx)
+	if err != nil {
+		t.Fatalf("%s:%d: ASSERT_CONTAINS: %v", a.Path, a.Line, err)
+	}
 	actual := normalizeStringSearch(a.Actual, output, h, ctx)
 	prettyOutput, _ := MarshalJsonWithoutEscapeHTML(output)
 	message := fmt.Sprintf("ASSERT_CONTAINS failed: expected %v:%T got %v:%T from [%v] output: %s", expected, expected, actual, actual, a.Actual, prettyOutput)
@@ -173,6 +180,17 @@ func MarshalJsonWithoutEscapeHTML(v any) (string, error) {
 		return "", err
 	}
 	return buf.String(), nil
+}
+
+// lookUpExpected is an assert's expected value, and an error when it is looked up, in the steps before (.), the result
+// (@) or the headers (#), and nothing is there. It would equal an actual value that is not there either, as both are
+// then null, so the assert would pass with nothing checked. null expects no value.
+func lookUpExpected(expected, localResult any, headers map[string]any, ctx map[string]any) (any, error) {
+	value := normalizeStringSearch(expected, localResult, headers, ctx)
+	if s, ok := expected.(string); ok && value == nil && s != "" && strings.ContainsRune(".@#", rune(s[0])) {
+		return nil, fmt.Errorf("nothing at %s: expect null for a value that is not there", s)
+	}
+	return value, nil
 }
 
 func normalizeStringSearch(expected, localResult any, headers map[string]any, ctx map[string]any) any {

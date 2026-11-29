@@ -26,6 +26,12 @@ A line `HTTP` or `BROWSE` switches the lines after it. A `.bdd` file starts with
   - `SAVE_TEXT <locator> <key>` keeps an element's text as `{{ .key }}`;
   - `SAVE_VALUE <locator> <key>` keeps an input's value, even hidden (example: the TOTP secret behind a new site's
     QR code, `#public--site-info--totp-secret`).
+- **Expected values** of `ASSERT_EQUALS <expected> <actual>` and `ASSERT_CONTAINS <expected> <actual>`, after an
+  HTTP step:
+  - a quoted text, a number, `true`, `false` or `null`;
+  - a quoted path, as `<actual>` is: `"@result.id"` (the step's result), `"#Location.0"` (its headers) or
+    `".name.id"` (an earlier step's result, or a `SET` value).
+    - If the path has no value, or the value is null, the assert fails. To expect no value, write `null`.
 - **Values** from `{{ }}`:
   - `{{ .name.field }}` or `{{ dig "name.0.field" }}`: from an earlier step;
     - If the step has no such value, or the value is null, the step fails.

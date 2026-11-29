@@ -103,10 +103,10 @@
        about 5 MB and 170 files a run): give the test config a data folder of the test's own
     1. Steps of the test scripts (`tests/dsl/flow`) that pass when they cannot check, none of which hides a failure in
        a test file now:
-        1. P4: `ASSERT_EQUALS ".a.id" "@result.id"` passes when neither value is there, as both are then null: refuse
-           an expected value that is looked up and not there
-        1. P4: `ASSERT_NOT_VISIBLE` and `ASSERT_COUNT` do not fill in `{{ }}`, so one with a value in its locator finds
-           nothing and can pass
+        1. P4: `ASSERT_COUNT` does not fill in the `{{ }}` of its locator, as `ASSERT_VISIBLE` and `ASSERT_NOT_VISIBLE`
+           do, so one with a value in its locator finds nothing and can pass
+    1. P5: `ASSERT_EQUALS` and `ASSERT_CONTAINS` cannot expect a text that starts with `.`, `@` or `#`, as the colour
+       `"#ffffff"`: it is read as a path, and refused when nothing is there
 
 
 1. Push notifications (the control DB's `push_credentials` and `push_registrations`):
