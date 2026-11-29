@@ -148,6 +148,9 @@ type ColdDay struct {
 	// Deflated Whether its values are DEFLATE compressed
 	Deflated bool `json:"deflated"`
 
+	// Dropped How many of a day's events, the least important, are not in it, as the day had more than fit
+	Dropped *int `json:"dropped,omitempty"`
+
 	// Error Why its bytes could not be read, e.g. a version this server does not know
 	Error *string `json:"error"`
 
@@ -176,6 +179,9 @@ type ColdDay struct {
 
 	// Shape The shape its second byte says: series or events. For events, steps and values are how many there are, and step_seconds and scale are 0.
 	Shape string `json:"shape"`
+
+	// Stale Whether the day is marked to be packaged again in the next run, as a record of it was deleted for good or moved; then packaged_at is 0
+	Stale *bool `json:"stale,omitempty"`
 
 	// StepSeconds The step of its grid
 	StepSeconds int64 `json:"step_seconds"`

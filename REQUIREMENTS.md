@@ -2651,6 +2651,10 @@ Before it backs up a site written to, at most every hour, the server packages th
   - Admins only. It shares the site's few downloads a minute with Download Data. Over them, the reply is 429.
 - It shows 100 cold days. The pager moves through them (`limit`, at most 1000, and `skip`). The filter and the order
   stay.
+- If a cold day is marked to be packaged again (a record of its day was deleted for good, or moved), the table and
+  the opened day say "To be packaged again", not a date. The opened day says why. The API gives `stale` `true`.
+- If a day of events had more events than fit, the table shows how many are not kept, and the opened day says so
+  in an amber note. The API gives the number as `dropped`.
 - A day of kind `events` shows shape `events`, how many events it has, and no step.
   - Opened, it shows each event: its UTC time, its table, and its kept columns as JSON.
   - If something was in force when the day started, it shows that first, each with its UTC date and time.
