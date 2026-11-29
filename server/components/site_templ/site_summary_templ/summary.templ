@@ -17,6 +17,7 @@ import (
 	"nighttroop.t1d.nz/server/components/ui/icon"
 	"nighttroop.t1d.nz/server/components/ui/table"
 	"nighttroop.t1d.nz/utils/display"
+	"nighttroop.t1d.nz/utils/glucose"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/i18n"
 )
@@ -288,7 +289,7 @@ func newerMeter(summary *sitemodels.Summary) *sitemodels.SiteCleanGlucoseReading
 		if summary.CurrentGlucose == nil || reading.OccurredAt <= summary.CurrentGlucose.OccurredAt {
 			return nil
 		}
-		if reading.ReadingType == "mbg" {
+		if glucose.IsMeter(reading.ReadingType) {
 			return reading
 		}
 	}

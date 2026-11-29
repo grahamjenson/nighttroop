@@ -761,7 +761,7 @@
             "properties": {
               "reading": { "type": "number", "format": "double", "description": "In units" },
               "units": { "$ref": "#/components/schemas/Units" },
-              "reading_type": { "type": "string", "description": "sgv from a sensor or mbg from a meter" },
+              "reading_type": { "type": "string", "description": "sgv from a sensor, mbg from a meter, or treatment, the glucose of a Nightscout treatment, which the site cannot add" },
               "original_units": { "$ref": "#/components/schemas/Units" },
               "measurement_method": { "type": "string" },
               "delta": { "type": "number", "format": "double" },

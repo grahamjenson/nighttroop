@@ -123,7 +123,7 @@ type CleanGlucoseReading struct {
 	// Reading In units
 	Reading *float64 `json:"reading,omitempty"`
 
-	// ReadingType sgv from a sensor or mbg from a meter
+	// ReadingType sgv from a sensor, mbg from a meter, or treatment, the glucose of a Nightscout treatment, which the site cannot add
 	ReadingType *string  `json:"reading_type,omitempty"`
 	Reason      *string  `json:"reason,omitempty"`
 	Rssi        *float64 `json:"rssi,omitempty"`
@@ -378,7 +378,7 @@ type GlucoseReading struct {
 	// Reading In units
 	Reading *float64 `json:"reading,omitempty"`
 
-	// ReadingType sgv from a sensor or mbg from a meter
+	// ReadingType sgv from a sensor, mbg from a meter, or treatment, the glucose of a Nightscout treatment, which the site cannot add
 	ReadingType           *string  `json:"reading_type,omitempty"`
 	Reason                *string  `json:"reason,omitempty"`
 	Rssi                  *float64 `json:"rssi,omitempty"`

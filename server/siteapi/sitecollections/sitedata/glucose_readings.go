@@ -2,6 +2,7 @@ package sitedata
 
 import (
 	"context"
+	"net/http"
 
 	"nighttroop.t1d.nz/utils/apiutils"
 
@@ -30,7 +31,11 @@ func (s *GlucoseReadingsCollection) GetRoute() string {
 // ////
 // CREATE
 // ////
+// CreateRow adds a CGM's or a meter's reading: a treatment's glucose is only added with its Nightscout treatment
 func (s *GlucoseReadingsCollection) CreateRow(ctx context.Context, collectionTx *siteapiutils.CollectionTx, id *string, siteContext *httputils.SiteContext, model *sitemodels.SiteGlucoseReading) (*sitedb.GlucoseReading, error) {
+	if model.ReadingType == "treatment" {
+		return nil, &apiutils.HTTPError{Status: http.StatusBadRequest, Message: "A reading added on the site is a sensor's or a meter's"}
+	}
 	return siteapiutils.SiteQuery(ctx, collectionTx, (*sitedb.Queries).CreateGlucoseReading, sitemodels.GlucoseReadingToCreate(model, siteContext))
 }
 

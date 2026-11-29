@@ -125,7 +125,7 @@ func TestDuration(t *testing.T) {
 }
 
 func TestReadingType(t *testing.T) {
-	for in, want := range map[string]string{"sgv": "Sensor", "mbg": "Meter", "cal": "cal"} {
+	for in, want := range map[string]string{"sgv": "Sensor", "mbg": "Meter", "treatment": "Treatment", "cal": "cal"} {
 		if got := ReadingType(context.Background(), in); got != want {
 			t.Errorf("ReadingType(context.Background(), %q) = %q, want %q", in, got, want)
 		}

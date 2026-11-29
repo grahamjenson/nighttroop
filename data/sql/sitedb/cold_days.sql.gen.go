@@ -696,7 +696,7 @@ const eventDaysWrittenSince = `-- name: EventDaysWrittenSince :many
 SELECT DISTINCT day FROM (
     SELECT CAST(occurred_at / 86400000 AS INTEGER) AS day FROM food_intakes WHERE food_intakes.updated_at >= ?1 AND food_intakes.occurred_at < ?2
     UNION SELECT CAST(occurred_at / 86400000 AS INTEGER) AS day FROM insulin_doses WHERE insulin_doses.updated_at >= ?1 AND insulin_doses.occurred_at < ?2
-    UNION SELECT CAST(occurred_at / 86400000 AS INTEGER) AS day FROM glucose_readings WHERE glucose_readings.updated_at >= ?1 AND glucose_readings.occurred_at < ?2 AND (glucose_readings.reading_type = 'mbg' OR glucose_readings.notes IS NOT NULL)
+    UNION SELECT CAST(occurred_at / 86400000 AS INTEGER) AS day FROM glucose_readings WHERE glucose_readings.updated_at >= ?1 AND glucose_readings.occurred_at < ?2 AND (glucose_readings.reading_type IN ('mbg', 'treatment') OR glucose_readings.notes IS NOT NULL)
     UNION SELECT CAST(occurred_at / 86400000 AS INTEGER) AS day FROM activities WHERE activities.updated_at >= ?1 AND activities.occurred_at < ?2
     UNION SELECT CAST(occurred_at / 86400000 AS INTEGER) AS day FROM temp_targets WHERE temp_targets.updated_at >= ?1 AND temp_targets.occurred_at < ?2
     UNION SELECT CAST(occurred_at / 86400000 AS INTEGER) AS day FROM profile_switches WHERE profile_switches.updated_at >= ?1 AND profile_switches.occurred_at < ?2
@@ -711,8 +711,8 @@ type EventDaysWrittenSinceParams struct {
 }
 
 // The UTC days, as days since 1970, that ended before Before and had an event written, changed or deleted since
-// Since: a meal, a dose, a meter's reading or one with a note, an activity, a temp target, a profile switch, a
-// notification, or a treatment of them. The days whose events are packaged again.
+// Since: a meal, a dose, a meter's reading, a treatment's or one with a note, an activity, a temp target, a profile
+// switch, a notification, or a treatment of them. The days whose events are packaged again.
 func (q *Queries) EventDaysWrittenSince(ctx context.Context, arg EventDaysWrittenSinceParams) ([]int64, error) {
 	rows, err := q.query(ctx, q.eventDaysWrittenSinceStmt, eventDaysWrittenSince, arg.Since, arg.Before)
 	if err != nil {
