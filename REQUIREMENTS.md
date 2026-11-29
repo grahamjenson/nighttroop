@@ -865,6 +865,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - Hub links and search are icons. The search opens a box across the page.
   - Each hub's tabs are one row above the page that scrolls sideways, with the tab of the page shown in view.
   - No page gets wider.
+  - In a window narrower than 360 px, the header shows the logo with no name beside it. Screen readers still read
+    the name.
   - In a window 320 px wide, the narrowest phone's, the header and the pages fit, with no scroll sideways. The two
     reset buttons of Settings wrap.
   - The user menu is unchanged.
