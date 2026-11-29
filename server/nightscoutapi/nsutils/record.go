@@ -19,6 +19,8 @@ type Document interface {
 	Fields(v3 bool) map[string]any
 	// JSON is Fields as JSON, with only the fields given less _id when there are any
 	JSON(v3 bool, fields []string) json.RawMessage
+	// AppendJSON appends what JSON is to dst, for a search to write many without a copy of each
+	AppendJSON(dst []byte, v3 bool, fields []string) []byte
 }
 
 // DateString is when the document happened, as Nightscout's dateString

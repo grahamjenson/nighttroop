@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -60,7 +61,11 @@ func writeRecords(w http.ResponseWriter, before string, records []Document, v3 b
 		if i > 0 {
 			body = append(body, ',')
 		}
-		body = append(body, record.JSON(v3, fields)...)
+		body = record.AppendJSON(body, v3, fields)
+		// The records of a search are about as long as each other, so the first gives the room for them all, up to 1 MB
+		if i == 0 {
+			body = slices.Grow(body, min(len(body)*(len(records)-1), 1<<20)+len(after)+2)
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

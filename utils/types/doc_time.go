@@ -2,7 +2,6 @@ package types
 
 import (
 	"encoding/json"
-	"strconv"
 	"time"
 )
 
@@ -105,20 +104,7 @@ func (aliases TimeAliases) Read(data []byte) (*DateInt, *FlexibleInt64, error) {
 	return date, offset, nil
 }
 
-// Written are the aliases written on the API version, with when it happened as each writes it
-func (aliases TimeAliases) Written(ms int64, v3 bool) [][2]string {
-	written := make([][2]string, 0, len(aliases))
-	// Each alias writes the same time, so it is formatted once for all of them
-	date, millis := strconv.Quote(ISOString(time.UnixMilli(ms))), strconv.FormatInt(ms, 10)
-	for _, alias := range aliases {
-		if alias.Write == WriteNever || (v3 && alias.Write == WriteV1) {
-			continue
-		}
-		value := date
-		if alias.Millis {
-			value = millis
-		}
-		written = append(written, [2]string{alias.Name, value})
-	}
-	return written
+// Writes is whether the alias is written on the API version, with when it happened
+func (alias TimeAlias) Writes(v3 bool) bool {
+	return alias.Write != WriteNever && !(v3 && alias.Write == WriteV1)
 }

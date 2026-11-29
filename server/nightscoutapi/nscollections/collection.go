@@ -221,7 +221,7 @@ func (c Collection[NS, DM]) document(dbModel *DM, siteContext *httputils.SiteCon
 
 // documentBy is a database model as this collection's document, its model converted by toNS
 func (c Collection[NS, DM]) documentBy(dbModel *DM, siteContext *httputils.SiteContext, toNS func(*DM, *httputils.SiteContext) NS) nsutils.Document {
-	m := row(*dbModel)
+	m := row(dbModel)
 	// One kept with no offset, a food or a profile sent without one, is in the site's timezone, as Nightscout's
 	if (*dbModel).GetUtcOffsetMinutes() == nil {
 		m.utcOffset = siteUtcOffset(siteContext)(m.occurredAt)

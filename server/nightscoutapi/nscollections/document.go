@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 	"unicode/utf8"
 
 	"nighttroop.t1d.nz/utils/consts"
@@ -37,8 +39,9 @@ func (m meta) Identifier() string { return m.id }
 func (m meta) Modified() int64    { return m.srvModified }
 func (m meta) OccurredAt() int64  { return m.occurredAt }
 
-// row is a database model as a document's server fields
-func row(dbModel SharedDBFields) meta {
+// row is a database model as a document's server fields, read as the model it is, so that it is not allocated again
+func row[DM SharedDBFields](model *DM) meta {
+	dbModel := *model
 	m := meta{id: dbModel.GetID(), srvCreated: dbModel.GetCreatedAt(), srvModified: dbModel.GetUpdatedAt(),
 		occurredAt: dbModel.GetOccurredAt(), subject: dbModel.GetCreatedByIdentityName(), deletedAt: dbModel.GetDeletedAt()}
 	if offset := dbModel.GetUtcOffsetMinutes(); offset != nil {
@@ -60,19 +63,27 @@ type field struct {
 	value []byte
 }
 
-// JSON is it as a JSON object of its fields, or of only the given fields less _id when there are any. As a search
-// writes many, the model's fields are copied from its JSON rather than read back into values, and the object is then
-// written as its fields read back would be: names in order, numbers as JSON reads them, strings as the API escapes them.
-// Only the values not already written in that form are read again.
+// JSON is it as a JSON object of its fields, or of only the given fields less _id when there are any
 func (s stored[NS]) JSON(v3 bool, only []string) json.RawMessage {
+	return s.AppendJSON(nil, v3, only)
+}
+
+// decoders read the documents' models' JSON, one kept for the next document, as a search writes many
+var decoders = sync.Pool{New: func() any { return new(jsontext.Decoder) }}
+
+// AppendJSON appends its JSON to dst. As a search writes many, the model's fields are copied from its JSON rather than
+// read back into values, and the object is then written as its fields read back would be: names in order, numbers as
+// JSON reads them, strings as the API escapes them. Only the values not already written in that form are read again.
+func (s stored[NS]) AppendJSON(dst []byte, v3 bool, only []string) []byte {
 	var model any = &s.model
-	if forV3, ok := any(s.model).(interface{ V3() any }); ok && v3 {
+	if forV3, ok := model.(interface{ V3() any }); ok && v3 {
 		model = forV3.V3()
 	}
 	raw, _ := json.Marshal(model)
-	server, without := s.server(v3)
 	// The fields are kept on the stack, to be written once they are sorted
 	var room [32]field
+	var serverRoom [16]field
+	server, without := s.server(v3, serverRoom[:0])
 	fields := room[:0]
 	add := func(name string, value []byte) {
 		if name != without && (len(only) == 0 || (name != "_id" && slices.Contains(only, name))) {
@@ -81,7 +92,8 @@ func (s stored[NS]) JSON(v3 bool, only []string) json.RawMessage {
 	}
 	// The names are cut from one copy of the model's JSON, so that each is not copied
 	text := string(raw)
-	decoder := jsontext.NewDecoder(bytes.NewBuffer(raw), jsontext.AllowDuplicateNames(true))
+	decoder := decoders.Get().(*jsontext.Decoder)
+	decoder.Reset(bytes.NewBuffer(raw), jsontext.AllowDuplicateNames(true))
 	if token, err := decoder.ReadToken(); err == nil && token.Kind() == '{' {
 		for decoder.PeekKind() == '"' {
 			quoted, _ := decoder.ReadValue()
@@ -93,10 +105,16 @@ func (s stored[NS]) JSON(v3 bool, only []string) json.RawMessage {
 			// The value as it is in the model's JSON, which the decoder's own is only until it reads on
 			decoded, _ := decoder.ReadValue()
 			value := raw[int(decoder.InputOffset())-len(decoded) : decoder.InputOffset()]
-			if name == "units" {
-				var units string
-				if json.Unmarshal(value, &units) == nil && s.unitsLabels[units] != "" {
-					value = quote(s.unitsLabels[units])
+			if name == "units" && len(s.unitsLabels) > 0 {
+				var label string
+				if value[0] == '"' && bytes.IndexByte(value, '\\') < 0 {
+					// A string with no escapes is its own text, so it is not read as JSON
+					label = s.unitsLabels[string(value[1:len(value)-1])]
+				} else if units := ""; json.Unmarshal(value, &units) == nil {
+					label = s.unitsLabels[units]
+				}
+				if label != "" {
+					value = quote(label)
 				}
 			}
 			if !slices.ContainsFunc(server, func(f field) bool { return f.name == name }) {
@@ -104,6 +122,7 @@ func (s stored[NS]) JSON(v3 bool, only []string) json.RawMessage {
 			}
 		}
 	}
+	decoders.Put(decoder)
 	for _, f := range server {
 		add(f.name, f.value)
 	}
@@ -112,7 +131,7 @@ func (s stored[NS]) JSON(v3 bool, only []string) json.RawMessage {
 		return strings.ContainsFunc(f.name, func(r rune) bool { return r >= utf8.RuneSelf })
 	})
 	slices.SortFunc(fields, func(a, b field) int { return strings.Compare(a.name, b.name) })
-	out := append(make([]byte, 0, len(raw)+256), '{')
+	out := append(slices.Grow(dst, len(raw)+256), '{')
 	for i, f := range fields {
 		if i > 0 {
 			out = append(out, ',')
@@ -127,11 +146,13 @@ func (s stored[NS]) JSON(v3 bool, only []string) json.RawMessage {
 		_ = value.Canonicalize(jsontext.EscapeForJS(true))
 		out = append(out, value...)
 	}
-	written := jsontext.Value(append(out, '}'))
+	out = append(out, '}')
 	if !ascii {
+		written := jsontext.Value(slices.Clone(out[len(dst):]))
 		_ = written.Canonicalize(jsontext.EscapeForJS(true))
+		out = append(out[:len(dst)], written...)
 	}
-	return json.RawMessage(written)
+	return out
 }
 
 // canonical is whether a value is already as Canonicalize writes it: a literal, an ASCII string with no escapes, a
@@ -154,31 +175,56 @@ func canonical(value []byte) bool {
 		bytes.Equal(strconv.AppendFloat(formatted[:0], number, 'f', -1, 64), value)
 }
 
-// server are the server's fields, over the model's, and the one of _id and identifier the API version does not have.
-// Every document is written with a created_at, and a date on API v3, and with its collection's time aliases.
-func (s stored[NS]) server(v3 bool) ([]field, string) {
-	aliases := types.TimeAliases{{Name: "created_at"}}
-	if v3 {
-		aliases = append(aliases, types.TimeAlias{Name: "date", Millis: true})
-	}
-	if timed, ok := any(s.model).(interface{ TimeAliases() types.TimeAliases }); ok {
-		aliases = append(aliases, timed.TimeAliases()...)
-	}
-	// Room for the server's fields after the aliases, so it is made once
-	fields := make([]field, 0, len(aliases)+7)
-	for _, written := range aliases.Written(s.occurredAt, v3) {
-		if !slices.ContainsFunc(fields, func(f field) bool { return f.name == written[0] }) {
-			fields = append(fields, field{written[0], []byte(written[1])})
+// server appends to fields the server's fields, over the model's, and is them and the one of _id and identifier the
+// API version does not have. Every document is written with a created_at, and a date on API v3, and with its
+// collection's time aliases written on the API version.
+func (s *stored[NS]) server(v3 bool, fields []field) ([]field, string) {
+	// The values are cut from one buffer, so that each is not allocated. Each alias writes the same time, as
+	// toISOString writes it or in milliseconds, so it is formatted once for all of them.
+	buf := append(make([]byte, 0, 128+len(s.id)+len(s.subject)), '"')
+	buf = append(time.UnixMilli(s.occurredAt).UTC().AppendFormat(buf, types.ISOLayout), '"')
+	iso := buf[:len(buf):len(buf)]
+	buf = strconv.AppendInt(buf, s.occurredAt, 10)
+	millis := buf[len(iso):len(buf):len(buf)]
+	written := func(alias types.TimeAlias) {
+		if alias.Writes(v3) && !slices.ContainsFunc(fields, func(f field) bool { return f.name == alias.Name }) {
+			value := iso
+			if alias.Millis {
+				value = millis
+			}
+			fields = append(fields, field{alias.Name, value})
 		}
 	}
-	fields = append(fields, field{"utcOffset", strconv.AppendInt(nil, s.utcOffset, 10)})
-	if !v3 {
-		return append(fields, field{"_id", quote(s.id)}), "identifier"
+	written(types.TimeAlias{Name: "created_at"})
+	if v3 {
+		written(types.TimeAlias{Name: "date", Millis: true})
 	}
-	return append(fields, field{"identifier", quote(s.id)},
-		field{"srvCreated", strconv.AppendInt(nil, s.srvCreated, 10)}, field{"srvModified", strconv.AppendInt(nil, s.srvModified, 10)},
-		field{"subject", quote(s.subject)}, field{"isValid", strconv.AppendBool(nil, s.deletedAt == nil)},
-		field{"isReadOnly", []byte("false")}), "_id"
+	if timed, ok := any(&s.model).(interface{ TimeAliases() types.TimeAliases }); ok {
+		for _, alias := range timed.TimeAliases() {
+			written(alias)
+		}
+	}
+	// add is a field of what was appended to the buffer
+	add := func(name string, appended []byte) {
+		fields = append(fields, field{name, appended[len(buf):len(appended):len(appended)]})
+		buf = appended
+	}
+	quoted := func(name, value string) {
+		appended, _ := jsontext.AppendQuote(buf, value)
+		add(name, appended)
+	}
+	add("utcOffset", strconv.AppendInt(buf, s.utcOffset, 10))
+	if !v3 {
+		quoted("_id", s.id)
+		return fields, "identifier"
+	}
+	quoted("identifier", s.id)
+	add("srvCreated", strconv.AppendInt(buf, s.srvCreated, 10))
+	add("srvModified", strconv.AppendInt(buf, s.srvModified, 10))
+	quoted("subject", s.subject)
+	add("isValid", strconv.AppendBool(buf, s.deletedAt == nil))
+	add("isReadOnly", append(buf, "false"...))
+	return fields, "_id"
 }
 
 // quote is a string as JSON

@@ -31,6 +31,13 @@
     1. P3: Each commit syncs the DB's write-ahead log to disk (`synchronous` is `FULL`, as the DSN in
        `data/sql/gen/db.go` sets none), so a v1 upload of N records is N syncs: decide `NORMAL`, which can lose the
        last commits when the power fails, for the site DBs or only the logs, jobs and live DBs
+    1. P4: A Nightscout search of a day of entries (288) spends nearly half its time reading the rows, as
+       `SearchGlucoseReadings` and `AllGlucoseReadings` read all 25 columns of each, and a fifth encoding each entry
+       as JSON and sorting its fields (`AppendJSON` in `nscollections`): read only the columns the API writes, and
+       write a model's fields in their order
+    1. P4: A small Nightscout request (`/api/v1/status.json`) spends about a fifth of its CPU on its request log, a
+       third of that making the logs DB's record from a map (`aslog.BufferHandler`), and an eighth verifying its JWT:
+       make the record without the map
 1. Register with Resend and PagerDuty and .p8 push notifications to test all.
 1. Accounts
     1. P4: Add the icons of SugarPixel, Dexcom and FreeStyle Libre to `server/assets/static/logos`, and put them on the right pages.
