@@ -11,17 +11,24 @@ type Review struct {
 	CanSave bool `json:"can_save"`
 }
 
-// ReviewItem is a dose or carbs with no reserved reason: what it was, what was known when it was given, the reason
+// ReviewItem is a dose, carbs, a temp target or a profile switch with no reserved reason: what it was, what was known when it was given, the reason
 // the site suggests for it, and the reasons a person can give it
 type ReviewItem struct {
-	// Kind is "insulin" or "food", and ID its record's
+	// Kind is "insulin", "food", "temp_target" (an override is one) or "profile_switch", and ID its record's
 	Kind       string `json:"kind"`
 	ID         string `json:"id"`
 	OccurredAt int64  `json:"occurred_at"`
 	// Units of insulin, for a dose, or Carbs in grams, for food
 	Units *float64 `json:"units"`
 	Carbs *float64 `json:"carbs"`
-	Name  *string  `json:"name"`
+	// Name is the food's, or the profile's of a switch
+	Name *string `json:"name"`
+	// A temp target's targets, in the settings' units, and how long it or a profile switch is for. Multiplier is how
+	// many times the profile's insulin an override or a switch gives, so 1.2 is 120%.
+	LowTarget       *float64 `json:"low_target"`
+	HighTarget      *float64 `json:"high_target"`
+	DurationMinutes *int64   `json:"duration_minutes"`
+	Multiplier      *float64 `json:"multiplier"`
 	// Reason is what it has now: nil, or an app's or a person's own words
 	Reason *string `json:"reason"`
 	// Reading is the glucose when it was given, in the settings' units, and Falling whether it was going down fast.

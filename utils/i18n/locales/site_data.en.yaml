@@ -39,8 +39,8 @@ site:
       older_link: "See them in Reports."
     review:
       title: "Review"
-      about: "Insulin and carbs of the last 14 days that a person gave and that have no reason. Give each a reason. The Interventions report counts them."
-      none: "Nothing to review. Each recent dose and carbs has a reason."
+      about: "Insulin, carbs, temp targets, overrides and profile switches of the last 14 days that a person gave and that have no reason. Give each a reason. The Interventions report counts them."
+      none: "Nothing to review. Each recent record has a reason."
       time: "Time"
       record: "Record"
       glucose: "Glucose"
@@ -61,6 +61,10 @@ site:
       reason_basal: "Basal"
       reason_prime: "Prime"
       reason_other: "Other"
+      reason_eating_soon: "Eating soon"
+      reason_sick: "Sick"
+      reason_sleep: "Sleep"
+      reason_automation: "Automation"
     glucose_readings:
       title: "Glucose Readings"
       about: "Each glucose value from a sensor or a finger prick. Newest first. Click a reading to see all its details."

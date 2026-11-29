@@ -23,7 +23,9 @@ var reviewReasons = map[string]string{
 	reasons.TreatHigh: "site.data.review.reason_high", reasons.PreventHigh: "site.data.review.reason_prevent_high",
 	reasons.Meal: "site.data.review.reason_meal", reasons.Exercise: "site.data.review.reason_exercise",
 	reasons.Basal: "site.data.review.reason_basal", reasons.Prime: "site.data.review.reason_prime",
-	reasons.Other: "site.data.review.reason_other",
+	reasons.Other: "site.data.review.reason_other", reasons.EatingSoon: "site.data.review.reason_eating_soon",
+	reasons.Sick: "site.data.review.reason_sick", reasons.Sleep: "site.data.review.reason_sleep",
+	reasons.Automation: "site.data.review.reason_automation",
 }
 
 // reviewOption is a reason in a record's menu, saying when it is the one suggested
@@ -34,7 +36,8 @@ func reviewOption(ctx context.Context, item *sitemodels.ReviewItem, reason strin
 	return i18n.T(ctx, reviewReasons[reason])
 }
 
-// Review is the recent doses and carbs a person gave that have no reserved reason, the newest first: each with the
+// Review is the recent doses and carbs a person gave, and temp targets, overrides and profile switches, that have no
+// reserved reason, the newest first: each with the
 // glucose, IOB and COB then, and a menu of the reasons it can have, the suggested one chosen, to save in one click
 templ Review(review *sitemodels.Review) {
 	@listpage.Page(listpage.Props{
@@ -67,12 +70,24 @@ templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review) {
 			{ display.DateTime(&item.OccurredAt) }
 		}
 		@table.Cell() {
-			if item.Kind == "insulin" {
-				@icon.Syringe(icon.Props{Class: "mr-1 inline size-4 text-gray-500"})
-				{ display.Value(ctx, item.Units, "U") }
-			} else {
-				@icon.Utensils(icon.Props{Class: "mr-1 inline size-4 text-gray-500"})
-				{ display.Value(ctx, item.Carbs, "g") }
+			switch item.Kind {
+				case "insulin":
+					@icon.Syringe(icon.Props{Class: "mr-1 inline size-4 text-gray-500"})
+					{ display.Value(ctx, item.Units, "U") }
+				case "food":
+					@icon.Utensils(icon.Props{Class: "mr-1 inline size-4 text-gray-500"})
+					{ display.Value(ctx, item.Carbs, "g") }
+				case "temp_target":
+					@icon.Target(icon.Props{Class: "mr-1 inline size-4 text-gray-500"})
+					{ display.GlucoseOr(ctx, item.LowTarget, review.Units) }–{ display.GlucoseOr(ctx, item.HighTarget, review.Units) }
+				default:
+					@icon.Repeat(icon.Props{Class: "mr-1 inline size-4 text-gray-500"})
+			}
+			if item.Multiplier != nil {
+				<span class="ml-1">{ display.Percent(new(*item.Multiplier * 100)) }</span>
+			}
+			if item.DurationMinutes != nil && *item.DurationMinutes > 0 {
+				<span class="ml-1">{ display.Duration(ctx, *item.DurationMinutes*60_000) }</span>
 			}
 			if item.Name != nil {
 				<span class="ml-1 text-gray-500">{ *item.Name }</span>

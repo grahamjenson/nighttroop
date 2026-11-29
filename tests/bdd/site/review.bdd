@@ -46,6 +46,31 @@ ASSERT_TEXT_VISIBLE Reason saved: Prevent a high
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 2
 SCREENSHOT review_saved
 
+// A temp target and a profile switch for a time, with words only a person can sort, are rows too, with no reason
+// suggested. One an app's map knows, as Activity, is not.
+POST /data/temp-targets {"low_target": 7, "high_target": 7, "duration_minutes": 60, "reason": "Custom", "occurred_at": {{ itime 30 }}}
+POST /data/temp-targets {"low_target": 8, "high_target": 8, "duration_minutes": 60, "reason": "Activity", "occurred_at": {{ itime 31 }}}
+POST /data/profile-switches {"name": "Holiday", "multiplier": 0.8, "duration_minutes": 120, "occurred_at": {{ itime 50 }}}
+CLICK #site--data--review-button
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 4
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--temp_target--"] 1
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--profile_switch--"] 1
+ASSERT_TEXT_VISIBLE “Custom”
+ASSERT_TEXT_VISIBLE Holiday
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(1)>td>form>select>option:checked Choose a reason
+SCREENSHOT review_modes
+
+// With no reason chosen, Save says so and the row stays
+CLICK #site--data--review--table tbody tr:nth-child(1) button[type="submit"]
+ASSERT_STATUS 400
+ASSERT_TEXT_VISIBLE reason must be one this record can have
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 4
+INPUT #site--data--review--table>tbody>tr:nth-child(1)>td>form>select prevent-low
+CLICK #site--data--review--table tbody tr:nth-child(1) button[type="submit"]
+ASSERT_STATUS 200
+ASSERT_TEXT_VISIBLE Reason saved: Prevent a low
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 3
+
 // The dose has its reason on its own page
 CLICK #site--data--insulin-button
 ASSERT_PATH /data/insulin

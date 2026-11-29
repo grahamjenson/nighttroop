@@ -1,6 +1,7 @@
 package sitecollections
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -159,6 +160,41 @@ func reviewOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels.
 		}
 		review.Items = append(review.Items, reviewed)
 	}
+	// A temp target, an override or a profile switch whose reason, or whose profile's name, FromApp knows is sorted
+	// by it. The rest have words only a person can sort.
+	known := func(words *string) bool {
+		if words == nil {
+			return false
+		}
+		_, ok := reasons.FromApp(*words)
+		return ok
+	}
+	targets, err := q.SearchTempTargets(ctx, sitedb.SearchTempTargetsParams{DateGTE: &since, IncludeDeleted: &live, Limit: reviewRows})
+	if err != nil {
+		return nil, err
+	}
+	for _, target := range targets {
+		if known(target.Reason) {
+			continue
+		}
+		reviewed, _ := item("temp_target", target.ID, target.OccurredAt, target.Reason, nil, reasons.ForModes)
+		reviewed.LowTarget, reviewed.HighTarget = new(units.FromMGDL(target.LowTargetMgdl)), new(units.FromMGDL(target.HighTargetMgdl))
+		reviewed.DurationMinutes, reviewed.Multiplier = &target.DurationMinutes, target.InsulinNeedsScaleFactor
+		review.Items = append(review.Items, reviewed)
+	}
+	switches, err := q.SearchProfileSwitches(ctx, sitedb.SearchProfileSwitchesParams{DateGTE: &since, IncludeDeleted: &live, Limit: reviewRows})
+	if err != nil {
+		return nil, err
+	}
+	for _, change := range switches {
+		// A switch with no end and all the profile's insulin is a change of settings, not a mode for a time
+		if known(change.Reason) || known(&change.Name) || (change.DurationMinutes == 0 && (change.Multiplier == nil || *change.Multiplier == 1)) {
+			continue
+		}
+		reviewed, _ := item("profile_switch", change.ID, change.OccurredAt, change.Reason, nil, reasons.ForModes)
+		reviewed.Name, reviewed.DurationMinutes, reviewed.Multiplier = &change.Name, &change.DurationMinutes, change.Multiplier
+		review.Items = append(review.Items, reviewed)
+	}
 	slices.SortStableFunc(review.Items, func(a, b *sitemodels.ReviewItem) int { return int(min(max(b.OccurredAt-a.OccurredAt, -1), 1)) })
 	review.Items = review.Items[:min(len(review.Items), reviewItems)]
 	return review, nil
@@ -166,6 +202,30 @@ func reviewOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels.
 
 // reviewStore is the store whose permissions the Review page has: to search it to read the page, to update it to save
 var reviewStore = (&sitedata.InsulinDosesCollection{}).GetName()
+
+// reviewKinds are the kinds of record the Review page lists: the reasons each can have, and how one is saved on it,
+// which changes nothing else of the record
+var reviewKinds = map[string]struct {
+	reasons []string
+	save    func(ctx context.Context, siteContext *httputils.SiteContext, id string, reason *string) error
+}{
+	"insulin": {reasons.ForInsulin, func(ctx context.Context, c *httputils.SiteContext, id string, reason *string) error {
+		_, err := c.SiteDB.Queries().UpdateInsulinDose(ctx, sitemodels.InsulinDoseToUpdate(&sitemodels.SiteInsulinDose{ID: id, Reason: reason}, c))
+		return err
+	}},
+	"food": {reasons.ForCarbs, func(ctx context.Context, c *httputils.SiteContext, id string, reason *string) error {
+		_, err := c.SiteDB.Queries().UpdateFoodIntake(ctx, sitemodels.FoodIntakeToUpdate(&sitemodels.SiteFoodIntake{ID: id, Reason: reason}, c))
+		return err
+	}},
+	"temp_target": {reasons.ForModes, func(ctx context.Context, c *httputils.SiteContext, id string, reason *string) error {
+		_, err := c.SiteDB.Queries().UpdateTempTarget(ctx, sitemodels.TempTargetToUpdate(&sitemodels.SiteTempTarget{ID: id, Reason: reason}, c))
+		return err
+	}},
+	"profile_switch": {reasons.ForModes, func(ctx context.Context, c *httputils.SiteContext, id string, reason *string) error {
+		_, err := c.SiteDB.Queries().UpdateProfileSwitch(ctx, sitemodels.ProfileSwitchToUpdate(&sitemodels.SiteProfileSwitch{ID: id, Reason: reason}, c))
+		return err
+	}},
+}
 
 // ReviewHandler is the Review page: the recent doses and carbs a person gave that have no reserved reason, each with
 // what was known then and a reason suggested, to be given one
@@ -193,22 +253,16 @@ func ReviewReasonHandler(w http.ResponseWriter, r *http.Request) {
 	if given.Reason == "" {
 		_ = json.NewDecoder(r.Body).Decode(&given)
 	}
-	allowed := map[string][]string{"insulin": reasons.ForInsulin, "food": reasons.ForCarbs}[kind]
-	if allowed == nil {
+	kindOf, ok := reviewKinds[kind]
+	if !ok {
 		writeError(w, r, siteContext.AcceptType, apiutils.ErrNotFound)
 		return
 	}
-	if !slices.Contains(allowed, given.Reason) {
+	if !slices.Contains(kindOf.reasons, given.Reason) {
 		writeError(w, r, siteContext.AcceptType, apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.data.review_reason")))
 		return
 	}
-	q := siteContext.SiteDB.Queries()
-	var err error
-	if kind == "insulin" {
-		_, err = q.UpdateInsulinDose(r.Context(), sitemodels.InsulinDoseToUpdate(&sitemodels.SiteInsulinDose{ID: id, Reason: &given.Reason}, siteContext))
-	} else {
-		_, err = q.UpdateFoodIntake(r.Context(), sitemodels.FoodIntakeToUpdate(&sitemodels.SiteFoodIntake{ID: id, Reason: &given.Reason}, siteContext))
-	}
+	err := kindOf.save(r.Context(), siteContext, id, &given.Reason)
 	if herr := apiutils.ErrorFor(err, "review"); herr != nil {
 		writeError(w, r, siteContext.AcceptType, herr)
 		return
