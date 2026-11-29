@@ -88,7 +88,7 @@ templ Header(path string) {
 		<div class="relative mx-auto flex h-14 max-w-7xl items-center gap-1 px-4 sm:gap-3 sm:px-6 lg:px-8">
 			<a id="site--nav--home" href="/" class="flex shrink-0 items-center gap-2 font-semibold tracking-wide">
 				<img id="site--nav--logo" src="/logo.svg" alt="" class="size-8"/>
-				Nighttroop
+				<span id="site--nav--name" class="max-[360px]:sr-only">Nighttroop</span>
 				@badge.Badge(badge.Props{Variant: badge.VariantGold, Class: "hidden sm:inline"}) {
 					{ i18n.T(ctx, "site.base.alpha") }
 				}

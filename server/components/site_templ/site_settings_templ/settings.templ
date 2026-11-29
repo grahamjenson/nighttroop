@@ -206,7 +206,7 @@ templ resetYourCredentials(identity *controldb.SiteIdentity) {
 		@alert.Alert(alert.Props{ID: "site--settings--credentials-warning", Variant: alert.VariantWarning}) {
 			{ i18n.T(ctx, "site.settings.credentials.warning") }
 		}
-		<div class="flex gap-2">
+		<div class="flex flex-wrap gap-2">
 			@resetButton(button.Props{ID: "site--settings--reset-password", Variant: button.VariantOutline}, identity.ID, "password",
 				i18n.T(ctx, "site.settings.credentials.reset_password_title"), i18n.T(ctx, "site.settings.credentials.reset_password_confirm")) {
 				{ i18n.T(ctx, "site.settings.credentials.reset_password") }

@@ -1,0 +1,21 @@
+// A site's pages fit in the window of the narrowest phone, 320 px wide, so none of them scrolls sideways
+INCLUDE steps/new_site_admin.steps
+ASSERT_VISIBLE "Nighttroop"
+
+// The header fits in it, as on every page: its logo, with no name beside it, its links, search and user menu
+WINDOW 320x1200
+GOTO /data/insulin
+ASSERT_STATUS 200
+ASSERT_VISIBLE #site--nav--logo
+ASSERT_VISIBLE #site--nav--search-open
+ASSERT_FITS
+SCREENSHOT insulin_narrow_phone
+
+// The Settings page's two reset buttons wrap, the second below the first
+WINDOW 320x2400
+GOTO /settings
+ASSERT_STATUS 200
+ASSERT_VISIBLE #site--settings--reset-password
+ASSERT_CONTAINED #site--settings--reset-totp
+ASSERT_FITS
+SCREENSHOT settings_narrow_phone
