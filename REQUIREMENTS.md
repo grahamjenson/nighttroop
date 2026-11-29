@@ -1761,6 +1761,7 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - Delete asks first, then deletes permanently, so repeated adds and deletes do not grow the control DB.
 - The server keeps the Apple and Firebase tokens of the 4096 credentials used last, so adds, test pushes and deletes
   do not grow its memory. A credential not kept gets a new token at its next push.
+- The server forgets a credential's tokens when the site or a control admin deletes it.
 
 ### Logs
 

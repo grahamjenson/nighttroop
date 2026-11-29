@@ -93,6 +93,15 @@ func (f *FCM) Send(ctx context.Context, credentialID int64, serviceAccount strin
 	return fmt.Errorf("Firebase refused the push: %d %s", resp.StatusCode, reason)
 }
 
+// forget drops the token source kept for the credential, if there is one
+func (f *FCM) forget(credentialID int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.sources != nil {
+		f.sources.Remove(credentialID)
+	}
+}
+
 // tokenSource is the service account's OAuth tokens to send pushes with, each used until five minutes before it expires
 func (f *FCM) tokenSource(credentialID int64, serviceAccount string) (oauth2.TokenSource, error) {
 	f.mu.Lock()
