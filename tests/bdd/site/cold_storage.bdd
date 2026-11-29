@@ -19,7 +19,7 @@ ASSERT_PATH /cold-storage
 HTTP
 NAME entries
 POST {{ replace ".localhost" ".ns.localhost" .site_url }}/api/v1/entries?token={{ .create_new_site.pwd_nstoken }}
-B [{"type": "sgv", "sgv": 131, "date": {{ itime 2880 }}}]
+B [{"_id": "5f0000000000000000000131", "type": "sgv", "sgv": 131, "date": {{ itime 2880 }}}]
 ASSERT_STATUS 200
 NAME meal
 POST {{ replace ".localhost" ".ns.localhost" .site_url }}/api/v1/treatments?token={{ .create_new_site.pwd_nstoken }}
@@ -133,6 +133,22 @@ ASSERT_COUNT #site--cold-day--in-force li 1
 ASSERT_VISIBLE #site--cold-day--in-force li >> text=temp_targets
 ASSERT_VISIBLE #site--cold-day--in-force li >> text=/"reason":"Illness"/
 SCREENSHOT cold_day_events
+
+// A reading of the packaged day is deleted for good, which leaves no row that says the day changed. Its cold days say
+// they are to be packaged again, not when they were packaged, in the list and opened. The site job packages them
+// again before the site's next backup.
+HTTP
+NAME delete_for_good
+DELETE {{ replace ".localhost" ".ns.localhost" .site_url }}/api/v1/entries/5f0000000000000000000131?permanent=true&token={{ .create_new_site.pwd_nstoken }}
+ASSERT_STATUS 200
+BROWSE
+GOTO {{ .site_url }}/cold-storage?kind=glucose
+ASSERT_STATUS 200
+ASSERT_VISIBLE #site--cold-day--glucose--{{ date -2 }}--stale >> text=To be packaged again
+CLICK #site--cold-storage--table tr[id^="site--cold-day--glucose--"] a
+ASSERT_VISIBLE #site--cold-day--packaged >> text=To be packaged again
+ASSERT_VISIBLE #site--cold-day--stale >> text=The next run of the site job packages the day again
+SCREENSHOT cold_day_stale
 
 // A day there is not is not found, and an old address of a day goes to it
 GOTO {{ .site_url }}/cold-storage/glucose/1999-01-01
