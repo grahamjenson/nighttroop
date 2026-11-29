@@ -47,10 +47,11 @@ var kinds = map[string]Kind{TreatLow: Low, PreventLow: Low, TreatHigh: High, Pre
 // Reserved are the reserved reasons, the interventions first
 var Reserved = []string{TreatLow, PreventLow, TreatHigh, PreventHigh, Meal, Exercise, EatingSoon, Basal, Prime, Sick, Sleep, Automation, Other}
 
-// ForCarbs and ForInsulin are the reserved reasons a person can give carbs and insulin, and ForModes those of what
+// ForCarbs and ForInsulin are the reserved reasons a person can give carbs and insulin. Carbs can be against a high:
+// a person enters carbs so that a loop gives insulin, or does not withhold it. Insulin is never against a low., and ForModes those of what
 // changes how a loop doses for a time: a temp target, an override or a profile switch
 var (
-	ForCarbs   = []string{TreatLow, PreventLow, Meal, Exercise, Other}
+	ForCarbs   = []string{TreatLow, PreventLow, TreatHigh, PreventHigh, Meal, Exercise, Other}
 	ForInsulin = []string{TreatHigh, PreventHigh, Meal, Basal, Prime, Other}
 	ForModes   = []string{TreatLow, PreventLow, TreatHigh, PreventHigh, Exercise, EatingSoon, Sick, Sleep, Automation, Other}
 )
@@ -132,7 +133,7 @@ const (
 
 // Suggest is the reserved reason a record is most likely of, or "" when it cannot say. The first that fits: carbs and
 // a dose together are a meal; a few carbs alone while low are low, and while near low or falling are prevent-low; a
-// dose just after a site change is a prime; a dose alone while high is high. In the night, a few carbs alone or a dose
+// carbs alone while high are high, entered so a loop gives insulin; a dose just after a site change is a prime; a dose alone while high is high. In the night, a few carbs alone or a dose
 // alone are an intervention whatever glucose is: low or high with no reading, and prevent-low or prevent-high with one.
 func Suggest(r Record) string {
 	paired := r.PairedWithin != nil && *r.PairedWithin <= mealWindow
@@ -144,6 +145,9 @@ func Suggest(r Record) string {
 		return TreatLow
 	case r.Carbs > 0 && r.Carbs <= lowTreatmentCarbs && alone && r.Mgdl != nil && (*r.Mgdl < r.LowMgdl+nearLowMgdl || r.Falling && *r.Mgdl < r.HighMgdl):
 		return PreventLow
+	case r.Carbs > 0 && alone && r.Mgdl != nil && *r.Mgdl > r.HighMgdl:
+		// Carbs entered while high, with no dose, are most likely to make a loop give insulin
+		return TreatHigh
 	case r.Units > 0 && r.AfterSiteChange:
 		return Prime
 	case r.Units > 0 && alone && r.Mgdl != nil && *r.Mgdl > r.HighMgdl:
