@@ -25,16 +25,25 @@ func TestAddress(t *testing.T) {
 	}
 }
 
+// waitOf is how long until owner may be sent another link, 0 for now: it takes the owner's turn and gives it back
+func waitOf(links *Links, owner string) time.Duration {
+	wait, notSent := links.Claim(owner)
+	if notSent != nil {
+		notSent()
+	}
+	return wait
+}
+
 // A link works once, with its key, for its owner, until it is old or forgotten, and an owner waits to be sent another
 func TestLinks(t *testing.T) {
 	links, key := NewLinks(time.Hour, time.Minute), Key()
 	require.Len(t, key, 64)
 	require.NotEqual(t, key, Key())
-	require.Zero(t, links.Wait("a"))
+	require.Zero(t, waitOf(links, "a"))
 
 	links.Sent("a", key, "enc")
-	require.InDelta(t, time.Minute, links.Wait("a"), float64(time.Second))
-	require.Zero(t, links.Wait("b"), "each owner waits for their own")
+	require.InDelta(t, time.Minute, waitOf(links, "a"), float64(time.Second))
+	require.Zero(t, waitOf(links, "b"), "each owner waits for their own")
 	_, ok := links.Take("a", Key())
 	require.False(t, ok, "another key")
 	_, ok = links.Take("b", key)
@@ -44,19 +53,19 @@ func TestLinks(t *testing.T) {
 	require.Equal(t, "enc", emailEnc)
 	_, ok = links.Take("a", key)
 	require.False(t, ok, "used already")
-	require.NotZero(t, links.Wait("a"), "using a link does not let another be sent at once")
+	require.NotZero(t, waitOf(links, "a"), "using a link does not let another be sent at once")
 
 	links.Sent("a", key, "enc")
 	links.Forget("a")
 	_, ok = links.Take("a", key)
 	require.False(t, ok, "forgotten")
-	require.NotZero(t, links.Wait("a"), "forgetting a link does not let another be sent at once")
+	require.NotZero(t, waitOf(links, "a"), "forgetting a link does not let another be sent at once")
 
 	old := NewLinks(0, 0)
 	old.Sent("a", key, "enc")
 	_, ok = old.Take("a", key)
 	require.False(t, ok, "old")
-	require.Zero(t, old.Wait("a"))
+	require.Zero(t, waitOf(old, "a"))
 }
 
 // An owner's turn is taken in one step, before the email is sent: of the requests at once, one sends. An email that
@@ -84,7 +93,7 @@ func TestLinksClaim(t *testing.T) {
 	require.InDelta(t, time.Minute, wait, float64(time.Second), "an email being sent counts")
 	require.Nil(t, again)
 	notSent()
-	require.Zero(t, links.Wait("b"), "an email not sent does not count")
+	require.Zero(t, waitOf(links, "b"), "an email not sent does not count")
 
 	links.Sent("b", key, "enc")
 	wait, _ = links.Claim("b")
