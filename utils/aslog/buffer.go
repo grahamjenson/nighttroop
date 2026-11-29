@@ -6,6 +6,8 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -112,10 +114,10 @@ func (h BufferHandler) WithGroup(string) slog.Handler { return h }
 
 func (h BufferHandler) Handle(_ context.Context, r slog.Record) error {
 	record := Record{Time: r.Time, Level: level(r.Level), Message: truncate(r.Message, maxMessageBytes)}
-	attributes := map[string]any{}
+	attributes := make([]slog.Attr, 0, len(h.attrs)+r.NumAttrs())
 	add := func(attr slog.Attr) bool {
 		if !record.setID(attr) && attr.Key != "ip" {
-			attributes[attr.Key] = jsonValue(attr.Value)
+			attributes = append(attributes, attr)
 		}
 		return true
 	}
@@ -124,7 +126,7 @@ func (h BufferHandler) Handle(_ context.Context, r slog.Record) error {
 	}
 	r.Attrs(add)
 	if len(attributes) > 0 {
-		raw, err := json.Marshal(attributes)
+		raw, err := appendObject(make([]byte, 0, 512), attributes)
 		if err != nil || len(raw) > maxAttributesBytes {
 			raw = []byte(`{"truncated":true}`)
 		}
@@ -161,25 +163,64 @@ func (r *Record) setID(attr slog.Attr) bool {
 	return true
 }
 
-// jsonValue is an attribute's value as JSON takes it, a group as an object, leaving out IP addresses, which the logs
-// DB does not keep
-func jsonValue(v slog.Value) any {
+// appendObject writes attrs to buf as a JSON object, as json.Marshal writes a map of them, without making the map: its
+// keys in order, a key logged again with its last value, and no IP address, which the logs DB does not keep. It puts
+// attrs in order.
+func appendObject(buf []byte, attrs []slog.Attr) ([]byte, error) {
+	slices.SortStableFunc(attrs, func(a, b slog.Attr) int { return strings.Compare(a.Key, b.Key) })
+	buf = append(buf, '{')
+	for i, attr := range attrs {
+		if attr.Key == "ip" || i+1 < len(attrs) && attrs[i+1].Key == attr.Key {
+			continue
+		}
+		if buf[len(buf)-1] != '{' {
+			buf = append(buf, ',')
+		}
+		var err error
+		if buf, err = appendValue(append(appendString(buf, attr.Key), ':'), attr.Value); err != nil {
+			return nil, err
+		}
+	}
+	return append(buf, '}'), nil
+}
+
+// appendValue writes an attribute's value to buf as JSON, a group as an object and an error as what it says
+func appendValue(buf []byte, v slog.Value) ([]byte, error) {
 	v = v.Resolve()
 	switch v.Kind() {
 	case slog.KindGroup:
-		group := map[string]any{}
-		for _, attr := range v.Group() {
-			if attr.Key != "ip" {
-				group[attr.Key] = jsonValue(attr.Value)
-			}
-		}
-		return group
-	case slog.KindAny:
-		if err, ok := v.Any().(error); ok {
-			return err.Error()
+		// A copy is put in order, as the log's other handlers read the group too
+		return appendObject(buf, slices.Clone(v.Group()))
+	case slog.KindString:
+		return appendString(buf, v.String()), nil
+	case slog.KindInt64:
+		return strconv.AppendInt(buf, v.Int64(), 10), nil
+	case slog.KindDuration:
+		return strconv.AppendInt(buf, int64(v.Duration()), 10), nil
+	case slog.KindBool:
+		return strconv.AppendBool(buf, v.Bool()), nil
+	case slog.KindTime:
+		buf, err := v.Time().AppendText(append(buf, '"'))
+		return append(buf, '"'), err
+	}
+	value := v.Any()
+	if err, ok := value.(error); ok {
+		value = err.Error()
+	}
+	raw, err := json.Marshal(value)
+	return append(buf, raw...), err
+}
+
+// appendString writes s to buf as json.Marshal does. Most of what is logged has nothing to escape, and is written as
+// it is.
+func appendString(buf []byte, s string) []byte {
+	for i := range len(s) {
+		if c := s[i]; c < ' ' || c > '~' || c == '"' || c == '\\' || c == '<' || c == '>' || c == '&' {
+			quoted, _ := json.Marshal(s)
+			return append(buf, quoted...)
 		}
 	}
-	return v.Any()
+	return append(append(append(buf, '"'), s...), '"')
 }
 
 // level is the logs table's level for a slog level, rounding one between them down
