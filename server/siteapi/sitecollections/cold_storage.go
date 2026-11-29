@@ -1,11 +1,14 @@
 package sitecollections
 
 import (
+	"encoding/csv"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/site_templ/site_settings_templ"
@@ -105,4 +108,47 @@ func ColdStorageDayHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	day := sitemodels.ColdDayFromDB(row, true)
 	WriteResponse(w, r, siteContext, http.StatusOK, day, site_settings_templ.ColdDay(day), true)
+}
+
+// coldDownloadDays is the most cold days one download has, the oldest of the filter's first
+const coldDownloadDays = apiquery.MaxQueryLimit
+
+// ColdStorageDownloadHandler sends an admin the site's cold days of the filter as CSV, the oldest first, at most
+// coldDownloadDays of them: a line for each step of a series that has a value, with its kind, its UTC time and the
+// value, and a line for each event, with its time and its kept columns as JSON. It reads and unpacks each day, so it
+// shares the site's few downloads a minute.
+func ColdStorageDownloadHandler(w http.ResponseWriter, r *http.Request) {
+	siteContext := coldStorageAdmin(w, r)
+	if siteContext == nil {
+		return
+	}
+	filter, herr := coldStorageFilter(r)
+	if herr != nil {
+		writeError(w, r, siteContext.AcceptType, herr)
+		return
+	}
+	if allowed, wait := httputils.WithinRateLimitAll(siteContext.Config.RateLimiters.SiteDownloadLimiter(siteContext.SiteID)); !allowed {
+		writeError(w, r, siteContext.AcceptType, apiutils.ErrRateLimitExceeded(wait))
+		return
+	}
+	rows, err := siteContext.SiteDB.Queries().ColdDaysPageOldest(r.Context(), sitedb.ColdDaysPageOldestParams{Kind: filter.Kind, DateGT: filter.DateGT, DateLT: filter.DateLT, Limit: coldDownloadDays})
+	if herr := apiutils.ErrorFor(err, "cold days"); herr != nil {
+		writeError(w, r, siteContext.AcceptType, herr)
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+siteContext.SiteID+`-cold-storage.csv"`)
+	out := csv.NewWriter(w)
+	_ = out.Write([]string{"kind", "time_utc", "value", "event"})
+	for _, row := range rows {
+		day := sitemodels.ColdDayFromDB(row, true)
+		for _, point := range day.Points {
+			_ = out.Write([]string{day.Kind, time.UnixMilli(point.At).UTC().Format(time.RFC3339), strconv.FormatFloat(point.Value, 'f', -1, 64), ""})
+		}
+		for _, event := range day.Events {
+			columns, _ := json.Marshal(event)
+			_ = out.Write([]string{day.Kind, time.UnixMilli(db.EventAt(event)).UTC().Format(time.RFC3339), "", string(columns)})
+		}
+	}
+	out.Flush()
 }

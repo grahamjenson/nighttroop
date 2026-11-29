@@ -123,6 +123,7 @@ func NewSiteRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Rou
 		r.Get("/usage", sitecollections.UsageHandler)
 		// What the site keeps of its old days, to look at only
 		r.Get("/cold-storage", sitecollections.ColdStorageHandler)
+		r.Get("/cold-storage/download", sitecollections.ColdStorageDownloadHandler)
 		r.Get("/cold-storage/{kind}/{date}", sitecollections.ColdStorageDayHandler)
 		// Cold Storage was Cold Days, under Usage: its old addresses go to it
 		r.Get("/usage/cold-days", http.RedirectHandler("/cold-storage", http.StatusMovedPermanently).ServeHTTP)

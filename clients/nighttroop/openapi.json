@@ -306,6 +306,22 @@
         "responses": { "200": { "$ref": "#/components/responses/ColdDaysResult" }, "default": { "$ref": "#/components/responses/Error" } }
       }
     },
+    "/cold-storage/download": {
+      "get": {
+        "operationId": "DownloadColdStorage", "tags": ["Site"],
+        "summary": "The site's cold days of a filter as CSV, the oldest first, at most 1000 of them; admins only",
+        "description": "The columns are kind, time_utc, value and event. A series has a line for each step with a value; a day of events has a line for each event, with its kept columns as JSON. Shares the site's few downloads a minute; over them, the reply is 429.",
+        "parameters": [
+          { "name": "kind", "in": "query", "schema": { "type": "string" }, "description": "Only this kind, e.g. glucose" },
+          { "name": "date_gt", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Only the UTC days after this day" },
+          { "name": "date_lt", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Only the UTC days before this day" }
+        ],
+        "responses": {
+          "200": { "description": "The CSV, as an attachment", "content": { "text/csv": { "schema": { "type": "string" } } } },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
     "/cold-storage/{kind}/{date}": {
       "get": {
         "operationId": "GetColdDay", "tags": ["Site"],

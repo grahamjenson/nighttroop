@@ -2642,6 +2642,13 @@ Before it backs up a site written to, at most every hour, the server packages th
   - If a date is not a day (example: `2026-13-01`), the API returns 400.
   - If no day matches, it says "No day matches the filter."
 - **Newest first** and **Oldest first** sort the days by date (`order=oldest`). The filter stays.
+- **Download CSV** downloads `<site>-cold-storage.csv`: the cold days of the filter, the oldest first
+  (`GET /cold-storage/download`, with the same `kind`, `date_gt` and `date_lt`).
+  - The columns are `kind`, `time_utc`, `value` and `event`.
+  - A series has a line for each step that has a value, at the UTC time the step starts.
+  - A day of events has a line for each event, with its kept columns as JSON in `event`.
+  - One download has at most 1000 cold days. To get more, use the date filters.
+  - Admins only. It shares the site's few downloads a minute with Download Data. Over them, the reply is 429.
 - It shows 100 cold days. The pager moves through them (`limit`, at most 1000, and `skip`). The filter and the order
   stay.
 - A day of kind `events` shows shape `events`, how many events it has, and no step.

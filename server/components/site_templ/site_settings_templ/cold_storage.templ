@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"nighttroop.t1d.nz/models/sitemodels"
@@ -48,6 +49,11 @@ func coldStoragePath(f *sitemodels.ColdStorageFilter, oldest bool) string {
 		return ColdStoragePath
 	}
 	return ColdStoragePath + "?" + values.Encode()
+}
+
+// coldDownloadPath is the CSV of the cold days the filter has
+func coldDownloadPath(f *sitemodels.ColdStorageFilter) string {
+	return ColdStoragePath + "/download" + strings.TrimPrefix(coldStoragePath(f, false), ColdStoragePath)
 }
 
 // orEmpty is a filter's value, or "" when it has none
@@ -188,6 +194,11 @@ templ coldStorageToolbar(page *sitemodels.ColdDays, f *sitemodels.ColdStorageFil
 				}
 			}
 		</form>
+		{{ download := coldDownloadPath(f) }}
+		@button.Button(button.Props{ID: "site--cold-storage--download", Href: download, Variant: button.VariantOutline, Attributes: templ.Attributes{"download": "", "title": i18n.T(ctx, "site.settings.cold_storage.download_note")}}) {
+			@icon.Download()
+			{ i18n.T(ctx, "site.settings.cold_storage.download") }
+		}
 		<div id="site--cold-storage--order" class="segmented flex w-fit">
 			@icon.ArrowUpDown(icon.Props{Class: "mx-1.5 size-4 text-gray-500"})
 			@nav.Toggle("site--cold-storage--order-newest", coldStoragePath(f, false), button.SizeSm, !f.Oldest) {

@@ -1157,6 +1157,18 @@ type ListColdDaysParams struct {
 // ListColdDaysParamsOrder defines parameters for ListColdDays.
 type ListColdDaysParamsOrder string
 
+// DownloadColdStorageParams defines parameters for DownloadColdStorage.
+type DownloadColdStorageParams struct {
+	// Kind Only this kind, e.g. glucose
+	Kind *string `form:"kind,omitempty" json:"kind,omitempty"`
+
+	// DateGt Only the UTC days after this day
+	DateGt *openapi_types.Date `form:"date_gt,omitempty" json:"date_gt,omitempty"`
+
+	// DateLt Only the UTC days before this day
+	DateLt *openapi_types.Date `form:"date_lt,omitempty" json:"date_lt,omitempty"`
+}
+
 // ListEventGroupsParams defines parameters for ListEventGroups.
 type ListEventGroupsParams struct {
 	// Limit At most 1000
@@ -2152,6 +2164,9 @@ type ClientInterface interface {
 	// ListColdDays request
 	ListColdDays(ctx context.Context, params *ListColdDaysParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DownloadColdStorage request
+	DownloadColdStorage(ctx context.Context, params *DownloadColdStorageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetColdDay request
 	GetColdDay(ctx context.Context, kind string, date openapi_types.Date, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -2952,6 +2967,18 @@ func (c *Client) NsV3Replace(ctx context.Context, collection NsCollection, ident
 
 func (c *Client) ListColdDays(ctx context.Context, params *ListColdDaysParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListColdDaysRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DownloadColdStorage(ctx context.Context, params *DownloadColdStorageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDownloadColdStorageRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -5856,6 +5883,87 @@ func NewListColdDaysRequest(server string, params *ListColdDaysParams) (*http.Re
 	return req, nil
 }
 
+// NewDownloadColdStorageRequest generates requests for DownloadColdStorage
+func NewDownloadColdStorageRequest(server string, params *DownloadColdStorageParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/cold-storage/download")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Kind != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "kind", runtime.ParamLocationQuery, *params.Kind); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.DateGt != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "date_gt", runtime.ParamLocationQuery, *params.DateGt); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.DateLt != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "date_lt", runtime.ParamLocationQuery, *params.DateLt); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetColdDayRequest generates requests for GetColdDay
 func NewGetColdDayRequest(server string, kind string, date openapi_types.Date) (*http.Request, error) {
 	var err error
@@ -7958,6 +8066,9 @@ type ClientWithResponsesInterface interface {
 	// ListColdDaysWithResponse request
 	ListColdDaysWithResponse(ctx context.Context, params *ListColdDaysParams, reqEditors ...RequestEditorFn) (*ListColdDaysResponse, error)
 
+	// DownloadColdStorageWithResponse request
+	DownloadColdStorageWithResponse(ctx context.Context, params *DownloadColdStorageParams, reqEditors ...RequestEditorFn) (*DownloadColdStorageResponse, error)
+
 	// GetColdDayWithResponse request
 	GetColdDayWithResponse(ctx context.Context, kind string, date openapi_types.Date, reqEditors ...RequestEditorFn) (*GetColdDayResponse, error)
 
@@ -9109,6 +9220,28 @@ func (r ListColdDaysResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ListColdDaysResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type DownloadColdStorageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSONDefault  *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r DownloadColdStorageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DownloadColdStorageResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -10545,6 +10678,15 @@ func (c *ClientWithResponses) ListColdDaysWithResponse(ctx context.Context, para
 		return nil, err
 	}
 	return ParseListColdDaysResponse(rsp)
+}
+
+// DownloadColdStorageWithResponse request returning *DownloadColdStorageResponse
+func (c *ClientWithResponses) DownloadColdStorageWithResponse(ctx context.Context, params *DownloadColdStorageParams, reqEditors ...RequestEditorFn) (*DownloadColdStorageResponse, error) {
+	rsp, err := c.DownloadColdStorage(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDownloadColdStorageResponse(rsp)
 }
 
 // GetColdDayWithResponse request returning *GetColdDayResponse
@@ -12425,6 +12567,32 @@ func ParseListColdDaysResponse(rsp *http.Response) (*ListColdDaysResponse, error
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDownloadColdStorageResponse parses an HTTP response from a DownloadColdStorageWithResponse call
+func ParseDownloadColdStorageResponse(rsp *http.Response) (*DownloadColdStorageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DownloadColdStorageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
