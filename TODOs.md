@@ -110,10 +110,6 @@
        snooze 30 minutes on: `{{ now }}` takes no minutes to add, so a test checks only the words before the time
     1. P4: The tests back sites up into a `.dbs` folder beside each test package, kept from run to run (`tests/api`:
        about 5 MB and 170 files a run): give the test config a data folder of the test's own
-    1. Steps of the test scripts (`tests/dsl/flow`) that pass when they cannot check, none of which hides a failure in
-       a test file now:
-        1. P4: `ASSERT_COUNT` does not fill in the `{{ }}` of its locator, as `ASSERT_VISIBLE` and `ASSERT_NOT_VISIBLE`
-           do, so one with a value in its locator finds nothing and can pass
     1. P5: `ASSERT_EQUALS` and `ASSERT_CONTAINS` cannot expect a text that starts with `.`, `@` or `#`, as the colour
        `"#ffffff"`: it is read as a path, and refused when nothing is there
 

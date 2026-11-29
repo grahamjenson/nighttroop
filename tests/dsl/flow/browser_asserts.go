@@ -545,7 +545,12 @@ type AssertCount struct {
 // as toasts, can time out. Otherwise it counts again until they are or visibleWait passes, as an HTMX swap can take a
 // moment to show what a click loaded.
 func (r *AssertCount) Execute(t *testing.T, ctx map[string]any, page playwright.Page, resps []playwright.Response) error {
-	locator := getLocator(r.Locator, page)
+	// Its locator can use the template, as that of AssertVisible can
+	rendered, err := Render(r.Locator, ctx)
+	if err != nil {
+		t.Fatalf("\n\n%s\n failed to render the locator: %v\n\n", r.ToErrorLine(), err)
+	}
+	locator := getLocator(rendered, page)
 	if locator == nil {
 		t.Fatalf("\n\n%s\n getLocator returned nil for rawLocator: %v\n\n", r.ToErrorLine(), r.Locator)
 	}
