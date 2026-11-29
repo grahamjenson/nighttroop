@@ -28,7 +28,8 @@ type PeriodReport struct {
 // Printable is the report to print of months, newest first, or that none has data: each month's overview and AGP on a page of its own, laid
 // out as Dexcom Clarity's are, flat under ruled headings, each page saying Nighttroop generated it and, at its foot, its
 // number and when. On a screen the pages are sheets on grey, with a button to print them that is not printed.
-templ Printable(generated time.Time, months []*PeriodReport) {
+templ Printable(generated time.Time, months []*PeriodReport, interventions *sitemodels.Interventions) {
+	{{ pages := 2*len(months) + 1 }}
 	@site_templ.Base() {
 		@heading.Title(i18n.T(ctx, "site.reports.print.title"))
 		// Printed smaller, so each page's report fits on it, with its colours, as its range bars are backgrounds
@@ -50,11 +51,19 @@ templ Printable(generated time.Time, months []*PeriodReport) {
 				<p id="site--print--none" class="mx-auto max-w-4xl px-4 text-gray-600">{ i18n.T(ctx, "site.reports.print.none", i18n.Data{"Months": PrintMonths - 1}) }</p>
 			}
 			for i, month := range months {
-				@sheet(sheetProps{ID: "site--print--overview-" + month.Period.Date, Name: i18n.T(ctx, "site.reports.overview.title"), Generated: generated, Period: month.Period, Page: 2*i + 1, Pages: 2 * len(months)}) {
+				@sheet(sheetProps{ID: "site--print--overview-" + month.Period.Date, Name: i18n.T(ctx, "site.reports.overview.title"), Generated: generated, Period: month.Period, Page: 2*i + 1, Pages: pages}) {
 					@overviewCards(month.Period, month.Days, month.Previous, false)
 				}
-				@sheet(sheetProps{ID: "site--print--agp-" + month.Period.Date, Name: "AGP", Generated: generated, Period: month.Period, Page: 2*i + 2, Pages: 2 * len(months)}) {
+				@sheet(sheetProps{ID: "site--print--agp-" + month.Period.Date, Name: "AGP", Generated: generated, Period: month.Period, Page: 2*i + 2, Pages: pages}) {
 					@agpCards(month.Period, month.Days, month.Previous, false)
+				}
+			}
+			// The interventions of the last days are the last page, as a clinician has no other page to see them on
+			if len(months) > 0 {
+				{{ first, _ := time.Parse(time.DateOnly, interventions.Days[0].Date) }}
+				@sheet(sheetProps{ID: "site--print--interventions", Name: i18n.T(ctx, "site.reports.interventions.title"), Generated: generated, Page: pages, Pages: pages,
+					Dates: i18n.T(ctx, "site.reports.interventions.since", i18n.Data{"First": first.Format(display.DayLayout)})}) {
+					@interventionCards(interventions, true)
 				}
 			}
 		</main>
@@ -64,6 +73,8 @@ templ Printable(generated time.Time, months []*PeriodReport) {
 // sheetProps are a printed page's: its report's name and period, when it was generated, and its number of how many
 type sheetProps struct {
 	ID, Name    string
+	// Dates are the page's days in words, for a report that is not of a Period
+	Dates string
 	Generated   time.Time
 	Period      *sitemodels.SiteSummaryPeriod
 	Page, Pages int
@@ -77,7 +88,13 @@ templ sheet(p sheetProps) {
 		<header class="flex items-start justify-between gap-3">
 			<div>
 				<h1 class="text-3xl font-bold">{ p.Name }</h1>
-				<p class="site--print--dates text-xs font-semibold">{ sheetDates(ctx, p.Period) }</p>
+				<p class="site--print--dates text-xs font-semibold">
+					if p.Period != nil {
+						{ sheetDates(ctx, p.Period) }
+					} else {
+						{ p.Dates }
+					}
+				</p>
 			</div>
 			<span class="flex items-center gap-1.5 text-sm font-semibold text-primary"><img src="/logo.svg" alt="" class="size-6"/>{ i18n.T(ctx, "site.reports.print.generated_by") }</span>
 		</header>

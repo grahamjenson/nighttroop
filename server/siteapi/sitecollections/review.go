@@ -310,10 +310,19 @@ func InterventionsHandler(w http.ResponseWriter, r *http.Request) {
 	if siteContext == nil {
 		return
 	}
-	records, err := recordsOf(r, siteContext)
-	if herr := apiutils.ErrorFor(err, "review"); herr != nil {
+	report, herr := interventionsOf(r, siteContext)
+	if herr != nil {
 		writeError(w, r, siteContext.AcceptType, herr)
 		return
+	}
+	WriteResponse(w, r, siteContext, http.StatusOK, report, site_reports_templ.Interventions(report), true)
+}
+
+// interventionsOf is the Interventions report of the site, for its page and for the printable report
+func interventionsOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels.Interventions, *apiutils.HTTPError) {
+	records, err := recordsOf(r, siteContext)
+	if herr := apiutils.ErrorFor(err, "review"); herr != nil {
+		return nil, herr
 	}
 	now := time.Now().In(siteContext.GetSiteTimezone())
 	report := &sitemodels.Interventions{Units: records.Units, Items: []*sitemodels.ReviewItem{}}
@@ -353,13 +362,12 @@ func InterventionsHandler(w http.ResponseWriter, r *http.Request) {
 	rows, err := sitedata.SummaryDaysSoFar(r.Context(), siteContext.SiteDB.Queries(), siteContext, report.Days[0].Date, report.Days[reviewDays].Date, now)
 	summaries, herr := apiutils.Searched(rows, err, "summary_daily", apiutils.WithContext(sitemodels.SummaryDailyFromDB, siteContext))
 	if herr != nil {
-		writeError(w, r, siteContext.AcceptType, herr)
-		return
+		return nil, herr
 	}
 	for _, summary := range summaries {
 		if day := days[summary.Date]; day != nil {
 			day.TimeInRange = summary.TimeInRange
 		}
 	}
-	WriteResponse(w, r, siteContext, http.StatusOK, report, site_reports_templ.Interventions(report), true)
+	return report, nil
 }
