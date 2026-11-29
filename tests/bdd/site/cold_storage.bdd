@@ -103,6 +103,11 @@ ASSERT_VISIBLE #site--cold-day--step >> text="5m0s"
 ASSERT_VISIBLE #site--cold-day--scale >> text="1"
 ASSERT_VISIBLE #site--cold-day--size >> text=/^\d+ bytes$/
 ASSERT_VISIBLE #site--cold-day--values >> text="1 / 288"
+// The day is drawn above its values: a mark for each step with a value, between the day's least and greatest
+ASSERT_DRAWN #site--cold-day--graph svg rect
+ASSERT_COUNT #site--cold-day--graph svg rect 1
+ASSERT_VISIBLE #site--cold-day--graph--max >> text="131"
+ASSERT_VISIBLE #site--cold-day--graph >> text="12:00"
 ASSERT_COUNT #site--cold-day--points li 1
 ASSERT_VISIBLE #site--cold-day--points li >> text=131
 ASSERT_NOT_VISIBLE #site--cold-day button
@@ -117,6 +122,8 @@ ASSERT_VISIBLE #site--cold-day--shape >> text="events"
 ASSERT_VISIBLE #site--cold-day--packing >> text=JSON
 ASSERT_NOT_VISIBLE #site--cold-day--step
 ASSERT_COUNT #site--cold-day--events li 1
+// A day of events has no graph
+ASSERT_NOT_VISIBLE #site--cold-day--graph
 ASSERT_VISIBLE #site--cold-day--events li >> text=food_intakes
 ASSERT_VISIBLE #site--cold-day--events li >> text=/"carbs":45/
 ASSERT_VISIBLE #site--cold-day--events li >> text=/"notes":"Pasta"/

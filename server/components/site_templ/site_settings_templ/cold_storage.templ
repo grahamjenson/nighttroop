@@ -253,6 +253,53 @@ templ coldEvents(id string, events []map[string]any, layout string) {
 	</ol>
 }
 
+// coldGraphHeight is how tall a day's graph is drawn, and its width is its count of steps
+const coldGraphHeight = 100.0
+
+// coldGraphMark is how tall a value's mark is on a day's graph
+const coldGraphMark = 3.0
+
+// coldGraphX is the step of a day's graph a point is drawn at
+func coldGraphX(day *sitemodels.ColdDay, point sitemodels.ColdPoint) string {
+	start, _ := time.Parse(time.DateOnly, day.Date)
+	return fmt.Sprint((point.At - start.UnixMilli()) / (max(day.StepSeconds, 1) * 1000))
+}
+
+// coldGraphY is how far down a day's graph a value's mark starts, from the day's greatest value at the top to its
+// least at the bottom, all of the mark inside the graph. A day of one value, or of the same value, is drawn in the
+// middle.
+func coldGraphY(day *sitemodels.ColdDay, value float64) string {
+	part := 0.5
+	if day.Min != nil && day.Max != nil && *day.Max > *day.Min {
+		part = (value - *day.Min) / (*day.Max - *day.Min)
+	}
+	return fmt.Sprintf("%.1f", (coldGraphHeight-coldGraphMark)*(1-part))
+}
+
+// coldGraph is a day of a series drawn: a mark for each step that has a value, across the UTC day from midnight, from
+// its least value at the bottom to its greatest at the top, which it names, so the day is seen at a glance and a gap
+// in it shows
+templ coldGraph(day *sitemodels.ColdDay) {
+	<figure id="site--cold-day--graph" class="rounded-md border border-gray-200 bg-white p-4">
+		<div class="flex gap-2">
+			<div class="flex flex-col justify-between text-right font-mono text-xs text-muted-foreground">
+				<span id="site--cold-day--graph--max">{ coldNumber(*day.Max) }</span>
+				<span id="site--cold-day--graph--min">{ coldNumber(*day.Min) }</span>
+			</div>
+			<svg class="h-32 w-full border-b border-l border-gray-200" viewBox={ fmt.Sprintf("0 0 %d %.0f", max(day.Steps, 1), coldGraphHeight) } preserveAspectRatio="none" role="img" aria-label={ i18n.T(ctx, "site.settings.cold_storage.graph", i18n.Data{"Kind": day.Kind, "Date": day.Date}) }>
+				for _, point := range day.Points {
+					<rect class="fill-primary" x={ coldGraphX(day, point) } y={ coldGraphY(day, point.Value) } width={ fmt.Sprint(max(float64(day.Steps)/200, 1)) } height={ fmt.Sprint(coldGraphMark) }></rect>
+				}
+			</svg>
+		</div>
+		<div class="ml-10 mt-1 flex justify-between font-mono text-xs text-muted-foreground">
+			for _, hour := range []string{"00:00", "06:00", "12:00", "18:00", "24:00"} {
+				<span>{ hour }</span>
+			}
+		</div>
+	</figure>
+}
+
 // coldFact is one thing a cold day says of itself
 templ coldFact(id, label, value string) {
 	<div>
@@ -295,6 +342,9 @@ templ ColdDay(day *sitemodels.ColdDay) {
 				<p class="text-sm text-muted-foreground">{ i18n.T(ctx, "site.settings.cold_storage.events_note") }</p>
 				@coldEvents("site--cold-day--events", day.Events, "15:04")
 			} else {
+				if len(day.Points) > 0 {
+					@coldGraph(day)
+				}
 				<p class="text-sm text-muted-foreground">{ i18n.T(ctx, "site.settings.cold_storage.points_note") }</p>
 				<ol id="site--cold-day--points" class="columns-2 gap-6 font-mono text-sm sm:columns-4 lg:columns-6">
 					for _, point := range day.Points {
