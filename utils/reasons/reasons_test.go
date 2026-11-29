@@ -61,6 +61,12 @@ func TestSuggest(t *testing.T) {
 		{"a dose alone in range says nothing", func(r *Record) { r.Units, r.Mgdl = 2, at(140) }, ""},
 		{"a dose after a site change is a prime", func(r *Record) { r.Units, r.Mgdl, r.AfterSiteChange = 0.7, at(240), true }, Prime},
 		{"with no glucose it says nothing", func(r *Record) { r.Carbs = 15 }, ""},
+		{"a few carbs alone in the night with no glucose treat a low", func(r *Record) { r.Carbs, r.Night = 15, true }, TreatLow},
+		{"a few carbs alone in the night while steady in range prevent a low", func(r *Record) { r.Carbs, r.Mgdl, r.Night = 10, at(120), true }, PreventLow},
+		{"a dose alone in the night with no glucose treats a high", func(r *Record) { r.Units, r.Night = 1, true }, TreatHigh},
+		{"a dose alone in the night in range prevents a high", func(r *Record) { r.Units, r.Mgdl, r.Night = 1, at(140), true }, PreventHigh},
+		{"many carbs alone in the night say nothing", func(r *Record) { r.Carbs, r.Night = 60, true }, ""},
+		{"carbs with a dose in the night are still a meal", func(r *Record) { r.Carbs, r.PairedWithin, r.Night = 30, within(0), true }, Meal},
 		{"carbs with a dose and no glucose are still a meal", func(r *Record) { r.Carbs, r.PairedWithin = 30, within(0) }, Meal},
 	}
 	for _, tt := range tests {
@@ -70,4 +76,8 @@ func TestSuggest(t *testing.T) {
 			require.Equal(t, tt.want, Suggest(record))
 		})
 	}
+	require.True(t, IsNight(time.Date(2026, 1, 2, 2, 0, 0, 0, time.UTC)))
+	require.True(t, IsNight(time.Date(2026, 1, 2, 5, 59, 0, 0, time.UTC)))
+	require.False(t, IsNight(time.Date(2026, 1, 2, 6, 0, 0, 0, time.UTC)))
+	require.False(t, IsNight(time.Date(2026, 1, 2, 23, 0, 0, 0, time.UTC)))
 }

@@ -1,13 +1,14 @@
 package site_reports_templ
 
 import (
+	"context"
 	"fmt"
 	"nighttroop.t1d.nz/models/sitemodels"
+	"nighttroop.t1d.nz/server/components/card"
+	"nighttroop.t1d.nz/server/components/echart"
 	"nighttroop.t1d.nz/server/components/heading"
 	"nighttroop.t1d.nz/server/components/nav"
 	"nighttroop.t1d.nz/server/components/site_templ/site_data_templ"
-	"nighttroop.t1d.nz/server/components/echart"
-	"nighttroop.t1d.nz/server/components/card"
 	"nighttroop.t1d.nz/server/components/ui/table"
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/i18n"
@@ -16,6 +17,14 @@ import (
 
 // against are the messages of what an intervention was against
 var against = map[string]string{"low": "site.reports.interventions.low", "high": "site.reports.interventions.high"}
+
+// eachDayNote is what the Each day chart is, and on a screen, that a day can be pointed at and tapped
+func eachDayNote(ctx context.Context, printed bool) string {
+	if printed {
+		return i18n.T(ctx, "site.reports.interventions.each_day_help")
+	}
+	return i18n.T(ctx, "site.reports.interventions.each_day_help") + " " + i18n.T(ctx, "site.reports.interventions.each_day_tap")
+}
 
 // aDay is a count of the report's days as a mean a day, to one decimal place
 func aDay(count int64, days int) *float64 {
@@ -30,33 +39,42 @@ templ Interventions(p *sitemodels.SiteSummaryPeriod, report *sitemodels.Interven
 	<div id="site--reports--interventions" class="w-full space-y-4 py-4">
 		@periodHeader("interventions", i18n.T(ctx, "site.reports.interventions.title"), p)
 		<p class="text-sm text-muted-foreground">{ i18n.T(ctx, "site.reports.interventions.about") }</p>
-		<div class="grid gap-4 lg:grid-cols-2 print:grid-cols-2">
-			@card.Card(card.Props{ID: "site--reports--interventions--summary", Title: i18n.T(ctx, "site.reports.interventions.summary")}) {
-				<dl class="divide-y divide-gray-200">
-					@metric("site--reports--interventions--low", i18n.T(ctx, "site.reports.interventions.low_a_day"), i18n.T(ctx, "site.reports.interventions.in_all", i18n.Data{"Count": report.Low}),
-						display.Value(ctx, aDay(report.Low, len(report.Days)), ""), "")
-					@metric("site--reports--interventions--high", i18n.T(ctx, "site.reports.interventions.high_a_day"), i18n.T(ctx, "site.reports.interventions.in_all", i18n.Data{"Count": report.High}),
-						display.Value(ctx, aDay(report.High, len(report.Days)), ""), "")
-					@metric("site--reports--interventions--tir", i18n.T(ctx, "site.reports.interventions.time_in_range"), i18n.T(ctx, "site.reports.agp.goal", i18n.Data{"Goal": ">70%"}),
-						display.Percent(report.TimeInRange), "")
-					@metric("site--reports--interventions--unsorted", i18n.T(ctx, "site.reports.interventions.unsorted"), "", fmt.Sprint(report.Unsorted), "") {
-						if report.Unsorted > 0 {
-							@nav.Link("site--reports--interventions--review", site_data_templ.ReviewPath, "text-xs underline") {
-								{ i18n.T(ctx, "site.reports.interventions.review") }
-							}
+		@interventionCards(report, false)
+	</div>
+}
+
+// interventionCards are the report's figures, its hours of the day and its days. On a screen they have each
+// intervention too, the link to the Review page, and a day opens its report; printed, they are short enough for one
+// page.
+templ interventionCards(report *sitemodels.Interventions, printed bool) {
+	<div class="grid gap-4 lg:grid-cols-2 print:grid-cols-2">
+		@card.Card(card.Props{ID: "site--reports--interventions--summary", Title: i18n.T(ctx, "site.reports.interventions.summary")}) {
+			<dl class="divide-y divide-gray-200">
+				@metric("site--reports--interventions--low", i18n.T(ctx, "site.reports.interventions.low_a_day"), i18n.T(ctx, "site.reports.interventions.in_all", i18n.Data{"Count": report.Low}),
+					display.Value(ctx, aDay(report.Low, len(report.Days)), ""), "")
+				@metric("site--reports--interventions--high", i18n.T(ctx, "site.reports.interventions.high_a_day"), i18n.T(ctx, "site.reports.interventions.in_all", i18n.Data{"Count": report.High}),
+					display.Value(ctx, aDay(report.High, len(report.Days)), ""), "")
+				@metric("site--reports--interventions--tir", i18n.T(ctx, "site.reports.interventions.time_in_range"), i18n.T(ctx, "site.reports.agp.goal", i18n.Data{"Goal": ">70%"}),
+					display.Percent(report.TimeInRange), "")
+				@metric("site--reports--interventions--unsorted", i18n.T(ctx, "site.reports.interventions.unsorted"), "", fmt.Sprint(report.Unsorted), "") {
+					if report.Unsorted > 0 && !printed {
+						@nav.Link("site--reports--interventions--review", site_data_templ.ReviewPath, "text-xs underline") {
+							{ i18n.T(ctx, "site.reports.interventions.review") }
 						}
 					}
-				</dl>
-			}
-			@card.Card(card.Props{ID: "site--reports--interventions--time-of-day", Title: i18n.T(ctx, "site.reports.interventions.time_of_day"), Note: i18n.T(ctx, "site.reports.interventions.time_of_day_help")}) {
-				{{ hours := hoursChart(ctx, report) }}
-				@echart.Chart("site--reports--interventions--hours", hours.ChartID, hours.RenderSnippet().Script)
-			}
-		</div>
-		@card.Card(card.Props{ID: "site--reports--interventions--each-day", Title: i18n.T(ctx, "site.reports.interventions.each_day"), Note: i18n.T(ctx, "site.reports.interventions.each_day_help")}) {
-			{{ days := daysChart(ctx, report) }}
-			@echart.Chart("site--reports--interventions--days", days.ChartID, days.RenderSnippet().Script)
+				}
+			</dl>
 		}
+		@card.Card(card.Props{ID: "site--reports--interventions--time-of-day", Title: i18n.T(ctx, "site.reports.interventions.time_of_day"), Note: i18n.T(ctx, "site.reports.interventions.time_of_day_help")}) {
+			{{ hours := hoursChart(ctx, report) }}
+			@echart.Chart("site--reports--interventions--hours", hours.ChartID, hours.RenderSnippet().Script)
+		}
+	</div>
+	@card.Card(card.Props{ID: "site--reports--interventions--each-day", Title: i18n.T(ctx, "site.reports.interventions.each_day"), Note: eachDayNote(ctx, printed)}) {
+		{{ days := daysChart(ctx, report, !printed) }}
+		@echart.Chart("site--reports--interventions--days", days.ChartID, days.RenderSnippet().Script)
+	}
+	if !printed {
 		@card.Card(card.Props{Title: i18n.T(ctx, "site.reports.interventions.each")}) {
 			if len(report.Items) == 0 {
 				<p id="site--reports--interventions--none" class="text-sm text-gray-500">{ i18n.T(ctx, "site.reports.interventions.none") }</p>
@@ -107,5 +125,5 @@ templ Interventions(p *sitemodels.SiteSummaryPeriod, report *sitemodels.Interven
 				}
 			}
 		}
-	</div>
+	}
 }

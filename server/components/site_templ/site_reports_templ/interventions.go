@@ -61,8 +61,8 @@ func hoursChart(ctx context.Context, report *sitemodels.Interventions) *charts.B
 }
 
 // daysChart is the interventions of each day, with the day's time in range as a line on a percent axis on the right.
-// Tapping a day opens the report of that day.
-func daysChart(ctx context.Context, report *sitemodels.Interventions) *charts.Bar {
+// With links, tapping a day opens the report of that day.
+func daysChart(ctx context.Context, report *sitemodels.Interventions, links bool) *charts.Bar {
 	var labels, names, paths []string
 	var low, high []int64
 	inRange := []opts.LineData{}
@@ -85,6 +85,9 @@ func daysChart(ctx context.Context, report *sitemodels.Interventions) *charts.Ba
 		charts.WithLineChartOpts(opts.LineChart{YAxisIndex: 1, ConnectNulls: opts.Bool(false), ShowSymbol: opts.Bool(true)}),
 		charts.WithItemStyleOpts(opts.ItemStyle{Color: glucoseInRange}), charts.WithLineStyleOpts(opts.LineStyle{Color: glucoseInRange, Width: 2}))
 	chart.Overlap(line)
+	if !links {
+		return chart
+	}
 	chart.AddJSFuncs("%MY_ECHARTS%.on('click', function (p) { var paths = [" + strings.Join(paths, ",") + "]; if (paths[p.dataIndex]) { window.location.href = paths[p.dataIndex]; } });")
 	return chart
 }

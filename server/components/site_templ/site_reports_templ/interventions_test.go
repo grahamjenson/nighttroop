@@ -24,10 +24,12 @@ func TestInterventionsChartsHaveTheAGPColours(t *testing.T) {
 	require.Contains(t, hours, `"color":"`+glucoseLow+`"`)
 	require.Contains(t, hours, `"color":"`+glucoseHigh+`"`)
 	require.Contains(t, hours, `"value":3`)
-	days := daysChart(t.Context(), report).RenderSnippet()
+	days := daysChart(t.Context(), report, true).RenderSnippet()
 	require.Contains(t, days.Option, `"color":"`+glucoseInRange+`"`)
 	require.Contains(t, days.Option, `"value":72.5`)
 	require.Contains(t, days.Option, `"value":"-"`)
 	require.Contains(t, days.Option, `"max":100`)
 	require.True(t, strings.Contains(days.Script, "'/reports/interventions/day-2026-01-30','/reports/interventions/day-2026-01-31'"))
+	// Printed, a day opens nothing
+	require.NotContains(t, daysChart(t.Context(), report, false).RenderSnippet().Script, "/reports/interventions/day-")
 }

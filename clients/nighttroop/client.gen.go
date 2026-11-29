@@ -635,8 +635,11 @@ type ReviewItem struct {
 	Multiplier *float32 `json:"multiplier"`
 
 	// Name The food's name, or the profile's of a switch
-	Name       *string `json:"name"`
-	OccurredAt int64   `json:"occurred_at"`
+	Name *string `json:"name"`
+
+	// Night It was from 00:00 to 05:59 of the settings' timezone
+	Night      *bool `json:"night,omitempty"`
+	OccurredAt int64 `json:"occurred_at"`
 
 	// Previous low or high: the intervention before it, when 6 hours or less before
 	Previous        *string `json:"previous"`

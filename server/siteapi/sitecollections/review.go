@@ -148,7 +148,9 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 	units := sitemodels.ContextUnits(siteContext)
 	item := func(kind, id string, at int64, reason *string, others []int64, options []string) (*sitemodels.ReviewItem, reasons.Record) {
 		item := &sitemodels.ReviewItem{Kind: kind, ID: id, OccurredAt: at, Reason: reason, Reasons: options}
-		record := reasons.Record{At: time.UnixMilli(at), LowMgdl: float64(low), HighMgdl: float64(high)}
+		record := reasons.Record{At: time.UnixMilli(at).In(siteContext.GetSettings().Location()), LowMgdl: float64(low), HighMgdl: float64(high)}
+		record.Night = reasons.IsNight(record.At)
+		item.Night = record.Night
 		if i := nearest(glucoseAt, at); i >= 0 {
 			record.Mgdl = &glucose[i].Mgdl
 			item.Reading = new(units.FromMGDL(glucose[i].Mgdl))
@@ -292,7 +294,13 @@ func ReviewReasonHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, siteContext.AcceptType, herr)
 		return
 	}
-	WriteResponse(w, r, siteContext, http.StatusOK, given, site_data_templ.ReviewTagged(given.Reason), false)
+	// The page again, without the record: its day's heading and its group go with it, and the next record comes in
+	review, err := reviewOf(r, siteContext)
+	if herr := apiutils.ErrorFor(err, "review"); herr != nil {
+		writeError(w, r, siteContext.AcceptType, herr)
+		return
+	}
+	WriteResponse(w, r, siteContext, http.StatusOK, given, site_data_templ.ReviewTagged(review, given.Reason), false)
 }
 
 // interventionChain is how long after an intervention the next is said to follow it, as a low after a correction dose
@@ -307,24 +315,32 @@ func InterventionsHandler(w http.ResponseWriter, r *http.Request) {
 	if siteContext == nil {
 		return
 	}
-	now, location := time.Now(), siteContext.GetSiteTimezone()
-	id := cmp.Or(chi.URLParam(r, "id"), "fortnight-"+sitedata.LocalDate(now, location, 0))
-	row, rows, err := sitedata.SummaryReport(r.Context(), siteContext.SiteDB.Queries(), siteContext, id, now)
-	if notFound := (*apiutils.HTTPError)(nil); errors.As(err, &notFound) {
-		writeError(w, r, siteContext.AcceptType, notFound)
-		return
-	}
-	summaries, herr := apiutils.Searched(rows, err, "summary_daily", apiutils.WithContext(sitemodels.SummaryDailyFromDB, siteContext))
+	period, report, herr := interventionsOf(r, siteContext, chi.URLParam(r, "id"))
 	if herr != nil {
 		writeError(w, r, siteContext.AcceptType, herr)
 		return
+	}
+	WriteResponse(w, r, siteContext, http.StatusOK, report, site_reports_templ.Interventions(period, report), true)
+}
+
+// interventionsOf is the Interventions report of the period the id names, the fortnight to today when it is "", and
+// the period, for its page and for the printable report
+func interventionsOf(r *http.Request, siteContext *httputils.SiteContext, id string) (*sitemodels.SiteSummaryPeriod, *sitemodels.Interventions, *apiutils.HTTPError) {
+	now, location := time.Now(), siteContext.GetSiteTimezone()
+	id = cmp.Or(id, "fortnight-"+sitedata.LocalDate(now, location, 0))
+	row, rows, err := sitedata.SummaryReport(r.Context(), siteContext.SiteDB.Queries(), siteContext, id, now)
+	if notFound := (*apiutils.HTTPError)(nil); errors.As(err, &notFound) {
+		return nil, nil, notFound
+	}
+	summaries, herr := apiutils.Searched(rows, err, "summary_daily", apiutils.WithContext(sitemodels.SummaryDailyFromDB, siteContext))
+	if herr != nil {
+		return nil, nil, herr
 	}
 	period := sitemodels.SummaryPeriodFromDB(row, siteContext)
 	until := min(row.EndAt, now.UnixMilli())
 	records, err := recordsOf(r, siteContext, row.StartAt, until)
 	if herr := apiutils.ErrorFor(err, "review"); herr != nil {
-		writeError(w, r, siteContext.AcceptType, herr)
-		return
+		return nil, nil, herr
 	}
 	report := &sitemodels.Interventions{Period: row.Period, Start: row.StartAt, End: row.EndAt, Units: records.Units,
 		TimeInRange: period.TimeInRange, Items: []*sitemodels.ReviewItem{}}
@@ -370,5 +386,5 @@ func InterventionsHandler(w http.ResponseWriter, r *http.Request) {
 		report.Items = append(report.Items, item)
 	}
 	slices.Reverse(report.Items)
-	WriteResponse(w, r, siteContext, http.StatusOK, report, site_reports_templ.Interventions(period, report), true)
+	return period, report, nil
 }

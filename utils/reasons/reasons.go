@@ -111,7 +111,13 @@ type Record struct {
 	// in the hours around it, and AfterSiteChange whether a site or pod change was in the 15 minutes before a dose
 	PairedWithin    *time.Duration
 	AfterSiteChange bool
+	// Night is whether it was given in the night, where the person is (see IsNight)
+	Night bool
 }
+
+// IsNight is whether a time is in the night, from midnight until 6 in the morning of its timezone, when a person
+// sleeps: carbs or a dose given then are most likely an intervention
+func IsNight(at time.Time) bool { return at.Hour() < 6 }
 
 const (
 	// mealWindow is how near carbs and a dose are to be a meal, and aloneWindow how far a dose is from carbs to be
@@ -126,7 +132,8 @@ const (
 
 // Suggest is the reserved reason a record is most likely of, or "" when it cannot say. The first that fits: carbs and
 // a dose together are a meal; a few carbs alone while low are low, and while near low or falling are prevent-low; a
-// dose just after a site change is a prime; a dose alone while high is high.
+// dose just after a site change is a prime; a dose alone while high is high. In the night, a few carbs alone or a dose
+// alone are an intervention whatever glucose is: low or high with no reading, and prevent-low or prevent-high with one.
 func Suggest(r Record) string {
 	paired := r.PairedWithin != nil && *r.PairedWithin <= mealWindow
 	alone := r.PairedWithin == nil || *r.PairedWithin > aloneWindow
@@ -141,6 +148,14 @@ func Suggest(r Record) string {
 		return Prime
 	case r.Units > 0 && alone && r.Mgdl != nil && *r.Mgdl > r.HighMgdl:
 		return TreatHigh
+	case r.Night && alone && r.Carbs > 0 && r.Carbs <= lowTreatmentCarbs && r.Mgdl == nil:
+		return TreatLow
+	case r.Night && alone && r.Carbs > 0 && r.Carbs <= lowTreatmentCarbs:
+		return PreventLow
+	case r.Night && alone && r.Units > 0 && r.Mgdl == nil:
+		return TreatHigh
+	case r.Night && alone && r.Units > 0:
+		return PreventHigh
 	}
 	return ""
 }

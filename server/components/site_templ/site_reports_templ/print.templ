@@ -28,7 +28,8 @@ type PeriodReport struct {
 // Printable is the report to print of months, newest first, or that none has data: each month's overview and AGP on a page of its own, laid
 // out as Dexcom Clarity's are, flat under ruled headings, each page saying Nighttroop generated it and, at its foot, its
 // number and when. On a screen the pages are sheets on grey, with a button to print them that is not printed.
-templ Printable(generated time.Time, months []*PeriodReport) {
+templ Printable(generated time.Time, months []*PeriodReport, interventionsPeriod *sitemodels.SiteSummaryPeriod, interventions *sitemodels.Interventions) {
+	{{ pages := 2*len(months) + 1 }}
 	@site_templ.Base() {
 		@heading.Title(i18n.T(ctx, "site.reports.print.title"))
 		// Printed smaller, so each page's report fits on it, with its colours, as its range bars are backgrounds
@@ -50,11 +51,17 @@ templ Printable(generated time.Time, months []*PeriodReport) {
 				<p id="site--print--none" class="mx-auto max-w-4xl px-4 text-gray-600">{ i18n.T(ctx, "site.reports.print.none", i18n.Data{"Months": PrintMonths - 1}) }</p>
 			}
 			for i, month := range months {
-				@sheet(sheetProps{ID: "site--print--overview-" + month.Period.Date, Name: i18n.T(ctx, "site.reports.overview.title"), Generated: generated, Period: month.Period, Page: 2*i + 1, Pages: 2 * len(months)}) {
+				@sheet(sheetProps{ID: "site--print--overview-" + month.Period.Date, Name: i18n.T(ctx, "site.reports.overview.title"), Generated: generated, Period: month.Period, Page: 2*i + 1, Pages: pages}) {
 					@overviewCards(month.Period, month.Days, month.Previous, false)
 				}
-				@sheet(sheetProps{ID: "site--print--agp-" + month.Period.Date, Name: "AGP", Generated: generated, Period: month.Period, Page: 2*i + 2, Pages: 2 * len(months)}) {
+				@sheet(sheetProps{ID: "site--print--agp-" + month.Period.Date, Name: "AGP", Generated: generated, Period: month.Period, Page: 2*i + 2, Pages: pages}) {
 					@agpCards(month.Period, month.Days, month.Previous, false)
+				}
+			}
+			// The interventions of the last days are the last page, as a clinician has no other page to see them on
+			if len(months) > 0 {
+				@sheet(sheetProps{ID: "site--print--interventions", Name: i18n.T(ctx, "site.reports.interventions.title"), Generated: generated, Period: interventionsPeriod, Page: pages, Pages: pages}) {
+					@interventionCards(interventions, true)
 				}
 			}
 		</main>

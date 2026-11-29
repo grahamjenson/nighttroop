@@ -1097,6 +1097,7 @@
           "kind": { "type": "string", "description": "insulin, food, temp_target (an override is one) or profile_switch" },
           "id": { "type": "string" },
           "occurred_at": { "type": "integer", "format": "int64" },
+          "night": { "type": "boolean", "description": "It was from 00:00 to 05:59 of the settings' timezone" },
           "units": { "type": "number", "nullable": true, "description": "Units of insulin, for a dose" },
           "carbs": { "type": "number", "nullable": true, "description": "Grams of carbs, for food" },
           "name": { "type": "string", "nullable": true, "description": "The food's name, or the profile's of a switch" },

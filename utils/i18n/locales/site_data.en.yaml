@@ -50,6 +50,8 @@ site:
       choose: "Choose a reason"
       suggested: "(suggested)"
       falling: "Glucose was falling"
+      night: "Night"
+      night_help: "From midnight until 6 in the morning. Carbs or insulin given then are most likely an intervention."
       save: "Save"
       saved: "Reason saved: {{.Reason}}"
       reason_low: "Low"
