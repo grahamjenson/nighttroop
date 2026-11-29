@@ -126,6 +126,12 @@
     transition: grid-template-rows 300ms ease-in, padding 300ms ease-in, opacity 300ms, transform 300ms !important;
 }
 
+/* A record of the Review page given a reason fades while the page waits to be morphed without it (see reviewRow) */
+.htmx-swapping [data-review-leaving] {
+    opacity: 0;
+    transition: opacity 300ms ease-out;
+}
+
 /* A connector the site does not have is only its tile, in a grid of them under Add a connector, until the tile is
    pressed. Then, as for one the site has, it is its whole form and no tile. With no tile left, the heading goes. */
 [data-connectors] {
@@ -163,6 +169,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .htmx-swapping [data-review-leaving] {
+        transition: none;
+    }
+
     #toaster > [data-tui-toast] {
         animation: none;
         transition: none !important;

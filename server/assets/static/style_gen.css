@@ -4178,6 +4178,10 @@
   padding-block: 0;
   transition: grid-template-rows 300ms ease-in, padding 300ms ease-in, opacity 300ms, transform 300ms !important;
 }
+.htmx-swapping [data-review-leaving] {
+  opacity: 0;
+  transition: opacity 300ms ease-out;
+}
 [data-connectors] {
   grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
   form, [data-connectors-add] {
@@ -4209,6 +4213,9 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .htmx-swapping [data-review-leaving] {
+    transition: none;
+  }
   #toaster > [data-tui-toast] {
     animation: none;
     transition: none !important;

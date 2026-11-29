@@ -608,6 +608,51 @@ func (r *AssertRightAligned) ToErrorLine() string {
 }
 
 // AssertTitle checks the browser tab's title, e.g. ASSERT_TITLE Glucose Readings · Nighttroop
+// AssertInView is an element in sight as the page and the boxes it is in are scrolled now, without scrolling to it:
+// an item of a menu or a scrolling box, or a row a page kept in place as it changed
+type AssertInView struct {
+	Locator  string
+	TestPath string
+	TestLine int
+}
+
+// inViewScript is whether the element is, at least in part, in the window and in each box it is in that scrolls or
+// clips, as they are scrolled now
+const inViewScript = `el => {
+	const r = el.getBoundingClientRect();
+	if (r.height === 0 || r.bottom <= 0 || r.top >= innerHeight) return false;
+	for (let box = el.parentElement; box !== null && box !== document.body; box = box.parentElement) {
+		const s = getComputedStyle(box);
+		if (s.overflowX === "visible" && s.overflowY === "visible") continue;
+		const b = box.getBoundingClientRect();
+		if (r.bottom <= b.top || r.top >= b.bottom) return false;
+	}
+	return true;
+}`
+
+func (r *AssertInView) Execute(t *testing.T, ctx map[string]any, page playwright.Page, resps []playwright.Response) error {
+	locator := page.Locator(r.Locator).First()
+	waitForVisible(page.Locator(r.Locator))
+	// A page that is still changing, as by a swap after a delay, is checked until visibleWait passes
+	inView, err := locator.Evaluate(inViewScript, nil, playwright.LocatorEvaluateOptions{Timeout: readWait})
+	for deadline := time.Now().Add(visibleWait * time.Millisecond); err == nil && inView != true && time.Now().Before(deadline); {
+		time.Sleep(50 * time.Millisecond)
+		inView, err = locator.Evaluate(inViewScript, nil, playwright.LocatorEvaluateOptions{Timeout: readWait})
+	}
+	if err != nil {
+		t.Fatalf("\n\n%s\n failed to check the element is in view: %v\n\n", r.ToErrorLine(), err)
+	}
+	if inView != true {
+		where, _ := locator.Evaluate(`el => "its top is at " + Math.round(el.getBoundingClientRect().top) + "px of a " + innerHeight + "px window, scrolled " + Math.round(scrollY) + "px"`, nil, playwright.LocatorEvaluateOptions{Timeout: readWait})
+		t.Fatalf("\n\n%s\n assertInView failed: the element is out of view, and scrolling to it is not checked: %v\n\n", r.ToErrorLine(), where)
+	}
+	return nil
+}
+
+func (r *AssertInView) ToErrorLine() string {
+	return fmt.Sprintf("%s:%d: expected %s in view without scrolling to it", r.TestPath, r.TestLine, r.Locator)
+}
+
 // AssertFits is the page fitting in the window, wide and high, so none of it needs scrolling to see
 type AssertFits struct {
 	TestPath string

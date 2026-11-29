@@ -1,0 +1,66 @@
+MIDDAY_TIMEZONE
+INCLUDE steps/new_site_admin.steps
+ASSERT_VISIBLE "Nighttroop"
+
+// Bulk sorting: a person scrolls down a long Review page and saves one record after another. Each saved record
+// fades and goes, and the records around it stay where they are, so the next one's Save is under the pointer.
+// 24 doses, 15 minutes apart this morning, none with a reason: under the day's heading, row n+1 is the dose of n U
+POST /data/insulin {"dose": 1, "occurred_at": {{ itime 15 }}}
+POST /data/insulin {"dose": 2, "occurred_at": {{ itime 30 }}}
+POST /data/insulin {"dose": 3, "occurred_at": {{ itime 45 }}}
+POST /data/insulin {"dose": 4, "occurred_at": {{ itime 60 }}}
+POST /data/insulin {"dose": 5, "occurred_at": {{ itime 75 }}}
+POST /data/insulin {"dose": 6, "occurred_at": {{ itime 90 }}}
+POST /data/insulin {"dose": 7, "occurred_at": {{ itime 105 }}}
+POST /data/insulin {"dose": 8, "occurred_at": {{ itime 120 }}}
+POST /data/insulin {"dose": 9, "occurred_at": {{ itime 135 }}}
+POST /data/insulin {"dose": 10, "occurred_at": {{ itime 150 }}}
+POST /data/insulin {"dose": 11, "occurred_at": {{ itime 165 }}}
+POST /data/insulin {"dose": 12, "occurred_at": {{ itime 180 }}}
+POST /data/insulin {"dose": 13, "occurred_at": {{ itime 195 }}}
+POST /data/insulin {"dose": 14, "occurred_at": {{ itime 210 }}}
+POST /data/insulin {"dose": 15, "occurred_at": {{ itime 225 }}}
+POST /data/insulin {"dose": 16, "occurred_at": {{ itime 240 }}}
+POST /data/insulin {"dose": 17, "occurred_at": {{ itime 255 }}}
+POST /data/insulin {"dose": 18, "occurred_at": {{ itime 270 }}}
+POST /data/insulin {"dose": 19, "occurred_at": {{ itime 285 }}}
+POST /data/insulin {"dose": 20, "occurred_at": {{ itime 300 }}}
+POST /data/insulin {"dose": 21, "occurred_at": {{ itime 315 }}}
+POST /data/insulin {"dose": 22, "occurred_at": {{ itime 330 }}}
+POST /data/insulin {"dose": 23, "occurred_at": {{ itime 345 }}}
+POST /data/insulin {"dose": 24, "occurred_at": {{ itime 360 }}}
+// On a phone, where each record is a block and the page is long, a save scrolled the page far away
+WINDOW 390x844
+GOTO /data/review
+ASSERT_STATUS 200
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 24
+
+// Scrolled down, with the dose of 12 U in the middle of the window and the rows either side of it in view, it is
+// given a reason and saved
+SCROLL 1200
+ASSERT_IN_VIEW #site--data--review--table>tbody>tr:nth-child(11)
+ASSERT_IN_VIEW #site--data--review--table>tbody>tr:nth-child(15)
+INPUT #site--data--review--table>tbody>tr:nth-child(13)>td>form>select other
+// While it is saved, its row is the one marked as leaving, which fades as the page is changed
+HOLD /data/review/insulin/*
+CLICK #site--data--review--table>tbody>tr:nth-child(13)>td>form>button
+ASSERT_HELD /data/review/insulin/*
+ASSERT_COUNT #site--data--review--table tr[data-review-leaving] 1
+ASSERT_COUNT #site--data--review--table>tbody>tr:nth-child(13)[data-review-leaving] 1
+RELEASE /data/review/insulin/*
+// It goes, and the dose of 13 U takes its place: the rows either side are still in view, the page not scrolled away
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 23
+ASSERT_IN_VIEW #site--data--review--table>tbody>tr:nth-child(11)
+ASSERT_IN_VIEW #site--data--review--table>tbody>tr:nth-child(15)
+ASSERT_VISIBLE #site--data--review--table>tbody>tr:nth-child(13)>td:nth-child(2)>>text=13U
+ASSERT_TEXT_VISIBLE Reason saved: Other
+SCREENSHOT review_bulk_saved
+
+// and saving it and the next in a row keeps them in view too
+INPUT #site--data--review--table>tbody>tr:nth-child(13)>td>form>select other
+CLICK #site--data--review--table>tbody>tr:nth-child(13)>td>form>button
+ASSERT_STATUS 200
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 22
+ASSERT_IN_VIEW #site--data--review--table>tbody>tr:nth-child(11)
+ASSERT_IN_VIEW #site--data--review--table>tbody>tr:nth-child(15)
+ASSERT_VISIBLE #site--data--review--table>tbody>tr:nth-child(13)>td:nth-child(2)>>text=14U
