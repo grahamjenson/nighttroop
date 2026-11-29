@@ -49,9 +49,6 @@
     1. P4: Control's email to a site is sent with its request's context, and an email that was not sent does not
        count, so an admin's client that drops its request while Resend takes the email may send a site more than one
        a day: send it with a context the client cannot cancel, as a verification email is
-    1. P4: A password recovery email's wait of an hour is checked and kept in two steps (`POSTRecover`: `Wait`, then
-       `Sent`), so requests at once may each send one to the admin's verified email: take the hour with `Claim` of
-       `mail.Links`, and remove `Wait`
     1. P5: The FCM and APNs token caches (`utils/push`) keep the tokens of a deleted site's push credentials until
        4096 others are used, as `DeleteSites` deletes them without their IDs: forget them with `push.Forget`
     1. P5: `mail.Links` keeps the link last sent for each site and control admin, and a deleted one's stays: forget
@@ -94,8 +91,6 @@
 1. Site usability:
     1. P5: The dose and carbs boxes of the add and details forms open a phone's full keyboard, as they take a
        negative value and a phone's number keys have no minus sign: decide a way to take back a value with number keys
-    1. P5: A site's pages are 2 px wider than a 320 px window, the narrowest phone's, so the page scrolls sideways
-       (`ASSERT_FITS` fails on `/data/insulin` at `WINDOW 320x1200`): find what is too wide
 
 1. Migrations (from the audit of what happens when one fails):
     1. P1: Decide the deploy tools from the gaps in `docs/deploy.md`, which lists each way a deploy can fail and what
@@ -108,10 +103,6 @@
        snooze 30 minutes on: `{{ now }}` takes no minutes to add, so a test checks only the words before the time
     1. P4: The tests back sites up into a `.dbs` folder beside each test package, kept from run to run (`tests/api`:
        about 5 MB and 170 files a run): give the test config a data folder of the test's own
-    1. Steps of the test scripts (`tests/dsl/flow`) that pass when they cannot check, none of which hides a failure in
-       a test file now:
-        1. P4: `ASSERT_COUNT` does not fill in the `{{ }}` of its locator, as `ASSERT_VISIBLE` and `ASSERT_NOT_VISIBLE`
-           do, so one with a value in its locator finds nothing and can pass
     1. P5: `ASSERT_EQUALS` and `ASSERT_CONTAINS` cannot expect a text that starts with `.`, `@` or `#`, as the colour
        `"#ffffff"`: it is read as a path, and refused when nothing is there
 

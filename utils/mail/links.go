@@ -40,17 +40,6 @@ func NewLinks(lasts, every time.Duration) *Links {
 	return &Links{lasts: lasts, every: every, byOwner: map[string]link{}}
 }
 
-// Wait is how long until owner may be sent another link, 0 for now
-func (l *Links) Wait(owner string) time.Duration {
-	l.lock.Lock()
-	defer l.lock.Unlock()
-	last, sent := l.byOwner[owner]
-	if !sent {
-		return 0
-	}
-	return max(0, l.every-time.Since(last.sentAt))
-}
-
 // Claim takes owner's turn to be sent a link, before the email is sent and in one step, so requests at once send one
 // email. If wait is not 0, owner is sent none for that long. If it is 0, send the email and keep its link with Sent,
 // or call notSent if the email was not sent, which puts back what was there, so another can be sent at once.
