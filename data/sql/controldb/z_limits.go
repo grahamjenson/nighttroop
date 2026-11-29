@@ -121,7 +121,6 @@ var columnLimits = map[string]map[string]sitedb.ColumnLimit{
 		"SuccessEma":                 {Column: "success_ema"},
 		"FailureEma":                 {Column: "failure_ema"},
 		"LastSyncDuration":           {Column: "last_sync_duration"},
-		"UNIQUE(siteId,":             {Column: "UNIQUE(site_id,"},
 	},
 	"site_identities": {
 		"ID":                    {Column: "id", Required: true},
@@ -142,7 +141,6 @@ var columnLimits = map[string]map[string]sitedb.ColumnLimit{
 		"CredentialsChangedAt":  {Column: "credentials_changed_at", Required: true},
 		"NightscoutTokenDigest": {Column: "nightscout_token_digest", MinLength: 64, MaxLength: 64},
 		"SettingsJson":          {Column: "settings_json", Required: true, MaxLength: 4096},
-		"UNIQUE(siteId,":        {Column: "UNIQUE(site_id,"},
 	},
 	"sites": {
 		"ID":                {Column: "id", Required: true, MaxLength: 32},
