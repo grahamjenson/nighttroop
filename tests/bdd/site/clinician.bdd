@@ -44,6 +44,9 @@ ASSERT_NOT_VISIBLE #site--nav--reports
 ASSERT_NOT_VISIBLE #site--settings-menu
 ASSERT_VISIBLE #site--print--print
 ASSERT_VISIBLE #site--print--logout
+// The interventions are the report's last page, the one place a clinician sees them
+ASSERT_VISIBLE #site--print--interventions #site--reports--interventions--hours
+ASSERT_VISIBLE #site--print--interventions #site--reports--interventions--days
 SCREENSHOT clinician_report
 
 // Any other page opens the report instead, so the clinician cannot see the data or manage the account
