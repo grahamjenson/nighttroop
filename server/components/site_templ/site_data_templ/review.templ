@@ -40,6 +40,20 @@ func reviewOption(ctx context.Context, item *sitemodels.ReviewItem, reason strin
 	return i18n.T(ctx, reviewReasons[reason])
 }
 
+// ReviewPick is the name of a record's menu in a form. Each Save sends every menu of the page, so the reasons chosen
+// for other records and not yet saved are kept when the page comes back.
+func ReviewPick(item *sitemodels.ReviewItem) string {
+	return "pick." + item.Kind + "." + item.ID
+}
+
+// reviewPicked is the reason a record's menu has: the one a person chose, or else the one suggested, "" with neither
+func reviewPicked(item *sitemodels.ReviewItem) string {
+	if item.Chosen == "" && item.Suggested != nil {
+		return *item.Suggested
+	}
+	return item.Chosen
+}
+
 // reviewGap is how long after a record the next is no longer of its group: records nearer than it were most likely
 // given for the same thing, as a meal's carbs and dose
 const reviewGap = 30 * time.Minute
@@ -172,16 +186,17 @@ templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review, apart bo
 					hx-post={ ReviewPath + "/" + item.Kind + "/" + item.ID }
 					hx-target="#site--data--review"
 					hx-swap="outerHTML"
+					hx-include="#site--data--review--table select"
 					hx-status:4xx="target:#toaster swap:beforeend"
 					hx-status:5xx="target:#toaster swap:beforeend"
 					class="flex items-center gap-2"
 				>
-					<select id={ id + "--reason" } name="reason" aria-label={ i18n.T(ctx, "site.data.review.reason") } class="h-9 rounded-md border border-gray-200 bg-white px-3 text-sm">
+					<select id={ id + "--reason" } name={ ReviewPick(item) } aria-label={ i18n.T(ctx, "site.data.review.reason") } class="h-9 rounded-md border border-gray-200 bg-white px-3 text-sm">
 						if item.Suggested == nil {
-							<option value="" selected>{ i18n.T(ctx, "site.data.review.choose") }</option>
+							<option value="" selected?={ item.Chosen == "" }>{ i18n.T(ctx, "site.data.review.choose") }</option>
 						}
 						for _, reason := range item.Reasons {
-							<option value={ reason } selected?={ item.Suggested != nil && *item.Suggested == reason }>{ reviewOption(ctx, item, reason) }</option>
+							<option value={ reason } selected?={ reviewPicked(item) == reason }>{ reviewOption(ctx, item, reason) }</option>
 						}
 					</select>
 					@button.Button(button.Props{ID: id + "--save", Type: "submit", Variant: button.VariantOutline}) {

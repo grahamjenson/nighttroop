@@ -44,6 +44,8 @@ type ReviewItem struct {
 	Intervention    *string `json:"intervention"`
 	Previous        *string `json:"previous"`
 	PreviousMinutes *int64  `json:"previous_minutes"`
+	// Chosen is the reason a person chose in the record's menu and has not saved, kept while another record is saved
+	Chosen string `json:"-"`
 	// Suggested is the reserved reason the site suggests, nil when it cannot say, and Reasons those it can be given
 	Suggested *string  `json:"suggested"`
 	Reasons   []string `json:"reasons"`
