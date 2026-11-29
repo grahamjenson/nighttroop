@@ -83,8 +83,16 @@ func TestControlAdminRecoversTheirPasswordByTheirVerifiedEmail(t *testing.T) {
 	verified, err := controlDB.Queries.VerifyControlIdentityEmail(t.Context(), controldb.VerifyControlIdentityEmailParams{ID: admin.ID, EmailEnc: &emailEnc})
 	require.NoError(t, err)
 	require.EqualValues(t, 1, verified)
-	status, _ = call("POST", "/login/recover", "", `{"email": "sam@example.com"}`)
-	require.Equal(t, http.StatusOK, status)
+	// Requests at once are each answered the same, and send one email between them
+	var atOnce sync.WaitGroup
+	statuses := make([]int, 4)
+	for i := range statuses {
+		atOnce.Go(func() { statuses[i], _ = call("POST", "/login/recover", "", `{"email": "sam@example.com"}`) })
+	}
+	atOnce.Wait()
+	for _, status := range statuses {
+		require.Contains(t, []int{http.StatusOK, http.StatusTooManyRequests}, status)
+	}
 	require.Eventually(t, func() bool { return len(emails()) == 1 }, 5*time.Second, 10*time.Millisecond)
 	require.Equal(t, []string{"sam@example.com"}, emails()[0].To)
 	require.Equal(t, "Recover your Nighttroop control password", emails()[0].Subject)

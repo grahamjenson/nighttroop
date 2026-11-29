@@ -49,9 +49,6 @@
     1. P4: Control's email to a site is sent with its request's context, and an email that was not sent does not
        count, so an admin's client that drops its request while Resend takes the email may send a site more than one
        a day: send it with a context the client cannot cancel, as a verification email is
-    1. P4: A password recovery email's wait of an hour is checked and kept in two steps (`POSTRecover`: `Wait`, then
-       `Sent`), so requests at once may each send one to the admin's verified email: take the hour with `Claim` of
-       `mail.Links`, and remove `Wait`
     1. P5: The FCM and APNs token caches (`utils/push`) forget the credential used longest ago past 4096, and a
        deleted credential's token stays until then, so many sites that add, test and delete push credentials together
        can make a credential in use sign its Apple provider token again within 20 minutes, which Apple refuses:

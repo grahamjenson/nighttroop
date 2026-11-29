@@ -61,17 +61,20 @@ func POSTRecover(controlDB *db.ControlDB, cfg *config.ServerConfig) http.Handler
 			herr.Write(acceptType, w)
 			return
 		}
-		if admin := verifiedAdmin(r.Context(), controlDB, cfg, email); admin != nil && recoverLinks.Wait(strconv.FormatInt(admin.ID, 10)) == 0 {
+		if admin := verifiedAdmin(r.Context(), controlDB, cfg, email); admin != nil {
 			owner, key := strconv.FormatInt(admin.ID, 10), mail.Key()
-			recoverLinks.Sent(owner, key, *admin.EmailEnc)
-			link := controlOrigin(cfg) + "/login/recover/password?id=" + owner + "&key=" + key
-			subject := i18n.T(r.Context(), "control.login.recover.subject")
-			text := i18n.T(r.Context(), "control.login.recover.text", i18n.Data{"Name": admin.Name, "Control": controlOrigin(cfg), "Link": link})
-			go func(ctx context.Context) {
-				if err := mail.New(cfg.ResendAPIKey, cfg.ResendFrom, cfg.ResendAPIURL).Send(ctx, email, subject, text); err != nil {
-					slog.ErrorContext(ctx, "cannot send a control admin's recover email", "control_identity_id", admin.ID, "error", err)
-				}
-			}(context.WithoutCancel(r.Context()))
+			// The admin's hour is taken in one step, so requests at once send one email
+			if wait, _ := recoverLinks.Claim(owner); wait == 0 {
+				recoverLinks.Sent(owner, key, *admin.EmailEnc)
+				link := controlOrigin(cfg) + "/login/recover/password?id=" + owner + "&key=" + key
+				subject := i18n.T(r.Context(), "control.login.recover.subject")
+				text := i18n.T(r.Context(), "control.login.recover.text", i18n.Data{"Name": admin.Name, "Control": controlOrigin(cfg), "Link": link})
+				go func(ctx context.Context) {
+					if err := mail.New(cfg.ResendAPIKey, cfg.ResendFrom, cfg.ResendAPIURL).Send(ctx, email, subject, text); err != nil {
+						slog.ErrorContext(ctx, "cannot send a control admin's recover email", "control_identity_id", admin.ID, "error", err)
+					}
+				}(context.WithoutCancel(r.Context()))
+			}
 		}
 		controlcollections.WriteResponse(w, r, acceptType, http.StatusOK, map[string]string{}, control_login_templ.RecoverSent())
 	}
