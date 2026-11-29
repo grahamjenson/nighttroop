@@ -297,19 +297,19 @@ func (s *SitesCollection) NewEmptyDBHandler(w http.ResponseWriter, r *http.Reque
 	})
 }
 
-// TruncateHandler runs the job's truncate of a site now, as each backup does before it copies the site, while its DB
+// PackageHandler runs the site job for a site now, packaging its days and thinning its device statuses, as each backup does before it copies the site, while its DB
 // is here. Only admins can.
-func (s *SitesCollection) TruncateHandler(w http.ResponseWriter, r *http.Request) {
-	s.siteAction(w, r, control_sites_templ.SiteTruncated, func(controlContext *httputils.ControlContext, site *controlmodels.Site) *apiutils.HTTPError {
+func (s *SitesCollection) PackageHandler(w http.ResponseWriter, r *http.Request) {
+	s.siteAction(w, r, control_sites_templ.SitePackaged, func(controlContext *httputils.ControlContext, site *controlmodels.Site) *apiutils.HTTPError {
 		if site.State != "live" && site.State != "disabled" {
-			return apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.control.truncate"))
+			return apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.control.package"))
 		}
 		started := time.Now()
-		sizeKB, err := controlContext.ControlDB.TruncateSite(r.Context(), site.ID)
+		sizeKB, err := controlContext.ControlDB.PackageSite(r.Context(), site.ID)
 		if herr := apiutils.ErrorFor(err, s.GetName()); herr != nil {
 			return herr
 		}
-		controlContext.ControlDB.Logs.SiteTruncatedEvent(r.Context(), site.ID, controlContext.IdentityModel.Name, started, site.EstimatedDbSizeKb, sizeKB)
+		controlContext.ControlDB.Logs.SitePackagedEvent(r.Context(), site.ID, controlContext.IdentityModel.Name, started, site.EstimatedDbSizeKb, sizeKB)
 		return nil
 	})
 }

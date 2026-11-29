@@ -3,7 +3,7 @@ package controldb
 import "math"
 
 // AbuseSizeFactor is how many times its size limit a site's DB can be before the site is flagged for abuse. The server
-// truncates a site near its limit, so a DB far over it is likely bloated on purpose, to hurt the server and its backups.
+// packages and thins a site near its limit, so a DB far over it is likely bloated on purpose, to hurt the server and its backups.
 const AbuseSizeFactor = 3
 
 // WritesRefusedSizeFactor is how many times its size limit a site's DB can be before every write that adds to it is
@@ -17,7 +17,7 @@ func (s *Site) FlaggedForAbuse() bool {
 }
 
 // WritesRefused is whether the site's DB is over WritesRefusedSizeFactor times its size limit, so a write that adds to
-// it is refused until it is truncated or its data deleted
+// it is refused until it is thinned or its data deleted
 func (s *Site) WritesRefused() bool {
 	return s.overSize(WritesRefusedSizeFactor)
 }

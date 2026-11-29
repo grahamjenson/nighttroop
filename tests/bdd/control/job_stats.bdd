@@ -16,7 +16,7 @@ ASSERT_STATUS 200
 ASSERT_PATH /job-stats
 ASSERT_VISIBLE #controlJobStatsTable
 ASSERT_TEXT_VISIBLE Showing 1 to
-ASSERT_TEXT_VISIBLE TruncateJobManager
+ASSERT_TEXT_VISIBLE SummariseJobs
 SCREENSHOT job_stats
 
 // Clicking a row shows the day's totals and errors

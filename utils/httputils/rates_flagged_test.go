@@ -96,7 +96,7 @@ func TestSiteFlaggedForAbuseUsesLiveSize(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, nil, 0o600))
 	siteDB := &db.SiteDB{DB: &sitedb.DB{Path: path}}
 
-	// Recorded as far over, but small now, as it was truncated
+	// Recorded as far over, but small now, as it was thinned
 	require.False(t, httputils.SiteFlaggedForAbuse(flaggedTestContext(cfg, "livezzz", 1<<20, siteDB)))
 	// Recorded as small, but grown since, and the context's model is not changed
 	require.NoError(t, os.Truncate(path, (3*20480+1)*1024))

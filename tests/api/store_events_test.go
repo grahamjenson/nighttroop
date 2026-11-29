@@ -181,7 +181,7 @@ func TestMovesAndPermanentDeletesMarkTheirDayStale(t *testing.T) {
 	}
 	// bolus is the insulin of the day's boluses in its cold day, after the site is packaged, which clears the marks
 	bolus := func() float64 {
-		_, err := s.controlDB.TruncateSite(ctx, s.site.SiteDB.Subdomain)
+		_, err := s.controlDB.PackageSite(ctx, s.site.SiteDB.Subdomain)
 		require.NoError(t, err)
 		require.Empty(t, stale())
 		row, err := q.GetColdDay(ctx, sitedb.GetColdDayParams{Kind: "insulin_bolus", Date: date})

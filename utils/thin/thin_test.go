@@ -8,7 +8,7 @@ import (
 )
 
 // A report is kept whatever for its first hour, then is in a 10 minute bucket; at the boundary it is still kept, as
-// the truncation's query has it
+// the site job's query has it
 func TestBucket(t *testing.T) {
 	now := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC).UnixMilli()
 	ago := func(d time.Duration) int64 { return now - d.Milliseconds() }

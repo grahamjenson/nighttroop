@@ -99,7 +99,7 @@ func TestArchivingNeedsS3(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "disabled", row.State)
 	require.NoFileExists(t, site.SiteDB.BackupPath, "no archive is made")
-	_, err = controlDB.TruncateSite(ctx, siteID)
+	_, err = controlDB.PackageSite(ctx, siteID)
 	require.NoError(t, err, "its DB is still open here")
 
 	// With S3, in memory, it is archived, and its archive is uploaded
@@ -117,13 +117,13 @@ func TestArchivingNeedsS3(t *testing.T) {
 	require.Equal(t, "site_archived", events[0].Name)
 }
 
-func TestTruncateHandler(t *testing.T) {
+func TestPackageHandler(t *testing.T) {
 	_, controlDB, site := testutils.NewControlDBWithSite(t)
 	ctx, siteID := t.Context(), site.SiteDB.Subdomain
 	router := chi.NewRouter()
-	router.Post("/sites/{id}/truncate", (&SitesCollection{}).TruncateHandler)
-	truncate := func() *httptest.ResponseRecorder {
-		r := httptest.NewRequest(http.MethodPost, "/sites/"+siteID+"/truncate", nil)
+	router.Post("/sites/{id}/package", (&SitesCollection{}).PackageHandler)
+	packageSite := func() *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, "/sites/"+siteID+"/package", nil)
 		r.Header.Set("Accept", "application/json")
 		rctx := httputils.CreateControlContext(r.Context(), controlDB, "", httputils.HTTPActionWrite)
 		rctx = httputils.SetAdminControlContext(rctx, &controldb.ControlIdentity{Name: "admin", Role: consts.ControlRoleAdmin}, config.ServerStatus{})
@@ -132,22 +132,22 @@ func TestTruncateHandler(t *testing.T) {
 		return w
 	}
 
-	// Any site whose DB is here can be truncated by an admin, within its DB size limit or over it
+	// Any site whose DB is here can be packaged by an admin, within its DB size limit or over it
 	size := int64(1000)
 	require.NoError(t, controlDB.Queries.UpdateSiteDateFlags(ctx, controldb.UpdateSiteDateFlagsParams{EstimatedDbSizeKb: &size, ID: siteID}))
-	require.Equal(t, http.StatusOK, truncate().Code, "a site within its limit is truncated")
+	require.Equal(t, http.StatusOK, packageSite().Code, "a site within its limit is packaged")
 
 	events, err := controlDB.Logs.Queries.SearchEvents(ctx, logsdb.SearchEventsParams{SiteID: &siteID, Limit: 10})
 	require.NoError(t, err)
-	require.Equal(t, "site_truncated", events[0].Name)
+	require.Equal(t, "site_packaged", events[0].Name)
 	require.Equal(t, `{"by":"admin","before_size_kb":1000,"after_size_kb":null}`, *events[0].Attributes)
 
-	// An archived site has no DB here to truncate
+	// An archived site has no DB here to package
 	_, err = controlDB.Queries.DisableSite(ctx, controldb.DisableSiteParams{ID: siteID})
 	require.NoError(t, err)
 	_, err = controlDB.Queries.ArchiveSites(ctx, controldb.ArchiveSitesParams{JsonEach: `["` + siteID + `"]`})
 	require.NoError(t, err)
-	require.Equal(t, http.StatusBadRequest, truncate().Code, "an archived site is not truncated")
+	require.Equal(t, http.StatusBadRequest, packageSite().Code, "an archived site is not packaged")
 }
 
 // TestSettingsHandler checks an admin can turn public site creation off and on

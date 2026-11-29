@@ -21,7 +21,7 @@ SELECT * FROM sites;
 SELECT * FROM sites WHERE id = ? AND state = 'live';
 
 -- name: GetSiteDBSizeLimits :many
--- Each site's DB size limit, for the truncate job to find the sites far over theirs without a query for each
+-- Each site's DB size limit, for the site job to find the sites far over theirs without a query for each
 SELECT id, max_db_size_kb_limit FROM sites WHERE max_db_size_kb_limit IS NOT NULL;
 
 
@@ -37,7 +37,7 @@ ORDER BY COALESCE(last_write_at, created_at) ASC, id
 LIMIT CAST(sqlc.arg('Limit') AS INTEGER) OFFSET CAST(sqlc.arg('Skip') AS INTEGER);
 
 -- name: SearchSitesByDBSize :many
--- The largest site DB first, the first to truncate; a site not yet measured is last
+-- The largest site DB first, the first to package; a site not yet measured is last
 SELECT * FROM sites
 ORDER BY estimated_db_size_kb IS NULL, estimated_db_size_kb DESC, created_at DESC, id
 LIMIT CAST(sqlc.arg('Limit') AS INTEGER) OFFSET CAST(sqlc.arg('Skip') AS INTEGER);

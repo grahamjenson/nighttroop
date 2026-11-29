@@ -107,7 +107,7 @@ AAPS, Trio) send.
 | `S3_BUCKET` | `mybucket` | The bucket. Versioning and lifecycle rules are turned on at startup. Production and staging do not start if it is empty and `S3_URL` is set. |
 | `S3_ACCESS_KEY` | `minioadmin` (docker-compose MinIO) | The access key ID. |
 | `S3_SECRET_KEY` | `minioadmin` (docker-compose MinIO) | The secret key. |
-| `SITE_BACKUP_INTERVAL_IN_SECONDS` | `3600` | How old a written site's backup is before it is backed up again. Each minute (or each interval, if it is shorter), the job deletes the sites never used, then truncates and backs up the sites that are due. At least `1`. |
+| `SITE_BACKUP_INTERVAL_IN_SECONDS` | `3600` | How old a written site's backup is before it is backed up again. Each minute (or each interval, if it is shorter), the job deletes the sites never used, then packages and backs up the sites that are due. At least `1`. |
 | `CONTROL_BACKUP_RETENTION_DAYS` | `90` | How long S3 keeps a file of the control DB's replica after Litestream replaces or deletes it. At least `1`. |
 | `SITE_BACKUP_RETENTION_DAYS` | `30` | The same, for a site backup or archive. At least `1`. |
 
@@ -139,7 +139,7 @@ AAPS, Trio) send.
 | --- | --- | --- |
 | `RETENTION_HOT_DAYS` | `31` | How many days of a site are kept as rows. Older days are read from `cold_days`. The minimum is `3`. See `docs/retention.md`. |
 | `RETENTION_DELETE_ROWS` | `true` | Unless `false`, the server deletes the CGM readings, treatments and events older than `RETENTION_HOT_DAYS` after their day is packaged. The Nightscout API then makes the `entries` and `treatments` of those days from `cold_days`. The site's data pages show only rows. Reports read those days from `cold_days`. |
-| `TRUNCATE_INTERVAL_IN_SECONDS` | `60` | How often the logs DB is trimmed and the jobs are summarised. |
+| `UPKEEP_INTERVAL_IN_SECONDS` | `60` | How often the logs DB is trimmed and the jobs are summarised. |
 | `LOGS_DB_MAX_ROWS_PER_TABLE` | `100000` | The newest logs, events and errors each logs DB table keeps. |
 | `SLOW_QUERY_MS` | `100` | Milliseconds before a DB query (or a transaction that waits for the write lock) is logged as a `Slow query`, with its DB, sqlc name, duration and rows, never its values. `0` logs none. |
 | `QUERY_SAMPLE_PERCENT` | `10` | Percent (0 to 100) of DB queries whose time is kept, for the control usage page's slowest queries (longest in total since start). `0` keeps none. |

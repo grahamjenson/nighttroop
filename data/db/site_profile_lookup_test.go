@@ -12,7 +12,7 @@ import (
 
 // BenchmarkProfileLookups finds the newest profile store, as a Nightscout profile request does, and the newest change
 // to any profile, as each Nightscout lastModified request does, among a year of a looper's profile uploads. Presets are
-// never truncated, so they keep growing.
+// never thinned, so they keep growing.
 // Run with go test -run XXX -bench ProfileLookups ./data/db
 func BenchmarkProfileLookups(b *testing.B) {
 	_, _, site := testutils.NewControlDBWithSite(b)

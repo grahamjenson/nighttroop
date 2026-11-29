@@ -517,7 +517,7 @@ templ siteActions(site *controlmodels.Site) {
 }
 
 // dangerousActions are, for an admin, the actions that stop a site or remove its data, apart in red at the bottom of its
-// page: disable it once no one has used it for a while, truncate it while its DB is here, and archive it once disabled
+// page: disable it once no one has used it for a while, package it while its DB is here, and archive it once disabled
 templ dangerousActions(site *controlmodels.Site) {
 	if httputils.IsControlAdmin(ctx) {
 		@card.Card(card.Props{ID: "control--site--dangerous-actions", Title: i18n.T(ctx, "control.site.dangerous_actions"), Danger: true}) {
@@ -525,9 +525,9 @@ templ dangerousActions(site *controlmodels.Site) {
 				@actionCard("control--site--action-disable", i18n.T(ctx, "control.site.disable"), i18n.T(ctx, "control.site.disable_intro"), unless(site.State == "live", disableWhen(ctx, site)), icon.Ban) {
 					@siteActionForm("/sites/"+site.ID, "disabled", i18n.T(ctx, "control.site.disable_confirm"), "control--site--disable", i18n.T(ctx, "control.site.disable"))
 				}
-				@actionCard("control--site--action-truncate", i18n.T(ctx, "control.site.truncate"), i18n.T(ctx, "control.site.truncate_intro"),
+				@actionCard("control--site--action-package", i18n.T(ctx, "control.site.package"), i18n.T(ctx, "control.site.package_intro"),
 					needsDB(ctx, site, site.State == "live" || site.State == "disabled", i18n.T(ctx, "control.site.db_here_only")), icon.Scissors) {
-					@siteActionForm("/sites/"+site.ID+"/truncate", "", i18n.T(ctx, "control.site.truncate_confirm"), "control--site--truncate", i18n.T(ctx, "control.site.truncate"))
+					@siteActionForm("/sites/"+site.ID+"/package", "", i18n.T(ctx, "control.site.package_confirm"), "control--site--package", i18n.T(ctx, "control.site.package"))
 				}
 				@actionCard("control--site--action-archive", i18n.T(ctx, "control.site.archive"), i18n.T(ctx, "control.site.archive_intro"), needsDB(ctx, site, site.State == "disabled", i18n.T(ctx, "control.site.archive_unavailable")), icon.Archive) {
 					@siteActionForm("/sites/"+site.ID, "archived", i18n.T(ctx, "control.site.archive_confirm"), "control--site--archive", i18n.T(ctx, "control.site.archive"))
@@ -685,8 +685,8 @@ templ SiteNewEmptyDB(site *controlmodels.Site) {
 	@siteChanged(site, i18n.T(ctx, "control.site.new_empty_db_toast"))
 }
 
-templ SiteTruncated(site *controlmodels.Site) {
-	@siteChanged(site, i18n.T(ctx, "control.site.truncated_toast"))
+templ SitePackaged(site *controlmodels.Site) {
+	@siteChanged(site, i18n.T(ctx, "control.site.packaged_toast"))
 }
 
 // siteChanged loads the site's page again, as it changed, with a toast saying how

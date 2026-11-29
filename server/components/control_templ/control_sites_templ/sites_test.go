@@ -13,15 +13,15 @@ import (
 	"nighttroop.t1d.nz/utils/httputils"
 )
 
-// TestSiteActionsTruncate checks the Truncate button, in the dangerous actions, shows for a site whose DB is here,
+// TestSiteActionsPackage checks the Package button, in the dangerous actions, shows for a site whose DB is here,
 // whatever its size, and not for an archived one
-func TestSiteActionsTruncate(t *testing.T) {
+func TestSiteActionsPackage(t *testing.T) {
 	size := func(kb int64) *int64 { return &kb }
 	for _, test := range []struct {
-		name     string
-		state    string
-		sizeKB   *int64
-		truncate bool
+		name   string
+		state  string
+		sizeKB *int64
+		shown  bool
 	}{
 		{"over its limit", "live", size(4000), true},
 		{"within its limit", "live", size(1000), true},
@@ -34,7 +34,7 @@ func TestSiteActionsTruncate(t *testing.T) {
 			admin := httputils.SetAdminControlContext(httputils.CreateControlContext(context.Background(), nil, "", 0),
 				&controldb.ControlIdentity{Role: consts.ControlRoleAdmin}, config.ServerStatus{})
 			require.NoError(t, dangerousActions(site).Render(admin, &buf))
-			require.Equal(t, test.truncate, bytes.Contains(buf.Bytes(), []byte(`id="control--site--truncate"`)), buf.String())
+			require.Equal(t, test.shown, bytes.Contains(buf.Bytes(), []byte(`id="control--site--package"`)), buf.String())
 		})
 	}
 }

@@ -1,7 +1,7 @@
 INCLUDE steps/new_ns_site.steps
 
 // A site keeps at most 512 KiB of settings documents (see running_config.http), so a device cannot fill its DB with
-// them: 100 documents of 64 KiB would be 6 MiB, and its size limit's truncate deletes old readings but never these
+// them: 100 documents of 64 KiB would be 6 MiB, and its size limit's thinning deletes old readings but never these
 
 // 8 documents of 62,000 characters are kept
 NAME put_large_1

@@ -494,15 +494,15 @@ func (db *ControlDB) HydrateSite(ctx context.Context, subdomain string, download
 	return nil
 }
 
-// TruncateSite runs the job's truncate of one site now (see TruncateSites), looking at all of it and not only at
-// what was written since its last backup: it packages its days, truncates it, and records its new size, which it
+// PackageSite runs the site job for one site now (see PackageSites), looking at all of it and not only at what was
+// written since its last backup: it packages its days, thins its device statuses, and records its new size, which it
 // returns. It does nothing the job does not do.
-func (db *ControlDB) TruncateSite(ctx context.Context, subdomain string) (*int64, error) {
+func (db *ControlDB) PackageSite(ctx context.Context, subdomain string) (*int64, error) {
 	site := db.sites.get(subdomain)
 	if site == nil {
 		return nil, fmt.Errorf("site %s is not open", subdomain)
 	}
-	if err := db.TruncateSites(ctx, []*SiteDB{site}, map[string]int64{subdomain: 0}); err != nil {
+	if err := db.PackageSites(ctx, []*SiteDB{site}, map[string]int64{subdomain: 0}); err != nil {
 		return nil, err
 	}
 	sizeKB := site.EstimatedSizeKB()
@@ -513,13 +513,12 @@ func (db *ControlDB) TruncateSite(ctx context.Context, subdomain string) (*int64
 	return sizeKB, db.RecordSiteTableSizes(ctx, []*SiteDB{site})
 }
 
-// TruncateSites truncates sites, as the backup job does before copying each. It shrinks a site's DB only when a tenth
-// or more of it is free pages (vacuumFreePart), as after its old rows are deleted; with less free, SQLite uses the
-// space again for what comes next. It looks back truncateLooksBack, or to when a site was last truncated in
-// truncatedAt when that is longer ago, 0 for all of it. It truncates harder the device reports of a site far over its
-// DB size limit. It goes
-// on past a site it cannot truncate, returning each one's error.
-func (db *ControlDB) TruncateSites(ctx context.Context, sites []*SiteDB, truncatedAt map[string]int64) error {
+// PackageSites packages the days of sites and thins their device statuses, as the backup job does before copying each.
+// It shrinks a site's DB only when a tenth or more of it is free pages (vacuumFreePart), as after its old rows are
+// deleted; with less free, SQLite uses the space again for what comes next. It looks back packageLooksBack, or to when
+// a site was last packaged in packagedAt when that is longer ago, 0 for all of it. It thins harder the device reports
+// of a site far over its DB size limit. It goes on past a site it cannot package, returning each one's error.
+func (db *ControlDB) PackageSites(ctx context.Context, sites []*SiteDB, packagedAt map[string]int64) error {
 	limits, err := db.Queries.GetSiteDBSizeLimits(ctx)
 	errs := []error{err}
 	limitsKB := map[string]int64{}
@@ -528,16 +527,16 @@ func (db *ControlDB) TruncateSites(ctx context.Context, sites []*SiteDB, truncat
 	}
 	for _, site := range sites {
 		siteCtx := aslog.WithSite(ctx, site.Subdomain)
-		since := time.Now().Add(-truncateLooksBack).UnixMilli()
-		if at, ok := truncatedAt[site.Subdomain]; ok {
+		since := time.Now().Add(-packageLooksBack).UnixMilli()
+		if at, ok := packagedAt[site.Subdomain]; ok {
 			since = min(since, at)
 		}
-		err := db.packageSite(siteCtx, site, since, time.Now())
+		err := db.packageDays(siteCtx, site, since, time.Now())
 		if err == nil {
-			err = truncateSite(siteCtx, site, since)
+			err = thinSite(siteCtx, site, since)
 		}
 		if limitKB, ok := limitsKB[site.Subdomain]; ok && err == nil {
-			err = db.hardTruncateSite(siteCtx, site, limitKB)
+			err = db.thinSiteHarder(siteCtx, site, limitKB)
 		}
 		if err == nil {
 			err = vacuumIfMostlyFree(siteCtx, site)
@@ -547,17 +546,17 @@ func (db *ControlDB) TruncateSites(ctx context.Context, sites []*SiteDB, truncat
 	return errors.Join(errs...)
 }
 
-// hardTruncateSizeFactor is how many times its DB size limit a site's DB must be for the job to truncate it harder, as
-// a site can fill its DB on purpose. An honest Loop user grows about 4.4 MB a month after the job's truncate, so takes
+// hardThinSizeFactor is how many times its DB size limit a site's DB must be for the job to thin it harder, as a site
+// can fill its DB on purpose. An honest Loop user grows about 4.4 MB a month after the site job, so takes
 // about 7 months to pass it at the default limit of 20 MB.
-const hardTruncateSizeFactor = 1.5
+const hardThinSizeFactor = 1.5
 
 const (
-	// hardTruncateJSONKeptFor is how long a site over hardTruncateSizeFactor keeps the JSON of its device reports,
+	// hardThinJSONKeptFor is how long a site over hardThinSizeFactor keeps the JSON of its device reports,
 	// which matters only while recent
-	hardTruncateJSONKeptFor = 24 * time.Hour
-	// hardTruncatedBy is who the "Site truncated" event of a hard truncate says truncated the site
-	hardTruncatedBy = "size limit"
+	hardThinJSONKeptFor = 24 * time.Hour
+	// hardThinnedBy is who the "Site thinned" event says thinned the site
+	hardThinnedBy = "size limit"
 )
 
 // vacuumFreePart is the part of a site's DB that must be free pages for the job to shrink it. A shrink writes the whole
@@ -574,38 +573,38 @@ func vacuumIfMostlyFree(ctx context.Context, site *SiteDB) error {
 	return site.Vacuum(ctx)
 }
 
-// hardTruncateSite truncates the device reports of the site harder while its DB is over hardTruncateSizeFactor times
-// its limit, limitKB: it clears the JSON of those over a day old. It deletes no record: readings, treatments and events are deleted only once their day is packaged (see packageSite). If it
-// changed any, it shrinks the DB if enough of it is free, records the new size and logs a "Site truncated" event.
-func (db *ControlDB) hardTruncateSite(ctx context.Context, site *SiteDB, limitKB int64) error {
+// thinSiteHarder thins the device reports of the site harder while its DB is over hardThinSizeFactor times
+// its limit, limitKB: it clears the JSON of those over a day old. It deletes no record: readings, treatments and events are deleted only once their day is packaged (see packageDays). If it
+// changed any, it shrinks the DB if enough of it is free, records the new size and logs a "Site thinned" event.
+func (db *ControlDB) thinSiteHarder(ctx context.Context, site *SiteDB, limitKB int64) error {
 	beforeKB := site.EstimatedSizeKB()
 	if beforeKB == nil {
 		return nil
 	}
 	// A DB is measured without its free pages, as a DB left unshrunk keeps them and the next writes fill them
 	free, err := site.FreePart(ctx)
-	if err != nil || float64(*beforeKB)*(1-free) <= hardTruncateSizeFactor*float64(limitKB) {
+	if err != nil || float64(*beforeKB)*(1-free) <= hardThinSizeFactor*float64(limitKB) {
 		return err
 	}
 	started, q := time.Now(), site.Queries()
-	cleared, err := q.ClearOldDeviceReportJSON(ctx, sitedb.ClearOldDeviceReportJSONParams{Before: started.Add(-hardTruncateJSONKeptFor).UnixMilli()})
+	cleared, err := q.ClearOldDeviceReportJSON(ctx, sitedb.ClearOldDeviceReportJSONParams{Before: started.Add(-hardThinJSONKeptFor).UnixMilli()})
 	if err == nil && cleared > 0 {
 		err = vacuumIfMostlyFree(ctx, site)
 	}
 	if err != nil {
-		return fmt.Errorf("cannot truncate site %s harder: %w", site.Subdomain, err)
+		return fmt.Errorf("cannot thin site %s harder: %w", site.Subdomain, err)
 	}
 	if cleared == 0 {
 		return nil
 	}
 	afterKB := site.EstimatedSizeKB()
-	db.Logs.SiteTruncatedEvent(ctx, site.Subdomain, hardTruncatedBy, started, beforeKB, afterKB)
+	db.Logs.SiteThinnedEvent(ctx, site.Subdomain, hardThinnedBy, started, beforeKB, afterKB)
 	return db.Queries.UpdateSiteDateFlags(ctx, controldb.UpdateSiteDateFlagsParams{EstimatedDbSizeKb: afterKB, ID: site.Subdomain})
 }
 
-// truncateLooksBack is how far back the job looks for device reports written, or loop statuses turned a day old, to
+// packageLooksBack is how far back the job looks for device reports written, or loop statuses turned a day old, to
 // clear, as those before were cleared by an earlier run; a day covers a server down for a while
-const truncateLooksBack = 24 * time.Hour
+const packageLooksBack = 24 * time.Hour
 
 // DeviceReportsKeptFor is how long a device report is kept at all. Its numbers of each 5 minutes (IOB, COB, the pump's
 // reservoir, battery and whether it was suspended, the phone's battery) are in its day's cold days for good; the row
@@ -618,17 +617,17 @@ func ThinParams(since, now int64) sitedb.ThinOldDeviceReportsParams {
 	return sitedb.ThinOldDeviceReportsParams{Since: since, Now: now, KeepAllMs: thin.KeepAll.Milliseconds(), BucketMs: thin.Size.Milliseconds()}
 }
 
-// truncateSite clears the predictions from each device's loop statuses over a day old, keeps its pump as sent only on
+// thinSite clears the predictions from each device's loop statuses over a day old, keeps its pump as sent only on
 // its newest report with one, thins its reports from before the last hour to one each 10 minutes, and deletes
 // those over DeviceReportsKeptFor old, looking at those written since since, 0 for all of them. Then it deletes the loop settings
 // no record refers to any more.
-func truncateSite(ctx context.Context, site *SiteDB, since int64) error {
+func thinSite(ctx context.Context, site *SiteDB, since int64) error {
 	now := time.Now()
 	if err := site.Queries().ClearOldLoopStatuses(ctx, sitedb.ClearOldLoopStatusesParams{Since: since, Now: now.UnixMilli()}); err != nil {
-		return fmt.Errorf("cannot truncate site %s: %w", site.Subdomain, err)
+		return fmt.Errorf("cannot thin site %s: %w", site.Subdomain, err)
 	}
 	if err := site.Queries().ClearOldPumps(ctx, sitedb.ClearOldPumpsParams{Since: since}); err != nil {
-		return fmt.Errorf("cannot truncate site %s: %w", site.Subdomain, err)
+		return fmt.Errorf("cannot thin site %s: %w", site.Subdomain, err)
 	}
 	if err := site.Queries().ThinOldDeviceReports(ctx, ThinParams(since, now.UnixMilli())); err != nil {
 		return fmt.Errorf("cannot thin the device reports of site %s: %w", site.Subdomain, err)

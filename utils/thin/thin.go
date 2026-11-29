@@ -1,5 +1,5 @@
 // Package thin is how a site's device reports are thinned as they age: of each device's reports, all from the last
-// KeepAll are kept, then only its newest in each Size. The site's truncation (ThinOldDeviceReports) deletes the others,
+// KeepAll are kept, then only its newest in each Size. The site job (ThinOldDeviceReports) deletes the others,
 // after their numbers are packaged, and all of them once they are older than the site keeps device reports.
 package thin
 

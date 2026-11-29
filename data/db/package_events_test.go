@@ -56,7 +56,7 @@ func TestPackagingEvents(t *testing.T) {
 	}
 	events := func() []map[string]any { return packagedDay(day).Events }
 	packageDays := func() {
-		_, err := controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+		_, err := controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 		require.NoError(t, err)
 	}
 	packageDays()

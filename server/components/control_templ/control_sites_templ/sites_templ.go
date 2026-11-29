@@ -2023,7 +2023,7 @@ func siteActions(site *controlmodels.Site) templ.Component {
 }
 
 // dangerousActions are, for an admin, the actions that stop a site or remove its data, apart in red at the bottom of its
-// page: disable it once no one has used it for a while, truncate it while its DB is here, and archive it once disabled
+// page: disable it once no one has used it for a while, package it while its DB is here, and archive it once disabled
 func dangerousActions(site *controlmodels.Site) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -2092,13 +2092,13 @@ func dangerousActions(site *controlmodels.Site) templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = siteActionForm("/sites/"+site.ID+"/truncate", "", i18n.T(ctx, "control.site.truncate_confirm"), "control--site--truncate", i18n.T(ctx, "control.site.truncate")).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = siteActionForm("/sites/"+site.ID+"/package", "", i18n.T(ctx, "control.site.package_confirm"), "control--site--package", i18n.T(ctx, "control.site.package")).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					return nil
 				})
-				templ_7745c5c3_Err = actionCard("control--site--action-truncate", i18n.T(ctx, "control.site.truncate"), i18n.T(ctx, "control.site.truncate_intro"),
+				templ_7745c5c3_Err = actionCard("control--site--action-package", i18n.T(ctx, "control.site.package"), i18n.T(ctx, "control.site.package_intro"),
 					needsDB(ctx, site, site.State == "live" || site.State == "disabled", i18n.T(ctx, "control.site.db_here_only")), icon.Scissors).Render(templ.WithChildren(ctx, templ_7745c5c3_Var99), templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
@@ -2808,7 +2808,7 @@ func SiteNewEmptyDB(site *controlmodels.Site) templ.Component {
 	})
 }
 
-func SiteTruncated(site *controlmodels.Site) templ.Component {
+func SitePackaged(site *controlmodels.Site) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -2825,7 +2825,7 @@ func SiteTruncated(site *controlmodels.Site) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = siteChanged(site, i18n.T(ctx, "control.site.truncated_toast")).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = siteChanged(site, i18n.T(ctx, "control.site.packaged_toast")).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

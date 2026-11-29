@@ -18,9 +18,9 @@ func (l *LogsDB) FlushFrom(buffer *aslog.Buffer) { l.flush(buffer) }
 // OpenSite puts site's DB with the server's open ones, for a test to stand in a DB on disk for one in memory
 func (db *ControlDB) OpenSite(site *SiteDB) { db.sites.add(site) }
 
-// TruncateSiteSince truncates site as the job does, looking at its device reports written since since
-func TruncateSiteSince(ctx context.Context, site *SiteDB, since int64) error {
-	return truncateSite(ctx, site, since)
+// ThinSiteSince thins site as the job does, looking at its device reports written since since
+func ThinSiteSince(ctx context.Context, site *SiteDB, since int64) error {
+	return thinSite(ctx, site, since)
 }
 
 // StartSetupIfNoAdmin checks again, as the server does as it starts, whether it has an admin or is to be set up
@@ -43,7 +43,7 @@ func FailSiteIdentitiesAfterAdmin(t *testing.T) {
 	t.Cleanup(func() { createSiteIdentities = (*ControlDB).createSiteDefaultIdentities })
 }
 
-// PackageSite is packageSite, for a test to say since when
-func (db *ControlDB) PackageSite(ctx context.Context, site *SiteDB, since int64, now time.Time) error {
-	return db.packageSite(ctx, site, since, now)
+// PackageDays is packageDays, for a test to say since when
+func (db *ControlDB) PackageDays(ctx context.Context, site *SiteDB, since int64, now time.Time) error {
+	return db.packageDays(ctx, site, since, now)
 }

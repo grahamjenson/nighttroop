@@ -192,9 +192,9 @@ func (s scheduler) AddFunc(name, _ string, job func(context.Context) error)     
 func (s scheduler) AddQueueFunc(string, string, *liteq.JobQueue, func(context.Context) error)     {}
 func (s scheduler) AddFuncSoon(string, time.Duration, time.Duration, func(context.Context) error) {}
 
-// A tick truncates each site written just before its backup, as a device report from long ago is deleted from it, and
+// A tick packages each site written just before its backup, as a device report from long ago is deleted from it, and
 // leaves a site not written as it is, as it does not grow
-func TestBackupSiteJobTruncatesOnlyWrittenSites(t *testing.T) {
+func TestBackupSiteJobPackagesOnlyWrittenSites(t *testing.T) {
 	cfg, controlDB := testutils.NewControlDB(t)
 	ctx, cron := t.Context(), scheduler{}
 	backup_sites.SetupBackupSiteJob(controlDB, cfg, &s3utils.S3Client{ServerConfig: cfg}).SetupCron(cron)
@@ -211,7 +211,7 @@ func TestBackupSiteJobTruncatesOnlyWrittenSites(t *testing.T) {
 	require.ErrorIs(t, err, sql.ErrNoRows)
 	require.NotNil(t, stored(t, controlDB, writtenSite).BackedUpAt)
 	_, err = notWritten.Queries().GetDeviceReport(ctx, sitedb.GetDeviceReportParams{ID: "old"})
-	require.NoError(t, err, "a site not written is not truncated")
+	require.NoError(t, err, "a site not written is not packaged")
 }
 
 // While S3 is off, a site uploaded before is copied once an interval like any other, not at each tick as its last copy

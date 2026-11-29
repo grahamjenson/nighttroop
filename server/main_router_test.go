@@ -123,7 +123,7 @@ func TestBodyLimit(t *testing.T) {
 	}{
 		{RouteTargetControl, http.MethodPost, "/sites/abcdefgh/db", maxUploadedSiteDBBytes},
 		{RouteTargetControl, http.MethodGet, "/sites/abcdefgh/db", 4000000},
-		{RouteTargetControl, http.MethodPost, "/sites/abcdefgh/truncate", 4000000},
+		{RouteTargetControl, http.MethodPost, "/sites/abcdefgh/package", 4000000},
 		{RouteTargetControl, http.MethodPost, "/sites/abcdefgh/db/more", 4000000},
 		{RouteTargetSite, http.MethodPost, "/sites/abcdefgh/db", 4000000},
 		{RouteTargetNightscout, http.MethodPost, "/sites/abcdefgh/db", 4000000},

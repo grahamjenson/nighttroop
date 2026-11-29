@@ -28,7 +28,7 @@ type BackGroundManager struct {
 	consumers []*liteq.ConsumerSupervisor
 
 	BackupSiteJobManager *backup_sites.BackupSiteJobManager
-	SummariseJobManager  *summarise_jobs.TruncateJobManager
+	SummariseJobManager  *summarise_jobs.SummariseJobManager
 	ConnectorJobManager  *connectors.ConnectorJobManager
 }
 
@@ -39,12 +39,12 @@ func NewBackGroundManager(ctx context.Context, controlDB *db.ControlDB, config *
 
 	consumers := []*liteq.ConsumerSupervisor{}
 	backupSiteJobManager := backup_sites.SetupBackupSiteJob(controlDB, config, s3c)
-	summariseManager := summarise_jobs.SetupTruncateJobManager(config, controlDB)
+	summariseManager := summarise_jobs.SetupSummariseJobManager(config, controlDB)
 	connectorJobManager := connectors.SetupConnectorJobManager(config, controlDB)
 
 	// Record each site written to by a model change, such as a connector's sync, for the site backup job
 	controlDB.RecordModelWrites(config.Events)
-	// The site job: truncates a batch of sites a tick, and backs up the sites written to
+	// The site job: packages the sites written to a tick, and backs them up
 	backupSiteJobManager.SetupCron(cron)
 
 	// Summarise Jobs

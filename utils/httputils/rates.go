@@ -99,13 +99,13 @@ const SiteOverStorageMessage = "Too many writes: this site's data is far over it
 
 // SiteStorageFullMessage says why a write to a site whose DB is over WritesRefusedSizeFactor times its size limit is
 // refused, and how to write again
-const SiteStorageFullMessage = "This site's data is far over its storage limit, so nothing more is stored until some is deleted or the site is truncated"
+const SiteStorageFullMessage = "This site's data is far over its storage limit, so nothing more is stored until some is deleted or the site is thinned"
 
 // ServerDiskFullMessage says why a write is refused while the server's disk is nearly full
 const ServerDiskFullMessage = "The server's disk is nearly full, so nothing more is stored until its admin frees space"
 
 // siteStorageFullRetrySeconds is when a client refused as its site is over its storage, or the server's disk is
-// nearly full, is told to try again: the hour the server takes to truncate a site over its limit
+// nearly full, is told to try again: the hour the server takes to thin a site over its limit
 const siteStorageFullRetrySeconds = 3600
 
 // SiteFlaggedForAbuse is whether the request's site is flagged for abuse. It uses the DB's size now, not the size last

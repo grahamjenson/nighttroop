@@ -402,7 +402,7 @@ type GetSiteDBSizeLimitsRow struct {
 	MaxDbSizeKbLimit *int64
 }
 
-// Each site's DB size limit, for the truncate job to find the sites far over theirs without a query for each
+// Each site's DB size limit, for the site job to find the sites far over theirs without a query for each
 func (q *Queries) GetSiteDBSizeLimits(ctx context.Context) ([]*GetSiteDBSizeLimitsRow, error) {
 	rows, err := q.query(ctx, q.getSiteDBSizeLimitsStmt, getSiteDBSizeLimits)
 	if err != nil {
@@ -874,7 +874,7 @@ type SearchSitesByDBSizeParams struct {
 	Limit int64
 }
 
-// The largest site DB first, the first to truncate; a site not yet measured is last
+// The largest site DB first, the first to package; a site not yet measured is last
 func (q *Queries) SearchSitesByDBSize(ctx context.Context, arg SearchSitesByDBSizeParams) ([]*Site, error) {
 	rows, err := q.query(ctx, q.searchSitesByDBSizeStmt, searchSitesByDBSize, arg.Skip, arg.Limit)
 	if err != nil {
