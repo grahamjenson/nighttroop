@@ -818,7 +818,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 | Hub | From | Tabs |
 |---|---|---|
-| Data | Header | Side groups: **Readings & treatments** (Review, Glucose Readings, Insulin Doses, Food Intakes, Temp Targets, Temp Basals, Profile Switches), **Events** (Activities, Notifications, Event Groups), **Devices** (Device Status), **Presets** (Food Presets, Profiles, Loop Settings) |
+| Data | Header | Side groups: **Readings & treatments** (Review, Glucose Readings, Insulin Doses, Food Intakes, Temp Targets, Temp Basals, Profile Switches), **Events** (Activities, Notifications, Event Groups), **Devices** (Device Status), **Presets** (Food Presets, Profiles, Loop Settings), **Storage** (Cold Storage, admins) |
 | Reports | Header | Summaries (first), Overview, AGP, TDD |
 | Settings | User menu | Side groups: **This site** (General, Connectors, Alarms, Usage), **People & devices** (Users & Devices, also another identity's settings), **Push** (Push Devices, Push Credentials) |
 | Connectors | User menu | The Settings side groups (`/settings/connectors`) |
@@ -835,7 +835,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - User menu, with no scroll on a computer: who is signed in, My Account, Getting Started, Settings, Connectors
   (admins), Alarms, Logs & Events, Usage (admins), Sign out. Each has its icon and is marked when its page shows.
 - Only tabs and items the identity can open show. A non-admin has no Users & Devices or Push Credentials tab, and no
-  Connectors, Logs & Events or Usage item.
+  Connectors, Logs & Events or Usage item, and no Cold Storage tab.
 
 #### Not found page
 
@@ -2713,8 +2713,9 @@ Before it backs up a site written to, at most every hour, the server packages th
 
 #### Cold Storage page
 
-- Cold Storage (in the account menu, and in the Settings side tabs below Usage; also found by the page search) is for
-  a site's admins. Other identities do not see it (403 from the API).
+- Cold Storage is a Data page: the last of Data's side tabs, under **Storage**. The page search also finds it. It is
+  not in the account menu or the Settings side tabs.
+- It is for a site's admins. Other identities do not see its tab (403 from the API).
 - It is at `/cold-storage`. The old address, `/usage/cold-days`, and an old address of a day go to it (301).
 - It lists the site's cold days in a table, as the Data pages do: the UTC date, the kind (example: `glucose`), the
   shape and version, the step, how many steps have a value, the least and greatest value, the size in bytes, and when
