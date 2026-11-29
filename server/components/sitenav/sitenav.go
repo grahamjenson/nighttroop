@@ -26,15 +26,13 @@ const (
 	Alarms     Hub = "site.nav.hubs.alarms"
 	Logs       Hub = "site.nav.hubs.logs"
 	Usage      Hub = "site.nav.hubs.usage"
-	// ColdStorage is a hub of its own page, what the site keeps of its old days, so the account menu opens it
-	ColdStorage Hub = "site.nav.hubs.cold_storage"
 )
 
 // HeaderHubs are the hubs the header links to, in its order
 var HeaderHubs = []Hub{Data, Reports}
 
 // MenuHubs are the hubs the account menu opens, in its order
-var MenuHubs = []Hub{Settings, Connectors, Alarms, Logs, Usage, ColdStorage}
+var MenuHubs = []Hub{Settings, Connectors, Alarms, Logs, Usage}
 
 // Slug is the last part of the hub's message id, naming it in IDs, e.g. site--nav--menu--logs
 func (h Hub) Slug() string {
@@ -73,6 +71,8 @@ var Pages = []Page{
 	{Hub: Data, Group: "site.nav.groups.presets", Label: "site.nav.pages.food_presets", Path: "/presets/food", ID: "site--presets--food-button", Icon: icon.Utensils, Store: "food_presets"},
 	{Hub: Data, Group: "site.nav.groups.presets", Label: "site.nav.pages.profiles", Path: "/presets/profiles", ID: "site--presets--profiles-button", Icon: icon.CalendarClock, Store: "profile_presets"},
 	{Hub: Data, Group: "site.nav.groups.presets", Label: "site.nav.pages.loop_settings", Path: "/presets/loop-settings", ID: "site--presets--loop-settings-button", Icon: icon.Settings2, Store: "loop_settings"},
+	// Cold Storage is what the site keeps of its old days, for its admins to look at
+	{Hub: Data, Group: "site.nav.groups.storage", Label: "site.nav.pages.cold_storage", Path: "/cold-storage", ID: "site--cold-storage-button", Icon: icon.Archive, Store: "site_settings"},
 
 	// Summaries are first, so the Reports hub opens them
 	{Hub: Reports, Label: "site.nav.pages.summaries", Path: "/reports", ID: "site--reports--summaries-button", Icon: icon.Table, Store: "summary_periods",
@@ -101,8 +101,6 @@ var Pages = []Page{
 
 	// Usage is a hub of its own page, the site's DB size and a download of it, for its admins
 	{Hub: Usage, Group: "site.nav.groups.this_site", Label: "site.nav.pages.usage", Path: "/usage", ID: "site--usage-button", Icon: icon.HardDrive, Store: "site_settings"},
-	// Cold Storage is a hub of its own page, what the site keeps of its old days, for its admins to look at
-	{Hub: ColdStorage, Group: "site.nav.groups.this_site", Label: "site.nav.pages.cold_storage", Path: "/cold-storage", ID: "site--cold-storage-button", Icon: icon.Archive, Store: "site_settings"},
 }
 
 // keywords are the headings and words on a page, by its path, that the search also finds it by, showing the one found:
@@ -205,7 +203,7 @@ func Visible(identity *controldb.SiteIdentity, hubs ...Hub) []Page {
 
 // settingsTabs are the hubs whose pages are all tabs beside each other, as Settings' side tabs: the site is set up on
 // every one of them, so each is one click from the others, though the account menu opens each too
-var settingsTabs = []Hub{Settings, Connectors, Alarms, Usage, ColdStorage}
+var settingsTabs = []Hub{Settings, Connectors, Alarms, Usage}
 
 // TabsHub is the hub whose tabs show beside a page of hub: Settings for each of settingsTabs, and otherwise its own
 func TabsHub(hub Hub) Hub {
