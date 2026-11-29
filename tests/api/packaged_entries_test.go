@@ -263,6 +263,11 @@ func TestColdStorageIsLookedAtByAnAdmin(t *testing.T) {
 		map[string]any{"at": float64(day.Add(5 * time.Minute).UnixMilli()), "value": 100.0},
 		map[string]any{"at": float64(day.Add(12 * time.Hour).UnixMilli()), "value": 110.0},
 	}, opened["result"].(map[string]any)["points"])
+	// It says where it goes to: it is the oldest day of glucose, so only the day after, and its day has only glucose
+	openedDay := opened["result"].(map[string]any)
+	require.Nil(t, openedDay["previous"])
+	require.Equal(t, day.AddDate(0, 0, 1).Format(time.DateOnly), openedDay["next"])
+	require.Equal(t, []any{"glucose"}, openedDay["kinds"])
 	status, _ = call("GET", host, "/cold-storage/glucose/1999-01-01", admin, "")
 	require.Equal(t, http.StatusNotFound, status)
 

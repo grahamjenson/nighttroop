@@ -1071,6 +1071,9 @@
           "points": { "type": "array", "description": "Each value with the time its step starts; only for one day of a series", "items": { "$ref": "#/components/schemas/ColdPoint" } },
           "events": { "type": "array", "description": "A day's events, the oldest first; only for one day of events. Each is the columns kept of its row, by their names, with k, its table. A profile switch has the profile it was made with.", "items": { "type": "object", "additionalProperties": true } },
           "in_force": { "type": "array", "description": "The events from before a day of events that were still in force when it started: a profile switch, a temp target; only for one day of events", "items": { "type": "object", "additionalProperties": true } },
+          "previous": { "type": "string", "format": "date", "description": "The date of the cold day of its kind before it; only for one day opened, and absent when there is none" },
+          "next": { "type": "string", "format": "date", "description": "The date of the cold day of its kind after it; only for one day opened, and absent when there is none" },
+          "kinds": { "type": "array", "items": { "type": "string" }, "description": "The kinds its UTC day has cold days of, its own too; only for one day opened" },
           "dropped": { "type": "integer", "description": "How many of a day's events, the least important, are not in it, as the day had more than fit" },
           "stale": { "type": "boolean", "description": "Whether the day is marked to be packaged again in the next run, as a record of it was deleted for good or moved; then packaged_at is 0" }
         }

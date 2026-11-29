@@ -61,6 +61,11 @@ type ColdDay struct {
 	// InForce are the events from before a day of events that were still in force when it started: a profile switch,
 	// a temp target
 	InForce []map[string]any `json:"in_force,omitempty"`
+	// Previous and Next are the dates of the cold days of its kind before and after it, nil when there is none, and
+	// Kinds the kinds its UTC day has cold days of, its own too: where one day opened goes to. Nil in a list.
+	Previous *string  `json:"previous,omitempty"`
+	Next     *string  `json:"next,omitempty"`
+	Kinds    []string `json:"kinds,omitempty"`
 	// Dropped is how many of a day's events, the least important, are not in it, as they did not fit
 	Dropped int `json:"dropped"`
 	// Stale is whether it is marked to be packaged again in the next run, as a record of its day was deleted for good

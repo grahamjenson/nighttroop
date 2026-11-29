@@ -110,7 +110,8 @@ ASSERT_VISIBLE #site--cold-day--graph--max >> text="131"
 ASSERT_VISIBLE #site--cold-day--graph >> text="12:00"
 ASSERT_COUNT #site--cold-day--points li 1
 ASSERT_VISIBLE #site--cold-day--points li >> text=131
-ASSERT_NOT_VISIBLE #site--cold-day button
+// It is only looked at: its only buttons are the ways to another day that it does not have
+ASSERT_NOT_VISIBLE #site--cold-day button:not([disabled])
 SCREENSHOT cold_day
 
 // Back to the list. The day's events, opened, are each event with its table and the columns kept of it.
@@ -132,7 +133,31 @@ ASSERT_VISIBLE #site--cold-day--events li >> text=/"entered_by":"xDrip"/
 ASSERT_COUNT #site--cold-day--in-force li 1
 ASSERT_VISIBLE #site--cold-day--in-force li >> text=temp_targets
 ASSERT_VISIBLE #site--cold-day--in-force li >> text=/"reason":"Illness"/
+// From an opened day, without the list: the day of its kind before and after it, by their dates
+ASSERT_VISIBLE #site--cold-day--previous >> text={{ date -3 }}
+ASSERT_VISIBLE #site--cold-day--next >> text={{ date -1 }}
+// and the other kinds of its UTC day, its own marked
+ASSERT_VISIBLE #site--cold-day--kind--events[aria-current="page"]
+ASSERT_VISIBLE #site--cold-day--kind--glucose
+ASSERT_VISIBLE #site--cold-day--kind--carbs
 SCREENSHOT cold_day_events
+CLICK #site--cold-day--next
+ASSERT_PATH /cold-storage/events/{{ date -1 }}
+// The newest day of the kind has none after it
+ASSERT_COUNT #site--cold-day--next[disabled] 1
+CLICK #site--cold-day--previous
+ASSERT_PATH /cold-storage/events/{{ date -2 }}
+CLICK #site--cold-day--kind--glucose
+ASSERT_PATH /cold-storage/glucose/{{ date -2 }}
+ASSERT_VISIBLE #site--cold-day--shape >> text="series"
+// The only day of glucose has none before it or after it
+ASSERT_COUNT #site--cold-day--previous[disabled] 1
+ASSERT_COUNT #site--cold-day--next[disabled] 1
+// It opens the AGP report of its day
+CLICK #site--cold-day--report
+ASSERT_PATH /reports/agp/day-{{ date -2 }}
+ASSERT_TITLE AGP · Nighttroop
+GOTO {{ .site_url }}/cold-storage
 
 // A reading of the packaged day is deleted for good, which leaves no row that says the day changed. Its cold days say
 // they are to be packaged again, not when they were packaged, in the list and opened. The site job packages them

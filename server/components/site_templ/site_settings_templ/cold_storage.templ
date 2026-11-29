@@ -264,6 +264,62 @@ templ coldEvents(id string, events []map[string]any, layout string) {
 	</ol>
 }
 
+// coldReportDays is how far back a day has a report
+const coldReportDays = 365
+
+// coldDayNav is where an opened cold day goes to without the list: the day of its kind before and after it, the other
+// kinds of its UTC day, and the day's AGP report, for a day the reports go back to
+templ coldDayNav(day *sitemodels.ColdDay) {
+	<nav id="site--cold-day--nav" class="flex flex-wrap items-center justify-between gap-3" aria-label={ i18n.T(ctx, "site.settings.cold_storage.day_nav") }>
+		<div class="flex items-center gap-2">
+			@coldDayStep("site--cold-day--previous", day.Kind, day.Previous, i18n.T(ctx, "site.settings.cold_storage.previous_day"), icon.ChevronLeft, false)
+			@coldDayStep("site--cold-day--next", day.Kind, day.Next, i18n.T(ctx, "site.settings.cold_storage.next_day"), icon.ChevronRight, true)
+		</div>
+		<div id="site--cold-day--kinds" class="flex flex-wrap items-center gap-1">
+			for _, kind := range day.Kinds {
+				{{ path := ColdStoragePath + "/" + kind + "/" + day.Date }}
+				{{ attributes, variant := nav.Attributes(path), button.VariantOutline }}
+				if kind == day.Kind {
+					{{ attributes["aria-current"], variant = "page", button.VariantDefault }}
+				}
+				@button.Button(button.Props{ID: "site--cold-day--kind--" + kind, Href: path, Variant: variant, Size: button.SizeSm, Attributes: attributes}) {
+					{ kind }
+				}
+			}
+		</div>
+		if date, err := time.Parse(time.DateOnly, day.Date); err == nil && time.Since(date) < coldReportDays*24*time.Hour {
+			{{ report := "/reports/agp/day-" + day.Date }}
+			@button.Button(button.Props{ID: "site--cold-day--report", Href: report, Variant: button.VariantOutline, Size: button.SizeSm, Attributes: nav.Attributes(report)}) {
+				@icon.ChartLine()
+				{ i18n.T(ctx, "site.settings.cold_storage.report") }
+			}
+		}
+	</nav>
+}
+
+// coldDayStep is the link to the day of a kind before or after the opened one, with its date, or the same button
+// disabled when there is none
+templ coldDayStep(id, kind string, date *string, label string, ic func(...icon.Props) templ.Component, after bool) {
+	if date == nil {
+		@button.Button(button.Props{ID: id, Variant: button.VariantOutline, Size: button.SizeSm, Disabled: true, Attributes: templ.Attributes{"aria-label": label}}) {
+			@ic()
+		}
+	} else {
+		{{ path := ColdStoragePath + "/" + kind + "/" + *date }}
+		{{ attributes := nav.Attributes(path) }}
+		{{ attributes["aria-label"], attributes["title"] = label+", "+*date, label+", "+*date }}
+		@button.Button(button.Props{ID: id, Href: path, Variant: button.VariantOutline, Size: button.SizeSm, Attributes: attributes}) {
+			if !after {
+				@ic()
+			}
+			{ *date }
+			if after {
+				@ic()
+			}
+		}
+	}
+}
+
 // coldGraphHeight is how tall a day's graph is drawn, and its width is its count of steps
 const coldGraphHeight = 100.0
 
@@ -328,6 +384,7 @@ templ ColdDay(day *sitemodels.ColdDay) {
 				{ i18n.T(ctx, "site.settings.cold_storage.back") }
 			}
 		}
+		@coldDayNav(day)
 		if day.Error != nil {
 			<p id="site--cold-day--error" class="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
 				{ i18n.T(ctx, "site.settings.cold_storage.unreadable") }: { *day.Error }

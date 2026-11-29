@@ -122,6 +122,40 @@ func (q *Queries) ClearStaleColdDays(ctx context.Context, arg ClearStaleColdDays
 	return err
 }
 
+const coldDayAfter = `-- name: ColdDayAfter :one
+SELECT date FROM cold_days WHERE kind = ?1 AND date > ?2 ORDER BY date LIMIT 1
+`
+
+type ColdDayAfterParams struct {
+	Kind string
+	Date string
+}
+
+// The oldest day of a kind after a day
+func (q *Queries) ColdDayAfter(ctx context.Context, arg ColdDayAfterParams) (string, error) {
+	row := q.queryRow(ctx, q.coldDayAfterStmt, coldDayAfter, arg.Kind, arg.Date)
+	var date string
+	err := row.Scan(&date)
+	return date, err
+}
+
+const coldDayBefore = `-- name: ColdDayBefore :one
+SELECT date FROM cold_days WHERE kind = ?1 AND date < ?2 ORDER BY date DESC LIMIT 1
+`
+
+type ColdDayBeforeParams struct {
+	Kind string
+	Date string
+}
+
+// The newest day of a kind before a day, for an opened cold day to go to
+func (q *Queries) ColdDayBefore(ctx context.Context, arg ColdDayBeforeParams) (string, error) {
+	row := q.queryRow(ctx, q.coldDayBeforeStmt, coldDayBefore, arg.Kind, arg.Date)
+	var date string
+	err := row.Scan(&date)
+	return date, err
+}
+
 const coldDayKinds = `-- name: ColdDayKinds :many
 SELECT DISTINCT kind FROM cold_days ORDER BY kind
 `
@@ -129,6 +163,38 @@ SELECT DISTINCT kind FROM cold_days ORDER BY kind
 // The kinds of data the site has cold days of, to filter by
 func (q *Queries) ColdDayKinds(ctx context.Context) ([]string, error) {
 	rows, err := q.query(ctx, q.coldDayKindsStmt, coldDayKinds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var kind string
+		if err := rows.Scan(&kind); err != nil {
+			return nil, err
+		}
+		items = append(items, kind)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const coldDayKindsOfDate = `-- name: ColdDayKindsOfDate :many
+SELECT kind FROM cold_days WHERE date = ?1 ORDER BY kind LIMIT 100
+`
+
+type ColdDayKindsOfDateParams struct {
+	Date string
+}
+
+// The kinds a UTC day has cold days of, for an opened cold day to go to the day's others
+func (q *Queries) ColdDayKindsOfDate(ctx context.Context, arg ColdDayKindsOfDateParams) ([]string, error) {
+	rows, err := q.query(ctx, q.coldDayKindsOfDateStmt, coldDayKindsOfDate, arg.Date)
 	if err != nil {
 		return nil, err
 	}

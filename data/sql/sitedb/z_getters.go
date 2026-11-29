@@ -2461,6 +2461,21 @@ func (m *TempTargetsVw) SetCreatedByIdentityName(v *string) {
 	m.CreatedByIdentityName = v
 }
 
+// GetDate returns the Date value.
+func (m ColdDayAfterParams) GetDate() string {
+	return m.Date
+}
+
+// GetDate returns the Date value.
+func (m ColdDayBeforeParams) GetDate() string {
+	return m.Date
+}
+
+// GetDate returns the Date value.
+func (m ColdDayKindsOfDateParams) GetDate() string {
+	return m.Date
+}
+
 // SetLimit sets the Limit value and returns the updated ColdDaysNewestFirstParams.
 func (m *ColdDaysNewestFirstParams) SetLimit(v int64) {
 	m.Limit = v

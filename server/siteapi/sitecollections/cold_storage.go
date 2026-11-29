@@ -104,5 +104,16 @@ func ColdStorageDayHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	day := sitemodels.ColdDayFromDB(row, true)
+	// Where the opened day goes to: the days of its kind before and after it, and the other kinds of its day
+	q := siteContext.SiteDB.Queries()
+	if before, err := q.ColdDayBefore(r.Context(), sitedb.ColdDayBeforeParams{Kind: row.Kind, Date: row.Date}); err == nil {
+		day.Previous = &before
+	}
+	if after, err := q.ColdDayAfter(r.Context(), sitedb.ColdDayAfterParams{Kind: row.Kind, Date: row.Date}); err == nil {
+		day.Next = &after
+	}
+	if kinds, err := q.ColdDayKindsOfDate(r.Context(), sitedb.ColdDayKindsOfDateParams{Date: row.Date}); err == nil {
+		day.Kinds = kinds
+	}
 	WriteResponse(w, r, siteContext, http.StatusOK, day, site_settings_templ.ColdDay(day), true)
 }
