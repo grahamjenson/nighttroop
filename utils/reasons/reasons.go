@@ -47,10 +47,12 @@ var kinds = map[string]Kind{TreatLow: Low, PreventLow: Low, TreatHigh: High, Pre
 // Reserved are the reserved reasons, the interventions first
 var Reserved = []string{TreatLow, PreventLow, TreatHigh, PreventHigh, Meal, Exercise, EatingSoon, Basal, Prime, Sick, Sleep, Automation, Other}
 
-// ForCarbs and ForInsulin are the reserved reasons a person can give carbs and insulin
+// ForCarbs and ForInsulin are the reserved reasons a person can give carbs and insulin, and ForModes those of what
+// changes how a loop doses for a time: a temp target, an override or a profile switch
 var (
 	ForCarbs   = []string{TreatLow, PreventLow, Meal, Exercise, Other}
 	ForInsulin = []string{TreatHigh, PreventHigh, Meal, Basal, Prime, Other}
+	ForModes   = []string{TreatLow, PreventLow, TreatHigh, PreventHigh, Exercise, EatingSoon, Sick, Sleep, Automation, Other}
 )
 
 // KindOf is whether a reason is an intervention. Only a reserved reason is known: an app's own words are Unknown

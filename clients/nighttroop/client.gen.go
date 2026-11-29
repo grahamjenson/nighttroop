@@ -553,19 +553,31 @@ type Review struct {
 	Units string `json:"units"`
 }
 
-// ReviewItem A dose or carbs with no reserved reason, with what was known when it was given
+// ReviewItem A dose, carbs, a temp target or a profile switch with no reserved reason, with what was known then
 type ReviewItem struct {
 	// Carbs Grams of carbs, for food
 	Carbs *float32 `json:"carbs"`
 	Cob   *float32 `json:"cob"`
 
-	// Falling Glucose fell 5 mg/dL or more in 5 minutes
-	Falling bool     `json:"falling"`
-	Id      string   `json:"id"`
-	Iob     *float32 `json:"iob"`
+	// DurationMinutes How long a temp target or a profile switch is for
+	DurationMinutes *int64 `json:"duration_minutes"`
 
-	// Kind insulin or food
-	Kind       string  `json:"kind"`
+	// Falling Glucose fell 5 mg/dL or more in 5 minutes
+	Falling    bool     `json:"falling"`
+	HighTarget *float32 `json:"high_target"`
+	Id         string   `json:"id"`
+	Iob        *float32 `json:"iob"`
+
+	// Kind insulin, food, temp_target (an override is one) or profile_switch
+	Kind string `json:"kind"`
+
+	// LowTarget A temp target's low target, in the units
+	LowTarget *float32 `json:"low_target"`
+
+	// Multiplier How many times the profile's insulin an override or a switch gives
+	Multiplier *float32 `json:"multiplier"`
+
+	// Name The food's name, or the profile's of a switch
 	Name       *string `json:"name"`
 	OccurredAt int64   `json:"occurred_at"`
 

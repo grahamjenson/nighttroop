@@ -1424,6 +1424,11 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
 - It lists the insulin doses and the carbs of the last 14 days that have no reserved reason, newest first, at most 100.
 - It does not list a dose that a loop gave: an automatic bolus or an SMB.
 - It does not list a food intake that has no carbs.
+- It lists the temp targets and the overrides of the same days whose reason is not reserved and is not in the map
+  of app reasons. Example: AAPS `Custom`, Loop's `Custom Override`.
+- It lists the profile switches of the same days that are for a time, or that do not give 100% of the profile's
+  insulin, if their reason and their profile's name are not reserved and not in the map.
+- It does not list temp basals. An app does not say if a person or the loop set a temp basal.
 - A record with an app's or a person's own reason is listed, and its reason is shown in quotation marks.
 - Each row shows:
   - The time, and the units of insulin or the grams of carbs, with the food's name.
@@ -1433,13 +1438,16 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
   - A **Save** button.
 - Carbs can have `low`, `prevent-low`, `meal`, `exercise` or `other`.
 - A dose can have `high`, `prevent-high`, `meal`, `basal`, `prime` or `other`.
+- A temp target, an override or a profile switch can have `low`, `prevent-low`, `high`, `prevent-high`, `exercise`,
+  `eating-soon`, `sick`, `sleep`, `automation` or `other`. Its row shows its targets, its percent of insulin and
+  its duration. The site suggests no reason for it.
 - The site suggests `basal` for a dose of basal insulin. For all other records it suggests as "Reasons and
   interventions" says. It does not suggest `prime` yet.
 - **Save** saves the reason on the record, removes the row, and shows the toast "Reason saved" with the reason.
 - If no reason is selected, or the record cannot have the reason, **Save** shows an error and the row stays.
 - A page with no rows says "Nothing to review."
 - API: `GET /data/review` returns `items`, `units` and `can_save`. `POST /data/review/{kind}/{id}` with `{"reason": "..."}`
-  saves a reason, where `kind` is `insulin` or `food`. A reason that is not permitted returns 400. A kind or an id
+  saves a reason, where `kind` is `insulin`, `food`, `temp_target` or `profile_switch`. A reason that is not permitted returns 400. A kind or an id
   that is not known returns 404.
 
 ### Presets

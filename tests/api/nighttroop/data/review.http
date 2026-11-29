@@ -142,6 +142,74 @@ H Accept: application/json
 ASSERT_STATUS 200
 ASSERT_LENGTH 2 "@result.items"
 
+// A temp target, an override and a profile switch for a time are listed while their reason is one only a person
+// can sort. One whose reason, or whose profile's name, an app's map knows is not, nor is a switch with no end.
+NAME create_modes
+POST http://{{ .ns_site }}/api/v1/treatments?token={{ token }}
+B [{"eventType": "Temporary Target", "targetTop": 120, "targetBottom": 110, "units": "mg/dl", "duration": 60, "reason": "Custom", "created_at": "{{ time 30 }}"}, {"eventType": "Temporary Target", "targetTop": 140, "targetBottom": 140, "units": "mg/dl", "duration": 60, "reason": "Activity", "created_at": "{{ time 31 }}"}, {"eventType": "Temporary Override", "reason": "Custom Override", "duration": 90, "insulinNeedsScaleFactor": 0.8, "correctionRange": [140, 160], "created_at": "{{ time 40 }}"}, {"eventType": "Temporary Override", "reason": "🏃 Running", "duration": 60, "insulinNeedsScaleFactor": 0.8, "correctionRange": [140, 160], "created_at": "{{ time 41 }}"}, {"eventType": "Profile Switch", "profile": "Holiday", "percentage": 80, "duration": 120, "created_at": "{{ time 50 }}"}, {"eventType": "Profile Switch", "profile": "Sick day", "percentage": 120, "duration": 120, "created_at": "{{ time 51 }}"}, {"eventType": "Profile Switch", "profile": "Default", "percentage": 100, "duration": 0, "created_at": "{{ time 52 }}"}]
+ASSERT_STATUS 200
+
+NAME review_modes
+GET http://{{ site }}/data/review
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_LENGTH 5 "@result.items"
+ASSERT_EQUALS "temp_target" "@result.items.0.kind"
+ASSERT_EQUALS "Custom" "@result.items.0.reason"
+ASSERT_EQUALS 60 "@result.items.0.duration_minutes"
+ASSERT_EXISTS "@result.items.0.low_target"
+ASSERT_EQUALS null "@result.items.0.suggested"
+ASSERT_LENGTH 10 "@result.items.0.reasons"
+ASSERT_EQUALS "temp_target" "@result.items.1.kind"
+ASSERT_EQUALS "Custom Override" "@result.items.1.reason"
+ASSERT_EQUALS 0.8 "@result.items.1.multiplier"
+ASSERT_EQUALS "profile_switch" "@result.items.2.kind"
+ASSERT_EQUALS "Holiday" "@result.items.2.name"
+ASSERT_EQUALS 0.8 "@result.items.2.multiplier"
+ASSERT_EQUALS 120 "@result.items.2.duration_minutes"
+SET target_id {{ dig "review_modes.result.items.0.id" }}
+SET switch_id {{ dig "review_modes.result.items.2.id" }}
+
+// A reason only a dose can have is refused
+NAME reason_not_for_target
+POST http://{{ site }}/data/review/temp_target/{{ .target_id }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"reason": "meal"}
+ASSERT_STATUS 400
+
+NAME give_target_reason
+POST http://{{ site }}/data/review/temp_target/{{ .target_id }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"reason": "prevent-low"}
+ASSERT_STATUS 200
+
+NAME target_has_reason
+GET http://{{ site }}/data/temp-targets/{{ .target_id }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_EQUALS "prevent-low" "@result.reason"
+ASSERT_EQUALS 60 "@result.duration_minutes"
+
+NAME give_switch_reason
+POST http://{{ site }}/data/review/profile_switch/{{ .switch_id }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"reason": "other"}
+ASSERT_STATUS 200
+
+NAME switch_has_reason
+GET http://{{ site }}/data/profile-switches/{{ .switch_id }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_EQUALS "other" "@result.reason"
+ASSERT_EQUALS "Holiday" "@result.name"
+ASSERT_EQUALS 120 "@result.duration_minutes"
+
 // One who can only read sees the page, and cannot give a reason
 NAME read_only_jwt
 GET http://{{ .ns_site }}/api/v2/authorization/request/token={{ .create_new_site.read_only_nstoken }}
@@ -153,7 +221,7 @@ GET http://{{ site }}/data/review
 H Authorization: Bearer {{ .ro_jwt }}
 H Accept: application/json
 ASSERT_STATUS 200
-ASSERT_LENGTH 2 "@result.items"
+ASSERT_LENGTH 3 "@result.items"
 ASSERT_EQUALS false "@result.can_save"
 
 NAME reason_read_only
