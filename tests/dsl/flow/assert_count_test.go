@@ -41,4 +41,7 @@ func TestCountAssertWaitsForThePage(t *testing.T) {
 	require.NoError(t, (&AssertCount{Locator: "#rows tr.day", Count: 3}).Execute(t, map[string]any{}, page, nil))
 	require.NoError(t, (&AssertCount{Locator: "#none", Count: 0}).Execute(t, map[string]any{}, page, nil))
 	require.Less(t, time.Since(started), time.Second, "the expected count is not waited for")
+
+	// A value in the locator is filled in from the context, as the locator of ASSERT_VISIBLE is
+	require.NoError(t, (&AssertCount{Locator: "#rows tr.{{ .class }}", Count: 3}).Execute(t, map[string]any{"class": "day"}, page, nil))
 }
