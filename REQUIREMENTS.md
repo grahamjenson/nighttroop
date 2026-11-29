@@ -1127,21 +1127,31 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
 
 - Interventions is a tab of the Reports hub (`/reports/interventions`). An identity that can read insulin doses can
   open it.
-- It shows the last 14 days and today so far, in the site's timezone.
+- It is laid out as the AGP report is, in the site's timezone:
+  - **Day**, **Week**, **Fortnight** and **Month** buttons choose the period, ending on the shown period's last day.
+  - Arrows either side of its dates open the period before and after. If the period ends today, the next arrow is
+    disabled.
+  - With no period chosen (`/reports/interventions`), it shows the fortnight to today, so far.
+  - A period opens at `/reports/interventions/{period}-{date}`, as `week-2026-01-31`, from today back a year.
 - An intervention is a record of the Review page's kinds with the reason `low`, `prevent-low`, `high` or
   `prevent-high`. A temp target, an override or a profile switch with an app's reason of one of them, such as AAPS
   `Hypo`, is an intervention also.
-- A record with no reason is not counted. The tile "Records with no reason" shows how many there are, with a link to
+- A record with no reason is not counted. "Records with no reason" shows how many the period has, with a link to
   the Review page.
-- Tiles: the interventions against a low for each day, those against a high for each day, and the mean time in
-  range of the days.
-- **Time of day** shows the 24 hours of the day. Each hour has a bar of the interventions against a low and a bar
-  of those against a high, of all the days.
+- **Interventions and time in range** shows, as the AGP report's metrics: the interventions against a low for each
+  day, and those against a high, each with how many in all; and the period's time in range, against its goal of >70%.
+- The charts use the AGP report's colours: against a low in its low colour, against a high in its high colour, and
+  time in range in its in range colour.
+  - Pointing at a bar or a day shows a tooltip of its numbers. Tapping an item of a chart's key hides or shows it.
+- **Time of day** is a chart of the 24 hours of the day. Each hour has a bar of the interventions against a low and a
+  bar of those against a high, of all the days.
+- **Each day** is a chart of each day to today: a bar of its interventions against a low and one against a high, and
+  its time in range as a line on a percent axis. Tapping a day opens the report of that day.
 - **Each intervention** lists them, newest first: the time, Low or High, the record, the glucose reading, IOB and
   COB of its time, and the intervention before it if that was 6 hours or less before. Example: "High, 3 h before".
-- **Each day** lists each day with its time in range and its interventions against a low and against a high.
-- With no interventions, the page says "No interventions in these days."
-- API: `GET /reports/interventions` returns `low`, `high`, `unsorted`, `days`, `hours` and `items`.
+- With no interventions, the page says "No interventions in this period."
+- API: `GET /reports/interventions` and `GET /reports/interventions/{id}` return `period`, `start`, `end`,
+  `time_in_range`, `low`, `high`, `unsorted`, `days`, `hours` and `items`. A period id that is not one is 404.
 
 #### Printable report
 

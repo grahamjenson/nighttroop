@@ -1,15 +1,21 @@
 INCLUDE steps/new_site_admin.steps
 ASSERT_VISIBLE "Nighttroop"
 
-// A new site has no interventions
+// A new site has no interventions. The report is laid out as the AGP report is: the fortnight to today, with the
+// fortnights before and after and the other periods, then its numbers, and charts of the hours of the day and of
+// each day
 CLICK #site--nav--reports
 CLICK #site--reports--interventions-button
 ASSERT_STATUS 200
 ASSERT_PATH /reports/interventions
 ASSERT_TITLE Interventions · Nighttroop
+ASSERT_VISIBLE #site--reports--previous
+ASSERT_DRAWN #site--reports--next[disabled]
+ASSERT_VISIBLE #site--reports--period-day
+ASSERT_VISIBLE #site--reports--period-month
 ASSERT_VISIBLE #site--reports--interventions--none
-ASSERT_COUNT #site--reports--interventions--hours>div 24
-ASSERT_COUNT #site--reports--interventions--days tbody tr 15
+ASSERT_DRAWN #site--reports--interventions--hours svg
+ASSERT_DRAWN #site--reports--interventions--days svg
 SCREENSHOT interventions_empty
 
 // A dose against a high, carbs against a low 3 hours after it, a meal's dose, and a dose with no reason
@@ -20,16 +26,33 @@ POST /data/insulin {"dose": 5, "reason": "meal", "occurred_at": {{ itime 200 }}}
 POST /data/insulin {"dose": 1, "occurred_at": {{ itime 900 }}}
 
 // The two interventions are counted and listed, the newest first: the carbs with the glucose then and the dose
-// before them. The dose with no reason is not counted, and a link opens the Review page to give it one.
+// before them. The charts have a bar of each, in the AGP report's low and high colours, and their keys.
 CLICK #site--reports--interventions-button
 ASSERT_COUNT #site--reports--interventions--table tbody tr 2
 ASSERT_COUNT #site--reports--interventions--table tbody tr[id^="site--reports--interventions--food--"] 1
-ASSERT_COUNT #site--reports--interventions--hours>div[data-low="1"] 1
-ASSERT_COUNT #site--reports--interventions--hours>div[data-high="1"] 1
+ASSERT_COUNT #site--reports--interventions--summary >> text="1 in all" 2
 ASSERT_TEXT_VISIBLE High, 3 h before
 ASSERT_TEXT_VISIBLE 3.3
+ASSERT_DRAWN #site--reports--interventions--hours >> text=Low
+ASSERT_DRAWN #site--reports--interventions--hours >> text=High
+ASSERT_DRAWN #site--reports--interventions--days >> text=Time in range
+// The dose with no reason is not counted, and a link opens the Review page to give it one
 ASSERT_TEXT_EQUALS #site--reports--interventions--unsorted 1
 SCREENSHOT interventions
+
+// A week to today has them too, and the week before it has none
+CLICK #site--reports--period-week
+ASSERT_STATUS 200
+ASSERT_NEW_URL
+ASSERT_COUNT #site--reports--interventions--table tbody tr 2
+CLICK #site--reports--previous
+ASSERT_STATUS 200
+ASSERT_VISIBLE #site--reports--interventions--none
+ASSERT_NOT_VISIBLE #site--reports--next[disabled]
+SCREENSHOT interventions_week_before
+CLICK_BACK
+
+CLICK #site--reports--interventions-button
 CLICK #site--reports--interventions--review
 ASSERT_PATH /data/review
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--insulin--"] 1

@@ -6,7 +6,7 @@ import (
 	"nighttroop.t1d.nz/server/components/heading"
 	"nighttroop.t1d.nz/server/components/nav"
 	"nighttroop.t1d.nz/server/components/site_templ/site_data_templ"
-	"nighttroop.t1d.nz/server/components/stat"
+	"nighttroop.t1d.nz/server/components/echart"
 	"nighttroop.t1d.nz/server/components/card"
 	"nighttroop.t1d.nz/server/components/ui/table"
 	"nighttroop.t1d.nz/utils/display"
@@ -19,72 +19,43 @@ var against = map[string]string{"low": "site.reports.interventions.low", "high":
 
 // aDay is a count of the report's days as a mean a day, to one decimal place
 func aDay(count int64, days int) *float64 {
-	return new(float64(count) / float64(days))
+	return new(float64(count) / float64(max(days, 1)))
 }
 
-// meanTimeInRange is the mean of the time in range of the days that have one, nil with none
-func meanTimeInRange(days []*sitemodels.InterventionDay) *float64 {
-	total, count := 0.0, 0.0
-	for _, day := range days {
-		if day.TimeInRange != nil {
-			total, count = total+*day.TimeInRange, count+1
-		}
-	}
-	if count == 0 {
-		return nil
-	}
-	return new(total / count)
-}
-
-// hourHeight is how tall an hour's bar of count interventions is, beside the most any hour has of one side
-func hourHeight(count int64, hours []*sitemodels.InterventionHour) string {
-	most := int64(1)
-	for _, hour := range hours {
-		most = max(most, hour.Low, hour.High)
-	}
-	return bandHeight(new(float64(count) * 100 / float64(most)))
-}
-
-// Interventions is the report of the last days' interventions: how many a day beside the time in range, the hours of
-// the day they are in, each day, and each one with what was known then and the intervention before it
-templ Interventions(report *sitemodels.Interventions) {
+// Interventions is the report of a period's interventions, laid out as the AGP report is: its period, with the
+// periods before and after, how many a day beside its time in range, then charts of the hours of the day they are in
+// and of each day, and each one with what was known then and the intervention before it
+templ Interventions(p *sitemodels.SiteSummaryPeriod, report *sitemodels.Interventions) {
 	@heading.Title(i18n.T(ctx, "site.reports.interventions.title"))
 	<div id="site--reports--interventions" class="w-full space-y-4 py-4">
+		@periodHeader("interventions", i18n.T(ctx, "site.reports.interventions.title"), p)
 		<p class="text-sm text-muted-foreground">{ i18n.T(ctx, "site.reports.interventions.about") }</p>
-		<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-			@stat.Tile("site--reports--interventions--low", i18n.T(ctx, "site.reports.interventions.low_a_day"), display.Value(ctx, aDay(report.Low, len(report.Days)), ""), nil)
-			@stat.Tile("site--reports--interventions--high", i18n.T(ctx, "site.reports.interventions.high_a_day"), display.Value(ctx, aDay(report.High, len(report.Days)), ""), nil)
-			@stat.Tile("site--reports--interventions--tir", i18n.T(ctx, "site.reports.interventions.time_in_range"), display.Percent(meanTimeInRange(report.Days)), nil)
-			@stat.Tile("site--reports--interventions--unsorted", i18n.T(ctx, "site.reports.interventions.unsorted"), fmt.Sprint(report.Unsorted), nil) {
-				if report.Unsorted > 0 {
-					@nav.Link("site--reports--interventions--review", site_data_templ.ReviewPath, "text-xs underline") {
-						{ i18n.T(ctx, "site.reports.interventions.review") }
+		<div class="grid gap-4 lg:grid-cols-2 print:grid-cols-2">
+			@card.Card(card.Props{ID: "site--reports--interventions--summary", Title: i18n.T(ctx, "site.reports.interventions.summary")}) {
+				<dl class="divide-y divide-gray-200">
+					@metric("site--reports--interventions--low", i18n.T(ctx, "site.reports.interventions.low_a_day"), i18n.T(ctx, "site.reports.interventions.in_all", i18n.Data{"Count": report.Low}),
+						display.Value(ctx, aDay(report.Low, len(report.Days)), ""), "")
+					@metric("site--reports--interventions--high", i18n.T(ctx, "site.reports.interventions.high_a_day"), i18n.T(ctx, "site.reports.interventions.in_all", i18n.Data{"Count": report.High}),
+						display.Value(ctx, aDay(report.High, len(report.Days)), ""), "")
+					@metric("site--reports--interventions--tir", i18n.T(ctx, "site.reports.interventions.time_in_range"), i18n.T(ctx, "site.reports.agp.goal", i18n.Data{"Goal": ">70%"}),
+						display.Percent(report.TimeInRange), "")
+					@metric("site--reports--interventions--unsorted", i18n.T(ctx, "site.reports.interventions.unsorted"), "", fmt.Sprint(report.Unsorted), "") {
+						if report.Unsorted > 0 {
+							@nav.Link("site--reports--interventions--review", site_data_templ.ReviewPath, "text-xs underline") {
+								{ i18n.T(ctx, "site.reports.interventions.review") }
+							}
+						}
 					}
-				}
+				</dl>
+			}
+			@card.Card(card.Props{ID: "site--reports--interventions--time-of-day", Title: i18n.T(ctx, "site.reports.interventions.time_of_day"), Note: i18n.T(ctx, "site.reports.interventions.time_of_day_help")}) {
+				{{ hours := hoursChart(ctx, report) }}
+				@echart.Chart("site--reports--interventions--hours", hours.ChartID, hours.RenderSnippet().Script)
 			}
 		</div>
-		@card.Card(card.Props{Title: i18n.T(ctx, "site.reports.interventions.time_of_day")}) {
-			<div id="site--reports--interventions--hours" class="flex h-32 items-end gap-1">
-				for _, hour := range report.Hours {
-					<div
-						id={ fmt.Sprintf("site--reports--interventions--hour-%d", hour.Hour) }
-						class="flex h-full flex-1 items-end gap-px"
-						title={ i18n.T(ctx, "site.reports.interventions.hour_title", i18n.Data{"Hour": hour.Hour, "Low": hour.Low, "High": hour.High}) }
-						data-low={ fmt.Sprint(hour.Low) }
-						data-high={ fmt.Sprint(hour.High) }
-					>
-						<div class="flex-1 rounded-t-sm bg-glucose-low" style={ "height: " + hourHeight(hour.Low, report.Hours) }></div>
-						<div class="flex-1 rounded-t-sm bg-glucose-high" style={ "height: " + hourHeight(hour.High, report.Hours) }></div>
-					</div>
-				}
-			</div>
-			<div class="flex gap-1 text-center text-xs text-gray-600" aria-hidden="true">
-				for _, hour := range report.Hours {
-					<span class={ "flex-1", templ.KV("font-semibold", hour.Hour%12 == 0) }>{ fmt.Sprint(hour.Hour) }</span>
-				}
-			</div>
-			@legend([]legendItem{{"size-3 rounded-sm bg-glucose-low", "site.reports.interventions.low"}, {"size-3 rounded-sm bg-glucose-high", "site.reports.interventions.high"}})
-			<p class="mt-2 text-xs text-gray-500">{ i18n.T(ctx, "site.reports.interventions.time_of_day_help") }</p>
+		@card.Card(card.Props{ID: "site--reports--interventions--each-day", Title: i18n.T(ctx, "site.reports.interventions.each_day"), Note: i18n.T(ctx, "site.reports.interventions.each_day_help")}) {
+			{{ days := daysChart(ctx, report) }}
+			@echart.Chart("site--reports--interventions--days", days.ChartID, days.RenderSnippet().Script)
 		}
 		@card.Card(card.Props{Title: i18n.T(ctx, "site.reports.interventions.each")}) {
 			if len(report.Items) == 0 {
@@ -130,38 +101,6 @@ templ Interventions(report *sitemodels.Interventions) {
 										{ i18n.T(ctx, "site.reports.interventions.before_text", i18n.Data{"Kind": i18n.T(ctx, against[*item.Previous]), "Ago": display.Duration(ctx, *item.PreviousMinutes*60_000)}) }
 									}
 								}
-							}
-						}
-					}
-				}
-			}
-		}
-		@card.Card(card.Props{Title: i18n.T(ctx, "site.reports.interventions.each_day")}) {
-			@table.Table(table.Props{ID: "site--reports--interventions--days"}) {
-				@table.Header() {
-					@table.Row() {
-						for _, column := range []string{"site.reports.interventions.day", "site.reports.interventions.time_in_range", "site.reports.interventions.low", "site.reports.interventions.high"} {
-							@table.Head() {
-								{ i18n.T(ctx, column) }
-							}
-						}
-					}
-				}
-				@table.Body() {
-					for _, day := range report.Days {
-						{{ date, _ := time.Parse(time.DateOnly, day.Date) }}
-						@table.Row(table.RowProps{ID: "site--reports--interventions--day-" + day.Date}) {
-							@table.Cell() {
-								{ date.Format(display.DayLayout) }
-							}
-							@table.Cell() {
-								{ display.Percent(day.TimeInRange) }
-							}
-							@table.Cell() {
-								{ fmt.Sprint(day.Low) }
-							}
-							@table.Cell() {
-								{ fmt.Sprint(day.High) }
 							}
 						}
 					}

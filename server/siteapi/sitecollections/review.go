@@ -1,7 +1,9 @@
 package sitecollections
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -77,7 +79,8 @@ func sortedKind(item *sitemodels.ReviewItem) (reasons.Kind, bool) {
 // reviewOf is what the Review page lists: the records of the last reviewDays whose reason does not say what they are,
 // at most reviewItems
 func reviewOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels.Review, error) {
-	review, err := recordsOf(r, siteContext)
+	now := time.Now()
+	review, err := recordsOf(r, siteContext, now.AddDate(0, 0, -reviewDays).UnixMilli(), now.UnixMilli())
 	if err != nil {
 		return nil, err
 	}
@@ -92,14 +95,15 @@ func reviewOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels.
 // recordsOf is the site's doses and carbs of the last reviewDays that a person gave, and its temp targets, overrides
 // and profile switches for a time, the newest first, each with its glucose, IOB and COB then and the reason suggested
 // for it
-func recordsOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels.Review, error) {
-	q, ctx := siteContext.SiteDB.Queries(), r.Context()
-	since, live := time.Now().AddDate(0, 0, -reviewDays).UnixMilli(), false
-	doses, err := q.SearchInsulinDoses(ctx, sitedb.SearchInsulinDosesParams{DateGTE: &since, IncludeDeleted: &live, Limit: reviewRows})
+func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until int64) (*sitemodels.Review, error) {
+	q, ctx, live := siteContext.SiteDB.Queries(), r.Context(), false
+	// A glucose reading and a loop's report each 5 minutes, from two of each, for each of the days
+	near := max(reviewRows, (until-since)/(24*time.Hour).Milliseconds()*600)
+	doses, err := q.SearchInsulinDoses(ctx, sitedb.SearchInsulinDosesParams{DateGTE: &since, DateLT: &until, IncludeDeleted: &live, Limit: reviewRows})
 	if err != nil {
 		return nil, err
 	}
-	food, err := q.SearchFoodIntakes(ctx, sitedb.SearchFoodIntakesParams{DateGTE: &since, IncludeDeleted: &live, Limit: reviewRows})
+	food, err := q.SearchFoodIntakes(ctx, sitedb.SearchFoodIntakesParams{DateGTE: &since, DateLT: &until, IncludeDeleted: &live, Limit: reviewRows})
 	if err != nil {
 		return nil, err
 	}
@@ -114,11 +118,11 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels
 		}
 	}
 	// What was known then: the glucose and the loop's reports of the same days, the newest first
-	glucose, err := q.SearchGlucoseReadings(ctx, sitedb.SearchGlucoseReadingsParams{DateGTE: &since, Limit: reviewRows})
+	glucose, err := q.SearchGlucoseReadings(ctx, sitedb.SearchGlucoseReadingsParams{DateGTE: &since, DateLT: &until, Limit: near})
 	if err != nil {
 		return nil, err
 	}
-	reports, err := q.DeviceReportsLoopBetween(ctx, sitedb.DeviceReportsLoopBetweenParams{Start: since, End: time.Now().UnixMilli(), Limit: reviewRows})
+	reports, err := q.DeviceReportsLoopBetween(ctx, sitedb.DeviceReportsLoopBetweenParams{Start: since, End: until, Limit: near})
 	if err != nil {
 		return nil, err
 	}
@@ -194,7 +198,7 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels
 		}
 		review.Items = append(review.Items, reviewed)
 	}
-	targets, err := q.SearchTempTargets(ctx, sitedb.SearchTempTargetsParams{DateGTE: &since, IncludeDeleted: &live, Limit: reviewRows})
+	targets, err := q.SearchTempTargets(ctx, sitedb.SearchTempTargetsParams{DateGTE: &since, DateLT: &until, IncludeDeleted: &live, Limit: reviewRows})
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +208,7 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels
 		reviewed.DurationMinutes, reviewed.Multiplier = &target.DurationMinutes, target.InsulinNeedsScaleFactor
 		review.Items = append(review.Items, reviewed)
 	}
-	switches, err := q.SearchProfileSwitches(ctx, sitedb.SearchProfileSwitchesParams{DateGTE: &since, IncludeDeleted: &live, Limit: reviewRows})
+	switches, err := q.SearchProfileSwitches(ctx, sitedb.SearchProfileSwitchesParams{DateGTE: &since, DateLT: &until, IncludeDeleted: &live, Limit: reviewRows})
 	if err != nil {
 		return nil, err
 	}
@@ -294,7 +298,8 @@ func ReviewReasonHandler(w http.ResponseWriter, r *http.Request) {
 // interventionChain is how long after an intervention the next is said to follow it, as a low after a correction dose
 const interventionChain = 6 * time.Hour
 
-// InterventionsHandler is the Interventions report: the records of the last reviewDays whose reason is an
+// InterventionsHandler is the Interventions report of a day, week, fortnight or month, as the AGP report is, by an id
+// as fortnight-2026-01-31, the fortnight to today when it has none: the records in it whose reason is an
 // intervention, counted by day beside the day's time in range and by hour of the day, each with what was known then
 // and the intervention before it
 func InterventionsHandler(w http.ResponseWriter, r *http.Request) {
@@ -302,17 +307,37 @@ func InterventionsHandler(w http.ResponseWriter, r *http.Request) {
 	if siteContext == nil {
 		return
 	}
-	records, err := recordsOf(r, siteContext)
+	now, location := time.Now(), siteContext.GetSiteTimezone()
+	id := cmp.Or(chi.URLParam(r, "id"), "fortnight-"+sitedata.LocalDate(now, location, 0))
+	row, rows, err := sitedata.SummaryReport(r.Context(), siteContext.SiteDB.Queries(), siteContext, id, now)
+	if notFound := (*apiutils.HTTPError)(nil); errors.As(err, &notFound) {
+		writeError(w, r, siteContext.AcceptType, notFound)
+		return
+	}
+	summaries, herr := apiutils.Searched(rows, err, "summary_daily", apiutils.WithContext(sitemodels.SummaryDailyFromDB, siteContext))
+	if herr != nil {
+		writeError(w, r, siteContext.AcceptType, herr)
+		return
+	}
+	period := sitemodels.SummaryPeriodFromDB(row, siteContext)
+	until := min(row.EndAt, now.UnixMilli())
+	records, err := recordsOf(r, siteContext, row.StartAt, until)
 	if herr := apiutils.ErrorFor(err, "review"); herr != nil {
 		writeError(w, r, siteContext.AcceptType, herr)
 		return
 	}
-	now := time.Now().In(siteContext.GetSiteTimezone())
-	report := &sitemodels.Interventions{Units: records.Units, Items: []*sitemodels.ReviewItem{}}
+	report := &sitemodels.Interventions{Period: row.Period, Start: row.StartAt, End: row.EndAt, Units: records.Units,
+		TimeInRange: period.TimeInRange, Items: []*sitemodels.ReviewItem{}}
+	// Each of its days to today, as a day in the future has nothing yet
 	days := map[string]*sitemodels.InterventionDay{}
-	for ago := reviewDays; ago >= 0; ago-- {
-		day := &sitemodels.InterventionDay{Date: now.AddDate(0, 0, -ago).Format(time.DateOnly)}
+	for at := time.UnixMilli(row.StartAt).In(location); at.UnixMilli() < until; at = at.AddDate(0, 0, 1) {
+		day := &sitemodels.InterventionDay{Date: at.Format(time.DateOnly)}
 		days[day.Date], report.Days = day, append(report.Days, day)
+	}
+	for _, summary := range summaries {
+		if day := days[summary.Date]; day != nil {
+			day.TimeInRange = summary.TimeInRange
+		}
 	}
 	for hour := range int64(24) {
 		report.Hours = append(report.Hours, &sitemodels.InterventionHour{Hour: hour})
@@ -332,8 +357,11 @@ func InterventionsHandler(w http.ResponseWriter, r *http.Request) {
 			item.Previous, item.PreviousMinutes = before.Intervention, sitemodels.MsToMinutes(new(item.OccurredAt-before.OccurredAt))
 		}
 		before = item
-		at := time.UnixMilli(item.OccurredAt).In(now.Location())
+		at := time.UnixMilli(item.OccurredAt).In(location)
 		day, hour := days[at.Format(time.DateOnly)], report.Hours[at.Hour()]
+		if day == nil {
+			continue
+		}
 		if kind == reasons.Low {
 			report.Low, hour.Low, day.Low = report.Low+1, hour.Low+1, day.Low+1
 		} else {
@@ -342,16 +370,5 @@ func InterventionsHandler(w http.ResponseWriter, r *http.Request) {
 		report.Items = append(report.Items, item)
 	}
 	slices.Reverse(report.Items)
-	rows, err := sitedata.SummaryDaysSoFar(r.Context(), siteContext.SiteDB.Queries(), siteContext, report.Days[0].Date, report.Days[reviewDays].Date, now)
-	summaries, herr := apiutils.Searched(rows, err, "summary_daily", apiutils.WithContext(sitemodels.SummaryDailyFromDB, siteContext))
-	if herr != nil {
-		writeError(w, r, siteContext.AcceptType, herr)
-		return
-	}
-	for _, summary := range summaries {
-		if day := days[summary.Date]; day != nil {
-			day.TimeInRange = summary.TimeInRange
-		}
-	}
-	WriteResponse(w, r, siteContext, http.StatusOK, report, site_reports_templ.Interventions(report), true)
+	WriteResponse(w, r, siteContext, http.StatusOK, report, site_reports_templ.Interventions(period, report), true)
 }

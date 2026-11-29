@@ -314,8 +314,18 @@
     "/reports/interventions": {
       "get": {
         "operationId": "GetInterventions", "tags": ["Site"],
-        "summary": "The Interventions report: the records of the last 14 days a person gave against a low or a high, by day and by hour of the day",
+        "summary": "The Interventions report of the fortnight to today: the records a person gave against a low or a high, by day and by hour of the day",
         "description": "A record counts when its reason is low, prevent-low, high or prevent-high, or, for a temp target, an override or a profile switch, an app's reason of one of them, as AAPS's Hypo.",
+        "responses": { "200": { "$ref": "#/components/responses/InterventionsResult" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/reports/interventions/{id}": {
+      "get": {
+        "operationId": "GetInterventionsOfPeriod", "tags": ["Site"],
+        "summary": "The Interventions report of a day, week, fortnight or month, as the AGP report's",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" }, "description": "day, week, fortnight or month and a date in it, from today back a year, as week-2026-01-31; a week or fortnight ends on the date" }
+        ],
         "responses": { "200": { "$ref": "#/components/responses/InterventionsResult" }, "default": { "$ref": "#/components/responses/Error" } }
       }
     },
@@ -1113,14 +1123,18 @@
       },
       "Interventions": {
         "type": "object",
-        "description": "The interventions of the last 14 days, in the site's timezone",
-        "required": ["units", "low", "high", "unsorted", "days", "hours", "items"],
+        "description": "The interventions of a day, week, fortnight or month, in the site's timezone",
+        "required": ["period", "start", "end", "units", "time_in_range", "low", "high", "unsorted", "days", "hours", "items"],
         "properties": {
+          "period": { "type": "string", "enum": ["day", "week", "fortnight", "month"] },
+          "start": { "type": "integer", "format": "int64", "description": "When the period starts, in ms" },
+          "end": { "type": "integer", "format": "int64", "description": "When the period ends, in ms" },
           "units": { "type": "string" },
+          "time_in_range": { "type": "number", "nullable": true, "description": "The percent of the period's glucose in range" },
           "low": { "type": "integer", "format": "int64", "description": "How many were against a low" },
           "high": { "type": "integer", "format": "int64", "description": "How many were against a high" },
           "unsorted": { "type": "integer", "format": "int64", "description": "How many records have no reason yet, so are not counted" },
-          "days": { "type": "array", "description": "Each day, the oldest first", "items": { "type": "object", "required": ["date", "low", "high"], "properties": { "date": { "type": "string", "format": "date" }, "time_in_range": { "type": "number", "nullable": true, "description": "A percent" }, "low": { "type": "integer", "format": "int64" }, "high": { "type": "integer", "format": "int64" } } } },
+          "days": { "type": "array", "description": "Each day of the period to today, the oldest first", "items": { "type": "object", "required": ["date", "low", "high"], "properties": { "date": { "type": "string", "format": "date" }, "time_in_range": { "type": "number", "nullable": true, "description": "A percent" }, "low": { "type": "integer", "format": "int64" }, "high": { "type": "integer", "format": "int64" } } } },
           "hours": { "type": "array", "description": "Each hour of the day, 0 to 23", "items": { "type": "object", "required": ["hour", "low", "high"], "properties": { "hour": { "type": "integer", "format": "int64" }, "low": { "type": "integer", "format": "int64" }, "high": { "type": "integer", "format": "int64" } } } },
           "items": { "type": "array", "description": "The interventions, the newest first", "items": { "$ref": "#/components/schemas/ReviewItem" } }
         }
