@@ -66,6 +66,11 @@ type ColdDay struct {
 	Previous *string  `json:"previous,omitempty"`
 	Next     *string  `json:"next,omitempty"`
 	Kinds    []string `json:"kinds,omitempty"`
+	// Dropped is how many of a day's events, the least important, are not in it, as they did not fit
+	Dropped int `json:"dropped"`
+	// Stale is whether it is marked to be packaged again in the next run, as a record of its day was deleted for good
+	// or moved away. Then PackagedAt is 0.
+	Stale bool `json:"stale"`
 }
 
 // ColdPoint is one step of a series that has a value: the time the step starts, in ms, and the value, as it is kept
@@ -76,7 +81,7 @@ type ColdPoint struct {
 
 // ColdDayFromDB is a cold day as it is shown, with its points when asked for
 func ColdDayFromDB(row *sitedb.ColdDay, points bool) *ColdDay {
-	day := &ColdDay{Kind: row.Kind, Date: row.Date, Bytes: int64(len(row.Body)), PackagedAt: row.UpdatedAt}
+	day := &ColdDay{Kind: row.Kind, Date: row.Date, Bytes: int64(len(row.Body)), PackagedAt: row.UpdatedAt, Stale: row.UpdatedAt == 0}
 	if retention.ShapeOf(row.Body) == retention.EventsShape {
 		header, events, err := retention.ReadEvents(row.Body)
 		if err != nil {
@@ -84,6 +89,7 @@ func ColdDayFromDB(row *sitedb.ColdDay, points bool) *ColdDay {
 			return day
 		}
 		day.Version, day.Shape, day.Deflated, day.Steps, day.Values = header.Version, string(header.Shape), header.Deflated, len(events.Events), len(events.Events)
+		day.Dropped = events.Dropped
 		if points {
 			day.Events, day.InForce = events.Events, events.InForce
 		}
