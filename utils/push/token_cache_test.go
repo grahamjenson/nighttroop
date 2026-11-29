@@ -41,3 +41,25 @@ func TestTokenCachesKeepTheLastUsedCredentials(t *testing.T) {
 	require.False(t, fcm.sources.Contains(1))
 	require.NotEmpty(t, use(1))
 }
+
+// A deleted credential's tokens are forgotten at once, those of the others are kept, and one with none is no error
+func TestForgetDropsADeletedCredentialsTokens(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	apns, fcm := DefaultAPNs, DefaultFCM
+	DefaultAPNs, DefaultFCM = &APNs{}, &FCM{}
+	t.Cleanup(func() { DefaultAPNs, DefaultFCM = apns, fcm })
+	Forget(1)
+	for id := range int64(2) {
+		_, err := DefaultAPNs.providerToken(Signer{ID: id, TeamID: "TEAM123456", KeyID: "ABC123DEFG", Key: key}, time.Now())
+		require.NoError(t, err)
+		_, err = DefaultFCM.tokenSource(id, `{"type": "service_account", "client_email": "push@t1d-carer.iam.gserviceaccount.com", "private_key": "a key"}`)
+		require.NoError(t, err)
+	}
+
+	Forget(1)
+	require.False(t, DefaultAPNs.tokens.Contains(1), "the deleted credential's APNs provider token")
+	require.False(t, DefaultFCM.sources.Contains(1), "the deleted credential's FCM token source")
+	require.True(t, DefaultAPNs.tokens.Contains(0), "another credential's APNs provider token")
+	require.True(t, DefaultFCM.sources.Contains(0), "another credential's FCM token source")
+}

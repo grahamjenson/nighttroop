@@ -61,6 +61,22 @@ func newTokenCache[V any]() *lru.Cache[int64, V] {
 	return cache
 }
 
+// Forget drops the tokens kept for the push credential with the ID, as it is deleted, so it does not take the place
+// of a credential that still sends pushes
+func Forget(credentialID int64) {
+	DefaultAPNs.forget(credentialID)
+	DefaultFCM.forget(credentialID)
+}
+
+// forget drops the provider token kept for the credential, if there is one
+func (a *APNs) forget(credentialID int64) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.tokens != nil {
+		a.tokens.Remove(credentialID)
+	}
+}
+
 // DefaultAPNs sends the server's APNs pushes
 var DefaultAPNs = &APNs{Client: &http.Client{Timeout: 10 * time.Second}}
 
@@ -103,9 +119,7 @@ func (a *APNs) Send(ctx context.Context, signer Signer, deviceToken string, topi
 	}
 	if resp.StatusCode == http.StatusForbidden {
 		// A provider token Apple refuses is made again next time, as the key may have been replaced
-		a.mu.Lock()
-		a.tokens.Remove(signer.ID)
-		a.mu.Unlock()
+		a.forget(signer.ID)
 	}
 	return fmt.Errorf("Apple refused the push: %d %s", resp.StatusCode, refused.Reason)
 }

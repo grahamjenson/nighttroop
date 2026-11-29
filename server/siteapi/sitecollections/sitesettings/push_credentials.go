@@ -142,13 +142,14 @@ func (s *PushCredentialsCollection) SearchHTMXResponse(models []*sitemodels.Push
 // Delete
 // ///
 
-// DeleteRow soft deletes the credential, removing its secret, so pushes no longer use it
+// DeleteRow deletes the credential for good, with its secret and the tokens kept for it, so pushes no longer use it
 func (s *PushCredentialsCollection) DeleteRow(ctx context.Context, collectionTx *siteapiutils.CollectionTx, id string, siteContext *httputils.SiteContext) error {
 	credentialID, err := strconv.ParseInt(id, 10, 64)
 	if err != nil {
 		return apiutils.ErrNotFound
 	}
 	_, err = siteapiutils.ControlQuery(ctx, collectionTx, (*controldb.Queries).DeletePushCredential, controldb.DeletePushCredentialParams{ID: credentialID, SiteID: &siteContext.SiteID})
+	collectionTx.OnCommit(func() { push.Forget(credentialID) })
 	return err
 }
 

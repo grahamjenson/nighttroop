@@ -18,6 +18,7 @@ import (
 	"nighttroop.t1d.nz/utils/apiutils"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/i18n"
+	"nighttroop.t1d.nz/utils/push"
 )
 
 // PushCredentialsCollection lets control identities see every site's push credentials, and those for every site,
@@ -125,6 +126,7 @@ func (s *PushCredentialsCollection) DeleteHandler(w http.ResponseWriter, r *http
 		WriteError(w, r, acceptType, herr)
 		return
 	}
+	push.Forget(row.ID)
 	slog.InfoContext(r.Context(), "Control admin deleted a push credential", "identity", controlContext.IdentityModel.Name, "id", row.ID)
 	WriteResponse(w, r, acceptType, http.StatusOK, s.ToModel(row), control_push_templ.PushCredentialDeleted())
 }

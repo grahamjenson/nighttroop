@@ -49,10 +49,8 @@
     1. P4: Control's email to a site is sent with its request's context, and an email that was not sent does not
        count, so an admin's client that drops its request while Resend takes the email may send a site more than one
        a day: send it with a context the client cannot cancel, as a verification email is
-    1. P5: The FCM and APNs token caches (`utils/push`) forget the credential used longest ago past 4096, and a
-       deleted credential's token stays until then, so many sites that add, test and delete push credentials together
-       can make a credential in use sign its Apple provider token again within 20 minutes, which Apple refuses:
-       forget a credential's tokens as it is deleted
+    1. P5: The FCM and APNs token caches (`utils/push`) keep the tokens of a deleted site's push credentials until
+       4096 others are used, as `DeleteSites` deletes them without their IDs: forget them with `push.Forget`
     1. P5: `mail.Links` keeps the link last sent for each site and control admin, and a deleted one's stays: forget
        it as its owner is deleted
     1. P2: Add a `script-src` Content-Security-Policy with nonces, as only `frame-ancestors` is set now: the templ and
