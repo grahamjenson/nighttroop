@@ -41,6 +41,7 @@ site:
       overview: "Overview"
       agp: "AGP"
       tdd: "TDD"
+      interventions: "Interventions"
       general: "General"
       users_devices: "Users & Devices"
       push_devices: "Push Devices"

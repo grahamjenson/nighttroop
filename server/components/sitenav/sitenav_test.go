@@ -61,7 +61,7 @@ func TestVisible(t *testing.T) {
 	admin := &controldb.SiteIdentity{Role: consts.IdentityRoleAdmin}
 	require.Len(t, Visible(admin), len(Pages))
 	require.Len(t, Visible(admin, Data), 15)
-	require.Len(t, Visible(admin, Reports), 4)
+	require.Len(t, Visible(admin, Reports), 5)
 	require.Len(t, Visible(admin, Settings), 4)
 	require.Equal(t, []string{"site--settings--connectors-button"}, ids(Visible(admin, Connectors)))
 	require.Equal(t, []string{"site--settings--alarms-button"}, ids(Visible(admin, Alarms)))

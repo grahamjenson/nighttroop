@@ -819,7 +819,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 | Hub | From | Tabs |
 |---|---|---|
 | Data | Header | Side groups: **Readings & treatments** (Review, Glucose Readings, Insulin Doses, Food Intakes, Temp Targets, Temp Basals, Profile Switches), **Events** (Activities, Notifications, Event Groups), **Devices** (Device Status), **Presets** (Food Presets, Profiles, Loop Settings), **Storage** (Cold Storage, admins) |
-| Reports | Header | Summaries (first), Overview, AGP, TDD |
+| Reports | Header | Summaries (first), Overview, AGP, TDD, Interventions |
 | Settings | User menu | Side groups: **This site** (General, Connectors, Alarms, Usage), **People & devices** (Users & Devices, also another identity's settings), **Push** (Push Devices, Push Credentials) |
 | Connectors | User menu | The Settings side groups (`/settings/connectors`) |
 | Alarms | User menu | The Settings side groups (`/settings/alarms`) |
@@ -1121,6 +1121,27 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   - A dose of basal insulin is basal too.
   - With today in it: today (paler, so far) is left out of the days with insulin and their daily dose, lowest and
     highest.
+
+
+#### Interventions report
+
+- Interventions is a tab of the Reports hub (`/reports/interventions`). An identity that can read insulin doses can
+  open it.
+- It shows the last 14 days and today so far, in the site's timezone.
+- An intervention is a record of the Review page's kinds with the reason `low`, `prevent-low`, `high` or
+  `prevent-high`. A temp target, an override or a profile switch with an app's reason of one of them, such as AAPS
+  `Hypo`, is an intervention also.
+- A record with no reason is not counted. The tile "Records with no reason" shows how many there are, with a link to
+  the Review page.
+- Tiles: the interventions against a low for each day, those against a high for each day, and the mean time in
+  range of the days.
+- **Time of day** shows the 24 hours of the day. Each hour has a bar of the interventions against a low and a bar
+  of those against a high, of all the days.
+- **Each intervention** lists them, newest first: the time, Low or High, the record, the glucose reading, IOB and
+  COB of its time, and the intervention before it if that was 6 hours or less before. Example: "High, 3 h before".
+- **Each day** lists each day with its time in range and its interventions against a low and against a high.
+- With no interventions, the page says "No interventions in these days."
+- API: `GET /reports/interventions` returns `low`, `high`, `unsorted`, `days`, `hours` and `items`.
 
 #### Printable report
 
