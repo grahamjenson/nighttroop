@@ -72,11 +72,15 @@ func LoopNotification(w http.ResponseWriter, r *http.Request, identity *nsutils.
 		nsutils.WriteError(w, nsutils.ErrInternal)
 		return
 	}
-	if allowed, _ := httputils.WithinRateLimitAll(siteContext.Config.RateLimiters.SitePushLimiter(siteContext.SiteID)); !allowed {
-		nsutils.WriteError(w, &nsutils.HTTPError{Status: http.StatusTooManyRequests, Message: "Too many pushes: send it again shortly"})
-		return
+	// A command with no credential to send it with spends none of the site's push limit
+	credential, err := push.CredentialFor(r.Context(), q, registration)
+	if err == nil {
+		if allowed, _ := httputils.WithinRateLimitAll(siteContext.Config.RateLimiters.SitePushLimiter(siteContext.SiteID)); !allowed {
+			nsutils.WriteError(w, &nsutils.HTTPError{Status: http.StatusTooManyRequests, Message: "Too many pushes: send it again shortly"})
+			return
+		}
+		err = push.Send(r.Context(), q, siteContext.Config.Security, credential, registration, alert)
 	}
-	err = push.Send(r.Context(), q, siteContext.Config.Security, registration, alert)
 	switch {
 	case errors.Is(err, push.ErrNoCredential):
 		nsutils.WriteError(w, &nsutils.HTTPError{Status: http.StatusBadRequest, Message: "Loop notification failed: " + err.Error() + ": add Loop's APNs key in Push Credentials"})

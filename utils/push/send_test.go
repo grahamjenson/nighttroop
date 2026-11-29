@@ -25,6 +25,15 @@ import (
 	"nighttroop.t1d.nz/utils/testutils"
 )
 
+// sendTo is Send with the credential CredentialFor finds for the registration's app, or why there is none
+func sendTo(t *testing.T, q *controldb.Queries, sec *security.SecurityConfig, registration *controldb.PushRegistration, alert push.Alert) error {
+	credential, err := push.CredentialFor(t.Context(), q, registration)
+	if err != nil {
+		return err
+	}
+	return push.Send(t.Context(), q, sec, credential, registration, alert)
+}
+
 // Send pushes with the site's credential for the app, records it, and deletes a token Apple says is gone
 func TestSend(t *testing.T) {
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
@@ -63,7 +72,7 @@ func TestSend(t *testing.T) {
 	alert := push.Alert{Title: "Nighttroop", Body: "Test"}
 
 	// Without a credential for Loop there is nothing to push with
-	require.ErrorIs(t, push.Send(t.Context(), q, sec, registration, alert), push.ErrNoCredential)
+	require.ErrorIs(t, sendTo(t, q, sec, registration, alert), push.ErrNoCredential)
 
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
@@ -83,7 +92,7 @@ func TestSend(t *testing.T) {
 	}
 
 	// Pushed to the device token, decrypted, and recorded
-	require.NoError(t, push.Send(t.Context(), q, sec, registration, alert))
+	require.NoError(t, sendTo(t, q, sec, registration, alert))
 	require.Equal(t, "/3/device/"+token+" Test", pushed)
 	require.NotNil(t, stored()[0].LastPushedAt)
 	require.Nil(t, stored()[0].LastError)
@@ -91,19 +100,19 @@ func TestSend(t *testing.T) {
 
 	// An alert's data, as Loop's remote command, is at the top of the push, which wakes the app and shows in a Focus
 	command := push.Alert{Title: "Remote Bolus Entry: 1 U", Data: map[string]any{"bolus-entry": 1.0, "otp": "123456"}}
-	require.NoError(t, push.Send(t.Context(), q, sec, registration, command))
+	require.NoError(t, sendTo(t, q, sec, registration, command))
 	require.Equal(t, map[string]any{"bolus-entry": 1.0, "otp": "123456", "aps": map[string]any{"sound": "default",
 		"alert": map[string]any{"title": "Remote Bolus Entry: 1 U", "body": ""}, "content-available": 1.0,
 		"interruption-level": "time-sensitive"}}, pushedPayload)
 
 	// Refused, its error is recorded
 	status, reason = http.StatusBadRequest, "TopicDisallowed"
-	require.ErrorContains(t, push.Send(t.Context(), q, sec, registration, alert), "TopicDisallowed")
+	require.ErrorContains(t, sendTo(t, q, sec, registration, alert), "TopicDisallowed")
 	require.Contains(t, *stored()[0].LastError, "TopicDisallowed")
 
 	// A token Apple says is gone is deleted
 	status, reason = http.StatusGone, "Unregistered"
-	require.ErrorIs(t, push.Send(t.Context(), q, sec, registration, alert), push.ErrTokenGone)
+	require.ErrorIs(t, sendTo(t, q, sec, registration, alert), push.ErrTokenGone)
 	require.Empty(t, stored())
 }
 
@@ -163,14 +172,14 @@ func TestSendFCM(t *testing.T) {
 	require.NoError(t, err)
 
 	alert := push.Alert{Title: "Nighttroop", Body: "Test"}
-	require.NoError(t, push.Send(t.Context(), q, sec, registration, alert))
+	require.NoError(t, sendTo(t, q, sec, registration, alert))
 	require.Equal(t, "/v1/projects/t1d-carer/messages:send "+token+" Test", pushed)
 	found, err := q.SearchPushRegistrations(t.Context(), controldb.SearchPushRegistrationsParams{SiteID: siteID, Limit: 10})
 	require.NoError(t, err)
 	require.NotNil(t, found[0].LastPushedAt)
 
 	errorCode = "UNREGISTERED"
-	require.ErrorIs(t, push.Send(t.Context(), q, sec, registration, alert), push.ErrTokenGone)
+	require.ErrorIs(t, sendTo(t, q, sec, registration, alert), push.ErrTokenGone)
 	found, err = q.SearchPushRegistrations(t.Context(), controldb.SearchPushRegistrationsParams{SiteID: siteID, Limit: 10})
 	require.NoError(t, err)
 	require.Empty(t, found)

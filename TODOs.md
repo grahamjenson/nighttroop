@@ -47,10 +47,6 @@
        `mail.Links`, and remove `Wait`
     1. P4: The FCM and APNs token caches (`utils/push`) keep an entry for each credential ID, and a deleted
        credential's stays, so a site that adds, tests and deletes push credentials grows them: keep them in an LRU
-    1. P2: A test push to a registration with no push credential spends the site's push limit
-       (`SITE_PUSH_PER_MINUTE_LIMIT`), which Loop remote commands share. A read only device with a registration of its
-       own sends 10 test pushes a minute, and each remote command gets 429: look the credential up before the limit, and
-       keep a part of the limit for remote commands
     1. P2: Add a `script-src` Content-Security-Policy with nonces, as only `frame-ancestors` is set now: the templ and
        htmx pages use inline scripts and handlers (`onclick`, `hx-on`) that would need auditing
     1. Abuse levels: the score and level (`controldb.AbuseLevel`) are shown to control admins only. Check the levels
@@ -113,7 +109,8 @@
 
 1. Push notifications (the control DB's `push_credentials` and `push_registrations`):
     1. P3: Add push credentials and registrations to `clients/nighttroop/openapi.json` and its client
-    1. P2: Push alarms to each identity's registered apps when one goes off, through `push.Send`
+    1. P2: Push alarms to each identity's registered apps when one goes off, through `push.Send`, within the site's
+       push limit and, as test pushes do, leaving the part of it kept for Loop remote commands
     1. P2: Before any server credential (one with no site) is added: use it only for tokens its app registered itself,
        require its bundle IDs, and limit pushes across the server, as any site could otherwise push to any token. Then
        let the control site's Push Credentials (`POST /push-credentials`) add one with no `site_id`, which it refuses
