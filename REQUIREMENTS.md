@@ -2670,8 +2670,10 @@ Before it backs up a site written to, at most every hour, the server packages th
   - If something was in force when the day started, it shows that first, each with its UTC date and time.
 - An opened day has links to other cold days, so that the list is not necessary:
   - the day of its kind before it and the day after it, each by its date. If there is none, the button is disabled;
-  - each kind that its UTC day has, with its own kind marked;
-  - **AGP report of this day**, if the day is in the last year.
+  - each kind that the site has, with its own kind marked. If its UTC day has no cold day of a kind, that button is
+    disabled;
+  - **AGP report of this day**. If the day is not in the last year, the button is disabled.
+  - The buttons are the same and in the same places on each day, so they do not move from day to day.
   - The API gives the dates as `previous` and `next`, and the kinds as `kinds`.
 - An opened day of a series is drawn above its values: a mark for each step that has a value, across the UTC day
   from 00:00 to 24:00, from its least value at the bottom to its greatest at the top, with both numbers. A gap in
