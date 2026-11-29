@@ -89,6 +89,8 @@
 1. Site usability:
     1. P5: The dose and carbs boxes of the add and details forms open a phone's full keyboard, as they take a
        negative value and a phone's number keys have no minus sign: decide a way to take back a value with number keys
+    1. P5: A site's pages are 2 px wider than a 320 px window, the narrowest phone's, so the page scrolls sideways
+       (`ASSERT_FITS` fails on `/data/insulin` at `WINDOW 320x1200`): find what is too wide
 
 1. Migrations (from the audit of what happens when one fails):
     1. P1: Decide the deploy tools from the gaps in `docs/deploy.md`, which lists each way a deploy can fail and what
