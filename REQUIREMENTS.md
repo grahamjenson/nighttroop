@@ -1482,6 +1482,7 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
 - The site suggests `basal` for a dose of basal insulin. For all other records it suggests as "Reasons and
   interventions" says. It does not suggest `prime` yet.
 - **Save** saves the reason on the record, shows the page again without the record, and shows the toast "Reason saved" with the reason.
+- A reason selected for one record and not saved stays selected when another record is saved.
 - If no reason is selected, or the record cannot have the reason, **Save** shows an error and the row stays.
 - A page with no rows says "Nothing to review."
 - API: `GET /data/review` returns `items`, `units` and `can_save`. `POST /data/review/{kind}/{id}` with `{"reason": "..."}`

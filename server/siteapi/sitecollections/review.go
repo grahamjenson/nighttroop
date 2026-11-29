@@ -1,6 +1,7 @@
 package sitecollections
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -272,7 +273,9 @@ func ReviewReasonHandler(w http.ResponseWriter, r *http.Request) {
 	if siteContext == nil {
 		return
 	}
-	kind, id, given := chi.URLParam(r, "kind"), chi.URLParam(r, "id"), sitemodels.ReviewReason{Reason: r.FormValue("reason")}
+	kind, id := chi.URLParam(r, "kind"), chi.URLParam(r, "id")
+	// The page sends the record's menu by its name, with the other records' menus. An API client sends reason.
+	given := sitemodels.ReviewReason{Reason: cmp.Or(r.FormValue(site_data_templ.ReviewPick(&sitemodels.ReviewItem{Kind: kind, ID: id})), r.FormValue("reason"))}
 	if given.Reason == "" {
 		_ = json.NewDecoder(r.Body).Decode(&given)
 	}
@@ -295,6 +298,12 @@ func ReviewReasonHandler(w http.ResponseWriter, r *http.Request) {
 	if herr := apiutils.ErrorFor(err, "review"); herr != nil {
 		writeError(w, r, siteContext.AcceptType, herr)
 		return
+	}
+	// The reasons chosen for other records and not saved stay chosen
+	for _, item := range review.Items {
+		if chosen := r.FormValue(site_data_templ.ReviewPick(item)); slices.Contains(item.Reasons, chosen) {
+			item.Chosen = chosen
+		}
 	}
 	WriteResponse(w, r, siteContext, http.StatusOK, given, site_data_templ.ReviewTagged(review, given.Reason), false)
 }

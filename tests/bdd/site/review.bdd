@@ -56,10 +56,14 @@ ASSERT_COUNT #site--data--review--table tbody [data-range="site.alarms.urgent_hi
 ASSERT_VISIBLE #site--data--review--table tbody tr:nth-child(6) [id$="--glucose"][title="Urgent low"]
 SCREENSHOT review
 
+// A reason chosen for another record and not saved stays chosen when a record is saved: the dose at noon, the
+// fourth row, is given Other, and is still Other, then the third row, once the first row is saved
+INPUT #site--data--review--table>tbody>tr:nth-child(5)>td>form>select other
 // Saving the suggested reason takes the row off the page and says so
 CLICK #site--data--review--table tbody tr:nth-child(2) button[type="submit"]
 ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE Reason saved: Low
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(4)>td>form>select>option:checked Other
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 4
 
 // Another reason can be chosen
