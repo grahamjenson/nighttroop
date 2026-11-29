@@ -60,24 +60,24 @@ func TestVisible(t *testing.T) {
 	}
 	admin := &controldb.SiteIdentity{Role: consts.IdentityRoleAdmin}
 	require.Len(t, Visible(admin), len(Pages))
-	require.Len(t, Visible(admin, Data), 13)
+	require.Len(t, Visible(admin, Data), 14)
 	require.Len(t, Visible(admin, Reports), 4)
 	require.Len(t, Visible(admin, Settings), 4)
 	require.Equal(t, []string{"site--settings--connectors-button"}, ids(Visible(admin, Connectors)))
 	require.Equal(t, []string{"site--settings--alarms-button"}, ids(Visible(admin, Alarms)))
 	require.Equal(t, []string{"site--logs--events-button", "site--logs--errors-button", "site--logs--logs-button"}, ids(Visible(admin, Logs)))
 	require.Equal(t, []string{"site--usage-button"}, ids(Visible(admin, Usage)))
-	require.Equal(t, []string{"site--cold-storage-button"}, ids(Visible(admin, ColdStorage)))
-	require.Len(t, Visible(admin, MenuHubs...), 11)
+	require.Len(t, Visible(admin, MenuHubs...), 10)
 	for _, role := range []consts.IdentityRole{consts.IdentityRoleUser, consts.IdentityRoleUserReadOnly, consts.IdentityRoleDeviceRead} {
 		settings := ids(Visible(&controldb.SiteIdentity{Role: role}, Settings))
 		require.Equal(t, []string{"site--settings--settings-button", "site--settings--push-devices-button"}, settings, role)
 		require.Equal(t, []string{"site--settings--alarms-button"}, ids(Visible(&controldb.SiteIdentity{Role: role}, Alarms)), role)
 		require.Empty(t, Visible(&controldb.SiteIdentity{Role: role}, Logs), role)
 		require.Empty(t, Visible(&controldb.SiteIdentity{Role: role}, Usage), role)
-		require.Empty(t, Visible(&controldb.SiteIdentity{Role: role}, ColdStorage), role)
 		require.Empty(t, Visible(&controldb.SiteIdentity{Role: role}, Connectors), role)
+		// Cold Storage is the one Data page only an admin opens
 		require.Len(t, Visible(&controldb.SiteIdentity{Role: role}, Data), 13, role)
+		require.NotContains(t, ids(Visible(&controldb.SiteIdentity{Role: role}, Data)), "site--cold-storage-button", role)
 	}
 	require.Empty(t, Visible(nil))
 }
@@ -94,15 +94,18 @@ func TestGroups(t *testing.T) {
 	for _, group := range Groups(Visible(&controldb.SiteIdentity{Role: consts.IdentityRoleAdmin}, Data), false) {
 		names = append(names, i18n.T(ctx, group.Name))
 	}
-	require.Equal(t, []string{"Readings & treatments", "Events", "Devices", "Presets"}, names)
+	require.Equal(t, []string{"Readings & treatments", "Events", "Devices", "Presets", "Storage"}, names)
 	// Food presets and profiles are with the data they are used to enter, not the site's settings
 	require.Equal(t, Data, At("/presets/food/1").Hub)
 	require.Equal(t, Data, At("/presets/profiles").Hub)
+	// Cold Storage, what the site keeps of its old days, and each day of it are Data pages
+	require.Equal(t, Data, At("/cold-storage").Hub)
+	require.Equal(t, Data, At("/cold-storage/glucose/2026-01-31").Hub)
 	names = nil
 	for _, group := range Groups(Pages, true) {
 		names = append(names, i18n.T(ctx, group.Name))
 	}
-	require.Equal(t, []string{"Data", "Reports", "Settings", "Connectors", "Alarms", "Logs & Events", "Usage", "Cold Storage"}, names)
+	require.Equal(t, []string{"Data", "Reports", "Settings", "Connectors", "Alarms", "Logs & Events", "Usage"}, names)
 	require.Equal(t, "site--nav--search--settings--push-devices", At("/settings/push-devices").SearchID())
 	// Alarms and the logs and events are hubs of their own, out of Settings
 	require.Equal(t, Alarms, At("/settings/alarms").Hub)
@@ -122,7 +125,7 @@ func TestHubs(t *testing.T) {
 	for _, hub := range all {
 		slugs = append(slugs, hub.Slug())
 	}
-	require.Equal(t, []string{"data", "reports", "settings", "connectors", "alarms", "logs", "usage", "cold_storage"}, slugs)
+	require.Equal(t, []string{"data", "reports", "settings", "connectors", "alarms", "logs", "usage"}, slugs)
 }
 
 // Search finds a page by the headings and words on it and by what people also call it, as the header's search

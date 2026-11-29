@@ -1,14 +1,13 @@
 INCLUDE steps/new_site_admin.steps
 ASSERT_PATH /
 
-// Cold Storage, in the account menu, is empty until a day is packaged, and says when one is
-CLICK #site--settings-menu
-CLICK #site--nav--menu--cold_storage
+// Cold Storage, the last of the Data pages, is empty until a day is packaged, and says when one is
+CLICK #site--nav--data
+CLICK #site--cold-storage-button
 ASSERT_PATH /cold-storage
 ASSERT_TITLE Cold Storage · Nighttroop
-CLICK #site--settings-menu
-ASSERT_VISIBLE #site--nav--menu--cold_storage[aria-current="page"]
-PRESS Escape
+ASSERT_VISIBLE #site--nav--data[aria-current="page"]
+ASSERT_VISIBLE #site--hub--data ul[aria-label="Storage"] #site--cold-storage-button[aria-current="page"]
 ASSERT_VISIBLE #site--cold-storage--none >> text=No day is packaged yet.
 ASSERT_VISIBLE #site--cold-storage--totals >> text=Days of data: 0.
 // Its old address, when it was Cold Days below Usage, goes to it
@@ -34,7 +33,7 @@ ASSERT_STATUS 200
 // The site job, which runs before each backup, packages the site's ended days
 RUN_BACKGROUND_JOBS
 BROWSE
-GOTO {{ .site_url }}/usage
+GOTO {{ .site_url }}/data/glucose
 
 // Cold Storage is a table in a panel, as the Data pages' are. The day's glucose is one row: a series, version 1, every
 // 5 minutes, with how many of its steps have a value and how few bytes it is. Its events are another, and its carbs,

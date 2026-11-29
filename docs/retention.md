@@ -339,9 +339,9 @@ API's search uses it (`SearchWithCold`):
 
 ## To look at the cold days
 
-A site's admin opens **Cold Storage**, in the account menu and the Settings side tabs. It lists each cold day with
-what its bytes say they are (version, shape, step) and its size, and opens a day to show each value. It filters by
-kind and date, and is read only. See `REQUIREMENTS.md`, "Cold Storage page".
+A site's admin opens **Cold Storage**, the last of the Data pages. It lists each cold day with what its bytes say
+they are (version, shape, step) and its size, and opens a day to show each value. It filters by kind and date, and is
+read only. See `REQUIREMENTS.md`, "Cold Storage page".
 
 ## What is lost
 
