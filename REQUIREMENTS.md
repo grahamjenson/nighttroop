@@ -1403,8 +1403,8 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
   |---|---|---|
   | `low` | Carbs that treat a low | Low |
   | `prevent-low` | Carbs, a temp target or an override to stop a low | Low |
-  | `high` | Insulin to bring down a high | High |
-  | `prevent-high` | Insulin or a temp target to stop a high | High |
+  | `high` | Insulin to bring down a high, or carbs entered so that the loop gives insulin | High |
+  | `prevent-high` | Insulin, carbs entered for the loop, or a temp target, to stop a high | High |
   | `meal` | Carbs and their insulin | No |
   | `exercise` | Carbs, a temp target or an override for planned exercise | No |
   | `eating-soon` | A temp target or an override before a meal | No |
@@ -1432,12 +1432,13 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
   2. 20 g of carbs or less, with no dose in 30 minutes, while glucose is below the range: `low`.
   3. The same carbs while glucose is less than 20 mg/dL above the low of the range, or in range and falling 5 mg/dL
      or more in 5 minutes: `prevent-low`.
-  4. A dose in the 15 minutes after a site or pod change: `prime`.
-  5. A dose with no carbs in 30 minutes, while glucose is above the range: `high`.
-  6. In the night (00:00 to 05:59), 20 g of carbs or less with no dose in 30 minutes: `low` with no glucose
+  4. Carbs with no dose in 30 minutes, while glucose is above the range: `high`.
+  5. A dose in the 15 minutes after a site or pod change: `prime`.
+  6. A dose with no carbs in 30 minutes, while glucose is above the range: `high`.
+  7. In the night (00:00 to 05:59), 20 g of carbs or less with no dose in 30 minutes: `low` with no glucose
      reading, `prevent-low` with one.
-  7. In the night, a dose with no carbs in 30 minutes: `high` with no glucose reading, `prevent-high` with one.
-  8. If none applies, the site suggests none.
+  8. In the night, a dose with no carbs in 30 minutes: `high` with no glucose reading, `prevent-high` with one.
+  9. If none applies, the site suggests none.
 
 #### Review page
 
@@ -1468,7 +1469,9 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
   - The loop's IOB and COB at most 15 minutes from it. A value that is not known is a dash.
   - A menu of the reasons the record can have, with the suggested reason selected and marked "(suggested)".
   - A **Save** button.
-- Carbs can have `low`, `prevent-low`, `meal`, `exercise` or `other`.
+- Carbs can have `low`, `prevent-low`, `high`, `prevent-high`, `meal`, `exercise` or `other`. Carbs can be against a
+  high: a person enters carbs so that the loop gives insulin, or does not withhold it.
+- A dose cannot have `low` or `prevent-low`. Insulin is never against a low.
 - A dose can have `high`, `prevent-high`, `meal`, `basal`, `prime` or `other`.
 - A temp target, an override or a profile switch can have `low`, `prevent-low`, `high`, `prevent-high`, `exercise`,
   `eating-soon`, `sick`, `sleep`, `automation` or `other`. Its row shows its targets, its percent of insulin and
