@@ -93,6 +93,7 @@ site:
     interventions:
       title: "Interventions"
       about: "Carbs, insulin, temp targets, overrides and profile switches of the last 14 days that a person gave against a low or a high. The goal: the most time in range with the fewest interventions."
+      since: "The 14 days from {{.First}}, and today"
       low_a_day: "Against a low, a day"
       high_a_day: "Against a high, a day"
       time_in_range: "Time in range"
