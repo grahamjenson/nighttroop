@@ -50,6 +50,14 @@ func IsSQLConstraintForeignKey(err error) bool {
 	return sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY
 }
 
+// IsSQLRestricted is a delete of a row another refers to ON DELETE RESTRICT, which SQLite says as a trigger's
+// constraint, not as a foreign key's
+func IsSQLRestricted(err error) bool {
+	var sqliteErr *sqlite.Error
+	return errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_TRIGGER &&
+		strings.Contains(err.Error(), "FOREIGN KEY")
+}
+
 func IsSQLConstraintPrimaryKey(err error) bool {
 	var sqliteErr *sqlite.Error
 	if !errors.As(err, &sqliteErr) {

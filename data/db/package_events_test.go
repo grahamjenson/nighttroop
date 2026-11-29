@@ -22,7 +22,7 @@ func TestPackagingEvents(t *testing.T) {
 	by := "phone"
 	// Events: a meter's reading, a CGM reading with a note, a meal with its treatment, a person's dose, a temp target,
 	// a profile switch, an activity, a note, a site change, which is a treatment with no event, and the glucose of a
-	// treatment, though it says it is a CGM's, as AAPS's Bolus Wizard sends it with no glucoseType
+	// treatment, as AAPS's Bolus Wizard sends it
 	must(q.CreateGlucoseReading(ctx, sitedb.CreateGlucoseReadingParams{ID: "meter", Mgdl: 101, ReadingType: "mbg", OccurredAt: at(1), CreatedByIdentityName: by}))
 	must(q.CreateGlucoseReading(ctx, sitedb.CreateGlucoseReadingParams{ID: "noted", Mgdl: 64, ReadingType: "sgv", Notes: new("felt low"), OccurredAt: at(2), CreatedByIdentityName: by}))
 	must(q.CreateFoodIntake(ctx, sitedb.CreateFoodIntakeParams{ID: "lunch", Carbs: new(40.0), Name: new("Pasta"), OccurredAt: at(3), CreatedByIdentityName: by, CreatedByAppName: new("AAPS")}))
@@ -34,7 +34,7 @@ func TestPackagingEvents(t *testing.T) {
 	must(q.CreateActivity(ctx, sitedb.CreateActivityParams{ID: "run", ActivityType: "run", DurationMinutes: new(int64(30)), OccurredAt: at(7), CreatedByIdentityName: by}))
 	must(q.CreateNotificationEvent(ctx, sitedb.CreateNotificationEventParams{ID: "note", Title: "Announcement", NotificationType: "note", OccurredAt: at(8), CreatedByIdentityName: by}))
 	must(q.CreateEventGroup(ctx, sitedb.CreateEventGroupParams{ID: "site-change", GroupType: "Site Change", EnteredBy: new("xDrip"), OccurredAt: at(9), CreatedByIdentityName: by}))
-	must(q.CreateGlucoseReading(ctx, sitedb.CreateGlucoseReadingParams{ID: "wizard-bg", Mgdl: 222, ReadingType: "sgv", OccurredAt: at(14), CreatedByIdentityName: by}))
+	must(q.CreateGlucoseReading(ctx, sitedb.CreateGlucoseReadingParams{ID: "wizard-bg", Mgdl: 222, ReadingType: "treatment", OccurredAt: at(14), CreatedByIdentityName: by}))
 	must(q.CreateEventGroup(ctx, sitedb.CreateEventGroupParams{ID: "wizard", GroupType: "Bolus Wizard", GlucoseReadingID: new("wizard-bg"), OccurredAt: at(14), CreatedByIdentityName: by}))
 	// Not events: a CGM reading, a loop's dose and its treatment, a temp basal and its treatment, and a deleted meal
 	must(q.CreateGlucoseReading(ctx, sitedb.CreateGlucoseReadingParams{ID: "cgm", Mgdl: 120, ReadingType: "sgv", OccurredAt: at(10), CreatedByIdentityName: by}))

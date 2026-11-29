@@ -21,3 +21,12 @@ ASSERT_TEXT_EQUALS #site--summary--glucose--reading 4.7
 ASSERT_VISIBLE #site--summary--glucose >> text=↓
 ASSERT_VISIBLE #site--summary--glucose--meter >> text=/^Meter 12.3 mmol\/L, /
 SCREENSHOT treatment_glucose
+
+// The glucose page says the Bolus Wizard's glucose is a treatment's, and the sensor's is a sensor's
+GOTO /data/glucose
+ASSERT_VISIBLE #glucoseReadingsTable tbody tr >> nth=0 >> td:text-is("Treatment")
+ASSERT_VISIBLE #glucoseReadingsTable tbody tr >> nth=1 >> td:text-is("Sensor")
+SCREENSHOT treatment_glucose_reading
+// A reading added on the site is a sensor's or a meter's, never a treatment's
+CLICK #site--glucose--add
+ASSERT_VISIBLE #site--glucose--create--reading-type:has(option[value="mbg"]):has(option[value="sgv"]):not(:has(option[value="treatment"]))

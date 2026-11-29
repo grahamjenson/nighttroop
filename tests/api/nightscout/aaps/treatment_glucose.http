@@ -44,6 +44,34 @@ H Authorization: Bearer {{ jwt }}
 B {"eventType": "BG Check", "date": {{ itime 4 }}, "units": "mg/dl", "glucose": 140, "glucoseType": "Manual", "isValid": true, "app": "AAPS"}
 ASSERT_STATUS 201
 
+// The site keeps each treatment's glucose as reading_type treatment, whatever its glucoseType, and the CGM's as sgv
+NAME site_glucose
+GET http://{{ .create_new_site.site_subdomain }}.localhost/data/glucose
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_LENGTH 5 "@result.items"
+ASSERT_EQUALS "treatment" "@result.items.0.reading_type"
+ASSERT_EQUALS "treatment" "@result.items.1.reading_type"
+ASSERT_EQUALS "treatment" "@result.items.2.reading_type"
+ASSERT_EQUALS "treatment" "@result.items.3.reading_type"
+ASSERT_EQUALS "sgv" "@result.items.4.reading_type"
+
+// An update of the Bolus Wizard keeps its glucose the treatment's
+NAME patch_bolus_wizard
+PATCH http://{{ site }}/api/v3/treatments/{{ .bolus_wizard.identifier }}
+H Authorization: Bearer {{ jwt }}
+B {"glucose": 225}
+ASSERT_STATUS 200
+
+NAME patched_bolus_wizard_glucose
+GET http://{{ .create_new_site.site_subdomain }}.localhost/data/glucose
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_EQUALS 225 "@result.items.3.reading"
+ASSERT_EQUALS "treatment" "@result.items.3.reading_type"
+
 // AAPS's first load and its later loads give the CGM's reading alone
 NAME v3_entries
 GET http://{{ site }}/api/v3/entries?date$gt={{ itime 60 }}&sort$desc=date&limit=500
@@ -113,4 +141,53 @@ ASSERT_EQUALS "Carb Correction" "@result.2.eventType"
 ASSERT_EQUALS 255 "@result.2.glucose"
 ASSERT_EQUALS 5 "@result.2.carbs"
 ASSERT_EQUALS "Bolus Wizard" "@result.3.eventType"
-ASSERT_EQUALS 222 "@result.3.glucose"
+ASSERT_EQUALS 225 "@result.3.glucose"
+
+// A CGM reading that the site puts in a treatment is still the CGM's: it stays an sgv entry
+NAME cgm_reading_to_group
+POST http://{{ site }}/api/v3/entries
+H Authorization: Bearer {{ jwt }}
+B {"type": "sgv", "sgv": 130, "date": {{ itime 2 }}, "direction": "Flat", "device": "AndroidAPS-DexcomG6", "app": "AAPS"}
+ASSERT_STATUS 201
+
+NAME site_groups_cgm_reading
+POST http://{{ .create_new_site.site_subdomain }}.localhost/data/event-groups
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"group_type": "BG Check", "glucose_reading_id": "{{ .cgm_reading_to_group.identifier }}"}
+ASSERT_STATUS 201
+SET group_id {{ .site_groups_cgm_reading.result.id }}
+
+// AAPS changes the treatment's notes, which leaves the reading the CGM's
+NAME patch_site_group
+PATCH http://{{ site }}/api/v3/treatments/{{ .group_id }}
+H Authorization: Bearer {{ jwt }}
+B {"notes": "checked"}
+ASSERT_STATUS 200
+
+NAME grouped_cgm_reading_is_entry
+GET http://{{ site }}/api/v1/entries.json?count=10
+H api-secret: {{ sha1 token }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 1 "@"
+ASSERT_EQUALS 130 "@0.sgv"
+ASSERT_EQUALS "sgv" "@0.type"
+
+NAME grouped_cgm_reading_with_treatment
+GET http://{{ site }}/api/v3/treatments/{{ .group_id }}
+H Authorization: Bearer {{ jwt }}
+ASSERT_STATUS 200
+ASSERT_EQUALS 130 "@result.glucose"
+ASSERT_EQUALS "checked" "@result.notes"
+
+// The treatment refers to the reading, so it is not replaced or deleted for good as an entry: change the treatment
+NAME replace_grouped_cgm_reading
+PUT http://{{ site }}/api/v1/entries
+H api-secret: {{ sha1 token }}
+B {"_id": "{{ .cgm_reading_to_group.identifier }}", "type": "sgv", "sgv": 131, "date": {{ itime 2 }}}
+ASSERT_STATUS 409
+
+NAME delete_grouped_cgm_reading_for_good
+DELETE http://{{ site }}/api/v3/entries/{{ .cgm_reading_to_group.identifier }}?permanent=true
+H Authorization: Bearer {{ jwt }}
+ASSERT_STATUS 409

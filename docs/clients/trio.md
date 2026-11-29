@@ -257,6 +257,6 @@ When the user deletes a record in Trio, Trio deletes it by query (`deleteCarbs`,
 | Glucose upload of a reading already stored (Nightscout as CGM), or another app's copy of Trio's reading | One reading (Fixed). Same as Nightscout: the last copy's values and device overwrite the reading. The fields it does not send are kept |
 | iAPS announcements (`find[enteredBy]=remote`) | Fixed |
 | iAPS profile name (`profile`) | Fixed: kept and given back as sent. Was left out |
-| iAPS BG check (`glucoseType` `Manual`, `glucose` a string in mmol) | Fixed: kept as a finger stick (`mbg`) in mg/dL, `Manual` returned. Was a 400, sent again every 5 minutes |
+| iAPS BG check (`glucoseType` `Manual`, `glucose` a string in mmol) | Fixed: kept as the treatment's glucose (`reading_type` `treatment`) in mg/dL, `Manual` returned. Was a 400, sent again every 5 minutes |
 | Deletes by query | Fixed (were a 405) |
 | mmol/L site or identity | Not supported by Trio's fetches. A device added for Trio is in mg/dL |

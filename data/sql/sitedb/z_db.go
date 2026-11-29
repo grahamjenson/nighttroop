@@ -591,9 +591,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.treatmentDaysWrittenSinceStmt, err = db.PrepareContext(ctx, treatmentDaysWrittenSince); err != nil {
 		return nil, fmt.Errorf("error preparing query TreatmentDaysWrittenSince: %w", err)
 	}
-	if q.treatmentGlucoseReadingIDsStmt, err = db.PrepareContext(ctx, treatmentGlucoseReadingIDs); err != nil {
-		return nil, fmt.Errorf("error preparing query TreatmentGlucoseReadingIDs: %w", err)
-	}
 	if q.updateActivityStmt, err = db.PrepareContext(ctx, updateActivity); err != nil {
 		return nil, fmt.Errorf("error preparing query UpdateActivity: %w", err)
 	}
@@ -1583,11 +1580,6 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing treatmentDaysWrittenSinceStmt: %w", cerr)
 		}
 	}
-	if q.treatmentGlucoseReadingIDsStmt != nil {
-		if cerr := q.treatmentGlucoseReadingIDsStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing treatmentGlucoseReadingIDsStmt: %w", cerr)
-		}
-	}
 	if q.updateActivityStmt != nil {
 		if cerr := q.updateActivityStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing updateActivityStmt: %w", cerr)
@@ -1881,7 +1873,6 @@ type Queries struct {
 	tempTargetTotalsStmt                        *sql.Stmt
 	thinOldDeviceReportsStmt                    *sql.Stmt
 	treatmentDaysWrittenSinceStmt               *sql.Stmt
-	treatmentGlucoseReadingIDsStmt              *sql.Stmt
 	updateActivityStmt                          *sql.Stmt
 	updateFoodIntakeStmt                        *sql.Stmt
 	updateFoodPresetStmt                        *sql.Stmt
@@ -2090,7 +2081,6 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		tempTargetTotalsStmt:                        q.tempTargetTotalsStmt,
 		thinOldDeviceReportsStmt:                    q.thinOldDeviceReportsStmt,
 		treatmentDaysWrittenSinceStmt:               q.treatmentDaysWrittenSinceStmt,
-		treatmentGlucoseReadingIDsStmt:              q.treatmentGlucoseReadingIDsStmt,
 		updateActivityStmt:                          q.updateActivityStmt,
 		updateFoodIntakeStmt:                        q.updateFoodIntakeStmt,
 		updateFoodPresetStmt:                        q.updateFoodPresetStmt,

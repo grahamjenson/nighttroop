@@ -14,9 +14,8 @@ import (
 
 const alarmGlucoseReadings = `-- name: AlarmGlucoseReadings :many
 SELECT id, mgdl, reading_type, units, measurement_method, delta, trend, noise, filtered, unfiltered, rssi, is_calibration, sensor_mgdl_at_pairing, notes, reason, deleted_at, utc_offset_minutes, occurred_at, created_at, updated_at, created_by_app_name, created_by_device_name, updated_by_identity_id, updated_by_identity_name, created_by_identity_id, created_by_identity_name FROM glucose_readings
-WHERE reading_type = 'sgv' AND deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM event_groups AS treatment WHERE treatment.glucose_reading_id = glucose_readings.id)
-AND occurred_at >= (SELECT MAX(newest.occurred_at) FROM glucose_readings newest WHERE newest.reading_type = 'sgv'
-    AND newest.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM event_groups WHERE event_groups.glucose_reading_id = newest.id))
+WHERE reading_type = 'sgv' AND deleted_at IS NULL
+AND occurred_at >= (SELECT MAX(occurred_at) FROM glucose_readings WHERE reading_type = 'sgv' AND deleted_at IS NULL)
     - CAST(?1 AS INTEGER) * 60000
 ORDER BY occurred_at DESC
 LIMIT CAST(?2 AS INTEGER)
@@ -28,7 +27,7 @@ type AlarmGlucoseReadingsParams struct {
 }
 
 // The CGM readings back to Minutes before the newest, however old it is, newest first: no data is measured from the
-// newest, and an alarm lasts by its readings, not by the time now. A treatment's glucose is not a CGM reading.
+// newest, and an alarm lasts by its readings, not by the time now
 func (q *Queries) AlarmGlucoseReadings(ctx context.Context, arg AlarmGlucoseReadingsParams) ([]*GlucoseReading, error) {
 	rows, err := q.query(ctx, q.alarmGlucoseReadingsStmt, alarmGlucoseReadings, arg.Minutes, arg.Limit)
 	if err != nil {
@@ -83,7 +82,7 @@ const allGlucoseReadings = `-- name: AllGlucoseReadings :many
 
 SELECT id, mgdl, reading_type, units, measurement_method, delta, trend, noise, filtered, unfiltered, rssi, is_calibration, sensor_mgdl_at_pairing, notes, reason, deleted_at, utc_offset_minutes, occurred_at, created_at, updated_at, created_by_app_name, created_by_device_name, updated_by_identity_id, updated_by_identity_name, created_by_identity_id, created_by_identity_name FROM glucose_readings 
 WHERE (CAST(?1 AS BOOL) = TRUE OR deleted_at IS NULL)
-AND (CAST(?2 AS BOOL) = FALSE OR NOT EXISTS (SELECT 1 FROM event_groups AS treatment WHERE treatment.glucose_reading_id = glucose_readings.id))
+AND (CAST(?2 AS BOOL) = FALSE OR reading_type != 'treatment')
 AND occurred_at <= COALESCE(CAST(?3 AS INTEGER), 253402300799999)
 AND (?3 IS NULL OR occurred_at < ?3 OR id < CAST(?4 AS TEXT))
 ORDER BY occurred_at DESC, id DESC
@@ -304,8 +303,8 @@ const getGlucoseReading = `-- name: GetGlucoseReading :one
 
 SELECT id, mgdl, reading_type, units, measurement_method, delta, trend, noise, filtered, unfiltered, rssi, is_calibration, sensor_mgdl_at_pairing, notes, reason, deleted_at, utc_offset_minutes, occurred_at, created_at, updated_at, created_by_app_name, created_by_device_name, updated_by_identity_id, updated_by_identity_name, created_by_identity_id, created_by_identity_name FROM glucose_readings WHERE 
 (CAST(?1 AS BOOL) = TRUE OR deleted_at IS NULL)
-AND (CAST(?2 AS BOOL) = FALSE OR NOT EXISTS (SELECT 1 FROM event_groups AS treatment WHERE treatment.glucose_reading_id = glucose_readings.id))
-AND glucose_readings.id = ?3
+AND (CAST(?2 AS BOOL) = FALSE OR reading_type != 'treatment')
+AND id = ?3
 `
 
 type GetGlucoseReadingParams struct {
@@ -317,8 +316,8 @@ type GetGlucoseReadingParams struct {
 // ------
 // READ
 // ------
-// With EntriesOnly, only an entry: a treatment's glucose, which its event group refers to, is the treatment's, not an
-// entry, as Nightscout keeps it, and a loop would take it for a CGM reading
+// With EntriesOnly, only an entry: not a treatment's glucose, which is the treatment's, as Nightscout keeps it, and
+// which a loop would take for a CGM reading
 func (q *Queries) GetGlucoseReading(ctx context.Context, arg GetGlucoseReadingParams) (*GlucoseReading, error) {
 	row := q.queryRow(ctx, q.getGlucoseReadingStmt, getGlucoseReading, arg.IncludeDeleted, arg.EntriesOnly, arg.ID)
 	var i GlucoseReading
@@ -356,8 +355,7 @@ func (q *Queries) GetGlucoseReading(ctx context.Context, arg GetGlucoseReadingPa
 const getGlucoseReadingsByIDs = `-- name: GetGlucoseReadingsByIDs :many
 SELECT id, mgdl, reading_type, units, measurement_method, delta, trend, noise, filtered, unfiltered, rssi, is_calibration, sensor_mgdl_at_pairing, notes, reason, deleted_at, utc_offset_minutes, occurred_at, created_at, updated_at, created_by_app_name, created_by_device_name, updated_by_identity_id, updated_by_identity_name, created_by_identity_id, created_by_identity_name FROM glucose_readings
 WHERE id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
-    AND (CAST(?2 AS BOOL) = TRUE OR deleted_at IS NULL)
-    AND NOT EXISTS (SELECT 1 FROM event_groups AS treatment WHERE treatment.glucose_reading_id = glucose_readings.id)
+    AND (CAST(?2 AS BOOL) = TRUE OR deleted_at IS NULL) AND reading_type != 'treatment'
 `
 
 type GetGlucoseReadingsByIDsParams struct {
@@ -421,8 +419,7 @@ const glucoseReadingAscendingIDs = `-- name: GlucoseReadingAscendingIDs :many
 SELECT id FROM glucose_readings
 WHERE occurred_at BETWEEN MAX(COALESCE(CAST(?1 AS INTEGER), 0), COALESCE(CAST(?2 AS INTEGER) + 1, 0), COALESCE(CAST(?3 AS INTEGER), 0))
     AND MIN(COALESCE(CAST(?4 AS INTEGER), 253402300799999), COALESCE(CAST(?5 AS INTEGER) - 1, 253402300799999), COALESCE(?3, 253402300799999))
-    AND (CAST(?6 AS BOOL) = TRUE OR deleted_at IS NULL)
-    AND NOT EXISTS (SELECT 1 FROM event_groups AS treatment WHERE treatment.glucose_reading_id = glucose_readings.id)
+    AND (CAST(?6 AS BOOL) = TRUE OR deleted_at IS NULL) AND reading_type != 'treatment'
 ORDER BY occurred_at LIMIT CAST(?8 AS INTEGER) OFFSET CAST(?7 AS INTEGER)
 `
 
@@ -472,7 +469,7 @@ func (q *Queries) GlucoseReadingAscendingIDs(ctx context.Context, arg GlucoseRea
 }
 
 const glucoseReadingHistoryIDs = `-- name: GlucoseReadingHistoryIDs :many
-SELECT id FROM glucose_readings WHERE glucose_readings.updated_at >= ?1 AND NOT EXISTS (SELECT 1 FROM event_groups AS treatment WHERE treatment.glucose_reading_id = glucose_readings.id)
+SELECT id FROM glucose_readings WHERE updated_at >= ?1 AND reading_type != 'treatment'
 ORDER BY updated_at, occurred_at, id LIMIT CAST(?2 AS INTEGER)
 `
 
@@ -512,8 +509,7 @@ SELECT id FROM (
     FROM glucose_readings
     WHERE occurred_at BETWEEN MAX(COALESCE(CAST(?2 AS INTEGER), 0), COALESCE(CAST(?3 AS INTEGER) + 1, 0), COALESCE(CAST(?4 AS INTEGER), 0))
         AND MIN(COALESCE(CAST(?5 AS INTEGER), 253402300799999), COALESCE(CAST(?6 AS INTEGER) - 1, 253402300799999), COALESCE(?4, 253402300799999))
-        AND (CAST(?7 AS BOOL) = TRUE OR deleted_at IS NULL)
-        AND NOT EXISTS (SELECT 1 FROM event_groups AS treatment WHERE treatment.glucose_reading_id = glucose_readings.id)
+        AND (CAST(?7 AS BOOL) = TRUE OR deleted_at IS NULL) AND reading_type != 'treatment'
 ) ORDER BY sort_key, id LIMIT CAST(?9 AS INTEGER) OFFSET CAST(?8 AS INTEGER)
 `
 
@@ -599,7 +595,6 @@ func (q *Queries) HardDeleteGlucoseReading(ctx context.Context, arg HardDeleteGl
 const hardDeleteGlucoseReadingsByType = `-- name: HardDeleteGlucoseReadingsByType :execresult
 DELETE FROM glucose_readings WHERE id IN (
     SELECT g.id FROM glucose_readings g WHERE g.reading_type = CAST(?1 AS TEXT)
-        AND NOT EXISTS (SELECT 1 FROM event_groups WHERE event_groups.glucose_reading_id = g.id)
     ORDER BY g.occurred_at DESC LIMIT CAST(?2 AS INTEGER)
 )
 `
@@ -609,8 +604,7 @@ type HardDeleteGlucoseReadingsByTypeParams struct {
 	Limit       int64
 }
 
-// HardDeleteGlucoseReadingsByType deletes at most Limit entries of the type, soft deleted or not, the newest first, not
-// a treatment's glucose
+// HardDeleteGlucoseReadingsByType deletes at most Limit of the type, soft deleted or not, the newest first
 // Its type is CAST, as SQLite prepares a query again on each run when a bare parameter equals a column it plans around (data/sql/README.md)
 func (q *Queries) HardDeleteGlucoseReadingsByType(ctx context.Context, arg HardDeleteGlucoseReadingsByTypeParams) (sql.Result, error) {
 	return q.exec(ctx, q.hardDeleteGlucoseReadingsByTypeStmt, hardDeleteGlucoseReadingsByType, arg.ReadingType, arg.Limit)
@@ -780,7 +774,7 @@ WHERE
     AND (CAST(?27 AS INTEGER) IS NULL OR mgdl < ?27)
     
     AND (CAST(?28 AS BOOL) = TRUE OR deleted_at IS NULL)
-    AND (CAST(?29 AS BOOL) = FALSE OR NOT EXISTS (SELECT 1 FROM event_groups AS treatment WHERE treatment.glucose_reading_id = glucose_readings.id))
+    AND (CAST(?29 AS BOOL) = FALSE OR reading_type != 'treatment')
 ORDER BY occurred_at DESC
 LIMIT CAST(?31 AS INTEGER) OFFSET CAST(?30 AS INTEGER)
 `
@@ -930,7 +924,6 @@ UPDATE glucose_readings SET
     updated_by_identity_name = ?1
 WHERE id IN (
     SELECT g.id FROM glucose_readings g WHERE g.reading_type = CAST(?2 AS TEXT) AND g.deleted_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM event_groups WHERE event_groups.glucose_reading_id = g.id)
     ORDER BY g.occurred_at DESC LIMIT CAST(?3 AS INTEGER)
 )
 `
@@ -941,47 +934,10 @@ type SoftDeleteGlucoseReadingsByTypeParams struct {
 	Limit                 int64
 }
 
-// SoftDeleteGlucoseReadingsByType deletes at most Limit entries of the type, the newest first, not a treatment's glucose
+// SoftDeleteGlucoseReadingsByType deletes at most Limit of the type, the newest first
 // Its type is CAST, as SQLite prepares a query again on each run when a bare parameter equals a column it plans around (data/sql/README.md)
 func (q *Queries) SoftDeleteGlucoseReadingsByType(ctx context.Context, arg SoftDeleteGlucoseReadingsByTypeParams) (sql.Result, error) {
 	return q.exec(ctx, q.softDeleteGlucoseReadingsByTypeStmt, softDeleteGlucoseReadingsByType, arg.UpdatedByIdentityName, arg.ReadingType, arg.Limit)
-}
-
-const treatmentGlucoseReadingIDs = `-- name: TreatmentGlucoseReadingIDs :many
-SELECT glucose_readings.id FROM glucose_readings JOIN event_groups ON event_groups.glucose_reading_id = glucose_readings.id
-WHERE glucose_readings.occurred_at BETWEEN CAST(?1 AS INTEGER) AND CAST(?2 AS INTEGER)
-LIMIT CAST(?3 AS INTEGER)
-`
-
-type TreatmentGlucoseReadingIDsParams struct {
-	From  int64
-	To    int64
-	Limit int64
-}
-
-// The readings from From to To that a treatment refers to: its glucose, which the site shows as a meter's reading, as
-// it is typed in or read for the treatment, not a CGM's
-func (q *Queries) TreatmentGlucoseReadingIDs(ctx context.Context, arg TreatmentGlucoseReadingIDsParams) ([]string, error) {
-	rows, err := q.query(ctx, q.treatmentGlucoseReadingIDsStmt, treatmentGlucoseReadingIDs, arg.From, arg.To, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const updateGlucoseReading = `-- name: UpdateGlucoseReading :one

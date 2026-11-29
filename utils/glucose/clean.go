@@ -38,9 +38,15 @@ func Source(row *sitedb.GlucoseReading) string {
 	return cmp.Or(connectors[row.CreatedByIdentityName], Direct)
 }
 
+// IsMeter is whether a reading of the type is not a CGM's: a meter's (mbg), or a Nightscout treatment's glucose
+// (treatment), which is typed in or read for the treatment
+func IsMeter(readingType string) bool {
+	return readingType == "mbg" || readingType == "treatment"
+}
+
 // rank is how a reading is kept over others of the same glucose, lowest first
 func rank(row *sitedb.GlucoseReading) int {
-	if row.ReadingType == "mbg" {
+	if IsMeter(row.ReadingType) {
 		return -1
 	}
 	return slices.Index(priority, Source(row))

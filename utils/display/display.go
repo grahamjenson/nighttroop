@@ -136,13 +136,16 @@ func withPart(ctx context.Context, alone, both string, count int, part int) stri
 	return i18n.T(ctx, both, i18n.Data{"Count": count, "Part": part})
 }
 
-// ReadingType is what took a glucose reading: Sensor for sgv and Meter for mbg
+// ReadingType is what took a glucose reading: Sensor for sgv, Meter for mbg, and Treatment for a Nightscout
+// treatment's glucose
 func ReadingType(ctx context.Context, readingType string) string {
 	switch readingType {
 	case "sgv":
 		return i18n.T(ctx, "common.reading_type.sensor")
 	case "mbg":
 		return i18n.T(ctx, "common.reading_type.meter")
+	case "treatment":
+		return i18n.T(ctx, "common.reading_type.treatment")
 	}
 	return readingType
 }

@@ -93,7 +93,7 @@ func (c EntriesCollection) FallbackKey() FallbackKey[nightscoutmodels.Entry, sit
 	return FallbackKey[nightscoutmodels.Entry, sitedb.GlucoseReading]{
 		search: func(q *sitedb.Queries, ctx context.Context, nsModel nightscoutmodels.Entry, limit int64) ([]*sitedb.GlucoseReading, error) {
 			readingType := nightscoutmodels.SetReadingType(nsModel)
-			return q.SearchGlucoseReadings(ctx, sitedb.SearchGlucoseReadingsParams{DateEQ: nsModel.Date.Int64p(), TypeEq: &readingType, EntriesOnly: true, Limit: limit})
+			return q.SearchGlucoseReadings(ctx, sitedb.SearchGlucoseReadingsParams{DateEQ: nsModel.Date.Int64p(), TypeEq: &readingType, Limit: limit})
 		},
 		fields: []KeyField[nightscoutmodels.Entry, sitedb.GlucoseReading]{
 			sameDate[nightscoutmodels.Entry, sitedb.GlucoseReading](),

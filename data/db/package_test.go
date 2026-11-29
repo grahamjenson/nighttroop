@@ -34,8 +34,8 @@ func TestPackagingASitesGlucose(t *testing.T) {
 		require.NoError(t, err)
 	}
 	// 40 days ago: a reading at 00:00, two in the 5 minutes from 01:00 (the newest is kept), one at 02:00 that a sync
-	// also read (the phone's is kept), one at 03:00 that was deleted, one with a note, one a treatment refers to with a
-	// CGM reading 30 seconds after it, and a meter's. The treatment's and the meter's are not CGM glucose.
+	// also read (the phone's is kept), one at 03:00 that was deleted, one with a note, a treatment's glucose with a CGM
+	// reading 30 seconds after it, and a meter's. The treatment's and the meter's are not CGM glucose.
 	reading("midnight", old, 100.4, nil)
 	reading("first", old.Add(time.Hour), 110, nil)
 	reading("newest", old.Add(time.Hour+4*time.Minute), 114, nil)
@@ -45,7 +45,7 @@ func TestPackagingASitesGlucose(t *testing.T) {
 	_, err := q.SoftDeleteGlucoseReading(ctx, sitedb.SoftDeleteGlucoseReadingParams{ID: "deleted"})
 	require.NoError(t, err)
 	reading("noted", old.Add(4*time.Hour), 140, func(p *sitedb.CreateGlucoseReadingParams) { p.Notes = new("felt low") })
-	reading("treated", old.Add(5*time.Hour), 150, nil)
+	reading("treated", old.Add(5*time.Hour), 150, func(p *sitedb.CreateGlucoseReadingParams) { p.ReadingType = "treatment" })
 	_, err = q.CreateEventGroup(ctx, sitedb.CreateEventGroupParams{ID: "check", GroupType: "BG Check", GlucoseReadingID: new("treated"), OccurredAt: old.Add(5 * time.Hour).UnixMilli(), CreatedByIdentityName: "phone"})
 	require.NoError(t, err)
 	reading("cgm", old.Add(5*time.Hour+30*time.Second), 141, nil)

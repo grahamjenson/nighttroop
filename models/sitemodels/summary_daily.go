@@ -173,7 +173,7 @@ func (d summaryDay) addGlucoseSlots(readings []*glucose.Clean) {
 			continue
 		}
 		slot := d.slot(r.Row.OccurredAt)
-		if r.Row.ReadingType == "mbg" {
+		if glucose.IsMeter(r.Row.ReadingType) {
 			d.row.MeterReadings++
 		} else {
 			cgm[slot] = true

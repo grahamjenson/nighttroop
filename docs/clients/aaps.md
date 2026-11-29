@@ -193,7 +193,7 @@ Unless a row says otherwise, Nighttroop keeps each field and returns it as sent.
 | Calibrations (`isCalibration`, `sensorMgdlAtPairing`) | Works: kept with the mbg. A follower reads a calibration as one | `sync_v3.http` |
 | Entries and treatments of an identity in mmol/L | Works: always mg/dL | `units/*.http` |
 | First loads over 500 documents | Works: sorted by date, the oldest first | `first_load_paging.http` |
-| A treatment's `glucose` (a Bolus Wizard or Carb Correction with no `glucoseType`, a Question with `Sensor`, a BG Check) | Fixed: not an entry, as on Nightscout. It was an `sgv` or `mbg` entry at the treatment's time, which AAPS with NSClient as its BG source looped on, and stored an `mbg` of as a calibration. The treatment keeps its `glucose` | `treatment_glucose.http`, `aaps_storage_treatment_glucose.sio` |
+| A treatment's `glucose` (a Bolus Wizard or Carb Correction with no `glucoseType`, a Question with `Sensor`, a BG Check) | Fixed: kept as the treatment's glucose (`reading_type` `treatment`), not an entry, as on Nightscout. It was an `sgv` or `mbg` entry at the treatment's time, which AAPS with NSClient as its BG source looped on, and stored an `mbg` of as a calibration. The treatment keeps its `glucose` | `treatment_glucose.http`, `aaps_storage_treatment_glucose.sio` |
 | History over 500 documents, and profile history's newest | Works: the oldest `srvModified` first | `history_paging.http` |
 | **Treatments** | | |
 | Bolus and SMB `type`, carbs, temp target, profile switch, BG check, delete in history | Works | `sync_v3.http`, `flow_v3.http` |

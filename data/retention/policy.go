@@ -115,7 +115,7 @@ func keep(columns ...string) []string { return append(append([]string{}, common.
 var Policies = map[string]Policy{
 	"glucose_readings": {Shape: SeriesShape,
 		Series: []Series{Glucose},
-		Keep:   keep("mgdl", "reading_type", "measurement_method"), Where: "reading_type = 'mbg' OR notes IS NOT NULL",
+		Keep:   keep("mgdl", "reading_type", "measurement_method"), Where: "reading_type IN ('mbg', 'treatment') OR notes IS NOT NULL",
 		Lost: "A CGM reading's exact second, its raw signal, and which app sent it. With two sources, the readings of the source not used."},
 	"insulin_doses": {Shape: EventsShape,
 		Series: []Series{InsulinBolus, InsulinBasal},

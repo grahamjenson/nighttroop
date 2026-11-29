@@ -85,12 +85,9 @@ func (ws *Websocket) broadcastChange(main, alarm *socketio.Namespace, event even
 		return
 	}
 	siteContext := httputils.GetSiteContext(httputils.SetMgdlUnits(httputils.CreateSiteContext(ctx, ws.config, ws.controlDB, siteDB, siteModel, event.SiteID, "", httputils.HTTPActionRead, httputils.AcceptTypeJSON, httputils.ContentTypeJSON)))
-	// A treatment's glucose the site changes is the treatment's, not an entry (see EntriesCollection.SearchModels)
-	if reading, ok := event.Model.(*sitedb.GlucoseReading); ok {
-		treated, err := siteDB.Queries().TreatmentGlucoseReadingIDs(ctx, sitedb.TreatmentGlucoseReadingIDsParams{From: reading.OccurredAt, To: reading.OccurredAt, Limit: maxRecords})
-		if err != nil || slices.Contains(treated, reading.ID) {
-			return
-		}
+	// A treatment's glucose is the treatment's, not an entry (see GetGlucoseReading)
+	if reading, ok := event.Model.(*sitedb.GlucoseReading); ok && reading.ReadingType == "treatment" {
+		return
 	}
 	for collection, store := range ws.collections {
 		r, ok := store.(recorder)

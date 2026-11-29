@@ -63,6 +63,9 @@ var (
 	// ErrModifiedSince is a replace or patch of a record changed after the request's If-Unmodified-Since
 	ErrModifiedSince = &HTTPError{Status: http.StatusPreconditionFailed, Message: "record modified since If-Unmodified-Since"}
 	ErrInternal      = &HTTPError{Status: http.StatusInternalServerError, Message: "internal server error"}
+	// ErrInTreatment is a delete for good, or a replace, of a record a treatment refers to, as a reading the site put
+	// in one: the treatment is changed instead
+	ErrInTreatment = &HTTPError{Status: http.StatusConflict, Message: "record is in a treatment"}
 	// ErrClientClosedRequest is a request its client stopped waiting for, with nginx's status for it: no one reads it,
 	// and it is not the server's error
 	ErrClientClosedRequest = &HTTPError{Status: 499, Message: "client closed request"}

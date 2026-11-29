@@ -197,7 +197,7 @@ Gson parses: whole numbers accept decimals and text; `{}` is an empty list.
 - **Fixed, authentication:** `api-secret` as the SHA1 of a device token (#512).
 - **Fixed, entries:**
   - A careportal `BG Check` sent back as an `mbg`, device `careportal via Nightscout`: one entry, as on Nightscout.
-    The BG Check's glucose is not an entry, so it was two. The BG Check keeps its own glucose.
+    The BG Check's glucose is the treatment's (`reading_type` `treatment`), not an entry. The BG Check keeps it.
   - Follower with Nightscout upload on and a Caregiver token: its readings are refused (403). xDrip+ then sends the
     batch again, and sends no device status or treatments. Turn upload off on a follower.
   - A `cal` (#512): left out, so the batch is not refused.
