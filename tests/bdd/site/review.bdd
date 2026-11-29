@@ -1,0 +1,54 @@
+INCLUDE steps/new_site_admin.steps
+ASSERT_VISIBLE "Nighttroop"
+
+// The Data hub opens the Review page, which has nothing for a new site
+CLICK #site--nav--data
+ASSERT_STATUS 200
+ASSERT_PATH /data/review
+ASSERT_VISIBLE #site--data--review-button[aria-current="page"]
+ASSERT_TEXT_VISIBLE Nothing to review.
+SCREENSHOT review_empty
+
+// Carbs alone while glucose is low and falling, a dose alone while it is high, and carbs with a dose
+POST /data/glucose {"reading": 3.3, "reading_type": "sgv", "occurred_at": {{ itime 120 }}}
+POST /data/glucose {"reading": 4.2, "reading_type": "sgv", "occurred_at": {{ itime 125 }}}
+POST /data/glucose {"reading": 13.9, "reading_type": "sgv", "occurred_at": {{ itime 300 }}}
+POST /data/food {"carbs": 15, "occurred_at": {{ itime 120 }}}
+POST /data/insulin {"dose": 2, "reason": "felt high", "occurred_at": {{ itime 300 }}}
+POST /data/food {"carbs": 45, "name": "Pasta", "occurred_at": {{ itime 600 }}}
+POST /data/insulin {"dose": 5, "occurred_at": {{ itime 605 }}}
+// A dose that has a reserved reason is not listed
+POST /data/insulin {"dose": 1, "reason": "high", "occurred_at": {{ itime 900 }}}
+
+// Each is a row, the newest first, with the reason suggested for it chosen in its menu
+CLICK #site--data--review-button
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 4
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--food--"] 2
+ASSERT_TEXT_VISIBLE Pasta
+ASSERT_TEXT_VISIBLE “felt high”
+ASSERT_VISIBLE #site--data--review--table tbody tr:nth-child(1) [id$="--falling"]
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(1)>td>form>select>option:checked Low (suggested)
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(2)>td>form>select>option:checked High (suggested)
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(3)>td>form>select>option:checked Meal (suggested)
+SCREENSHOT review
+
+// Saving the suggested reason takes the row off the page and says so
+CLICK #site--data--review--table tbody tr:nth-child(1) button[type="submit"]
+ASSERT_STATUS 200
+ASSERT_TEXT_VISIBLE Reason saved: Low
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 3
+
+// Another reason can be chosen
+INPUT #site--data--review--table>tbody>tr:nth-child(1)>td>form>select prevent-high
+CLICK #site--data--review--table tbody tr:nth-child(1) button[type="submit"]
+ASSERT_STATUS 200
+ASSERT_TEXT_VISIBLE Reason saved: Prevent a high
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 2
+SCREENSHOT review_saved
+
+// The dose has its reason on its own page
+CLICK #site--data--insulin-button
+ASSERT_PATH /data/insulin
+CLICK #insulinDosesTable tbody tr >> nth=0
+ASSERT_VISIBLE #site--insulin--details
+ASSERT_VISIBLE #site--insulin--edit--reason[value="prevent-high"]

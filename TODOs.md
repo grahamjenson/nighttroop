@@ -3,10 +3,10 @@
 ## Before Beta Testing
 
 1. Interventions: the most time in range with the fewest interventions (see "Reasons and interventions" in `REQUIREMENTS.md`).
-    1. P1: A Review page, first in Data: the recent manual doses and carbs with no reserved reason, each with its
-       glucose, IOB and COB, a suggested reason to accept, and a menu to choose one
     1. P1: Temp targets, overrides, temp basals and profile switches on the Review page, with the reserved reason of
        their app's reason
+    1. P2: The Review page suggests `prime` for a dose after a site change: it does not read site changes yet
+    1. P3: The Review page looks at the last 14 days and lists at most 100 records, with no pages
     1. P1: An Interventions report: time in range beside interventions a day, when in the day they are, what led
        to each (IOB, COB, the intervention before), by the profile's time blocks
 1. Entry/Treatments Compression/truncation. Not holding onto years of full data, keep only the necessary stuff.

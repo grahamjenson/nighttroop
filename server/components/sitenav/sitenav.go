@@ -60,6 +60,8 @@ type Page struct {
 
 // Pages are every page of the hubs, in the order their tabs show them
 var Pages = []Page{
+	// Review is first, so the Data hub opens what a person has to do
+	{Hub: Data, Group: "site.nav.groups.readings_treatments", Label: "site.nav.pages.review", Path: "/data/review", ID: "site--data--review-button", Icon: icon.ListChecks, Store: "insulin_doses"},
 	{Hub: Data, Group: "site.nav.groups.readings_treatments", Label: "site.nav.pages.glucose_readings", Path: "/data/glucose", ID: "site--data--glucose-button", Icon: icon.Droplet, Store: "glucose"},
 	{Hub: Data, Group: "site.nav.groups.readings_treatments", Label: "site.nav.pages.insulin_doses", Path: "/data/insulin", ID: "site--data--insulin-button", Icon: icon.Syringe, Store: "insulin_doses"},
 	{Hub: Data, Group: "site.nav.groups.readings_treatments", Label: "site.nav.pages.food_intakes", Path: "/data/food", ID: "site--data--food-button", Icon: icon.Utensils, Store: "food"},

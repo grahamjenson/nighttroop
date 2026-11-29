@@ -1,0 +1,130 @@
+package site_data_templ
+
+import (
+	"context"
+
+	"nighttroop.t1d.nz/models/sitemodels"
+	"nighttroop.t1d.nz/server/components/listpage"
+	"nighttroop.t1d.nz/server/components/successtoast"
+	"nighttroop.t1d.nz/server/components/ui/button"
+	"nighttroop.t1d.nz/server/components/ui/icon"
+	"nighttroop.t1d.nz/server/components/ui/table"
+	"nighttroop.t1d.nz/utils/display"
+	"nighttroop.t1d.nz/utils/i18n"
+	"nighttroop.t1d.nz/utils/reasons"
+)
+
+// ReviewPath is the Review page
+const ReviewPath = "/data/review"
+
+// reviewReasons are the reserved reasons a record of the page can have, as a person reads each
+var reviewReasons = map[string]string{
+	reasons.TreatLow: "site.data.review.reason_low", reasons.PreventLow: "site.data.review.reason_prevent_low",
+	reasons.TreatHigh: "site.data.review.reason_high", reasons.PreventHigh: "site.data.review.reason_prevent_high",
+	reasons.Meal: "site.data.review.reason_meal", reasons.Exercise: "site.data.review.reason_exercise",
+	reasons.Basal: "site.data.review.reason_basal", reasons.Prime: "site.data.review.reason_prime",
+	reasons.Other: "site.data.review.reason_other",
+}
+
+// reviewOption is a reason in a record's menu, saying when it is the one suggested
+func reviewOption(ctx context.Context, item *sitemodels.ReviewItem, reason string) string {
+	if item.Suggested != nil && *item.Suggested == reason {
+		return i18n.T(ctx, reviewReasons[reason]) + " " + i18n.T(ctx, "site.data.review.suggested")
+	}
+	return i18n.T(ctx, reviewReasons[reason])
+}
+
+// Review is the recent doses and carbs a person gave that have no reserved reason, the newest first: each with the
+// glucose, IOB and COB then, and a menu of the reasons it can have, the suggested one chosen, to save in one click
+templ Review(review *sitemodels.Review) {
+	@listpage.Page(listpage.Props{
+		ID:          "site--data--review",
+		Title:       i18n.T(ctx, "site.data.review.title"),
+		Description: i18n.T(ctx, "site.data.review.about"),
+		Table: listpage.TableProps{
+			ID:      "site--data--review--table",
+			EmptyID: "site--data--review--none",
+			Empty:   i18n.T(ctx, "site.data.review.none"),
+			Columns: []table.Column{
+				{Label: i18n.T(ctx, "site.data.review.time")}, {Label: i18n.T(ctx, "site.data.review.record")},
+				{Label: i18n.T(ctx, "site.data.review.glucose"), Numeric: true}, {Label: i18n.T(ctx, "site.data.review.iob"), Numeric: true},
+				{Label: i18n.T(ctx, "site.data.review.cob"), Numeric: true}, {Label: i18n.T(ctx, "site.data.review.reason")},
+			},
+		},
+	}) {
+		for _, item := range review.Items {
+			@reviewRow(item, review)
+		}
+	}
+}
+
+// reviewRow is one dose or carbs, and the form that gives it a reason, which takes the row off the page. One who can
+// only read sees the suggested reason and no form.
+templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review) {
+	{{ id := "site--data--review--" + item.Kind + "--" + item.ID }}
+	@table.Row(table.RowProps{ID: id}) {
+		@table.Cell() {
+			{ display.DateTime(&item.OccurredAt) }
+		}
+		@table.Cell() {
+			if item.Kind == "insulin" {
+				@icon.Syringe(icon.Props{Class: "mr-1 inline size-4 text-gray-500"})
+				{ display.Value(ctx, item.Units, "U") }
+			} else {
+				@icon.Utensils(icon.Props{Class: "mr-1 inline size-4 text-gray-500"})
+				{ display.Value(ctx, item.Carbs, "g") }
+			}
+			if item.Name != nil {
+				<span class="ml-1 text-gray-500">{ *item.Name }</span>
+			}
+			if item.Reason != nil && *item.Reason != "" {
+				<span class="ml-1 text-gray-500">“{ *item.Reason }”</span>
+			}
+		}
+		@table.Cell(table.NumCell) {
+			{ display.GlucoseOr(ctx, item.Reading, review.Units) }
+			if item.Falling {
+				<span id={ id + "--falling" } title={ i18n.T(ctx, "site.data.review.falling") }>↓</span>
+			}
+		}
+		@table.Cell(table.NumCell) {
+			{ display.Value(ctx, item.IOB, "U") }
+		}
+		@table.Cell(table.NumCell) {
+			{ display.Value(ctx, item.COB, "g") }
+		}
+		@table.Cell() {
+			if review.CanSave {
+				<form
+					id={ id + "--form" }
+					hx-post={ ReviewPath + "/" + item.Kind + "/" + item.ID }
+					hx-target="closest tr"
+					hx-swap="delete"
+					hx-status:4xx="target:#toaster swap:beforeend"
+					hx-status:5xx="target:#toaster swap:beforeend"
+					class="flex items-center gap-2"
+				>
+					<select id={ id + "--reason" } name="reason" aria-label={ i18n.T(ctx, "site.data.review.reason") } class="h-9 rounded-md border border-gray-200 bg-white px-3 text-sm">
+						if item.Suggested == nil {
+							<option value="" selected>{ i18n.T(ctx, "site.data.review.choose") }</option>
+						}
+						for _, reason := range item.Reasons {
+							<option value={ reason } selected?={ item.Suggested != nil && *item.Suggested == reason }>{ reviewOption(ctx, item, reason) }</option>
+						}
+					</select>
+					@button.Button(button.Props{ID: id + "--save", Type: "submit", Variant: button.VariantOutline}) {
+						@icon.Check()
+						{ i18n.T(ctx, "site.data.review.save") }
+					}
+				</form>
+			} else if item.Suggested != nil {
+				{ reviewOption(ctx, item, *item.Suggested) }
+			}
+		}
+	}
+}
+
+// ReviewTagged is what a saved reason puts in place of its row: nothing, and a toast saying which reason it has
+templ ReviewTagged(reason string) {
+	@successtoast.OOB(i18n.T(ctx, "site.data.review.saved", i18n.Data{"Reason": i18n.T(ctx, reviewReasons[reason])}))
+}

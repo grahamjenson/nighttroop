@@ -1,0 +1,170 @@
+INCLUDE steps/new_site.steps
+
+// A new site has nothing to review
+NAME nothing_to_review
+GET http://{{ site }}/data/review
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_LENGTH 0 "@result.items"
+
+// Glucose: low and falling 2 hours ago, high 5 hours ago
+NAME create_glucose
+POST http://{{ .ns_site }}/api/v1/entries?token={{ token }}
+B [{ "sgv": 60, "type": "sgv", "dateString": "{{ time 120 }}" }, { "sgv": 75, "type": "sgv", "dateString": "{{ time 125 }}" }, { "sgv": 250, "type": "sgv", "dateString": "{{ time 300 }}" }]
+ASSERT_STATUS 200
+
+// Carbs alone while low, a dose alone while high, carbs and a dose together, a dose that has a reserved reason, and a
+// dose a loop gave
+NAME create_low_carbs
+POST http://{{ site }}/data/food
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"carbs": 15, "occurred_at": {{ itime 120 }}}
+ASSERT_STATUS 201
+SET low_id {{ .create_low_carbs.result.id }}
+
+NAME create_high_dose
+POST http://{{ site }}/data/insulin
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"dose": 2, "occurred_at": {{ itime 300 }}, "reason": "felt high"}
+ASSERT_STATUS 201
+SET high_id {{ .create_high_dose.result.id }}
+
+NAME create_meal_carbs
+POST http://{{ site }}/data/food
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"carbs": 45, "name": "Pasta", "occurred_at": {{ itime 600 }}}
+ASSERT_STATUS 201
+
+NAME create_meal_dose
+POST http://{{ site }}/data/insulin
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"dose": 5, "occurred_at": {{ itime 605 }}}
+ASSERT_STATUS 201
+
+NAME create_dose_with_reason
+POST http://{{ site }}/data/insulin
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"dose": 1, "occurred_at": {{ itime 900 }}, "reason": "high"}
+ASSERT_STATUS 201
+
+NAME create_automatic_doses
+POST http://{{ .ns_site }}/api/v1/treatments?token={{ token }}
+B [{"eventType": "Correction Bolus", "insulin": 0.3, "automatic": true, "created_at": "{{ time 1000 }}"}, {"eventType": "SMB", "insulin": 0.2, "created_at": "{{ time 1100 }}"}]
+ASSERT_STATUS 200
+
+// The four with no reserved reason are listed, the newest first, each with what was known then and a suggestion
+NAME review
+GET http://{{ site }}/data/review
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_LENGTH 4 "@result.items"
+ASSERT_EQUALS true "@result.can_save"
+ASSERT_EQUALS "food" "@result.items.0.kind"
+ASSERT_EQUALS 15 "@result.items.0.carbs"
+ASSERT_EQUALS "low" "@result.items.0.suggested"
+ASSERT_EQUALS true "@result.items.0.falling"
+ASSERT_EXISTS "@result.items.0.reading"
+ASSERT_LENGTH 5 "@result.items.0.reasons"
+ASSERT_EQUALS "insulin" "@result.items.1.kind"
+ASSERT_EQUALS 2 "@result.items.1.units"
+ASSERT_EQUALS "felt high" "@result.items.1.reason"
+ASSERT_EQUALS "high" "@result.items.1.suggested"
+ASSERT_LENGTH 6 "@result.items.1.reasons"
+ASSERT_EQUALS "meal" "@result.items.2.suggested"
+ASSERT_EQUALS "Pasta" "@result.items.2.name"
+ASSERT_EQUALS "meal" "@result.items.3.suggested"
+ASSERT_EQUALS null "@result.items.3.reading"
+
+// A reason a dose cannot have is refused, as is one that is not reserved
+NAME reason_not_for_insulin
+POST http://{{ site }}/data/review/insulin/{{ .high_id }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"reason": "low"}
+ASSERT_STATUS 400
+
+NAME reason_not_reserved
+POST http://{{ site }}/data/review/food/{{ .low_id }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"reason": "snack"}
+ASSERT_STATUS 400
+
+NAME reason_of_no_record
+POST http://{{ site }}/data/review/insulin/not-a-dose
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"reason": "high"}
+ASSERT_STATUS 404
+
+NAME reason_of_no_kind
+POST http://{{ site }}/data/review/glucose/{{ .high_id }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"reason": "high"}
+ASSERT_STATUS 404
+
+// A reason given is saved on the record, which keeps its other fields and leaves the page
+NAME give_reason
+POST http://{{ site }}/data/review/insulin/{{ .high_id }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"reason": "high"}
+ASSERT_STATUS 200
+ASSERT_EQUALS "high" "@result.reason"
+
+NAME dose_has_reason
+GET http://{{ site }}/data/insulin/{{ .high_id }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_EQUALS "high" "@result.reason"
+ASSERT_EQUALS 2 "@result.dose"
+
+NAME give_food_reason
+POST http://{{ site }}/data/review/food/{{ .low_id }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"reason": "low"}
+ASSERT_STATUS 200
+
+NAME review_after
+GET http://{{ site }}/data/review
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_LENGTH 2 "@result.items"
+
+// One who can only read sees the page, and cannot give a reason
+NAME read_only_jwt
+GET http://{{ .ns_site }}/api/v2/authorization/request/token={{ .create_new_site.read_only_nstoken }}
+ASSERT_STATUS 200
+SET ro_jwt {{ .read_only_jwt.token }}
+
+NAME review_read_only
+GET http://{{ site }}/data/review
+H Authorization: Bearer {{ .ro_jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_LENGTH 2 "@result.items"
+ASSERT_EQUALS false "@result.can_save"
+
+NAME reason_read_only
+POST http://{{ site }}/data/review/insulin/{{ .high_id }}
+H Authorization: Bearer {{ .ro_jwt }}
+H Accept: application/json
+B {"reason": "other"}
+ASSERT_STATUS 403
+
+// Without signing in there is no page
+NAME review_signed_out
+GET http://{{ site }}/data/review
+H Accept: application/json
+ASSERT_STATUS 401

@@ -60,7 +60,7 @@ func TestVisible(t *testing.T) {
 	}
 	admin := &controldb.SiteIdentity{Role: consts.IdentityRoleAdmin}
 	require.Len(t, Visible(admin), len(Pages))
-	require.Len(t, Visible(admin, Data), 13)
+	require.Len(t, Visible(admin, Data), 14)
 	require.Len(t, Visible(admin, Reports), 4)
 	require.Len(t, Visible(admin, Settings), 4)
 	require.Equal(t, []string{"site--settings--connectors-button"}, ids(Visible(admin, Connectors)))
@@ -77,7 +77,7 @@ func TestVisible(t *testing.T) {
 		require.Empty(t, Visible(&controldb.SiteIdentity{Role: role}, Usage), role)
 		require.Empty(t, Visible(&controldb.SiteIdentity{Role: role}, ColdStorage), role)
 		require.Empty(t, Visible(&controldb.SiteIdentity{Role: role}, Connectors), role)
-		require.Len(t, Visible(&controldb.SiteIdentity{Role: role}, Data), 13, role)
+		require.Len(t, Visible(&controldb.SiteIdentity{Role: role}, Data), 14, role)
 	}
 	require.Empty(t, Visible(nil))
 }

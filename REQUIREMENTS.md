@@ -818,7 +818,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 | Hub | From | Tabs |
 |---|---|---|
-| Data | Header | Side groups: **Readings & treatments** (Glucose Readings, Insulin Doses, Food Intakes, Temp Targets, Temp Basals, Profile Switches), **Events** (Activities, Notifications, Event Groups), **Devices** (Device Status), **Presets** (Food Presets, Profiles, Loop Settings) |
+| Data | Header | Side groups: **Readings & treatments** (Review, Glucose Readings, Insulin Doses, Food Intakes, Temp Targets, Temp Basals, Profile Switches), **Events** (Activities, Notifications, Event Groups), **Devices** (Device Status), **Presets** (Food Presets, Profiles, Loop Settings) |
 | Reports | Header | Summaries (first), Overview, AGP, TDD |
 | Settings | User menu | Side groups: **This site** (General, Connectors, Alarms, Usage), **People & devices** (Users & Devices, also another identity's settings), **Push** (Push Devices, Push Credentials) |
 | Connectors | User menu | The Settings side groups (`/settings/connectors`) |
@@ -1414,6 +1414,33 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
   4. A dose in the 15 minutes after a site or pod change: `prime`.
   5. A dose with no carbs in 30 minutes, while glucose is above the range: `high`.
   6. If none applies, or there is no glucose reading, the site suggests none.
+
+#### Review page
+
+- Review is the first page of the Data hub (`/data/review`), so Data opens it.
+- An identity that can read insulin doses can open it.
+- An identity that cannot change insulin doses sees the suggested reason, with no menu and no **Save** button. Its
+  `POST` returns 403.
+- It lists the insulin doses and the carbs of the last 14 days that have no reserved reason, newest first, at most 100.
+- It does not list a dose that a loop gave: an automatic bolus or an SMB.
+- It does not list a food intake that has no carbs.
+- A record with an app's or a person's own reason is listed, and its reason is shown in quotation marks.
+- Each row shows:
+  - The time, and the units of insulin or the grams of carbs, with the food's name.
+  - The glucose reading at most 15 minutes from it, in the settings' units, with ↓ if glucose was falling.
+  - The loop's IOB and COB at most 15 minutes from it. A value that is not known is a dash.
+  - A menu of the reasons the record can have, with the suggested reason selected and marked "(suggested)".
+  - A **Save** button.
+- Carbs can have `low`, `prevent-low`, `meal`, `exercise` or `other`.
+- A dose can have `high`, `prevent-high`, `meal`, `basal`, `prime` or `other`.
+- The site suggests `basal` for a dose of basal insulin. For all other records it suggests as "Reasons and
+  interventions" says. It does not suggest `prime` yet.
+- **Save** saves the reason on the record, removes the row, and shows the toast "Reason saved" with the reason.
+- If no reason is selected, or the record cannot have the reason, **Save** shows an error and the row stays.
+- A page with no rows says "Nothing to review."
+- API: `GET /data/review` returns `items`, `units` and `can_save`. `POST /data/review/{kind}/{id}` with `{"reason": "..."}`
+  saves a reason, where `kind` is `insulin` or `food`. A reason that is not permitted returns 400. A kind or an id
+  that is not known returns 404.
 
 ### Presets
 
