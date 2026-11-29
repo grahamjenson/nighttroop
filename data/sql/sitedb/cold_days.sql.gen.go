@@ -493,6 +493,13 @@ AND EXISTS (SELECT 1 FROM cold_days WHERE kind = 'events' AND date = date(event_
     AND cold_days.updated_at >= event_groups.updated_at AND (cold_days.updated_at <= ?2
     OR (event_groups.glucose_reading_id IS NULL AND event_groups.insulin_dose_id IS NULL AND event_groups.food_intake_id IS NULL
         AND event_groups.temp_basal_id IS NULL AND event_groups.profile_switch_id IS NULL)))
+AND NOT (event_groups.group_type = 'OpenAPS Offline' AND event_groups.deleted_at IS NULL AND (
+    (COALESCE(event_groups.original_duration_ms, event_groups.duration_ms, event_groups.duration_minutes * 60000, 0) > 0
+        AND event_groups.occurred_at + COALESCE(event_groups.original_duration_ms, event_groups.duration_ms, event_groups.duration_minutes * 60000) >= ?1)
+    OR (COALESCE(event_groups.original_duration_ms, event_groups.duration_ms, event_groups.duration_minutes * 60000, 0) = 0
+        AND event_groups.occurred_at >= (SELECT COALESCE(MAX(newest.occurred_at), 0) FROM event_groups AS newest
+            WHERE newest.group_type = 'OpenAPS Offline' AND newest.deleted_at IS NULL AND newest.occurred_at < ?1
+            AND COALESCE(newest.original_duration_ms, newest.duration_ms, newest.duration_minutes * 60000, 0) = 0))))
 `
 
 type DeletePackagedEventGroupsParams struct {
@@ -503,7 +510,9 @@ type DeletePackagedEventGroupsParams struct {
 // The treatments from before Before whose day's events were packaged after they were last written, and not since
 // SettledBefore, so the day is as it will stay; or at once, one of no event, or only of events deleted at once
 // (activities, temp targets and notes), as a day packaged again keeps their events (mergeEvents). A treatment goes
-// before its events, which it refers to.
+// before its events, which it refers to. An AAPS running mode (an OpenAPS Offline) that may still be in force is kept,
+// as a profile switch is: the newest with no end, and one with an end that is not before Before. Its length is as AAPS
+// reads it: originalDuration, else its duration, and 0 is no end.
 func (q *Queries) DeletePackagedEventGroups(ctx context.Context, arg DeletePackagedEventGroupsParams) (int64, error) {
 	result, err := q.exec(ctx, q.deletePackagedEventGroupsStmt, deletePackagedEventGroups, arg.Before, arg.SettledBefore)
 	if err != nil {
@@ -753,7 +762,7 @@ const eventDaysWrittenSince = `-- name: EventDaysWrittenSince :many
 SELECT DISTINCT day FROM (
     SELECT CAST(occurred_at / 86400000 AS INTEGER) AS day FROM food_intakes WHERE food_intakes.updated_at >= ?1 AND food_intakes.occurred_at < ?2
     UNION SELECT CAST(occurred_at / 86400000 AS INTEGER) AS day FROM insulin_doses WHERE insulin_doses.updated_at >= ?1 AND insulin_doses.occurred_at < ?2
-    UNION SELECT CAST(occurred_at / 86400000 AS INTEGER) AS day FROM glucose_readings WHERE glucose_readings.updated_at >= ?1 AND glucose_readings.occurred_at < ?2 AND (glucose_readings.reading_type = 'mbg' OR glucose_readings.notes IS NOT NULL)
+    UNION SELECT CAST(occurred_at / 86400000 AS INTEGER) AS day FROM glucose_readings WHERE glucose_readings.updated_at >= ?1 AND glucose_readings.occurred_at < ?2 AND (glucose_readings.reading_type IN ('mbg', 'treatment') OR glucose_readings.notes IS NOT NULL)
     UNION SELECT CAST(occurred_at / 86400000 AS INTEGER) AS day FROM activities WHERE activities.updated_at >= ?1 AND activities.occurred_at < ?2
     UNION SELECT CAST(occurred_at / 86400000 AS INTEGER) AS day FROM temp_targets WHERE temp_targets.updated_at >= ?1 AND temp_targets.occurred_at < ?2
     UNION SELECT CAST(occurred_at / 86400000 AS INTEGER) AS day FROM profile_switches WHERE profile_switches.updated_at >= ?1 AND profile_switches.occurred_at < ?2
@@ -768,8 +777,8 @@ type EventDaysWrittenSinceParams struct {
 }
 
 // The UTC days, as days since 1970, that ended before Before and had an event written, changed or deleted since
-// Since: a meal, a dose, a meter's reading or one with a note, an activity, a temp target, a profile switch, a
-// notification, or a treatment of them. The days whose events are packaged again.
+// Since: a meal, a dose, a meter's reading, a treatment's or one with a note, an activity, a temp target, a profile
+// switch, a notification, or a treatment of them. The days whose events are packaged again.
 func (q *Queries) EventDaysWrittenSince(ctx context.Context, arg EventDaysWrittenSinceParams) ([]int64, error) {
 	rows, err := q.query(ctx, q.eventDaysWrittenSinceStmt, eventDaysWrittenSince, arg.Since, arg.Before)
 	if err != nil {

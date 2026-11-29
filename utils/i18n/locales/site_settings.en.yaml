@@ -383,6 +383,7 @@ site:
       previous_day: "The day before"
       next_day: "The day after"
       report: "AGP report of this day"
+      graph: "The values of {{.Kind}} on {{.Date}}, across the UTC day"
       points_note: "Each value at the UTC time its step starts, as the number that is kept. Glucose is in mg/dL."
     account:
       title: "My Account"

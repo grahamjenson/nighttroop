@@ -174,32 +174,22 @@ var (
 		},
 		has:     func(source nightscoutmodels.Treatment) bool { return isAssigned(source.Glucose) },
 		partial: nightscoutmodels.PartialTreatmentToGlucoseReading,
+		// A treatment's glucose is of type treatment, whatever its glucoseType, which is kept as its measurement method:
+		// it is the treatment's, as Nightscout keeps it, not an entry, and not a CGM reading
 		complete: func(source nightscoutmodels.Treatment, target *sitedb.GlucoseReading) {
-			target.ReadingType = "sgv"
+			target.ReadingType = "treatment"
 			target.Units = source.Units
 
 			if source.Glucose != nil {
 				target.Mgdl = target.Units.ToMGDL(float64(*source.Glucose))
 			}
-
-			if source.GlucoseType != nil {
-				switch *source.GlucoseType {
-				case nightscoutmodels.Sensor:
-					target.ReadingType = "sgv"
-				case nightscoutmodels.Finger, nightscoutmodels.Meter, nightscoutmodels.Manual:
-					target.ReadingType = "mbg"
-				}
-			}
 		},
-		// A reading the site put in the group, such as a CGM's, keeps what a treatment does not have of it, and its type
-		// when it has no glucose type to tell it
+		// A reading the site put in the group, such as a CGM's, keeps its type, so it stays an entry, and what a
+		// treatment does not have of it
 		kept: func(stored, event *sitedb.GlucoseReading) {
 			event.Delta, event.Trend, event.Noise, event.Filtered = stored.Delta, stored.Trend, stored.Noise, stored.Filtered
 			event.Unfiltered, event.Rssi, event.IsCalibration = stored.Unfiltered, stored.Rssi, stored.IsCalibration
-			event.SensorMgdlAtPairing = stored.SensorMgdlAtPairing
-			if event.MeasurementMethod == nil {
-				event.ReadingType = stored.ReadingType
-			}
+			event.SensorMgdlAtPairing, event.ReadingType = stored.SensorMgdlAtPairing, stored.ReadingType
 		},
 		toTreatment: nightscoutmodels.UpdateGlucoseReadingToTreatment,
 		toCreate:    nightscoutmodels.GlucoseReadingCreate, create: (*sitedb.Queries).CreateGlucoseReading,

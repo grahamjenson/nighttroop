@@ -14,7 +14,6 @@ import (
 	"nighttroop.t1d.nz/server/nightscoutapi/nsquery"
 	"nighttroop.t1d.nz/server/nightscoutapi/nsutils"
 	"nighttroop.t1d.nz/utils/apiutils/apiquery"
-	"nighttroop.t1d.nz/utils/can"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/types"
@@ -59,7 +58,7 @@ func (c TreatmentCollection) Rows(nsModel nightscoutmodels.Treatment) []sitedb.T
 	if nsModel.EventType == nil {
 		return nil
 	}
-	bundle := TreatmentEventGroupBundle(context.Background(), nsModel)
+	bundle := TreatmentEventGroupBundle(nsModel)
 	rows := []sitedb.TableRow{{Table: "event_groups", Row: bundle.EventGroup}}
 	for _, event := range treatmentEvents {
 		if row, ok := event.row(&bundle); ok {
@@ -71,7 +70,7 @@ func (c TreatmentCollection) Rows(nsModel nightscoutmodels.Treatment) []sitedb.T
 
 func (c TreatmentCollection) CreateModel(q *sitedb.Queries, ctx context.Context, nsModel nightscoutmodels.Treatment, cc nightscoutmodels.ConverterContext, overrideIdentifier *string) (*sitedb.EventGroupsBundle, error) {
 
-	tebg := TreatmentEventGroupBundle(ctx, nsModel)
+	tebg := TreatmentEventGroupBundle(nsModel)
 	err := createUpdateEventGroup(ctx, q, &tebg, cc)
 	if err != nil {
 		return nil, err
@@ -192,7 +191,7 @@ func (c TreatmentCollection) GetModels(q *sitedb.Queries, ctx context.Context, i
 // a treatment does not have, one it no longer has is deleted once the group no longer refers to it, and one it now has
 // is created. The hash it keeps is of the fields sent, as a create's is of the treatment sent.
 func (c TreatmentCollection) RewriteModel(q *sitedb.Queries, ctx context.Context, nsModel nightscoutmodels.Treatment, sent map[string]any, stored *sitedb.EventGroupsBundle, cc nightscoutmodels.ConverterContext) (*sitedb.EventGroupsBundle, error) {
-	bundle := TreatmentEventGroupBundle(ctx, nsModel)
+	bundle := TreatmentEventGroupBundle(nsModel)
 	for _, event := range treatmentEvents {
 		event.keep(&bundle, stored)
 	}
@@ -313,7 +312,7 @@ func softDeleteEventGroup(ctx context.Context, q *sitedb.Queries, identifier str
 }
 
 // Converts an incomming treatment to EventGroups, keeping only the events relevant to its type
-func TreatmentEventGroupBundle(ctx context.Context, treatment nightscoutmodels.Treatment) sitedb.EventGroupsBundle {
+func TreatmentEventGroupBundle(treatment nightscoutmodels.Treatment) sitedb.EventGroupsBundle {
 	// A duration of 0 is until cancelled for one sent indefinite, and for a Temporary Override, as Nightscout's
 	// careportal sends one, so it is kept as indefinite rather than ended as it starts. Only a duration sent as 0 is:
 	// an override Loop ends within a minute is sent with its seconds, e.g. 0.28 minutes, and has ended.
@@ -325,12 +324,6 @@ func TreatmentEventGroupBundle(ctx context.Context, treatment nightscoutmodels.T
 	bundle := sitedb.EventGroupsBundle{EventGroup: nightscoutmodels.TreatmentToEventGroup(treatment)}
 	for _, event := range treatmentTypeEvents[*treatment.EventType] {
 		event.fromTreatment(treatment, &bundle)
-	}
-	// The glucose of a treatment from an identity that cannot add CGM readings is a meter reading
-	siteContext := httputils.GetSiteContext(ctx)
-	if bundle.GlucoseReading != nil && siteContext != nil && siteContext.IdentityModel != nil &&
-		!can.IdentityAddSensorGlucose(siteContext.IdentityModel.Role) {
-		bundle.GlucoseReading.ReadingType = "mbg"
 	}
 	return bundle
 }

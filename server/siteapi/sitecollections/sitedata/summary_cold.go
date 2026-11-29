@@ -53,8 +53,8 @@ func builtSummaryDays(ctx context.Context, q *sitedb.Queries, siteContext *httpu
 			return nil, err
 		}
 	}
-	// The meter's readings are counted from their rows, which are never deleted
-	meter, err := q.SearchGlucoseReadings(ctx, sitedb.SearchGlucoseReadingsParams{DateGTE: &start, DateLT: &end, TypeEq: new("mbg"), Limit: maxRows})
+	// The meter's readings and the treatments' glucose are counted from their rows, which are never deleted
+	meter, err := q.SearchGlucoseReadings(ctx, sitedb.SearchGlucoseReadingsParams{DateGTE: &start, DateLT: &end, TypeIn: new(`["mbg","treatment"]`), Limit: maxRows})
 	if err != nil {
 		return nil, err
 	}

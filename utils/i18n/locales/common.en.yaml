@@ -144,3 +144,4 @@ common:
   reading_type:
     sensor: "Sensor"
     meter: "Meter"
+    treatment: "Treatment"

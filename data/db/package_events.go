@@ -40,11 +40,12 @@ type eventSource struct {
 }
 
 // eventSources are the tables whose rows are events. Not every row is one: a CGM reading is in the glucose series,
-// unless it has a note, and a loop's own dose is in the insulin series. A temp basal is never one.
+// unless it has a note, and a loop's own dose is in the insulin series. A temp basal is never one. A meter's reading
+// and a treatment's glucose are always events.
 var eventSources = []eventSource{
 	{"glucose_readings", func(ctx context.Context, q *sitedb.Queries, from, to int64) ([]any, error) {
 		return anys(q.SearchGlucoseReadings(ctx, sitedb.SearchGlucoseReadingsParams{DateGTE: &from, DateLT: &to, Limit: eventRows}))
-	}, func(row any) bool { r := row.(*sitedb.GlucoseReading); return r.ReadingType == "mbg" || r.Notes != nil },
+	}, func(row any) bool { r := row.(*sitedb.GlucoseReading); return r.ReadingType != "sgv" || r.Notes != nil },
 		func(g *sitedb.EventGroup) *string { return g.GlucoseReadingID }},
 	{"insulin_doses", func(ctx context.Context, q *sitedb.Queries, from, to int64) ([]any, error) {
 		return anys(q.SearchInsulinDoses(ctx, sitedb.SearchInsulinDosesParams{DateGTE: &from, DateLT: &to, IncludeDeleted: new(false), Limit: eventRows}))

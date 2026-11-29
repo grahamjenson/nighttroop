@@ -473,6 +473,9 @@
   .ml-6 {
     margin-left: calc(var(--spacing) * 6);
   }
+  .ml-10 {
+    margin-left: calc(var(--spacing) * 10);
+  }
   .ml-auto {
     margin-left: auto;
   }
@@ -614,6 +617,9 @@
   }
   .h-16 {
     height: calc(var(--spacing) * 16);
+  }
+  .h-32 {
+    height: calc(var(--spacing) * 32);
   }
   .h-36 {
     height: calc(var(--spacing) * 36);
@@ -1516,6 +1522,9 @@
   }
   .fill-gray-900 {
     fill: var(--color-gray-900);
+  }
+  .fill-primary {
+    fill: var(--primary);
   }
   .fill-report-in-range {
     fill: var(--color-report-in-range);

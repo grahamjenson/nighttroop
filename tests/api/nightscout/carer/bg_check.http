@@ -1,6 +1,6 @@
 # A Caregiver device (device_read_write), such as LoopFollow or T1D Carer, cannot add glucose readings. Its careportal
-# BG Check is still kept, but as a meter reading (mbg), never as a CGM reading (sgv): a loop that reads its CGM from
-# Nightscout, and the alarms, would take a CGM reading for the PWD's glucose. The PWD phone's is a CGM reading still.
+# BG Check is still kept. Its glucose, as the PWD phone's and any treatment's, is of reading_type treatment: never a
+# CGM reading (sgv), and, as on Nightscout, not an entry, so a loop that reads its CGM from Nightscout does not get it.
 
 INCLUDE steps/new_site_admin.steps
 
@@ -17,7 +17,7 @@ GET http://{{ .ns_site }}/api/v2/authorization/request/token={{ .carer_token }}
 ASSERT_STATUS 200
 SET carer_jwt {{ .carer_jwt.token }}
 
-// With no glucoseType, a treatment's glucose is a CGM reading for the PWD phone
+// With no glucoseType or with Sensor, a treatment's glucose is the treatment's
 NAME carer_bg_check_v1
 POST http://{{ .ns_site }}/api/v1/treatments?token={{ .carer_token }}
 B [{"eventType": "BG Check", "glucose": 40, "units": "mg/dl", "created_at": "{{ time 10 }}", "enteredBy": "carer"}]
@@ -38,26 +38,30 @@ ASSERT_EQUALS 39 "@0.glucose"
 ASSERT_EQUALS "Sensor" "@0.glucoseType"
 ASSERT_EQUALS 40 "@1.glucose"
 
-NAME no_cgm_readings
-GET http://{{ .ns_site }}/api/v1/entries/sgv.json?token={{ token }}
+NAME no_entries
+GET http://{{ .ns_site }}/api/v1/entries.json?token={{ token }}
 ASSERT_STATUS 200
 ASSERT_LENGTH 0 "@"
 
-NAME meter_readings
-GET http://{{ .ns_site }}/api/v1/entries/mbg.json?token={{ token }}
+NAME treatment_readings
+GET http://{{ site }}/data/glucose
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
 ASSERT_STATUS 200
-ASSERT_LENGTH 2 "@"
-ASSERT_EQUALS 39 "@0.mbg"
-ASSERT_EQUALS 40 "@1.mbg"
+ASSERT_LENGTH 2 "@result.items"
+ASSERT_EQUALS "treatment" "@result.items.0.reading_type"
+ASSERT_EQUALS "treatment" "@result.items.1.reading_type"
 
-// The PWD phone's BG Check with no glucoseType is a CGM reading
+// The PWD phone's BG Check with no glucoseType is the treatment's glucose too
 NAME pwd_bg_check
 POST http://{{ .ns_site }}/api/v1/treatments?token={{ token }}
 B [{"eventType": "BG Check", "glucose": 120, "units": "mg/dl", "created_at": "{{ time 1 }}"}]
 ASSERT_STATUS 200
 
-NAME pwd_cgm_reading
-GET http://{{ .ns_site }}/api/v1/entries/sgv.json?token={{ token }}
+NAME pwd_treatment_reading
+GET http://{{ site }}/data/glucose
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
 ASSERT_STATUS 200
-ASSERT_LENGTH 1 "@"
-ASSERT_EQUALS 120 "@0.sgv"
+ASSERT_LENGTH 3 "@result.items"
+ASSERT_EQUALS "treatment" "@result.items.0.reading_type"

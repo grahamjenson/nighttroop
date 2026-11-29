@@ -880,6 +880,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - If there is no CGM reading in the hours, the newest finger stick shows.
   - `GET /summary` gives it as `current_glucose`. Its `diff_per_5m` is from the CGM reading before it.
   - Finger sticks stay in `glucose_readings` and the graph.
+  - A treatment's glucose (`reading_type` `treatment`) is a meter reading, also with no `glucoseType` (an AAPS Bolus
+    Wizard). It is never the latest CGM reading, and the alarms do not read it.
 - The devices are under a **Devices** title with a link to the Device Status page. With no device, neither shows.
 - If a device's pump is suspended, its card shows an amber **Suspended** badge. `GET /summary` gives `pump_state`
   `suspended` in `device_statuses` and `loop`.
@@ -1076,7 +1078,8 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
 
 - A day that ended before the UTC day before today is built from its cold days (see Packaging of old days).
   - Its mean, SD and times in range are of the CGM value of each 5 minutes.
-  - Its glucose line has no meter reading. Its `meter_readings` counts them.
+  - Its glucose line has no meter reading. Its `meter_readings` counts them, and each treatment's glucose, as a day
+    built from rows does.
 - A later day, and today so far, are built from the site's rows.
 - If a day has data written since the site was last packaged, the day is built from the site's rows. Thus a day
   shows a backfill, an edit or a delete at once.
@@ -1219,6 +1222,8 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
 - **Glucose**: CGM and meter readings with trend arrows, in the settings' units (mmol/L or mg/dL).
   - Lows and highs: the summary's colours, and L or H. Screen readers read "Low" or "High".
   - Add: type (Meter or Sensor), trend as arrow and name (`↗ FortyFiveUp`), as in table and details.
+  - The type of a Nightscout treatment's glucose is **Treatment** (`reading_type` `treatment`). Add does not offer it,
+    and `POST /data/glucose` with it returns 400.
   - Above page one: small graphs of the last 10 days, from the first day with data, same scale, oldest first, each
     with the range shaded and time in range.
     - The last is today so far, from clean readings.
@@ -2017,7 +2022,7 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
   - Followers get it as changed. Same values: no change, last modified too.
   - A reading Trio downloads (Nightscout as its CGM) and uploads with its own id, or xDrip+ sends again: one reading.
 - Meter reading (`mbg`) with the date of a stored one, from any device: the same finger prick. A careportal BG Check
-  that xDrip+ downloads and uploads again is stored once, with the values and `device` of xDrip+'s copy.
+  that xDrip+ downloads and uploads again is one entry, xDrip+'s copy. The BG Check keeps its own glucose.
 
 ### Nightscout API: fields kept as sent
 
@@ -2060,6 +2065,13 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
   for example a Question from AAPS or a Sensor Start from xDrip+.
 - A treatment `glucose` of 0 or less, or over 1000 mg/dL, is left out. The treatment is kept without a reading, and the
   site's client errors show it. AAPS sends 0 with a Bolus Wizard that used no BG.
+- A treatment's `glucose` is stored with `reading_type` `treatment`, whatever its `glucoseType`. An update keeps this.
+- A treatment's `glucose` is not an entry, as on Nightscout. API v1, API v3 (search, read, history, `lastModified`) and
+  the sockets do not give it as an `sgv` or `mbg`. AAPS reads each `sgv` entry as a CGM reading.
+  - A reading that the site puts in a treatment keeps its type. A CGM reading stays an `sgv` entry.
+  - If a treatment has the entry, a replace (`PUT`) of the entry or a delete of it for good returns 409. Change the
+    treatment.
+  - A delete of the entries of a type does not delete it.
 
 ### Nightscout API: entries
 
@@ -2562,7 +2574,8 @@ Before it backs up a site written to, at most every hour, the server packages th
   mg/dL, or none.
   - A 5-minute step holds its newest CGM reading. If two sources read the same glucose, the step holds the
     reading of the best source (as the glucose page shows it).
-  - A deleted reading, and a meter reading, are not in it.
+  - Only `sgv` readings are in it. A deleted reading, a meter reading, and a treatment's glucose are not. A
+    treatment's glucose does not take the step of a CGM reading near it.
   - Today is not packaged.
 - Each UTC day with a device status has one `cold_days` row for each number its statuses have:
 
@@ -2597,8 +2610,9 @@ Before it backs up a site written to, at most every hour, the server packages th
   - The last 2 days that ended are packaged in each run, and each day with a treatment written since the run before.
   - If a treatment is deleted, its day is packaged again without it.
 - Each UTC day that ended and has events has one `cold_days` row of kind `events`: a list, oldest first.
-  - Events are: a meter reading; a CGM reading with a note; a food intake; an insulin dose a loop did not give;
-    a temp target; a profile switch; an activity; a notification; a treatment with no event (example: a site change).
+  - Events are: a meter reading; a CGM reading with a note; a treatment's glucose; a food intake; an insulin dose a
+    loop did not give; a temp target; a profile switch; an activity; a notification; a treatment with no event
+    (example: a site change).
   - Not events: a CGM reading with no note, a loop's insulin dose, a temp basal, and a deleted record.
   - An event has `k`, its table, and each column its table's policy keeps that has a value. It always has its
     `id` and `occurred_at`. It does not have the app or device that sent it.
@@ -2606,6 +2620,8 @@ Before it backs up a site written to, at most every hour, the server packages th
     and `group_id`, the ID of its treatment.
   - A profile switch has its name, percent, timeshift and duration, and its profile: its basal rates, ratios,
     sensitivities, targets, DIA, units and timezone.
+  - An AAPS running mode (`OpenAPS Offline`) has its `mode`, `autoForced`, `reasons`, `originalDuration`,
+    `duration`, `durationInMilliseconds` and `reason`.
   - Before its own events, the day has `in_force`: the events from before the day that were in force when it
     started. These are the newest profile switch with no end, each newer profile switch that is not over, and
     the newest temp target if it is not over.
@@ -2656,6 +2672,9 @@ Before it backs up a site written to, at most every hour, the server packages th
   - each kind that its UTC day has, with its own kind marked;
   - **AGP report of this day**, if the day is in the last year.
   - The API gives the dates as `previous` and `next`, and the kinds as `kinds`.
+- An opened day of a series is drawn above its values: a mark for each step that has a value, across the UTC day
+  from 00:00 to 24:00, from its least value at the bottom to its greatest at the top, with both numbers. A gap in
+  the day shows as a gap in the marks. A day of events has no graph.
 - A date opens the day: its version, shape, packing (change or change of change, with DEFLATE or not), step,
   scale, values, size and packaged time, then each value with the UTC time its step starts.
   - A value shows as the number that is kept. Glucose is in mg/dL, whatever the units of the site.
@@ -2703,6 +2722,11 @@ days: insulin doses, food intakes, temp basals, temp targets, activities, notes 
 - The day's cold days keep the carbs, the insulin, the basal rate and the events of the deleted rows.
 - A treatment is deleted with its events. An event of a treatment that is not deleted is not deleted.
 - The newest profile switch with no end is not deleted. A profile switch that ends in the hot days is not deleted.
+- The newest AAPS running mode (`OpenAPS Offline`) with no end is not deleted. A running mode that ends in the hot
+  days is not deleted.
+  - Its length is `originalDuration`. If it has no `originalDuration`, its length is its `duration`. A length of 0 is
+    no end.
+  - A running mode that a newer one with no end replaced, that is over, or that is deleted, is deleted.
 - A treatment of the hot days is not deleted.
 - If a day has more events than a cold day holds (16 KB packed), the cold day keeps the most important, as many as
   fit, and says how many it does not have (`dropped`). The server logs a warning, and deletes the rows of all.
@@ -2723,6 +2747,8 @@ Unless `RETENTION_DELETE_ROWS` is `false`, the Nightscout API makes the `treatme
   of date. `count` and `skip` page through them as one list.
 - A made treatment has the `_id`, `eventType`, `created_at`, `enteredBy` and notes it had, and what its events
   kept (example: `carbs`, `insulin`, `duration`, `targetTop`, `targetBottom`, `reason`).
+- A made AAPS running mode has its `mode`, `autoForced`, `reasons` and `originalDuration`. If it does not, AAPS
+  shows the loop as disabled.
 - A treatment with two events (example: a meal with its bolus) is one made treatment.
 - A treatment that is a row is given one time, as the row.
 - Searches that have made treatments: by date (`created_at`, `date`), by `eventType`.
@@ -2893,8 +2919,8 @@ device statuses harder:
   - It reads everything.
   - It adds, changes and deletes treatments, adds a device status, and reads and writes settings.
   - It cannot add readings or profiles, or change or delete readings, profiles or device statuses: 403.
-  - If its treatment has a `glucose`, the reading is a meter reading (`mbg`), also with `glucoseType` `Sensor` or with
-    no `glucoseType`. The treatment is returned as sent. Alarms and loops do not use it as a CGM reading.
+  - If its treatment has a `glucose`, the reading is a treatment's (`treatment`), as for any identity, also with
+    `glucoseType` `Sensor`. The treatment is returned as sent. Alarms and loops do not use it as a CGM reading.
   - If it sends a device status with the `_id` of a stored one to API v1 `POST`, the stored one does not change and is
     the answer.
   - On the socket, `authorize` gives it `write` false and `write_treatment` true. Its `dbAdd`, `dbUpdate`,

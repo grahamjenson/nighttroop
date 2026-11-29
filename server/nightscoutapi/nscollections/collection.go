@@ -18,6 +18,7 @@ import (
 	"nighttroop.t1d.nz/utils"
 	"nighttroop.t1d.nz/utils/apiutils/apiquery"
 	"nighttroop.t1d.nz/utils/consts"
+	utilerrors "nighttroop.t1d.nz/utils/errors"
 	"nighttroop.t1d.nz/utils/httputils"
 )
 
@@ -738,6 +739,9 @@ func (c Collection[NS, DM]) deletedRows(ctx context.Context, res sql.Result, err
 	if err == sql.ErrNoRows {
 		return 0, nsutils.ErrNotFound
 	}
+	if utilerrors.IsSQLRestricted(err) {
+		return 0, nsutils.ErrInTreatment
+	}
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to delete "+by, "error", err, "collection", c.db.Name(), "permanent", permanent)
 		return 0, nsutils.ErrInternal
@@ -910,7 +914,9 @@ func (c Collection[NS, DM]) removeReplaced(ctx context.Context, q *sitedb.Querie
 	if nsutils.ModifiedSince(ctx, (*replaced).GetUpdatedAt()) {
 		return nil, nsutils.ErrModifiedSince
 	}
-	if _, err := c.db.Delete(q, ctx, identifier, true); err != nil {
+	if _, err := c.db.Delete(q, ctx, identifier, true); utilerrors.IsSQLRestricted(err) {
+		return nil, nsutils.ErrInTreatment
+	} else if err != nil {
 		slog.ErrorContext(ctx, "failed to hard delete in database", "error", err, "collection", c.db.Name(), "identifier", identifier)
 		return nil, nsutils.ErrInternal
 	}
