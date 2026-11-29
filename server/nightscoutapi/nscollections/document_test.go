@@ -42,6 +42,9 @@ func (d fieldsDocument) JSON(_ bool, only []string) json.RawMessage {
 	raw, _ := json.Marshal(fields)
 	return raw
 }
+func (d fieldsDocument) AppendJSON(dst []byte, v3 bool, only []string) []byte {
+	return append(dst, d.JSON(v3, only)...)
+}
 
 // mmolSite is a site whose settings write glucose in mmol/L
 func mmolSite() *httputils.SiteContext {
@@ -72,6 +75,30 @@ func BenchmarkWriteRecordsV1Entries(b *testing.B) {
 	}
 }
 
+// A search's response takes few allocations for each of its documents to write: 6, where the 25 of API v1 and 31 of
+// API v3 took a third of the time it was written in (BenchmarkWriteRecordsV1Entries)
+func TestWriteRecordsAllocatesLittle(t *testing.T) {
+	documents := dayOfEntries()
+	for name, write := range map[string]func(){
+		"v1": func() { nsutils.WriteRecordsV1(httptest.NewRecorder(), documents, nil) },
+		"v3": func() { nsutils.WriteRecordsV3(httptest.NewRecorder(), documents, nil) },
+	} {
+		require.Less(t, testing.AllocsPerRun(20, write)/float64(len(documents)), 10.0, name)
+	}
+}
+
+// A document's time aliases are each written from when it happened, in milliseconds or as toISOString writes it, in
+// UTC with three fractional digits, whatever its offset; one Nighttroop makes up is left out of API v3, and one only
+// read out of both
+func TestDocumentTimeAliases(t *testing.T) {
+	treatment := stored[nightscoutmodels.Treatment]{meta: meta{id: "a", occurredAt: 1794512149000, utcOffset: 780, subject: "b"},
+		model: model[nightscoutmodels.Treatment](t, `{"eventType":"Note"}`)}
+	require.Equal(t, `{"_id":"a","created_at":"2026-11-12T19:35:49.000Z","date":1794512149000,"eventType":"Note",`+
+		`"timestamp":"2026-11-12T19:35:49.000Z","utcOffset":780}`, string(treatment.JSON(false, nil)))
+	require.Equal(t, `{"created_at":"2026-11-12T19:35:49.000Z","date":1794512149000,"eventType":"Note","identifier":"a",`+
+		`"isReadOnly":false,"isValid":true,"srvCreated":0,"srvModified":0,"subject":"b","utcOffset":780}`, string(treatment.JSON(true, nil)))
+}
+
 // mapFields are a document's fields as they were made before they were written from its model's JSON: by reading the
 // JSON back as a map, and setting the server's fields over it
 func mapFields[NS any](s stored[NS], v3 bool, only []string) map[string]any {
@@ -83,10 +110,12 @@ func mapFields[NS any](s stored[NS], v3 bool, only []string) map[string]any {
 		out = map[string]any{}
 	}
 	if timed, ok := any(s.model).(interface{ TimeAliases() types.TimeAliases }); ok {
-		for _, alias := range timed.TimeAliases().Written(s.occurredAt, v3) {
-			var value any
-			_ = json.Unmarshal([]byte(alias[1]), &value)
-			out[alias[0]] = value
+		for _, alias := range timed.TimeAliases() {
+			if alias.Writes(v3) && alias.Millis {
+				out[alias.Name] = s.occurredAt
+			} else if alias.Writes(v3) {
+				out[alias.Name] = types.ISOString(time.UnixMilli(s.occurredAt))
+			}
 		}
 	}
 	out["created_at"] = types.ISOString(time.UnixMilli(s.occurredAt))

@@ -70,11 +70,17 @@ func TestTimeAliasesReadOffsetAndErrors(t *testing.T) {
 	require.ErrorContains(t, err, "date string")
 }
 
-// Each alias is written from when it happened, in milliseconds or as toISOString writes it, in UTC with three
-// fractional digits, whatever its offset; one Nighttroop makes up is left out of API v3, and one only read out of both
-func TestTimeAliasesWritten(t *testing.T) {
-	v1 := [][2]string{{"date", "1794512149000"}, {"created_at", `"2026-11-12T19:35:49.000Z"`},
-		{"dateString", `"2026-11-12T19:35:49.000Z"`}, {"mills", "1794512149000"}, {"timestamp", `"2026-11-12T19:35:49.000Z"`}}
-	require.Equal(t, v1, aliases.Written(1794512149000, false))
-	require.Equal(t, v1[:4], aliases.Written(1794512149000, true))
+// Each alias is written on both API versions, but one Nighttroop makes up is left out of API v3, and one only read
+// out of both
+func TestTimeAliasWrites(t *testing.T) {
+	written := func(v3 bool) (names []string) {
+		for _, alias := range aliases {
+			if alias.Writes(v3) {
+				names = append(names, alias.Name)
+			}
+		}
+		return names
+	}
+	require.Equal(t, []string{"date", "created_at", "dateString", "mills", "timestamp"}, written(false))
+	require.Equal(t, []string{"date", "created_at", "dateString", "mills"}, written(true))
 }
