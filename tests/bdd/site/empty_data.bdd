@@ -2,6 +2,7 @@ INCLUDE steps/new_site_admin.steps
 
 // A new site has no readings, so the empty glucose readings table says how they get there, with a link to the guide
 CLICK #site--nav--data
+CLICK #site--data--glucose-button
 ASSERT_PATH /data/glucose
 ASSERT_VISIBLE #site--glucose--empty >> text=No glucose readings here.
 ASSERT_VISIBLE #site--glucose--empty >> text=On a new site, nothing is here until an app or a connector sends it.

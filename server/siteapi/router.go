@@ -121,6 +121,9 @@ func NewSiteRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Rou
 		r.Post("/settings/identities/{id}/password", sitecollections.ResetIdentityPasswordHandler)
 		r.Post("/settings/identities/{id}/totp", sitecollections.ResetIdentityTOTPHandler)
 		r.Get("/usage", sitecollections.UsageHandler)
+		// The doses and carbs with no reason, and the reason a person gives one
+		r.Get("/data/review", sitecollections.ReviewHandler)
+		r.Post("/data/review/{kind}/{id}", sitecollections.ReviewReasonHandler)
 		// What the site keeps of its old days, to look at only
 		r.Get("/cold-storage", sitecollections.ColdStorageHandler)
 		r.Get("/cold-storage/{kind}/{date}", sitecollections.ColdStorageDayHandler)

@@ -543,6 +543,54 @@ type Record struct {
 	UtcOffsetMinutes      *int64  `json:"utc_offset_minutes,omitempty"`
 }
 
+// Review The recent doses and carbs with no reserved reason, the newest first
+type Review struct {
+	// CanSave Whether the identity can give a record a reason
+	CanSave bool         `json:"can_save"`
+	Items   []ReviewItem `json:"items"`
+
+	// Units The glucose units of each reading
+	Units string `json:"units"`
+}
+
+// ReviewItem A dose or carbs with no reserved reason, with what was known when it was given
+type ReviewItem struct {
+	// Carbs Grams of carbs, for food
+	Carbs *float32 `json:"carbs"`
+	Cob   *float32 `json:"cob"`
+
+	// Falling Glucose fell 5 mg/dL or more in 5 minutes
+	Falling bool     `json:"falling"`
+	Id      string   `json:"id"`
+	Iob     *float32 `json:"iob"`
+
+	// Kind insulin or food
+	Kind       string  `json:"kind"`
+	Name       *string `json:"name"`
+	OccurredAt int64   `json:"occurred_at"`
+
+	// Reading The glucose at most 15 minutes from it, in the units
+	Reading *float32 `json:"reading"`
+
+	// Reason The reason it has now, which is not reserved
+	Reason *string `json:"reason"`
+
+	// Reasons The reserved reasons it can have
+	Reasons []string `json:"reasons"`
+
+	// Suggested The reserved reason the site suggests
+	Suggested *string `json:"suggested"`
+
+	// Units Units of insulin, for a dose
+	Units *float32 `json:"units"`
+}
+
+// ReviewReason defines model for ReviewReason.
+type ReviewReason struct {
+	// Reason A reserved reason the record's kind can have
+	Reason string `json:"reason"`
+}
+
 // SearchPage A page of a search, newest first. A data collection also counts what its search matches over every page, and when the earliest and latest occurred, in ms, null when it matches none.
 type SearchPage struct {
 	EarliestAt *int64 `json:"earliest_at"`
@@ -977,6 +1025,19 @@ type PasskeySignedIn struct {
 	Redirect *string `json:"redirect,omitempty"`
 }
 
+// ReviewReasonResult defines model for ReviewReasonResult.
+type ReviewReasonResult struct {
+	Result *ReviewReason `json:"result,omitempty"`
+	Status *int          `json:"status,omitempty"`
+}
+
+// ReviewResult defines model for ReviewResult.
+type ReviewResult struct {
+	// Result The recent doses and carbs with no reserved reason, the newest first
+	Result *Review `json:"result,omitempty"`
+	Status *int    `json:"status,omitempty"`
+}
+
 // SiteEmail defines model for SiteEmail.
 type SiteEmail struct {
 	Result *struct {
@@ -1353,6 +1414,9 @@ type CreateInsulinDoseJSONRequestBody = InsulinDose
 
 // UpdateInsulinDoseJSONRequestBody defines body for UpdateInsulinDose for application/json ContentType.
 type UpdateInsulinDoseJSONRequestBody = InsulinDose
+
+// GiveReviewReasonJSONRequestBody defines body for GiveReviewReason for application/json ContentType.
+type GiveReviewReasonJSONRequestBody = ReviewReason
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
@@ -2248,6 +2312,14 @@ type ClientInterface interface {
 	UpdateInsulinDoseWithBody(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateInsulinDose(ctx context.Context, id Id, body UpdateInsulinDoseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListReview request
+	ListReview(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GiveReviewReasonWithBody request with any body
+	GiveReviewReasonWithBody(ctx context.Context, kind string, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	GiveReviewReason(ctx context.Context, kind string, id string, body GiveReviewReasonJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetSummaryPeriod request
 	GetSummaryPeriod(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3327,6 +3399,42 @@ func (c *Client) UpdateInsulinDoseWithBody(ctx context.Context, id Id, contentTy
 
 func (c *Client) UpdateInsulinDose(ctx context.Context, id Id, body UpdateInsulinDoseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateInsulinDoseRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListReview(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListReviewRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GiveReviewReasonWithBody(ctx context.Context, kind string, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGiveReviewReasonRequestWithBody(c.Server, kind, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GiveReviewReason(ctx context.Context, kind string, id string, body GiveReviewReasonJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGiveReviewReasonRequest(c.Server, kind, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7061,6 +7169,87 @@ func NewUpdateInsulinDoseRequestWithBody(server string, id Id, contentType strin
 	return req, nil
 }
 
+// NewListReviewRequest generates requests for ListReview
+func NewListReviewRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/data/review")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGiveReviewReasonRequest calls the generic GiveReviewReason builder with application/json body
+func NewGiveReviewReasonRequest(server string, kind string, id string, body GiveReviewReasonJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewGiveReviewReasonRequestWithBody(server, kind, id, "application/json", bodyReader)
+}
+
+// NewGiveReviewReasonRequestWithBody generates requests for GiveReviewReason with any type of body
+func NewGiveReviewReasonRequestWithBody(server string, kind string, id string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "kind", runtime.ParamLocationPath, kind)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/data/review/%s/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetSummaryPeriodRequest generates requests for GetSummaryPeriod
 func NewGetSummaryPeriodRequest(server string, id string) (*http.Request, error) {
 	var err error
@@ -8054,6 +8243,14 @@ type ClientWithResponsesInterface interface {
 	UpdateInsulinDoseWithBodyWithResponse(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateInsulinDoseResponse, error)
 
 	UpdateInsulinDoseWithResponse(ctx context.Context, id Id, body UpdateInsulinDoseJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateInsulinDoseResponse, error)
+
+	// ListReviewWithResponse request
+	ListReviewWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListReviewResponse, error)
+
+	// GiveReviewReasonWithBodyWithResponse request with any body
+	GiveReviewReasonWithBodyWithResponse(ctx context.Context, kind string, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GiveReviewReasonResponse, error)
+
+	GiveReviewReasonWithResponse(ctx context.Context, kind string, id string, body GiveReviewReasonJSONRequestBody, reqEditors ...RequestEditorFn) (*GiveReviewReasonResponse, error)
 
 	// GetSummaryPeriodWithResponse request
 	GetSummaryPeriodWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetSummaryPeriodResponse, error)
@@ -9638,6 +9835,52 @@ func (r UpdateInsulinDoseResponse) StatusCode() int {
 	return 0
 }
 
+type ListReviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ReviewResult
+	JSONDefault  *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ListReviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListReviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GiveReviewReasonResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ReviewReasonResult
+	JSONDefault  *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GiveReviewReasonResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GiveReviewReasonResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type GetSummaryPeriodResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -10822,6 +11065,32 @@ func (c *ClientWithResponses) UpdateInsulinDoseWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseUpdateInsulinDoseResponse(rsp)
+}
+
+// ListReviewWithResponse request returning *ListReviewResponse
+func (c *ClientWithResponses) ListReviewWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListReviewResponse, error) {
+	rsp, err := c.ListReview(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListReviewResponse(rsp)
+}
+
+// GiveReviewReasonWithBodyWithResponse request with arbitrary body returning *GiveReviewReasonResponse
+func (c *ClientWithResponses) GiveReviewReasonWithBodyWithResponse(ctx context.Context, kind string, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GiveReviewReasonResponse, error) {
+	rsp, err := c.GiveReviewReasonWithBody(ctx, kind, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGiveReviewReasonResponse(rsp)
+}
+
+func (c *ClientWithResponses) GiveReviewReasonWithResponse(ctx context.Context, kind string, id string, body GiveReviewReasonJSONRequestBody, reqEditors ...RequestEditorFn) (*GiveReviewReasonResponse, error) {
+	rsp, err := c.GiveReviewReason(ctx, kind, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGiveReviewReasonResponse(rsp)
 }
 
 // GetSummaryPeriodWithResponse request returning *GetSummaryPeriodResponse
@@ -13175,6 +13444,72 @@ func ParseUpdateInsulinDoseResponse(rsp *http.Response) (*UpdateInsulinDoseRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest InsulinDoseResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListReviewResponse parses an HTTP response from a ListReviewWithResponse call
+func ParseListReviewResponse(rsp *http.Response) (*ListReviewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListReviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ReviewResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGiveReviewReasonResponse parses an HTTP response from a GiveReviewReasonWithResponse call
+func ParseGiveReviewReasonResponse(rsp *http.Response) (*GiveReviewReasonResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GiveReviewReasonResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ReviewReasonResult
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

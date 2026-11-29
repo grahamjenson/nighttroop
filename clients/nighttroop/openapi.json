@@ -290,6 +290,27 @@
         "responses": { "200": { "$ref": "#/components/responses/SiteUsageResult" }, "default": { "$ref": "#/components/responses/Error" } }
       }
     },
+    "/data/review": {
+      "get": {
+        "operationId": "ListReview", "tags": ["Site"],
+        "summary": "The Review page: the doses and carbs of the last 14 days that a person gave and that have no reserved reason, the newest first, at most 100",
+        "description": "Each has the glucose, IOB and COB of its time, and the reserved reason the site suggests for it. A loop's own doses are not listed.",
+        "responses": { "200": { "$ref": "#/components/responses/ReviewResult" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/data/review/{kind}/{id}": {
+      "post": {
+        "operationId": "GiveReviewReason", "tags": ["Site"],
+        "summary": "Give a dose or carbs a reserved reason, which takes it off the Review page",
+        "description": "A reason its kind cannot have is 400. A kind that is not insulin or food, or an id of no record, is 404.",
+        "parameters": [
+          { "name": "kind", "in": "path", "required": true, "schema": { "type": "string" }, "description": "insulin or food" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" }, "description": "The record's id" }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReviewReason" } } } },
+        "responses": { "200": { "$ref": "#/components/responses/ReviewReasonResult" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
     "/cold-storage": {
       "get": {
         "operationId": "ListColdDays", "tags": ["Site"],
@@ -672,6 +693,8 @@
       "FoodIntakeList": { "description": "Food intakes, newest first", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "allOf": [{ "$ref": "#/components/schemas/SearchPage" }, { "type": "object", "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/FoodIntake" } } } }] } } } } } },
       "EventGroupResult": { "description": "An event group", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/EventGroup" } } } } } },
       "EventGroupList": { "description": "Event groups, newest first", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "allOf": [{ "$ref": "#/components/schemas/SearchPage" }, { "type": "object", "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/EventGroup" } } } }] } } } } } },
+      "ReviewResult": { "description": "The records to give a reason", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/Review" } } } } } },
+      "ReviewReasonResult": { "description": "The reason given", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/ReviewReason" } } } } } },
       "ColdDaysResult": { "description": "A page of the site's cold days", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/ColdDays" } } } } } },
       "ColdDayResult": { "description": "One cold day, with its points", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/ColdDay" } } } } } },
       "SiteUsageResult": { "description": "The site's storage", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/SiteUsage" } } } } } },
@@ -1036,6 +1059,41 @@
       "SummaryList": {
         "type": "object",
         "properties": { "status": { "type": "integer" }, "result": { "allOf": [{ "$ref": "#/components/schemas/SearchPage" }, { "type": "object", "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/Summary" } } } }] } }
+      },
+      "Review": {
+        "type": "object",
+        "description": "The recent doses and carbs with no reserved reason, the newest first",
+        "required": ["items", "units", "can_save"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/ReviewItem" } },
+          "units": { "type": "string", "description": "The glucose units of each reading" },
+          "can_save": { "type": "boolean", "description": "Whether the identity can give a record a reason" }
+        }
+      },
+      "ReviewItem": {
+        "type": "object",
+        "description": "A dose or carbs with no reserved reason, with what was known when it was given",
+        "required": ["kind", "id", "occurred_at", "falling", "reasons"],
+        "properties": {
+          "kind": { "type": "string", "description": "insulin or food" },
+          "id": { "type": "string" },
+          "occurred_at": { "type": "integer", "format": "int64" },
+          "units": { "type": "number", "nullable": true, "description": "Units of insulin, for a dose" },
+          "carbs": { "type": "number", "nullable": true, "description": "Grams of carbs, for food" },
+          "name": { "type": "string", "nullable": true },
+          "reason": { "type": "string", "nullable": true, "description": "The reason it has now, which is not reserved" },
+          "reading": { "type": "number", "nullable": true, "description": "The glucose at most 15 minutes from it, in the units" },
+          "falling": { "type": "boolean", "description": "Glucose fell 5 mg/dL or more in 5 minutes" },
+          "iob": { "type": "number", "nullable": true },
+          "cob": { "type": "number", "nullable": true },
+          "suggested": { "type": "string", "nullable": true, "description": "The reserved reason the site suggests" },
+          "reasons": { "type": "array", "items": { "type": "string" }, "description": "The reserved reasons it can have" }
+        }
+      },
+      "ReviewReason": {
+        "type": "object",
+        "required": ["reason"],
+        "properties": { "reason": { "type": "string", "description": "A reserved reason the record's kind can have" } }
       },
       "ColdDays": {
         "type": "object",

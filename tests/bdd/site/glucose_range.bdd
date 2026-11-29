@@ -4,6 +4,7 @@ ASSERT_PATH /
 // A reading under the low alarm (72 mg/dL by default) is coloured low in the readings table, and says Low on hover,
 // as the summary colours it. It is marked L too, read out as Low, so it is not shown by colour alone.
 CLICK #site--nav--data
+CLICK #site--data--glucose-button
 ASSERT_STATUS 200
 CLICK #site--glucose--add
 INPUT #site--glucose--create--reading 3.2
@@ -36,6 +37,7 @@ SCREENSHOT glucose_readings_range
 
 // The colours stay after a reload
 CLICK #site--nav--data
+CLICK #site--data--glucose-button
 ASSERT_STATUS 200
 ASSERT_VISIBLE #glucoseReadingsTable td.text-glucose-low[title="Low"] >> text=3.2
 ASSERT_VISIBLE #glucoseReadingsTable td.text-glucose-high-text[title="High"] >> text=12.5
