@@ -115,5 +115,10 @@ func ColdStorageDayHandler(w http.ResponseWriter, r *http.Request) {
 	if kinds, err := q.ColdDayKindsOfDate(r.Context(), sitedb.ColdDayKindsOfDateParams{Date: row.Date}); err == nil {
 		day.Kinds = kinds
 	}
-	WriteResponse(w, r, siteContext, http.StatusOK, day, site_settings_templ.ColdDay(day), true)
+	// The page shows every kind the site has, so its buttons stay in place from day to day
+	siteKinds, err := q.ColdDayKinds(r.Context())
+	if err != nil {
+		siteKinds = day.Kinds
+	}
+	WriteResponse(w, r, siteContext, http.StatusOK, day, site_settings_templ.ColdDay(day, siteKinds), true)
 }
