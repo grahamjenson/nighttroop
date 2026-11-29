@@ -1437,7 +1437,10 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
      or more in 5 minutes: `prevent-low`.
   4. A dose in the 15 minutes after a site or pod change: `prime`.
   5. A dose with no carbs in 30 minutes, while glucose is above the range: `high`.
-  6. If none applies, or there is no glucose reading, the site suggests none.
+  6. In the night (00:00 to 05:59), 20 g of carbs or less with no dose in 30 minutes: `low` with no glucose
+     reading, `prevent-low` with one.
+  7. In the night, a dose with no carbs in 30 minutes: `high` with no glucose reading, `prevent-high` with one.
+  8. If none applies, the site suggests none.
 
 #### Review page
 
@@ -1454,9 +1457,17 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
   insulin, if their reason and their profile's name are not reserved and not in the map.
 - It does not list temp basals. An app does not say if a person or the loop set a temp basal.
 - A record with an app's or a person's own reason is listed, and its reason is shown in quotation marks.
+- A heading with the day of the week and the date is above the records of each day. Example: "Saturday 28 November
+  2026".
+- Records that are 30 minutes or less from the record before them are a group, with no gap between their rows. A gap
+  is between two groups of the same day.
 - Each row shows:
-  - The time, and the units of insulin or the grams of carbs, with the food's name.
+  - The time of day in large text, in the settings' timezone.
+  - A **Night** mark, and the time in the dark colour, if the time is from 00:00 to 05:59.
+  - The units of insulin or the grams of carbs, with the food's name.
   - The glucose reading at most 15 minutes from it, in the settings' units, with ↓ if glucose was falling.
+  - The reading has the colour of its range, from the range settings: an urgent low and an urgent high are filled, a
+    low and a high are coloured text. Its title says the range. Example: "Urgent low".
   - The loop's IOB and COB at most 15 minutes from it. A value that is not known is a dash.
   - A menu of the reasons the record can have, with the suggested reason selected and marked "(suggested)".
   - A **Save** button.
@@ -1467,7 +1478,7 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
   its duration. The site suggests no reason for it.
 - The site suggests `basal` for a dose of basal insulin. For all other records it suggests as "Reasons and
   interventions" says. It does not suggest `prime` yet.
-- **Save** saves the reason on the record, removes the row, and shows the toast "Reason saved" with the reason.
+- **Save** saves the reason on the record, shows the page again without the record, and shows the toast "Reason saved" with the reason.
 - If no reason is selected, or the record cannot have the reason, **Save** shows an error and the row stays.
 - A page with no rows says "Nothing to review."
 - API: `GET /data/review` returns `items`, `units` and `can_save`. `POST /data/review/{kind}/{id}` with `{"reason": "..."}`

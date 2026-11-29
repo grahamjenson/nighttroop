@@ -144,7 +144,9 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels
 	units := sitemodels.ContextUnits(siteContext)
 	item := func(kind, id string, at int64, reason *string, others []int64, options []string) (*sitemodels.ReviewItem, reasons.Record) {
 		item := &sitemodels.ReviewItem{Kind: kind, ID: id, OccurredAt: at, Reason: reason, Reasons: options}
-		record := reasons.Record{At: time.UnixMilli(at), LowMgdl: float64(low), HighMgdl: float64(high)}
+		record := reasons.Record{At: time.UnixMilli(at).In(siteContext.GetSettings().Location()), LowMgdl: float64(low), HighMgdl: float64(high)}
+		record.Night = reasons.IsNight(record.At)
+		item.Night = record.Night
 		if i := nearest(glucoseAt, at); i >= 0 {
 			record.Mgdl = &glucose[i].Mgdl
 			item.Reading = new(units.FromMGDL(glucose[i].Mgdl))
@@ -288,7 +290,13 @@ func ReviewReasonHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, siteContext.AcceptType, herr)
 		return
 	}
-	WriteResponse(w, r, siteContext, http.StatusOK, given, site_data_templ.ReviewTagged(given.Reason), false)
+	// The page again, without the record: its day's heading and its group go with it, and the next record comes in
+	review, err := reviewOf(r, siteContext)
+	if herr := apiutils.ErrorFor(err, "review"); herr != nil {
+		writeError(w, r, siteContext.AcceptType, herr)
+		return
+	}
+	WriteResponse(w, r, siteContext, http.StatusOK, given, site_data_templ.ReviewTagged(review, given.Reason), false)
 }
 
 // interventionChain is how long after an intervention the next is said to follow it, as a low after a correction dose
