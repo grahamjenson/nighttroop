@@ -1371,6 +1371,50 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   - Tab after Close goes to the first field; Shift+Tab back. The focus never reaches the page behind.
   - On close (Escape, Close or save), the focus returns to the row or button that opened it.
 
+### Reasons and interventions
+
+The goal is the most time in range with the fewest interventions. An intervention is carbs or insulin that a person
+gives by hand to correct glucose. A record's `reason` says which records they are.
+
+- Reserved reasons (`utils/reasons`). They are lowercase with hyphens, so no app sends them.
+
+  | Reason | For | Intervention |
+  |---|---|---|
+  | `low` | Carbs that treat a low | Low |
+  | `prevent-low` | Carbs, a temp target or an override to stop a low | Low |
+  | `high` | Insulin to bring down a high | High |
+  | `prevent-high` | Insulin or a temp target to stop a high | High |
+  | `meal` | Carbs and their insulin | No |
+  | `exercise` | Carbs, a temp target or an override for planned exercise | No |
+  | `eating-soon` | A temp target or an override before a meal | No |
+  | `basal` | An injection of long acting insulin | No |
+  | `prime` | Insulin for a site or pod change | No |
+  | `sick`, `sleep` | A temp target, override or profile switch | No |
+  | `automation` | What a rule set | No |
+  | `other` | All else | No |
+
+- A reason that is not reserved (an app's own words) is not known to be an intervention or not.
+- The reserved reason of an app's reason:
+
+  | The app sends | Reserved reason |
+  |---|---|
+  | AAPS `Hypo` | `low` |
+  | AAPS `Eating Soon`, Loop's pre-meal override | `eating-soon` |
+  | AAPS `Activity`; a name with run, gym, workout, exercise or sport (example: Loop's `🏃 Running`) | `exercise` |
+  | AAPS `Automation` | `automation` |
+  | A name with sick or ill | `sick` |
+  | A name with sleep or night | `sleep` |
+  | AAPS `Custom` and `Wear`, Loop's `Custom Override`, all other names | None. A person sorts it. |
+
+- Apps send no reason with a bolus or with carbs. The reason the site suggests for one, the first that applies:
+  1. Carbs and a dose 15 minutes or less from each other: `meal`.
+  2. 20 g of carbs or less, with no dose in 30 minutes, while glucose is below the range: `low`.
+  3. The same carbs while glucose is less than 20 mg/dL above the low of the range, or in range and falling 5 mg/dL
+     or more in 5 minutes: `prevent-low`.
+  4. A dose in the 15 minutes after a site or pod change: `prime`.
+  5. A dose with no carbs in 30 minutes, while glucose is above the range: `high`.
+  6. If none applies, or there is no glucose reading, the site suggests none.
+
 ### Presets
 
 #### Preset pages
