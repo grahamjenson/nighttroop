@@ -2,6 +2,8 @@ package site_settings_templ
 
 import (
 	"bytes"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -18,7 +20,7 @@ func TestColdDaySaysItIsStaleAndWhatItDropped(t *testing.T) {
 		var buf bytes.Buffer
 		component := coldDayRow(day)
 		if opened {
-			component = ColdDay(day)
+			component = ColdDay(day, []string{day.Kind})
 		}
 		require.NoError(t, component.Render(t.Context(), &buf))
 		return buf.String()
@@ -36,4 +38,36 @@ func TestColdDaySaysItIsStaleAndWhatItDropped(t *testing.T) {
 	require.Contains(t, render(stale, true), `id="site--cold-day--stale"`)
 	require.Contains(t, render(dropped, true), `id="site--cold-day--dropped"`)
 	require.Contains(t, render(dropped, false), `id="site--cold-day--events--2026-01-31--dropped"`)
+}
+
+// An opened day's buttons are the same, in the same order, on every day, so they do not move as a person goes through
+// the days: each kind the site has, those the day has not disabled, and a step to a day that is not there disabled at
+// the same width as one that is
+func TestColdDayNavIsTheSameOnEveryDay(t *testing.T) {
+	siteKinds := []string{"carbs", "events", "glucose", "iob"}
+	before, after := "2026-01-30", "2026-02-01"
+	full := &sitemodels.ColdDay{Kind: "events", Date: "2026-01-31", Shape: "events", Version: 2, Previous: &before, Next: &after, Kinds: siteKinds}
+	sparse := &sitemodels.ColdDay{Kind: "events", Date: "2026-02-01", Shape: "events", Version: 2, Previous: &before, Kinds: []string{"events"}}
+	buttons := regexp.MustCompile(`<(a|button)[^>]*id="site--cold-day--(previous|next|kind--[a-z_]+|report)"[^>]*>`)
+	ids := func(day *sitemodels.ColdDay) ([]string, string) {
+		var buf bytes.Buffer
+		require.NoError(t, ColdDay(day, siteKinds).Render(t.Context(), &buf))
+		var found []string
+		for _, match := range buttons.FindAllStringSubmatch(buf.String(), -1) {
+			found = append(found, match[2])
+			if strings.HasPrefix(match[2], "previous") || strings.HasPrefix(match[2], "next") {
+				require.Contains(t, match[0], "w-36", match[2])
+			}
+		}
+		return found, buf.String()
+	}
+	fullIDs, _ := ids(full)
+	sparseIDs, html := ids(sparse)
+	require.Equal(t, []string{"previous", "next", "kind--carbs", "kind--events", "kind--glucose", "kind--iob", "report"}, fullIDs)
+	require.Equal(t, fullIDs, sparseIDs)
+	for _, kind := range []string{"carbs", "glucose", "iob"} {
+		require.Regexp(t, `<button[^>]*id="site--cold-day--kind--`+kind+`"[^>]*disabled`, html, kind)
+	}
+	require.Regexp(t, `<a[^>]*id="site--cold-day--kind--events"[^>]*aria-current="page"`, html)
+	require.Regexp(t, `<button[^>]*id="site--cold-day--next"[^>]*disabled`, html)
 }
