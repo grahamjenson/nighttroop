@@ -38,6 +38,8 @@ type TableProps struct {
 	EmptyHint templ.Component
 	Static    bool
 	Rows    int
+	// Class is the table's own, as one that hides its header where the rows lay their cells out themselves
+	Class string
 }
 
 // Page is a list page, with its rows as its children
@@ -79,7 +81,7 @@ templ Page(p Props) {
 
 // Table is a list's table, with its rows as its children, then the row saying it has none
 templ Table(p TableProps) {
-	@table.Table(table.Props{ID: p.ID}) {
+	@table.Table(table.Props{ID: p.ID, Class: p.Class}) {
 		@table.Heads(p.Columns)
 		@table.Body() {
 			{ children... }

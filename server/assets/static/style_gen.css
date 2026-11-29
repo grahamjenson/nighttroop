@@ -2936,6 +2936,165 @@
       transition-property: none;
     }
   }
+  .max-xl\:order-2 {
+    @media (width < 80rem) {
+      order: 2;
+    }
+  }
+  .max-xl\:order-3 {
+    @media (width < 80rem) {
+      order: 3;
+    }
+  }
+  .max-xl\:block {
+    @media (width < 80rem) {
+      display: block;
+    }
+  }
+  .max-xl\:flex {
+    @media (width < 80rem) {
+      display: flex;
+    }
+  }
+  .max-xl\:w-0 {
+    @media (width < 80rem) {
+      width: calc(var(--spacing) * 0);
+    }
+  }
+  .max-xl\:max-w-xs {
+    @media (width < 80rem) {
+      max-width: var(--container-xs);
+    }
+  }
+  .max-xl\:min-w-0 {
+    @media (width < 80rem) {
+      min-width: calc(var(--spacing) * 0);
+    }
+  }
+  .max-xl\:min-w-32 {
+    @media (width < 80rem) {
+      min-width: calc(var(--spacing) * 32);
+    }
+  }
+  .max-xl\:flex-1 {
+    @media (width < 80rem) {
+      flex: 1;
+    }
+  }
+  .max-xl\:basis-full {
+    @media (width < 80rem) {
+      flex-basis: 100%;
+    }
+  }
+  .max-xl\:flex-wrap {
+    @media (width < 80rem) {
+      flex-wrap: wrap;
+    }
+  }
+  .max-xl\:items-center {
+    @media (width < 80rem) {
+      align-items: center;
+    }
+  }
+  .max-xl\:border-t-8 {
+    @media (width < 80rem) {
+      border-top-style: var(--tw-border-style);
+      border-top-width: 8px;
+    }
+  }
+  .max-xl\:border-t-gray-100 {
+    @media (width < 80rem) {
+      border-top-color: var(--color-gray-100);
+    }
+  }
+  .max-xl\:pt-0 {
+    @media (width < 80rem) {
+      padding-top: calc(var(--spacing) * 0);
+    }
+  }
+  .max-xl\:pt-2\.5 {
+    @media (width < 80rem) {
+      padding-top: calc(var(--spacing) * 2.5);
+    }
+  }
+  .max-xl\:pr-0 {
+    @media (width < 80rem) {
+      padding-right: calc(var(--spacing) * 0);
+    }
+  }
+  .max-xl\:pb-2\.5 {
+    @media (width < 80rem) {
+      padding-bottom: calc(var(--spacing) * 2.5);
+    }
+  }
+  .max-xl\:text-left {
+    @media (width < 80rem) {
+      text-align: left;
+    }
+  }
+  .max-xl\:whitespace-normal {
+    @media (width < 80rem) {
+      white-space: normal;
+    }
+  }
+  .max-xl\:before\:mr-1\.5 {
+    @media (width < 80rem) {
+      &::before {
+        content: var(--tw-content);
+        margin-right: calc(var(--spacing) * 1.5);
+      }
+    }
+  }
+  .max-xl\:before\:text-xs {
+    @media (width < 80rem) {
+      &::before {
+        content: var(--tw-content);
+        font-size: var(--text-xs);
+        line-height: var(--tw-leading, var(--text-xs--line-height));
+      }
+    }
+  }
+  .max-xl\:before\:font-normal {
+    @media (width < 80rem) {
+      &::before {
+        content: var(--tw-content);
+        --tw-font-weight: var(--font-weight-normal);
+        font-weight: var(--font-weight-normal);
+      }
+    }
+  }
+  .max-xl\:before\:text-gray-500 {
+    @media (width < 80rem) {
+      &::before {
+        content: var(--tw-content);
+        color: var(--color-gray-500);
+      }
+    }
+  }
+  .max-xl\:before\:content-\[attr\(data-label\)\] {
+    @media (width < 80rem) {
+      &::before {
+        --tw-content: attr(data-label);
+        content: var(--tw-content);
+      }
+    }
+  }
+  .max-xl\:after\:order-1 {
+    @media (width < 80rem) {
+      &::after {
+        content: var(--tw-content);
+        order: 1;
+      }
+    }
+  }
+  .max-xl\:after\:basis-full {
+    @media (width < 80rem) {
+      &::after {
+        content: var(--tw-content);
+        flex-basis: 100%;
+      }
+    }
+  }
   .max-sm\:sticky {
     @media (width < 40rem) {
       position: sticky;
@@ -3835,6 +3994,13 @@
       height: calc(var(--spacing) * 4);
     }
   }
+  .max-xl\:\[\&_thead\]\:hidden {
+    @media (width < 80rem) {
+      & thead {
+        display: none;
+      }
+    }
+  }
   .max-sm\:\[\&_thead\]\:hidden {
     @media (width < 40rem) {
       & thead {
@@ -3888,15 +4054,19 @@
       color: inherit;
     }
   }
-  .\[\&\>td\]\:border-t-8 {
-    &>td {
-      border-top-style: var(--tw-border-style);
-      border-top-width: 8px;
+  .xl\:\[\&\>td\]\:border-t-8 {
+    @media (width >= 80rem) {
+      &>td {
+        border-top-style: var(--tw-border-style);
+        border-top-width: 8px;
+      }
     }
   }
-  .\[\&\>td\]\:border-t-gray-100 {
-    &>td {
-      border-top-color: var(--color-gray-100);
+  .xl\:\[\&\>td\]\:border-t-gray-100 {
+    @media (width >= 80rem) {
+      &>td {
+        border-top-color: var(--color-gray-100);
+      }
     }
   }
   .\[\&\>tr\]\:last\:border-b-0 {

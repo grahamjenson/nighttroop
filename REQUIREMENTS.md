@@ -1483,6 +1483,12 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
   - The loop's IOB and COB at most 15 minutes from it. A value that is not known is a dash.
   - A menu of the reasons the record can have, with the suggested reason selected and marked "(suggested)".
   - A **Save** button.
+- If the window is narrower than 1280 px, as on a phone or a tablet, the table has no header. Each record is a block
+  of three lines:
+  - the time and the record;
+  - the glucose, the IOB and the COB, each after its name;
+  - the menu of reasons and the **Save** button.
+- The lines of a block wrap in a narrow window. The menu and **Save** are in the card, with no sideways scroll.
 - Carbs can have `low`, `prevent-low`, `high`, `prevent-high`, `meal`, `exercise` or `other`. Carbs can be against a
   high: a person enters carbs so that the loop gives insulin, or does not withhold it.
 - A dose cannot have `low` or `prevent-low`. Insulin is never against a low.
