@@ -144,6 +144,12 @@ CLICK #site--cold-day--next
 ASSERT_PATH /cold-storage/events/{{ date -1 }}
 // The newest day of the kind has none after it
 ASSERT_COUNT #site--cold-day--next[disabled] 1
+// Its buttons are the same as the day before's, in the same places, so they do not move: the kinds its day has not,
+// glucose and carbs, are disabled
+ASSERT_VISIBLE #site--cold-day--kind--events[aria-current="page"]
+ASSERT_COUNT #site--cold-day--kind--glucose[disabled] 1
+ASSERT_COUNT #site--cold-day--kind--carbs[disabled] 1
+SCREENSHOT cold_day_kinds_disabled
 CLICK #site--cold-day--previous
 ASSERT_PATH /cold-storage/events/{{ date -2 }}
 CLICK #site--cold-day--kind--glucose
