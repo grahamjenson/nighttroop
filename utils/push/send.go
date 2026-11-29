@@ -26,19 +26,25 @@ type Alert struct {
 	Data map[string]any `json:"-"`
 }
 
-// Send shows the alert on the registration's device, with the credential PushCredentialFor finds for its app: the
-// site's own, else the server's. It records the push, with its error, if it had one, and deletes a token the push
-// service says is gone.
-func Send(ctx context.Context, q *controldb.Queries, sec *security.SecurityConfig, registration *controldb.PushRegistration, alert Alert) error {
+// CredentialFor is the credential a push to the registration's app is sent with, as PushCredentialFor finds it: the
+// site's own, else the server's. With none that can send it is ErrNoCredential. It is looked up before the site's push
+// limit is spent, so a push that cannot be sent spends none of it.
+func CredentialFor(ctx context.Context, q *controldb.Queries, registration *controldb.PushRegistration) (*controldb.PushCredential, error) {
 	credential, err := q.PushCredentialFor(ctx, controldb.PushCredentialForParams{SiteID: registration.SiteID,
 		Provider: string(registration.Provider), App: string(registration.App), BundleID: registration.BundleID})
-	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("%w %s", ErrNoCredential, registration.App)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
 	}
-	if err != nil {
-		return err
+	if err != nil || credential.SecretEnc == nil || (credential.Provider == consts.PushProviderAPNs && credential.KeyID == nil) {
+		return nil, fmt.Errorf("%w %s", ErrNoCredential, registration.App)
 	}
-	err = send(ctx, sec, credential, registration, alert)
+	return credential, nil
+}
+
+// Send shows the alert on the registration's device, with the credential CredentialFor finds for its app. It records
+// the push, with its error, if it had one, and deletes a token the push service says is gone.
+func Send(ctx context.Context, q *controldb.Queries, sec *security.SecurityConfig, credential *controldb.PushCredential, registration *controldb.PushRegistration, alert Alert) error {
+	err := send(ctx, sec, credential, registration, alert)
 	countPush(time.Now(), err)
 	if errors.Is(err, ErrTokenGone) {
 		if deleteErr := q.DeletePushRegistrationByTokenHash(ctx, controldb.DeletePushRegistrationByTokenHashParams{SiteID: registration.SiteID, TokenHash: registration.TokenHash}); deleteErr != nil {
@@ -56,11 +62,8 @@ func Send(ctx context.Context, q *controldb.Queries, sec *security.SecurityConfi
 	return err
 }
 
-// send pushes the alert with the credential, its secret and the registration's token decrypted
+// send pushes the alert with the credential, one that can send, its secret and the registration's token decrypted
 func send(ctx context.Context, sec *security.SecurityConfig, credential *controldb.PushCredential, registration *controldb.PushRegistration, alert Alert) error {
-	if credential.SecretEnc == nil || (credential.Provider == consts.PushProviderAPNs && credential.KeyID == nil) {
-		return ErrNoCredential
-	}
 	// A credential for every site, with no site of its own, is encrypted for none
 	credentialSite := ""
 	if credential.SiteID != nil {

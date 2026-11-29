@@ -68,13 +68,16 @@ func PushTestHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, siteContext.AcceptType, apiutils.ErrInternalServerError)
 		return
 	}
-	if allowed, seconds := httputils.WithinRateLimitAll(siteContext.Config.RateLimiters.SitePushLimiter(siteContext.SiteID)); !allowed {
-		writeError(w, r, siteContext.AcceptType, apiutils.ErrRateLimitExceeded(seconds))
-		return
+	// A test push with no credential to send it with spends none of the site's push limit
+	credential, err := push.CredentialFor(r.Context(), q, registration)
+	if err == nil {
+		if allowed, seconds := httputils.SiteTestPushWithinRateLimit(siteContext.Config, siteContext.SiteID); !allowed {
+			writeError(w, r, siteContext.AcceptType, apiutils.ErrRateLimitExceeded(seconds))
+			return
+		}
+		err = push.Send(r.Context(), q, siteContext.Config.Security, credential, registration, push.Alert{Title: "Nighttroop",
+			Body: "Pushes from " + siteContext.SiteDB.URL() + " reach this device"})
 	}
-
-	err = push.Send(r.Context(), q, siteContext.Config.Security, registration, push.Alert{Title: "Nighttroop",
-		Body: "Pushes from " + siteContext.SiteDB.URL() + " reach this device"})
 	switch {
 	case errors.Is(err, push.ErrNoCredential):
 		writeError(w, r, siteContext.AcceptType, apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.site.no_push_credential", i18n.Data{"App": registration.App})))

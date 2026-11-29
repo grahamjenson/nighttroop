@@ -46,8 +46,8 @@ func PushDevicesHandler(w http.ResponseWriter, r *http.Request) {
 	controlcollections.WriteResponse(w, r, acceptType, http.StatusOK, devices, control_push_templ.PushDevices(devices, admin))
 }
 
-// PushTestHandler sends a test push to any site's registration, within its site's push limit, answering with the
-// registration as it is after. Only admins can.
+// PushTestHandler sends a test push to any site's registration, within its site's push limit as the site's own test
+// pushes are, answering with the registration as it is after. Only admins can.
 func PushTestHandler(w http.ResponseWriter, r *http.Request) {
 	controlContext, acceptType := httputils.GetControlContext(r.Context()), httputils.GetAcceptType(r)
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
@@ -65,11 +65,15 @@ func PushTestHandler(w http.ResponseWriter, r *http.Request) {
 		controlcollections.WriteError(w, r, acceptType, apiutils.ErrInternalServerError)
 		return
 	}
-	if allowed, seconds := httputils.WithinRateLimitAll(config.RateLimiters.SitePushLimiter(registration.SiteID)); !allowed {
-		controlcollections.WriteError(w, r, acceptType, apiutils.ErrRateLimitExceeded(seconds))
-		return
+	// A test push with no credential to send it with spends none of the site's push limit
+	credential, err := push.CredentialFor(r.Context(), q, registration)
+	if err == nil {
+		if allowed, seconds := httputils.SiteTestPushWithinRateLimit(config, registration.SiteID); !allowed {
+			controlcollections.WriteError(w, r, acceptType, apiutils.ErrRateLimitExceeded(seconds))
+			return
+		}
+		err = push.Send(r.Context(), q, config.Security, credential, registration, push.Alert{Title: "Nighttroop", Body: "A test push from the server's control site"})
 	}
-	err = push.Send(r.Context(), q, config.Security, registration, push.Alert{Title: "Nighttroop", Body: "A test push from the server's control site"})
 	switch {
 	case errors.Is(err, push.ErrNoCredential):
 		controlcollections.WriteError(w, r, acceptType, apiutils.ErrConstraintCheckFailedWithHint(err))
