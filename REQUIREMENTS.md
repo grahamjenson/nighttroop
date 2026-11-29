@@ -2667,6 +2667,9 @@ Before it backs up a site written to, at most every hour, the server packages th
 - A day of kind `events` shows shape `events`, how many events it has, and no step.
   - Opened, it shows each event: its UTC time, its table, and its kept columns as JSON.
   - If something was in force when the day started, it shows that first, each with its UTC date and time.
+- An opened day of a series is drawn above its values: a mark for each step that has a value, across the UTC day
+  from 00:00 to 24:00, from its least value at the bottom to its greatest at the top, with both numbers. A gap in
+  the day shows as a gap in the marks. A day of events has no graph.
 - A date opens the day: its version, shape, packing (change or change of change, with DEFLATE or not), step,
   scale, values, size and packaged time, then each value with the UTC time its step starts.
   - A value shows as the number that is kept. Glucose is in mg/dL, whatever the units of the site.
