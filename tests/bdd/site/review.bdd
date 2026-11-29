@@ -9,41 +9,65 @@ ASSERT_VISIBLE #site--data--review-button[aria-current="page"]
 ASSERT_TEXT_VISIBLE Nothing to review.
 SCREENSHOT review_empty
 
-// Carbs alone while glucose is low and falling, a dose alone while it is high, and carbs with a dose
-POST /data/glucose {"reading": 3.3, "reading_type": "sgv", "occurred_at": {{ itime 120 }}}
-POST /data/glucose {"reading": 4.2, "reading_type": "sgv", "occurred_at": {{ itime 125 }}}
-POST /data/glucose {"reading": 13.9, "reading_type": "sgv", "occurred_at": {{ itime 300 }}}
-POST /data/food {"carbs": 15, "occurred_at": {{ itime 120 }}}
-POST /data/insulin {"dose": 2, "reason": "felt high", "occurred_at": {{ itime 300 }}}
-POST /data/food {"carbs": 45, "name": "Pasta", "occurred_at": {{ itime 600 }}}
-POST /data/insulin {"dose": 5, "occurred_at": {{ itime 605 }}}
+// Yesterday: carbs alone at 20:00 while glucose is low and falling, a dose alone at 17:00 while it is high, and carbs
+// with a dose at noon
+POST /data/glucose {"reading": 3.3, "reading_type": "sgv", "occurred_at": {{ dayms -1 1200 }}}
+POST /data/glucose {"reading": 4.2, "reading_type": "sgv", "occurred_at": {{ dayms -1 1195 }}}
+POST /data/glucose {"reading": 13.9, "reading_type": "sgv", "occurred_at": {{ dayms -1 1020 }}}
+POST /data/food {"carbs": 15, "occurred_at": {{ dayms -1 1200 }}}
+POST /data/insulin {"dose": 2, "reason": "felt high", "occurred_at": {{ dayms -1 1020 }}}
+POST /data/food {"carbs": 45, "name": "Pasta", "occurred_at": {{ dayms -1 725 }}}
+POST /data/insulin {"dose": 5, "occurred_at": {{ dayms -1 720 }}}
+// A few carbs alone at 2 in the morning, while glucose is under the urgent low, and a reading over the urgent high
+// at noon
+POST /data/food {"carbs": 10, "occurred_at": {{ dayms -1 120 }}}
+POST /data/glucose {"reading": 2.5, "reading_type": "sgv", "occurred_at": {{ dayms -1 120 }}}
+POST /data/glucose {"reading": 20, "reading_type": "sgv", "occurred_at": {{ dayms -1 720 }}}
 // A dose that has a reserved reason is not listed
-POST /data/insulin {"dose": 1, "reason": "high", "occurred_at": {{ itime 900 }}}
+POST /data/insulin {"dose": 1, "reason": "high", "occurred_at": {{ dayms -1 480 }}}
 
 // Each is a row, the newest first, with the reason suggested for it chosen in its menu
 CLICK #site--data--review-button
-ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 4
-ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--food--"] 2
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 5
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--food--"] 3
 ASSERT_TEXT_VISIBLE Pasta
 ASSERT_TEXT_VISIBLE “felt high”
-ASSERT_VISIBLE #site--data--review--table tbody tr:nth-child(1) [id$="--falling"]
-ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(1)>td>form>select>option:checked Low (suggested)
-ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(2)>td>form>select>option:checked High (suggested)
-ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(3)>td>form>select>option:checked Meal (suggested)
+ASSERT_VISIBLE #site--data--review--table tbody tr:nth-child(2) [id$="--falling"]
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(2)>td>form>select>option:checked Low (suggested)
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(3)>td>form>select>option:checked High (suggested)
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(4)>td>form>select>option:checked Meal (suggested)
+// Each row has its time large
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(2)>td>div>span[id$="--time"] 20:00
+// The day heads its records, and records more than 30 minutes apart are set apart: the carbs and the dose at noon
+// are one group, so three of the five rows start a group after the first
+ASSERT_COUNT #site--data--review--table tbody th[scope="colgroup"] 1
+ASSERT_COUNT #site--data--review--table tbody th[scope="colgroup"]:text-matches("^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day ") 1
+ASSERT_COUNT #site--data--review--table tbody tr.review-apart 3
+// The carbs at 2 in the morning are marked Night, and so are most likely an intervention: low is suggested
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--food--"] [id$="--night"] 1
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(6)>td>div>span[id$="--time"] 02:00
+ASSERT_VISIBLE #site--data--review--table tbody tr:nth-child(6) [id$="--night"]
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(6)>td>form>select>option:checked Low (suggested)
+// Each reading out of range is coloured and named: urgent low, low, high and urgent high
+ASSERT_COUNT #site--data--review--table tbody [data-range="site.alarms.urgent_low"] 1
+ASSERT_COUNT #site--data--review--table tbody [data-range="site.alarms.low"] 1
+ASSERT_COUNT #site--data--review--table tbody [data-range="site.alarms.high"] 1
+ASSERT_COUNT #site--data--review--table tbody [data-range="site.alarms.urgent_high"] 2
+ASSERT_VISIBLE #site--data--review--table tbody tr:nth-child(6) [id$="--glucose"][title="Urgent low"]
 SCREENSHOT review
 
 // Saving the suggested reason takes the row off the page and says so
-CLICK #site--data--review--table tbody tr:nth-child(1) button[type="submit"]
+CLICK #site--data--review--table tbody tr:nth-child(2) button[type="submit"]
 ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE Reason saved: Low
-ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 3
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 4
 
 // Another reason can be chosen
-INPUT #site--data--review--table>tbody>tr:nth-child(1)>td>form>select prevent-high
-CLICK #site--data--review--table tbody tr:nth-child(1) button[type="submit"]
+INPUT #site--data--review--table>tbody>tr:nth-child(2)>td>form>select prevent-high
+CLICK #site--data--review--table tbody tr:nth-child(2) button[type="submit"]
 ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE Reason saved: Prevent a high
-ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 2
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 3
 SCREENSHOT review_saved
 
 // A temp target and a profile switch for a time, with words only a person can sort, are rows too, with no reason
@@ -52,24 +76,24 @@ POST /data/temp-targets {"low_target": 7, "high_target": 7, "duration_minutes": 
 POST /data/temp-targets {"low_target": 8, "high_target": 8, "duration_minutes": 60, "reason": "Activity", "occurred_at": {{ itime 31 }}}
 POST /data/profile-switches {"name": "Holiday", "multiplier": 0.8, "duration_minutes": 120, "occurred_at": {{ itime 50 }}}
 CLICK #site--data--review-button
-ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 4
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 5
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--temp_target--"] 1
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--profile_switch--"] 1
 ASSERT_TEXT_VISIBLE “Custom”
 ASSERT_TEXT_VISIBLE Holiday
-ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(1)>td>form>select>option:checked Choose a reason
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(2)>td>form>select>option:checked Choose a reason
 SCREENSHOT review_modes
 
 // With no reason chosen, Save says so and the row stays
-CLICK #site--data--review--table tbody tr:nth-child(1) button[type="submit"]
+CLICK #site--data--review--table tbody tr:nth-child(2) button[type="submit"]
 ASSERT_STATUS 400
 ASSERT_TEXT_VISIBLE reason must be one this record can have
-ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 4
-INPUT #site--data--review--table>tbody>tr:nth-child(1)>td>form>select prevent-low
-CLICK #site--data--review--table tbody tr:nth-child(1) button[type="submit"]
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 5
+INPUT #site--data--review--table>tbody>tr:nth-child(2)>td>form>select prevent-low
+CLICK #site--data--review--table tbody tr:nth-child(2) button[type="submit"]
 ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE Reason saved: Prevent a low
-ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 3
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 4
 
 // The dose has its reason on its own page
 CLICK #site--data--insulin-button

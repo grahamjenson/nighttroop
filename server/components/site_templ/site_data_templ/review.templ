@@ -2,6 +2,8 @@ package site_data_templ
 
 import (
 	"context"
+	"strings"
+	"time"
 
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/listpage"
@@ -11,6 +13,7 @@ import (
 	"nighttroop.t1d.nz/server/components/ui/table"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/display"
+	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/i18n"
 	"nighttroop.t1d.nz/utils/reasons"
 )
@@ -37,6 +40,52 @@ func reviewOption(ctx context.Context, item *sitemodels.ReviewItem, reason strin
 	return i18n.T(ctx, reviewReasons[reason])
 }
 
+// reviewGap is how long after a record the next is no longer of its group: records nearer than it were most likely
+// given for the same thing, as a meal's carbs and dose
+const reviewGap = 30 * time.Minute
+
+// reviewStart is the day to head the record at i with, when it is the first listed of its day, and whether it starts
+// a group, being more than reviewGap from the record listed before it
+func reviewStart(ctx context.Context, items []*sitemodels.ReviewItem, i int) (string, bool) {
+	at := time.UnixMilli(items[i].OccurredAt).In(Location(ctx))
+	if i == 0 {
+		return at.Format(display.LongDayLayout), true
+	}
+	before := time.UnixMilli(items[i-1].OccurredAt).In(Location(ctx))
+	if before.Format(time.DateOnly) != at.Format(time.DateOnly) {
+		return at.Format(display.LongDayLayout), true
+	}
+	return "", before.Sub(at) > reviewGap
+}
+
+// reviewRowClass sets a row that starts a group apart from the group listed before it, in the same day
+func reviewRowClass(apart bool) string {
+	if apart {
+		return "review-apart [&>td]:border-t-8 [&>td]:border-t-gray-100"
+	}
+	return ""
+}
+
+// reviewGlucose is the message that names where a reading is of the range settings, "" in range or with none, and the
+// classes that colour it: an urgent low and an urgent high filled, a low and a high as coloured text
+func reviewGlucose(ctx context.Context, reading *float64) (string, string) {
+	if reading == nil || httputils.GetSiteContext(ctx) == nil {
+		return "", ""
+	}
+	bounds, units := httputils.GetSiteContext(ctx).GetSettings().GetRange(), glucoseUnits(ctx)
+	switch {
+	case *reading < units.FromMGDL(float64(bounds.UrgentLowMgdl)):
+		return "site.alarms.urgent_low", "rounded-md bg-glucose-very-low px-1.5 py-0.5 font-semibold text-white"
+	case *reading < units.FromMGDL(float64(bounds.LowMgdl)):
+		return "site.alarms.low", "font-semibold text-glucose-low"
+	case *reading > units.FromMGDL(float64(bounds.UrgentHighMgdl)):
+		return "site.alarms.urgent_high", "rounded-md bg-glucose-very-high px-1.5 py-0.5 font-semibold text-white"
+	case *reading > units.FromMGDL(float64(bounds.HighMgdl)):
+		return "site.alarms.high", "font-semibold text-glucose-high-text"
+	}
+	return "", ""
+}
+
 // Review is the recent doses and carbs a person gave, and temp targets, overrides and profile switches, that have no
 // reserved reason, the newest first: each with the
 // glucose, IOB and COB then, and a menu of the reasons it can have, the suggested one chosen, to save in one click
@@ -47,6 +96,8 @@ templ Review(review *sitemodels.Review) {
 		Description: i18n.T(ctx, "site.data.review.about"),
 		Table: listpage.TableProps{
 			ID:      "site--data--review--table",
+			Static:  true,
+			Rows:    len(review.Items),
 			EmptyID: "site--data--review--none",
 			Empty:   i18n.T(ctx, "site.data.review.none"),
 			Columns: []table.Column{
@@ -56,25 +107,54 @@ templ Review(review *sitemodels.Review) {
 			},
 		},
 	}) {
-		for _, item := range review.Items {
-			@reviewRow(item, review)
+		for i, item := range review.Items {
+			{{ day, group := reviewStart(ctx, review.Items, i) }}
+			if day != "" {
+				<tr class="bg-gray-50">
+					<th colspan="6" scope="colgroup" class="px-2 pb-1 pt-4 text-left text-sm font-semibold text-gray-900">{ day }</th>
+				</tr>
+			}
+			@reviewRow(item, review, group && day == "")
 		}
 	}
 }
 
 // reviewRow is one dose or carbs, and the form that gives it a reason, which takes the row off the page. One who can
 // only read sees the suggested reason and no form.
-templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review) {
+templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review, apart bool) {
 	{{ id := "site--data--review--" + item.Kind + "--" + item.ID }}
-	@table.Row(table.RowProps{ID: id}) {
+	@table.Row(table.RowProps{ID: id, Class: reviewRowClass(apart)}) {
+		{{ at := time.UnixMilli(item.OccurredAt).In(Location(ctx)) }}
 		@table.Cell() {
-			{ display.DateTime(&item.OccurredAt) }
+			<div class="flex items-center gap-2">
+				<span id={ id + "--time" } class={ "rounded-md px-1.5 py-0.5 text-base font-semibold tabular-nums", templ.KV("bg-brand-night text-white", item.Night), templ.KV("bg-gray-100 text-gray-900", !item.Night) }>
+					{ at.Format(strings.Replace(timeLayout(ctx), ":05", "", 1)) }
+				</span>
+				if item.Night {
+					<span id={ id + "--night" } class="rounded-full border border-brand-night px-2 py-0.5 text-xs font-medium text-brand-night" title={ i18n.T(ctx, "site.data.review.night_help") }>
+						{ i18n.T(ctx, "site.data.review.night") }
+					</span>
+				}
+			</div>
 		}
 		@table.Cell() {
 			@ReviewRecord(item, review.Units)
 		}
 		@table.Cell(table.NumCell) {
-			{ display.GlucoseOr(ctx, item.Reading, review.Units) }
+			{{ label, class := reviewGlucose(ctx, item.Reading) }}
+			<span
+				id={ id + "--glucose" }
+				class={ class }
+				if label != "" {
+					title={ i18n.T(ctx, label) }
+					data-range={ label }
+				}
+			>
+				{ display.GlucoseOr(ctx, item.Reading, review.Units) }
+			</span>
+			if label != "" {
+				<span class="sr-only">{ i18n.T(ctx, label) }</span>
+			}
 			if item.Falling {
 				<span id={ id + "--falling" } title={ i18n.T(ctx, "site.data.review.falling") }>↓</span>
 			}
@@ -90,8 +170,8 @@ templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review) {
 				<form
 					id={ id + "--form" }
 					hx-post={ ReviewPath + "/" + item.Kind + "/" + item.ID }
-					hx-target="closest tr"
-					hx-swap="delete"
+					hx-target="#site--data--review"
+					hx-swap="outerHTML"
 					hx-status:4xx="target:#toaster swap:beforeend"
 					hx-status:5xx="target:#toaster swap:beforeend"
 					class="flex items-center gap-2"
@@ -145,7 +225,9 @@ templ ReviewRecord(item *sitemodels.ReviewItem, units *consts.Units) {
 	}
 }
 
-// ReviewTagged is what a saved reason puts in place of its row: nothing, and a toast saying which reason it has
-templ ReviewTagged(reason string) {
+// ReviewTagged is what a saved reason puts in place of the page: the page without the record, and a toast saying
+// which reason it has
+templ ReviewTagged(review *sitemodels.Review, reason string) {
+	@Review(review)
 	@successtoast.OOB(i18n.T(ctx, "site.data.review.saved", i18n.Data{"Reason": i18n.T(ctx, reviewReasons[reason])}))
 }

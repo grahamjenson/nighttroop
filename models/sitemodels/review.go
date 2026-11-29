@@ -18,6 +18,8 @@ type ReviewItem struct {
 	Kind       string `json:"kind"`
 	ID         string `json:"id"`
 	OccurredAt int64  `json:"occurred_at"`
+	// Night is whether it was in the night, from midnight until 6 in the morning of the settings' timezone
+	Night bool `json:"night"`
 	// Units of insulin, for a dose, or Carbs in grams, for food
 	Units *float64 `json:"units"`
 	Carbs *float64 `json:"carbs"`

@@ -3892,6 +3892,17 @@
       color: inherit;
     }
   }
+  .\[\&\>td\]\:border-t-8 {
+    &>td {
+      border-top-style: var(--tw-border-style);
+      border-top-width: 8px;
+    }
+  }
+  .\[\&\>td\]\:border-t-gray-100 {
+    &>td {
+      border-top-color: var(--color-gray-100);
+    }
+  }
   .\[\&\>tr\]\:last\:border-b-0 {
     &>tr {
       &:last-child {
