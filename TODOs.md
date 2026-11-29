@@ -45,8 +45,12 @@
     1. P4: A password recovery email's wait of an hour is checked and kept in two steps (`POSTRecover`: `Wait`, then
        `Sent`), so requests at once may each send one to the admin's verified email: take the hour with `Claim` of
        `mail.Links`, and remove `Wait`
-    1. P4: The FCM and APNs token caches (`utils/push`) keep an entry for each credential ID, and a deleted
-       credential's stays, so a site that adds, tests and deletes push credentials grows them: keep them in an LRU
+    1. P5: The FCM and APNs token caches (`utils/push`) forget the credential used longest ago past 4096, and a
+       deleted credential's token stays until then, so many sites that add, test and delete push credentials together
+       can make a credential in use sign its Apple provider token again within 20 minutes, which Apple refuses:
+       forget a credential's tokens as it is deleted
+    1. P5: `mail.Links` keeps the link last sent for each site and control admin, and a deleted one's stays: forget
+       it as its owner is deleted
     1. P2: Add a `script-src` Content-Security-Policy with nonces, as only `frame-ancestors` is set now: the templ and
        htmx pages use inline scripts and handlers (`onclick`, `hx-on`) that would need auditing
     1. Abuse levels: the score and level (`controldb.AbuseLevel`) are shown to control admins only. Check the levels

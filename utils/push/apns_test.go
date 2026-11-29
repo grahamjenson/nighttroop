@@ -113,7 +113,7 @@ func TestAPNsRefusals(t *testing.T) {
 			require.ErrorContains(t, err, tt.err)
 			require.NotErrorIs(t, err, ErrTokenGone)
 			if tt.status == http.StatusForbidden {
-				require.NotContains(t, apns.tokens, signer.ID, "a refused provider token is made again")
+				require.False(t, apns.tokens.Contains(signer.ID), "a refused provider token is made again")
 			}
 		})
 	}

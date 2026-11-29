@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	lru "github.com/hashicorp/golang-lru/v2"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/jwt"
 )
@@ -27,7 +28,7 @@ type FCM struct {
 	TokenURL string
 
 	mu      sync.Mutex
-	sources map[int64]oauth2.TokenSource
+	sources *lru.Cache[int64, oauth2.TokenSource]
 }
 
 // DefaultFCM sends the server's FCM pushes
@@ -86,7 +87,7 @@ func (f *FCM) Send(ctx context.Context, credentialID int64, serviceAccount strin
 	if resp.StatusCode == http.StatusUnauthorized {
 		// An OAuth token Firebase refuses is got again next time
 		f.mu.Lock()
-		delete(f.sources, credentialID)
+		f.sources.Remove(credentialID)
 		f.mu.Unlock()
 	}
 	return fmt.Errorf("Firebase refused the push: %d %s", resp.StatusCode, reason)
@@ -96,7 +97,10 @@ func (f *FCM) Send(ctx context.Context, credentialID int64, serviceAccount strin
 func (f *FCM) tokenSource(credentialID int64, serviceAccount string) (oauth2.TokenSource, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if source, ok := f.sources[credentialID]; ok {
+	if f.sources == nil {
+		f.sources = newTokenCache[oauth2.TokenSource]()
+	}
+	if source, ok := f.sources.Get(credentialID); ok {
 		return source, nil
 	}
 	var account struct {
@@ -111,9 +115,6 @@ func (f *FCM) tokenSource(credentialID int64, serviceAccount string) (oauth2.Tok
 		Scopes: []string{"https://www.googleapis.com/auth/firebase.messaging"}, TokenURL: cmp.Or(f.TokenURL, "https://oauth2.googleapis.com/token")}
 	// Tokens are got outside any one push's context, as they are kept for later ones, with the client's timeout
 	source := oauth2.ReuseTokenSourceWithExpiry(nil, config.TokenSource(context.WithValue(context.Background(), oauth2.HTTPClient, f.Client)), 5*time.Minute)
-	if f.sources == nil {
-		f.sources = map[int64]oauth2.TokenSource{}
-	}
-	f.sources[credentialID] = source
+	f.sources.Add(credentialID, source)
 	return source, nil
 }
