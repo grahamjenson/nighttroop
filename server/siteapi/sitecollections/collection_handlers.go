@@ -544,12 +544,12 @@ func PrintReportHandler(w http.ResponseWriter, r *http.Request) {
 			months = append(months, report)
 		}
 	}
-	interventions, herr := interventionsOf(r, siteContext)
+	interventionsPeriod, interventions, herr := interventionsOf(r, siteContext, "")
 	if herr != nil {
 		writeError(w, r, siteContext.AcceptType, herr)
 		return
 	}
-	WriteResponse(w, r, siteContext, http.StatusOK, nil, site_reports_templ.Printable(now, months, interventions), false)
+	WriteResponse(w, r, siteContext, http.StatusOK, nil, site_reports_templ.Printable(now, months, interventionsPeriod, interventions), false)
 }
 
 // TDDReportHandler is the TDD report of the month ending on the day its end query names, today so far without one; a

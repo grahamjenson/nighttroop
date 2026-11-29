@@ -59,13 +59,19 @@ type ReviewReason struct {
 // Interventions is the report of the interventions of the last days: the carbs, insulin, temp targets, overrides and
 // profile switches a person gave against a low or a high, to see when in the day they are and what led to each
 type Interventions struct {
-	Units *consts.Units `json:"units"`
+	// Period is day, week, fortnight or month, from Start until End, in ms, as the AGP report's
+	Period string        `json:"period"`
+	Start  int64         `json:"start"`
+	End    int64         `json:"end"`
+	Units  *consts.Units `json:"units"`
+	// TimeInRange is the percent of the period's glucose in range, nil with none
+	TimeInRange *float64 `json:"time_in_range"`
 	// Low and High are how many interventions were against each, and Unsorted how many records have no reason yet,
 	// so are not counted
 	Low      int64 `json:"low"`
 	High     int64 `json:"high"`
 	Unsorted int64 `json:"unsorted"`
-	// Days are each of the days, the oldest first, and Hours each hour of the day, in the site's timezone
+	// Days are each of the days to today, the oldest first, and Hours each hour of the day, in the site's timezone
 	Days  []*InterventionDay  `json:"days"`
 	Hours []*InterventionHour `json:"hours"`
 	// Items are the interventions, the newest first

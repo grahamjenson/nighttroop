@@ -55,15 +55,16 @@ ASSERT_VISIBLE .site--print--generated >> nth=0 >> text=/^Generated at: \w{3} \d
 ASSERT_VISIBLE #site--print>section:nth-of-type(1) #site--overview--mean >> text=/^\d+\.\d$/
 ASSERT_DRAWN #site--print>section:nth-of-type(2) #site--reports--agp
 ASSERT_COUNT #site--print a 0
-// The last page is the interventions of the last 14 days: the figures, the hours of the day and each day, without
-// the list of each one
+// The last page is the interventions of the fortnight to today: the figures, and the charts of the hours of the day
+// and each day, without the list of each one or the link to the Review page
 ASSERT_TEXT_EQUALS #site--print>section:last-of-type>header>div>h1 Interventions
-ASSERT_VISIBLE #site--print--interventions .site--print--dates >> text=/^The 14 days from \w{3} \d+ \w{3} \d{4}, and today$/
+ASSERT_VISIBLE #site--print--interventions .site--print--dates >> text=/^14 days/
 ASSERT_VISIBLE #site--print--interventions .site--print--page >> text=/^([35]) of \1$/
-ASSERT_COUNT #site--print--interventions #site--reports--interventions--hours>div 24
-ASSERT_COUNT #site--print--interventions #site--reports--interventions--hours>div[data-high="1"] 1
-ASSERT_COUNT #site--print--interventions #site--reports--interventions--days tbody tr 15
+ASSERT_VISIBLE #site--print--interventions #site--reports--interventions--high >> text=0.07
+ASSERT_DRAWN #site--print--interventions #site--reports--interventions--hours svg
+ASSERT_DRAWN #site--print--interventions #site--reports--interventions--days svg
 ASSERT_NOT_VISIBLE #site--reports--interventions--table
+ASSERT_NOT_VISIBLE #site--reports--interventions--review
 SCREENSHOT report_print_interventions
 ASSERT_VISIBLE #site--print--print
 SCREENSHOT reports_print

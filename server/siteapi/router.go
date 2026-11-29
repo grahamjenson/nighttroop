@@ -76,6 +76,7 @@ func NewSiteRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Rou
 		// The daily dose report is its own page
 		r.Get("/reports/tdd", sitecollections.TDDReportHandler)
 		r.Get("/reports/interventions", sitecollections.InterventionsHandler)
+		r.Get("/reports/interventions/{id}", sitecollections.InterventionsHandler)
 		// The printable report is the last 3 months and this one so far, a page of its own to print
 		r.Get("/reports/print", sitecollections.PrintReportHandler)
 

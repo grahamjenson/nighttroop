@@ -70,12 +70,20 @@ const (
 	TempTargetId        EventKind = "temp_target_id"
 )
 
+// Defines values for InterventionsPeriod.
+const (
+	InterventionsPeriodDay       InterventionsPeriod = "day"
+	InterventionsPeriodFortnight InterventionsPeriod = "fortnight"
+	InterventionsPeriodMonth     InterventionsPeriod = "month"
+	InterventionsPeriodWeek      InterventionsPeriod = "week"
+)
+
 // Defines values for SummaryPeriodPeriod.
 const (
-	Day       SummaryPeriodPeriod = "day"
-	Fortnight SummaryPeriodPeriod = "fortnight"
-	Month     SummaryPeriodPeriod = "month"
-	Week      SummaryPeriodPeriod = "week"
+	SummaryPeriodPeriodDay       SummaryPeriodPeriod = "day"
+	SummaryPeriodPeriodFortnight SummaryPeriodPeriod = "fortnight"
+	SummaryPeriodPeriodMonth     SummaryPeriodPeriod = "month"
+	SummaryPeriodPeriodWeek      SummaryPeriodPeriod = "week"
 )
 
 // Defines values for Units.
@@ -430,9 +438,9 @@ type InsulinDose struct {
 	UtcOffsetMinutes      *int64  `json:"utc_offset_minutes,omitempty"`
 }
 
-// Interventions The interventions of the last 14 days, in the site's timezone
+// Interventions The interventions of a day, week, fortnight or month, in the site's timezone
 type Interventions struct {
-	// Days Each day, the oldest first
+	// Days Each day of the period to today, the oldest first
 	Days []struct {
 		Date openapi_types.Date `json:"date"`
 		High int64              `json:"high"`
@@ -441,6 +449,9 @@ type Interventions struct {
 		// TimeInRange A percent
 		TimeInRange *float32 `json:"time_in_range"`
 	} `json:"days"`
+
+	// End When the period ends, in ms
+	End int64 `json:"end"`
 
 	// High How many were against a high
 	High int64 `json:"high"`
@@ -456,12 +467,22 @@ type Interventions struct {
 	Items []ReviewItem `json:"items"`
 
 	// Low How many were against a low
-	Low   int64  `json:"low"`
-	Units string `json:"units"`
+	Low    int64               `json:"low"`
+	Period InterventionsPeriod `json:"period"`
+
+	// Start When the period starts, in ms
+	Start int64 `json:"start"`
+
+	// TimeInRange The percent of the period's glucose in range
+	TimeInRange *float32 `json:"time_in_range"`
+	Units       string   `json:"units"`
 
 	// Unsorted How many records have no reason yet, so are not counted
 	Unsorted int64 `json:"unsorted"`
 }
+
+// InterventionsPeriod defines model for Interventions.Period.
+type InterventionsPeriod string
 
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
@@ -1013,7 +1034,7 @@ type InsulinDoseResult struct {
 
 // InterventionsResult defines model for InterventionsResult.
 type InterventionsResult struct {
-	// Result The interventions of the last 14 days, in the site's timezone
+	// Result The interventions of a day, week, fortnight or month, in the site's timezone
 	Result *Interventions `json:"result,omitempty"`
 	Status *int           `json:"status,omitempty"`
 }
@@ -2414,6 +2435,9 @@ type ClientInterface interface {
 	// GetInterventions request
 	GetInterventions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetInterventionsOfPeriod request
+	GetInterventionsOfPeriod(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// RemoveSiteEmail request
 	RemoveSiteEmail(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -3632,6 +3656,18 @@ func (c *Client) GetLoopSettings(ctx context.Context, id Id, reqEditors ...Reque
 
 func (c *Client) GetInterventions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetInterventionsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetInterventionsOfPeriod(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetInterventionsOfPeriodRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -7693,6 +7729,40 @@ func NewGetInterventionsRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetInterventionsOfPeriodRequest generates requests for GetInterventionsOfPeriod
+func NewGetInterventionsOfPeriodRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/reports/interventions/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewRemoveSiteEmailRequest generates requests for RemoveSiteEmail
 func NewRemoveSiteEmailRequest(server string) (*http.Request, error) {
 	var err error
@@ -8386,6 +8456,9 @@ type ClientWithResponsesInterface interface {
 
 	// GetInterventionsWithResponse request
 	GetInterventionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetInterventionsResponse, error)
+
+	// GetInterventionsOfPeriodWithResponse request
+	GetInterventionsOfPeriodWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetInterventionsOfPeriodResponse, error)
 
 	// RemoveSiteEmailWithResponse request
 	RemoveSiteEmailWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RemoveSiteEmailResponse, error)
@@ -10199,6 +10272,29 @@ func (r GetInterventionsResponse) StatusCode() int {
 	return 0
 }
 
+type GetInterventionsOfPeriodResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *InterventionsResult
+	JSONDefault  *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetInterventionsOfPeriodResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetInterventionsOfPeriodResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type RemoveSiteEmailResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -11318,6 +11414,15 @@ func (c *ClientWithResponses) GetInterventionsWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseGetInterventionsResponse(rsp)
+}
+
+// GetInterventionsOfPeriodWithResponse request returning *GetInterventionsOfPeriodResponse
+func (c *ClientWithResponses) GetInterventionsOfPeriodWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetInterventionsOfPeriodResponse, error) {
+	rsp, err := c.GetInterventionsOfPeriod(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetInterventionsOfPeriodResponse(rsp)
 }
 
 // RemoveSiteEmailWithResponse request returning *RemoveSiteEmailResponse
@@ -13943,6 +14048,39 @@ func ParseGetInterventionsResponse(rsp *http.Response) (*GetInterventionsRespons
 	}
 
 	response := &GetInterventionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest InterventionsResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetInterventionsOfPeriodResponse parses an HTTP response from a GetInterventionsOfPeriodWithResponse call
+func ParseGetInterventionsOfPeriodResponse(rsp *http.Response) (*GetInterventionsOfPeriodResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetInterventionsOfPeriodResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

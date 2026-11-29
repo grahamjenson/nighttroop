@@ -1,13 +1,14 @@
 INCLUDE steps/new_site.steps
 
-// A new site has no interventions: each of the 15 days and the 24 hours has none
+// A new site has no interventions: each of the 14 days of the fortnight to today, and each of the 24 hours, has none
 NAME no_interventions
 GET http://{{ site }}/reports/interventions
 H Authorization: Bearer {{ jwt }}
 H Accept: application/json
 ASSERT_STATUS 200
 ASSERT_LENGTH 0 "@result.items"
-ASSERT_LENGTH 15 "@result.days"
+ASSERT_EQUALS "fortnight" "@result.period"
+ASSERT_LENGTH 14 "@result.days"
 ASSERT_LENGTH 24 "@result.hours"
 ASSERT_EQUALS 0 "@result.low"
 ASSERT_EQUALS 0 "@result.unsorted"
@@ -75,6 +76,31 @@ ASSERT_EXISTS "@result.items.1.reading"
 ASSERT_EQUALS "insulin" "@result.items.2.kind"
 ASSERT_EQUALS "high" "@result.items.2.intervention"
 ASSERT_EQUALS null "@result.items.2.previous"
+
+// A report of another period, as the AGP report's: the day today has them all, and the week before today has none
+NAME interventions_today
+GET http://{{ site }}/reports/interventions/day-{{ date 0 }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_EQUALS "day" "@result.period"
+ASSERT_LENGTH 1 "@result.days"
+
+NAME interventions_week_before
+GET http://{{ site }}/reports/interventions/week-{{ date -7 }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_EQUALS "week" "@result.period"
+ASSERT_LENGTH 7 "@result.days"
+ASSERT_LENGTH 0 "@result.items"
+
+// A period that is not one is not found
+NAME interventions_not_a_period
+GET http://{{ site }}/reports/interventions/year-{{ date 0 }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 404
 
 // One who can only read sees the report
 NAME read_only_jwt
