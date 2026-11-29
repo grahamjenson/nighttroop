@@ -159,8 +159,6 @@
 1. Database:
     1. P4: Make `go generate` fail for a bare value that an indexed column equals in a query with an `ORDER BY`, as
        SQLite prepares such a query again on each run (data/sql/README.md); it fails now only for a bare `LIMIT`
-    1. P4: `data/sql/gen/limits.go` reads a table's constraint written with no space, `UNIQUE(site_id, type)`, as a
-       column, so `controldb`'s limits have a `"UNIQUE(siteId,"` field
     1. P5: Check the limits of the columns only an update writes (who updated a record, a site's and an identity's
        settings, a connector's sync), which `TestSiteDataLimits` and `TestControlDataLimits` leave out
 

@@ -104,10 +104,14 @@ func parseColumnLimit(line string) (columnLimit, bool) {
 		line = line[:i]
 	}
 	words := strings.Fields(line)
-	if len(words) < 2 || slices.Contains([]string{"UNIQUE", "PRIMARY", "FOREIGN", "CONSTRAINT", "CHECK"}, words[0]) {
+	if len(words) < 2 {
 		return columnLimit{}, false
 	}
-	column := words[0]
+	// A table's constraint may have no space before its bracket: UNIQUE(site_id, type)
+	column, _, _ := strings.Cut(words[0], "(")
+	if slices.Contains([]string{"UNIQUE", "PRIMARY", "FOREIGN", "CONSTRAINT", "CHECK"}, column) {
+		return columnLimit{}, false
+	}
 	limit := columnLimit{field: sqlcFieldName(column), column: column,
 		required: strings.Contains(line, "NOT NULL") || strings.Contains(line, "PRIMARY KEY")}
 	quoted := regexp.QuoteMeta(column)
