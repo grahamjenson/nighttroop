@@ -2936,6 +2936,16 @@
       transition-property: none;
     }
   }
+  .max-\[360px\]\:gap-0\.5 {
+    @media (width < 360px) {
+      gap: calc(var(--spacing) * 0.5);
+    }
+  }
+  .max-\[360px\]\:px-2 {
+    @media (width < 360px) {
+      padding-inline: calc(var(--spacing) * 2);
+    }
+  }
   .max-xl\:order-2 {
     @media (width < 80rem) {
       order: 2;

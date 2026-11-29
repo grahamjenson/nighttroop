@@ -85,7 +85,7 @@ templ menuItem(id string, path string, label string, itemIcon templ.Component) {
 // with a menu of the identity's own account and the hubs of the site's settings, alarms, and logs and events
 templ Header(path string) {
 	<header class="sticky top-0 z-40 border-b border-white/10 bg-brand-night text-white">
-		<div class="relative mx-auto flex h-14 max-w-7xl items-center gap-1 px-4 sm:gap-3 sm:px-6 lg:px-8">
+		<div class="relative mx-auto flex h-14 max-w-7xl items-center gap-1 px-4 max-[360px]:gap-0.5 max-[360px]:px-2 sm:gap-3 sm:px-6 lg:px-8">
 			<a id="site--nav--home" href="/" class="flex shrink-0 items-center gap-2 font-semibold tracking-wide">
 				<img id="site--nav--logo" src="/logo.svg" alt="" class="size-8"/>
 				Nighttroop
