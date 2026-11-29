@@ -2647,6 +2647,11 @@ Before it backs up a site written to, at most every hour, the server packages th
 - A day of kind `events` shows shape `events`, how many events it has, and no step.
   - Opened, it shows each event: its UTC time, its table, and its kept columns as JSON.
   - If something was in force when the day started, it shows that first, each with its UTC date and time.
+- An opened day has links to other cold days, so that the list is not necessary:
+  - the day of its kind before it and the day after it, each by its date. If there is none, the button is disabled;
+  - each kind that its UTC day has, with its own kind marked;
+  - **AGP report of this day**, if the day is in the last year.
+  - The API gives the dates as `previous` and `next`, and the kinds as `kinds`.
 - A date opens the day: its version, shape, packing (change or change of change, with DEFLATE or not), step,
   scale, values, size and packaged time, then each value with the UTC time its step starts.
   - A value shows as the number that is kept. Glucose is in mg/dL, whatever the units of the site.

@@ -31,6 +31,18 @@ ORDER BY date DESC LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
 SELECT * FROM cold_days WHERE kind = sqlc.arg('Kind') AND date >= sqlc.arg('FromDate') AND date <= sqlc.arg('ToDate')
 ORDER BY date LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
 
+-- name: ColdDayBefore :one
+-- The newest day of a kind before a day, for an opened cold day to go to
+SELECT date FROM cold_days WHERE kind = sqlc.arg('Kind') AND date < sqlc.arg('Date') ORDER BY date DESC LIMIT 1;
+
+-- name: ColdDayAfter :one
+-- The oldest day of a kind after a day
+SELECT date FROM cold_days WHERE kind = sqlc.arg('Kind') AND date > sqlc.arg('Date') ORDER BY date LIMIT 1;
+
+-- name: ColdDayKindsOfDate :many
+-- The kinds a UTC day has cold days of, for an opened cold day to go to the day's others
+SELECT kind FROM cold_days WHERE date = sqlc.arg('Date') ORDER BY kind LIMIT 100;
+
 -- name: ColdDaysPage :many
 -- The cold days of Kind, after DateGT and before DateLT (each when given), the newest first, for the Cold Storage page
 SELECT * FROM cold_days

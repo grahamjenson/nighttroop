@@ -158,15 +158,24 @@ type ColdDay struct {
 	InForce *[]map[string]interface{} `json:"in_force,omitempty"`
 
 	// Kind The series, e.g. glucose
-	Kind string   `json:"kind"`
-	Max  *float32 `json:"max"`
-	Min  *float32 `json:"min"`
+	Kind string `json:"kind"`
+
+	// Kinds The kinds its UTC day has cold days of, its own too; only for one day opened
+	Kinds *[]string `json:"kinds,omitempty"`
+	Max   *float32  `json:"max"`
+	Min   *float32  `json:"min"`
+
+	// Next The date of the cold day of its kind after it; only for one day opened, and absent when there is none
+	Next *openapi_types.Date `json:"next,omitempty"`
 
 	// PackagedAt When it was last packaged, in ms
 	PackagedAt int64 `json:"packaged_at"`
 
 	// Points Each value with the time its step starts; only for one day of a series
 	Points *[]ColdPoint `json:"points,omitempty"`
+
+	// Previous The date of the cold day of its kind before it; only for one day opened, and absent when there is none
+	Previous *openapi_types.Date `json:"previous,omitempty"`
 
 	// Scale What each value was multiplied by to be kept as a whole number
 	Scale float32 `json:"scale"`

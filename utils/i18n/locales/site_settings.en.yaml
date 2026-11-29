@@ -374,6 +374,10 @@ site:
       day_title: "{{.Kind}}, {{.Date}}"
       in_force_note: "In force when the day started: the profile switch and the temp target from before the day that were not over."
       events_note: "Each event at its UTC time, with the table it is from and the columns that are kept of it."
+      day_nav: "Other cold days"
+      previous_day: "The day before"
+      next_day: "The day after"
+      report: "AGP report of this day"
       points_note: "Each value at the UTC time its step starts, as the number that is kept. Glucose is in mg/dL."
     account:
       title: "My Account"

@@ -96,8 +96,17 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.clearStaleColdDaysStmt, err = db.PrepareContext(ctx, clearStaleColdDays); err != nil {
 		return nil, fmt.Errorf("error preparing query ClearStaleColdDays: %w", err)
 	}
+	if q.coldDayAfterStmt, err = db.PrepareContext(ctx, coldDayAfter); err != nil {
+		return nil, fmt.Errorf("error preparing query ColdDayAfter: %w", err)
+	}
+	if q.coldDayBeforeStmt, err = db.PrepareContext(ctx, coldDayBefore); err != nil {
+		return nil, fmt.Errorf("error preparing query ColdDayBefore: %w", err)
+	}
 	if q.coldDayKindsStmt, err = db.PrepareContext(ctx, coldDayKinds); err != nil {
 		return nil, fmt.Errorf("error preparing query ColdDayKinds: %w", err)
+	}
+	if q.coldDayKindsOfDateStmt, err = db.PrepareContext(ctx, coldDayKindsOfDate); err != nil {
+		return nil, fmt.Errorf("error preparing query ColdDayKindsOfDate: %w", err)
 	}
 	if q.coldDayTotalsStmt, err = db.PrepareContext(ctx, coldDayTotals); err != nil {
 		return nil, fmt.Errorf("error preparing query ColdDayTotals: %w", err)
@@ -755,9 +764,24 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing clearStaleColdDaysStmt: %w", cerr)
 		}
 	}
+	if q.coldDayAfterStmt != nil {
+		if cerr := q.coldDayAfterStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing coldDayAfterStmt: %w", cerr)
+		}
+	}
+	if q.coldDayBeforeStmt != nil {
+		if cerr := q.coldDayBeforeStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing coldDayBeforeStmt: %w", cerr)
+		}
+	}
 	if q.coldDayKindsStmt != nil {
 		if cerr := q.coldDayKindsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing coldDayKindsStmt: %w", cerr)
+		}
+	}
+	if q.coldDayKindsOfDateStmt != nil {
+		if cerr := q.coldDayKindsOfDateStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing coldDayKindsOfDateStmt: %w", cerr)
 		}
 	}
 	if q.coldDayTotalsStmt != nil {
@@ -1708,7 +1732,10 @@ type Queries struct {
 	clearOldLoopStatusesStmt                    *sql.Stmt
 	clearOldPumpsStmt                           *sql.Stmt
 	clearStaleColdDaysStmt                      *sql.Stmt
+	coldDayAfterStmt                            *sql.Stmt
+	coldDayBeforeStmt                           *sql.Stmt
 	coldDayKindsStmt                            *sql.Stmt
+	coldDayKindsOfDateStmt                      *sql.Stmt
 	coldDayTotalsStmt                           *sql.Stmt
 	coldDaysNewestFirstStmt                     *sql.Stmt
 	coldDaysOldestFirstStmt                     *sql.Stmt
@@ -1916,7 +1943,10 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		clearOldLoopStatusesStmt:                    q.clearOldLoopStatusesStmt,
 		clearOldPumpsStmt:                           q.clearOldPumpsStmt,
 		clearStaleColdDaysStmt:                      q.clearStaleColdDaysStmt,
+		coldDayAfterStmt:                            q.coldDayAfterStmt,
+		coldDayBeforeStmt:                           q.coldDayBeforeStmt,
 		coldDayKindsStmt:                            q.coldDayKindsStmt,
+		coldDayKindsOfDateStmt:                      q.coldDayKindsOfDateStmt,
 		coldDayTotalsStmt:                           q.coldDayTotalsStmt,
 		coldDaysNewestFirstStmt:                     q.coldDaysNewestFirstStmt,
 		coldDaysOldestFirstStmt:                     q.coldDaysOldestFirstStmt,
