@@ -149,10 +149,10 @@ func TestFCMRefusals(t *testing.T) {
 			require.ErrorContains(t, err, tt.err)
 			require.NotErrorIs(t, err, ErrTokenGone)
 			if tt.status != http.StatusUnauthorized {
-				require.Contains(t, fcm.sources, int64(1))
+				require.True(t, fcm.sources.Contains(1))
 				return
 			}
-			require.NotContains(t, fcm.sources, int64(1), "a refused OAuth token is got again")
+			require.False(t, fcm.sources.Contains(1), "a refused OAuth token is got again")
 			_ = fcm.Send(t.Context(), 1, account, "t1d-carer", []byte(`{}`))
 			require.Len(t, fake.tokens, 2)
 		})

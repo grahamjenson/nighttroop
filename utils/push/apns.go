@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	lru "github.com/hashicorp/golang-lru/v2"
 	"nighttroop.t1d.nz/utils/httputils"
 )
 
@@ -41,12 +42,23 @@ type APNs struct {
 	Host string
 
 	mu     sync.Mutex
-	tokens map[int64]providerToken
+	tokens *lru.Cache[int64, providerToken]
 }
 
 type providerToken struct {
 	jwt string
 	at  time.Time
+}
+
+// maxCachedCredentials is the most push credentials whose tokens are kept in memory, far more than a server's sites
+// send pushes with. A site can add a credential, send a test push with it and delete it without end, each with a new
+// ID, so past it the token of the one used longest ago is forgotten, and is made again if it sends another push.
+const maxCachedCredentials = 4096
+
+// newTokenCache keeps a V for each of the maxCachedCredentials push credentials last used, by its ID
+func newTokenCache[V any]() *lru.Cache[int64, V] {
+	cache, _ := lru.New[int64, V](maxCachedCredentials)
+	return cache
 }
 
 // DefaultAPNs sends the server's APNs pushes
@@ -92,7 +104,7 @@ func (a *APNs) Send(ctx context.Context, signer Signer, deviceToken string, topi
 	if resp.StatusCode == http.StatusForbidden {
 		// A provider token Apple refuses is made again next time, as the key may have been replaced
 		a.mu.Lock()
-		delete(a.tokens, signer.ID)
+		a.tokens.Remove(signer.ID)
 		a.mu.Unlock()
 	}
 	return fmt.Errorf("Apple refused the push: %d %s", resp.StatusCode, refused.Reason)
@@ -102,7 +114,10 @@ func (a *APNs) Send(ctx context.Context, signer Signer, deviceToken string, topi
 func (a *APNs) providerToken(signer Signer, now time.Time) (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if token, ok := a.tokens[signer.ID]; ok && now.Sub(token.at) < providerTokenAge {
+	if a.tokens == nil {
+		a.tokens = newTokenCache[providerToken]()
+	}
+	if token, ok := a.tokens.Get(signer.ID); ok && now.Sub(token.at) < providerTokenAge {
 		return token.jwt, nil
 	}
 	header, _ := json.Marshal(map[string]string{"alg": "ES256", "kid": signer.KeyID})
@@ -118,9 +133,6 @@ func (a *APNs) providerToken(signer Signer, now time.Time) (string, error) {
 	r.FillBytes(signature[:32])
 	s.FillBytes(signature[32:])
 	jwt := unsigned + "." + base64.RawURLEncoding.EncodeToString(signature)
-	if a.tokens == nil {
-		a.tokens = map[int64]providerToken{}
-	}
-	a.tokens[signer.ID] = providerToken{jwt: jwt, at: now}
+	a.tokens.Add(signer.ID, providerToken{jwt: jwt, at: now})
 	return jwt, nil
 }

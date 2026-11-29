@@ -45,8 +45,12 @@
     1. P4: A password recovery email's wait of an hour is checked and kept in two steps (`POSTRecover`: `Wait`, then
        `Sent`), so requests at once may each send one to the admin's verified email: take the hour with `Claim` of
        `mail.Links`, and remove `Wait`
-    1. P4: The FCM and APNs token caches (`utils/push`) keep an entry for each credential ID, and a deleted
-       credential's stays, so a site that adds, tests and deletes push credentials grows them: keep them in an LRU
+    1. P5: The FCM and APNs token caches (`utils/push`) forget the credential used longest ago past 4096, and a
+       deleted credential's token stays until then, so many sites that add, test and delete push credentials together
+       can make a credential in use sign its Apple provider token again within 20 minutes, which Apple refuses:
+       forget a credential's tokens as it is deleted
+    1. P5: `mail.Links` keeps the link last sent for each site and control admin, and a deleted one's stays: forget
+       it as its owner is deleted
     1. P2: A test push to a registration with no push credential spends the site's push limit
        (`SITE_PUSH_PER_MINUTE_LIMIT`), which Loop remote commands share. A read only device with a registration of its
        own sends 10 test pushes a minute, and each remote command gets 429: look the credential up before the limit, and
