@@ -37,6 +37,11 @@ type ReviewItem struct {
 	Falling bool     `json:"falling"`
 	IOB     *float64 `json:"iob"`
 	COB     *float64 `json:"cob"`
+	// Intervention is "low" or "high" on the Interventions report: which it was against. Previous is the same of the
+	// intervention before it, PreviousMinutes earlier, when that is 6 hours or less, as the dose that led to a low.
+	Intervention    *string `json:"intervention"`
+	Previous        *string `json:"previous"`
+	PreviousMinutes *int64  `json:"previous_minutes"`
 	// Suggested is the reserved reason the site suggests, nil when it cannot say, and Reasons those it can be given
 	Suggested *string  `json:"suggested"`
 	Reasons   []string `json:"reasons"`
@@ -45,4 +50,35 @@ type ReviewItem struct {
 // ReviewReason is the reserved reason a person gives a record of the Review page
 type ReviewReason struct {
 	Reason string `json:"reason"`
+}
+
+// Interventions is the report of the interventions of the last days: the carbs, insulin, temp targets, overrides and
+// profile switches a person gave against a low or a high, to see when in the day they are and what led to each
+type Interventions struct {
+	Units *consts.Units `json:"units"`
+	// Low and High are how many interventions were against each, and Unsorted how many records have no reason yet,
+	// so are not counted
+	Low      int64 `json:"low"`
+	High     int64 `json:"high"`
+	Unsorted int64 `json:"unsorted"`
+	// Days are each of the days, the oldest first, and Hours each hour of the day, in the site's timezone
+	Days  []*InterventionDay  `json:"days"`
+	Hours []*InterventionHour `json:"hours"`
+	// Items are the interventions, the newest first
+	Items []*ReviewItem `json:"items"`
+}
+
+// InterventionDay is a day's time in range, a percent, nil with no readings, beside its interventions
+type InterventionDay struct {
+	Date        string   `json:"date"`
+	TimeInRange *float64 `json:"time_in_range"`
+	Low         int64    `json:"low"`
+	High        int64    `json:"high"`
+}
+
+// InterventionHour is the interventions of all the days that were in one hour of the day, 0 to 23
+type InterventionHour struct {
+	Hour int64 `json:"hour"`
+	Low  int64 `json:"low"`
+	High int64 `json:"high"`
 }

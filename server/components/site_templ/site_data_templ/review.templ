@@ -9,6 +9,7 @@ import (
 	"nighttroop.t1d.nz/server/components/ui/button"
 	"nighttroop.t1d.nz/server/components/ui/icon"
 	"nighttroop.t1d.nz/server/components/ui/table"
+	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/i18n"
 	"nighttroop.t1d.nz/utils/reasons"
@@ -70,31 +71,7 @@ templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review) {
 			{ display.DateTime(&item.OccurredAt) }
 		}
 		@table.Cell() {
-			switch item.Kind {
-				case "insulin":
-					@icon.Syringe(icon.Props{Class: "mr-1 inline size-4 text-gray-500"})
-					{ display.Value(ctx, item.Units, "U") }
-				case "food":
-					@icon.Utensils(icon.Props{Class: "mr-1 inline size-4 text-gray-500"})
-					{ display.Value(ctx, item.Carbs, "g") }
-				case "temp_target":
-					@icon.Target(icon.Props{Class: "mr-1 inline size-4 text-gray-500"})
-					{ display.GlucoseOr(ctx, item.LowTarget, review.Units) }–{ display.GlucoseOr(ctx, item.HighTarget, review.Units) }
-				default:
-					@icon.Repeat(icon.Props{Class: "mr-1 inline size-4 text-gray-500"})
-			}
-			if item.Multiplier != nil {
-				<span class="ml-1">{ display.Percent(new(*item.Multiplier * 100)) }</span>
-			}
-			if item.DurationMinutes != nil && *item.DurationMinutes > 0 {
-				<span class="ml-1">{ display.Duration(ctx, *item.DurationMinutes*60_000) }</span>
-			}
-			if item.Name != nil {
-				<span class="ml-1 text-gray-500">{ *item.Name }</span>
-			}
-			if item.Reason != nil && *item.Reason != "" {
-				<span class="ml-1 text-gray-500">“{ *item.Reason }”</span>
-			}
+			@ReviewRecord(item, review.Units)
 		}
 		@table.Cell(table.NumCell) {
 			{ display.GlucoseOr(ctx, item.Reading, review.Units) }
@@ -136,6 +113,35 @@ templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review) {
 				{ reviewOption(ctx, item, *item.Suggested) }
 			}
 		}
+	}
+}
+
+// ReviewRecord is what a record is: its insulin, carbs, targets or switch, with its name and its own reason
+templ ReviewRecord(item *sitemodels.ReviewItem, units *consts.Units) {
+	switch item.Kind {
+		case "insulin":
+			@icon.Syringe(icon.Props{Class: "mr-1 inline size-4 text-gray-500"})
+			{ display.Value(ctx, item.Units, "U") }
+		case "food":
+			@icon.Utensils(icon.Props{Class: "mr-1 inline size-4 text-gray-500"})
+			{ display.Value(ctx, item.Carbs, "g") }
+		case "temp_target":
+			@icon.Target(icon.Props{Class: "mr-1 inline size-4 text-gray-500"})
+			{ display.GlucoseOr(ctx, item.LowTarget, units) }–{ display.GlucoseOr(ctx, item.HighTarget, units) }
+		default:
+			@icon.Repeat(icon.Props{Class: "mr-1 inline size-4 text-gray-500"})
+	}
+	if item.Multiplier != nil {
+		<span class="ml-1">{ display.Percent(new(*item.Multiplier * 100)) }</span>
+	}
+	if item.DurationMinutes != nil && *item.DurationMinutes > 0 {
+		<span class="ml-1">{ display.Duration(ctx, *item.DurationMinutes*60_000) }</span>
+	}
+	if item.Name != nil {
+		<span class="ml-1 text-gray-500">{ *item.Name }</span>
+	}
+	if item.Reason != nil && *item.Reason != "" {
+		<span class="ml-1 text-gray-500">“{ *item.Reason }”</span>
 	}
 }
 

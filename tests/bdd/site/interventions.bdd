@@ -1,0 +1,35 @@
+INCLUDE steps/new_site_admin.steps
+ASSERT_VISIBLE "Nighttroop"
+
+// A new site has no interventions
+CLICK #site--nav--reports
+CLICK #site--reports--interventions-button
+ASSERT_STATUS 200
+ASSERT_PATH /reports/interventions
+ASSERT_TITLE Interventions · Nighttroop
+ASSERT_VISIBLE #site--reports--interventions--none
+ASSERT_COUNT #site--reports--interventions--hours>div 24
+ASSERT_COUNT #site--reports--interventions--days tbody tr 15
+SCREENSHOT interventions_empty
+
+// A dose against a high, carbs against a low 3 hours after it, a meal's dose, and a dose with no reason
+POST /data/glucose {"reading": 3.3, "reading_type": "sgv", "occurred_at": {{ itime 120 }}}
+POST /data/insulin {"dose": 2, "reason": "high", "occurred_at": {{ itime 300 }}}
+POST /data/food {"carbs": 15, "reason": "low", "occurred_at": {{ itime 120 }}}
+POST /data/insulin {"dose": 5, "reason": "meal", "occurred_at": {{ itime 200 }}}
+POST /data/insulin {"dose": 1, "occurred_at": {{ itime 900 }}}
+
+// The two interventions are counted and listed, the newest first: the carbs with the glucose then and the dose
+// before them. The dose with no reason is not counted, and a link opens the Review page to give it one.
+CLICK #site--reports--interventions-button
+ASSERT_COUNT #site--reports--interventions--table tbody tr 2
+ASSERT_COUNT #site--reports--interventions--table tbody tr[id^="site--reports--interventions--food--"] 1
+ASSERT_COUNT #site--reports--interventions--hours>div[data-low="1"] 1
+ASSERT_COUNT #site--reports--interventions--hours>div[data-high="1"] 1
+ASSERT_TEXT_VISIBLE High, 3 h before
+ASSERT_TEXT_VISIBLE 3.3
+ASSERT_TEXT_EQUALS #site--reports--interventions--unsorted 1
+SCREENSHOT interventions
+CLICK #site--reports--interventions--review
+ASSERT_PATH /data/review
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--insulin--"] 1

@@ -1,0 +1,95 @@
+INCLUDE steps/new_site.steps
+
+// A new site has no interventions: each of the 15 days and the 24 hours has none
+NAME no_interventions
+GET http://{{ site }}/reports/interventions
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_LENGTH 0 "@result.items"
+ASSERT_LENGTH 15 "@result.days"
+ASSERT_LENGTH 24 "@result.hours"
+ASSERT_EQUALS 0 "@result.low"
+ASSERT_EQUALS 0 "@result.unsorted"
+
+// A dose against a high 5 hours ago, carbs against a low 3 hours after it, and a temp target for a low, as AAPS
+// sends one, an hour after that. A meal's dose is not an intervention, and a dose with no reason is not sorted.
+NAME create_glucose
+POST http://{{ .ns_site }}/api/v1/entries?token={{ token }}
+B [{ "sgv": 60, "type": "sgv", "dateString": "{{ time 120 }}" }, { "sgv": 250, "type": "sgv", "dateString": "{{ time 300 }}" }]
+ASSERT_STATUS 200
+
+NAME create_high_dose
+POST http://{{ site }}/data/insulin
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"dose": 2, "occurred_at": {{ itime 300 }}, "reason": "high"}
+ASSERT_STATUS 201
+
+NAME create_low_carbs
+POST http://{{ site }}/data/food
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"carbs": 15, "occurred_at": {{ itime 120 }}, "reason": "low"}
+ASSERT_STATUS 201
+
+NAME create_others
+POST http://{{ site }}/data/insulin
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"dose": 5, "occurred_at": {{ itime 200 }}, "reason": "meal"}
+ASSERT_STATUS 201
+
+NAME create_unsorted
+POST http://{{ site }}/data/insulin
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"dose": 1, "occurred_at": {{ itime 900 }}}
+ASSERT_STATUS 201
+
+NAME create_hypo_target
+POST http://{{ .ns_site }}/api/v1/treatments?token={{ token }}
+B [{"eventType": "Temporary Target", "targetTop": 160, "targetBottom": 160, "units": "mg/dl", "duration": 60, "reason": "Hypo", "created_at": "{{ time 60 }}"}]
+ASSERT_STATUS 200
+
+// The three interventions are listed, the newest first, each with what was known then and the one before it
+NAME interventions
+GET http://{{ site }}/reports/interventions
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_EQUALS 2 "@result.low"
+ASSERT_EQUALS 1 "@result.high"
+ASSERT_EQUALS 1 "@result.unsorted"
+ASSERT_LENGTH 3 "@result.items"
+ASSERT_EQUALS "temp_target" "@result.items.0.kind"
+ASSERT_EQUALS "low" "@result.items.0.intervention"
+ASSERT_EQUALS "Hypo" "@result.items.0.reason"
+ASSERT_EQUALS "low" "@result.items.0.previous"
+ASSERT_EQUALS 60 "@result.items.0.previous_minutes"
+ASSERT_EQUALS "food" "@result.items.1.kind"
+ASSERT_EQUALS "low" "@result.items.1.intervention"
+ASSERT_EQUALS "high" "@result.items.1.previous"
+ASSERT_EQUALS 180 "@result.items.1.previous_minutes"
+ASSERT_EXISTS "@result.items.1.reading"
+ASSERT_EQUALS "insulin" "@result.items.2.kind"
+ASSERT_EQUALS "high" "@result.items.2.intervention"
+ASSERT_EQUALS null "@result.items.2.previous"
+
+// One who can only read sees the report
+NAME read_only_jwt
+GET http://{{ .ns_site }}/api/v2/authorization/request/token={{ .create_new_site.read_only_nstoken }}
+ASSERT_STATUS 200
+SET ro_jwt {{ .read_only_jwt.token }}
+
+NAME interventions_read_only
+GET http://{{ site }}/reports/interventions
+H Authorization: Bearer {{ .ro_jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_LENGTH 3 "@result.items"
+
+NAME interventions_signed_out
+GET http://{{ site }}/reports/interventions
+H Accept: application/json
+ASSERT_STATUS 401

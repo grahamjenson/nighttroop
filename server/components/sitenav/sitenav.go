@@ -82,6 +82,7 @@ var Pages = []Page{
 	{Hub: Reports, Label: "site.nav.pages.overview", Path: "/reports/overview", ID: "site--reports--overview-button", Icon: icon.Gauge, Store: "summary_periods"},
 	{Hub: Reports, Label: "site.nav.pages.agp", Path: "/reports/agp", ID: "site--reports--agp-button", Icon: icon.ChartLine, Store: "summary_periods"},
 	{Hub: Reports, Label: "site.nav.pages.tdd", Path: "/reports/tdd", ID: "site--reports--tdd-menu-button", Icon: icon.ChartColumn, Store: "summary_daily"},
+	{Hub: Reports, Label: "site.nav.pages.interventions", Path: "/reports/interventions", ID: "site--reports--interventions-button", Icon: icon.TriangleAlert, Store: "insulin_doses"},
 
 	{Hub: Settings, Group: "site.nav.groups.this_site", Label: "site.nav.pages.general", Path: "/settings", ID: "site--settings--settings-button", Icon: icon.SlidersHorizontal,
 		Store: "identity_settings", Within: []string{"/settings/site", "/settings/identity"}},

@@ -14,6 +14,7 @@ import (
 	"nighttroop.t1d.nz/models/nightscoutmodels"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/site_templ/site_data_templ"
+	"nighttroop.t1d.nz/server/components/site_templ/site_reports_templ"
 	"nighttroop.t1d.nz/server/siteapi/sitecollections/sitedata"
 	"nighttroop.t1d.nz/utils/apiutils"
 	"nighttroop.t1d.nz/utils/can"
@@ -56,9 +57,42 @@ func byLoop(dose *sitedb.InsulinDose, smbs map[string]bool) bool {
 	return smbs[dose.ID] || (dose.DoseType != nil && strings.EqualFold(*dose.DoseType, "SMB")) || (dose.Automatic != nil && *dose.Automatic)
 }
 
-// reviewOf is the site's doses and carbs of the last reviewDays that a person gave and that have no reserved reason,
-// the newest first, each with its glucose, IOB and COB then and the reason suggested for it
+// sortedKind is whether a record's reason says what it is, and if so whether it is an intervention: a reserved
+// reason, or for a temp target, an override or a profile switch, a reason or a profile's name that FromApp knows.
+// The rest have no reason, or words only a person can sort.
+func sortedKind(item *sitemodels.ReviewItem) (reasons.Kind, bool) {
+	if item.Reason != nil && reasons.IsReserved(*item.Reason) {
+		return reasons.KindOf(item.Reason), true
+	}
+	for _, words := range []*string{item.Reason, item.Name} {
+		if words != nil && (item.Kind == "temp_target" || item.Kind == "profile_switch") {
+			if reserved, ok := reasons.FromApp(*words); ok {
+				return reasons.KindOf(&reserved), true
+			}
+		}
+	}
+	return reasons.Unknown, false
+}
+
+// reviewOf is what the Review page lists: the records of the last reviewDays whose reason does not say what they are,
+// at most reviewItems
 func reviewOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels.Review, error) {
+	review, err := recordsOf(r, siteContext)
+	if err != nil {
+		return nil, err
+	}
+	review.Items = slices.DeleteFunc(review.Items, func(item *sitemodels.ReviewItem) bool {
+		_, sorted := sortedKind(item)
+		return sorted
+	})
+	review.Items = review.Items[:min(len(review.Items), reviewItems)]
+	return review, nil
+}
+
+// recordsOf is the site's doses and carbs of the last reviewDays that a person gave, and its temp targets, overrides
+// and profile switches for a time, the newest first, each with its glucose, IOB and COB then and the reason suggested
+// for it
+func recordsOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels.Review, error) {
 	q, ctx := siteContext.SiteDB.Queries(), r.Context()
 	since, live := time.Now().AddDate(0, 0, -reviewDays).UnixMilli(), false
 	doses, err := q.SearchInsulinDoses(ctx, sitedb.SearchInsulinDosesParams{DateGTE: &since, IncludeDeleted: &live, Limit: reviewRows})
@@ -135,7 +169,7 @@ func reviewOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels.
 	review := &sitemodels.Review{Items: []*sitemodels.ReviewItem{}, Units: units,
 		CanSave: can.IdentityAccessStore(siteContext.IdentityModel, reviewStore, can.ActionUpdate)}
 	for _, dose := range doses {
-		if byLoop(dose, smbs) || reasons.KindOf(dose.Reason) != reasons.Unknown {
+		if byLoop(dose, smbs) {
 			continue
 		}
 		reviewed, record := item("insulin", dose.ID, dose.OccurredAt, dose.Reason, foodAt, reasons.ForInsulin)
@@ -150,7 +184,7 @@ func reviewOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels.
 		review.Items = append(review.Items, reviewed)
 	}
 	for _, intake := range food {
-		if intake.Carbs == nil || *intake.Carbs <= 0 || reasons.KindOf(intake.Reason) != reasons.Unknown {
+		if intake.Carbs == nil || *intake.Carbs <= 0 {
 			continue
 		}
 		reviewed, record := item("food", intake.ID, intake.OccurredAt, intake.Reason, doseAt, reasons.ForCarbs)
@@ -160,23 +194,11 @@ func reviewOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels.
 		}
 		review.Items = append(review.Items, reviewed)
 	}
-	// A temp target, an override or a profile switch whose reason, or whose profile's name, FromApp knows is sorted
-	// by it. The rest have words only a person can sort.
-	known := func(words *string) bool {
-		if words == nil {
-			return false
-		}
-		_, ok := reasons.FromApp(*words)
-		return ok
-	}
 	targets, err := q.SearchTempTargets(ctx, sitedb.SearchTempTargetsParams{DateGTE: &since, IncludeDeleted: &live, Limit: reviewRows})
 	if err != nil {
 		return nil, err
 	}
 	for _, target := range targets {
-		if known(target.Reason) {
-			continue
-		}
 		reviewed, _ := item("temp_target", target.ID, target.OccurredAt, target.Reason, nil, reasons.ForModes)
 		reviewed.LowTarget, reviewed.HighTarget = new(units.FromMGDL(target.LowTargetMgdl)), new(units.FromMGDL(target.HighTargetMgdl))
 		reviewed.DurationMinutes, reviewed.Multiplier = &target.DurationMinutes, target.InsulinNeedsScaleFactor
@@ -188,7 +210,7 @@ func reviewOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels.
 	}
 	for _, change := range switches {
 		// A switch with no end and all the profile's insulin is a change of settings, not a mode for a time
-		if known(change.Reason) || known(&change.Name) || (change.DurationMinutes == 0 && (change.Multiplier == nil || *change.Multiplier == 1)) {
+		if change.DurationMinutes == 0 && (change.Multiplier == nil || *change.Multiplier == 1) {
 			continue
 		}
 		reviewed, _ := item("profile_switch", change.ID, change.OccurredAt, change.Reason, nil, reasons.ForModes)
@@ -196,7 +218,6 @@ func reviewOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels.
 		review.Items = append(review.Items, reviewed)
 	}
 	slices.SortStableFunc(review.Items, func(a, b *sitemodels.ReviewItem) int { return int(min(max(b.OccurredAt-a.OccurredAt, -1), 1)) })
-	review.Items = review.Items[:min(len(review.Items), reviewItems)]
 	return review, nil
 }
 
@@ -268,4 +289,69 @@ func ReviewReasonHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	WriteResponse(w, r, siteContext, http.StatusOK, given, site_data_templ.ReviewTagged(given.Reason), false)
+}
+
+// interventionChain is how long after an intervention the next is said to follow it, as a low after a correction dose
+const interventionChain = 6 * time.Hour
+
+// InterventionsHandler is the Interventions report: the records of the last reviewDays whose reason is an
+// intervention, counted by day beside the day's time in range and by hour of the day, each with what was known then
+// and the intervention before it
+func InterventionsHandler(w http.ResponseWriter, r *http.Request) {
+	siteContext := SiteContextFor(w, r, reviewStore, can.ActionSearch)
+	if siteContext == nil {
+		return
+	}
+	records, err := recordsOf(r, siteContext)
+	if herr := apiutils.ErrorFor(err, "review"); herr != nil {
+		writeError(w, r, siteContext.AcceptType, herr)
+		return
+	}
+	now := time.Now().In(siteContext.GetSiteTimezone())
+	report := &sitemodels.Interventions{Units: records.Units, Items: []*sitemodels.ReviewItem{}}
+	days := map[string]*sitemodels.InterventionDay{}
+	for ago := reviewDays; ago >= 0; ago-- {
+		day := &sitemodels.InterventionDay{Date: now.AddDate(0, 0, -ago).Format(time.DateOnly)}
+		days[day.Date], report.Days = day, append(report.Days, day)
+	}
+	for hour := range int64(24) {
+		report.Hours = append(report.Hours, &sitemodels.InterventionHour{Hour: hour})
+	}
+	// The oldest first, so each knows the one before it
+	var before *sitemodels.ReviewItem
+	for _, item := range slices.Backward(records.Items) {
+		kind, sorted := sortedKind(item)
+		if !sorted {
+			report.Unsorted++
+		}
+		if kind != reasons.Low && kind != reasons.High {
+			continue
+		}
+		item.Intervention = new(string(kind))
+		if before != nil && item.OccurredAt-before.OccurredAt <= interventionChain.Milliseconds() {
+			item.Previous, item.PreviousMinutes = before.Intervention, sitemodels.MsToMinutes(new(item.OccurredAt-before.OccurredAt))
+		}
+		before = item
+		at := time.UnixMilli(item.OccurredAt).In(now.Location())
+		day, hour := days[at.Format(time.DateOnly)], report.Hours[at.Hour()]
+		if kind == reasons.Low {
+			report.Low, hour.Low, day.Low = report.Low+1, hour.Low+1, day.Low+1
+		} else {
+			report.High, hour.High, day.High = report.High+1, hour.High+1, day.High+1
+		}
+		report.Items = append(report.Items, item)
+	}
+	slices.Reverse(report.Items)
+	rows, err := sitedata.SummaryDaysSoFar(r.Context(), siteContext.SiteDB.Queries(), siteContext, report.Days[0].Date, report.Days[reviewDays].Date, now)
+	summaries, herr := apiutils.Searched(rows, err, "summary_daily", apiutils.WithContext(sitemodels.SummaryDailyFromDB, siteContext))
+	if herr != nil {
+		writeError(w, r, siteContext.AcceptType, herr)
+		return
+	}
+	for _, summary := range summaries {
+		if day := days[summary.Date]; day != nil {
+			day.TimeInRange = summary.TimeInRange
+		}
+	}
+	WriteResponse(w, r, siteContext, http.StatusOK, report, site_reports_templ.Interventions(report), true)
 }

@@ -7,8 +7,8 @@
        basal, so there is no way yet to list only a person's
     1. P2: The Review page suggests `prime` for a dose after a site change: it does not read site changes yet
     1. P3: The Review page looks at the last 14 days and lists at most 100 records, with no pages
-    1. P1: An Interventions report: time in range beside interventions a day, when in the day they are, what led
-       to each (IOB, COB, the intervention before), by the profile's time blocks
+    1. P2: The Interventions report by the profile's time blocks, with the basal, ratio and sensitivity of each
+    1. P3: The Interventions report for other days than the last 14, and for a week beside the week before
 1. Entry/Treatments Compression/truncation. Not holding onto years of full data, keep only the necessary stuff.
     1. P3: A made treatment is not read or deleted by its `_id`: its `_id` does not say which day it is of
     1. P2: A treatment written late for a day whose rows are deleted stays a row for ever: add it to the day's

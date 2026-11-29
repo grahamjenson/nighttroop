@@ -430,6 +430,39 @@ type InsulinDose struct {
 	UtcOffsetMinutes      *int64  `json:"utc_offset_minutes,omitempty"`
 }
 
+// Interventions The interventions of the last 14 days, in the site's timezone
+type Interventions struct {
+	// Days Each day, the oldest first
+	Days []struct {
+		Date openapi_types.Date `json:"date"`
+		High int64              `json:"high"`
+		Low  int64              `json:"low"`
+
+		// TimeInRange A percent
+		TimeInRange *float32 `json:"time_in_range"`
+	} `json:"days"`
+
+	// High How many were against a high
+	High int64 `json:"high"`
+
+	// Hours Each hour of the day, 0 to 23
+	Hours []struct {
+		High int64 `json:"high"`
+		Hour int64 `json:"hour"`
+		Low  int64 `json:"low"`
+	} `json:"hours"`
+
+	// Items The interventions, the newest first
+	Items []ReviewItem `json:"items"`
+
+	// Low How many were against a low
+	Low   int64  `json:"low"`
+	Units string `json:"units"`
+
+	// Unsorted How many records have no reason yet, so are not counted
+	Unsorted int64 `json:"unsorted"`
+}
+
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
 	Name     string `json:"name"`
@@ -566,7 +599,10 @@ type ReviewItem struct {
 	Falling    bool     `json:"falling"`
 	HighTarget *float32 `json:"high_target"`
 	Id         string   `json:"id"`
-	Iob        *float32 `json:"iob"`
+
+	// Intervention low or high, on the Interventions report: which it was against
+	Intervention *string  `json:"intervention"`
+	Iob          *float32 `json:"iob"`
 
 	// Kind insulin, food, temp_target (an override is one) or profile_switch
 	Kind string `json:"kind"`
@@ -580,6 +616,10 @@ type ReviewItem struct {
 	// Name The food's name, or the profile's of a switch
 	Name       *string `json:"name"`
 	OccurredAt int64   `json:"occurred_at"`
+
+	// Previous low or high: the intervention before it, when 6 hours or less before
+	Previous        *string `json:"previous"`
+	PreviousMinutes *int64  `json:"previous_minutes"`
 
 	// Reading The glucose at most 15 minutes from it, in the units
 	Reading *float32 `json:"reading"`
@@ -966,6 +1006,13 @@ type InsulinDoseList struct {
 type InsulinDoseResult struct {
 	Result *InsulinDose `json:"result,omitempty"`
 	Status *int         `json:"status,omitempty"`
+}
+
+// InterventionsResult defines model for InterventionsResult.
+type InterventionsResult struct {
+	// Result The interventions of the last 14 days, in the site's timezone
+	Result *Interventions `json:"result,omitempty"`
+	Status *int           `json:"status,omitempty"`
 }
 
 // LoopSettingsList defines model for LoopSettingsList.
@@ -2361,6 +2408,9 @@ type ClientInterface interface {
 	// GetLoopSettings request
 	GetLoopSettings(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetInterventions request
+	GetInterventions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// RemoveSiteEmail request
 	RemoveSiteEmail(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -3567,6 +3617,18 @@ func (c *Client) DeleteLoopSettings(ctx context.Context, id Id, reqEditors ...Re
 
 func (c *Client) GetLoopSettings(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetLoopSettingsRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetInterventions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetInterventionsRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -7601,6 +7663,33 @@ func NewGetLoopSettingsRequest(server string, id Id) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetInterventionsRequest generates requests for GetInterventions
+func NewGetInterventionsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/reports/interventions")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewRemoveSiteEmailRequest generates requests for RemoveSiteEmail
 func NewRemoveSiteEmailRequest(server string) (*http.Request, error) {
 	var err error
@@ -8291,6 +8380,9 @@ type ClientWithResponsesInterface interface {
 
 	// GetLoopSettingsWithResponse request
 	GetLoopSettingsWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*GetLoopSettingsResponse, error)
+
+	// GetInterventionsWithResponse request
+	GetInterventionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetInterventionsResponse, error)
 
 	// RemoveSiteEmailWithResponse request
 	RemoveSiteEmailWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RemoveSiteEmailResponse, error)
@@ -10081,6 +10173,29 @@ func (r GetLoopSettingsResponse) StatusCode() int {
 	return 0
 }
 
+type GetInterventionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *InterventionsResult
+	JSONDefault  *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetInterventionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetInterventionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type RemoveSiteEmailResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -11191,6 +11306,15 @@ func (c *ClientWithResponses) GetLoopSettingsWithResponse(ctx context.Context, i
 		return nil, err
 	}
 	return ParseGetLoopSettingsResponse(rsp)
+}
+
+// GetInterventionsWithResponse request returning *GetInterventionsResponse
+func (c *ClientWithResponses) GetInterventionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetInterventionsResponse, error) {
+	rsp, err := c.GetInterventions(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetInterventionsResponse(rsp)
 }
 
 // RemoveSiteEmailWithResponse request returning *RemoveSiteEmailResponse
@@ -13790,6 +13914,39 @@ func ParseGetLoopSettingsResponse(rsp *http.Response) (*GetLoopSettingsResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest LoopSettingsResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetInterventionsResponse parses an HTTP response from a GetInterventionsWithResponse call
+func ParseGetInterventionsResponse(rsp *http.Response) (*GetInterventionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetInterventionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest InterventionsResult
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

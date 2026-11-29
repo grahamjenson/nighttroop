@@ -311,6 +311,14 @@
         "responses": { "200": { "$ref": "#/components/responses/ReviewReasonResult" }, "default": { "$ref": "#/components/responses/Error" } }
       }
     },
+    "/reports/interventions": {
+      "get": {
+        "operationId": "GetInterventions", "tags": ["Site"],
+        "summary": "The Interventions report: the records of the last 14 days a person gave against a low or a high, by day and by hour of the day",
+        "description": "A record counts when its reason is low, prevent-low, high or prevent-high, or, for a temp target, an override or a profile switch, an app's reason of one of them, as AAPS's Hypo.",
+        "responses": { "200": { "$ref": "#/components/responses/InterventionsResult" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
     "/cold-storage": {
       "get": {
         "operationId": "ListColdDays", "tags": ["Site"],
@@ -695,6 +703,7 @@
       "EventGroupList": { "description": "Event groups, newest first", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "allOf": [{ "$ref": "#/components/schemas/SearchPage" }, { "type": "object", "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/EventGroup" } } } }] } } } } } },
       "ReviewResult": { "description": "The records to give a reason", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/Review" } } } } } },
       "ReviewReasonResult": { "description": "The reason given", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/ReviewReason" } } } } } },
+      "InterventionsResult": { "description": "The interventions of the last days", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/Interventions" } } } } } },
       "ColdDaysResult": { "description": "A page of the site's cold days", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/ColdDays" } } } } } },
       "ColdDayResult": { "description": "One cold day, with its points", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/ColdDay" } } } } } },
       "SiteUsageResult": { "description": "The site's storage", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/SiteUsage" } } } } } },
@@ -1090,6 +1099,9 @@
           "falling": { "type": "boolean", "description": "Glucose fell 5 mg/dL or more in 5 minutes" },
           "iob": { "type": "number", "nullable": true },
           "cob": { "type": "number", "nullable": true },
+          "intervention": { "type": "string", "nullable": true, "description": "low or high, on the Interventions report: which it was against" },
+          "previous": { "type": "string", "nullable": true, "description": "low or high: the intervention before it, when 6 hours or less before" },
+          "previous_minutes": { "type": "integer", "format": "int64", "nullable": true },
           "suggested": { "type": "string", "nullable": true, "description": "The reserved reason the site suggests" },
           "reasons": { "type": "array", "items": { "type": "string" }, "description": "The reserved reasons it can have" }
         }
@@ -1098,6 +1110,20 @@
         "type": "object",
         "required": ["reason"],
         "properties": { "reason": { "type": "string", "description": "A reserved reason the record's kind can have" } }
+      },
+      "Interventions": {
+        "type": "object",
+        "description": "The interventions of the last 14 days, in the site's timezone",
+        "required": ["units", "low", "high", "unsorted", "days", "hours", "items"],
+        "properties": {
+          "units": { "type": "string" },
+          "low": { "type": "integer", "format": "int64", "description": "How many were against a low" },
+          "high": { "type": "integer", "format": "int64", "description": "How many were against a high" },
+          "unsorted": { "type": "integer", "format": "int64", "description": "How many records have no reason yet, so are not counted" },
+          "days": { "type": "array", "description": "Each day, the oldest first", "items": { "type": "object", "required": ["date", "low", "high"], "properties": { "date": { "type": "string", "format": "date" }, "time_in_range": { "type": "number", "nullable": true, "description": "A percent" }, "low": { "type": "integer", "format": "int64" }, "high": { "type": "integer", "format": "int64" } } } },
+          "hours": { "type": "array", "description": "Each hour of the day, 0 to 23", "items": { "type": "object", "required": ["hour", "low", "high"], "properties": { "hour": { "type": "integer", "format": "int64" }, "low": { "type": "integer", "format": "int64" }, "high": { "type": "integer", "format": "int64" } } } },
+          "items": { "type": "array", "description": "The interventions, the newest first", "items": { "$ref": "#/components/schemas/ReviewItem" } }
+        }
       },
       "ColdDays": {
         "type": "object",
