@@ -224,6 +224,11 @@ templ coldDayRow(day *sitemodels.ColdDay) {
 			}
 			@table.Cell(table.NumCell) {
 				{ coldCount(day) }
+				if day.Dropped > 0 {
+					<span id={ "site--cold-day--" + day.Kind + "--" + day.Date + "--dropped" } class="ml-1 text-amber-800" title={ i18n.T(ctx, "site.settings.cold_storage.dropped_note") }>
+						{ i18n.T(ctx, "site.settings.cold_storage.dropped_short", i18n.Data{"Dropped": day.Dropped}) }
+					</span>
+				}
 			}
 			@table.Cell(table.NumCell) {
 				if day.Min != nil {
@@ -235,7 +240,13 @@ templ coldDayRow(day *sitemodels.ColdDay) {
 			{ i18n.T(ctx, "site.settings.cold_storage.bytes", i18n.Data{"Bytes": day.Bytes}) }
 		}
 		@table.Cell() {
-			<span title={ display.DateTime(&day.PackagedAt) }>{ display.Ago(ctx, &day.PackagedAt, time.Now()) }</span>
+			if day.Stale {
+				<span id={ "site--cold-day--" + day.Kind + "--" + day.Date + "--stale" } class="rounded border border-amber-400 bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800" title={ i18n.T(ctx, "site.settings.cold_storage.stale_note") }>
+					{ i18n.T(ctx, "site.settings.cold_storage.stale") }
+				</span>
+			} else {
+				<span title={ display.DateTime(&day.PackagedAt) }>{ display.Ago(ctx, &day.PackagedAt, time.Now()) }</span>
+			}
 		}
 	}
 }
@@ -285,8 +296,24 @@ templ ColdDay(day *sitemodels.ColdDay) {
 				}
 				@coldFact("site--cold-day--values", i18n.T(ctx, "site.settings.cold_storage.values"), coldCount(day))
 				@coldFact("site--cold-day--size", i18n.T(ctx, "site.settings.cold_storage.size"), i18n.T(ctx, "site.settings.cold_storage.bytes", i18n.Data{"Bytes": day.Bytes}))
-				@coldFact("site--cold-day--packaged", i18n.T(ctx, "site.settings.cold_storage.packaged"), display.DateTime(&day.PackagedAt))
+				if day.Stale {
+					@coldFact("site--cold-day--packaged", i18n.T(ctx, "site.settings.cold_storage.packaged"), i18n.T(ctx, "site.settings.cold_storage.stale"))
+				} else {
+					@coldFact("site--cold-day--packaged", i18n.T(ctx, "site.settings.cold_storage.packaged"), display.DateTime(&day.PackagedAt))
+				}
 			</dl>
+			if day.Stale {
+				<p id="site--cold-day--stale" class="flex items-center gap-2 rounded-md border border-amber-400 bg-amber-100 px-3 py-2 text-sm text-amber-800">
+					@icon.RefreshCw(icon.Props{Class: "size-4 shrink-0"})
+					{ i18n.T(ctx, "site.settings.cold_storage.stale_note") }
+				</p>
+			}
+			if day.Dropped > 0 {
+				<p id="site--cold-day--dropped" class="flex items-center gap-2 rounded-md border border-amber-400 bg-amber-100 px-3 py-2 text-sm text-amber-800">
+					@icon.TriangleAlert(icon.Props{Class: "size-4 shrink-0"})
+					{ i18n.T(ctx, "site.settings.cold_storage.dropped", i18n.Data{"Dropped": day.Dropped}) }
+				</p>
+			}
 			if day.Shape == "events" {
 				if len(day.InForce) > 0 {
 					<p class="text-sm text-muted-foreground">{ i18n.T(ctx, "site.settings.cold_storage.in_force_note") }</p>

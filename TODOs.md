@@ -19,7 +19,6 @@
        pages a truncate leaves, under 10% of it: measure it without them, as the truncate of a site far over its
        limit does
 1. e2e restore and archive testing
-    1. P2: Refuse to archive a site while S3 is off, as the site admin's delete does
 1. Performance testing (cost estimate for running full node)
     1. P3: A Nightscout token (`?token=`, as LoopFollow, xDrip4iOS and Nightguard send on each request) is checked
        with bcrypt again 5 minutes after it was first checked (`utils/security/password_verifier_cache.go`), about
@@ -35,11 +34,18 @@
     1. P4: Sent Emails should be able to identify the site by the subject line referencing it in
 
 1. Security
-    1. P2: A verification email's wait of an hour is checked before the email is sent, and kept after it
-       (`mail.Links`: `Wait`, then `Sent`), so requests at once each send an email, each to its own address, from a
-       site's or a control admin's Account: take the hour before the send, as control's email to a site does
+    1. P4: Control's email to a site is sent with its request's context, and an email that was not sent does not
+       count, so an admin's client that drops its request while Resend takes the email may send a site more than one
+       a day: send it with a context the client cannot cancel, as a verification email is
+    1. P4: A password recovery email's wait of an hour is checked and kept in two steps (`POSTRecover`: `Wait`, then
+       `Sent`), so requests at once may each send one to the admin's verified email: take the hour with `Claim` of
+       `mail.Links`, and remove `Wait`
     1. P4: The FCM and APNs token caches (`utils/push`) keep an entry for each credential ID, and a deleted
        credential's stays, so a site that adds, tests and deletes push credentials grows them: keep them in an LRU
+    1. P2: A test push to a registration with no push credential spends the site's push limit
+       (`SITE_PUSH_PER_MINUTE_LIMIT`), which Loop remote commands share. A read only device with a registration of its
+       own sends 10 test pushes a minute, and each remote command gets 429: look the credential up before the limit, and
+       keep a part of the limit for remote commands
     1. P2: Add a `script-src` Content-Security-Policy with nonces, as only `frame-ancestors` is set now: the templ and
        htmx pages use inline scripts and handlers (`onclick`, `hx-on`) that would need auditing
     1. Abuse levels: the score and level (`controldb.AbuseLevel`) are shown to control admins only. Check the levels
@@ -76,8 +82,6 @@
     1. P3: Control Page to verify backup_key, and regenerate a backup_key
 
 1. Site usability:
-    1. P4: While an urgent alarm is snoozed, the banner shows the alarm it quiets (a high under its urgent high) as
-       "Snoozed: High", though that one has no snooze: leave it out, or say what quiets it
     1. P5: The dose and carbs boxes of the add and details forms open a phone's full keyboard, as they take a
        negative value and a phone's number keys have no minus sign: decide a way to take back a value with number keys
 
@@ -94,8 +98,6 @@
        about 5 MB and 170 files a run): give the test config a data folder of the test's own
     1. Steps of the test scripts (`tests/dsl/flow`) that pass when they cannot check, none of which hides a failure in
        a test file now:
-        1. P3: `GOTO` ignores the error of an assert after it, so `ASSERT_HELD` with nothing held, or a `SCREENSHOT`
-           over its size limit, passes there: fail the step, as the other steps do
         1. P4: `ASSERT_EQUALS ".a.id" "@result.id"` passes when neither value is there, as both are then null: refuse
            an expected value that is looked up and not there
         1. P4: `ASSERT_NOT_VISIBLE` and `ASSERT_COUNT` do not fill in `{{ }}`, so one with a value in its locator finds

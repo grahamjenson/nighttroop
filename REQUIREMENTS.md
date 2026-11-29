@@ -289,7 +289,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 | Download DB | Live or disabled (DB here) | See below. |
 | Disable | Any live site, however recently used, after a confirmation | Not served. Socket.IO connections close. |
 | Enable | A disabled site, after a confirmation | Served again. Its data is as it was. |
-| Archive | After disable. S3 not needed. | A compressed copy of its DB is kept in the backup folder here (`data/backup/site/<letter>/<site>.sqlite.lz4`), and uploaded to S3 when S3 is connected. Its DB here is deleted. |
+| Archive | After disable. S3 is necessary. | A compressed copy of its DB is uploaded to S3, and kept in the backup folder here (`data/backup/site/<letter>/<site>.sqlite.lz4`). Its DB here is deleted. Without S3 (not connected, not working or off), it is refused: "a site can only be archived when its data can be uploaded to S3". The site stays disabled, with its DB here. |
 | Restore | From the archived sites page | Restored from the copy in the backup folder here first, else from S3, migrated, and live again. A restored DB that does not open or migrate still makes it live, but unavailable, its DB kept here, with a toast saying so, and its page offers the fixes. Without S3 and without a copy here, it is refused and stays archived. |
 | Truncate | Live or disabled, any size | Runs the site job's truncate for the site now, for all its data: packages its days, deletes the packaged rows older than the hot days, thins its device statuses. It does nothing that the job does not do. |
 
@@ -1564,6 +1564,8 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - An active alarm shows live in a banner below the header on all pages, and can be snoozed.
 - A snoozed alarm's row in the banner says when the snooze ends, as "Snoozed: Urgent high until 14:35": in the
   settings' timezone and time format, with no seconds.
+- The banner has no row for an alarm that a louder alarm quiets, as a high under its urgent high. This is the same
+  while the louder alarm is snoozed.
 - Impossible settings are refused (for example a high below the low).
 - The alarms page says that every alarm is off until it is turned on, and that an alarm that goes off shows in a
   banner at the top of every page, where it can be snoozed for 30 minutes.
@@ -2650,6 +2652,10 @@ Before it backs up a site written to, at most every hour, the server packages th
 - **Newest first** and **Oldest first** sort the days by date (`order=oldest`). The filter stays.
 - It shows 100 cold days. The pager moves through them (`limit`, at most 1000, and `skip`). The filter and the order
   stay.
+- If a cold day is marked to be packaged again (a record of its day was deleted for good, or moved), the table and
+  the opened day say "To be packaged again", not a date. The opened day says why. The API gives `stale` `true`.
+- If a day of events had more events than fit, the table shows how many are not kept, and the opened day says so
+  in an amber note. The API gives the number as `dropped`.
 - A day of kind `events` shows shape `events`, how many events it has, and no step.
   - Opened, it shows each event: its UTC time, its table, and its kept columns as JSON.
   - If something was in force when the day started, it shows that first, each with its UTC date and time.
@@ -3062,7 +3068,9 @@ device statuses harder:
   - In a device's Manage menu the reset is **New token & setup steps**. In a person's it is **Reset password**.
   - If the device was added for an app, its new credentials show that app's setup steps again, with the new token
     in them.
-- An identity resets its own password on the settings page, the admin its own TOTP. Both sign it out.
+- An admin or a user resets its own password on the settings page, the admin its own TOTP. Both sign it out.
+- If a device or a read only user resets its own password on the site API, the answer is 403 and its token still
+  works. Only an admin gives it a new token.
 - Each reset is an event, with who made it.
 - The site's backup key, on the recover page, recovers a lost admin password or TOTP.
 
@@ -3084,7 +3092,10 @@ device statuses harder:
 - **Save and send link** keeps the email, encrypted, as **Not verified**, and sends it a link.
   - The email is one address of at most 254 characters. Other text is refused (400).
   - A site is sent one link each hour. Another save in that hour is refused (429), also after the email is removed.
-  - If the email cannot be sent, the email is kept as not verified, and the page says to try again.
+  - The hour starts before the email is sent. Saves at the same time send one link, and the others are refused (429).
+  - If the client drops its request while the email is sent, the email is sent and the hour starts.
+  - If the email cannot be sent, the email is kept as not verified, and the page says to try again. The hour does not
+    start.
 - The link verifies the email it was sent to, and opens My Account, which shows **Verified**.
   - It needs no sign in. It works one time, for 24 hours.
   - If the server restarts, a link sent before no longer works. Send a new one.

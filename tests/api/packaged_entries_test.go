@@ -221,7 +221,7 @@ func TestColdStorageIsLookedAtByAnAdmin(t *testing.T) {
 	delete(second, "second_order")
 	delete(second, "deflated")
 	require.Equal(t, map[string]any{"kind": "glucose", "date": day.Format(time.DateOnly), "version": 1.0, "shape": "series", "step_seconds": 300.0,
-		"scale": 1.0, "steps": 288.0, "values": 2.0, "min": 100.0, "max": 110.0, "error": nil}, second)
+		"scale": 1.0, "steps": 288.0, "values": 2.0, "min": 100.0, "max": 110.0, "error": nil, "dropped": 0.0, "stale": false}, second)
 	// A page of them
 	status, paged := call("GET", host, "/cold-storage?limit=1&skip=1", admin, "")
 	require.Equal(t, http.StatusOK, status)
