@@ -72,12 +72,24 @@ func reviewStart(ctx context.Context, items []*sitemodels.ReviewItem, i int) (st
 	return "", before.Sub(at) > reviewGap
 }
 
-// reviewRowClass sets a row that starts a group apart from the group listed before it, in the same day
+// reviewRowClass makes a row a block in a window narrower than the table's columns, as a phone's or a tablet's, where
+// the table has no header: its time and what it is, then, after the line its ::after ends, its glucose, IOB and COB,
+// then its reasons and Save. Its lines wrap, so nothing is past the side of its card. It sets a row that starts a
+// group apart from the group listed before it, in the same day: by its cells in the table, and by itself as a block.
 func reviewRowClass(apart bool) string {
+	class := "max-xl:flex max-xl:flex-wrap max-xl:items-center max-xl:after:order-1 max-xl:after:basis-full"
 	if apart {
-		return "review-apart [&>td]:border-t-8 [&>td]:border-t-gray-100"
+		return class + " review-apart max-xl:border-t-8 max-xl:border-t-gray-100 xl:[&>td]:border-t-8 xl:[&>td]:border-t-gray-100"
 	}
-	return ""
+	return class
+}
+
+// reviewNumber is a cell of a record's glucose, IOB or COB, with class. In a block, it starts with its column's name.
+func reviewNumber(label string, class string) table.CellProps {
+	return table.CellProps{
+		Class:      table.Numeric + " max-xl:order-2 max-xl:pr-0 max-xl:pt-0 max-xl:text-left max-xl:before:mr-1.5 max-xl:before:text-xs max-xl:before:font-normal max-xl:before:text-gray-500 max-xl:before:content-[attr(data-label)] " + class,
+		Attributes: templ.Attributes{"data-label": label},
+	}
 }
 
 // reviewGlucose is the message that names where a reading is of the range settings, "" in range or with none, and the
@@ -110,6 +122,7 @@ templ Review(review *sitemodels.Review) {
 		Description: i18n.T(ctx, "site.data.review.about"),
 		Table: listpage.TableProps{
 			ID:      "site--data--review--table",
+			Class:   "max-xl:[&_thead]:hidden",
 			Static:  true,
 			Rows:    len(review.Items),
 			EmptyID: "site--data--review--none",
@@ -124,8 +137,8 @@ templ Review(review *sitemodels.Review) {
 		for i, item := range review.Items {
 			{{ day, group := reviewStart(ctx, review.Items, i) }}
 			if day != "" {
-				<tr class="bg-gray-50">
-					<th colspan="6" scope="colgroup" class="px-2 pb-1 pt-4 text-left text-sm font-semibold text-gray-900">{ day }</th>
+				<tr class="bg-gray-50 max-xl:block">
+					<th colspan="6" scope="colgroup" class="px-2 pb-1 pt-4 text-left text-sm font-semibold text-gray-900 max-xl:block">{ day }</th>
 				</tr>
 			}
 			@reviewRow(item, review, group && day == "")
@@ -139,7 +152,8 @@ templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review, apart bo
 	{{ id := "site--data--review--" + item.Kind + "--" + item.ID }}
 	@table.Row(table.RowProps{ID: id, Class: reviewRowClass(apart)}) {
 		{{ at := time.UnixMilli(item.OccurredAt).In(Location(ctx)) }}
-		@table.Cell() {
+		// In a block it is at least as wide as the glucose under it, so every record, and every IOB, starts at the same place
+		@table.Cell(table.CellProps{Class: "max-xl:min-w-32 max-xl:pr-0 max-xl:pt-2.5"}) {
 			<div class="flex items-center gap-2">
 				<span id={ id + "--time" } class={ "rounded-md px-1.5 py-0.5 text-base font-semibold tabular-nums", templ.KV("bg-brand-night text-white", item.Night), templ.KV("bg-gray-100 text-gray-900", !item.Night) }>
 					{ at.Format(strings.Replace(timeLayout(ctx), ":05", "", 1)) }
@@ -151,10 +165,10 @@ templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review, apart bo
 				}
 			</div>
 		}
-		@table.Cell() {
+		@table.Cell(table.CellProps{Class: "max-xl:min-w-0 max-xl:flex-1 max-xl:pt-2.5 max-xl:whitespace-normal"}) {
 			@ReviewRecord(item, review.Units)
 		}
-		@table.Cell(table.NumCell) {
+		@table.Cell(reviewNumber(i18n.T(ctx, "site.data.review.glucose"), "max-xl:min-w-32")) {
 			{{ label, class := reviewGlucose(ctx, item.Reading) }}
 			<span
 				id={ id + "--glucose" }
@@ -173,13 +187,13 @@ templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review, apart bo
 				<span id={ id + "--falling" } title={ i18n.T(ctx, "site.data.review.falling") }>↓</span>
 			}
 		}
-		@table.Cell(table.NumCell) {
+		@table.Cell(reviewNumber(i18n.T(ctx, "site.data.review.iob"), "")) {
 			{ display.Value(ctx, item.IOB, "U") }
 		}
-		@table.Cell(table.NumCell) {
+		@table.Cell(reviewNumber(i18n.T(ctx, "site.data.review.cob"), "")) {
 			{ display.Value(ctx, item.COB, "g") }
 		}
-		@table.Cell() {
+		@table.Cell(table.CellProps{Class: "max-xl:order-3 max-xl:basis-full max-xl:pb-2.5 max-xl:pt-0"}) {
 			if review.CanSave {
 				<form
 					id={ id + "--form" }
@@ -191,7 +205,7 @@ templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review, apart bo
 					hx-status:5xx="target:#toaster swap:beforeend"
 					class="flex items-center gap-2"
 				>
-					<select id={ id + "--reason" } name={ ReviewPick(item) } aria-label={ i18n.T(ctx, "site.data.review.reason") } class="h-9 rounded-md border border-gray-200 bg-white px-3 text-sm">
+					<select id={ id + "--reason" } name={ ReviewPick(item) } aria-label={ i18n.T(ctx, "site.data.review.reason") } class="h-9 rounded-md border border-gray-200 bg-white px-3 text-sm max-xl:w-0 max-xl:max-w-xs max-xl:flex-1">
 						if item.Suggested == nil {
 							<option value="" selected?={ item.Chosen == "" }>{ i18n.T(ctx, "site.data.review.choose") }</option>
 						}

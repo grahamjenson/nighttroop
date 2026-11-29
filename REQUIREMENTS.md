@@ -347,8 +347,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - `/push-devices`: every site's apps registered for pushes, newest first, at most 500. `?site=` for one site.
 - Each: site, identity, app, service, bundle ID, development build or not, registered time, last push and error. Never
   the token.
-- Test (`POST /push-devices/{id}/test`), within the site's push limit, shows the new last push or the failure. Read
-  only control identities get no button and 403.
+- Test (`POST /push-devices/{id}/test`), within the site's push limit as the site's own test pushes are, shows the new
+  last push or the failure. Read only control identities get no button and 403.
 - While a test push is sent, its Test button is disabled, so one click sends one push.
 
 ### Push credentials
@@ -1483,6 +1483,12 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
   - The loop's IOB and COB at most 15 minutes from it. A value that is not known is a dash.
   - A menu of the reasons the record can have, with the suggested reason selected and marked "(suggested)".
   - A **Save** button.
+- If the window is narrower than 1280 px, as on a phone or a tablet, the table has no header. Each record is a block
+  of three lines:
+  - the time and the record;
+  - the glucose, the IOB and the COB, each after its name;
+  - the menu of reasons and the **Save** button.
+- The lines of a block wrap in a narrow window. The menu and **Save** are in the card, with no sideways scroll.
 - Carbs can have `low`, `prevent-low`, `high`, `prevent-high`, `meal`, `exercise` or `other`. Carbs can be against a
   high: a person enters carbs so that the loop gives insulin, or does not withhold it.
 - A dose cannot have `low` or `prevent-low`. Insulin is never against a low.
@@ -3328,7 +3334,10 @@ device statuses harder:
 - Another refusal: 502 with Apple's or Firebase's reason. If they cannot be reached: why. Never the device token.
 - Each push, and its error, is recorded on the registration. Registering it again (e.g. each Loop or Trio profile
   upload) keeps them.
-- A site sends at most `SITE_PUSH_PER_MINUTE_LIMIT` pushes a minute.
+- A site sends at most `SITE_PUSH_PER_MINUTE_LIMIT` pushes a minute. More are refused (429).
+- A push with no credential to send it with does not use the limit.
+- Test pushes leave half of `SITE_PUSH_PER_MINUTE_BURST` for the site's Loop remote commands. If only that half is
+  left, a test push is refused (429) and a command is sent.
 
 #### Loop remote commands
 
