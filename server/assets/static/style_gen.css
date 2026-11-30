@@ -741,6 +741,9 @@
   .w-72 {
     width: calc(var(--spacing) * 72);
   }
+  .w-\[6\.5rem\] {
+    width: 6.5rem;
+  }
   .w-\[calc\(100\%-2rem\)\] {
     width: calc(100% - 2rem);
   }
@@ -4190,6 +4193,25 @@
   grid-template-rows: minmax(0, 0fr);
   padding-block: 0;
   transition: grid-template-rows 300ms ease-in, padding 300ms ease-in, opacity 300ms, transform 300ms !important;
+}
+[data-review-form] [data-review-suggested] {
+  visibility: hidden;
+}
+[data-review-form] [data-review-accept], [data-review-form]:has(option[data-suggested]:checked) [data-review-save] {
+  display: none;
+}
+[data-review-form]:has(option[data-suggested]:checked) [data-review-suggested] {
+  visibility: visible;
+}
+[data-review-form]:has(option[data-suggested]:checked) [data-review-accept] {
+  display: inline;
+}
+[data-review-form]:has(option[data-suggested]:checked) select {
+  border-color: var(--color-brand-gold);
+  background-color: color-mix(in srgb, #F2B53A 10%, white);
+  @supports (color: color-mix(in lab, red, red)) {
+    background-color: color-mix(in oklab, var(--color-brand-gold) 10%, white);
+  }
 }
 .htmx-swapping [data-review-leaving] {
   opacity: 0;
