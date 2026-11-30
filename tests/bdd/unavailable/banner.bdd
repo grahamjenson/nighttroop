@@ -32,11 +32,11 @@ ASSERT_VISIBLE #control--site--actions .divide-y > #control--site--action-upload
 ASSERT_VISIBLE #control--site--actions .divide-y > #control--site--action-upload-db + #control--site--action-new-empty-db
 ASSERT_VISIBLE #control--site--action-open >> text=Its DB is unavailable. Fix it first, in Actions.
 ASSERT_VISIBLE #control--site--action-download-db >> text=Its DB is unavailable. Fix it first, in Actions.
-ASSERT_VISIBLE #control--site--dangerous-actions #control--site--action-truncate >> text=Its DB is unavailable. Fix it first, in Actions.
+ASSERT_VISIBLE #control--site--dangerous-actions #control--site--action-package >> text=Its DB is unavailable. Fix it first, in Actions.
 ASSERT_VISIBLE #control--site--dangerous-actions #control--site--action-archive >> text=Its DB is unavailable. Fix it first, in Actions.
 ASSERT_NOT_VISIBLE #control--site--open
 ASSERT_NOT_VISIBLE #control--site--download-db
-ASSERT_NOT_VISIBLE #control--site--truncate
+ASSERT_NOT_VISIBLE #control--site--package
 SCROLL -3000
 SCREENSHOT site_page
 

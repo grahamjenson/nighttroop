@@ -15,11 +15,11 @@ import (
 	"nighttroop.t1d.nz/utils/testutils"
 )
 
-// A site over 1.5 times its DB size limit (20 MB, so over 30720 KB) has its device reports truncated harder by each
+// A site over 1.5 times its DB size limit (20 MB, so over 30720 KB) has its device reports thinned harder by each
 // backup: the JSON of those over a day old is cleared. No other record is
 // touched, however old: a reading or a treatment is deleted only once its day is packaged. A site under 1.5 times its
-// limit gets only the job's usual truncate.
-func TestTruncateSitesTruncatesSitesFarOverTheirLimitHarder(t *testing.T) {
+// limit gets only the site job's usual thinning.
+func TestPackageSitesThinsSitesFarOverTheirLimitHarder(t *testing.T) {
 	tests := []struct {
 		name string
 		// sizesKB are the site's sizes, as measured before and after
@@ -89,7 +89,7 @@ func TestTruncateSitesTruncatesSitesFarOverTheirLimitHarder(t *testing.T) {
 				measured++
 				return new(test.sizesKB[min(measured, len(test.sizesKB))-1])
 			})
-			require.NoError(t, controlDB.TruncateSites(ctx, controlDB.AllSites(), nil))
+			require.NoError(t, controlDB.PackageSites(ctx, controlDB.AllSites(), nil))
 
 			gone := func(err error) bool {
 				if errors.Is(err, sql.ErrNoRows) {
@@ -145,35 +145,35 @@ func TestTruncateSitesTruncatesSitesFarOverTheirLimitHarder(t *testing.T) {
 				require.False(t, readingGone(id), "%s is kept", id)
 			}
 
-			// What changed is recorded, with the size after, in a "Site truncated" event
-			truncated, err := controlDB.Logs.Queries.SearchEvents(ctx, logsdb.SearchEventsParams{SiteID: &siteID, Type: new("site_truncated"), Limit: 10})
+			// What changed is recorded, with the size after, in a "Site thinned" event
+			thinned, err := controlDB.Logs.Queries.SearchEvents(ctx, logsdb.SearchEventsParams{SiteID: &siteID, Type: new("site_thinned"), Limit: 10})
 			require.NoError(t, err)
 			model, err := controlDB.Queries.GetSiteInAnyState(ctx, controldb.GetSiteInAnyStateParams{ID: siteID})
 			require.NoError(t, err)
 			if !test.clearsJSON {
-				require.Empty(t, truncated)
+				require.Empty(t, thinned)
 				require.Nil(t, model.EstimatedDbSizeKb)
 				return
 			}
 			final := test.sizesKB[len(test.sizesKB)-1]
-			require.Len(t, truncated, 1)
-			require.JSONEq(t, fmt.Sprintf(`{"by":"size limit","before_size_kb":40000,"after_size_kb":%d}`, final), *truncated[0].Attributes)
+			require.Len(t, thinned, 1)
+			require.JSONEq(t, fmt.Sprintf(`{"by":"size limit","before_size_kb":40000,"after_size_kb":%d}`, final), *thinned[0].Attributes)
 			require.Equal(t, &final, model.EstimatedDbSizeKb)
 
 			// A run that changes nothing more logs nothing
 			measured = 0
-			require.NoError(t, controlDB.TruncateSites(ctx, controlDB.AllSites(), nil))
-			truncated, err = controlDB.Logs.Queries.SearchEvents(ctx, logsdb.SearchEventsParams{SiteID: &siteID, Type: new("site_truncated"), Limit: 10})
+			require.NoError(t, controlDB.PackageSites(ctx, controlDB.AllSites(), nil))
+			thinned, err = controlDB.Logs.Queries.SearchEvents(ctx, logsdb.SearchEventsParams{SiteID: &siteID, Type: new("site_thinned"), Limit: 10})
 			require.NoError(t, err)
-			require.Len(t, truncated, 1)
+			require.Len(t, thinned, 1)
 		})
 	}
 }
 
-// A shrink writes the whole DB again, so a step of the harder truncate shrinks the DB only if a tenth of it or more is
+// A shrink writes the whole DB again, so a step of the harder thinning shrinks the DB only if a tenth of it or more is
 // free pages, which the next writes fill otherwise. A site that stays over its limit changes a few records at each
 // backup, and was shrunk at each one.
-func TestTruncateSitesShrinksOnlyADBWithManyFreePages(t *testing.T) {
+func TestPackageSitesShrinksOnlyADBWithManyFreePages(t *testing.T) {
 	tests := []struct {
 		name       string
 		oldReports int
@@ -193,14 +193,14 @@ func TestTruncateSitesShrinksOnlyADBWithManyFreePages(t *testing.T) {
 					OccurredAt: old + int64(i), CreatedByDeviceName: new("aaps"), CreatedByIdentityName: "phone"})
 				require.NoError(t, err)
 			}
-			// Far over 1.5 times its limit before the first step, also without the pages the job's usual truncate
+			// Far over 1.5 times its limit before the first step, also without the pages the site job's usual thinning
 			// frees as it thins the reports, and under after it
 			measured := 0
 			site.SiteDB.SetSizeKB(func() *int64 {
 				measured++
 				return new([]int64{400_000, 30_000}[min(measured, 2)-1])
 			})
-			require.NoError(t, controlDB.TruncateSites(ctx, controlDB.AllSites(), nil))
+			require.NoError(t, controlDB.PackageSites(ctx, controlDB.AllSites(), nil))
 
 			_, err := q.GetDeviceReport(ctx, sitedb.GetDeviceReportParams{ID: "report-0"})
 			require.ErrorIs(t, err, sql.ErrNoRows, "the reports over 7 days old are deleted")
@@ -216,20 +216,20 @@ func TestTruncateSitesShrinksOnlyADBWithManyFreePages(t *testing.T) {
 	}
 }
 
-// The job's usual truncate shrinks a site within its size limit too, when a tenth or more of its DB is free pages, as
+// The site job's usual thinning shrinks a site within its size limit too, when a tenth or more of its DB is free pages, as
 // after its old rows are deleted: nothing else gives its disk space back
-func TestTruncateSitesShrinksASiteWithinItsLimit(t *testing.T) {
+func TestPackageSitesShrinksASiteWithinItsLimit(t *testing.T) {
 	_, controlDB, site := testutils.NewControlDBWithSite(t)
 	ctx, q := t.Context(), site.SiteDB.Queries()
 	status := fmt.Sprintf(`{"note":%q}`, strings.Repeat("x", 4000))
-	// Device reports over 30 days old, which the usual truncate deletes
+	// Device reports over 30 days old, which the usual thinning deletes
 	old := time.Now().Add(-40 * 24 * time.Hour).UnixMilli()
 	for i := range 400 {
 		_, err := q.CreateDeviceReport(ctx, sitedb.CreateDeviceReportParams{ID: fmt.Sprintf("report-%d", i), LoopStatusJson: &status,
 			OccurredAt: old + int64(i), CreatedByDeviceName: new("aaps"), CreatedByIdentityName: "phone"})
 		require.NoError(t, err)
 	}
-	require.NoError(t, controlDB.TruncateSites(ctx, controlDB.AllSites(), nil))
+	require.NoError(t, controlDB.PackageSites(ctx, controlDB.AllSites(), nil))
 	_, err := q.GetDeviceReport(ctx, sitedb.GetDeviceReportParams{ID: "report-0"})
 	require.ErrorIs(t, err, sql.ErrNoRows)
 	free, err := site.SiteDB.FreePart(ctx)

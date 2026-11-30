@@ -54,8 +54,8 @@ func tick(interval time.Duration) time.Duration {
 }
 
 // SetupCron runs the site job every tick. A tick deletes the sites never used, backs up the sites not uploaded yet,
-// then truncates and backs up those written since their last backup an interval ago. Each runs after the one before,
-// so a site is never truncated while its backup is copied.
+// then packages and backs up those written since their last backup an interval ago. Each runs after the one before,
+// so a site is never packaged while its backup is copied.
 func (b *BackupSiteJobManager) SetupCron(c cron.CronScheduler) {
 	c.AddFunc("BackupSiteJob", fmt.Sprintf("@every %ds", int(tick(b.Interval).Seconds())), func(ctx context.Context) error {
 		if err := b.DeleteUnusedSites(ctx); err != nil {
@@ -144,7 +144,7 @@ func (b *BackupSiteJobManager) BackupToS3(ctx context.Context) {
 // BackupWrittenSites backs up the sites written since their last backup, copied before backedUpBefore, and, while S3
 // is on, those whose last copy is not uploaded, the longest waiting first, recording the round as an event in the logs DB and a failure as
 // an error. It logs the sites it backs up once, then only what goes wrong. A site grows only while written to, so it is
-// truncated just before its backup, looking back to its last backup, when it was last truncated.
+// packaged just before its backup, looking back to its last backup, when it was last packaged.
 func (b *BackupSiteJobManager) BackupWrittenSites(ctx context.Context, backedUpBefore time.Time) error {
 	return b.backupWrittenSites(ctx, backedUpBefore, b.MaxSitesEachTick)
 }
@@ -163,16 +163,16 @@ func (b *BackupSiteJobManager) backupWrittenSites(ctx context.Context, backedUpB
 	if err != nil {
 		return fmt.Errorf("cannot get the sites to back up: %w", err)
 	}
-	truncatedAt := map[string]int64{}
+	packagedAt := map[string]int64{}
 	for _, row := range res {
-		truncatedAt[row.ID] = 0
+		packagedAt[row.ID] = 0
 		if row.BackedUpAt != nil {
-			truncatedAt[row.ID] = *row.BackedUpAt
+			packagedAt[row.ID] = *row.BackedUpAt
 		}
 	}
 	sites := b.controlDB.GetSiteDBsFromModels(res)
-	if failed := b.controlDB.TruncateSites(ctx, sites, truncatedAt); failed != nil {
-		slog.ErrorContext(ctx, "Cannot truncate the sites to back up", "error", failed)
+	if failed := b.controlDB.PackageSites(ctx, sites, packagedAt); failed != nil {
+		slog.ErrorContext(ctx, "Cannot package the sites to back up", "error", failed)
 	}
 	backedUp := []string{}
 	for _, site := range sites {

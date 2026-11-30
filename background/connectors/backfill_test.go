@@ -374,7 +374,7 @@ func TestBackfillCopiesNoDeviceStatusOlderThan30Days(t *testing.T) {
 	require.Greater(t, len(readings), 1)
 }
 
-// A backfill copies every device status, not only those the site's truncation keeps, so that the site job packages
+// A backfill copies every device status, not only those the site job's thinning keeps, so that the site job packages
 // their IOB of each 5 minutes before it thins them: to none from 10 days ago, each device's newest in every 10 minutes
 // 3 days ago, and every one from the last hour
 func TestNightscoutBackfillCopiesEveryDeviceStatusForItsNumbersToBePackaged(t *testing.T) {
@@ -431,8 +431,8 @@ func TestNightscoutBackfillCopiesEveryDeviceStatusForItsNumbersToBePackaged(t *t
 	}
 	require.Len(t, copied(), 40, "every status is copied")
 
-	// The site job packages their IOB of each 5 minutes, then thins the rows to what truncation keeps
-	_, err := controlDB.TruncateSite(ctx, siteID)
+	// The site job packages their IOB of each 5 minutes, then thins the rows to what it keeps
+	_, err := controlDB.PackageSite(ctx, siteID)
 	require.NoError(t, err)
 	got := copied()
 	require.Len(t, got, len(want), "10 of the 40 statuses are kept as rows")

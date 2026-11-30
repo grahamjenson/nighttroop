@@ -76,7 +76,7 @@ func TestEntriesOfPackagedDaysAreMadeFromColdDays(t *testing.T) {
 
 	// The old day's rows are deleted, but the one with a note and the meter's
 	cfg.RetentionDeleteRows = true
-	_, err := controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+	_, err := controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 	require.NoError(t, err)
 	rows, err := q.AllGlucoseReadings(ctx, sitedb.AllGlucoseReadingsParams{Limit: 100})
 	require.NoError(t, err)
@@ -154,7 +154,7 @@ func TestEntriesOfPackagedDaysAreMadeFromColdDays(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, status)
 	require.Equal(t, append(ids(found[:5]), ids(found[6:])...), ids(entries(all)))
 	// Packaged again, the day keeps the step clear
-	_, err = controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+	_, err = controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 	require.NoError(t, err)
 	require.Equal(t, append(ids(found[:5]), ids(found[6:])...), ids(entries(all)))
 
@@ -200,7 +200,7 @@ func TestColdStorageIsLookedAtByAnAdmin(t *testing.T) {
 		_, err := q.CreateGlucoseReading(ctx, sitedb.CreateGlucoseReadingParams{ID: fmt.Sprint("r", i), Mgdl: float64(100 + 10*i), ReadingType: "sgv", OccurredAt: day.Add(at).UnixMilli(), CreatedByIdentityName: "phone"})
 		require.NoError(t, err)
 	}
-	_, err := controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+	_, err := controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 	require.NoError(t, err)
 
 	// The list is the newest day first, each with what it is, and without its values
@@ -348,7 +348,7 @@ func TestTreatmentsOfPackagedDaysAreMadeFromColdDays(t *testing.T) {
 	// The days are packaged, and the temp target and the site change go at once, as they are only events. Then the
 	// rest of the old day is deleted, as the server will once the day has settled.
 	cfg.RetentionDeleteRows = true
-	_, err := controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+	_, err := controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 	require.NoError(t, err)
 	groups, err := q.EventGroupsOfDay(ctx, sitedb.EventGroupsOfDayParams{From: old.UnixMilli(), To: old.Add(24 * time.Hour).UnixMilli()})
 	require.NoError(t, err)
@@ -459,7 +459,7 @@ func TestRunningModesOfPackagedDaysAreKept(t *testing.T) {
 	// Packaged, the running modes that are over or replaced are deleted at once, as they are only events. Closed loop
 	// stays a row.
 	cfg.RetentionDeleteRows = true
-	_, err := controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+	_, err := controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 	require.NoError(t, err)
 	groups, err := q.AllEventGroups(ctx, sitedb.AllEventGroupsParams{Limit: 100})
 	require.NoError(t, err)
@@ -469,7 +469,7 @@ func TestRunningModesOfPackagedDaysAreKept(t *testing.T) {
 
 	// Once a newer running mode with no end takes its place, it is deleted too, and still comes back from its day
 	do("POST", "/api/v1/treatments?token="+site.PwdNSToken, "["+mode(5, "OPEN_LOOP", 0, "")+"]")
-	_, err = controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+	_, err = controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 	require.NoError(t, err)
 	groups, err = q.AllEventGroups(ctx, sitedb.AllEventGroupsParams{Limit: 100})
 	require.NoError(t, err)

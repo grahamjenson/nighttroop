@@ -82,7 +82,7 @@ func TestPackagingASitesGlucose(t *testing.T) {
 		return ids
 	}
 	packageDays := func() {
-		_, err := controlDB.TruncateSite(ctx, siteID)
+		_, err := controlDB.PackageSite(ctx, siteID)
 		require.NoError(t, err)
 	}
 
@@ -136,14 +136,14 @@ func TestPackagingOnlyTheDaysWritten(t *testing.T) {
 	later := time.Now().Add(time.Hour).UnixMilli()
 	write("a", 400)
 	write("b", 3)
-	require.NoError(t, controlDB.PackageSite(ctx, site.SiteDB, later, time.Now()))
+	require.NoError(t, controlDB.PackageDays(ctx, site.SiteDB, later, time.Now()))
 	require.True(t, isPackaged(400) && isPackaged(3))
 
 	// Once packaged, a run packages only the days written since: not one written before, but it with a run that looks back
 	write("c", 5)
-	require.NoError(t, controlDB.PackageSite(ctx, site.SiteDB, later, time.Now()))
+	require.NoError(t, controlDB.PackageDays(ctx, site.SiteDB, later, time.Now()))
 	require.False(t, isPackaged(5))
-	require.NoError(t, controlDB.PackageSite(ctx, site.SiteDB, time.Now().Add(-time.Hour).UnixMilli(), time.Now()))
+	require.NoError(t, controlDB.PackageDays(ctx, site.SiteDB, time.Now().Add(-time.Hour).UnixMilli(), time.Now()))
 	require.True(t, isPackaged(5))
 }
 
@@ -162,7 +162,7 @@ func TestColdGlucoseReadings(t *testing.T) {
 			require.NoError(t, err)
 		}
 	}
-	require.NoError(t, controlDB.PackageSite(ctx, site.SiteDB, 0, time.Now()))
+	require.NoError(t, controlDB.PackageDays(ctx, site.SiteDB, 0, time.Now()))
 	every := func(int64, float64) bool { return true }
 	read := func(from, to time.Time, limit int, keep func(int64, float64) bool) []*sitedb.GlucoseReading {
 		readings, err := db.ColdGlucoseReadings(ctx, q, from.UnixMilli(), to.UnixMilli(), limit, false, keep)
@@ -252,7 +252,7 @@ func TestPackagingDeviceReports(t *testing.T) {
 		}
 		return steps
 	}
-	_, err := controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+	_, err := controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 	require.NoError(t, err)
 
 	// IOB to 0.01 U and COB to 0.1 g, every 5 minutes
@@ -276,13 +276,13 @@ func TestPackagingDeviceReports(t *testing.T) {
 	require.Nil(t, series("iob", day.AddDate(0, 0, -1)))
 	require.Nil(t, series("glucose", day))
 
-	// Truncating thinned the old day's reports to fewer, after it was packaged: the day keeps every value, and packaging
+	// Packaging thinned the old day's reports to fewer, after it was packaged: the day keeps every value, and packaging
 	// it again, when its rows are written, keeps them too
 	rows, err := q.DeviceReportNumbersOfDay(ctx, sitedb.DeviceReportNumbersOfDayParams{From: day.UnixMilli(), To: day.Add(24 * time.Hour).UnixMilli()})
 	require.NoError(t, err)
 	require.Less(t, len(rows), 25)
 	report("late", day.Add(3*time.Hour), "loop://iPhone", loop(2, 0.25, 5, 100, 75, 30))
-	_, err = controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+	_, err = controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 	require.NoError(t, err)
 	iob = series("iob", day)
 	require.Len(t, iob, 25)
@@ -292,7 +292,7 @@ func TestPackagingDeviceReports(t *testing.T) {
 }
 
 // A day packaged again unchanged, with none of its rows written since, keeps when it was packaged, so packaging a site
-// again and again, as Truncate does, does not restart the wait before its rows are deleted. A row written since, though
+// again and again, as Package does, does not restart the wait before its rows are deleted. A row written since, though
 // the day is the same, as a loop's dose that is not an event, a changed day and a day marked stale each say now.
 func TestPackagingAnUnchangedDayKeepsWhenItWasPackaged(t *testing.T) {
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
@@ -307,7 +307,7 @@ func TestPackagingAnUnchangedDayKeepsWhenItWasPackaged(t *testing.T) {
 		require.NoError(t, err)
 	}
 	packagedAt := func() int64 {
-		_, err := controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+		_, err := controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 		require.NoError(t, err)
 		row, err := q.GetColdDay(ctx, sitedb.GetColdDayParams{Kind: retention.EventsKind, Date: date})
 		require.NoError(t, err)

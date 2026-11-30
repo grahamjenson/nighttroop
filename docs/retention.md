@@ -196,7 +196,7 @@ Unless `RETENTION_DELETE_ROWS` is `false`, a run deletes the treatments and even
 | An activity, temp target or note older than the hot days is deleted with no 24-hour wait, when its day's `events` cold day has it, with a treatment of only those events or of none. | They are only events. A day packaged again starts from its `events` cold day and keeps them (`mergeEvents`), merged by ID. |
 | A merged event is kept only if no row has its ID, deleted or not. | An event that a person deleted, or moved to another day, is not brought back. |
 | Any other row is deleted only when that cold day is 24 hours old (`db.PackagedSettle`). | A backfill writes a day's rows over some runs, and the carbs, insulin and basal rate series are made from rows. |
-| A cold day packaged again with no change, and no row of its day written since, is not written again. | Its age stays, so a second Truncate does not make the wait start again. |
+| A cold day packaged again with no change, and no row of its day written since, is not written again. | Its age stays, so a second Package does not make the wait start again. |
 | A day older than the hot days, with an `events` cold day 24 hours old, is not packaged again. | Its rows are not all there. |
 | A row written later for such a day stays a row. | The Nightscout API gives it with the day's made treatments. |
 | A treatment is deleted first, then each event that no treatment refers to. | An event of a treatment that stays, stays. |
@@ -242,7 +242,7 @@ units and timezone. It is in the event, not in a table of its own.
 
 ## Packaging
 
-Packaging runs for each site before its backup, where the truncation runs (`packageSite`, `data/db/package.go`).
+Packaging runs for each site before its backup, with the thinning of its device statuses (`packageDays`, `data/db/package.go`).
 
 1. Find the UTC days that ended and had a row written, changed or deleted since the last run. A site that was
    never packaged has all its days.
@@ -407,7 +407,7 @@ Each step is one PR, and the site works after each one.
 | 5b | Reports (AGP, time in range, daily dose) read the days built from series; a week or a month is built when read | Reports | **Built** |
 | 5b2 | The Summaries page lists days, weeks and months built when read | The Summaries page | **Built** |
 | 5c | **Remove the summaries:** the `summary_period` table, the freeze, the builds, **Regenerate summaries**. The stale marks are of cold days | Reports | **Built** |
-| 6 | The delete of packaged rows is for all sites, with one number of hot days. The size limit's truncate deletes only device reports. The site has no Truncate button. | Usage page | **Built** |
+| 6 | The delete of packaged rows is for all sites, with one number of hot days. The size limit's thinning changes only device reports. The site has no button to package it. | Usage page | **Built** |
 | 7 | The Storage page; Download Data as CSV; cheaper hot rows | | |
 
 `RETENTION_DELETE_ROWS` is `true` by default: the server deletes the packaged rows older than the hot days. Apps get
@@ -445,15 +445,17 @@ Each field of `summary_period` can be built from cold days:
 - **A change a person can see:** the mean and SD are of the 5-minute values, not of each reading. A site with a
   1-minute sensor gets a small difference.
 
-### Truncation (step 6)
+### Thinning (step 6)
 
-| Today | With cold days |
+This step took the place of truncation, which deleted old data.
+
+| Before | With cold days |
 | --- | --- |
 | Device reports thinned (10 min, 20 min, hourly) and deleted after 30 days; `utils/thin` | **Kept, shorter.** A report is thinned to one each 10 minutes after an hour, and deleted after 7 days. Its numbers are series, packaged before. |
 | A site over 1.5 times its limit: clear the JSON of device reports over a day old | **Kept for device reports only.** The JSON of treatments, doses and profile switches is not cleared. |
 | The same site, if still over: delete readings and treatments over 90 days old | **Removed.** It lost data. A row is deleted only once its day is packaged, and that is for all sites. |
-| The **Truncate** button | **Removed from the site.** The control site's Truncate runs the job's truncate for one site now, for all its data. It does nothing that the job does not do. |
-| Delete loop settings no record refers to | **Kept**, in the job's truncate. |
+| The site's **Truncate** button | **Removed from the site.** The control site's **Package** runs the site job for one site now, for all its data. It does nothing that the job does not do. |
+| Delete loop settings no record refers to | **Kept**, in the site job's thinning. |
 | Vacuum | **Kept**, for all sites: the job shrinks a DB when 10% or more of it is free pages. |
 | The size limit, writes refused at 4 times the limit, the abuse score | **Keep.** Packaging does not help a site that writes too many rows today. |
 

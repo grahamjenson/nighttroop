@@ -293,8 +293,8 @@ func TestHydrateSite(t *testing.T) {
 
 // A loop's status is kept whole for a day, as followers read a day of them; then only its predictions are cleared,
 // keeping the rest as sent and its updated_at: for every open site every 10 minutes, and for one site when it is
-// truncated
-func TestTruncateClearsOldLoopStatuses(t *testing.T) {
+// thinned
+func TestThinningClearsOldLoopStatuses(t *testing.T) {
 	_, controlDB, site := testutils.NewControlDBWithSite(t)
 	ctx, q := t.Context(), site.SiteDB.Queries()
 	aaps := `{"iob":{"iob":1.2},"suggested":{"bg":110,"COB":20,"reason":"COB 20","predBGs":{"IOB":[120,118]}},"enacted":{"rate":1,"predBGs":{"ZT":[120]}}}`
@@ -328,7 +328,7 @@ func TestTruncateClearsOldLoopStatuses(t *testing.T) {
 	}
 	updatedAt := report("aaps-old").UpdatedAt
 
-	require.NoError(t, controlDB.TruncateSites(ctx, controlDB.AllSites(), nil))
+	require.NoError(t, controlDB.PackageSites(ctx, controlDB.AllSites(), nil))
 	for device, status := range statuses {
 		require.JSONEq(t, status[1], *report(device + "-old").LoopStatusJson, "%s's status over a day old has no predictions", device)
 		require.Equal(t, new(1.2), report(device+"-old").LoopIob, "%s's IOB extracted from it is kept", device)
@@ -342,31 +342,31 @@ func TestTruncateClearsOldLoopStatuses(t *testing.T) {
 
 	// The job looks only at reports written in the last day, and those that turned a day old since then
 	create("aaps-written-before", "aaps", &aaps, 26*60)
-	require.NoError(t, db.TruncateSiteSince(ctx, site.SiteDB, time.Now().Add(time.Hour).UnixMilli()))
+	require.NoError(t, db.ThinSiteSince(ctx, site.SiteDB, time.Now().Add(time.Hour).UnixMilli()))
 	require.JSONEq(t, aaps, *report("aaps-written-before").LoopStatusJson, "a report written before since is not looked at")
 	start := time.Now()
 	createAt("turning-newest", "turning", &aaps, start.Add(time.Second))
 	createAt("turning-old", "turning", &aaps, start.Add(-24*time.Hour+200*time.Millisecond))
 	since := time.Now().Add(time.Millisecond)
 	time.Sleep(time.Until(start.Add(400 * time.Millisecond)))
-	require.NoError(t, db.TruncateSiteSince(ctx, site.SiteDB, since.UnixMilli()))
+	require.NoError(t, db.ThinSiteSince(ctx, site.SiteDB, since.UnixMilli()))
 	require.JSONEq(t, aapsCleared, *report("turning-old").LoopStatusJson, "a report written before since that turned a day old since is cleared")
 
-	// Truncating the site looks at them all
+	// Thinning the site looks at them all
 	// An in-memory DB has no size to record
-	sizeKB, err := controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+	sizeKB, err := controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 	require.NoError(t, err)
 	require.Nil(t, sizeKB)
 	require.JSONEq(t, aapsCleared, *report("aaps-written-before").LoopStatusJson)
 	require.JSONEq(t, aaps, *report("aaps-newest").LoopStatusJson)
 
-	_, err = controlDB.TruncateSite(ctx, "not-a-site")
+	_, err = controlDB.PackageSite(ctx, "not-a-site")
 	require.ErrorContains(t, err, "is not open")
 }
 
 // A pump as sent is kept only on its device's newest report with one; the others' are cleared,
 // keeping their pump's battery and reservoir columns
-func TestTruncateClearsOldPumps(t *testing.T) {
+func TestThinningClearsOldPumps(t *testing.T) {
 	_, controlDB, site := testutils.NewControlDBWithSite(t)
 	ctx, q := t.Context(), site.SiteDB.Queries()
 	pump := `{"battery":{"percent":60},"reservoir":100,"extended":{"ActiveProfile":"Default"}}`
@@ -385,15 +385,15 @@ func TestTruncateClearsOldPumps(t *testing.T) {
 		return report
 	}
 
-	require.NoError(t, controlDB.TruncateSites(ctx, controlDB.AllSites(), nil))
+	require.NoError(t, controlDB.PackageSites(ctx, controlDB.AllSites(), nil))
 	require.Nil(t, report("old").PumpJson, "an older pump is cleared")
 	require.Equal(t, new(60.0), report("old").PumpBatteryPercent, "its battery extracted from it is kept")
 	require.JSONEq(t, pump, *report("newest").PumpJson, "the newest with a pump is kept")
 }
 
-// Truncating a site deletes the loop settings no profile or device report refers to any more, such as a deleted
+// Thinning a site deletes the loop settings no profile or device report refers to any more, such as a deleted
 // profile's, but each app's last seen, and keeps those one does
-func TestTruncateDeletesUnreferencedLoopSettings(t *testing.T) {
+func TestThinningDeletesUnreferencedLoopSettings(t *testing.T) {
 	_, controlDB, site := testutils.NewControlDBWithSite(t)
 	ctx, q := t.Context(), site.SiteDB.Queries()
 	ids := map[string]string{}
@@ -427,8 +427,8 @@ func TestTruncateDeletesUnreferencedLoopSettings(t *testing.T) {
 		return true
 	}
 
-	// The job's truncate, as before each backup, deletes them
-	require.NoError(t, controlDB.TruncateSites(ctx, controlDB.AllSites(), nil))
+	// The site job, as before each backup, deletes them
+	require.NoError(t, controlDB.PackageSites(ctx, controlDB.AllSites(), nil))
 	for _, name := range []string{"loop", "remote", "configuration", "loop-newest", "aaps-newest"} {
 		require.True(t, kept(name), "%s's settings are kept", name)
 	}
@@ -499,7 +499,7 @@ func (f *deviceReportsFixture) remaining() map[string]bool {
 // A device's reports are all kept for the last hour, then the newest in every 10 minutes until a week old, when all
 // are deleted. It keeps its newest however old, until a week. A deleted report is neither removed, until a week, nor
 // kept in another's place.
-func TestTruncateThinsOldDeviceReports(t *testing.T) {
+func TestThinningOldDeviceReports(t *testing.T) {
 	_, controlDB, site := testutils.NewControlDBWithSite(t)
 	f := &deviceReportsFixture{t: t, q: site.SiteDB.Queries(), reports: map[string]deviceReportMade{}}
 	now, day := time.Now(), 24*time.Hour
@@ -513,7 +513,7 @@ func TestTruncateThinsOldDeviceReports(t *testing.T) {
 	f.delete(fmt.Sprintf("aaps-%d", (3*day+time.Hour)/time.Minute+2))
 	f.delete(fmt.Sprintf("aaps-%d", (7*day+time.Hour)/time.Minute+2))
 
-	require.NoError(t, controlDB.TruncateSites(t.Context(), controlDB.AllSites(), nil))
+	require.NoError(t, controlDB.PackageSites(t.Context(), controlDB.AllSites(), nil))
 	remaining := f.remaining()
 	removed := 0
 	for id, report := range f.reports {

@@ -265,8 +265,8 @@ type ServerConfig struct {
 	// BackfillDays is how far back before a site's oldest glucose reading a backfill fetches records
 	BackfillDays int
 
-	// Truncate Config
-	TruncateIntervalInSeconds int
+	// UpkeepIntervalInSeconds is how often the logs DB is trimmed and the jobs are summarised
+	UpkeepIntervalInSeconds int
 	// LogsDBMaxRowsPerTable is how many of the newest logs, events and errors are kept in each of their tables
 	LogsDBMaxRowsPerTable int
 
@@ -487,8 +487,7 @@ func readServerConfig(mode consts.ServerMode, dotenv map[string]string) (ServerC
 		RetentionHotDays:    max(configIntSelect(dotenv, "RETENTION_HOT_DAYS", retention.DefaultHotDays), retention.MinHotDays),
 		RetentionDeleteRows: configStringSelect(dotenv, "RETENTION_DELETE_ROWS", "true") != "false",
 
-		// Truncate Config
-		TruncateIntervalInSeconds: configIntSelect(dotenv, "TRUNCATE_INTERVAL_IN_SECONDS", 60),
+		UpkeepIntervalInSeconds: configIntSelect(dotenv, "UPKEEP_INTERVAL_IN_SECONDS", 60),
 		LogsDBMaxRowsPerTable:     configIntSelect(dotenv, "LOGS_DB_MAX_ROWS_PER_TABLE", 100000),
 		SlowQueryMS:               configIntSelect(dotenv, "SLOW_QUERY_MS", 100),
 		QuerySamplePercent:        configIntSelect(dotenv, "QUERY_SAMPLE_PERCENT", 10),

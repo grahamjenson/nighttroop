@@ -159,16 +159,22 @@ func (l *LogsDB) SiteWeekStartChangedEvent(ctx context.Context, siteID string, b
 	l.event(ctx, siteID, events.SiteWeekStartChanged, SiteTimezoneChangedAttributes{By: by, From: from, To: to})
 }
 
-type SiteTruncatedAttributes struct {
+type SitePackagedAttributes struct {
 	By           string `json:"by"`
 	BeforeSizeKB *int64 `json:"before_size_kb"`
 	AfterSizeKB  *int64 `json:"after_size_kb"`
 }
 
-// SiteTruncatedEvent records by, a control identity, a site admin or the size limit, truncating a site's DB, which
-// started at started, and its size before and after
-func (l *LogsDB) SiteTruncatedEvent(ctx context.Context, siteID string, by string, started time.Time, beforeSizeKB *int64, afterSizeKB *int64) {
-	l.finishedEvent(ctx, siteID, events.SiteTruncated, started, SiteTruncatedAttributes{By: by, BeforeSizeKB: beforeSizeKB, AfterSizeKB: afterSizeKB})
+// SitePackagedEvent records by, a control identity, packaging a site's days and thinning its device statuses, which
+// started at started, and its DB's size before and after
+func (l *LogsDB) SitePackagedEvent(ctx context.Context, siteID string, by string, started time.Time, beforeSizeKB *int64, afterSizeKB *int64) {
+	l.finishedEvent(ctx, siteID, events.SitePackaged, started, SitePackagedAttributes{By: by, BeforeSizeKB: beforeSizeKB, AfterSizeKB: afterSizeKB})
+}
+
+// SiteThinnedEvent records by, the size limit, thinning harder the device statuses of a site far over it, as
+// SitePackagedEvent does
+func (l *LogsDB) SiteThinnedEvent(ctx context.Context, siteID string, by string, started time.Time, beforeSizeKB *int64, afterSizeKB *int64) {
+	l.finishedEvent(ctx, siteID, events.SiteThinned, started, SitePackagedAttributes{By: by, BeforeSizeKB: beforeSizeKB, AfterSizeKB: afterSizeKB})
 }
 
 type SiteEmailedAttributes struct {

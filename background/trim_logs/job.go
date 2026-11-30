@@ -15,7 +15,7 @@ import (
 func SetupCron(c cron.CronScheduler, config *config.ServerConfig, logsDB *db.LogsDB) {
 	// Each minute, a summary of the requests refused before they signed in, which are each only a debug log
 	c.AddFunc("SumRefusedRequests", "@every 1m", func(ctx context.Context) error { aslog.RefusedRequests.Flush(ctx); return nil })
-	c.AddFunc("TrimLogsDB", fmt.Sprintf("@every %ds", config.TruncateIntervalInSeconds), func(ctx context.Context) error {
+	c.AddFunc("TrimLogsDB", fmt.Sprintf("@every %ds", config.UpkeepIntervalInSeconds), func(ctx context.Context) error {
 		return logsDB.Trim(ctx, int64(config.LogsDBMaxRowsPerTable))
 	})
 }

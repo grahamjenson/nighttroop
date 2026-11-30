@@ -223,7 +223,7 @@ func pumpStatus(source *sitedb.DeviceReport) *nightscoutmodels.PumpStatus {
 }
 
 // loopStatus is the loop's status, given back as its openaps or loop object: as it was sent, without its predictions
-// once a day old, or, for one cleared whole by an earlier truncate, as what was extracted of it, its IOB and COB. It is
+// once a day old, or, for one cleared whole by an earlier thinning, as what was extracted of it, its IOB and COB. It is
 // nil without a loop.
 func loopStatus(source *sitedb.DeviceReport) json.RawMessage {
 	if source.LoopName == nil {

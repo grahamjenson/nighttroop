@@ -48,7 +48,7 @@ func TestPackagingTreatments(t *testing.T) {
 		_, err := q.CreateFoodIntake(ctx, food)
 		require.NoError(t, err)
 	}
-	_, err = controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+	_, err = controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 	require.NoError(t, err)
 
 	// series is a day of a series: its values, how many steps have one, and their total
@@ -109,7 +109,7 @@ func TestPackagingTreatments(t *testing.T) {
 	// A dose deleted empties its step when the day is packaged again
 	_, err = q.SoftDeleteInsulinDose(ctx, sitedb.SoftDeleteInsulinDoseParams{ID: "lantus"})
 	require.NoError(t, err)
-	_, err = controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+	_, err = controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 	require.NoError(t, err)
 	_, with, _ = series("insulin_basal", day)
 	require.Zero(t, with)

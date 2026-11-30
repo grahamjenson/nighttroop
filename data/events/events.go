@@ -16,13 +16,16 @@ import (
 type Name string
 
 const (
-	SiteCreated   Name = "site_created"
-	SiteDisabled  Name = "site_disabled"
-	SiteEnabled   Name = "site_enabled"
-	SiteDeleted   Name = "site_deleted"
-	SiteArchived  Name = "site_archived"
-	SiteHydrated  Name = "site_hydrated"
-	SiteTruncated Name = "site_truncated"
+	SiteCreated  Name = "site_created"
+	SiteDisabled Name = "site_disabled"
+	SiteEnabled  Name = "site_enabled"
+	SiteDeleted  Name = "site_deleted"
+	SiteArchived Name = "site_archived"
+	SiteHydrated Name = "site_hydrated"
+	// SitePackaged is the site job run for a site now, by a control admin: its days packaged and its device statuses
+	// thinned. SiteThinned is a site far over its DB size limit having its device statuses thinned harder.
+	SitePackaged Name = "site_packaged"
+	SiteThinned  Name = "site_thinned"
 	// SiteEmailed is a control admin sending one of the pre-built emails to a site's verified email
 	SiteEmailed Name = "site_emailed"
 	// SiteDBMadeEmpty is a control admin making an unavailable site's DB again, empty
@@ -65,7 +68,7 @@ const (
 )
 
 // Persisted are the events kept in the logs DB. A model change is not, as the site's DB row is its record.
-var Persisted = []Name{SiteCreated, SiteDisabled, SiteEnabled, SiteDeleted, SiteArchived, SiteHydrated, SiteTruncated, SiteEmailed, SiteDBMadeEmpty, SiteDBUploaded, SiteVersionRestored, SiteDBMissing, SitesBackedUp,
+var Persisted = []Name{SiteCreated, SiteDisabled, SiteEnabled, SiteDeleted, SiteArchived, SiteHydrated, SitePackaged, SiteThinned, SiteEmailed, SiteDBMadeEmpty, SiteDBUploaded, SiteVersionRestored, SiteDBMissing, SitesBackedUp,
 	SiteAdminRecovered, IdentityCredentialsChanged, ConnectorTurnedOff, ConnectorBackfilled, ConnectorRecordsAdded, SiteTimezoneChanged, SiteWeekStartChanged, AlarmCreated, AlarmSnoozed, AlarmDeleted, SignedIn, SignInFailed, SignedInByControl, SiteDBDownloadedByControl, ResourceHigh, ResourceRecovered}
 
 // PersistedNames are the persisted events' names, to pick from

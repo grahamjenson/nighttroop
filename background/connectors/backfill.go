@@ -156,7 +156,7 @@ func (b *ConnectorJobManager) backfill(jobInfo *ConnectorJobInfo, backfill Backf
 }
 
 // backfillNightscout copies each collection's documents dated from from to to, newest first a page at a time, but no
-// device statuses older than deviceStatusBackfillAge. It copies each of the rest, though the site's truncation keeps
+// device statuses older than deviceStatusBackfillAge. It copies each of the rest, though the site job's thinning keeps
 // only some: the site job packages their IOB, COB, reservoir and batteries each 5 minutes before it thins them, and a
 // backfilled status has no loop status or pump as sent, so it is small.
 func (b *ConnectorJobManager) backfillNightscout(ctx context.Context, jobInfo *ConnectorJobInfo, rangeFrom, to time.Time) (int, error) {

@@ -11,7 +11,7 @@
     1. P3: The Interventions report of a week beside the week before
     1. P2: The Interventions report of a period older than the hot days (`RETENTION_HOT_DAYS`) has no interventions,
        as their rows are deleted: read their records and reasons from the days' cold events
-1. Entry/Treatments Compression/truncation. Not holding onto years of full data, keep only the necessary stuff.
+1. Cold days and thinning: not holding onto years of full data, keep only the necessary stuff.
     1. P3: A made treatment is not read or deleted by its `_id`: its `_id` does not say which day it is of
     1. P2: A treatment written late for a day whose rows are deleted stays a row for ever: add it to the day's
        cold days and delete it
@@ -21,7 +21,7 @@
        reason (it is one of the last 2 days, or has a treatment written)
     1. P2: The 31 hot days are about 11.5 MB of a looping site: no `event_groups` row for an automatic record
     1. P4: A site's DB size on its pages, and for its write limits (3 and 4 times its size limit), counts the free
-       pages a truncate leaves, under 10% of it: measure it without them, as the truncate of a site far over its
+       pages the site job leaves, under 10% of it: measure it without them, as the thinning of a site far over its
        limit does
 1. e2e restore and archive testing
 1. Performance testing (cost estimate for running full node)
@@ -60,14 +60,14 @@
         1. P2: Score a site's rate-limit refusals too: a count for each site that halves every hour, of refusals by the
            normal site and identity limits only (not the abuse throttle, nor a Blocked refusal, so they cannot feed
            themselves). Signal c ÷ (c + 50), at most 0.79 alone, and at most 0.79 with the connectors together
-        1. P2: Over use: each write also spends 1 from `site_post_flagged` (each record of a batch); truncate the site
-           harder (step 1, then step 2 if it is still over use). Replace `FlaggedForAbuse`'s 3 times and
-           `hardTruncateSizeFactor`'s 1.5 times with the levels
-        1. P2: Abusive: each write costs 4 from `site_post_flagged`; truncate step 2 at once
+        1. P2: Over use: each write also spends 1 from `site_post_flagged` (each record of a batch); thin the site's
+           device statuses harder, then delete its packaged rows at once if it is still over use. Replace `FlaggedForAbuse`'s 3 times and
+           `hardThinSizeFactor`'s 1.5 times with the levels
+        1. P2: Abusive: each write costs 4 from `site_post_flagged`; delete its packaged rows at once
         1. P2: Blocked: refuse every write with 403 and say why, except glucose readings (the site's glucose create, every
            Nightscout `entries` write on v1, v3 and live updates), sign in and out, alarm snooze, Alexa and Google Home,
-           and Truncate; its connectors sync glucose only. Reads are never refused
-        1. P2: Delete a site's old records (truncate step 2) only while it is also over its size limit, as deleting does
+           and Package; its connectors sync glucose only. Reads are never refused
+        1. P2: Delete a site's packaged rows at once only while it is also over its size limit, as deleting does
            not help a site whose level comes from refusals or connectors
         1. P3: Record an event when a site's level changes, and sort the control sites list by abuse score
 

@@ -53,7 +53,7 @@ func TestSummaryDayFromColdDays(t *testing.T) {
 
 	rows, err := buildSummaryDaily(ctx, q, siteContext, date, time.Now().UnixMilli())
 	require.NoError(t, err)
-	_, err = controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+	_, err = controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 	require.NoError(t, err)
 	// Before the site is packaged, and where it has data written since, the day is built from its rows
 	days, err := builtSummaryDays(ctx, q, siteContext, date, date, time.Now(), false)

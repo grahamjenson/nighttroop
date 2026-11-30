@@ -85,7 +85,7 @@ func TestDeletingPackagedTreatments(t *testing.T) {
 	all := map[string]int{"event_groups": 3, "insulin_doses": 2, "food_intakes": 2, "temp_basals": 1, "temp_targets": 1, "activities": 1, "notification_events": 1, "profile_switches": 4}
 	require.Equal(t, all, rows())
 	packageDays := func() {
-		_, err := controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+		_, err := controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 		require.NoError(t, err)
 	}
 	total := func(kind string, of time.Time) float64 {
@@ -160,9 +160,9 @@ func TestDeletingPackagedTreatments(t *testing.T) {
 	require.Len(t, events(old).Events, 7)
 }
 
-// Truncating a site again before its old days have settled, as an admin may, packages them again unchanged, which does
+// Packaging a site again before its old days have settled, as an admin may, packages them again unchanged, which does
 // not restart their wait, so their rows are still deleted once they settle
-func TestTruncatingAgainDoesNotHoldBackDeletingPackagedRows(t *testing.T) {
+func TestPackagingAgainDoesNotHoldBackDeletingPackagedRows(t *testing.T) {
 	_, controlDB, site := testutils.NewControlDBWithSite(t)
 	settle := db.PackagedSettle
 	t.Cleanup(func() { db.PackagedSettle = settle })
@@ -172,7 +172,7 @@ func TestTruncatingAgainDoesNotHoldBackDeletingPackagedRows(t *testing.T) {
 	_, err := q.CreateInsulinDose(ctx, sitedb.CreateInsulinDoseParams{ID: "bolus", Dose: 4, OccurredAt: old.Add(5 * time.Hour).UnixMilli(), CreatedByIdentityName: "phone"})
 	require.NoError(t, err)
 	doses := func() int {
-		_, err := controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+		_, err := controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 		require.NoError(t, err)
 		rows, err := q.AllInsulinDoses(ctx, sitedb.AllInsulinDosesParams{Limit: 10})
 		require.NoError(t, err)
@@ -181,7 +181,7 @@ func TestTruncatingAgainDoesNotHoldBackDeletingPackagedRows(t *testing.T) {
 
 	require.Equal(t, 1, doses(), "packaged, and not yet settled")
 	time.Sleep(120 * time.Millisecond)
-	require.Equal(t, 1, doses(), "truncated again before it settled")
+	require.Equal(t, 1, doses(), "packaged again before it settled")
 	time.Sleep(120 * time.Millisecond)
 	require.Equal(t, 0, doses(), "settled since it was first packaged")
 }
@@ -214,8 +214,8 @@ func TestEventsDeletedAtOnceStayInTheirDay(t *testing.T) {
 	must(q.CreateInsulinDose(ctx, sitedb.CreateInsulinDoseParams{ID: "bolus", Dose: 4, OccurredAt: at, CreatedByIdentityName: by}))
 	must(q.CreateEventGroup(ctx, sitedb.CreateEventGroupParams{ID: "bolus-group", GroupType: "Correction Bolus", InsulinDoseID: new("bolus"), OccurredAt: at, CreatedByIdentityName: by}))
 	must(q.CreateFoodIntake(ctx, sitedb.CreateFoodIntakeParams{ID: "breakfast", Carbs: new(30.0), OccurredAt: next.Add(time.Hour).UnixMilli(), CreatedByIdentityName: by}))
-	truncate := func() {
-		_, err := controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+	packageSite := func() {
+		_, err := controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 		require.NoError(t, err)
 	}
 	day := func(of time.Time) retention.EventsDay {
@@ -227,14 +227,14 @@ func TestEventsDeletedAtOnceStayInTheirDay(t *testing.T) {
 	}
 
 	// Packaged with every row, then a person deletes a note, as can happen before the server deletes rows
-	truncate()
+	packageSite()
 	require.Contains(t, eventIDs(day(old)), "mistake")
 	_, err := q.SoftDeleteNotificationEvent(ctx, sitedb.SoftDeleteNotificationEventParams{ID: "mistake", UpdatedByIdentityName: &by})
 	require.NoError(t, err)
 
 	// The server deletes rows: the events-only ones at once, while the bolus and its treatment wait for the day to settle
 	cfg.RetentionDeleteRows = true
-	truncate()
+	packageSite()
 	_, err = q.GetActivity(ctx, sitedb.GetActivityParams{ID: "walk", IncludeDeleted: true})
 	require.ErrorIs(t, err, sql.ErrNoRows)
 	_, err = q.GetEventGroup(ctx, sitedb.GetEventGroupParams{ID: "site", IncludeDeleted: true})
@@ -247,7 +247,7 @@ func TestEventsDeletedAtOnceStayInTheirDay(t *testing.T) {
 	// keeps the temp target in force at its start, though its row is gone
 	must(q.CreateFoodIntake(ctx, sitedb.CreateFoodIntakeParams{ID: "late snack", Carbs: new(10.0), OccurredAt: old.Add(22 * time.Hour).UnixMilli(), CreatedByIdentityName: by}))
 	must(q.CreateFoodIntake(ctx, sitedb.CreateFoodIntakeParams{ID: "late lunch", Carbs: new(50.0), OccurredAt: next.Add(12 * time.Hour).UnixMilli(), CreatedByIdentityName: by}))
-	truncate()
+	packageSite()
 	require.ElementsMatch(t, []any{"walk", "memo", "overnight", "site", "bolus", "late snack"}, eventIDs(day(old)))
 	inForce := []any{}
 	for _, event := range day(next).InForce {
@@ -276,7 +276,7 @@ func TestADayWithNoEventsIsPackagedAndItsRowsDeleted(t *testing.T) {
 	require.NoError(t, err)
 
 	for range 2 {
-		_, err = controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+		_, err = controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 		require.NoError(t, err)
 	}
 	row, err := q.GetColdDay(ctx, sitedb.GetColdDayParams{Kind: "events", Date: old.Format(time.DateOnly)})
@@ -317,7 +317,7 @@ func TestADayWithTooManyEventsKeepsTheMostImportant(t *testing.T) {
 	require.NoError(t, err)
 
 	for range 2 {
-		_, err = controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+		_, err = controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 		require.NoError(t, err)
 	}
 	row, err := q.GetColdDay(ctx, sitedb.GetColdDayParams{Kind: "events", Date: old.Format(time.DateOnly)})
@@ -359,7 +359,7 @@ func TestEventsOfTheHotDaysAreNotDeleted(t *testing.T) {
 		must(q.CreateEventGroup(ctx, sitedb.CreateEventGroupParams{ID: "site-" + age, GroupType: "Site Change", OccurredAt: at, CreatedByIdentityName: by}))
 	}
 	for range 3 {
-		_, err := controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+		_, err := controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 		require.NoError(t, err)
 	}
 	for age := range ages {
@@ -406,7 +406,7 @@ func TestRunningModesInForceAreKept(t *testing.T) {
 	require.NoError(t, err)
 
 	for range 2 {
-		_, err = controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+		_, err = controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 		require.NoError(t, err)
 	}
 	groups, err := q.AllEventGroups(ctx, sitedb.AllEventGroupsParams{IncludeDeleted: true, Limit: 100})
@@ -434,7 +434,7 @@ func TestRunningModesInForceAreKept(t *testing.T) {
 	newer.OccurredAt = old.AddDate(0, 0, 1).UnixMilli()
 	_, err = q.CreateEventGroup(ctx, newer)
 	require.NoError(t, err)
-	_, err = controlDB.TruncateSite(ctx, site.SiteDB.Subdomain)
+	_, err = controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 	require.NoError(t, err)
 	groups, err = q.AllEventGroups(ctx, sitedb.AllEventGroupsParams{Limit: 100})
 	require.NoError(t, err)

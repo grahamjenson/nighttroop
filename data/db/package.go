@@ -19,7 +19,7 @@ import (
 // dayMs is a UTC day, which a cold day is
 const dayMs = int64(24 * time.Hour / time.Millisecond)
 
-// packageSite packages the site's days that had a row written since since, in ms, 0 for all of them, into cold_days, each
+// packageDays packages the site's days that had a row written since since, in ms, 0 for all of them, into cold_days, each
 // kind of data as a series. A site never packaged has all its days packaged.
 //
 // Glucose: each day that ended, the newest CGM reading of the best source in each 5 minutes. When the server deletes
@@ -32,11 +32,11 @@ const dayMs = int64(24 * time.Hour / time.Millisecond)
 // Treatments (the basal rate, insulin and carbs every 5 minutes): each day that ended, see packageTreatmentDays.
 //
 // What a loop's phone reports (its IOB and COB, the pump's reservoir, the batteries): each day up to now, today too,
-// as device reports are thinned from an hour old (truncateSite), so it runs before they are, and a day keeps the
+// as device reports are thinned from an hour old (thinSite), so it runs before they are, and a day keeps the
 // values it has.
 //
-// See docs/retention.md for the other tables, the summaries and the truncation this is to take the place of.
-func (db *ControlDB) packageSite(ctx context.Context, site *SiteDB, since int64, now time.Time) error {
+// See docs/retention.md for the other tables and the summaries.
+func (db *ControlDB) packageDays(ctx context.Context, site *SiteDB, since int64, now time.Time) error {
 	q, today := site.Queries(), now.UTC().Truncate(24*time.Hour)
 	hot := retention.HotSince(now, db.ServerConfig.RetentionHotDays)
 	if packaged, err := q.HasColdDays(ctx); err != nil {

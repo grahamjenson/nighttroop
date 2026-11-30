@@ -154,7 +154,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 - An unavailable site has a red Unavailable badge in the sites list and on its page.
 - An unavailable site's actions start with what fixes it, Upload DB then New Empty DB.
-- Open Site, Download DB, Truncate and Archive need its DB. In place of their buttons, they say "Its DB is
+- Open Site, Download DB, Package and Archive need its DB. In place of their buttons, they say "Its DB is
   unavailable. Fix it first, in Actions."
 - Disable is still offered as for any site.
 
@@ -255,7 +255,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
     sums its tables' records. Hover names a part;
   - a site table has the name of the page that shows it (for example, Device Status for `device_reports`), with its
     table name on hover. A table with no page keeps its table name;
-  - table sizes as last measured (at creation, by the 5-minute site measurement after a size change, at truncate), not
+  - table sizes as last measured (at creation, by the 5-minute site measurement after a size change, at package), not
     read from the whole DB.
 - Tiles: last seen, last written to, identities (people and devices), time since last error.
 - Backup tiles:
@@ -281,7 +281,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   it is offered. The page shows the change.
 - Actions, at the top, has the actions that do not stop the site or remove its data: Open Site, Download DB and
   Enable.
-- Dangerous Actions, the last card of the page in red, has Disable, Truncate and Archive, in that order. Only an admin
+- Dangerous Actions, the last card of the page in red, has Disable, Package and Archive, in that order. Only an admin
   sees it.
 
 | Action | When | Result |
@@ -291,7 +291,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 | Enable | A disabled site, after a confirmation | Served again. Its data is as it was. |
 | Archive | After disable. S3 is necessary. | A compressed copy of its DB is uploaded to S3, and kept in the backup folder here (`data/backup/site/<letter>/<site>.sqlite.lz4`). Its DB here is deleted. Without S3 (not connected, not working or off), it is refused: "a site can only be archived when its data can be uploaded to S3". The site stays disabled, with its DB here. |
 | Restore | From the archived sites page | Restored from the copy in the backup folder here first, else from S3, migrated, and live again. A restored DB that does not open or migrate still makes it live, but unavailable, its DB kept here, with a toast saying so, and its page offers the fixes. Without S3 and without a copy here, it is refused and stays archived. |
-| Truncate | Live or disabled, any size | Runs the site job's truncate for the site now, for all its data: packages its days, deletes the packaged rows older than the hot days, thins its device statuses. It does nothing that the job does not do. |
+| Package | Live or disabled, any size | Runs the site job for the site now, for all its data: packages its days, deletes the packaged rows older than the hot days, thins its device statuses. It does nothing that the job does not do. A "Site packaged" event shows the size before and after. |
 
 - Download DB (`/sites/{id}/db`):
   - the same zip and code as a site admin's Download Data: `<site>-<date>.zip` holding `<site>-<date>.sqlite`, a
@@ -1662,7 +1662,7 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
   are not changed.
 - A Nightscout backfill copies each device status of the last 30 days. Then the site job packages their IOB, COB,
   reservoir and batteries of each 5 minutes, thins the statuses and deletes those over 7 days old (see Device status
-  truncation). Thus a backfilled
+  thinning). Thus a backfilled
   day has its IOB and COB each 5 minutes.
 
 #### Connectors page status
@@ -2545,7 +2545,7 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
   - Daily dose, basal and carbs: the mean of its days that are over, or of all its days with data if none is over.
   - Loop IOB and COB: the mean of its days at that time of day.
 - A day's loop IOB and COB: the newest loop device report in that 5 minutes, else the 5 minutes before, else null.
-  A kept day keeps them after truncation.
+  A kept day keeps them after thinning.
 
 ### Backups and limits
 
@@ -2623,8 +2623,8 @@ With `S3_URL`:
 - While S3 is off, a site uploaded before is copied at most one time each interval, not at each tick. Its copy uploads
   at the next tick after S3 is on.
 - A live site that is not open is left out. The other sites are backed up.
-- Each tick deletes the sites never used, then truncates each site just before its backup copy. A site with no write
-  is not truncated, as it does not grow.
+- Each tick deletes the sites never used, then packages each site just before its backup copy. A site with no write
+  is not packaged, as it does not grow.
 - If a live site is not uploaded yet, such as a new or restored site, it uploads at the next tick, written or not.
 - The control DB records on each site:
   - when the site was last copied, and the size of the copy on disk;
@@ -2775,7 +2775,7 @@ Before it backs up a site written to, at most every hour, the server packages th
 - The body of a row is packed bytes. Its first bytes say its version (1) and its shape (series), and its step and
   scale. A body with a version or a shape the server does not know is an error.
 - A run packages only the days that had a CGM reading written, changed or deleted since the run before. A site that
-  was never packaged has all its days packaged. The control site's **Truncate** packages all days.
+  was never packaged has all its days packaged. The control site's **Package** packages all days.
 - If `RETENTION_DELETE_ROWS` is `false`, the server deletes no reading. The default is that it deletes.
 - Unless `RETENTION_DELETE_ROWS` is `false`, the server deletes the CGM readings older than `RETENTION_HOT_DAYS` days
   (default 31, minimum 3).
@@ -2866,7 +2866,7 @@ days: insulin doses, food intakes, temp basals, temp targets, activities, notes 
   - A temp target in force at midnight stays in force in the next day, after its row is deleted.
 - Other rows are deleted only when that cold day is 24 hours old. Their series are made from rows.
   - If a day is packaged again with no change and no row of it written since, its cold days keep their time. A
-    second **Truncate** does not make the wait start again.
+    second **Package** does not make the wait start again.
 - The day's cold days keep the carbs, the insulin, the basal rate and the events of the deleted rows.
 - A treatment is deleted with its events. An event of a treatment that is not deleted is not deleted.
 - The newest profile switch with no end is not deleted. A profile switch that ends in the hot days is not deleted.
@@ -2904,9 +2904,9 @@ Unless `RETENTION_DELETE_ROWS` is `false`, the Nightscout API makes the `treatme
   search of deleted records; a search sorted oldest first or by `srvModified`; API v3 `history`.
 - A loop's insulin doses and temp basals are not made. A made treatment is not found by its `_id` (404).
 
-#### Device status truncation
+#### Device status thinning
 
-Before it backs up a site written to, at most every hour, the server truncates it:
+Before it backs up a site written to, at most every hour, the server thins its device statuses:
 
 - Loop status (`openaps` or `loop`): kept as sent for 1 day. Followers (e.g. LoopFollow) read a day of statuses.
   - If a status is more than 1 day older than now and its device's newest status, the predictions are removed.
@@ -2926,15 +2926,15 @@ Before it backs up a site written to, at most every hour, the server truncates i
     suspended are packaged into its day's cold days (see Packaging of old days). Those are kept.
 - The job reads statuses written since the last backup of the site, or in the last day if that is longer.
   - It also reads statuses that became 1 day old in that time.
-- The control site's **Truncate** reads all statuses.
+- The control site's **Package** reads all statuses.
   - It also clears those older than a day (e.g. a device's newest from before it stopped reports for a day).
 - Then the job deletes loop settings that no profile or device status refers to, except each app's last seen.
-- After it packages and truncates a site, the job shrinks the site's DB if 10% or more of it is free pages. Thus
+- After it packages and thins a site, the job shrinks the site's DB if 10% or more of it is free pages. Thus
   the disk space of deleted rows is given back. If less is free, the next records fill the free pages.
 
-#### Truncation of a site far over its size limit
+#### Thinning of a site far over its size limit
 
-If a site's DB is over 1.5 times its DB size limit (30 MB at the 20 MB default), the backup also truncates its
+If a site's DB is over 1.5 times its DB size limit (30 MB at the 20 MB default), the backup also thins its
 device statuses harder:
 
 - It clears the JSON of device statuses over 1 day old: loop status, override, pump and uploader.
@@ -2942,7 +2942,7 @@ device statuses harder:
 - It changes no other record. A reading, a treatment or an event is deleted only after its day is packaged (see
   Packaging of old days), so no data is lost.
 - The job measures the DB without its free pages, to find if the site is over 1.5 times its limit.
-- If it changed records, the job records the new DB size. A "Site truncated" event by "size limit" shows the size
+- If it changed records, the job records the new DB size. A "Site thinned" event by "size limit" shows the size
   before and after.
 - If the DB is not on disk (in memory), or the site has no limit, the job does not do this.
 - Records keep their `updated_at`, so clients do not read them again.
@@ -2970,8 +2970,8 @@ device statuses harder:
 - Over 4 times its DB size limit (80 MB for a 20 MB limit), each write that adds to the site's DB is refused, however
   many flagged writes it has left, by its DB size on disk then:
   - The Nightscout API's writes, and the site's data and presets created or changed: 429, with `Retry-After: 3600`
-    (the hour truncation takes) and the message `This site's data is far over its storage limit, so nothing more is
-    stored until some is deleted or the site is truncated`.
+    (the hour thinning takes) and the message `This site's data is far over its storage limit, so nothing more is
+    stored until some is deleted or the site is thinned`.
   - Live updates (`dbAdd`, `dbUpdate`, `dbUpdateUnset`): refused with that message.
   - Its connectors' syncs and backfills store nothing.
   - Deletes, its settings, identities and sign in and out still work, so the site can be made smaller.
@@ -3006,7 +3006,7 @@ device statuses harder:
   - Amber: Over use.
   - Red: Abusive and Blocked.
 - The server does not treat a site differently by its level yet. The [abuse flag](#abuse-flag) and the
-  [truncation of a site far over its size limit](#truncation-of-a-site-far-over-its-size-limit) still use the DB size.
+  [thinning of a site far over its size limit](#thinning-of-a-site-far-over-its-size-limit) still use the DB size.
 
 #### Server load
 
@@ -3284,7 +3284,7 @@ device statuses harder:
   - a bar and key of the largest tables with records, size and share, the rest as Other, as last measured.
 - The key names each table by the page that shows it, such as Glucose Readings or Device Status, not by its table name.
 - On a phone the key fits the window, with no sideways scroll.
-- It has no button to truncate the site. The server truncates each site before its backup, and an admin of the
+- It has no button to package the site. The server packages each site before its backup, and an admin of the
   control site can run that for one site.
 - "Download Data" downloads `<site>-<date>.zip`, with a DB snapshot `<site>-<date>.sqlite`.
 - A site has only a few downloads a minute.

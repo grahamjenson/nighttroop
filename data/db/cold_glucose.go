@@ -58,7 +58,7 @@ func eachColdDay(ctx context.Context, q *sitedb.Queries, kind string, from, to i
 // ColdGlucoseReadings are the CGM readings of the site's packaged days from from up to, not including, to, in ms, the
 // newest first, or the oldest, at most limit of them: one for each step of a day's glucose series that has a value
 // and that keep takes, at the start of its step. They are made as rows are, so what reads rows reads them, but they are not in the
-// DB: a day's rows are deleted once they are old (see packageSite), and its cold day is what is left of them.
+// DB: a day's rows are deleted once they are old (see packageDays), and its cold day is what is left of them.
 func ColdGlucoseReadings(ctx context.Context, q *sitedb.Queries, from, to int64, limit int, oldestFirst bool, keep func(at int64, mgdl float64) bool) ([]*sitedb.GlucoseReading, error) {
 	first, last := from, to
 	var readings []*sitedb.GlucoseReading

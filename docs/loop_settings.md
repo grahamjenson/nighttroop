@@ -15,8 +15,8 @@ records sent often:
 **Note:** A device status's `openaps` and `loop` objects are not settings. They are the loop's state at that cycle:
 IOB, COB, predictions, what it enacted, and the cycle's effective ISF, CR and targets.
 
-They change every cycle, and stay in `device_reports.loop_status_json`. After a day, the truncate before each backup
-removes their predictions, and keeps the rest.
+They change every cycle, and stay in `device_reports.loop_status_json`. After a day, the site job's thinning before each
+backup removes their predictions, and keeps the rest.
 
 ## The table
 
@@ -80,13 +80,12 @@ each setting whose value differs, was added or was removed, old then new:
   - AAPS's configuration has none.
 - **Other values:** as sent. Text as it is, anything else as JSON.
 
-## Truncating
+## Thinning
 
-- Truncating a site (My Account's Truncate, or control's) deletes the sets no profile or device report refers to
-  (examples: their device reports were thinned or deleted, or a profile was deleted).
+- The site job, before each backup or from the control site's **Package**, deletes the sets no profile or device
+  report refers to (examples: their device reports were thinned or deleted, or a profile was deleted).
 - It keeps each app's last seen set: its current settings, which AAPS sends only now and then.
-- The job every 10 minutes does not delete sets. Exception: if a site is over 1.5 times its DB size limit, the job
-  deletes them as a truncate does.
+- The site job runs before each backup of a site written to, at most every hour.
 - Deleting a site deletes its whole DB, with `loop_settings`.
 
 ## History and limits

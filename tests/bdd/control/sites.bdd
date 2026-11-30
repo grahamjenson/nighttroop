@@ -105,16 +105,16 @@ ASSERT_TEXT_EQUALS #control--site--backup-uploaded Never
 SCREENSHOT site_backup
 ASSERT_VISIBLE #control--site--identities--table td >> text=pwd_phone
 // Its actions are a grid, each saying what it does: one not disabled cannot be archived, which says when it is offered,
-// but one no one has used can be disabled, and one whose DB is here, however small, can be truncated
-ASSERT_VISIBLE #control--site--action-truncate >> text=Runs the site job for this site now
-ASSERT_VISIBLE #control--site--truncate
+// but one no one has used can be disabled, and one whose DB is here, however small, can be packaged
+ASSERT_VISIBLE #control--site--action-package >> text=Runs the site job for this site now
+ASSERT_VISIBLE #control--site--package
 // Each action is a row, and its button is as wide as its words, not the page
 ASSERT_COUNT #control--site--actions .w-full 0
 ASSERT_COUNT #control--site--dangerous-actions .w-full 0
-// What stops the site or removes its data is apart, in Dangerous Actions, the page's last card: disable, truncate
+// What stops the site or removes its data is apart, in Dangerous Actions, the page's last card: disable, package
 // and archive, in that order. The safe actions stay in Actions at the top.
-ASSERT_VISIBLE #control--site--dangerous-actions .divide-y > #control--site--action-disable:first-child + #control--site--action-truncate + #control--site--action-archive
-ASSERT_COUNT #control--site--actions #control--site--action-truncate 0
+ASSERT_VISIBLE #control--site--dangerous-actions .divide-y > #control--site--action-disable:first-child + #control--site--action-package + #control--site--action-archive
+ASSERT_COUNT #control--site--actions #control--site--action-package 0
 ASSERT_VISIBLE #control--site--actions .divide-y > #control--site--action-download-db
 ASSERT_VISIBLE #control--site--page > section:last-of-type#control--site--dangerous-actions
 ASSERT_NOT_VISIBLE #control--site--archive
@@ -130,10 +130,10 @@ ASSERT_VISIBLE #control--site--download-db[href$="/db"][download]
 SCREENSHOT site_download_db
 SCROLL -3000
 SCREENSHOT dangerous_actions
-// Truncating asks first (the test accepts), then shows its page again, with the event saying so
-CLICK #control--site--truncate
-ASSERT_TEXT_VISIBLE Site Truncated
-ASSERT_VISIBLE #control--site--events--table td >> text=/Site truncated/i
+// Packaging asks first (the test accepts), then shows its page again, with the event saying so
+CLICK #control--site--package
+ASSERT_TEXT_VISIBLE Site Packaged
+ASSERT_VISIBLE #control--site--events--table td >> text=/Site packaged/i
 // Its latest events include its creation, which opens its details
 ASSERT_VISIBLE #control--site--events--table td >> text=Site created
 ASSERT_VISIBLE #control--site--errors--table
@@ -164,9 +164,9 @@ SCREENSHOT site_disabled
 ASSERT_NOT_VISIBLE #control--site--disable
 ASSERT_VISIBLE #control--site--action-disable >> text=It is already disabled.
 ASSERT_VISIBLE #control--site--action-open >> text=Only a live site is served.
-// Its DB is still here, so it can still be downloaded and truncated
+// Its DB is still here, so it can still be downloaded and packaged
 ASSERT_VISIBLE #control--site--download-db
-ASSERT_VISIBLE #control--site--truncate
+ASSERT_VISIBLE #control--site--package
 ASSERT_VISIBLE #control--site--archive
 
 // A disabled site can be enabled, after asking first, which serves it again, with the event saying so
