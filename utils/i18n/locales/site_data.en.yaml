@@ -50,6 +50,7 @@ site:
       choose: "Choose a reason"
       suggested: "Suggested from the glucose, IOB and COB then"
       falling: "Glucose was falling"
+      rising: "Glucose was rising"
       night: "Night"
       night_help: "From midnight until 6 in the morning. Carbs or insulin given then are most likely an intervention."
       save: "Save"

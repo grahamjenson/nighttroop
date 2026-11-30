@@ -503,6 +503,16 @@ func interventionCards(report *sitemodels.Interventions, printed bool) templ.Com
 												return templ_7745c5c3_Err
 											}
 										}
+										templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, " ")
+										if templ_7745c5c3_Err != nil {
+											return templ_7745c5c3_Err
+										}
+										if item.Rising {
+											templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "↑")
+											if templ_7745c5c3_Err != nil {
+												return templ_7745c5c3_Err
+											}
+										}
 										return nil
 									})
 									templ_7745c5c3_Err = table.Cell().Render(templ.WithChildren(ctx, templ_7745c5c3_Var24), templ_7745c5c3_Buffer)
@@ -524,7 +534,7 @@ func interventionCards(report *sitemodels.Interventions, printed bool) templ.Com
 										var templ_7745c5c3_Var27 string
 										templ_7745c5c3_Var27, templ_7745c5c3_Err = templ.JoinStringErrs(display.Value(ctx, item.IOB, "U"))
 										if templ_7745c5c3_Err != nil {
-											return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_reports_templ/interventions.templ`, Line: 112, Col: 44}
+											return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_reports_templ/interventions.templ`, Line: 115, Col: 44}
 										}
 										_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var27))
 										if templ_7745c5c3_Err != nil {
@@ -551,7 +561,7 @@ func interventionCards(report *sitemodels.Interventions, printed bool) templ.Com
 										var templ_7745c5c3_Var29 string
 										templ_7745c5c3_Var29, templ_7745c5c3_Err = templ.JoinStringErrs(display.Value(ctx, item.COB, "g"))
 										if templ_7745c5c3_Err != nil {
-											return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_reports_templ/interventions.templ`, Line: 115, Col: 44}
+											return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_reports_templ/interventions.templ`, Line: 118, Col: 44}
 										}
 										_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var29))
 										if templ_7745c5c3_Err != nil {
@@ -579,7 +589,7 @@ func interventionCards(report *sitemodels.Interventions, printed bool) templ.Com
 											var templ_7745c5c3_Var31 string
 											templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(i18n.T(ctx, "site.reports.interventions.before_text", i18n.Data{"Kind": i18n.T(ctx, against[*item.Previous]), "Ago": display.Duration(ctx, *item.PreviousMinutes*60_000)}))
 											if templ_7745c5c3_Err != nil {
-												return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_reports_templ/interventions.templ`, Line: 119, Col: 182}
+												return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_reports_templ/interventions.templ`, Line: 122, Col: 182}
 											}
 											_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var31))
 											if templ_7745c5c3_Err != nil {

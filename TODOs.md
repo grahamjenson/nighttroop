@@ -5,7 +5,8 @@
 1. Interventions: the most time in range with the fewest interventions (see "Reasons and interventions" in `REQUIREMENTS.md`).
     1. P3: Temp basals a person set, and pump suspends, on the Review page: an app does not say who set a temp
        basal, so there is no way yet to list only a person's
-    1. P2: The Review page suggests `prime` for a dose after a site change: it does not read site changes yet
+    1. P2: Check the suggested reasons against real records: count how often a person saves a reason that is not
+       the one suggested, by rule, and tune the rules from it
     1. P3: The Review page looks at the last 14 days and lists at most 100 records, with no pages
     1. P2: The Interventions report by the profile's time blocks, with the basal, ratio and sensitivity of each
     1. P3: The Interventions report of a week beside the week before

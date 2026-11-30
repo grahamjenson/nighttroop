@@ -98,19 +98,23 @@ func FromApp(reason string) (string, bool) {
 	return "", false
 }
 
-// Record is what is known of a dose or of carbs when a reason is suggested for it. Mgdl is the glucose then, and
-// Falling whether it was going down by 5 mg/dL or more in 5 minutes; both are nil and false with no reading.
+// Record is what is known of a dose or of carbs when a reason is suggested for it
 type Record struct {
 	At time.Time
 	// Carbs in grams, for food, or Units of insulin a person gave, for a dose
 	Carbs, Units float64
-	// Mgdl is the glucose when it was given, and LowMgdl and HighMgdl the range then
+	// Mgdl is the glucose when it was given, nil with no reading, and LowMgdl and HighMgdl the range then. Falling and
+	// Rising are whether it was going down or up by 5 mg/dL or more each 5 minutes; both are false with no reading.
 	Mgdl              *float64
-	Falling           bool
+	Falling, Rising   bool
 	LowMgdl, HighMgdl float64
+	// COB is the carbs on board a loop reported then, nil with no report
+	COB *float64
 	// PairedWithin is how long it is from the nearest of the other (a dose for carbs, carbs for a dose), nil with none
-	// in the hours around it, and AfterSiteChange whether a site or pod change was in the 15 minutes before a dose
-	PairedWithin    *time.Duration
+	// in the days read, and DoseFirst whether the dose of the two was given before the carbs, as a pre-bolus is
+	PairedWithin *time.Duration
+	DoseFirst    bool
+	// AfterSiteChange is whether a site change or a cannula fill was in the 15 minutes before a dose
 	AfterSiteChange bool
 	// Night is whether it was given in the night, where the person is (see IsNight)
 	Night bool
@@ -121,44 +125,65 @@ type Record struct {
 func IsNight(at time.Time) bool { return at.Hour() < 6 }
 
 const (
-	// mealWindow is how near carbs and a dose are to be a meal, and aloneWindow how far a dose is from carbs to be
-	// a correction
-	mealWindow  = 15 * time.Minute
-	aloneWindow = 30 * time.Minute
-	// lowTreatmentCarbs is the most carbs that treat a low: more is a meal or a snack
+	// mealWindow is how near carbs and a dose are to be a meal. preBolusWindow is how long before its carbs a dose
+	// can be and still be the meal's, as a person doses before eating. aloneWindow is how far a record is from the
+	// other kind to be alone.
+	mealWindow     = 15 * time.Minute
+	preBolusWindow = 30 * time.Minute
+	aloneWindow    = 30 * time.Minute
+	// lowTreatmentCarbs is the most carbs that treat a low, or that are entered only so a loop doses: more is food
 	lowTreatmentCarbs = 20.0
 	// nearLowMgdl is how far above the range's low glucose is still near a low
 	nearLowMgdl = 20.0
+	// mealCOB is the carbs on board, in grams, that say a dose with no carbs entered near it is for food eaten before
+	mealCOB = 10.0
+	// primeUnits is the most insulin that fills a cannula
+	primeUnits = 2.0
 )
 
-// Suggest is the reserved reason a record is most likely of, or "" when it cannot say. The first that fits: carbs and
-// a dose together are a meal; a few carbs alone while low are low, and while near low or falling are prevent-low; a
-// carbs alone while high are high, entered so a loop gives insulin; a dose just after a site change is a prime; a dose alone while high is high. In the night, a few carbs alone or a dose
-// alone are an intervention whatever glucose is: low or high with no reading, and prevent-low or prevent-high with one.
+// Suggest is the reserved reason a record is most likely of, or "" when it cannot say. The first that fits:
+//
+//  1. Carbs and a dose 15 minutes or less apart, or a dose up to 30 minutes before its carbs, are a meal.
+//  2. A dose of 2 U or less just after a site change is a prime.
+//  3. A few carbs alone are low while below the range, prevent-low while near the low or falling, and high while
+//     above the range, entered so a loop gives insulin.
+//  4. More carbs alone are a meal a loop doses for, unless glucose is below the range.
+//  5. A dose alone is high while above the range, a meal while a loop has carbs on board, and prevent-high while
+//     in range and rising.
+//  6. In the night, a few carbs alone or a dose alone are an intervention whatever glucose is: low or high with no
+//     reading, and prevent-low or prevent-high with one.
 func Suggest(r Record) string {
-	paired := r.PairedWithin != nil && *r.PairedWithin <= mealWindow
+	paired := r.PairedWithin != nil && (*r.PairedWithin <= mealWindow || r.DoseFirst && *r.PairedWithin <= preBolusWindow)
 	alone := r.PairedWithin == nil || *r.PairedWithin > aloneWindow
+	few, more, dose := r.Carbs > 0 && r.Carbs <= lowTreatmentCarbs && alone, r.Carbs > lowTreatmentCarbs && alone, r.Units > 0 && alone
+	known := r.Mgdl != nil
+	below, above := known && *r.Mgdl < r.LowMgdl, known && *r.Mgdl > r.HighMgdl
 	switch {
 	case paired:
 		return Meal
-	case r.Carbs > 0 && r.Carbs <= lowTreatmentCarbs && alone && r.Mgdl != nil && *r.Mgdl < r.LowMgdl:
-		return TreatLow
-	case r.Carbs > 0 && r.Carbs <= lowTreatmentCarbs && alone && r.Mgdl != nil && (*r.Mgdl < r.LowMgdl+nearLowMgdl || r.Falling && *r.Mgdl < r.HighMgdl):
-		return PreventLow
-	case r.Carbs > 0 && alone && r.Mgdl != nil && *r.Mgdl > r.HighMgdl:
-		// Carbs entered while high, with no dose, are most likely to make a loop give insulin
-		return TreatHigh
-	case r.Units > 0 && r.AfterSiteChange:
+	case r.Units > 0 && r.Units <= primeUnits && r.AfterSiteChange:
 		return Prime
-	case r.Units > 0 && alone && r.Mgdl != nil && *r.Mgdl > r.HighMgdl:
-		return TreatHigh
-	case r.Night && alone && r.Carbs > 0 && r.Carbs <= lowTreatmentCarbs && r.Mgdl == nil:
+	case few && below:
 		return TreatLow
-	case r.Night && alone && r.Carbs > 0 && r.Carbs <= lowTreatmentCarbs:
+	case few && known && (*r.Mgdl < r.LowMgdl+nearLowMgdl || r.Falling && !above):
 		return PreventLow
-	case r.Night && alone && r.Units > 0 && r.Mgdl == nil:
+	case few && above:
 		return TreatHigh
-	case r.Night && alone && r.Units > 0:
+	case more && !below:
+		return Meal
+	case dose && above:
+		return TreatHigh
+	case dose && r.COB != nil && *r.COB >= mealCOB:
+		return Meal
+	case dose && known && !below && r.Rising:
+		return PreventHigh
+	case r.Night && few && !known:
+		return TreatLow
+	case r.Night && few:
+		return PreventLow
+	case r.Night && dose && !known:
+		return TreatHigh
+	case r.Night && dose:
 		return PreventHigh
 	}
 	return ""

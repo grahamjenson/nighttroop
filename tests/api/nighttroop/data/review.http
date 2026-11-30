@@ -231,6 +231,47 @@ H Accept: application/json
 B {"reason": "other"}
 ASSERT_STATUS 403
 
+// A small dose just after a site change is suggested as a prime, and a dose 25 minutes before its carbs is the
+// meal's, as its carbs are
+NAME create_site_change
+POST http://{{ .ns_site }}/api/v1/treatments?token={{ token }}
+B [{"eventType": "Site Change", "created_at": "{{ time 2000 }}"}]
+ASSERT_STATUS 200
+
+NAME create_prime
+POST http://{{ site }}/data/insulin
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"dose": 0.5, "occurred_at": {{ itime 1995 }}}
+ASSERT_STATUS 201
+
+NAME create_pre_bolus
+POST http://{{ site }}/data/insulin
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"dose": 4, "occurred_at": {{ itime 3000 }}}
+ASSERT_STATUS 201
+
+NAME create_pre_bolus_carbs
+POST http://{{ site }}/data/food
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"carbs": 40, "occurred_at": {{ itime 2975 }}}
+ASSERT_STATUS 201
+
+NAME review_prime_and_pre_bolus
+GET http://{{ site }}/data/review
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_LENGTH 6 "@result.items"
+ASSERT_EQUALS 0.5 "@result.items.3.units"
+ASSERT_EQUALS "prime" "@result.items.3.suggested"
+ASSERT_EQUALS 40 "@result.items.4.carbs"
+ASSERT_EQUALS "meal" "@result.items.4.suggested"
+ASSERT_EQUALS 4 "@result.items.5.units"
+ASSERT_EQUALS "meal" "@result.items.5.suggested"
+
 // Without signing in there is no page
 NAME review_signed_out
 GET http://{{ site }}/data/review

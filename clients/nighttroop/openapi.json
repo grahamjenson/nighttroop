@@ -1092,7 +1092,7 @@
       "ReviewItem": {
         "type": "object",
         "description": "A dose, carbs, a temp target or a profile switch with no reserved reason, with what was known then",
-        "required": ["kind", "id", "occurred_at", "falling", "reasons"],
+        "required": ["kind", "id", "occurred_at", "falling", "rising", "reasons"],
         "properties": {
           "kind": { "type": "string", "description": "insulin, food, temp_target (an override is one) or profile_switch" },
           "id": { "type": "string" },
@@ -1107,7 +1107,8 @@
           "multiplier": { "type": "number", "nullable": true, "description": "How many times the profile's insulin an override or a switch gives" },
           "reason": { "type": "string", "nullable": true, "description": "The reason it has now, which is not reserved" },
           "reading": { "type": "number", "nullable": true, "description": "The glucose at most 15 minutes from it, in the units" },
-          "falling": { "type": "boolean", "description": "Glucose fell 5 mg/dL or more in 5 minutes" },
+          "falling": { "type": "boolean", "description": "Glucose fell 5 mg/dL or more each 5 minutes, from the reading about 15 minutes before" },
+          "rising": { "type": "boolean", "description": "Glucose rose 5 mg/dL or more each 5 minutes, from the reading about 15 minutes before" },
           "iob": { "type": "number", "nullable": true },
           "cob": { "type": "number", "nullable": true },
           "intervention": { "type": "string", "nullable": true, "description": "low or high, on the Interventions report: which it was against" },

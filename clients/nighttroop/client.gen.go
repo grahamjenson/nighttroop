@@ -616,7 +616,7 @@ type ReviewItem struct {
 	// DurationMinutes How long a temp target or a profile switch is for
 	DurationMinutes *int64 `json:"duration_minutes"`
 
-	// Falling Glucose fell 5 mg/dL or more in 5 minutes
+	// Falling Glucose fell 5 mg/dL or more each 5 minutes, from the reading about 15 minutes before
 	Falling    bool     `json:"falling"`
 	HighTarget *float32 `json:"high_target"`
 	Id         string   `json:"id"`
@@ -653,6 +653,9 @@ type ReviewItem struct {
 
 	// Reasons The reserved reasons it can have
 	Reasons []string `json:"reasons"`
+
+	// Rising Glucose rose 5 mg/dL or more each 5 minutes, from the reading about 15 minutes before
+	Rising bool `json:"rising"`
 
 	// Suggested The reserved reason the site suggests
 	Suggested *string `json:"suggested"`
