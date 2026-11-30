@@ -162,8 +162,8 @@ If the disk of `./data` has less than 100 MB free, the server removes its local 
 - **Fix:** Free space (`du -sh /opt/nighttroop/*`, old `data-failed-*` folders, `docker system prune`), or make the
   disk larger. Then `docker compose up -d`.
 
-Then the server removes staging folders that a killed restore or archive left next to the DBs. This never stops the
-start.
+Then the server removes staging folders that a killed restore or archive left next to the DBs, and the temp file
+that a killed backup left next to the backups. This never stops the start.
 
 #### 5.4 Restore the control DB if missing
 

@@ -2681,6 +2681,7 @@ With `S3_URL`:
   key with `.tar.lz4.enc`: a tar of uncompressed DBs, compressed with LZ4 as a whole.
 - `cmd/keysets/decrypt_tar_lz4_enc.go` decrypts and unpacks a backup of either kind, given its object key.
 - A start removes only the staging folders that a stopped restore or archive left beside the DBs and backups.
+- A start removes the temp file (`.<site>.sqlite.lz4-*`) that a stopped backup left beside the backups.
 - A live or disabled site whose DB file is missing, or cannot be opened or migrated, is unavailable. The start goes on
   without it, and serves every other site.
 - A site DB that cannot be migrated to the latest migration is unavailable as "migration failed", keeping the migration
