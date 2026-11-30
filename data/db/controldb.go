@@ -618,7 +618,7 @@ func ThinParams(since, now int64) sitedb.ThinOldDeviceReportsParams {
 }
 
 // thinSite clears the predictions from each device's loop statuses over a day old, keeps its pump as sent only on
-// its newest report with one, thins its reports from before the last hour to one each 10 minutes, and deletes
+// its newest report with one, thins its reports from before the last hour to one each 5 minutes, and deletes
 // those over DeviceReportsKeptFor old, looking at those written since since, 0 for all of them. Then it deletes the loop settings
 // no record refers to any more.
 func thinSite(ctx context.Context, site *SiteDB, since int64) error {

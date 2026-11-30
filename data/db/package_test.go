@@ -276,11 +276,12 @@ func TestPackagingDeviceReports(t *testing.T) {
 	require.Nil(t, series("iob", day.AddDate(0, 0, -1)))
 	require.Nil(t, series("glucose", day))
 
-	// Packaging thinned the old day's reports to fewer, after it was packaged: the day keeps every value, and packaging
-	// it again, when its rows are written, keeps them too
+	// Packaging thinned the old day's 28 reports to fewer, after it was packaged: the loop's at 00:20, 00:25 and 00:30
+	// went, as each 5 minutes keeps only its newest, the pump's. The day keeps every value, and packaging it again,
+	// when its rows are written, keeps them too.
 	rows, err := q.DeviceReportNumbersOfDay(ctx, sitedb.DeviceReportNumbersOfDayParams{From: day.UnixMilli(), To: day.Add(24 * time.Hour).UnixMilli()})
 	require.NoError(t, err)
-	require.Less(t, len(rows), 25)
+	require.Len(t, rows, 25)
 	report("late", day.Add(3*time.Hour), "loop://iPhone", loop(2, 0.25, 5, 100, 75, 30))
 	_, err = controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
 	require.NoError(t, err)

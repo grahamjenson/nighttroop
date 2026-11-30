@@ -734,7 +734,7 @@ type SummaryList struct {
 	Status *int `json:"status,omitempty"`
 }
 
-// SummaryLoopSlots The loop's IOB in U or COB in g every 5 minutes from midnight, as glucose is: a day's newest loop device report then, or else in the 5 minutes before, as one is kept only every 10 minutes once an hour old, null when there was none, and a week's or month's the mean of its days' then, to 2 decimals
+// SummaryLoopSlots The loop's IOB in U or COB in g every 5 minutes from midnight, as glucose is: a day's newest loop device report then, or else in the 5 minutes before, as one is kept only every 5 minutes once an hour old, null when there was none, and a week's or month's the mean of its days' then, to 2 decimals
 type SummaryLoopSlots = []float64
 
 // SummaryPeriod A period from start until end, named by its first date. Its times in each range are of all its days' readings, so a day of few counts for little; its daily dose and daily carbs are the means of its days with data that are over, or of all of them when none is; and its glucose the mean of those days every 5 minutes from midnight. Its AGP is each 5 minutes from midnight the 5th, 25th, 50th, 75th and 95th percentiles of its days' glucose in the 15 minutes around it, empty when there was none; a day's is of the 7 days to it. Its glucose readings are all its days', with their mean, standard deviation, coefficient of variation and GMI, and its times very low (below 54 mg/dL), low, in range, high and very high (above 250 mg/dL) add up to 100.
@@ -759,16 +759,16 @@ type SummaryPeriod struct {
 	// Gmi The glucose management indicator, the HbA1c percent its mean is estimated to give
 	Gmi *float64 `json:"gmi"`
 
-	// LoopCob The loop's IOB in U or COB in g every 5 minutes from midnight, as glucose is: a day's newest loop device report then, or else in the 5 minutes before, as one is kept only every 10 minutes once an hour old, null when there was none, and a week's or month's the mean of its days' then, to 2 decimals
+	// LoopCob The loop's IOB in U or COB in g every 5 minutes from midnight, as glucose is: a day's newest loop device report then, or else in the 5 minutes before, as one is kept only every 5 minutes once an hour old, null when there was none, and a week's or month's the mean of its days' then, to 2 decimals
 	LoopCob *SummaryLoopSlots `json:"loop_cob,omitempty"`
 
-	// LoopIob The loop's IOB in U or COB in g every 5 minutes from midnight, as glucose is: a day's newest loop device report then, or else in the 5 minutes before, as one is kept only every 10 minutes once an hour old, null when there was none, and a week's or month's the mean of its days' then, to 2 decimals
+	// LoopIob The loop's IOB in U or COB in g every 5 minutes from midnight, as glucose is: a day's newest loop device report then, or else in the 5 minutes before, as one is kept only every 5 minutes once an hour old, null when there was none, and a week's or month's the mean of its days' then, to 2 decimals
 	LoopIob *SummaryLoopSlots `json:"loop_iob,omitempty"`
 
-	// LoopIobBasal The loop's IOB in U or COB in g every 5 minutes from midnight, as glucose is: a day's newest loop device report then, or else in the 5 minutes before, as one is kept only every 10 minutes once an hour old, null when there was none, and a week's or month's the mean of its days' then, to 2 decimals
+	// LoopIobBasal The loop's IOB in U or COB in g every 5 minutes from midnight, as glucose is: a day's newest loop device report then, or else in the 5 minutes before, as one is kept only every 5 minutes once an hour old, null when there was none, and a week's or month's the mean of its days' then, to 2 decimals
 	LoopIobBasal *SummaryLoopSlots `json:"loop_iob_basal,omitempty"`
 
-	// LoopIobTreatment The loop's IOB in U or COB in g every 5 minutes from midnight, as glucose is: a day's newest loop device report then, or else in the 5 minutes before, as one is kept only every 10 minutes once an hour old, null when there was none, and a week's or month's the mean of its days' then, to 2 decimals
+	// LoopIobTreatment The loop's IOB in U or COB in g every 5 minutes from midnight, as glucose is: a day's newest loop device report then, or else in the 5 minutes before, as one is kept only every 5 minutes once an hour old, null when there was none, and a week's or month's the mean of its days' then, to 2 decimals
 	LoopIobTreatment *SummaryLoopSlots `json:"loop_iob_treatment,omitempty"`
 
 	// Mean The mean of its glucose readings, in units

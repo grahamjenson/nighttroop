@@ -237,8 +237,8 @@ func (d summaryDay) addLoop(reports []*sitedb.DeviceReportsLoopBetweenRow) {
 			}
 		}
 	}
-	// Before the last hour a device keeps a report only every 10 minutes, so a report also stands for the 5 minutes
-	// after its own when they have none
+	// Before the last hour a device keeps a report only every 5 minutes, and one can be late or missed, so a report
+	// also stands for the 5 minutes after its own when they have none
 	for slot := len(taken) - 1; slot > 0; slot-- {
 		for i := range loop {
 			if !taken[slot] && taken[slot-1] {
