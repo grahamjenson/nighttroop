@@ -229,7 +229,8 @@ Unless a row says otherwise, Nighttroop keeps each field and returns it as sent.
 | **Device status, food and profiles** | | |
 | Device status: create, history with `srvModified` | Works | `sync_v3.http`, `flow_v3.http` |
 | Device status `openaps` over 1 day old, in the client's 48 hours | Changed: as sent, without `predBGs` in `suggested` and `enacted`, and with the same `srvModified` | `loopfollow/devicestatus_day.http` |
-| Device status `pump.clock`, `pump.status`, `pump.extended` | Works: the pump object comes back as sent | `sync_v3.http` |
+| Device statuses over 1 hour old, in the client's 48 hours | Changed: each device keeps its newest status in each 10 minutes (`utils/thin`), so a client loading its 48 hours gets 1 status in each 10 minutes for the part over 1 hour old. Statuses it already has are not changed | `data/db` `TestThinningOldDeviceReports` |
+| Device status `pump.clock`, `pump.status`, `pump.extended` | Works on each device's newest status with a pump: the pump object comes back as sent (the master reads only the newest). On older statuses the pump is made again from its columns: `clock`, `reservoir`, `battery.percent`, `manufacturer`, `model`, `pumpID`, `suspended` and `bolusing`, without `status` or `extended`. `pump.clock` is kept, so a client does not skip their pump data | `sync_v3.http`, `data/db` `TestThinningClearsOldPumps` |
 | Food: create | Works | `sync_v3.http` |
 | Food: read | Works: `type` `food`. `portion` fixed (was returned as `portions`, so AAPS took 0). `utcOffset` fixed (was 0). `unit`, `gi`, `hidden`, `hideafteruse` and `position` fixed (were dropped, so an `ml` food showed as `g`) | `sync_v3.http`, `food_portion.http`, `utc_offset.http` |
 | Profile store: create, newest, history | Works | `sync_v3.http`, `flow_v3.http`, `history_paging.http` |
