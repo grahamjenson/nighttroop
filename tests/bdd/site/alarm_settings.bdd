@@ -26,6 +26,11 @@ ASSERT_VISIBLE #site--alarms--site--alarm_low_prediction_minutes[placeholder="De
 ASSERT_TEXT_VISIBLE Rises By (mmol/L)
 ASSERT_VISIBLE #site--alarms--site--alarm_fast_rise[placeholder="Default (1.0)"]
 ASSERT_VISIBLE #site--alarms--site--alarm_fast_drop_minutes[placeholder="Default (15)"]
+// A phone shows its number keys for a glucose, with a decimal point, and for minutes
+ASSERT_VISIBLE #site--alarms--site--range_urgent_low[inputmode="decimal"]
+ASSERT_VISIBLE #site--alarms--site--alarm_fast_rise[inputmode="decimal"]
+ASSERT_VISIBLE #site--alarms--site--alarm_low_minutes[inputmode="numeric"]
+ASSERT_VISIBLE #site--alarms--site--alarm_no_data_minutes[inputmode="numeric"]
 // The page says that alarms start off, and where one that goes off shows
 ASSERT_VISIBLE #site--alarms--about >> text=Every alarm is off until it is turned on.
 ASSERT_VISIBLE #site--alarms--about >> text=shows in a banner at the top of every page

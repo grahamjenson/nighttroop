@@ -103,6 +103,18 @@ var alarmFields = []settingField{
 	{Name: "alarm_no_data_minutes", Label: "site.settings.fields.alarm_no_data_minutes"},
 }
 
+// numberKeys is the inputmode of a setting that is typed in as a number, so a phone shows its number keys: with a
+// decimal point for a glucose, and without for minutes. Neither is negative. Any other setting has none.
+func numberKeys(field settingField) string {
+	switch {
+	case field.Glucose:
+		return "decimal"
+	case strings.HasSuffix(field.Name, "_minutes"):
+		return "numeric"
+	}
+	return ""
+}
+
 // fieldLabel is a setting's label in a column, with the units of one that is a glucose
 func fieldLabel(ctx context.Context, column settingsColumn, field settingField) string {
 	label := i18n.T(ctx, field.Label)
@@ -360,6 +372,9 @@ templ settingControl(column settingsColumn, field settingField) {
 		{{ attributes := templ.Attributes{"form": column.FormID, "aria-label": label} }}
 		if field.Name == "timezone" {
 			{{ attributes["list"] = timezonesID }}
+		}
+		if mode := numberKeys(field); mode != "" {
+			{{ attributes["inputmode"] = mode }}
 		}
 		<div class="space-y-1">
 			@input.Input(input.Props{
