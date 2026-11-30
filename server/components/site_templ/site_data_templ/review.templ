@@ -32,12 +32,9 @@ var reviewReasons = map[string]string{
 	reasons.Automation: "site.data.review.reason_automation",
 }
 
-// reviewOption is a reason in a record's menu, saying when it is the one suggested
-func reviewOption(ctx context.Context, item *sitemodels.ReviewItem, reason string) string {
-	if item.Suggested != nil && *item.Suggested == reason {
-		return i18n.T(ctx, reviewReasons[reason]) + " " + i18n.T(ctx, "site.data.review.suggested")
-	}
-	return i18n.T(ctx, reviewReasons[reason])
+// reviewSuggested is whether reason is the one suggested for the record
+func reviewSuggested(item *sitemodels.ReviewItem, reason string) bool {
+	return item.Suggested != nil && *item.Suggested == reason
 }
 
 // ReviewPick is the name of a record's menu in a form. Each Save sends every menu of the page, so the reasons chosen
@@ -172,7 +169,8 @@ templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review, apart bo
 				}
 			</div>
 		}
-		@table.Cell(table.CellProps{Class: "max-xl:min-w-0 max-xl:flex-1 max-xl:pt-2.5 max-xl:whitespace-normal"}) {
+		// What a record is wraps, as a note does, so a long food name leaves room for the reason and its button
+		@table.Cell(table.CellProps{Class: "whitespace-normal max-xl:min-w-0 max-xl:flex-1 max-xl:pt-2.5"}) {
 			@ReviewRecord(item, review.Units)
 		}
 		@table.Cell(reviewNumber(i18n.T(ctx, "site.data.review.glucose"), "max-xl:min-w-32")) {
@@ -212,25 +210,41 @@ templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review, apart bo
 					hx-status:4xx="target:#toaster swap:beforeend"
 					hx-status:5xx="target:#toaster swap:beforeend"
 					class="flex items-center gap-2"
+					data-review-form
 				>
-					<select id={ id + "--reason" } name={ ReviewPick(item) } aria-label={ i18n.T(ctx, "site.data.review.reason") } class="h-9 rounded-md border border-gray-200 bg-white px-3 text-sm max-xl:w-0 max-xl:max-w-xs max-xl:flex-1">
+					// While the suggested reason is the one chosen, a sparkle and the menu's colour say so, and the button
+					// accepts it (see input.css); any other reason chosen is saved
+					@reviewSparkle(id + "--suggested")
+					<select id={ id + "--reason" } name={ ReviewPick(item) } aria-label={ i18n.T(ctx, "site.data.review.reason") } class="h-9 w-36 rounded-md border border-gray-200 bg-white px-3 text-sm max-xl:w-0 max-xl:max-w-xs max-xl:flex-1">
 						if item.Suggested == nil {
 							<option value="" selected?={ item.Chosen == "" }>{ i18n.T(ctx, "site.data.review.choose") }</option>
 						}
 						for _, reason := range item.Reasons {
-							<option value={ reason } selected?={ reviewPicked(item) == reason }>{ reviewOption(ctx, item, reason) }</option>
+							<option value={ reason } selected?={ reviewPicked(item) == reason } data-suggested?={ reviewSuggested(item, reason) }>{ i18n.T(ctx, reviewReasons[reason]) }</option>
 						}
 					</select>
-					@button.Button(button.Props{ID: id + "--save", Type: "submit", Variant: button.VariantOutline}) {
+					@button.Button(button.Props{ID: id + "--save", Type: "submit", Variant: button.VariantOutline, Class: "w-[6.5rem] shrink-0"}) {
 						@icon.Check()
-						{ i18n.T(ctx, "site.data.review.save") }
+						<span data-review-save>{ i18n.T(ctx, "site.data.review.save") }</span>
+						<span data-review-accept>{ i18n.T(ctx, "site.data.review.accept") }</span>
 					}
 				</form>
 			} else if item.Suggested != nil {
-				{ reviewOption(ctx, item, *item.Suggested) }
+				<span class="flex items-center gap-2">
+					@reviewSparkle(id + "--suggested")
+					{ i18n.T(ctx, reviewReasons[*item.Suggested]) }
+				</span>
 			}
 		}
 	}
+}
+
+// reviewSparkle marks the reason a record has as the one the site suggests, from what was known then
+templ reviewSparkle(id string) {
+	<span id={ id } class="shrink-0 text-brand-gold" title={ i18n.T(ctx, "site.data.review.suggested") } data-review-suggested>
+		@icon.Sparkles(icon.Props{Class: "size-4"})
+		<span class="sr-only">{ i18n.T(ctx, "site.data.review.suggested") }</span>
+	</span>
 }
 
 // ReviewRecord is what a record is: its insulin, carbs, targets or switch, with its name and its own reason

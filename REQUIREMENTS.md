@@ -1485,8 +1485,14 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
   - The reading has the colour of its range, from the range settings: an urgent low and an urgent high are filled, a
     low and a high are coloured text. Its title says the range. Example: "Urgent low".
   - The loop's IOB and COB at most 15 minutes from it. A value that is not known is a dash.
-  - A menu of the reasons the record can have, with the suggested reason selected and marked "(suggested)".
+  - A menu of the reasons the record can have, with the suggested reason selected. The menu does not say which
+    reason is suggested.
   - A **Save** button.
+- While the suggested reason is selected, a gold sparkle is before the menu, the menu has a gold edge, and the button
+  is **Accept**. Its title says the site suggests it from the glucose, IOB and COB then.
+- If another reason is selected, there is no sparkle and the button is **Save**.
+- On a computer, each menu and each button has one width, so they are in line down the table.
+- One who can only read sees the suggested reason as text, after the sparkle.
 - If the window is narrower than 1280 px, as on a phone or a tablet, the table has no header. Each record is a block
   of three lines:
   - the time and the record;
