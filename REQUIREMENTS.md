@@ -585,6 +585,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - 400: the server sends no email, the email is not one of the list, or Resend did not accept the email.
   - 404: the site is not live, has no email, or its email is not verified.
   - 429: the site was sent an email in the last 24 hours. An email that was not sent does not count.
+- If the admin's client stops its request while the email is sent, the email is sent, and counts.
 - A read-only admin does not see the action (403 from the API).
 
 ### Sent emails

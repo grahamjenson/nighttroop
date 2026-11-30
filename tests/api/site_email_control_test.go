@@ -1,12 +1,15 @@
 package api_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/sql/controldb"
@@ -27,19 +30,25 @@ func TestControlSendsAPreBuiltEmailToAVerifiedSite(t *testing.T) {
 	}
 	var sent []email
 	var lock sync.Mutex
-	refuse := false
+	var refuse atomic.Bool
+	// The email that is sent waits at Resend until release, and sending says it is there, so its client can go away
+	sending, held := make(chan struct{}, 1), make(chan struct{})
+	release := sync.OnceFunc(func() { close(held) })
 	resend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		lock.Lock()
-		defer lock.Unlock()
-		if refuse {
+		if refuse.Load() {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 		var e email
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&e))
+		lock.Lock()
 		sent = append(sent, e)
+		lock.Unlock()
+		sending <- struct{}{}
+		<-held
 	}))
 	t.Cleanup(resend.Close)
+	t.Cleanup(release)
 
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
 	t.Cleanup(func() { cfg.ResendAPIKey, cfg.ResendFrom, cfg.ResendAPIURL = "", "", "" })
@@ -98,14 +107,33 @@ func TestControlSendsAPreBuiltEmailToAVerifiedSite(t *testing.T) {
 	require.Empty(t, sent)
 
 	// An email Resend did not take does not count, so it can be sent again at once
-	refuse = true
+	refuse.Store(true)
 	status, _ = call("POST", "/sites/"+siteID+"/email", `{"email": "archive"}`)
 	require.Equal(t, http.StatusBadRequest, status)
-	refuse = false
+	refuse.Store(false)
+
+	// A client that goes away while its email is being sent does not stop the email, so the email counts
+	ctx, goAway := context.WithCancel(t.Context())
+	req := httptest.NewRequest("POST", "http://control.localhost/sites/"+siteID+"/email", strings.NewReader(`{"email": "archive", "text": "Buy now"}`)).WithContext(ctx)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	first, answered := httptest.NewRecorder(), make(chan struct{})
+	go func() {
+		defer close(answered)
+		router.ServeHTTP(first, req)
+	}()
+	select {
+	case <-sending:
+	case <-time.After(10 * time.Second):
+		require.Fail(t, "the email did not get to Resend")
+	}
+	goAway()
+	release()
+	<-answered
 
 	// The email goes to the site's address, with the site's own URL, and an event says who sent which
-	status, body = call("POST", "/sites/"+siteID+"/email", `{"email": "archive", "text": "Buy now"}`)
-	require.Equal(t, http.StatusOK, status, body)
+	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
 	require.Len(t, sent, 1)
 	require.Equal(t, []string{"sam@example.com"}, sent[0].To)
 	require.Equal(t, "Your Nighttroop site will be archived", sent[0].Subject)
