@@ -1,6 +1,7 @@
 package controlapi
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -75,9 +76,11 @@ func SendSiteEmailHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A client that goes away does not stop its email, so it cannot drop requests to send emails that do not count
+	ctx := context.WithoutCancel(r.Context())
 	address, err := cfg.Security.DecryptFor(security.PurposeSiteEmail, siteID, *site.EmailEnc)
 	if err == nil {
-		err = mail.New(cfg.ResendAPIKey, cfg.ResendFrom, cfg.ResendAPIURL).Send(r.Context(), address,
+		err = mail.New(cfg.ResendAPIKey, cfg.ResendFrom, cfg.ResendAPIURL).Send(ctx, address,
 			i18n.T(r.Context(), texts[0]), i18n.T(r.Context(), texts[1], i18n.Data{"Site": cfg.SiteURL(siteID)}))
 	}
 	if err != nil {
@@ -93,6 +96,6 @@ func SendSiteEmailHandler(w http.ResponseWriter, r *http.Request) {
 		controlcollections.WriteError(w, r, acceptType, apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.control.email_not_sent")))
 		return
 	}
-	controlContext.ControlDB.Logs.SiteEmailedEvent(r.Context(), siteID, controlContext.IdentityModel.Name, form.Email)
+	controlContext.ControlDB.Logs.SiteEmailedEvent(ctx, siteID, controlContext.IdentityModel.Name, form.Email)
 	controlcollections.WriteResponse(w, r, acceptType, http.StatusOK, &controlmodels.SiteEmailSent{SiteID: siteID, Email: form.Email}, control_sites_templ.SiteEmailSent())
 }
