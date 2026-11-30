@@ -169,7 +169,8 @@ templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review, apart bo
 				}
 			</div>
 		}
-		@table.Cell(table.CellProps{Class: "max-xl:min-w-0 max-xl:flex-1 max-xl:pt-2.5 max-xl:whitespace-normal"}) {
+		// What a record is wraps, as a note does, so a long food name leaves room for the reason and its button
+		@table.Cell(table.CellProps{Class: "whitespace-normal max-xl:min-w-0 max-xl:flex-1 max-xl:pt-2.5"}) {
 			@ReviewRecord(item, review.Units)
 		}
 		@table.Cell(reviewNumber(i18n.T(ctx, "site.data.review.glucose"), "max-xl:min-w-32")) {

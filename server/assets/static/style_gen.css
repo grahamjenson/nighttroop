@@ -3048,11 +3048,6 @@
       text-align: left;
     }
   }
-  .max-xl\:whitespace-normal {
-    @media (width < 80rem) {
-      white-space: normal;
-    }
-  }
   .max-xl\:before\:mr-1\.5 {
     @media (width < 80rem) {
       &::before {
