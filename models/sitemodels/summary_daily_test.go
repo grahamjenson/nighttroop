@@ -93,7 +93,7 @@ func TestNewSummaryDaily(t *testing.T) {
 }
 
 // A day's loop IOB and COB are the newest loop report's in each 5 minutes, or else in the 5 minutes before, as a
-// device keeps one every 10 minutes once an hour old, rounded, null where there was none
+// device keeps one every 5 minutes once an hour old, and one can be missed, rounded, null where there was none
 func TestNewSummaryDailyLoop(t *testing.T) {
 	const hour = int64(60 * 60_000)
 	start, end := hour, 2*hour

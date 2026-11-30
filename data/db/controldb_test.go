@@ -450,9 +450,10 @@ type deviceReportMade struct {
 	deleted    bool
 }
 
-// every makes a report of device every 5 minutes, from 2 minutes past from ago for hours, so none is near a tier's edge
+// every makes a report of device every minute, as AAPS sends them, from 2½ minutes past from ago for hours, so none
+// is on the edge of the last hour or of a week
 func (f *deviceReportsFixture) every(device string, from, hours time.Duration, now time.Time) {
-	for ago := from + 2*time.Minute; ago < from+hours; ago += 5 * time.Minute {
+	for ago := from + 2*time.Minute + 30*time.Second; ago < from+hours; ago += time.Minute {
 		id := fmt.Sprintf("%s-%d", device, ago/time.Minute)
 		occurredAt := now.Add(-ago).UnixMilli()
 		_, err := f.q.CreateDeviceReport(f.t.Context(), sitedb.CreateDeviceReportParams{ID: id, OccurredAt: occurredAt, CreatedByDeviceName: &device, CreatedByIdentityName: "phone"})
@@ -470,7 +471,7 @@ func (f *deviceReportsFixture) delete(id string) {
 }
 
 // kept is whether thinning at now keeps a report: one of the last hour, deleted, or not thinned, is kept, as is the
-// newest of its device's not deleted in its bucket, 10 minutes until a week old, 20 until two weeks and then an hour
+// newest of its device's not deleted in its bucket of 5 minutes, until a week old
 func (f *deviceReportsFixture) kept(id string, now time.Time, thinned func(deviceReportMade) bool) bool {
 	report := f.reports[id]
 	bucket := thin.Bucket(report.occurredAt, now.UnixMilli())
@@ -496,19 +497,19 @@ func (f *deviceReportsFixture) remaining() map[string]bool {
 	return remaining
 }
 
-// A device's reports are all kept for the last hour, then the newest in every 10 minutes until a week old, when all
+// A device's reports are all kept for the last hour, then the newest in every 5 minutes until a week old, when all
 // are deleted. It keeps its newest however old, until a week. A deleted report is neither removed, until a week, nor
 // kept in another's place.
 func TestThinningOldDeviceReports(t *testing.T) {
 	_, controlDB, site := testutils.NewControlDBWithSite(t)
 	f := &deviceReportsFixture{t: t, q: site.SiteDB.Queries(), reports: map[string]deviceReportMade{}}
 	now, day := time.Now(), 24*time.Hour
-	// A loop reporting every 5 minutes for 3 hours now, 3 days ago, and either side of a week old
+	// A loop reporting every minute for 3 hours now, 3 days ago, and either side of a week old
 	for _, from := range []time.Duration{0, 3 * day, 7*day - 90*time.Minute} {
 		f.every("aaps", from, 3*time.Hour, now)
 	}
-	f.every("pump", 4*time.Hour, 5*time.Minute, now) // a pump that last reported 4 hours ago
-	f.every("phone", 8*day, 5*time.Minute, now)      // a phone that last reported 8 days ago
+	f.every("pump", 4*time.Hour, 3*time.Minute, now) // a pump that last reported 4 hours ago
+	f.every("phone", 8*day, 3*time.Minute, now)      // a phone that last reported 8 days ago
 	f.delete("aaps-102")
 	f.delete(fmt.Sprintf("aaps-%d", (3*day+time.Hour)/time.Minute+2))
 	f.delete(fmt.Sprintf("aaps-%d", (7*day+time.Hour)/time.Minute+2))

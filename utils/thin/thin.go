@@ -10,7 +10,7 @@ const (
 	KeepAll = time.Hour
 	// Size is the bucket in which a device keeps its newest report once it is older than KeepAll. The buckets are
 	// numbered from the epoch.
-	Size = 10 * time.Minute
+	Size = 5 * time.Minute
 )
 
 // Bucket is the size, in ms, of the bucket in which a report that occurred at at is kept only as its device's newest,

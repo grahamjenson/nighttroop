@@ -2919,7 +2919,7 @@ Before it backs up a site written to, at most every hour, the server thins its d
   - The others keep their pump's battery, reservoir, clock, manufacturer, model, `pumpID`, `suspended` and
     `bolusing`.
   - The Nightscout API returns them as `pump`.
-- Statuses kept for each device: all of the last hour, then the newest in each 10 minutes to 7 days old.
+- Statuses kept for each device: all of the last hour, then the newest in each 5 minutes to 7 days old.
   - The device's newest and deleted statuses are kept.
   - All statuses over 7 days old are deleted, also newest and deleted ones.
   - Before a status is thinned or deleted, its IOB, COB, pump reservoir, batteries and whether its pump was

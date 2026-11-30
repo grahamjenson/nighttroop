@@ -451,7 +451,7 @@ This step took the place of truncation, which deleted old data.
 
 | Before | With cold days |
 | --- | --- |
-| Device reports thinned (10 min, 20 min, hourly) and deleted after 30 days; `utils/thin` | **Kept, shorter.** A report is thinned to one each 10 minutes after an hour, and deleted after 7 days. Its numbers are series, packaged before. |
+| Device reports thinned (10 min, 20 min, hourly) and deleted after 30 days; `utils/thin` | **Kept, shorter.** A report is thinned to one each 5 minutes after an hour, and deleted after 7 days. Its numbers are series, packaged before. |
 | A site over 1.5 times its limit: clear the JSON of device reports over a day old | **Kept for device reports only.** The JSON of treatments, doses and profile switches is not cleared. |
 | The same site, if still over: delete readings and treatments over 90 days old | **Removed.** It lost data. A row is deleted only once its day is packaged, and that is for all sites. |
 | The site's **Truncate** button | **Removed from the site.** The control site's **Package** runs the site job for one site now, for all its data. It does nothing that the job does not do. |

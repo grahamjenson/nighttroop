@@ -375,7 +375,7 @@ func TestBackfillCopiesNoDeviceStatusOlderThan30Days(t *testing.T) {
 }
 
 // A backfill copies every device status, not only those the site job's thinning keeps, so that the site job packages
-// their IOB of each 5 minutes before it thins them: to none from 10 days ago, each device's newest in every 10 minutes
+// their IOB of each 5 minutes before it thins them: to none from 10 days ago, each device's newest in every 5 minutes
 // 3 days ago, and every one from the last hour
 func TestNightscoutBackfillCopiesEveryDeviceStatusForItsNumbersToBePackaged(t *testing.T) {
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
@@ -389,15 +389,16 @@ func TestNightscoutBackfillCopiesEveryDeviceStatusForItsNumbersToBePackaged(t *t
 	status := func(device string, date int64) any {
 		return map[string]any{"device": device, "date": float64(date), "openaps": map[string]any{"iob": map[string]any{"iob": 1.5}}}
 	}
-	// Each set starts on the hour, so its buckets are whole: 2 hours every 5 minutes 10 days ago, 1 hour 3 days ago,
-	// and 4 statuses in the last 20 minutes, newest first as Nightscout returns them, under one page of 50
+	// Each set starts on the hour, so its buckets are whole: 2 hours every 5 minutes 10 days ago, half an hour every 2½
+	// minutes 3 days ago, and 4 statuses in the last 20 minutes, newest first as Nightscout returns them, under one
+	// page of 50
 	tenDaysAgo, threeDaysAgo := now.Add(-240*time.Hour).UnixMilli()/hour*hour, now.Add(-72*time.Hour).UnixMilli()/hour*hour
 	statuses := []any{}
 	for i := 1; i <= 4; i++ {
 		statuses = append(statuses, status("openaps://phone", now.UnixMilli()-int64(i)*5*minute))
 	}
 	for i := 11; i >= 0; i-- {
-		statuses = append(statuses, status("loop://iPhone", threeDaysAgo+int64(i)*5*minute))
+		statuses = append(statuses, status("loop://iPhone", threeDaysAgo+int64(i)*5*minute/2))
 	}
 	for i := 23; i >= 0; i-- {
 		statuses = append(statuses, status("openaps://phone", tenDaysAgo+int64(i)*5*minute))
@@ -423,8 +424,8 @@ func TestNightscoutBackfillCopiesEveryDeviceStatusForItsNumbersToBePackaged(t *t
 	want := []int64{}
 	// None from 10 days ago is kept as a row: a device status is kept a week
 	for i := 0; i < 6; i++ {
-		// The newest of each 10 minutes: its second 5 minutes
-		want = append(want, threeDaysAgo+int64(i)*10*minute+5*minute)
+		// The newest of each 5 minutes: its second, 2½ minutes in
+		want = append(want, threeDaysAgo+int64(i)*5*minute+5*minute/2)
 	}
 	for i := 4; i >= 1; i-- {
 		want = append(want, now.UnixMilli()-int64(i)*5*minute)
@@ -439,7 +440,7 @@ func TestNightscoutBackfillCopiesEveryDeviceStatusForItsNumbersToBePackaged(t *t
 	for i := range want {
 		require.Equal(t, want[i]/1000, got[i]/1000, "status %d", i)
 	}
-	for start, steps := range map[int64]int{tenDaysAgo: 24, threeDaysAgo: 12} {
+	for start, steps := range map[int64]int{tenDaysAgo: 24, threeDaysAgo: 6} {
 		values, err := db.ColdSeries(ctx, site.SiteDB.Queries(), retention.IOB, start, start+int64(steps)*5*minute)
 		require.NoError(t, err)
 		require.Len(t, values, steps)
