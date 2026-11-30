@@ -1718,6 +1718,7 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - The banner has no row for an alarm that a louder alarm quiets, as a high under its urgent high. This is the same
   while the louder alarm is snoozed.
 - Impossible settings are refused (for example a high below the low).
+- On a phone, a glucose box shows the number keys with a decimal point, and a minutes box shows the number keys.
 - The alarms page says that every alarm is off until it is turned on, and that an alarm that goes off shows in a
   banner at the top of every page, where it can be snoozed for 30 minutes.
 
