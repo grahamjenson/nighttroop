@@ -37,6 +37,7 @@ type ReviewItem struct {
 	// IOB and COB are the loop's then. Each is nil with none near it.
 	Reading *float64 `json:"reading"`
 	Falling bool     `json:"falling"`
+	Rising  bool     `json:"rising"`
 	IOB     *float64 `json:"iob"`
 	COB     *float64 `json:"cob"`
 	// Intervention is "low" or "high" on the Interventions report: which it was against. Previous is the same of the

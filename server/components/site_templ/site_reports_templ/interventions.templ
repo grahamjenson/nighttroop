@@ -107,6 +107,9 @@ templ interventionCards(report *sitemodels.Interventions, printed bool) {
 									if item.Falling {
 										↓
 									}
+									if item.Rising {
+										↑
+									}
 								}
 								@table.Cell() {
 									{ display.Value(ctx, item.IOB, "U") }

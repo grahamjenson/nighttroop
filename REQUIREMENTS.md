@@ -1447,16 +1447,25 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
 
 - Apps send no reason with a bolus or with carbs. The reason the site suggests for one, the first that applies:
   1. Carbs and a dose 15 minutes or less from each other: `meal`.
-  2. 20 g of carbs or less, with no dose in 30 minutes, while glucose is below the range: `low`.
-  3. The same carbs while glucose is less than 20 mg/dL above the low of the range, or in range and falling 5 mg/dL
-     or more in 5 minutes: `prevent-low`.
-  4. Carbs with no dose in 30 minutes, while glucose is above the range: `high`.
-  5. A dose in the 15 minutes after a site or pod change: `prime`.
-  6. A dose with no carbs in 30 minutes, while glucose is above the range: `high`.
+  2. A dose 30 minutes or less before its carbs (a pre-bolus), and those carbs: `meal`.
+  3. A dose of 2 U or less in the 15 minutes after a site change or a cannula fill: `prime`.
+  4. 20 g of carbs or less, with no dose in 30 minutes:
+     - while glucose is below the range: `low`;
+     - while glucose is less than 20 mg/dL above the low of the range, or not above the range and falling:
+       `prevent-low`;
+     - while glucose is above the range: `high`. The carbs are entered so that the loop gives insulin.
+  5. More than 20 g of carbs with no dose in 30 minutes, if glucose is not below the range: `meal`. The loop gives
+     the insulin for it.
+  6. A dose with no carbs in 30 minutes:
+     - while glucose is above the range: `high`;
+     - while the loop reports 10 g or more of carbs on board: `meal`;
+     - while glucose is in range or above and rising: `prevent-high`.
   7. In the night (00:00 to 05:59), 20 g of carbs or less with no dose in 30 minutes: `low` with no glucose
      reading, `prevent-low` with one.
   8. In the night, a dose with no carbs in 30 minutes: `high` with no glucose reading, `prevent-high` with one.
   9. If none applies, the site suggests none.
+- Glucose is falling or rising if it changes by 5 mg/dL or more for each 5 minutes, from the reading about 15
+  minutes before.
 
 #### Review page
 
@@ -1481,7 +1490,7 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
   - The time of day in large text, in the settings' timezone.
   - A **Night** mark, and the time in the dark colour, if the time is from 00:00 to 05:59.
   - The units of insulin or the grams of carbs, with the food's name.
-  - The glucose reading at most 15 minutes from it, in the settings' units, with ↓ if glucose was falling.
+  - The glucose reading at most 15 minutes from it, in the settings' units, with ↓ if glucose was falling and ↑ if it was rising.
   - The reading has the colour of its range, from the range settings: an urgent low and an urgent high are filled, a
     low and a high are coloured text. Its title says the range. Example: "Urgent low".
   - The loop's IOB and COB at most 15 minutes from it. A value that is not known is a dash.
@@ -1507,7 +1516,7 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
   `eating-soon`, `sick`, `sleep`, `automation` or `other`. Its row shows its targets, its percent of insulin and
   its duration. The site suggests no reason for it.
 - The site suggests `basal` for a dose of basal insulin. For all other records it suggests as "Reasons and
-  interventions" says. It does not suggest `prime` yet.
+  interventions" says.
 - **Save** saves the reason on the record, shows the page again without the record, and shows the toast "Reason saved" with the reason.
   - The saved record fades, then goes, and the records after it move up into its place.
   - The page stays scrolled where it was, on a computer and on a phone. The next record is where the saved one was,

@@ -35,6 +35,10 @@ const (
 	// much glucose falls in 5 minutes to be falling
 	reviewNear = 15 * time.Minute
 	reviewFall = 5.0
+	// reviewTrend is how long before a reading the reading its trend is from is, and reviewPrime how long after a
+	// site change a dose is its cannula's fill
+	reviewTrend = 15 * time.Minute
+	reviewPrime = 15 * time.Minute
 )
 
 // nearest is the index of the time nearest to at in times, which are the newest first, or -1 when none is within
@@ -117,6 +121,17 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 			smbs[*group.InsulinDoseID] = true
 		}
 	}
+	// The site changes and cannula fills, which a small dose just after is the prime of
+	var changes []int64
+	for _, changed := range []nightscoutmodels.TreatmentEventType{nightscoutmodels.SiteChange, nightscoutmodels.CannulaFill} {
+		groups, err := q.GetEventGroupOfTypeWithoutJoins(ctx, sitedb.GetEventGroupOfTypeWithoutJoinsParams{GroupType: string(changed), Limit: reviewItems})
+		if err != nil {
+			return nil, err
+		}
+		for _, group := range groups {
+			changes = append(changes, group.OccurredAt)
+		}
+	}
 	// What was known then: the glucose and the loop's reports of the same days, the newest first
 	glucose, err := q.SearchGlucoseReadings(ctx, sitedb.SearchGlucoseReadingsParams{DateGTE: &since, DateLT: &until, Limit: near})
 	if err != nil {
@@ -154,20 +169,21 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 		if i := nearest(glucoseAt, at); i >= 0 {
 			record.Mgdl = &glucose[i].Mgdl
 			item.Reading = new(units.FromMGDL(glucose[i].Mgdl))
-			// Falling by the reading before it, if that is near it too
-			if i+1 < len(glucose) && glucose[i].OccurredAt-glucose[i+1].OccurredAt <= reviewNear.Milliseconds() {
-				minutes := float64(glucose[i].OccurredAt-glucose[i+1].OccurredAt) / 60_000
-				record.Falling = minutes > 0 && (glucose[i+1].Mgdl-glucose[i].Mgdl)*5/minutes >= reviewFall
-				item.Falling = record.Falling
+			// Its trend, from the reading about 15 minutes before it, so one reading's noise is not a fall or a rise
+			if j := nearest(glucoseAt, glucose[i].OccurredAt-reviewTrend.Milliseconds()); j > i {
+				each5 := (glucose[i].Mgdl - glucose[j].Mgdl) * 5 * 60_000 / float64(glucose[i].OccurredAt-glucose[j].OccurredAt)
+				record.Falling, record.Rising = each5 <= -reviewFall, each5 >= reviewFall
+				item.Falling, item.Rising = record.Falling, record.Rising
 			}
 		}
 		if i := nearest(reportAt, at); i >= 0 {
 			item.IOB, item.COB = reports[i].LoopIob, reports[i].LoopCob
+			record.COB = item.COB
 		}
 		// The nearest of the other, however far, within the days read
 		for _, other := range others {
 			if gap := time.Duration(abs(other-at)) * time.Millisecond; record.PairedWithin == nil || gap < *record.PairedWithin {
-				record.PairedWithin = &gap
+				record.PairedWithin, record.DoseFirst = &gap, (kind == "insulin") == (other > at)
 			}
 		}
 		return item, record
@@ -180,6 +196,9 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 		}
 		reviewed, record := item("insulin", dose.ID, dose.OccurredAt, dose.Reason, foodAt, reasons.ForInsulin)
 		reviewed.Units, record.Units = &dose.Dose, dose.Dose
+		record.AfterSiteChange = slices.ContainsFunc(changes, func(changed int64) bool {
+			return dose.OccurredAt >= changed && dose.OccurredAt-changed <= reviewPrime.Milliseconds()
+		})
 		suggested := reasons.Suggest(record)
 		if dose.IsBasalInsulin != nil && *dose.IsBasalInsulin {
 			suggested = reasons.Basal

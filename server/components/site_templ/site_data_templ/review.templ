@@ -191,6 +191,9 @@ templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review, apart bo
 			if item.Falling {
 				<span id={ id + "--falling" } title={ i18n.T(ctx, "site.data.review.falling") }>↓</span>
 			}
+			if item.Rising {
+				<span id={ id + "--rising" } title={ i18n.T(ctx, "site.data.review.rising") }>↑</span>
+			}
 		}
 		@table.Cell(reviewNumber(i18n.T(ctx, "site.data.review.iob"), "")) {
 			{ display.Value(ctx, item.IOB, "U") }
