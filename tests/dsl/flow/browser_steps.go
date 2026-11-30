@@ -343,6 +343,9 @@ func parseBrowserAssert(l Line) (BrowserAssert, error) {
 			return nil, fmt.Errorf("%s:%d: ASSERT_RIGHT_ALIGNED needs two locators: %q", path, lineNumber, second)
 		}
 		return &AssertRightAligned{Locator: locators[0], Other: locators[1], TestPath: path, TestLine: lineNumber}, nil
+	case "ASSERT_IN_VIEW":
+		// ASSERT_IN_VIEW is the element in sight as the page is scrolled now: ASSERT_VISIBLE scrolls to it first
+		return &AssertInView{Locator: second, TestPath: path, TestLine: lineNumber}, nil
 	case "ASSERT_FITS":
 		// ASSERT_FITS is the whole page fitting in the window, so nothing on it needs scrolling to see
 		return &AssertFits{TestPath: path, TestLine: lineNumber}, nil

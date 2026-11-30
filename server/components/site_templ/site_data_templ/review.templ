@@ -54,6 +54,9 @@ func reviewPicked(item *sitemodels.ReviewItem) string {
 	return item.Chosen
 }
 
+// reviewLeaving marks the row of the form saved as leaving, and no other, as one whose save failed stays
+var reviewLeaving = templ.JSUnsafeFuncCall(`document.querySelectorAll("[data-review-leaving]").forEach((row) => row.removeAttribute("data-review-leaving")); this.closest("tr").setAttribute("data-review-leaving", "")`)
+
 // reviewGap is how long after a record the next is no longer of its group: records nearer than it were most likely
 // given for the same thing, as a meal's carbs and dose
 const reviewGap = 30 * time.Minute
@@ -148,6 +151,10 @@ templ Review(review *sitemodels.Review) {
 
 // reviewRow is one dose or carbs, and the form that gives it a reason, which takes the row off the page. One who can
 // only read sees the suggested reason and no form.
+//
+// A Save marks its row as leaving, which fades it while the swap waits, then the page is morphed into the new one: the
+// rows that stay are kept, not made again, so the page stays scrolled where it was, and the rows after the saved one
+// move up into its place. A person can then sort the next row without looking for it.
 templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review, apart bool) {
 	{{ id := "site--data--review--" + item.Kind + "--" + item.ID }}
 	@table.Row(table.RowProps{ID: id, Class: reviewRowClass(apart)}) {
@@ -199,8 +206,9 @@ templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review, apart bo
 					id={ id + "--form" }
 					hx-post={ ReviewPath + "/" + item.Kind + "/" + item.ID }
 					hx-target="#site--data--review"
-					hx-swap="outerHTML"
+					hx-swap="outerMorph swap:300ms"
 					hx-include="#site--data--review--table select"
+					onsubmit={ reviewLeaving }
 					hx-status:4xx="target:#toaster swap:beforeend"
 					hx-status:5xx="target:#toaster swap:beforeend"
 					class="flex items-center gap-2"
