@@ -104,8 +104,6 @@
        snooze 30 minutes on: `{{ now }}` takes no minutes to add, so a test checks only the words before the time
     1. P4: The tests back sites up into a `.dbs` folder beside each test package, kept from run to run (`tests/api`:
        about 5 MB and 170 files a run): give the test config a data folder of the test's own
-    1. P5: `ASSERT_EQUALS` and `ASSERT_CONTAINS` cannot expect a text that starts with `.`, `@` or `#`, as the colour
-       `"#ffffff"`: it is read as a path, and refused when nothing is there
 
 
 1. Push notifications (the control DB's `push_credentials` and `push_registrations`):
