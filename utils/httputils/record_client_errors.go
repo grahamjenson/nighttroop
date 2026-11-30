@@ -23,7 +23,7 @@ import (
 const (
 	// clientErrorBodyBytes is how much of a refused request's response is kept to say why
 	clientErrorBodyBytes = 1024
-	// clientErrorTextLength is the most of a reason or User-Agent recorded
+	// clientErrorTextLength is the most of a method, reason or User-Agent recorded
 	clientErrorTextLength = 200
 	// clientErrorEvery is how often the same client error of a site is recorded, so a client sending the same bad
 	// request again and again cannot fill the errors or Sentry
@@ -84,7 +84,8 @@ func RecordClientErrors(logs *db.LogsDB) func(http.Handler) http.Handler {
 			if *leftOut == "" && !slices.Contains(clientErrorStatuses, ww.Status()) {
 				return
 			}
-			attributes := db.ClientErrorAttributes{Status: ww.Status(), Method: r.Method, Reason: clip(cmp.Or(*leftOut, *reason, errorReason(body.body))),
+			// A method is any word a client sends, as long as its headers may be, and is in the key kept for each error
+			attributes := db.ClientErrorAttributes{Status: ww.Status(), Method: clip(r.Method), Reason: clip(cmp.Or(*leftOut, *reason, errorReason(body.body))),
 				RequestID: middleware.GetReqID(r.Context()), Client: clip(r.UserAgent()), RequestBody: ErrorRequestBody(r.Context())}
 			if routeContext := chi.RouteContext(r.Context()); routeContext != nil {
 				attributes.Route = routeContext.RoutePattern()

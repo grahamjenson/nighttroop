@@ -421,6 +421,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - status, method and route pattern (never path or query);
   - the response's reason;
   - request ID, identity, role and User-Agent.
+  - A method, reason or User-Agent of more than 200 characters is cut to 200.
 - An API v1 batch of any collection stored with documents left out for another problem than glucose out of range:
   one `client` error with status 200.
   - Its reason gives the count stored, the count left out, and the count for each reason.

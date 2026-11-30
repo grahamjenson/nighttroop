@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -76,6 +77,25 @@ func TestRecordClientErrors(t *testing.T) {
 			require.NotContains(t, attributes, "querytoken123")
 		})
 	}
+}
+
+// A method is any word a client sends, and no route takes one that is not HTTP's, so it is a 405. A long one is cut
+// as a reason is, so a client cannot fill the errors, or what is remembered of them, with methods of its own.
+func TestRecordClientErrorsCutALongMethod(t *testing.T) {
+	cfg, controlDB := testutils.NewControlDB(t)
+	router := chi.NewRouter()
+	AddStandardMiddleware(router, cfg, controlDB)
+	router.Get("/api/v1/entries", func(w http.ResponseWriter, r *http.Request) {})
+	r := httptest.NewRequest(strings.Repeat("X", 60000), "/api/v1/entries", nil)
+	r = r.WithContext(CreateSiteContext(r.Context(), cfg, controlDB, nil, &controldb.Site{ID: "somesite"}, "somesite", "", HTTPActionRead, AcceptTypeJSON, ContentTypeJSON))
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, r)
+	require.Equal(t, http.StatusMethodNotAllowed, rr.Code)
+
+	recorded, err := controlDB.Logs.Queries.SearchErrors(t.Context(), logsdb.SearchErrorsParams{Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, recorded, 1)
+	require.Contains(t, *recorded[0].Attributes, `"method":"`+strings.Repeat("X", clientErrorTextLength)+`"`)
 }
 
 // sentEvents is a Sentry transport that keeps what it is sent
