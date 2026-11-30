@@ -156,7 +156,8 @@ func TestCutOffDownloadLeavesNoDB(t *testing.T) {
 	}
 }
 
-// A start removes the staging folders a restore or archive killed part way left beside the DBs, and nothing else
+// A start removes the staging folders a restore or archive killed part way left beside the DBs, and the temp file of
+// a backup killed as it was written, and nothing else
 func TestRemoveStagingRemovesOnlyStagingFolders(t *testing.T) {
 	c, _ := newClient(t)
 	cfg := c.ServerConfig
@@ -180,6 +181,10 @@ func TestRemoveStagingRemovesOnlyStagingFolders(t *testing.T) {
 		write(filepath.Join(folder, "abcdef.sqlite"))
 		staging = append(staging, folder)
 	}
+	// Made as a backup makes its temp file (backup.CompressedBackup)
+	temp, err := os.CreateTemp(backupFolder, "."+filepath.Base(sitedb.GetBackupPath("abcdef", cfg))+"-*")
+	require.NoError(t, err)
+	require.NoError(t, temp.Close())
 	kept := []string{
 		write(controldb.GetPath(cfg)),
 		write(sitedb.GetPath("abcdef", cfg)),
@@ -187,6 +192,8 @@ func TestRemoveStagingRemovesOnlyStagingFolders(t *testing.T) {
 		write(filepath.Join(cfg.DataDir, ".env")),
 		write(filepath.Join(filepath.Dir(letterFolder), ".a-restore")),
 		write(filepath.Join(backupFolder, ".archived", "abcdef.sqlite")),
+		write(filepath.Join(backupFolder, ".abcdef.sqlite.lz4-folder", "abcdef.sqlite")),
+		write(filepath.Join(backupFolder, ".abcdef.sqlite.lz4")),
 	}
 
 	restore.RemoveStaging(cfg)
@@ -194,6 +201,7 @@ func TestRemoveStagingRemovesOnlyStagingFolders(t *testing.T) {
 	for _, folder := range staging {
 		require.NoDirExists(t, folder)
 	}
+	require.NoFileExists(t, temp.Name())
 	for _, path := range kept {
 		require.FileExists(t, path)
 	}
