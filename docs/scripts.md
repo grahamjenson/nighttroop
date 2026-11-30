@@ -32,6 +32,7 @@ A line `HTTP` or `BROWSE` switches the lines after it. A `.bdd` file starts with
   - a quoted path, as `<actual>` is: `"@result.id"` (the step's result), `"#Location.0"` (its headers) or
     `".name.id"` (an earlier step's result, or a `SET` value).
     - If the path has no value, or the value is null, the assert fails. To expect no value, write `null`.
+  - a text in backquotes, which is never a path: `` `#ffffff` `` is the text `#ffffff`.
 - **Values** from `{{ }}`:
   - `{{ .name.field }}` or `{{ dig "name.0.field" }}`: from an earlier step;
     - If the step has no such value, or the value is null, the step fails.

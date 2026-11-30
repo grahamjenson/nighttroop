@@ -95,18 +95,26 @@ func (a AssertContains) Execute(t *testing.T, name string, statusCode int, outpu
 	return nil
 }
 
+// literalText is an expected text in backquotes, which is never looked up, so it can start with ".", "@" or "#"
+type literalText string
+
 // parseAssertArgs splits `<expected> <actual>`: expected is a quoted string,
 // number, true, false or null (for a value that is null or missing), and actual
-// is a quoted lookup like "@result.id".
+// is a quoted lookup like "@result.id". An expected string in backquotes is the
+// text itself, even when it starts as a lookup does, e.g. a colour `#ffffff`.
 func parseAssertArgs(s string) (any, string, error) {
 	s = strings.TrimSpace(s)
 	var expected any
-	if strings.HasPrefix(s, `"`) {
+	if strings.HasPrefix(s, `"`) || strings.HasPrefix(s, "`") {
 		quoted, err := strconv.QuotedPrefix(s)
 		if err != nil {
 			return nil, "", err
 		}
-		expected, _ = strconv.Unquote(quoted)
+		text, _ := strconv.Unquote(quoted)
+		expected = text
+		if quoted[0] == '`' {
+			expected = literalText(text)
+		}
 		s = s[len(quoted):]
 	} else {
 		raw, rest, _ := strings.Cut(s, " ")
@@ -184,8 +192,11 @@ func MarshalJsonWithoutEscapeHTML(v any) (string, error) {
 
 // lookUpExpected is an assert's expected value, and an error when it is looked up, in the steps before (.), the result
 // (@) or the headers (#), and nothing is there. It would equal an actual value that is not there either, as both are
-// then null, so the assert would pass with nothing checked. null expects no value.
+// then null, so the assert would pass with nothing checked. null expects no value. A text in backquotes is not looked up.
 func lookUpExpected(expected, localResult any, headers map[string]any, ctx map[string]any) (any, error) {
+	if text, ok := expected.(literalText); ok {
+		return string(text), nil
+	}
 	value := normalizeStringSearch(expected, localResult, headers, ctx)
 	if s, ok := expected.(string); ok && value == nil && s != "" && strings.ContainsRune(".@#", rune(s[0])) {
 		return nil, fmt.Errorf("nothing at %s: expect null for a value that is not there", s)
