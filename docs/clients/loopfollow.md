@@ -195,9 +195,10 @@ Nighttroop keeps each status's `loop` or `openaps` as sent for 1 day, also when 
 | Site, sensor and insulin ages | Works (with the zoneless fix) |
 | **Device status** | |
 | Loop and OpenAPS objects, IOB, COB, predictions | Works |
-| Statuses older than the newest, in the last day | Fixed: kept as sent for 1 day, then without predictions (were IOB and COB only, 10 minutes after a newer status). `loopfollow/devicestatus_day.http` |
+| Statuses older than the newest | Every status is kept as sent for 1 hour. Then each device keeps its newest status in each 10 minutes (`utils/thin`), until 7 days. A loop status is kept whole for 1 day, then without Loop's `predicted.values` and openaps' `predBGs`. `loopfollow/devicestatus_day.http`, `data/db` `TestThinningOldDeviceReports` |
+| History of statuses (`DeviceStatusHistory.swift`): cached on disk as never changing, and only missing spans fetched | Only a new history load gets the thinned history: a new install, a changed Nightscout URL, or a gap filled after the app was suspended for over an hour. That load has 1 loop cycle in each 10 minutes for the part over 1 hour old. Statuses already cached are not changed |
 | `pump.clock`, `manufacturer`, `model` | Works since #516 (were dropped) |
-| `pump.pumpID` | Works since #514, while the status as sent is kept (as the latest is) |
+| `pump.pumpID` | Works since #514. On the newest status with a pump, from the pump as sent; on older statuses, from its own column |
 | `pump.bolusIncrement` | Fixed, while the status as sent is kept (as the latest is) |
 | `uploader.battery` | Works since #516 (Loop's was `uploaderBattery` only, Trio's was dropped) |
 | `uploader.isCharging` | Fixed (was dropped) |
