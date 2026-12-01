@@ -12,6 +12,10 @@
     1. P3: The Interventions report of a week beside the week before
     1. P2: The Interventions report of a period older than the hot days (`RETENTION_HOT_DAYS`) has no interventions,
        as their rows are deleted: read their records and reasons from the days' cold events
+1. Rules over buckets: one format for the rules of the codebase (see `docs/rules.md`, `utils/buckets`).
+    1. P2: Move the suggested reasons to `buckets.SuggestionRules`, and remove `reasons.Suggest`
+    1. P2: Move each alarm's `IsActive` to `buckets.AlarmRules`, and keep the alarm state in `utils/alarms`
+    1. P3: Write the Interventions report's "intervention before" with `Series.Where`
 1. Cold days and thinning: not holding onto years of full data, keep only the necessary stuff.
     1. P3: A made treatment is not read or deleted by its `_id`: its `_id` does not say which day it is of
     1. P2: A treatment written late for a day whose rows are deleted stays a row for ever: add it to the day's
