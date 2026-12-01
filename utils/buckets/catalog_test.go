@@ -222,3 +222,17 @@ func TestSuggestionRulesAreTheSuggestionsOfToday(t *testing.T) {
 		})
 	}
 }
+
+// The chain rules find the intervention that another followed, and say when each was
+func TestChainRules(t *testing.T) {
+	s := New(noon.Add(-time.Hour), noon.Add(12*time.Hour), noon, time.UTC)
+	at := func(minute int) time.Time { return s.Time(s.Index(noon.Add(minutes(minute)))) }
+	// A dose against a high, carbs against a low 3 hours after it, and a dose against a high 7 hours after those
+	s.Add(Intervention, noon, 1, "against", "high")
+	s.Add(Intervention, noon.Add(minutes(180)), 1, "against", "low")
+	s.Add(Intervention, noon.Add(minutes(600)), 1, "against", "high")
+	require.Equal(t, []Match{{at(0), []time.Time{at(0), at(180)}}}, s.Matches(rule(t, ChainRules, "low_after_high"), nil))
+	require.Empty(t, s.Matches(rule(t, ChainRules, "high_after_low"), nil))
+	require.Equal(t, "low_after_high", ChainRules.First(s, noon, nil))
+	require.Equal(t, "", ChainRules.First(s, noon.Add(minutes(180)), nil))
+}

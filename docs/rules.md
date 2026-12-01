@@ -45,6 +45,8 @@ A rule is true or false for one bucket.
 | `no glucose for 20m` | No bucket of the last 20 minutes has a reading. |
 | `no insulin within 30m` | No bucket 30 minutes or less before or after has insulin. |
 | `insulin then carbs within 20m` | The bucket has insulin, and a bucket of the next 20 minutes has carbs. |
+| `insulin then carbs within 20m then glucose < 70 within 2h` | The same, and glucose is less than 70 in the 2 hours after the carbs. |
+| `insulin then carbs within 2h until glucose < 70` | The same sequence, if glucose is not less than 70 between the insulin and the carbs. |
 | `delta(glucose[15m]) <= -15` | Glucose fell 15 or more in the last 15 minutes. |
 | `predict_linear(glucose[15m], 30m) < 70` | On the line through the last 15 minutes, glucose is less than 70 in 30 minutes. |
 | `sum_over_time(carbs[2h]) > 60` | The carbs of the last 2 hours are more than 60. |
@@ -60,6 +62,30 @@ A rule is true or false for one bucket.
 - A variable starts with `$`: `glucose < $low`. The caller gives its value, for example from a person's settings.
   Where a rule has a time, a variable is in minutes: `glucose < $low for $low_minutes`.
 - A comparison of a signal that has no value is false.
+
+### Sequences
+
+A sequence is steps in order, as in Elastic EQL. Each step after the first has the time it can be after the step
+before it.
+
+```
+insulin then carbs within 20m then glucose < 70 within 2h until glucose > 180
+```
+
+- A sequence is true for the bucket of its first step.
+- A step can be in the same bucket as the step before it. A dose and its carbs at the same time are a sequence.
+- `until` stops a sequence. If a bucket between the first step and the last step is true for the `until` rule, the
+  sequence is not true.
+- A sequence has 8 steps at most.
+- A step is one term. Use brackets for a step with `and` or `or`: `(carbs and glucose < 70) then insulin within 1h`.
+- `Series.Matches` gives the time of each step, to show what came before what:
+
+```go
+rule, _ := buckets.Parse(`intervention{against="high"} then intervention{against="low"} within 6h`)
+for _, match := range s.Matches(rule, nil) {
+	dose, carbs := match.Steps[0], match.Steps[1]
+}
+```
 
 ### Signals with labels
 
@@ -102,6 +128,7 @@ s.Add("carbs", mealTime, 45)
 s.Now(rule, vars)           // the newest bucket: an alarm
 s.At(rule, recordTime, vars) // the bucket of a time: a record
 s.Where(rule, vars)          // each bucket where the rule is true: a report
+s.Matches(rule, vars)        // the same, with the time of each step of a sequence
 rules.First(s, at, vars)     // the name of the first rule that is true
 ```
 
@@ -141,8 +168,10 @@ The first rule that is true gives the reason. `alone` rules use these parts:
 
 | Reason | Rule |
 |---|---|
-| `meal` | `carbs and (insulin within 15m or insulin in last 30m)` |
-| `meal` | `insulin and (carbs within 15m or carbs in next 30m)` |
+| `meal` | `insulin then carbs within 30m` |
+| `meal` | `carbs then insulin within 15m` |
+| `meal` | `carbs and insulin in last 30m` |
+| `meal` | `insulin and carbs in last 15m` |
 | `prime` | `insulin <= 2 and site_change in last 15m` |
 | `low` | few carbs alone `and glucose < $low` |
 | `prevent-low` | few carbs alone `and (glucose < $near_low or (delta(glucose[15m]) <= -15 and glucose <= $high))` |
@@ -155,6 +184,15 @@ The first rule that is true gives the reason. `alone` rules use these parts:
 | `prevent-low` | `hour < 6 and` few carbs alone |
 | `high` | `hour < 6 and` a dose alone `and not glucose >= 0` |
 | `prevent-high` | `hour < 6 and` a dose alone |
+
+### Interventions report
+
+`ChainRules` find an intervention that another intervention followed. `Series.Matches` gives the time of each.
+
+| Name | Rule |
+|---|---|
+| `low_after_high` | `intervention{against="high"} then intervention{against="low"} within 6h` |
+| `high_after_low` | `intervention{against="low"} then intervention{against="high"} within 6h` |
 
 ## Differences from the code of today
 
@@ -176,7 +214,7 @@ The language takes ideas from these. It does not use their code.
 | Work | What it gives | What the proposal takes |
 |---|---|---|
 | [PromQL](https://prometheus.io/docs/prometheus/latest/querying/basics/), the query language of Prometheus | Functions over a range of a series, labels, alert rules with a `for` time | The names and syntax of the range functions, labels, and alarm state kept out of the rule |
-| [EQL](https://www.elastic.co/guide/en/elasticsearch/reference/current/eql.html), the Event Query Language of Elastic | Sequences of events with a maximum time | `then ... within` |
+| [EQL](https://www.elastic.co/guide/en/elasticsearch/reference/current/eql.html), the Event Query Language of Elastic | Sequences of events with a maximum time, `until`, and the events of each match | `then ... within` for 2 or more steps, `until`, and `Matches` with the time of each step |
 | Metric and signal temporal logic (MTL, STL) | `once`, `historically` and `since` over a time range, with exact meaning. Used to test artificial pancreas controllers. | `in last` (once) and `for` (historically) |
 | Arden Syntax and CQL, for clinical rules | Time words that a clinician can read: "within 20 minutes following" | The words of the windows |
 
@@ -196,11 +234,21 @@ check. PromQL is also a poor fit for events: "insulin, then carbs" has no simple
 | Thresholds | Numbers in the rule | Variables: `$low` |
 | Events and sequences | None | `carbs`, `in next`, `then ... within` |
 
+### Differences from EQL
+
+| Topic | EQL | Rules over buckets |
+|---|---|---|
+| Steps | Different events | Buckets. Two steps can be in one bucket. |
+| Time | `maxspan` for the full sequence | `within` for each step, from the step before |
+| A step that must not occur | `![event]` | `no ... within`, or `until` |
+| Fields | `where units > 2` | A value (`insulin > 2`) and labels (`insulin{reason="high"}`) |
+| Result | The events | True or false for a bucket, and with `Matches` the time of each step |
+
 ### Not yet in the language
 
 - A window that does not start now: "carbs 10 to 30 minutes after insulin" (STL writes `[10m,30m]`).
-- `since` and `until`: "high since the last dose".
-- A sequence of more than two steps, and a comparison with the value of a step before.
+- `since`: "high since the last dose".
+- A comparison with the value of a step before: "more carbs than the step before".
 - Things that have a duration, such as a temp target: "a dose during a temp target".
 
 ## Next steps
@@ -209,7 +257,7 @@ Each step is one PR. This PR is step 0.
 
 1. Move the suggested reasons to `SuggestionRules`. Remove `reasons.Suggest` and its `Record`.
 2. Move `IsActive` of each alarm to `AlarmRules`. Keep the alarm state.
-3. Write the Interventions report with `Where`: "a low intervention 6 hours or less after a high intervention".
+3. Write the "intervention before" of the Interventions report with `ChainRules` and `Matches`.
 4. Use rules for new work: the summary page (stale data, a suspended pump) and reports (time above range after a meal).
 
 ## Open questions

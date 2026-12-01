@@ -232,6 +232,83 @@ func (q Window) String() string {
 	return of + words + q.Span.String()
 }
 
+// Seq is a sequence of steps, as Elastic's EQL has: "insulin then carbs within 20m then glucose < 70 within 2h". It
+// is true of a bucket its first step is true of, when each next step is true of a bucket that is the one before's or
+// in the step's Within after it. A step can be in the bucket of the step before it: a dose and its carbs given
+// together are a sequence. With Until, no bucket between the first step's and the last step's is one that Until is
+// true of: "insulin then carbs within 2h until glucose < 70".
+type Seq struct {
+	First Query
+	Then  []Then
+	Until Query
+}
+
+// Then is a step of a sequence after its first: a rule, and how long after the step before it can be
+type Then struct {
+	Of     Query
+	Within Span
+}
+
+func (q Seq) eval(s *Series, i int, vars Vars) bool { return q.match(s, i, vars) != nil }
+
+// match is the bucket of each step of the sequence that starts at the bucket at i, the earliest of each, or nil
+// when it does not start there
+func (q Seq) match(s *Series, i int, vars Vars) []int {
+	if q.First == nil || !q.First.eval(s, i, vars) {
+		return nil
+	}
+	// The last step is no later than the first bucket after the first step's that Until is true of
+	limit := s.Len() - 1
+	for j := i + 1; q.Until != nil && j < limit; j++ {
+		if q.Until.eval(s, j, vars) {
+			limit = j
+		}
+	}
+	// A step that was tried at a bucket and did not lead to the last step is not tried there again
+	failed := map[[2]int]bool{}
+	var from func(step int, path []int) []int
+	from = func(step int, path []int) []int {
+		if step == len(q.Then) {
+			return path
+		}
+		before := path[len(path)-1]
+		for j := before; j <= min(before+q.Then[step].Within.buckets(vars), limit); j++ {
+			if failed[[2]int{step, j}] || !q.Then[step].Of.eval(s, j, vars) {
+				continue
+			}
+			if found := from(step+1, append(path, j)); found != nil {
+				return found
+			}
+			failed[[2]int{step, j}] = true
+		}
+		return nil
+	}
+	return from(0, []int{i})
+}
+
+func (q Seq) String() string {
+	text := ""
+	if q.First != nil {
+		text = sub(q.First)
+	}
+	for _, step := range q.Then {
+		text += " then " + group(step.Of) + " within " + step.Within.String()
+	}
+	if q.Until != nil {
+		text += " until " + sub(q.Until)
+	}
+	return text
+}
+
+// sub is a rule as a part of a sequence that can have a window: in brackets if it has words of its own
+func sub(q Query) string {
+	switch q.(type) {
+	case And, Or, Seq:
+		return "(" + q.String() + ")"
+	}
+	return q.String()
+}
+
 // And is true of a bucket that every one of its rules is true of, and Or of one that any is. Not is true of a bucket
 // its rule is not.
 type (
@@ -280,7 +357,7 @@ func join(rules []Query, word string) string {
 		// A rule of both words says in brackets which is asked first. A Not's or a Window's words would take what
 		// follows them, so each is in brackets too.
 		switch rule.(type) {
-		case And, Or, Not, Window:
+		case And, Or, Not, Window, Seq:
 			parts[i] = "(" + parts[i] + ")"
 		}
 	}
@@ -319,6 +396,35 @@ func (s *Series) Where(q Query, vars Vars) []time.Time {
 		}
 	}
 	return times
+}
+
+// Match is a bucket a rule is true of: when it starts and, for a sequence, when the bucket of each of its steps
+// does, so that what led to what can be shown. For a rule that is not a sequence, its one step is the bucket.
+type Match struct {
+	At    time.Time
+	Steps []time.Time
+}
+
+// Matches are the buckets a rule is true of, the oldest first, each with its steps
+func (s *Series) Matches(q Query, vars Vars) []Match {
+	var matches []Match
+	for i := range s.buckets {
+		steps := []int{i}
+		if sequence, ok := q.(Seq); ok {
+			steps = sequence.match(s, i, vars)
+		} else if !q.eval(s, i, vars) {
+			steps = nil
+		}
+		if steps == nil {
+			continue
+		}
+		match := Match{At: s.Time(i)}
+		for _, step := range steps {
+			match.Steps = append(match.Steps, s.Time(step))
+		}
+		matches = append(matches, match)
+	}
+	return matches
 }
 
 // Rule is a rule with the name of what it finds, as an alarm's type or a reason

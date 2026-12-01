@@ -9,10 +9,12 @@ import (
 	"time"
 )
 
-// maxRule is the longest string that is read as a rule, and maxDepth how deep its brackets go
+// maxRule is the longest string that is read as a rule, maxDepth how deep its brackets go, and maxSteps how many
+// steps a sequence has
 const (
 	maxRule  = 1000
 	maxDepth = 20
+	maxSteps = 8
 )
 
 // tokens are the parts of a rule's string: a length of time as 20m, a number, a variable as $low, a name, a label's
@@ -23,7 +25,7 @@ var tokens = regexp.MustCompile(`\s*(\d+(?:\.\d+)?[mhd]\b|\d+(?:\.\d+)?|\$[a-z_]
 var (
 	functions = []string{"last_over_time", "sum_over_time", "count_over_time", "min_over_time", "max_over_time", "avg_over_time",
 		"delta", "predict_linear", "absent_over_time"}
-	words     = []string{"and", "or", "not", "no", "then", "within", "for", "in", "last", "next"}
+	words     = []string{"and", "or", "not", "no", "then", "until", "within", "for", "in", "last", "next"}
 	operators = []string{"<", "<=", ">", ">=", "=", "!="}
 )
 
@@ -37,7 +39,7 @@ type parser struct {
 //
 //	rule   = part { "or" part }
 //	part   = step { "and" step }
-//	step   = term { "then" term "within" span }          "a then b within 20m" is "a and b in next 20m"
+//	step   = term { "then" term "within" span } [ "until" term ]        a sequence, see Seq
 //	term   = "not" term | ["no"] ask [window]
 //	ask    = "(" rule ")" | signal [op number] | function "(" signal ["[" span "]"] ")" op number
 //	         | "predict_linear" "(" signal "[" span "]" "," span ")" op number | "absent_over_time" "(" signal "[" span "]" ")"
@@ -121,20 +123,32 @@ func (p *parser) part() (Query, error) {
 }
 
 func (p *parser) step() (Query, error) {
-	query, err := p.term(true)
-	for err == nil && p.take("then") {
-		var next Query
-		var span Span
-		if next, err = p.term(false); err != nil {
-			break
+	first, err := p.term(true)
+	if err != nil || p.peek() != "then" {
+		return first, err
+	}
+	sequence := Seq{First: first}
+	for p.take("then") {
+		step := Then{}
+		if step.Of, err = p.term(false); err != nil {
+			return nil, err
 		}
 		if err = p.expect("within"); err != nil {
-			break
+			return nil, err
 		}
-		span, err = p.span()
-		query = And{query, Window{Of: next, Quant: Any, Dir: Next, Span: span}}
+		if step.Within, err = p.span(); err != nil {
+			return nil, err
+		}
+		if sequence.Then = append(sequence.Then, step); len(sequence.Then) >= maxSteps {
+			return nil, fmt.Errorf("a sequence has at most %d steps", maxSteps)
+		}
 	}
-	return query, err
+	if p.take("until") {
+		if sequence.Until, err = p.term(true); err != nil {
+			return nil, err
+		}
+	}
+	return sequence, nil
 }
 
 // term reads an ask, with "no" or "not" before it and a window after it. After "then" the window is not read: its

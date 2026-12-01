@@ -59,7 +59,14 @@ func TestARuleIsAStringOrStructs(t *testing.T) {
 			Range: Span{Length: time.Hour}, Op: "<", Value: Number{Value: 20}},
 		"count_over_time(glucose) > 0": Agg{Func: "count_over_time", Signal: Glucose, Op: ">", Value: Number{}},
 		// "then" is a rule and the next within a time after it
-		"insulin then carbs within 20m":  And{insulin, Window{Of: carbs, Quant: Any, Dir: Next, Span: Span{Length: minutes(20)}}},
+		"insulin then carbs within 20m": Seq{First: insulin, Then: []Then{{Of: carbs, Within: Span{Length: minutes(20)}}}},
+		"insulin then carbs within 20m then glucose < 70 within 2h until glucose > 180 for 10m": Seq{First: insulin, Then: []Then{{Of: carbs, Within: Span{Length: minutes(20)}},
+			{Of: Is{Signal: Glucose, Op: "<", Value: Number{Value: 70}}, Within: Span{Length: 2 * time.Hour}}},
+			Until: Window{Of: Is{Signal: Glucose, Op: ">", Value: Number{Value: 180}}, Quant: All, Dir: Back, Span: Span{Length: minutes(10)}}},
+		"(carbs and glucose) then (insulin or glucose) within 1h": Seq{First: And{carbs, glucose}, Then: []Then{{Of: Or{insulin, glucose}, Within: Span{Length: time.Hour}}}},
+		"carbs and (insulin then glucose within 5m)":              And{carbs, Seq{First: insulin, Then: []Then{{Of: glucose, Within: Span{Length: minutes(5)}}}}},
+		"insulin in last 5m then no carbs within 20m until (carbs or glucose)": Seq{First: Window{Of: insulin, Quant: Any, Dir: Back, Span: Span{Length: minutes(5)}}, Then: []Then{
+			{Of: Not{Of: carbs}, Within: Span{Length: minutes(20)}}}, Until: Or{carbs, glucose}},
 		"carbs and insulin or glucose":   Or{And{carbs, insulin}, glucose},
 		"carbs and (insulin or glucose)": And{carbs, Or{insulin, glucose}},
 		"(carbs and insulin) within 15m": Window{Of: And{carbs, insulin}, Quant: Any, Dir: Around, Span: Span{Length: minutes(15)}},
@@ -76,7 +83,7 @@ func TestARuleIsAStringOrStructs(t *testing.T) {
 	absent, err := Parse("absent_over_time(glucose[20m])")
 	require.NoError(t, err)
 	require.Equal(t, tests["no glucose for 20m"], absent)
-	for _, rule := range append(append(Rules{}, AlarmRules...), SuggestionRules...) {
+	for _, rule := range append(append(append(Rules{}, AlarmRules...), SuggestionRules...), ChainRules...) {
 		again, err := Parse(rule.Query.String())
 		require.NoError(t, err, rule.Query.String())
 		require.Equal(t, rule.Query, again, rule.Query.String())
@@ -86,26 +93,28 @@ func TestARuleIsAStringOrStructs(t *testing.T) {
 // A string that is not a rule is refused, with what is wrong with it
 func TestAStringThatIsNotARuleIsRefused(t *testing.T) {
 	for text, want := range map[string]string{
-		"":                                  "is not a signal",
-		"glucose <":                         "a number is expected",
-		"glucose < seventy":                 "a number is expected",
-		"glucose for":                       "a length of time is expected",
-		"glucose for 20":                    "a length of time is expected",
-		"glucose in 20m":                    `"last" or "next" is expected`,
-		"insulin then carbs":                `"within" is expected`,
-		"(glucose < 70":                     `")" is expected`,
-		"glucose < 70 70":                   "is not expected",
-		"and":                               "is not a signal",
-		"sum_over_time(carbs[30m])":         "an operator is expected",
-		"predict_linear(glucose) < 70":      "predict_linear needs a range",
-		"predict_linear(glucose[15m]) < 70": `"," is expected`,
-		"absent_over_time(glucose)":         "absent_over_time needs a range",
-		"delta(glucose[15m) < 0":            `"]" is expected`,
-		"battery{device=phone} < 20":        "a label's value is expected in quotes",
-		`battery{device="phone" < 20`:       `"}" is expected`,
-		`battery{"device"="phone"}`:         "is not a label",
-		`battery{device "phone"}`:           `"=" is expected`,
-		"glucose < 70; drop table x":        "cannot read",
+		"":                   "is not a signal",
+		"glucose <":          "a number is expected",
+		"glucose < seventy":  "a number is expected",
+		"glucose for":        "a length of time is expected",
+		"glucose for 20":     "a length of time is expected",
+		"glucose in 20m":     `"last" or "next" is expected`,
+		"insulin then carbs": `"within" is expected`,
+		"carbs" + strings.Repeat(" then carbs within 5m", 9):        "a sequence has at most 8 steps",
+		"insulin then carbs within 20m until":                       "is not a signal",
+		"(glucose < 70":                                             `")" is expected`,
+		"glucose < 70 70":                                           "is not expected",
+		"and":                                                       "is not a signal",
+		"sum_over_time(carbs[30m])":                                 "an operator is expected",
+		"predict_linear(glucose) < 70":                              "predict_linear needs a range",
+		"predict_linear(glucose[15m]) < 70":                         `"," is expected`,
+		"absent_over_time(glucose)":                                 "absent_over_time needs a range",
+		"delta(glucose[15m) < 0":                                    `"]" is expected`,
+		"battery{device=phone} < 20":                                "a label's value is expected in quotes",
+		`battery{device="phone" < 20`:                               `"}" is expected`,
+		`battery{"device"="phone"}`:                                 "is not a label",
+		`battery{device "phone"}`:                                   `"=" is expected`,
+		"glucose < 70; drop table x":                                "cannot read",
 		strings.Repeat("(", 30) + "carbs" + strings.Repeat(")", 30): "brackets are at most",
 		strings.Repeat("carbs and ", 200) + "carbs":                 "at most 1000 characters",
 	} {
@@ -224,4 +233,51 @@ func TestSignalsWithLabels(t *testing.T) {
 	at, ok := s.Newest(Battery)
 	require.True(t, ok)
 	require.Equal(t, s.Time(s.Index(noon)), at)
+}
+
+// A sequence is its steps in their order, each within its time of the one before, with no bucket between the
+// first and the last that its until is true of; and a match says when each step was
+func TestASequenceOfSteps(t *testing.T) {
+	s := New(noon.Add(-time.Hour), noon.Add(9*time.Hour), noon, time.UTC)
+	at := func(minute int) time.Time { return s.Time(s.Index(noon.Add(minutes(minute)))) }
+	// A dose against a high at noon and at 3 hours, carbs against a low 100 and 110 minutes after the first, and
+	// glucose under 70 at 90 minutes, and again 4 hours after the second dose
+	s.Add(Insulin, noon, 2, "reason", "high")
+	s.Add(Insulin, noon.Add(minutes(180)), 1, "reason", "high")
+	s.Add(Carbs, noon.Add(minutes(100)), 15, "reason", "low")
+	s.Add(Carbs, noon.Add(minutes(110)), 10, "reason", "low")
+	s.Set(Glucose, noon.Add(minutes(90)), 62)
+	s.Set(Glucose, noon.Add(minutes(420)), 65)
+	tests := map[string][]Match{
+		// The intervention that led to another: each dose against a high with the low's carbs after it
+		`insulin{reason="high"} then carbs{reason="low"} within 6h`: {{at(0), []time.Time{at(0), at(100)}}},
+		`insulin{reason="high"} then carbs{reason="low"} within 1h`: nil,
+		// Three steps: the low, the carbs for it, and more carbs. The first carbs are too soon for a third step in
+		// their own bucket to be other carbs, so the second carbs are the last step.
+		"insulin then glucose < 70 within 2h then carbs within 15m": {{at(0), []time.Time{at(0), at(90), at(100)}}},
+		// A step can be in the bucket of the step before it
+		"carbs then carbs within 5m": {{at(100), []time.Time{at(100), at(100)}}, {at(110), []time.Time{at(110), at(110)}}},
+		// The earliest bucket of a step that leads on is taken: the second carbs, as glucose is not low after the
+		// first within 5 hours and 10 minutes of them
+		"insulin then carbs within 2h then glucose = 65 within 310m": {{at(0), []time.Time{at(0), at(110), at(420)}}},
+		// Until: glucose under 70 is between the first dose and the carbs, but not between the low and the carbs. The
+		// first dose has a low before its carbs, so "until carbs" does not stop it.
+		"insulin then carbs within 6h until glucose < 70": nil,
+		"glucose < 70 then carbs within 1h until insulin": {{at(90), []time.Time{at(90), at(100)}}, {at(95), []time.Time{at(95), at(100)}}, {at(100), []time.Time{at(100), at(100)}}, {at(105), []time.Time{at(105), at(110)}}},
+		"insulin then glucose < 70 within 8h until carbs": {{at(0), []time.Time{at(0), at(90)}}, {at(180), []time.Time{at(180), at(420)}}},
+		"insulin then glucose = 65 within 8h until carbs": {{at(180), []time.Time{at(180), at(420)}}}, // the first dose has carbs before it
+		// A rule that is not a sequence has one step, its bucket
+		"carbs >= 15": {{at(100), []time.Time{at(100)}}},
+	}
+	for text, want := range tests {
+		query, err := Parse(text)
+		require.NoError(t, err, text)
+		require.Equal(t, want, s.Matches(query, nil), text)
+		var where []time.Time
+		for _, match := range want {
+			where = append(where, match.At)
+		}
+		require.Equal(t, where, s.Where(query, nil), text)
+	}
+	require.False(t, Seq{}.eval(s, 0, nil))
 }

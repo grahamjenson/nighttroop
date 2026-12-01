@@ -13,6 +13,8 @@ const (
 	Status     = "status"      // Set: a device said something of itself
 	Battery    = "battery"     // Set: a device's battery, a percent
 	Charging   = "charging"    // Set: 1 while a device charges, 0 while not
+	// Add: a record whose reason is an intervention, with the label against: "low" or "high"
+	Intervention = "intervention"
 )
 
 // AlarmRules are the alarms, each named by its alarms.Type. The variables are the person's alarm settings. A rule of
@@ -42,8 +44,10 @@ const (
 // SuggestionRules are the reason to suggest for a dose or for carbs, asked at the record's time: the first that is
 // true, each named by its reserved reason. The variables are the range: low, high, and near_low, 20 mg/dL over low.
 var SuggestionRules = MustRules(
-	"meal", "carbs and (insulin within 15m or insulin in last 30m)",
-	"meal", "insulin and (carbs within 15m or carbs in next 30m)",
+	"meal", "insulin then carbs within 30m",
+	"meal", "carbs then insulin within 15m",
+	"meal", "carbs and insulin in last 30m",
+	"meal", "insulin and carbs in last 15m",
 	"prime", "insulin <= 2 and site_change in last 15m",
 	"low", fewCarbsAlone+" and glucose < $low",
 	"prevent-low", fewCarbsAlone+" and (glucose < $near_low or (delta(glucose[15m]) <= -15 and glucose <= $high))",
@@ -56,4 +60,11 @@ var SuggestionRules = MustRules(
 	"prevent-low", night+" and "+fewCarbsAlone,
 	"high", night+" and "+doseAlone+" and "+unknown,
 	"prevent-high", night+" and "+doseAlone,
+)
+
+// ChainRules are what the Interventions report asks: an intervention that another followed within 6 hours, as a dose
+// against a high and then carbs against a low. Series.Matches says when each of the two was.
+var ChainRules = MustRules(
+	"low_after_high", `intervention{against="high"} then intervention{against="low"} within 6h`,
+	"high_after_low", `intervention{against="low"} then intervention{against="high"} within 6h`,
 )
