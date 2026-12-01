@@ -401,6 +401,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - At most 100 keys of a reason are counted apart. The rest are `other`, so a sweep of every subdomain cannot grow the
   server's memory.
 - Logs, events and errors keep their `request_id` or `job_id`.
+- The server makes each `request_id`. An `X-Request-Id` header a client sends is not used.
 - Logs, events and errors keep the identity of their request: `identity_id` for an identity of the site,
   `control_identity_id` for a control admin, and `identity_name` for its name. A row of a background job has none.
   - A sign in is an event of the identity that signs in.

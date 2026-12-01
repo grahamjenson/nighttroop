@@ -33,9 +33,20 @@ func timeoutUnlessLongLived(next http.Handler) http.Handler {
 	})
 }
 
+// requestID gives each request an ID the server makes. chi takes a client's X-Request-Id as the ID, so the header is
+// removed first: a client cannot give its requests the ID of another's, nor one long enough to hide what is recorded
+// of its errors.
+func requestID(next http.Handler) http.Handler {
+	withID := middleware.RequestID(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Del(middleware.RequestIDHeader)
+		withID.ServeHTTP(w, r)
+	})
+}
+
 // AddStandardMiddleware adds what every router has, recording its server errors in the logs DB when there is one
 func AddStandardMiddleware(router chi.Router, config *config.ServerConfig, controlDB *db.ControlDB) {
-	router.Use(middleware.RequestID)
+	router.Use(requestID)
 	router.Use(withRequestLogAttrs)
 	// Outside the errors' records, so a request that fails is recorded with what it sent
 	router.Use(KeepErrorRequestBodies)
