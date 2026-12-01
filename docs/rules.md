@@ -45,17 +45,41 @@ A rule is true or false for one bucket.
 | `no glucose for 20m` | No bucket of the last 20 minutes has a reading. |
 | `no insulin within 30m` | No bucket 30 minutes or less before or after has insulin. |
 | `insulin then carbs within 20m` | The bucket has insulin, and a bucket of the next 20 minutes has carbs. |
-| `delta(glucose, 15m) <= -15` | Glucose fell 15 or more in the last 15 minutes. |
-| `ahead(glucose, 30m) < 70` | At its trend of the last 15 minutes, glucose is less than 70 in 30 minutes. |
-| `sum(carbs, 2h) > 60` | The carbs of the last 2 hours are more than 60. |
+| `delta(glucose[15m]) <= -15` | Glucose fell 15 or more in the last 15 minutes. |
+| `predict_linear(glucose[15m], 30m) < 70` | On the line through the last 15 minutes, glucose is less than 70 in 30 minutes. |
+| `sum_over_time(carbs[2h]) > 60` | The carbs of the last 2 hours are more than 60. |
+| `absent_over_time(glucose[20m])` | The same as `no glucose for 20m`. |
+| `battery{device="phone"} < 20` | The battery of the phone is less than 20. |
 | `hour < 6` | The time is from 00:00 to 05:59. |
 
 - Join rules with `and`, `or` and `not`. Use brackets to group them.
-- The functions are `last`, `sum`, `count`, `min`, `max`, `avg`, `delta` and `ahead`. Without a time, a function
-  uses all the buckets before: `count(glucose) > 0`.
+- The functions over a range have the names and the syntax of Prometheus (PromQL): `last_over_time`,
+  `sum_over_time`, `count_over_time`, `min_over_time`, `max_over_time`, `avg_over_time`, `delta`, `predict_linear`
+  and `absent_over_time`. The range is in square brackets: `glucose[15m]`.
+- Without a range, a function uses all the buckets before: `count_over_time(glucose) > 0`.
 - A variable starts with `$`: `glucose < $low`. The caller gives its value, for example from a person's settings.
   Where a rule has a time, a variable is in minutes: `glucose < $low for $low_minutes`.
 - A comparison of a signal that has no value is false.
+
+### Signals with labels
+
+A signal can have labels, as a Prometheus metric has. Use labels when one name is for many things, such as the
+battery of each device.
+
+```go
+s.Set("battery", at, 15, "device", "phone")
+s.Set("battery", at, 80, "device", "pump")
+```
+
+- `battery{device="phone"} < 20` asks about the phone only.
+- `battery < 20` is true if it is true for one or more devices.
+- To ask a rule that joins signals of the same device, ask it for each device:
+
+```go
+for _, device := range s.Values("device") {
+	active = active || s.With("device", device).Now(rule, vars)
+}
+```
 
 ### String or structs
 
@@ -90,19 +114,20 @@ with the code of today, for the same data.
 
 | Alarm | Rule |
 |---|---|
-| `urgent_low` | `last(glucose) < $urgent_low` |
+| `urgent_low` | `last_over_time(glucose) < $urgent_low` |
 | `low` | `glucose < $low for $low_minutes` |
-| `predicted_low` | `delta(glucose, 15m) < 0 and ahead(glucose, $predict_minutes) < $low` |
-| `urgent_high` | `last(glucose) > $urgent_high` |
+| `predicted_low` | `delta(glucose[15m]) < 0 and predict_linear(glucose[15m], $predict_minutes) < $low` |
+| `urgent_high` | `last_over_time(glucose) > $urgent_high` |
 | `high` | `glucose > $high for $high_minutes` |
-| `fast_rise` | `delta(glucose, $rise_minutes) >= $rise` |
-| `fast_drop` | `delta(glucose, $drop_minutes) <= -$drop` |
-| `no_data` | `count(glucose) > 0 and no glucose for $no_data_minutes` |
-| `device_battery` | `(last(battery) < $percent and not last(charging) = 1) or (count(status) > 0 and no status for $battery_minutes)` |
+| `fast_rise` | `delta(glucose[$rise_minutes]) >= $rise` |
+| `fast_drop` | `delta(glucose[$drop_minutes]) <= -$drop` |
+| `no_data` | `count_over_time(glucose) > 0 and absent_over_time(glucose[$no_data_minutes])` |
+| `device_battery` | `(last_over_time(battery) < $percent and not last_over_time(charging) = 1) or (count_over_time(status) > 0 and absent_over_time(status[$battery_minutes]))` |
 
 - A rule about glucose is asked at the bucket of the newest reading (`Series.Newest`). Thus time with no reading
   does not make `low` or `high` true, as today.
 - `no_data` and `device_battery` are asked at the newest bucket (`Series.Now`).
+- `device_battery` is asked for each device. Its signals have the label `device`.
 - The repeat time, the louder alarm that makes an alarm quiet, and the snooze are the state of an alarm. They stay
   in `utils/alarms`.
 
@@ -120,12 +145,12 @@ The first rule that is true gives the reason. `alone` rules use these parts:
 | `meal` | `insulin and (carbs within 15m or carbs in next 30m)` |
 | `prime` | `insulin <= 2 and site_change in last 15m` |
 | `low` | few carbs alone `and glucose < $low` |
-| `prevent-low` | few carbs alone `and (glucose < $near_low or (delta(glucose, 15m) <= -15 and glucose <= $high))` |
+| `prevent-low` | few carbs alone `and (glucose < $near_low or (delta(glucose[15m]) <= -15 and glucose <= $high))` |
 | `high` | few carbs alone `and glucose > $high` |
 | `meal` | more carbs alone `and not glucose < $low` |
 | `high` | a dose alone `and glucose > $high` |
 | `meal` | a dose alone `and cob >= 10` |
-| `prevent-high` | a dose alone `and delta(glucose, 15m) >= 15 and glucose >= $low` |
+| `prevent-high` | a dose alone `and delta(glucose[15m]) >= 15 and glucose >= $low` |
 | `low` | `hour < 6 and` few carbs alone `and not glucose >= 0` |
 | `prevent-low` | `hour < 6 and` few carbs alone |
 | `high` | `hour < 6 and` a dose alone `and not glucose >= 0` |
@@ -142,6 +167,41 @@ The rules give the same answer as the code of today in all the tests. These diff
 | Glucose of a record | The nearest reading, 15 minutes or less before or after | The newest reading of the 15 minutes before |
 | Trend of a record | From the reading about 15 minutes before | The newest reading less the oldest of the last 15 minutes |
 | Device battery | The battery of the newest status | The newest battery that a status had |
+| Predicted low | The line from the oldest to the newest reading of 15 minutes | The least squares line through the readings of 15 minutes, as Prometheus |
+
+## Prior work
+
+The language takes ideas from these. It does not use their code.
+
+| Work | What it gives | What the proposal takes |
+|---|---|---|
+| [PromQL](https://prometheus.io/docs/prometheus/latest/querying/basics/), the query language of Prometheus | Functions over a range of a series, labels, alert rules with a `for` time | The names and syntax of the range functions, labels, and alarm state kept out of the rule |
+| [EQL](https://www.elastic.co/guide/en/elasticsearch/reference/current/eql.html), the Event Query Language of Elastic | Sequences of events with a maximum time | `then ... within` |
+| Metric and signal temporal logic (MTL, STL) | `once`, `historically` and `since` over a time range, with exact meaning. Used to test artificial pancreas controllers. | `in last` (once) and `for` (historically) |
+| Arden Syntax and CQL, for clinical rules | Time words that a clinician can read: "within 20 minutes following" | The words of the windows |
+
+### Differences from PromQL
+
+The proposal does not embed the Prometheus engine. It is a large dependency, and it parses and allocates for each
+check. PromQL is also a poor fit for events: "insulin, then carbs" has no simple form in it.
+
+| Topic | PromQL | Rules over buckets |
+|---|---|---|
+| Result | A list of series | True or false for a bucket |
+| `and`, `or` | Set operations on series with the same labels | Boolean. Use `With` to join signals of one device. |
+| A range | A time, with samples at all times | Whole buckets: the bucket and those before it |
+| `delta` | Stretched to the ends of the range | The newest value less the oldest |
+| `predict_linear(x[15m], t)` | `t` in seconds | `t` as a time: `30m` |
+| No range | Not permitted for a range function | All the buckets before |
+| Thresholds | Numbers in the rule | Variables: `$low` |
+| Events and sequences | None | `carbs`, `in next`, `then ... within` |
+
+### Not yet in the language
+
+- A window that does not start now: "carbs 10 to 30 minutes after insulin" (STL writes `[10m,30m]`).
+- `since` and `until`: "high since the last dose".
+- A sequence of more than two steps, and a comparison with the value of a step before.
+- Things that have a duration, such as a temp target: "a dose during a temp target".
 
 ## Next steps
 
@@ -160,3 +220,5 @@ Each step is one PR. This PR is step 0.
 - **Cost.** A check fills a series first. For an alarm that is the last hours of one signal. Is that fast enough for
   each site each minute?
 - **Names.** Is `buckets` the correct name? Other choices: `rules`, `timeline`.
+- **How much of PromQL.** `offset`, `rate` and arithmetic between signals are not in the language. Add them only if a
+  rule needs them.

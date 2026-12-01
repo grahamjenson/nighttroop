@@ -89,35 +89,44 @@ func TestAlarmRulesAreTheAlarmsOfToday(t *testing.T) {
 	}
 }
 
-// The device battery rule is asked of one device's statuses: a low battery that is not charging, or no status for
-// the minutes, after at least one
+// The device battery rule is asked of each device's statuses: a low battery that is not charging, or no status for
+// the minutes, after at least one. The alarm is active if it is of any device.
 func TestDeviceBatteryRule(t *testing.T) {
 	vars, query := Vars{"percent": 20, "battery_minutes": 30}, rule(t, AlarmRules, string(alarms.DeviceBattery))
-	tests := []struct {
-		name              string
+	type status struct {
 		ago               int
 		battery, charging float64
-		want              bool
+	}
+	tests := []struct {
+		name    string
+		devices map[string]status
+		want    bool
 	}{
-		{"a full battery", 5, 80, 0, false},
-		{"a low battery", 5, 15, 0, true},
-		{"a low battery that charges", 5, 15, 1, false},
-		{"no status for 45 minutes", 45, 80, 0, true},
-		{"no status ever", -1, 0, 0, false},
+		{"a full battery", map[string]status{"phone": {5, 80, 0}}, false},
+		{"a low battery", map[string]status{"phone": {5, 15, 0}}, true},
+		{"a low battery that charges", map[string]status{"phone": {5, 15, 1}}, false},
+		{"no status for 45 minutes", map[string]status{"phone": {45, 80, 0}}, true},
+		{"no status ever", nil, false},
+		{"a low phone that charges and a full pump that does not", map[string]status{"phone": {5, 15, 1}, "pump": {5, 80, 0}}, false},
+		{"a full phone that charges and a low pump that does not", map[string]status{"phone": {5, 80, 1}, "pump": {5, 15, 0}}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s, at := series(noon), noon.Add(minutes(60-tt.ago))
-			status := map[string]alarms.DeviceStatus{}
-			if tt.ago >= 0 {
-				s.Set(Status, at, 1)
-				s.Set(Battery, at, tt.battery)
-				s.Set(Charging, at, tt.charging)
-				status["phone"] = alarms.DeviceStatus{At: at.UnixMilli(), BatteryPercent: &tt.battery, Charging: tt.charging == 1}
+			s, statuses := series(noon), map[string]alarms.DeviceStatus{}
+			for device, status := range tt.devices {
+				at := noon.Add(minutes(60 - status.ago))
+				s.Set(Status, at, 1, "device", device)
+				s.Set(Battery, at, status.battery, "device", device)
+				s.Set(Charging, at, status.charging, "device", device)
+				statuses[device] = alarms.DeviceStatus{At: at.UnixMilli(), BatteryPercent: &status.battery, Charging: status.charging == 1}
 			}
-			today := alarms.DeviceBatteryAlarm{Percent: 20, Minutes: 30, Devices: []string{"phone"}, Statuses: status}
+			today := alarms.DeviceBatteryAlarm{Percent: 20, Minutes: 30, Devices: []string{"phone", "pump"}, Statuses: statuses}
 			require.Equal(t, tt.want, today.IsActive(nil, noon.Add(time.Hour).UnixMilli()))
-			require.Equal(t, tt.want, s.Now(query, vars))
+			active := false
+			for _, device := range s.Values("device") {
+				active = active || s.With("device", device).Now(query, vars)
+			}
+			require.Equal(t, tt.want, active)
 		})
 	}
 }

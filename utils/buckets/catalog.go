@@ -17,17 +17,17 @@ const (
 
 // AlarmRules are the alarms, each named by its alarms.Type. The variables are the person's alarm settings. A rule of
 // glucose is asked at the newest reading (Series.Newest); no_data and device_battery are asked now (Series.Now), and
-// device_battery of a series of one device.
+// device_battery of each device: its signals have the label device, and it is asked of Series.With("device", name).
 var AlarmRules = MustRules(
-	"urgent_low", "last(glucose) < $urgent_low",
+	"urgent_low", "last_over_time(glucose) < $urgent_low",
 	"low", "glucose < $low for $low_minutes",
-	"predicted_low", "delta(glucose, 15m) < 0 and ahead(glucose, $predict_minutes) < $low",
-	"urgent_high", "last(glucose) > $urgent_high",
+	"predicted_low", "delta(glucose[15m]) < 0 and predict_linear(glucose[15m], $predict_minutes) < $low",
+	"urgent_high", "last_over_time(glucose) > $urgent_high",
 	"high", "glucose > $high for $high_minutes",
-	"fast_rise", "delta(glucose, $rise_minutes) >= $rise",
-	"fast_drop", "delta(glucose, $drop_minutes) <= -$drop",
-	"no_data", "count(glucose) > 0 and no glucose for $no_data_minutes",
-	"device_battery", "(last(battery) < $percent and not last(charging) = 1) or (count(status) > 0 and no status for $battery_minutes)",
+	"fast_rise", "delta(glucose[$rise_minutes]) >= $rise",
+	"fast_drop", "delta(glucose[$drop_minutes]) <= -$drop",
+	"no_data", "count_over_time(glucose) > 0 and absent_over_time(glucose[$no_data_minutes])",
+	"device_battery", "(last_over_time(battery) < $percent and not last_over_time(charging) = 1) or (count_over_time(status) > 0 and absent_over_time(status[$battery_minutes]))",
 )
 
 // Parts of the suggestion rules, so each rule says what it is of in the same words
@@ -46,12 +46,12 @@ var SuggestionRules = MustRules(
 	"meal", "insulin and (carbs within 15m or carbs in next 30m)",
 	"prime", "insulin <= 2 and site_change in last 15m",
 	"low", fewCarbsAlone+" and glucose < $low",
-	"prevent-low", fewCarbsAlone+" and (glucose < $near_low or (delta(glucose, 15m) <= -15 and glucose <= $high))",
+	"prevent-low", fewCarbsAlone+" and (glucose < $near_low or (delta(glucose[15m]) <= -15 and glucose <= $high))",
 	"high", fewCarbsAlone+" and glucose > $high",
 	"meal", moreCarbsAlone+" and not glucose < $low",
 	"high", doseAlone+" and glucose > $high",
 	"meal", doseAlone+" and cob >= 10",
-	"prevent-high", doseAlone+" and delta(glucose, 15m) >= 15 and glucose >= $low",
+	"prevent-high", doseAlone+" and delta(glucose[15m]) >= 15 and glucose >= $low",
 	"low", night+" and "+fewCarbsAlone+" and "+unknown,
 	"prevent-low", night+" and "+fewCarbsAlone,
 	"high", night+" and "+doseAlone+" and "+unknown,

@@ -15,13 +15,14 @@ const (
 	maxDepth = 20
 )
 
-// tokens are the parts of a rule's string: a length of time as 20m, a number, a variable as $low, a name, an
-// operator, a bracket or a comma
-var tokens = regexp.MustCompile(`\s*(\d+(?:\.\d+)?[mhd]\b|\d+(?:\.\d+)?|\$[a-z_][a-z0-9_]*|[a-z_][a-z0-9_.]*|<=|>=|!=|[<>=(),-])`)
+// tokens are the parts of a rule's string: a length of time as 20m, a number, a variable as $low, a name, a label's
+// value in quotes, an operator, a bracket or a comma
+var tokens = regexp.MustCompile(`\s*(\d+(?:\.\d+)?[mhd]\b|\d+(?:\.\d+)?|\$[a-z_][a-z0-9_]*|[a-z_][a-z0-9_.]*|"[^"]*"|<=|>=|!=|[<>=(),{}\[\]-])`)
 
 // functions are the functions of Agg, and words the words of a rule, which no signal is named
 var (
-	functions = []string{"last", "sum", "count", "min", "max", "avg", "delta", "ahead"}
+	functions = []string{"last_over_time", "sum_over_time", "count_over_time", "min_over_time", "max_over_time", "avg_over_time",
+		"delta", "predict_linear", "absent_over_time"}
 	words     = []string{"and", "or", "not", "no", "then", "within", "for", "in", "last", "next"}
 	operators = []string{"<", "<=", ">", ">=", "=", "!="}
 )
@@ -38,7 +39,9 @@ type parser struct {
 //	part   = step { "and" step }
 //	step   = term { "then" term "within" span }          "a then b within 20m" is "a and b in next 20m"
 //	term   = "not" term | ["no"] ask [window]
-//	ask    = "(" rule ")" | function "(" signal ["," span] ")" op number | signal [op number]
+//	ask    = "(" rule ")" | signal [op number] | function "(" signal ["[" span "]"] ")" op number
+//	         | "predict_linear" "(" signal "[" span "]" "," span ")" op number | "absent_over_time" "(" signal "[" span "]" ")"
+//	signal = name [ "{" label "=" "\"value\"" { "," ... } "}" ]
 //	window = "within" span | "in" "last" span | "in" "next" span | "for" span
 //	span   = 20m, 2h, 1d or $variable (minutes)
 //	number = 70, 5.5, $variable, each with "-" before it or not
@@ -185,43 +188,92 @@ func (p *parser) ask() (Query, error) {
 		p.depth--
 		return query, p.expect(")")
 	}
-	name := p.peek()
-	p.at++
-	if slices.Contains(functions, name) && p.take("(") {
-		agg := Agg{Func: name, Signal: p.peek()}
-		p.at++
-		if !signal(agg.Signal) {
-			return nil, fmt.Errorf("%q is not a signal", agg.Signal)
-		}
-		var err error
-		if p.take(",") {
-			if agg.Span, err = p.span(); err != nil {
-				return nil, err
-			}
-		}
-		if err = p.expect(")"); err != nil {
-			return nil, err
-		}
-		if agg.Op = p.peek(); !slices.Contains(operators, agg.Op) {
-			return nil, fmt.Errorf("an operator is expected after %s(...), not %q", name, agg.Op)
-		}
-		p.at++
-		agg.Value, err = p.number()
-		return agg, err
+	if name := p.peek(); slices.Contains(functions, name) && p.at+1 < len(p.parts) && p.parts[p.at+1] == "(" {
+		p.at += 2
+		return p.function(name)
 	}
-	if !signal(name) {
-		return nil, fmt.Errorf("%q is not a signal", name)
+	is := Is{}
+	var err error
+	if is.Signal, is.Labels, err = p.selector(); err != nil {
+		return nil, err
 	}
-	is := Is{Signal: name}
 	if slices.Contains(operators, p.peek()) {
 		is.Op = p.peek()
 		p.at++
-		var err error
 		if is.Value, err = p.number(); err != nil {
 			return nil, err
 		}
 	}
 	return is, nil
+}
+
+// function reads a function of a signal over a range, after its name and its bracket
+func (p *parser) function(name string) (Query, error) {
+	agg := Agg{Func: name}
+	var err error
+	if agg.Signal, agg.Labels, err = p.selector(); err != nil {
+		return nil, err
+	}
+	if p.take("[") {
+		if agg.Range, err = p.span(); err == nil {
+			err = p.expect("]")
+		}
+	} else if name == "predict_linear" || name == "absent_over_time" {
+		err = fmt.Errorf("%s needs a range, as %s[15m]", name, agg.Signal)
+	}
+	if err == nil && name == "predict_linear" {
+		if err = p.expect(","); err == nil {
+			agg.Ahead, err = p.span()
+		}
+	}
+	if err == nil {
+		err = p.expect(")")
+	}
+	if err != nil {
+		return nil, err
+	}
+	// Prometheus's way to say that a signal has no value in a range
+	if name == "absent_over_time" {
+		return Window{Of: Is{Signal: agg.Signal, Labels: agg.Labels}, Quant: None, Dir: Back, Span: agg.Range}, nil
+	}
+	if agg.Op = p.peek(); !slices.Contains(operators, agg.Op) {
+		return nil, fmt.Errorf("an operator is expected after %s(...), not %q", name, agg.Op)
+	}
+	p.at++
+	agg.Value, err = p.number()
+	return agg, err
+}
+
+// selector reads a signal's name and, in curly brackets, the labels it must have: battery{device="phone"}
+func (p *parser) selector() (string, map[string]string, error) {
+	name := p.peek()
+	p.at++
+	if !signal(name) {
+		return "", nil, fmt.Errorf("%q is not a signal", name)
+	}
+	if !p.take("{") {
+		return name, nil, nil
+	}
+	labels := map[string]string{}
+	for {
+		label := p.peek()
+		p.at++
+		if !signal(label) {
+			return "", nil, fmt.Errorf("%q is not a label", label)
+		}
+		if err := p.expect("="); err != nil {
+			return "", nil, err
+		}
+		value := p.peek()
+		p.at++
+		if len(value) < 2 || value[0] != '"' {
+			return "", nil, fmt.Errorf("a label's value is expected in quotes, not %q", value)
+		}
+		labels[label] = value[1 : len(value)-1]
+		if !p.take(",") {
+			return name, labels, p.expect("}")
+		}
+	}
 }
 
 // signal is whether a part of a rule can name a signal: a name that is not one of a rule's words

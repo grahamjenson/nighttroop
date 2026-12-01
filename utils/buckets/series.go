@@ -5,7 +5,10 @@
 package buckets
 
 import (
+	"maps"
 	"math"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -23,12 +26,23 @@ const MaxBuckets = 31 * 24 * 12
 const Hour = "hour"
 
 // Series is the buckets from a time to another, the oldest first. Each has the values of its signals: a signal is a
-// name, as glucose, carbs or insulin, that its caller chooses.
+// name, as glucose, carbs or insulin, that its caller chooses. A signal can have labels, as a battery's device, so
+// that one name is of several things, as a Prometheus metric is: battery{device="phone"}.
 type Series struct {
+	*data
+	// scope are the labels a signal must have to be asked of, which With sets
+	scope map[string]string
+}
+
+type data struct {
 	origin   time.Time
 	location *time.Location
-	buckets  []map[string]float64
-	held     map[string]bool
+	// buckets are each bucket's values, by a signal's key: its name and its labels
+	buckets []map[string]float64
+	held    map[string]bool
+	// signals are the keys of each name, and labels each key's labels
+	signals map[string][]string
+	labels  map[string]map[string]string
 }
 
 // New is an empty series of the buckets that have from to to in them, with at most MaxBuckets, the newest kept. The
@@ -44,7 +58,8 @@ func New(from, to, anchor time.Time, location *time.Location) *Series {
 	if count > MaxBuckets {
 		origin, count = origin.Add(time.Duration(count-MaxBuckets)*Step), MaxBuckets
 	}
-	s := &Series{origin: origin, location: location, held: map[string]bool{}}
+	s := &Series{data: &data{origin: origin, location: location, held: map[string]bool{}, signals: map[string][]string{},
+		labels: map[string]map[string]string{}}}
 	if count > 0 {
 		s.buckets = make([]map[string]float64, count)
 	}
@@ -66,30 +81,102 @@ func (s *Series) Index(at time.Time) int {
 	return -1
 }
 
-func (s *Series) put(signal string, at time.Time, value float64, add bool) {
+// key is a signal's name with its labels, as Prometheus writes them: battery{device="phone"}
+func key(signal string, labels map[string]string) string {
+	if len(labels) == 0 {
+		return signal
+	}
+	var parts []string
+	for _, name := range slices.Sorted(maps.Keys(labels)) {
+		parts = append(parts, name+`="`+labels[name]+`"`)
+	}
+	return signal + "{" + strings.Join(parts, ", ") + "}"
+}
+
+// put gives a bucket a value of a signal with the labels of pairs, each a name and then its value
+func (s *Series) put(signal string, at time.Time, value float64, add bool, pairs []string) string {
+	labels := map[string]string{}
+	for i := 0; i+1 < len(pairs); i += 2 {
+		labels[pairs[i]] = pairs[i+1]
+	}
+	k := key(signal, labels)
 	i := s.Index(at)
 	if i < 0 {
-		return
+		return k
+	}
+	if _, known := s.labels[k]; !known {
+		s.labels[k], s.signals[signal] = labels, append(s.signals[signal], k)
 	}
 	if s.buckets[i] == nil {
 		s.buckets[i] = map[string]float64{}
 	}
 	if add {
-		value += s.buckets[i][signal]
+		value += s.buckets[i][k]
 	}
-	s.buckets[i][signal] = value
+	s.buckets[i][k] = value
+	return k
 }
 
 // Set says what a signal is at a time, as glucose, insulin on board or a battery: the newest in a bucket is the
-// bucket's, and it is still the signal's value for Hold after. A time outside the series is ignored.
-func (s *Series) Set(signal string, at time.Time, value float64) {
-	s.held[signal] = true
-	s.put(signal, at, value, false)
+// bucket's, and it is still the signal's value for Hold after. Labels are pairs of a name and its value, as
+// "device", "phone". A time outside the series is ignored.
+func (s *Series) Set(signal string, at time.Time, value float64, labels ...string) {
+	s.held[s.put(signal, at, value, false, labels)] = true
 }
 
 // Add adds an event to its bucket, as carbs eaten or insulin given: a bucket's value is the sum of its events, and
 // the buckets after it do not have it. A time outside the series is ignored.
-func (s *Series) Add(signal string, at time.Time, value float64) { s.put(signal, at, value, true) }
+func (s *Series) Add(signal string, at time.Time, value float64, labels ...string) {
+	s.put(signal, at, value, true, labels)
+}
+
+// With is the series with only the signals that have a label's value, and those with no such label: a rule that
+// asks of several signals of one device is asked of the device's.
+func (s *Series) With(label, value string) *Series {
+	scope := maps.Clone(s.scope)
+	if scope == nil {
+		scope = map[string]string{}
+	}
+	scope[label] = value
+	return &Series{data: s.data, scope: scope}
+}
+
+// Values are the values the signals of the series have of a label, in order, as each device
+func (s *Series) Values(label string) []string {
+	var values []string
+	for _, labels := range s.labels {
+		if value, ok := labels[label]; ok && !slices.Contains(values, value) {
+			values = append(values, value)
+		}
+	}
+	slices.Sort(values)
+	return values
+}
+
+// keys are the signals of a name that a rule asks of: those with the labels the rule names, and with the series'
+// scope where they have its labels. A rule that names no labels asks of each, and is true if it is of any, as a
+// Prometheus alert is.
+func (s *Series) keys(signal string, labels map[string]string) []string {
+	if signal == Hour {
+		return []string{Hour}
+	}
+	var keys []string
+	for _, k := range s.signals[signal] {
+		has, ok := s.labels[k], true
+		for name, value := range labels {
+			ok = ok && has[name] == value
+		}
+		for name, value := range s.scope {
+			if own, labelled := has[name]; labelled && own != value {
+				ok = false
+			}
+		}
+		if ok {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
 
 // own is the value a bucket itself has of a signal
 func (s *Series) own(signal string, i int) (float64, bool) {
@@ -114,51 +201,48 @@ func (s *Series) value(signal string, i int) (float64, bool) {
 	return 0, false
 }
 
-// trendSpan is how far back a trend is taken from, and minTrend the least its values must span to be trusted, so
-// two values close together cannot make a steep one
-const (
-	trendSpan = 15 * time.Minute
-	minTrend  = 5 * time.Minute
-)
-
-// aggregate is a function of a signal's own values in the buckets from first to last, and whether it has a value:
-// last, sum, count, min, max, avg, delta (the newest less the oldest) or ahead (see Agg)
+// aggregate is a function of a signal's own values in the buckets from first to last, and whether it has a value.
+// The functions have Prometheus's names: last_over_time, sum_over_time, count_over_time, min_over_time,
+// max_over_time, avg_over_time, delta (the newest less the oldest) and predict_linear (see Agg).
 func (s *Series) aggregate(function, signal string, first, last int, ahead time.Duration) (float64, bool) {
-	var values []float64
-	var at []int
+	var values, at []float64
 	for i := max(first, 0); i <= last; i++ {
 		if value, ok := s.own(signal, i); ok {
-			values, at = append(values, value), append(at, i)
+			values, at = append(values, value), append(at, float64(i))
 		}
 	}
-	n := len(values)
+	n, total, low, high := float64(len(values)), 0.0, math.Inf(1), math.Inf(-1)
+	for _, value := range values {
+		total, low, high = total+value, min(low, value), max(high, value)
+	}
 	switch {
-	case function == "count":
-		return float64(n), true
-	case function == "sum":
-		total := 0.0
-		for _, value := range values {
-			total += value
-		}
+	case function == "count_over_time":
+		return n, true
+	case function == "sum_over_time":
 		return total, true
 	case n == 0:
 		return 0, false
-	case function == "last":
-		return values[n-1], true
-	case function == "min", function == "max", function == "avg":
-		low, high, total := math.Inf(1), math.Inf(-1), 0.0
-		for _, value := range values {
-			low, high, total = min(low, value), max(high, value), total+value
-		}
-		return map[string]float64{"min": low, "max": high, "avg": total / float64(n)}[function], true
+	case function == "last_over_time":
+		return values[len(values)-1], true
+	case function == "min_over_time":
+		return low, true
+	case function == "max_over_time":
+		return high, true
+	case function == "avg_over_time":
+		return total / n, true
 	case function == "delta":
-		return values[n-1] - values[0], n > 1
-	case function == "ahead":
-		over := time.Duration(at[n-1]-at[0]) * Step
-		if over < minTrend {
-			return 0, false
+		return values[len(values)-1] - values[0], n > 1
+	case function == "predict_linear" && n > 1:
+		// The line of least squares through the values, as Prometheus draws it, from the bucket asked at
+		meanAt, mean, over, under := 0.0, total/n, 0.0, 0.0
+		for _, x := range at {
+			meanAt += x / n
 		}
-		return values[n-1] + (values[n-1]-values[0])*float64(ahead)/float64(over), true
+		for j, x := range at {
+			over, under = over+(x-meanAt)*(values[j]-mean), under+(x-meanAt)*(x-meanAt)
+		}
+		slope := over / under
+		return mean + slope*(float64(last)-meanAt) + slope*float64(ahead)/float64(Step), true
 	}
 	return 0, false
 }

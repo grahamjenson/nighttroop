@@ -92,59 +92,80 @@ func compare(value float64, op string, to float64) bool {
 
 // Is asks about a signal at a bucket. With no Op it asks whether the bucket has its own value of it: "carbs" is
 // whether carbs were eaten in the bucket. With an Op it compares the signal's value, which for a signal that was Set
-// is the newest of the Hold before: "glucose < 70". It is false while the signal has no value.
+// is the newest of the Hold before: "glucose < 70". It is false while the signal has no value. With Labels it asks
+// of the signals that have them, as battery{device="phone"}; of several signals, it is true if it is of any.
 type Is struct {
 	Signal string
+	Labels map[string]string
 	Op     string
 	Value  Number
 }
 
 func (q Is) eval(s *Series, i int, vars Vars) bool {
-	if q.Op == "" {
-		_, ok := s.own(q.Signal, i)
-		return ok
+	for _, k := range s.keys(q.Signal, q.Labels) {
+		if q.Op == "" {
+			if _, ok := s.own(k, i); ok {
+				return true
+			}
+		} else if value, ok := s.value(k, i); ok && compare(value, q.Op, q.Value.of(vars)) {
+			return true
+		}
 	}
-	value, ok := s.value(q.Signal, i)
-	return ok && compare(value, q.Op, q.Value.of(vars))
+	return false
 }
 
 func (q Is) String() string {
 	if q.Op == "" {
-		return q.Signal
+		return key(q.Signal, q.Labels)
 	}
-	return q.Signal + " " + q.Op + " " + q.Value.String()
+	return key(q.Signal, q.Labels) + " " + q.Op + " " + q.Value.String()
 }
 
-// Agg compares a function of a signal's own values over the buckets of the Span up to the bucket, or of all the
-// buckets up to it with no Span: "delta(glucose, 15m) <= -15", "count(glucose) > 0". The functions are last, sum,
-// count, min, max, avg and delta, the newest value less the oldest. Ahead is another: what the signal will be the
-// Span from now, going on at its trend of the last 15 minutes, as "ahead(glucose, 30m) < 70". It is false while the
-// function has no value: with no values, or for delta and ahead with one.
+// Agg compares a function of a signal's own values over a range: the buckets of the Range up to the bucket, or all
+// the buckets up to it with no Range. It is written as Prometheus writes it, and its functions have Prometheus's
+// names:
+//
+//	delta(glucose[15m]) <= -15                the newest value less the oldest
+//	max_over_time(glucose[30m]) < 70          also min_, avg_, sum_, count_ and last_over_time
+//	count_over_time(glucose) > 0              with no range, all the buckets before
+//	predict_linear(glucose[15m], 30m) < 70    what the signal will be the time Ahead, on the line through the range
+//
+// It is false while the function has no value: with no values, or for delta and predict_linear with one. Unlike
+// Prometheus, a range is whole buckets, the bucket asked at and those before it, and delta is not stretched to the
+// ends of the range.
 type Agg struct {
 	Func   string
 	Signal string
-	Span   Span
+	Labels map[string]string
+	Range  Span
+	Ahead  Span
 	Op     string
 	Value  Number
 }
 
 func (q Agg) eval(s *Series, i int, vars Vars) bool {
-	first, ahead := 0, time.Duration(0)
-	if q.Func == "ahead" {
-		first, ahead = i-int(trendSpan/Step), time.Duration(q.Span.buckets(vars))*Step
-	} else if q.Span != (Span{}) {
-		first = i - q.Span.buckets(vars)
+	first := 0
+	if q.Range != (Span{}) {
+		first = i - q.Range.buckets(vars)
 	}
-	value, ok := s.aggregate(q.Func, q.Signal, first, i, ahead)
-	return ok && compare(value, q.Op, q.Value.of(vars))
+	for _, k := range s.keys(q.Signal, q.Labels) {
+		value, ok := s.aggregate(q.Func, k, first, i, time.Duration(q.Ahead.buckets(vars))*Step)
+		if ok && compare(value, q.Op, q.Value.of(vars)) {
+			return true
+		}
+	}
+	return false
 }
 
 func (q Agg) String() string {
-	span := ""
-	if q.Span != (Span{}) {
-		span = ", " + q.Span.String()
+	text := q.Func + "(" + key(q.Signal, q.Labels)
+	if q.Range != (Span{}) {
+		text += "[" + q.Range.String() + "]"
 	}
-	return q.Func + "(" + q.Signal + span + ") " + q.Op + " " + q.Value.String()
+	if q.Func == "predict_linear" {
+		text += ", " + q.Ahead.String()
+	}
+	return text + ") " + q.Op + " " + q.Value.String()
 }
 
 // The buckets a Window is of, from the bucket it is asked at: the Span before it and itself (Back), the Span after it
@@ -168,7 +189,7 @@ const (
 //	carbs in next 30m        Any, Next      carbs in the bucket or the 30 minutes after
 //	insulin within 15m       Any, Around    insulin 15 minutes or less before or after
 //	glucose > 180 for 30m    All, Back      every bucket of the last 30 minutes, which the series must have
-//	no glucose for 20m       None, Back     no bucket of the last 20 minutes
+//	no glucose for 20m       None, Back     no bucket of the last 20 minutes; also absent_over_time(glucose[20m])
 //	no insulin within 30m    None, Around   no bucket 30 minutes or less before or after
 //
 // The buckets the series does not have are left out, but All needs every one.
@@ -282,7 +303,7 @@ func (s *Series) Now(q Query, vars Vars) bool {
 // "glucose < 70 for 15m" true.
 func (s *Series) Newest(signal string) (time.Time, bool) {
 	for i := s.Len() - 1; i >= 0; i-- {
-		if _, ok := s.buckets[i][signal]; ok {
+		if (Is{Signal: signal}).eval(s, i, nil) {
 			return s.Time(i), true
 		}
 	}
