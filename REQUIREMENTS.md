@@ -1364,8 +1364,8 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   - If the document cannot be kept without the value (its column cannot be empty, e.g. an entry's `sgv`, a
     treatment's `insulin`): 400 with the field, its limit and the value sent (e.g.
     `insulin must be between -500 and 500 (was 8882.5)`, `sgv must be a number (was "high")`).
-  - Not as their column: a treatment's `glucose` is left out. A treatment's `carbs`, a temp basal's `percent`, a
-    profile switch's `timeshift` and an activity's heart rate are refused.
+  - Not as their column: a treatment's `glucose` is left out. A treatment's `carbs`, a temp basal's rate (`absolute`
+    or `rate`) and `percent`, a profile switch's `timeshift` and an activity's heart rate are refused.
   - A profile's or a profile switch's schedule (basal, carb ratio, sensitivity, low target, high target) can be 8,192
     characters as stored. A schedule with 48 entries, one each half hour, is kept whole.
   - A schedule over 8,192 characters: the profile or the profile switch is refused (400), with the schedule's name.
