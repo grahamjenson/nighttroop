@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A variable a rule names must have a value: asking without one is an error that names it, whichever way the rule
-// is asked, and no value is assumed
+// A variable a rule names must have a value of its type: asking without one, or with one outside its type, is an
+// error that names it, whichever way the rule is asked, and no value is assumed
 func TestAVariableWithNoValueIsAnError(t *testing.T) {
 	low := mustParse(t, "glucose < $low for $minutes and delta(glucose[$range]) <= -$drop")
 	rules := MustRules("reading", "glucose", "low", "glucose < $low", "high", "glucose > $high")
@@ -42,16 +42,25 @@ func TestAVariableWithNoValueIsAnError(t *testing.T) {
 			return err
 		}},
 	}
+	glucose0, minutes := "$low of 0 is outside glucose: 20 to 1000 mg/dL", "$minutes of -5 is outside minutes: 0 to 44640 min; $range of 1.5 is not a whole number, as minutes is"
 	values := []struct {
 		name    string
 		vars    Vars
 		missing map[bool]string // by whether the way asks the rules, "" for no error
 	}{
 		{"every variable", all, map[bool]string{false: "", true: ""}},
-		{"more than the rule names", Vars{"low": 0, "minutes": 0, "drop": 0, "range": 0, "high": 0, "other": 1}, map[bool]string{false: "", true: ""}},
+		{"more than the rule names", Vars{"low": 20, "minutes": 0, "drop": 0, "range": 0, "high": 1000, "other": -1}, map[bool]string{false: "", true: ""}},
+		{"0 minutes is a value", Vars{"low": 70, "minutes": 0, "drop": 0, "range": 0, "high": 180}, map[bool]string{false: "", true: ""}},
 		{"some", some, map[bool]string{false: "no value for $drop, $range", true: "no value for $high"}},
 		{"none", nil, map[bool]string{false: "no value for $drop, $low, $minutes, $range", true: "no value for $high, $low"}},
-		{"a value of 0 is a value", Vars{"low": 0, "minutes": 0, "drop": 0, "range": 0, "high": 0}, map[bool]string{false: "", true: ""}},
+		// A value that is not one of its variable's type: a glucose of 0, minutes less than none, part of a minute
+		{"a glucose of 0", Vars{"low": 0, "minutes": 10, "drop": 15, "range": 15, "high": 180}, map[bool]string{false: glucose0, true: glucose0}},
+		{"minutes that are not", Vars{"low": 70, "minutes": -5, "drop": 15, "range": 1.5, "high": 180}, map[bool]string{false: minutes, true: ""}},
+		{"a drop over the most", Vars{"low": 70, "minutes": 10, "drop": 501, "range": 15, "high": 180},
+			map[bool]string{false: "$drop of 501 is outside glucose_change: 0 to 500 mg/dL", true: ""}},
+		{"none and not one", Vars{"low": 1001, "minutes": 10}, map[bool]string{
+			false: "no value for $drop, $range; $low of 1001 is outside glucose: 20 to 1000 mg/dL",
+			true:  "no value for $high; $low of 1001 is outside glucose: 20 to 1000 mg/dL"}},
 	}
 	for _, way := range ways {
 		for _, value := range values {
@@ -63,9 +72,9 @@ func TestAVariableWithNoValueIsAnError(t *testing.T) {
 					return
 				}
 				require.EqualError(t, err, want)
-				var missing *VarsError
-				require.ErrorAs(t, err, &missing)
-				require.NotEmpty(t, missing.Missing)
+				var wrong *VarsError
+				require.ErrorAs(t, err, &wrong)
+				require.NotEmpty(t, append(wrong.Missing, wrong.Invalid...))
 			})
 		}
 	}

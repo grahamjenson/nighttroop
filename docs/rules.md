@@ -93,6 +93,36 @@ A rule is true or false for one bucket.
 - Each variable that a rule names must have a value. If one does not, each way to ask the rule returns an error:
   `no value for $low`. The engine does not use a default. A default is for the caller to give.
 - `Variables(rule)` gives the variables that a rule names.
+
+### Types of variables
+
+Each variable has a type. The type gives its unit and the values that it can have.
+
+- A variable gets the type of the metric that it is compared with. `$low` in `glucose < $low` is a `glucose`.
+- A time is `minutes`: `for $minutes`, `[$range]`, `within $wait`.
+- A rule can state the type: `$many::count`. This is necessary only if the schema has no type for the metric.
+- The engine has each value in the unit of its type. A `glucose` is always mg/dL.
+- `VariableTypes(rule, schema)` gives the type of each variable. A form uses it to show a `glucose` in the unit of
+  the person (mmol/L or mg/dL), and to convert the value to mg/dL before it is saved.
+
+| Type | Unit | Values | Used for |
+|---|---|---|---|
+| `glucose` | mg/dL | 20 to 1000 | `glucose`, `predict_linear(glucose...)` |
+| `glucose_change` | mg/dL | 0 to 500, with `-` in the rule | `delta(glucose[15m])` |
+| `minutes` | min | 0 to 44640, whole | Each time |
+| `units` | U | 0 to 500 | `insulin` |
+| `grams` | g | 0 to 1000 | `carbs`, `cob` |
+| `percent` | % | 0 to 100 | `battery` |
+| `hour` | h | 0 to 23, whole | `hour` |
+| `count` | | 0 to 44640, whole | `count_over_time` |
+| `number` | | All | A metric with no type |
+
+A value that is not in its type is an error:
+
+- When a rule is asked: `$low of 0 is outside glucose: 20 to 1000 mg/dL`.
+- When `Validate` checks a rule, for the numbers in the rule and for the values in `Check.Values`. `glucose < 3.9`
+  is `out_of_range`, so a number in mmol/L is found. `glucose < -70` is `out_of_range` also.
+- A variable that is compared as two types (`glucose < $x and carbs > $x`) is a `type_conflict`.
 ### Answers: true, false or unknown
 
 A rule is not true or false because of a value that is not there. This is the same as the alert engine of Nocturne.
@@ -391,7 +421,7 @@ A custom alarm is one item in `settings_json`, for example:
 
 | Step | With |
 |---|---|
-| Check the rule when it is saved | `Validate(rule, Check{Metrics, Vars, MaxSpan, MaxCost})`. `Vars` is the names of the settings (`low`, `high`) and the names in the alarm's `vars`. |
+| Check the rule when it is saved | `Validate(rule, Check{Metrics, Vars, Values, MaxSpan, MaxCost})`. `Values` is the alarm's `vars`: each must be in its type. `Vars` is the names of the settings (`low`, `high`) and the names in the alarm's `vars`. |
 | Show the problems in the form | Each `Issue` has a code, a message and the position in the text. |
 | Show what the alarm does before it is saved | `Periods` on the last 14 days: "This alarm was active 3 times." |
 | Ask the rule | `s.Now(rule, vars)` with the settings and the alarm's `vars` in one `Vars`. A name with no value is an error, not 0. |
@@ -402,8 +432,9 @@ Work that is necessary outside the engine:
 - **The alarm state** (`utils/alarms`) has a fixed list of alarm types. It must take an alarm with an ID of its own.
   Do this when the alarms move to rules (step 2 below), so that a custom alarm is one more row.
 - **A setting** `CustomAlarms` in `Settings`, added as `AGENTS.md` says, with a limit on the number of alarms.
-- **Units.** A rule compares glucose in mg/dL. A person who uses mmol/L must not write `glucose > 11.1` and get
-  a wrong alarm. Give each variable of the alarm a unit and convert it, or let a rule say `11.1 mmol`.
+- **Units.** The values in `vars` are always in the unit of their type: mg/dL for glucose. The form uses
+  `VariableTypes` to show and take a `glucose` in mmol/L for a person who uses it, and converts it. A number that is
+  typed in the rule in mmol/L (`glucose > 11.1`) is refused as `out_of_range`: tell the person to use a variable.
 - **Limits against abuse**: `MaxSpan`, `MaxCost`, the 1000 characters of a rule, and which metrics a person can read.
 - **The name** is text from a person. Escape it, and limit its length.
 
@@ -418,7 +449,7 @@ Each step is one PR. This PR is step 0.
 
 ## Open questions
 
-- **Units.** Glucose in a rule is mg/dL. Should a rule accept `3.9 mmol`?
+- **Ranges of the types.** Is 20 to 1000 mg/dL correct for a glucose threshold? Is 500 correct for a change?
 - **Where the strings live.** In Go code now. Later, a person could write their own alarm as a rule. Then the limits
   on length and depth of a rule, and on the buckets of a series, are important.
 - **Cost.** A check loads the metrics that its rules read, for the time that they reach. The code that loads from

@@ -25,6 +25,10 @@ func TestARuleIsAStringOrStructs(t *testing.T) {
 		{"glucose >= $low", Is{Metric: Glucose, Op: ">=", Value: Number{Var: "low"}}},
 		{"glucose != -5.5", Is{Metric: Glucose, Op: "!=", Value: Number{Value: 5.5, Negative: true}}},
 		{"missing glucose", Missing{Metric: Glucose}},
+		// A variable can state its type
+		{"glucose < $low::glucose", Is{Metric: Glucose, Op: "<", Value: Number{Var: "low", Type: "glucose"}}},
+		{"delta(glucose[$range::minutes]) <= -$drop::glucose_change", Agg{Func: "delta", Metric: Glucose, Range: Span{Var: "range"}, Op: "<=",
+			Value: Number{Var: "drop", Type: "glucose_change", Negative: true}}},
 		{`battery{device="phone"} < 20`, Is{Metric: Battery, Labels: phone, Op: "<", Value: Number{Value: 20}}},
 		{`missing battery{device="phone"}`, Missing{Metric: Battery, Labels: phone}},
 		// Windows
@@ -110,6 +114,11 @@ func TestAStringThatIsNotARuleIsRefused(t *testing.T) {
 		{"insulin then carbs", `"within" is expected, not ""`, 18},
 		{"insulin then carbs within 20m until", `"" is not a metric`, 35},
 		{"carbs" + strings.Repeat(" then carbs within 5m", 9), "a sequence has at most 8 steps", 171},
+		// Types
+		{"glucose < $low::bgl", `"bgl" is not a type: use count, glucose, glucose_change, grams, hour, minutes, number, percent, units`, 10},
+		{"glucose < $low::", `"" is not a type: use count, glucose, glucose_change, grams, hour, minutes, number, percent, units`, 10},
+		{"glucose < 70 for $wait::glucose", `a length of time is in minutes, not "glucose"`, 17},
+		{"glucose < 70 for $wait::", `a length of time is in minutes, not ""`, 17},
 		// missing, functions and labels
 		{"missing", `"" is not a metric`, 7},
 		{"missing (glucose)", `"(" is not a metric`, 8},

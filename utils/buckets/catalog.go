@@ -19,8 +19,10 @@ const (
 
 // Catalog is the metrics of the catalog and the kind of each: what a series knows of a metric it has no value of,
 // and what a rule a person writes can ask of
-var Catalog = Schema{Glucose: State, COB: State, Status: State, Battery: State, Charging: State,
-	Carbs: Event, Insulin: Event, SiteChange: Event, Intervention: Event}
+var Catalog = Schema{
+	Glucose: {State, "glucose"}, COB: {State, "grams"}, Battery: {State, "percent"}, Status: {State, "number"}, Charging: {State, "number"},
+	Carbs: {Event, "grams"}, Insulin: {Event, "units"}, SiteChange: {Event, "number"}, Intervention: {Event, "number"},
+}
 
 // AlarmRules are the alarms, each named by its alarms.Type. The variables are the person's alarm settings. A rule of
 // glucose is asked at the newest reading (Series.Newest); no_data and device_battery are asked now (Series.Now), and

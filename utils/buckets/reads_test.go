@@ -2,6 +2,7 @@ package buckets
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -161,4 +162,79 @@ func TestLabelValuesLoadEveryMetric(t *testing.T) {
 	s.Load(Status, func(s *Series) error { fill(s, point{Status, 0, 1, []string{"device", "pump"}}); return nil })
 	require.Equal(t, []string{"phone", "pump"}, s.Values("device"))
 	require.Equal(t, []string{Battery, Status}, s.Loaded())
+}
+
+// Every variable has a type: the type a rule states, or else the type of what it is compared with
+func TestTheTypeOfAVariable(t *testing.T) {
+	tests := []struct {
+		rule string
+		want map[string]string
+	}{
+		{"carbs", map[string]string{}},
+		{"glucose < 70 for 30m", map[string]string{}},
+		{"glucose < $low", map[string]string{"low": "glucose"}},
+		{"glucose < $low for $minutes", map[string]string{"low": "glucose", "minutes": "minutes"}},
+		{"carbs <= $few and insulin > $dose and cob >= $on_board", map[string]string{"few": "grams", "dose": "units", "on_board": "grams"}},
+		{"battery < $percent and hour < $wake", map[string]string{"percent": "percent", "wake": "hour"}},
+		{"delta(glucose[$range]) <= -$drop", map[string]string{"range": "minutes", "drop": "glucose_change"}},
+		{"delta(battery[1h]) < $fall", map[string]string{"fall": "number"}},
+		{"predict_linear(glucose[15m], $ahead) < $low", map[string]string{"ahead": "minutes", "low": "glucose"}},
+		{"max_over_time(glucose[1h]) > $high and sum_over_time(carbs[2h]) > $carbs", map[string]string{"high": "glucose", "carbs": "grams"}},
+		{"count_over_time(glucose[1h]) < $few", map[string]string{"few": "count"}},
+		{"insulin then carbs within $wait until glucose < $low", map[string]string{"wait": "minutes", "low": "glucose"}},
+		{"no insulin within $alone", map[string]string{"alone": "minutes"}},
+		// A metric the schema has no type of is a number, and a rule can state the type
+		{"status = $state", map[string]string{"state": "number"}},
+		{"steps > $many", map[string]string{"many": "number"}},
+		{"steps > $many::count", map[string]string{"many": "count"}},
+		{"glucose < $low::glucose", map[string]string{"low": "glucose"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.rule, func(t *testing.T) {
+			got := map[string]string{}
+			for name, typ := range VariableTypes(mustParse(t, tt.rule), Catalog) {
+				got[name] = typ.Name
+			}
+			require.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// A type is the values a variable can have
+func TestTheValuesOfAType(t *testing.T) {
+	tests := []struct {
+		typ   string
+		value float64
+		wrong string
+	}{
+		{"glucose", 70, ""},
+		{"glucose", 20, ""},
+		{"glucose", 1000, ""},
+		{"glucose", 3.9, "3.9 is outside glucose: 20 to 1000 mg/dL"}, // mmol/L, not converted
+		{"glucose", -70, "-70 is outside glucose: 20 to 1000 mg/dL"},
+		{"glucose", 1001, "1001 is outside glucose: 20 to 1000 mg/dL"},
+		{"glucose_change", 0, ""},
+		{"glucose_change", 501, "501 is outside glucose_change: 0 to 500 mg/dL"},
+		{"minutes", 0, ""},
+		{"minutes", 15, ""},
+		{"minutes", -1, "-1 is outside minutes: 0 to 44640 min"},
+		{"minutes", 1.5, "1.5 is not a whole number, as minutes is"},
+		{"units", 0.05, ""},
+		{"units", 501, "501 is outside units: 0 to 500 U"},
+		{"grams", 1001, "1001 is outside grams: 0 to 1000 g"},
+		{"percent", 100, ""},
+		{"percent", 101, "101 is outside percent: 0 to 100 %"},
+		{"hour", 23, ""},
+		{"hour", 24, "24 is outside hour: 0 to 23 h"},
+		{"hour", 6.5, "6.5 is not a whole number, as hour is"},
+		{"count", 3, ""},
+		{"count", -1, "-1 is outside count: 0 to 44640"},
+		{"number", -5.5, ""},
+		{"number", 2e9, "2000000000 is outside number: -1000000000 to 1000000000"},
+	}
+	for _, tt := range tests {
+		t.Run(fmt.Sprint(tt.typ, " ", tt.value), func(t *testing.T) {
+			require.Equal(t, tt.wrong, Types[tt.typ].wrong(tt.value))
+		})
+	}
 }

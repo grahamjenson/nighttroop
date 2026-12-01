@@ -29,14 +29,19 @@ func (t Truth) String() string { return [...]string{"false", "true", "unknown"}[
 // default is its caller's to give.
 type Vars map[string]float64
 
-// VarsError is the error of asking a rule whose variables do not all have values: Missing are those without, in
-// order
+// VarsError is the error of asking a rule whose variables do not all have values of their types: Missing are those
+// with no value, in order, and Invalid why each value that is not one of its variable's type is not
 type VarsError struct {
 	Missing []string
+	Invalid []string
 }
 
 func (e *VarsError) Error() string {
-	return "no value for " + list(e.Missing, "$")
+	var parts []string
+	if e.Missing != nil {
+		parts = append(parts, "no value for "+list(e.Missing, "$"))
+	}
+	return strings.Join(append(parts, e.Invalid...), "; ")
 }
 
 // Variables are the variables a rule names, each once, in order
@@ -66,18 +71,26 @@ func Variables(q Query) []string {
 	return names
 }
 
-// bound is the error of the variables rules name that vars has no value of, or nil when it has every one
-func bound(vars Vars, rules ...Query) error {
-	var missing []string
+// bound is the error of the variables rules name that vars has no value of, or a value that is not one of the
+// variable's type by the schema, or nil when it has a value of its type for every one
+func bound(schema Schema, vars Vars, rules ...Query) error {
+	var missing, invalid []string
 	for _, rule := range rules {
 		for _, name := range Variables(rule) {
 			if _, ok := vars[name]; !ok {
 				missing = union(missing, []string{name})
 			}
 		}
+		for name, typ := range VariableTypes(rule, schema) {
+			if value, ok := vars[name]; ok {
+				if why := typ.wrong(value); why != "" {
+					invalid = union(invalid, []string{"$" + name + " of " + why})
+				}
+			}
+		}
 	}
-	if missing != nil {
-		return &VarsError{Missing: missing}
+	if missing != nil || invalid != nil {
+		return &VarsError{Missing: missing, Invalid: invalid}
 	}
 	return nil
 }
@@ -90,10 +103,12 @@ type Query interface {
 	String() string
 }
 
-// Number is a number of a rule: itself, or the variable named, less than nothing when Negative
+// Number is a number of a rule: itself, or the variable named, less than nothing when Negative. Type is the type a
+// rule states after a variable, as "$low::glucose", for one whose type is not that of what it is compared with.
 type Number struct {
 	Value    float64
 	Var      string
+	Type     string
 	Negative bool
 }
 
@@ -112,6 +127,9 @@ func (n Number) String() string {
 	text := strconv.FormatFloat(n.Value, 'f', -1, 64)
 	if n.Var != "" {
 		text = "$" + n.Var
+	}
+	if n.Type != "" {
+		text += "::" + n.Type
 	}
 	if n.Negative {
 		return "-" + text
@@ -600,9 +618,10 @@ const Whole = time.Duration(math.MaxInt64)
 
 // Reach is how far a rule reads from the bucket it is asked at: back before it and ahead after it. A check that
 // asks a rule now needs a series of only its reach back, so it loads only that much. It is Whole back for a rule
-// with a function of no range. It is an error if a variable the rule names has no value.
+// with a function of no range. It is an error if a variable the rule names has no value of its type, by the
+// Catalog.
 func Reach(q Query, vars Vars) (back, ahead time.Duration, err error) {
-	if err := bound(vars, q); err != nil {
+	if err := bound(Catalog, vars, q); err != nil {
 		return 0, 0, err
 	}
 	back, ahead = reach(q, vars)
@@ -674,7 +693,7 @@ type Answer struct {
 // error if a variable the rule names has no value, or if a metric it read could not be loaded; so are the other
 // ways to ask a rule.
 func (s *Series) Ask(q Query, at time.Time, vars Vars) (Answer, error) {
-	if err := bound(vars, q); err != nil {
+	if err := bound(s.Schema, vars, q); err != nil {
 		return Answer{Truth: Unknown}, err
 	}
 	i := s.Index(at)
@@ -694,7 +713,7 @@ func (s *Series) At(q Query, at time.Time, vars Vars) (bool, error) {
 // Now is whether a rule is True of the newest bucket, as an alarm asks
 func (s *Series) Now(q Query, vars Vars) (bool, error) {
 	if s.Len() == 0 {
-		return false, bound(vars, q)
+		return false, bound(s.Schema, vars, q)
 	}
 	return s.At(q, s.Time(s.Len()-1), vars)
 }
@@ -733,7 +752,7 @@ type Match struct {
 
 // Matches are the buckets a rule is True of, the oldest first, each with its steps
 func (s *Series) Matches(q Query, vars Vars) ([]Match, error) {
-	if err := bound(vars, q); err != nil {
+	if err := bound(s.Schema, vars, q); err != nil {
 		return nil, err
 	}
 	var matches []Match
@@ -778,7 +797,7 @@ func (r Rules) queries() []Query {
 // Unknown is passed over, as one that is False is. It is an error if a variable any of the rules names has no
 // value, whichever rule is the first.
 func (r Rules) First(s *Series, at time.Time, vars Vars) (string, error) {
-	if err := bound(vars, r.queries()...); err != nil {
+	if err := bound(s.Schema, vars, r.queries()...); err != nil {
 		return "", err
 	}
 	for _, rule := range r {

@@ -28,7 +28,7 @@ type point struct {
 // fill gives a series points: a metric the catalog has as a state is set, and any other is added
 func fill(s *Series, points ...point) *Series {
 	for _, p := range points {
-		if at := noon.Add(minutes(p.minute)); Catalog[p.metric] == State {
+		if at := noon.Add(minutes(p.minute)); Catalog[p.metric].Kind == State {
 			s.Set(p.metric, at, p.value, p.labels...)
 		} else {
 			s.Add(p.metric, at, p.value, p.labels...)

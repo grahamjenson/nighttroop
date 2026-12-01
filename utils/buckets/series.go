@@ -32,10 +32,11 @@ const (
 	State
 )
 
-// Schema is the metrics rules can ask of, and the kind of each. It says whether a metric with no value is not there
-// (an event: no carbs were eaten) or not known (a state: there is no reading), and it is what a rule a person wrote
-// is checked against (Validate).
-type Schema map[string]Kind
+// Schema is the metrics rules can ask of, and what each is (Def): its kind, which says whether a metric with no
+// value is not there (an event: no carbs were eaten) or not known (a state: there is no reading), and the type of
+// its values, which is the type of a variable compared with it. It is what a rule a person wrote is checked
+// against (Validate).
+type Schema map[string]Def
 
 // Hour is the metric every bucket has: the hour of the day its middle is in, 0 to 23, in the series' timezone
 const Hour = "hour"
@@ -59,7 +60,7 @@ func (s *Series) kind(metric string) Kind {
 		}
 		return Event
 	}
-	return s.Schema[metric]
+	return s.Schema[metric].Kind
 }
 
 type data struct {

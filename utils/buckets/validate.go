@@ -3,6 +3,7 @@ package buckets
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -10,7 +11,8 @@ import (
 // Issue is one thing wrong with a rule a person wrote, to show them beside it: a Code that names the kind of thing,
 // for a message in their language; a Message in English; and At, the character the Text that is wrong starts at,
 // from 0, to mark it. The codes are "syntax" and "unknown_function" (see SyntaxError), "unknown_metric",
-// "unknown_variable", "span_too_long", "no_range", "too_costly" and "never_known".
+// "unknown_variable", "unknown_type", "type_conflict", "out_of_range", "span_too_long", "no_range", "too_costly" and
+// "never_known".
 type Issue struct {
 	Code    string
 	Message string
@@ -19,12 +21,16 @@ type Issue struct {
 }
 
 // Check is what a rule a person wrote is checked against: the Metrics it can ask of, the Vars it can name, the
-// longest length of time, MaxSpan, it can have, and the most it can cost to ask, MaxCost (see Cost). A nil Metrics or
+// values a person gave its variables, the longest length of time, MaxSpan, it can have, and the most it can cost
+// to ask, MaxCost (see Cost). Each number of the rule, and each value, must be one of its type (see Type). A nil Metrics or
 // Vars, or no MaxSpan or MaxCost, is not checked. With a MaxSpan, a function must have a range: one with none reads
 // the whole series. The issues are in the order they are in the string.
 type Check struct {
 	Metrics Schema
 	Vars    []string
+	// Values are the values a person gave the rule's variables, each checked against its variable's type. A
+	// variable with none here is not checked: it has a value when the rule is asked.
+	Values  Vars
 	MaxSpan time.Duration
 	MaxCost int
 }
@@ -151,6 +157,37 @@ func Validate(text string, check Check) (Query, []Issue) {
 			}
 		}
 	})
+	// Each number is one of its type, and each variable is of one type: the one it states, or what it is compared
+	// with
+	schema, of := check.Metrics, map[string]string{}
+	if schema == nil {
+		schema = Catalog
+	}
+	for _, n := range numbers(query, schema) {
+		typ, part := n.typ, "$"+n.number.Var
+		if n.stated != "" {
+			if part += "::" + n.stated; typ != "number" && typ != n.stated {
+				add("type_conflict", part, "$%s is compared as %s, not %s", n.number.Var, typ, n.stated)
+				continue
+			}
+			typ = n.stated
+		}
+		switch value, given := check.Values[n.number.Var]; {
+		case n.number.Negative && !Types[typ].Signed:
+			add("out_of_range", "-", "%s is not less than 0", typ)
+		case n.number.Var == "":
+			if why := Types[typ].wrong(n.number.Value); why != "" && typ != "minutes" {
+				add("out_of_range", strconv.FormatFloat(n.number.Value, 'f', -1, 64), "%s", why)
+			}
+		case of[n.number.Var] != "" && of[n.number.Var] != typ:
+			add("type_conflict", part, "$%s is compared as %s and as %s: use two variables", n.number.Var, of[n.number.Var], typ)
+		case given && Types[typ].wrong(value) != "":
+			add("out_of_range", part, "$%s of %s", n.number.Var, Types[typ].wrong(value))
+		}
+		if n.number.Var != "" && of[n.number.Var] == "" {
+			of[n.number.Var] = typ
+		}
+	}
 	if cost := Cost(query, nil, max(check.MaxSpan, Hold)); check.MaxCost > 0 && cost > check.MaxCost {
 		add("too_costly", "", "the rule looks at %d minutes of data each time it is asked, and can look at %d: use shorter times, or fewer windows inside windows", cost, check.MaxCost)
 	}

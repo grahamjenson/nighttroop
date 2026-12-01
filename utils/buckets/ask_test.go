@@ -157,10 +157,10 @@ func TestTheSchemaSaysWhatNoValueMeans(t *testing.T) {
 		{"the catalog has cob as a state", Catalog, "cob > 1", Unknown},
 		{"the catalog has insulin as an event", Catalog, "insulin > 1", False},
 		{"no schema is an event", Schema{}, "cob > 1", False},
-		{"a schema of its own", Schema{"steps": State}, "steps > 1", Unknown},
-		{"a metric no schema has", Schema{"steps": State}, "jumps > 1", False},
+		{"a schema of its own", Schema{"steps": {Kind: State}}, "steps > 1", Unknown},
+		{"a metric no schema has", Schema{"steps": {Kind: State}}, "jumps > 1", False},
 		// A metric with a value is what it was written as, whatever the schema says
-		{"carbs were added", Schema{Carbs: State}, "carbs > 100", False},
+		{"carbs were added", Schema{Carbs: {Kind: State}}, "carbs > 100", False},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

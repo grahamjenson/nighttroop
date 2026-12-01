@@ -14,7 +14,7 @@ type Period struct {
 // Periods are the times a rule was True, the oldest first, each as long as it stayed True: when an alarm of the rule
 // would have been active
 func (s *Series) Periods(q Query, vars Vars) ([]Period, error) {
-	if err := bound(vars, q); err != nil {
+	if err := bound(s.Schema, vars, q); err != nil {
 		return nil, err
 	}
 	var periods []Period
@@ -42,10 +42,10 @@ type Change struct {
 // asked with the variables before, and the rule after, with those after, answer differently, the oldest first. The
 // rule can be the same and only the variables change, as a low of 75 for one of 70; or the rule can change.
 func (s *Series) Compare(before Query, beforeVars Vars, after Query, afterVars Vars) ([]Change, error) {
-	if err := bound(beforeVars, before); err != nil {
+	if err := bound(s.Schema, beforeVars, before); err != nil {
 		return nil, err
 	}
-	if err := bound(afterVars, after); err != nil {
+	if err := bound(s.Schema, afterVars, after); err != nil {
 		return nil, err
 	}
 	var changes []Change

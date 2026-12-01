@@ -2,6 +2,7 @@ package buckets
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -19,7 +20,7 @@ const (
 
 // tokens are the parts of a rule's string: a length of time as 20m, a number, a variable as $low, a name, a label's
 // value in quotes, an operator, a bracket or a comma
-var tokens = regexp.MustCompile(`^\s*(\d+(?:\.\d+)?[mhd]\b|\d+(?:\.\d+)?|\$[a-z_][a-z0-9_]*|[a-z_][a-z0-9_.]*|"[^"]*"|<=|>=|!=|[<>=(),{}\[\]-])`)
+var tokens = regexp.MustCompile(`^\s*(\d+(?:\.\d+)?[mhd]\b|\d+(?:\.\d+)?|\$[a-z_][a-z0-9_]*(?:::[a-z_]*)?|[a-z_][a-z0-9_.]*|"[^"]*"|<=|>=|!=|[<>=(),{}\[\]-])`)
 
 // functions are the functions of Agg, and words the words of a rule, which no metric is named
 var (
@@ -63,7 +64,7 @@ type parser struct {
 //	metric = name [ "{" label "=" "\"value\"" { "," ... } "}" ]
 //	window = "within" span | "in" "last" span | "in" "next" span | "for" span
 //	span   = 20m, 2h, 1d or $variable (minutes)
-//	number = 70, 5.5, $variable, each with "-" before it or not
+//	number = 70, 5.5, $variable or $variable::type, each with "-" before it or not (see Type)
 //
 // "and" joins before "or", and brackets group: "a and (b or c)". See Is, Agg, Missing, Window and Seq for what each
 // asks. The error of a string that is not a rule is a *SyntaxError, which says where. Parse does not know which
@@ -368,7 +369,12 @@ func (p *parser) number() (Number, *SyntaxError) {
 	number := Number{Negative: p.take("-")}
 	text := p.next()
 	if strings.HasPrefix(text, "$") {
-		number.Var = text[1:]
+		number.Var, number.Type, _ = strings.Cut(text[1:], "::")
+		if _, ok := Types[number.Type]; !ok && strings.Contains(text, "::") {
+			err := p.fail(1, "%q is not a type: use %s", number.Type, list(slices.Collect(maps.Keys(Types)), ""))
+			err.Code = "unknown_type"
+			return number, err
+		}
 		return number, nil
 	}
 	value, err := strconv.ParseFloat(text, 64)
@@ -381,8 +387,11 @@ func (p *parser) number() (Number, *SyntaxError) {
 
 func (p *parser) span() (Span, *SyntaxError) {
 	text := p.next()
-	if strings.HasPrefix(text, "$") {
-		return Span{Var: text[1:]}, nil
+	if name, stated, _ := strings.Cut(text, "::"); strings.HasPrefix(text, "$") {
+		if stated != "" && stated != "minutes" || strings.HasSuffix(text, "::") {
+			return Span{}, p.fail(1, "a length of time is in minutes, not %q", stated)
+		}
+		return Span{Var: name[1:]}, nil
 	}
 	if text == "" {
 		return Span{}, p.fail(1, "a length of time is expected, as 20m")
