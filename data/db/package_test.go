@@ -11,6 +11,7 @@ import (
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/retention"
 	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/data/sql/sqltiming"
 	"nighttroop.t1d.nz/utils/testutils"
 )
 
@@ -179,8 +180,23 @@ func TestColdGlucoseReadings(t *testing.T) {
 	require.Len(t, oldest, 1500)
 	require.Equal(t, all[len(all)-1].ID, oldest[0].ID)
 	require.Equal(t, all[0].ID, oldest[len(oldest)-1].ID)
+	// The oldest first reads the days the oldest first only, not also the newest first to drop them
+	sqltiming.SetSamplePercent(100)
+	t.Cleanup(func() { sqltiming.SetSamplePercent(0) })
+	newestFirst := func() (count int64) {
+		for _, query := range sqltiming.Slowest(math.MaxInt) {
+			if query.Query == "ColdDaysNewestFirst" {
+				count += query.Count
+			}
+		}
+		return count
+	}
+	before := newestFirst()
 	few, err := db.ColdGlucoseReadings(ctx, q, first.Add(time.Minute).UnixMilli(), today.UnixMilli(), 7, true, every)
 	require.NoError(t, err)
+	require.Zero(t, newestFirst()-before)
+	require.Len(t, read(first, today, 7, every), 7)
+	require.Positive(t, newestFirst()-before, "the newest first is counted")
 	require.Len(t, few, 7)
 	require.Equal(t, oldest[1].ID, few[0].ID)
 	require.Equal(t, oldest[7].ID, few[6].ID)

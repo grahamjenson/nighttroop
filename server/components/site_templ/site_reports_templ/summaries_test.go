@@ -57,8 +57,10 @@ func TestSummariesLinks(t *testing.T) {
 
 // A past month with none of a period says so of the month, or of its year for months
 func TestSummariesReportOfAPastMonth(t *testing.T) {
-	first := time.Now().UTC().AddDate(0, -1, 0)
-	first = time.Date(first.Year(), first.Month(), 1, 0, 0, 0, 0, time.UTC)
+	// From the first of this month: a month before the 31st is a day the month before does not have, which is
+	// the 1st of this month
+	now := time.Now().UTC()
+	first := time.Date(now.Year(), now.Month()-1, 1, 0, 0, 0, 0, time.UTC)
 	var buf bytes.Buffer
 	require.NoError(t, SummariesReport(first, map[string][]*sitemodels.SiteSummaryPeriod{}).Render(t.Context(), &buf))
 	html := buf.String()

@@ -32,9 +32,12 @@ func eachColdDay(ctx context.Context, q *sitedb.Queries, kind string, from, to i
 	date := func(at int64) string { return time.UnixMilli(at).UTC().Format(time.DateOnly) }
 	for last := to - 1; from <= last && wanted() > 0; {
 		params := sitedb.ColdDaysNewestFirstParams{Kind: kind, FromDate: date(from), ToDate: date(last), Limit: int64(wanted()/perDay + 2)}
-		days, err := q.ColdDaysNewestFirst(ctx, params)
+		var days []*sitedb.ColdDay
+		var err error
 		if oldestFirst {
 			days, err = q.ColdDaysOldestFirst(ctx, sitedb.ColdDaysOldestFirstParams(params))
+		} else {
+			days, err = q.ColdDaysNewestFirst(ctx, params)
 		}
 		if err != nil || len(days) == 0 {
 			return err

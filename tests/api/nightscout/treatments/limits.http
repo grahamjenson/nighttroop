@@ -26,3 +26,31 @@ POST http://{{ site }}/api/v1/treatments?token={{ token }}
 B { "eventType": "Carb Correction", "created_at": "{{ time 0 }}", "carbs": -15 }
 ASSERT_STATUS 200
 ASSERT_EQUALS -15 "@0.carbs"
+
+// A temp basal's rate out of its limit refuses it, as one kept without its rate would be a temp basal of 0 U/hr
+NAME temp_basal_rate_too_high
+POST http://{{ site }}/api/v1/treatments?token={{ token }}
+B { "eventType": "Temp Basal", "created_at": "{{ time 0 }}", "absolute": 5000, "duration": 30 }
+ASSERT_STATUS 400
+ASSERT_EQUALS "Bad or missing body: absolute must be between 0 and 100 (was 5000)" "@message"
+
+NAME temp_basal_rate_field_too_high
+POST http://{{ site }}/api/v1/treatments?token={{ token }}
+B { "eventType": "Temp Basal", "created_at": "{{ time 0 }}", "rate": 101, "duration": 30 }
+ASSERT_STATUS 400
+ASSERT_EQUALS "Bad or missing body: rate must be between 0 and 100 (was 101)" "@message"
+
+NAME temp_basal_rate_at_its_limit
+POST http://{{ site }}/api/v1/treatments?token={{ token }}
+B { "eventType": "Temp Basal", "created_at": "{{ time 0 }}", "absolute": 100, "duration": 30 }
+ASSERT_STATUS 200
+ASSERT_EQUALS 100 "@0.absolute"
+
+// Any other value out of its limit is left out and the rest kept, as a meal's fat
+NAME fat_too_much
+POST http://{{ site }}/api/v1/treatments?token={{ token }}
+B { "eventType": "Meal Bolus", "created_at": "{{ time 1 }}", "carbs": 20, "fat": 1000000, "protein": 12 }
+ASSERT_STATUS 200
+ASSERT_EQUALS 20 "@0.carbs"
+ASSERT_EQUALS 12 "@0.protein"
+ASSERT_EQUALS null "@0.fat"
