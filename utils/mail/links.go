@@ -21,7 +21,8 @@ func Address(email string) bool {
 
 // Links are the link last sent to the email of each owner, such as a site, by its ID, which proves the email is theirs.
 // An owner has at most one, and is sent one each every, so an owner cannot be used to send emails to an address that
-// did not ask for them. They are kept in memory, so a restart of the server means sending the link again.
+// did not ask for them. They are kept in memory, so a restart of the server means sending the link again. One that no
+// longer works, whose owner can be sent another, is forgotten, so a deleted owner's does not stay.
 type Links struct {
 	lasts, every time.Duration
 	lock         sync.Mutex
@@ -46,6 +47,11 @@ func NewLinks(lasts, every time.Duration) *Links {
 func (l *Links) Claim(owner string) (wait time.Duration, notSent func()) {
 	l.lock.Lock()
 	defer l.lock.Unlock()
+	for other, last := range l.byOwner {
+		if since := time.Since(last.sentAt); since >= l.lasts && since >= l.every {
+			delete(l.byOwner, other)
+		}
+	}
 	before, sent := l.byOwner[owner]
 	if wait = l.every - time.Since(before.sentAt); sent && wait > 0 {
 		return wait, nil

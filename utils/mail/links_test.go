@@ -110,3 +110,21 @@ func TestLinksClaim(t *testing.T) {
 	require.True(t, ok, "an email not sent puts back the link before")
 	require.Equal(t, "enc", emailEnc)
 }
+
+// A link that no longer works, whose owner can be sent another, is forgotten when a link is next sent, so the link of
+// a deleted owner does not stay
+func TestLinksForgetOldLinks(t *testing.T) {
+	links := NewLinks(time.Hour, time.Minute)
+	links.byOwner["deleted"] = link{emailEnc: "enc", sentAt: time.Now().Add(-59 * time.Minute)}
+	require.Zero(t, waitOf(links, "a"))
+	require.Contains(t, links.byOwner, "deleted", "it still works")
+
+	links.byOwner["deleted"] = link{emailEnc: "enc", sentAt: time.Now().Add(-time.Hour)}
+	require.Zero(t, waitOf(links, "a"))
+	require.Empty(t, links.byOwner)
+
+	waits := NewLinks(time.Minute, time.Hour)
+	waits.byOwner["a"] = link{sentAt: time.Now().Add(-59 * time.Minute)}
+	require.Zero(t, waitOf(waits, "b"))
+	require.InDelta(t, time.Minute, waitOf(waits, "a"), float64(time.Second), "an owner who still waits is kept")
+}
