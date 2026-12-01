@@ -3,7 +3,7 @@ package buckets
 // This file is the proposal's catalog: every alarm and every suggested reason of today, written as a rule. Nothing
 // uses it yet. Its tests check each against the code it would take the place of (utils/alarms, utils/reasons).
 
-// The signals the catalog's rules ask of. Glucose is in mg/dL. Insulin is what a person gave, not a loop's own doses.
+// The metrics the catalog's rules ask of. Glucose is in mg/dL. Insulin is what a person gave, not a loop's own doses.
 const (
 	Glucose    = "glucose"     // Set: a reading
 	COB        = "cob"         // Set: the carbs on board a loop reports
@@ -17,14 +17,14 @@ const (
 	Intervention = "intervention"
 )
 
-// Catalog is the signals of the catalog and the kind of each: what a series knows of a signal it has no value of,
+// Catalog is the metrics of the catalog and the kind of each: what a series knows of a metric it has no value of,
 // and what a rule a person writes can ask of
 var Catalog = Schema{Glucose: State, COB: State, Status: State, Battery: State, Charging: State,
 	Carbs: Event, Insulin: Event, SiteChange: Event, Intervention: Event}
 
 // AlarmRules are the alarms, each named by its alarms.Type. The variables are the person's alarm settings. A rule of
 // glucose is asked at the newest reading (Series.Newest); no_data and device_battery are asked now (Series.Now), and
-// device_battery of each device: its signals have the label device, and it is asked of Series.With("device", name).
+// device_battery of each device: its metrics have the label device, and it is asked of Series.With("device", name).
 var AlarmRules = MustRules(
 	"urgent_low", "last_over_time(glucose) < $urgent_low",
 	"low", "glucose < $low for $low_minutes",

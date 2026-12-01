@@ -21,7 +21,7 @@ const (
 // value in quotes, an operator, a bracket or a comma
 var tokens = regexp.MustCompile(`^\s*(\d+(?:\.\d+)?[mhd]\b|\d+(?:\.\d+)?|\$[a-z_][a-z0-9_]*|[a-z_][a-z0-9_.]*|"[^"]*"|<=|>=|!=|[<>=(),{}\[\]-])`)
 
-// functions are the functions of Agg, and words the words of a rule, which no signal is named
+// functions are the functions of Agg, and words the words of a rule, which no metric is named
 var (
 	functions = []string{"last_over_time", "sum_over_time", "count_over_time", "min_over_time", "max_over_time", "avg_over_time",
 		"delta", "predict_linear", "absent_over_time"}
@@ -57,17 +57,17 @@ type parser struct {
 //	rule   = part { "or" part }
 //	part   = step { "and" step }
 //	step   = term { "then" term "within" span } [ "until" term ]        a sequence, see Seq
-//	term   = "not" term | "missing" signal | ["no"] ask [window]
-//	ask    = "(" rule ")" | signal [op number] | function "(" signal ["[" span "]"] ")" op number
-//	         | "predict_linear" "(" signal "[" span "]" "," span ")" op number | "absent_over_time" "(" signal "[" span "]" ")"
-//	signal = name [ "{" label "=" "\"value\"" { "," ... } "}" ]
+//	term   = "not" term | "missing" metric | ["no"] ask [window]
+//	ask    = "(" rule ")" | metric [op number] | function "(" metric ["[" span "]"] ")" op number
+//	         | "predict_linear" "(" metric "[" span "]" "," span ")" op number | "absent_over_time" "(" metric "[" span "]" ")"
+//	metric = name [ "{" label "=" "\"value\"" { "," ... } "}" ]
 //	window = "within" span | "in" "last" span | "in" "next" span | "for" span
 //	span   = 20m, 2h, 1d or $variable (minutes)
 //	number = 70, 5.5, $variable, each with "-" before it or not
 //
 // "and" joins before "or", and brackets group: "a and (b or c)". See Is, Agg, Missing, Window and Seq for what each
 // asks. The error of a string that is not a rule is a *SyntaxError, which says where. Parse does not know which
-// signals and variables there are: Validate checks a rule a person wrote against them.
+// metrics and variables there are: Validate checks a rule a person wrote against them.
 func Parse(text string) (Query, error) {
 	query, _, err := parse(text)
 	if err != nil {
@@ -208,11 +208,11 @@ func (p *parser) term(window bool) (Query, *SyntaxError) {
 		return Not{Of: of}, nil
 	}
 	if p.take("missing") {
-		signal, labels, err := p.selector()
+		metric, labels, err := p.selector()
 		if err != nil {
 			return nil, err
 		}
-		return Missing{Signal: signal, Labels: labels}, nil
+		return Missing{Metric: metric, Labels: labels}, nil
 	}
 	no := p.take("no")
 	query, err := p.ask()
@@ -264,7 +264,7 @@ func (p *parser) ask() (Query, *SyntaxError) {
 		}
 		return query, nil
 	}
-	if p.at+1 < len(p.parts) && p.parts[p.at+1] == "(" && signal(p.peek()) {
+	if p.at+1 < len(p.parts) && p.parts[p.at+1] == "(" && metric(p.peek()) {
 		name := p.next()
 		p.at++
 		if !slices.Contains(functions, name) {
@@ -276,7 +276,7 @@ func (p *parser) ask() (Query, *SyntaxError) {
 	}
 	is := Is{}
 	var err *SyntaxError
-	if is.Signal, is.Labels, err = p.selector(); err != nil {
+	if is.Metric, is.Labels, err = p.selector(); err != nil {
 		return nil, err
 	}
 	if slices.Contains(operators, p.peek()) {
@@ -288,11 +288,11 @@ func (p *parser) ask() (Query, *SyntaxError) {
 	return is, nil
 }
 
-// function reads a function of a signal over a range, after its name and its bracket
+// function reads a function of a metric over a range, after its name and its bracket
 func (p *parser) function(name string) (Query, *SyntaxError) {
 	agg := Agg{Func: name}
 	var err *SyntaxError
-	if agg.Signal, agg.Labels, err = p.selector(); err != nil {
+	if agg.Metric, agg.Labels, err = p.selector(); err != nil {
 		return nil, err
 	}
 	if p.take("[") {
@@ -300,7 +300,7 @@ func (p *parser) function(name string) (Query, *SyntaxError) {
 			err = p.expect("]")
 		}
 	} else if name == "predict_linear" || name == "absent_over_time" {
-		err = p.fail(0, "%s needs a range, as %s[15m]", name, agg.Signal)
+		err = p.fail(0, "%s needs a range, as %s[15m]", name, agg.Metric)
 	}
 	if err == nil && name == "predict_linear" {
 		if err = p.expect(","); err == nil {
@@ -313,9 +313,9 @@ func (p *parser) function(name string) (Query, *SyntaxError) {
 	if err != nil {
 		return nil, err
 	}
-	// Prometheus's way to say that a signal has no value in a range
+	// Prometheus's way to say that a metric has no value in a range
 	if name == "absent_over_time" {
-		return Window{Of: Is{Signal: agg.Signal, Labels: agg.Labels}, Quant: None, Dir: Back, Span: agg.Range}, nil
+		return Window{Of: Is{Metric: agg.Metric, Labels: agg.Labels}, Quant: None, Dir: Back, Span: agg.Range}, nil
 	}
 	if agg.Op = p.peek(); !slices.Contains(operators, agg.Op) {
 		return nil, p.fail(0, "an operator is expected after %s(...), not %q", name, agg.Op)
@@ -327,11 +327,11 @@ func (p *parser) function(name string) (Query, *SyntaxError) {
 	return agg, nil
 }
 
-// selector reads a signal's name and, in curly brackets, the labels it must have: battery{device="phone"}
+// selector reads a metric's name and, in curly brackets, the labels it must have: battery{device="phone"}
 func (p *parser) selector() (string, map[string]string, *SyntaxError) {
 	name := p.next()
-	if !signal(name) {
-		return "", nil, p.fail(1, "%q is not a signal", name)
+	if !metric(name) {
+		return "", nil, p.fail(1, "%q is not a metric", name)
 	}
 	if !p.take("{") {
 		return name, nil, nil
@@ -339,7 +339,7 @@ func (p *parser) selector() (string, map[string]string, *SyntaxError) {
 	labels := map[string]string{}
 	for {
 		label := p.next()
-		if !signal(label) {
+		if !metric(label) {
 			return "", nil, p.fail(1, "%q is not a label", label)
 		}
 		if err := p.expect("="); err != nil {
@@ -359,8 +359,8 @@ func (p *parser) selector() (string, map[string]string, *SyntaxError) {
 	}
 }
 
-// signal is whether a part of a rule can name a signal: a name that is not one of a rule's words
-func signal(name string) bool {
+// metric is whether a part of a rule can name a metric: a name that is not one of a rule's words
+func metric(name string) bool {
 	return name != "" && (name[0] == '_' || name[0] >= 'a' && name[0] <= 'z') && !slices.Contains(words, name)
 }
 

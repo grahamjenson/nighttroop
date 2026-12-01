@@ -18,22 +18,22 @@ With this proposal, a rule is a short string that a person can read, or the Go s
 
 - A `Series` is a list of buckets. Each bucket is 1 minute. A series has 31 days of buckets at most.
 - A glucose reading sets the time of the buckets. The reading is in the middle of its bucket.
-- A bucket has values of signals. A signal is a name: `glucose`, `carbs`, `insulin`, `cob`.
+- A bucket has values of metrics. A metric is a name: `glucose`, `carbs`, `insulin`, `cob`.
 - The caller fills the series. The package does no I/O.
 
 | Call | Use for | Value of a bucket | Value after the bucket |
 |---|---|---|---|
-| `Set(signal, at, value)` | A state: glucose, COB, IOB, battery | The newest value | It stays for 15 minutes (`Hold`) |
-| `Add(signal, at, value)` | An event: carbs, insulin, a site change | The sum of the events | None |
+| `Set(metric, at, value)` | A state: glucose, COB, IOB, battery | The newest value | It stays for 15 minutes (`Hold`) |
+| `Add(metric, at, value)` | An event: carbs, insulin, a site change | The sum of the events | None |
 
-`hour` is a signal that each bucket has: the hour of the day, 0 to 23, in the timezone of the series.
+`hour` is a metric that each bucket has: the hour of the day, 0 to 23, in the timezone of the series.
 
 ### Load only the data that a rule reads
 
 A check must not read data that its rules do not use. The series helps in three ways.
 
-1. **Loaders.** Give the series a function for each signal. The series calls the function one time, when a rule
-   first reads the signal. If no rule reads the signal, the function does not run.
+1. **Loaders.** Give the series a function for each metric. The series calls the function one time, when a rule
+   first reads the metric. If no rule reads the metric, the function does not run.
 
    ```go
    s := buckets.New(from, now, newestReading, location)
@@ -47,12 +47,12 @@ A check must not read data that its rules do not use. The series helps in three 
    ```
 
 2. **Rules stop early.** `carbs and insulin in last 30m` does not read insulin for a bucket that has no carbs. Put
-   the cheap or rare signal first.
-3. **A rule says what it reads.** `Signals(rule)` gives the signals. `Reach(rule, vars)` gives the time before and
+   the cheap or rare metric first.
+3. **A rule says what it reads.** `Metrics(rule)` gives the metrics. `Reach(rule, vars)` gives the time before and
    after its bucket that the rule reads. An alarm that is asked now needs a series of only that time.
 
-- `s.Loaded()` gives the signals that were loaded, to test that a check reads no more than necessary.
-- If a loader returns an error, its signal has no values, and `s.Err()` gives the error.
+- `s.Loaded()` gives the metrics that were loaded, to test that a check reads no more than necessary.
+- If a loader returns an error, its metric has no values, and `s.Err()` gives the error.
 - Measured on a development machine: a check of the 8 glucose alarms takes about 9 microseconds after the readings
   are loaded. A replay of 2 rules for each minute of 31 days takes about 60 milliseconds.
 
@@ -107,10 +107,10 @@ A rule is not true or false because of a value that is not there. This is the sa
 - `missing glucose` is true if glucose has no value. It is never unknown. Use it to say what a rule does without a
   value: `missing glucose or glucose >= $low`.
 - `glucose > 180 for 30m` is unknown if the series does not have the full 30 minutes.
-- `s.Ask(rule, at, vars)` gives the answer and, if it is unknown, the signals that have no value:
+- `s.Ask(rule, at, vars)` gives the answer and, if it is unknown, the metrics that have no value:
   `{Truth: Unknown, Missing: ["glucose"]}`.
 - `At`, `Now`, `Where` and `Rules.First` use only a true answer. An alarm does not start on an unknown answer.
-- A `Schema` says if a signal is a state or an event. `Catalog` is the schema of the signals of today.
+- A `Schema` says if a metric is a state or an event. `Catalog` is the schema of the metrics of today.
 
 ### Sequences
 
@@ -136,9 +136,9 @@ for _, match := range s.Matches(rule, nil) {
 }
 ```
 
-### Signals with labels
+### Metrics with labels
 
-A signal can have labels, as a Prometheus metric has. Use labels when one name is for many things, such as the
+A metric can have labels, as a Prometheus metric has. Use labels when one name is for many things, such as the
 battery of each device.
 
 ```go
@@ -148,7 +148,7 @@ s.Set("battery", at, 80, "device", "pump")
 
 - `battery{device="phone"} < 20` asks about the phone only.
 - `battery < 20` is true if it is true for one or more devices.
-- To ask a rule that joins signals of the same device, ask it for each device:
+- To ask a rule that joins metrics of the same device, ask it for each device:
 
 ```go
 for _, device := range s.Values("device") {
@@ -165,14 +165,14 @@ problem: `"und" is not expected (at character 14)`.
 
 ```go
 query, issues := buckets.Validate("glucos < $lo and carb > 20 for 2d",
-	buckets.Check{Signals: buckets.Catalog, Vars: []string{"low", "high"}, MaxSpan: 24 * time.Hour})
+	buckets.Check{Metrics: buckets.Catalog, Vars: []string{"low", "high"}, MaxSpan: 24 * time.Hour})
 ```
 
 | Code | At | Text | Message |
 |---|---|---|---|
-| `unknown_signal` | 0 | `glucos` | "glucos" is not a signal: use battery, carbs, ..., glucose, hour, ... |
+| `unknown_metric` | 0 | `glucos` | "glucos" is not a metric: use battery, carbs, ..., glucose, hour, ... |
 | `unknown_variable` | 9 | `$lo` | $lo is not a variable: use $high, $low |
-| `unknown_signal` | 17 | `carb` | "carb" is not a signal: use ... |
+| `unknown_metric` | 17 | `carb` | "carb" is not a metric: use ... |
 | `span_too_long` | 31 | `2d` | 48h is too long: a rule looks at most 24h |
 
 - `Code` is for a message in the language of the person. `At` and `Text` are for a mark in the text field.
@@ -208,7 +208,7 @@ The rule can also change: compare `glucose < $low for 10m` with `glucose < $low 
 ```go
 // These two are the same rule.
 rule, err := buckets.Parse("no glucose for 20m")
-rule := buckets.Window{Of: buckets.Is{Signal: "glucose"}, Quant: buckets.None, Dir: buckets.Back,
+rule := buckets.Window{Of: buckets.Is{Metric: "glucose"}, Quant: buckets.None, Dir: buckets.Back,
 	Span: buckets.Span{Length: 20 * time.Minute}}
 ```
 
@@ -219,7 +219,7 @@ s := buckets.New(from, now, newestReading, location)
 s.Set("glucose", readingTime, 104)
 s.Add("carbs", mealTime, 45)
 
-s.Ask(rule, at, vars)        // true, false or unknown, and the signals that have no value
+s.Ask(rule, at, vars)        // true, false or unknown, and the metrics that have no value
 s.Now(rule, vars)           // the newest bucket: an alarm
 s.At(rule, recordTime, vars) // the bucket of a time: a record
 s.Where(rule, vars)          // each bucket where the rule is true: a report
@@ -249,7 +249,7 @@ with the code of today, for the same data.
 - A rule about glucose is asked at the bucket of the newest reading (`Series.Newest`). Thus time with no reading
   does not make `low` or `high` true, as today.
 - `no_data` and `device_battery` are asked at the newest bucket (`Series.Now`).
-- `device_battery` is asked for each device. Its signals have the label `device`.
+- `device_battery` is asked for each device. Its metrics have the label `device`.
 - The repeat time, the louder alarm that makes an alarm quiet, and the snooze are the state of an alarm. They stay
   in `utils/alarms`.
 
@@ -312,7 +312,7 @@ The language takes ideas from these. It does not use their code.
 | [PromQL](https://prometheus.io/docs/prometheus/latest/querying/basics/), the query language of Prometheus | Functions over a range of a series, labels, alert rules with a `for` time | The names and syntax of the range functions, labels, and alarm state kept out of the rule |
 | [EQL](https://www.elastic.co/guide/en/elasticsearch/reference/current/eql.html), the Event Query Language of Elastic | Sequences of events with a maximum time, `until`, and the events of each match | `then ... within` for 2 or more steps, `until`, and `Matches` with the time of each step |
 | Metric and signal temporal logic (MTL, STL) | `once`, `historically` and `since` over a time range, with exact meaning. Used to test artificial pancreas controllers. | `in last` (once) and `for` (historically) |
-| The alert engine of [Nocturne](https://github.com/nightscout/nocturne) (`crates/nocturne-alerts-core`) | Rules as a JSON tree of typed conditions, answers that are true, false or unknown, the facts that a rule reads, replay, and the full life of an alarm | Unknown answers with the signals that are missing, `Signals` and `Reach`, a check of signal names, and replay |
+| The alert engine of [Nocturne](https://github.com/nightscout/nocturne) (`crates/nocturne-alerts-core`) | Rules as a JSON tree of typed conditions, answers that are true, false or unknown, the facts that a rule reads, replay, and the full life of an alarm | Unknown answers with the metrics that are missing, `Metrics` and `Reach`, a check of metric names, and replay |
 | Arden Syntax and CQL, for clinical rules | Time words that a clinician can read: "within 20 minutes following" | The words of the windows |
 
 ### Differences from PromQL
@@ -323,7 +323,7 @@ check. PromQL is also a poor fit for events: "insulin, then carbs" has no simple
 | Topic | PromQL | Rules over buckets |
 |---|---|---|
 | Result | A list of series | True or false for a bucket |
-| `and`, `or` | Set operations on series with the same labels | Boolean. Use `With` to join signals of one device. |
+| `and`, `or` | Set operations on series with the same labels | Boolean. Use `With` to join metrics of one device. |
 | A range | A time, with samples at all times | Whole buckets: the bucket and those before it |
 | `delta` | Stretched to the ends of the range | The newest value less the oldest |
 | `predict_linear(x[15m], t)` | `t` in seconds | `t` as a time: `30m` |
@@ -347,7 +347,7 @@ check. PromQL is also a poor fit for events: "insulin, then carbs" has no simple
 |---|---|---|
 | Use | Alerts | Alarms, suggested reasons, reports |
 | A rule | A JSON tree, for a rule editor | A string, or Go structs |
-| Conditions | About 40 typed conditions | Signals with a schema |
+| Conditions | About 40 typed conditions | Metrics with a schema |
 | Data | The newest facts, and a short glucose series | A series of 1 minute buckets, loaded when read |
 | "For 15 minutes" | A timer that the host keeps | From the series. No state. |
 | Sequences of events | None | `then ... within`, `until` |
@@ -374,8 +374,8 @@ Each step is one PR. This PR is step 0.
 - **Units.** Glucose in a rule is mg/dL. Should a rule accept `3.9 mmol`?
 - **Where the strings live.** In Go code now. Later, a person could write their own alarm as a rule. Then the limits
   on length and depth of a rule, and on the buckets of a series, are important.
-- **Cost.** A check loads the signals that its rules read, for the time that they reach. The code that loads from
-  the database is not in this proposal. It must use one query for each signal.
+- **Cost.** A check loads the metrics that its rules read, for the time that they reach. The code that loads from
+  the database is not in this proposal. It must use one query for each metric.
 - **Names.** Is `buckets` the correct name? Other choices: `rules`, `timeline`.
-- **How much of PromQL.** `offset`, `rate` and arithmetic between signals are not in the language. Add them only if a
+- **How much of PromQL.** `offset`, `rate` and arithmetic between metrics are not in the language. Add them only if a
   rule needs them.

@@ -135,7 +135,7 @@ func TestDeviceBatteryRule(t *testing.T) {
 // minutes from the record, and the Record is what today's code is given of them
 func TestSuggestionRulesAreTheSuggestionsOfToday(t *testing.T) {
 	type event struct {
-		signal string
+		metric string
 		minute int
 		value  float64
 	}
@@ -210,10 +210,10 @@ func TestSuggestionRulesAreTheSuggestionsOfToday(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			s := series(tt.at)
 			for _, e := range tt.events {
-				if at := tt.at.Add(minutes(e.minute)); e.signal == Glucose || e.signal == COB {
-					s.Set(e.signal, at, e.value)
+				if at := tt.at.Add(minutes(e.minute)); e.metric == Glucose || e.metric == COB {
+					s.Set(e.metric, at, e.value)
 				} else {
-					s.Add(e.signal, at, e.value)
+					s.Add(e.metric, at, e.value)
 				}
 			}
 			tt.record.At, tt.record.LowMgdl, tt.record.HighMgdl = tt.at, 70, 180

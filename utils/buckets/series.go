@@ -16,14 +16,14 @@ import (
 // rule's times are to the minute and events a few minutes apart are in their order.
 const Step = time.Minute
 
-// Hold is how long a value that was Set is still the signal's value: a glucose reading is what glucose is until the
+// Hold is how long a value that was Set is still the metric's value: a glucose reading is what glucose is until the
 // next one, which can be late or missed
 const Hold = 15 * time.Minute
 
 // MaxBuckets is the most buckets a series has, 31 days, so a rule's cost is bounded
 const MaxBuckets = 31 * 24 * 60
 
-// Kind is what a signal is of: an Event, as carbs or a dose, that a bucket has or has not, or a State, as glucose or
+// Kind is what a metric is of: an Event, as carbs or a dose, that a bucket has or has not, or a State, as glucose or
 // a battery, that has a value at every time, known or not
 type Kind int
 
@@ -32,77 +32,77 @@ const (
 	State
 )
 
-// Schema is the signals rules can ask of, and the kind of each. It says whether a signal with no value is not there
+// Schema is the metrics rules can ask of, and the kind of each. It says whether a metric with no value is not there
 // (an event: no carbs were eaten) or not known (a state: there is no reading), and it is what a rule a person wrote
 // is checked against (Validate).
 type Schema map[string]Kind
 
-// Hour is the signal every bucket has: the hour of the day its middle is in, 0 to 23, in the series' timezone
+// Hour is the metric every bucket has: the hour of the day its middle is in, 0 to 23, in the series' timezone
 const Hour = "hour"
 
-// Series is the buckets from a time to another, the oldest first. Each has the values of its signals: a signal is a
-// name, as glucose, carbs or insulin, that its caller chooses. A signal can have labels, as a battery's device, so
+// Series is the buckets from a time to another, the oldest first. Each has the values of its metrics: a metric is a
+// name, as glucose, carbs or insulin, that its caller chooses. A metric can have labels, as a battery's device, so
 // that one name is of several things, as a Prometheus metric is: battery{device="phone"}.
 type Series struct {
 	*data
-	// scope are the labels a signal must have to be asked of, which With sets
+	// scope are the labels a metric must have to be asked of, which With sets
 	scope map[string]string
 }
 
-// kind is whether a signal is a state or an event: as it was written to the series, or for a signal the series has
+// kind is whether a metric is a state or an event: as it was written to the series, or for a metric the series has
 // no value of, as the schema says, an event when it does not say
-func (s *Series) kind(signal string) Kind {
-	s.fill(signal)
-	for _, k := range s.signals[signal] {
+func (s *Series) kind(metric string) Kind {
+	s.fill(metric)
+	for _, k := range s.metrics[metric] {
 		if s.held[k] {
 			return State
 		}
 		return Event
 	}
-	return s.Schema[signal]
+	return s.Schema[metric]
 }
 
 type data struct {
-	// Schema is the kind of each signal the series has no value of. It is Catalog unless its caller sets another.
+	// Schema is the kind of each metric the series has no value of. It is Catalog unless its caller sets another.
 	Schema   Schema
 	origin   time.Time
 	location *time.Location
-	// buckets are each bucket's values, by a signal's key: its name and its labels
+	// buckets are each bucket's values, by a metric's key: its name and its labels
 	buckets []map[string]float64
 	held    map[string]bool
-	// signals are the keys of each name, and labels each key's labels
-	signals map[string][]string
+	// metrics are the keys of each name, and labels each key's labels
+	metrics map[string][]string
 	labels  map[string]map[string]string
-	// loaders are the functions that fill a signal, each until it has run, loaded the signals that were filled so,
+	// loaders are the functions that fill a metric, each until it has run, loaded the metrics that were filled so,
 	// in their order, and err the first error one returned
 	loaders map[string]func(*Series) error
 	loaded  []string
 	err     error
 }
 
-// Load says how to fill a signal: a function that reads the signal's values of the series' time, from a database
-// say, and Sets or Adds them. It runs once, the first time a rule asks of the signal, and never if none does, so a
-// check reads only the data its rules need. If it returns an error the signal has no values, and Err says so.
-func (s *Series) Load(signal string, fill func(*Series) error) {
-	s.loaders[signal] = fill
+// Load says how to fill a metric: a function that reads the metric's values of the series' time, from a database
+// say, and Sets or Adds them. It runs once, the first time a rule asks of the metric, and never if none does, so a
+// check reads only the data its rules need. If it returns an error the metric has no values, and Err says so.
+func (s *Series) Load(metric string, fill func(*Series) error) {
+	s.loaders[metric] = fill
 }
 
 // From and To are the time the series is of: when its oldest bucket starts and its newest ends, for a loader to read
 func (s *Series) From() time.Time { return s.origin }
 func (s *Series) To() time.Time   { return s.Time(s.Len()) }
 
-// Loaded are the signals whose loaders have run, in their order, and Err the first error one returned
+// Loaded are the metrics whose loaders have run, in their order, and Err the first error one returned
 func (s *Series) Loaded() []string { return slices.Clone(s.loaded) }
 func (s *Series) Err() error       { return s.err }
 
-// fill runs a signal's loader if it has one that has not run
-func (s *Series) fill(signal string) {
-	fill, ok := s.loaders[signal]
+// fill runs a metric's loader if it has one that has not run
+func (s *Series) fill(metric string) {
+	fill, ok := s.loaders[metric]
 	if !ok {
 		return
 	}
-	delete(s.loaders, signal)
-	s.loaded = append(s.loaded, signal)
+	delete(s.loaders, metric)
+	s.loaded = append(s.loaded, metric)
 	if err := fill(s); err != nil && s.err == nil {
 		s.err = err
 	}
@@ -121,7 +121,7 @@ func New(from, to, anchor time.Time, location *time.Location) *Series {
 	if count > MaxBuckets {
 		origin, count = origin.Add(time.Duration(count-MaxBuckets)*Step), MaxBuckets
 	}
-	s := &Series{data: &data{Schema: Catalog, loaders: map[string]func(*Series) error{}, origin: origin, location: location, held: map[string]bool{}, signals: map[string][]string{},
+	s := &Series{data: &data{Schema: Catalog, loaders: map[string]func(*Series) error{}, origin: origin, location: location, held: map[string]bool{}, metrics: map[string][]string{},
 		labels: map[string]map[string]string{}}}
 	if count > 0 {
 		s.buckets = make([]map[string]float64, count)
@@ -144,31 +144,31 @@ func (s *Series) Index(at time.Time) int {
 	return -1
 }
 
-// key is a signal's name with its labels, as Prometheus writes them: battery{device="phone"}
-func key(signal string, labels map[string]string) string {
+// key is a metric's name with its labels, as Prometheus writes them: battery{device="phone"}
+func key(metric string, labels map[string]string) string {
 	if len(labels) == 0 {
-		return signal
+		return metric
 	}
 	var parts []string
 	for _, name := range slices.Sorted(maps.Keys(labels)) {
 		parts = append(parts, name+`="`+labels[name]+`"`)
 	}
-	return signal + "{" + strings.Join(parts, ", ") + "}"
+	return metric + "{" + strings.Join(parts, ", ") + "}"
 }
 
-// put gives a bucket a value of a signal with the labels of pairs, each a name and then its value
-func (s *Series) put(signal string, at time.Time, value float64, add bool, pairs []string) string {
+// put gives a bucket a value of a metric with the labels of pairs, each a name and then its value
+func (s *Series) put(metric string, at time.Time, value float64, add bool, pairs []string) string {
 	labels := map[string]string{}
 	for i := 0; i+1 < len(pairs); i += 2 {
 		labels[pairs[i]] = pairs[i+1]
 	}
-	k := key(signal, labels)
+	k := key(metric, labels)
 	i := s.Index(at)
 	if i < 0 {
 		return k
 	}
 	if _, known := s.labels[k]; !known {
-		s.labels[k], s.signals[signal] = labels, append(s.signals[signal], k)
+		s.labels[k], s.metrics[metric] = labels, append(s.metrics[metric], k)
 	}
 	if s.buckets[i] == nil {
 		s.buckets[i] = map[string]float64{}
@@ -180,21 +180,21 @@ func (s *Series) put(signal string, at time.Time, value float64, add bool, pairs
 	return k
 }
 
-// Set says what a signal is at a time, as glucose, insulin on board or a battery: the newest in a bucket is the
-// bucket's, and it is still the signal's value for Hold after. Labels are pairs of a name and its value, as
+// Set says what a metric is at a time, as glucose, insulin on board or a battery: the newest in a bucket is the
+// bucket's, and it is still the metric's value for Hold after. Labels are pairs of a name and its value, as
 // "device", "phone". A time outside the series is ignored.
-func (s *Series) Set(signal string, at time.Time, value float64, labels ...string) {
-	s.held[s.put(signal, at, value, false, labels)] = true
+func (s *Series) Set(metric string, at time.Time, value float64, labels ...string) {
+	s.held[s.put(metric, at, value, false, labels)] = true
 }
 
 // Add adds an event to its bucket, as carbs eaten or insulin given: a bucket's value is the sum of its events, and
 // the buckets after it do not have it. A time outside the series is ignored.
-func (s *Series) Add(signal string, at time.Time, value float64, labels ...string) {
-	s.put(signal, at, value, true, labels)
+func (s *Series) Add(metric string, at time.Time, value float64, labels ...string) {
+	s.put(metric, at, value, true, labels)
 }
 
-// With is the series with only the signals that have a label's value, and those with no such label: a rule that
-// asks of several signals of one device is asked of the device's.
+// With is the series with only the metrics that have a label's value, and those with no such label: a rule that
+// asks of several metrics of one device is asked of the device's.
 func (s *Series) With(label, value string) *Series {
 	scope := maps.Clone(s.scope)
 	if scope == nil {
@@ -204,11 +204,11 @@ func (s *Series) With(label, value string) *Series {
 	return &Series{data: s.data, scope: scope}
 }
 
-// Values are the values the signals of the series have of a label, in order, as each device. It runs every loader.
+// Values are the values the metrics of the series have of a label, in order, as each device. It runs every loader.
 func (s *Series) Values(label string) []string {
-	// Every signal is loaded, as any can have the label
-	for _, signal := range slices.Sorted(maps.Keys(s.loaders)) {
-		s.fill(signal)
+	// Every metric is loaded, as any can have the label
+	for _, metric := range slices.Sorted(maps.Keys(s.loaders)) {
+		s.fill(metric)
 	}
 	var values []string
 	for _, labels := range s.labels {
@@ -220,16 +220,16 @@ func (s *Series) Values(label string) []string {
 	return values
 }
 
-// keys are the signals of a name that a rule asks of: those with the labels the rule names, and with the series'
+// keys are the metrics of a name that a rule asks of: those with the labels the rule names, and with the series'
 // scope where they have its labels. A rule that names no labels asks of each, and is true if it is of any, as a
 // Prometheus alert is.
-func (s *Series) keys(signal string, labels map[string]string) []string {
-	if signal == Hour {
+func (s *Series) keys(metric string, labels map[string]string) []string {
+	if metric == Hour {
 		return []string{Hour}
 	}
-	s.fill(signal)
+	s.fill(metric)
 	var keys []string
-	for _, k := range s.signals[signal] {
+	for _, k := range s.metrics[metric] {
 		has, ok := s.labels[k], true
 		for name, value := range labels {
 			ok = ok && has[name] == value
@@ -246,36 +246,36 @@ func (s *Series) keys(signal string, labels map[string]string) []string {
 	return keys
 }
 
-// own is the value a bucket itself has of a signal
-func (s *Series) own(signal string, i int) (float64, bool) {
-	if signal == Hour {
+// own is the value a bucket itself has of a metric
+func (s *Series) own(metric string, i int) (float64, bool) {
+	if metric == Hour {
 		return float64(s.Time(i).Add(Step / 2).In(s.location).Hour()), true
 	}
-	value, ok := s.buckets[i][signal]
+	value, ok := s.buckets[i][metric]
 	return value, ok
 }
 
-// value is what a signal is at a bucket: its own, or for a signal that was Set, the newest of the Hold before it
-func (s *Series) value(signal string, i int) (float64, bool) {
+// value is what a metric is at a bucket: its own, or for a metric that was Set, the newest of the Hold before it
+func (s *Series) value(metric string, i int) (float64, bool) {
 	last := i
-	if s.held[signal] {
+	if s.held[metric] {
 		last = max(0, i-int(Hold/Step))
 	}
 	for ; i >= last; i-- {
-		if value, ok := s.own(signal, i); ok {
+		if value, ok := s.own(metric, i); ok {
 			return value, true
 		}
 	}
 	return 0, false
 }
 
-// aggregate is a function of a signal's own values in the buckets from first to last, and whether it has a value.
+// aggregate is a function of a metric's own values in the buckets from first to last, and whether it has a value.
 // The functions have Prometheus's names: last_over_time, sum_over_time, count_over_time, min_over_time,
 // max_over_time, avg_over_time, delta (the newest less the oldest) and predict_linear (see Agg).
-func (s *Series) aggregate(function, signal string, first, last int, ahead time.Duration) (float64, bool) {
+func (s *Series) aggregate(function, metric string, first, last int, ahead time.Duration) (float64, bool) {
 	var values, at []float64
 	for i := max(first, 0); i <= last; i++ {
-		if value, ok := s.own(signal, i); ok {
+		if value, ok := s.own(metric, i); ok {
 			values, at = append(values, value), append(at, float64(i))
 		}
 	}

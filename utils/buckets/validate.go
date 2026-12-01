@@ -9,7 +9,7 @@ import (
 
 // Issue is one thing wrong with a rule a person wrote, to show them beside it: a Code that names the kind of thing,
 // for a message in their language; a Message in English; and At, the character the Text that is wrong starts at,
-// from 0, to mark it. The codes are "syntax" and "unknown_function" (see SyntaxError), "unknown_signal",
+// from 0, to mark it. The codes are "syntax" and "unknown_function" (see SyntaxError), "unknown_metric",
 // "unknown_variable", "span_too_long" and "never_known".
 type Issue struct {
 	Code    string
@@ -18,16 +18,16 @@ type Issue struct {
 	Text    string
 }
 
-// Check is what a rule a person wrote is checked against: the Signals it can ask of, the Vars it can name, and the
-// longest length of time, MaxSpan, it can have. The issues are in the order they are in the string. A nil Signals or Vars, or no MaxSpan, is not checked.
+// Check is what a rule a person wrote is checked against: the Metrics it can ask of, the Vars it can name, and the
+// longest length of time, MaxSpan, it can have. The issues are in the order they are in the string. A nil Metrics or Vars, or no MaxSpan, is not checked.
 type Check struct {
-	Signals Schema
+	Metrics Schema
 	Vars    []string
 	MaxSpan time.Duration
 }
 
 // Validate reads a rule a person wrote and says everything wrong with it. A string that is not a rule has one
-// issue, where it stops being one, and no Query. A rule that reads has an issue for each signal that is not one,
+// issue, where it stops being one, and no Query. A rule that reads has an issue for each metric that is not one,
 // each variable that is not one, and each length of time over MaxSpan; and for each comparison that can never be
 // known: a function with a range shorter than the 2 values it needs. With no issues the Query is the rule.
 func Validate(text string, check Check) (Query, []Issue) {
@@ -68,24 +68,24 @@ func Validate(text string, check Check) (Query, []Issue) {
 			add("span_too_long", written, "%s is too long: a rule looks at most %s", s, Span{Length: check.MaxSpan})
 		}
 	}
-	name := func(signal string) {
-		if _, ok := check.Signals[signal]; check.Signals != nil && !ok && signal != Hour {
+	name := func(metric string) {
+		if _, ok := check.Metrics[metric]; check.Metrics != nil && !ok && metric != Hour {
 			known := []string{Hour}
-			for signal := range check.Signals {
-				known = append(known, signal)
+			for metric := range check.Metrics {
+				known = append(known, metric)
 			}
-			add("unknown_signal", signal, "%q is not a signal: use %s", signal, list(known, ""))
+			add("unknown_metric", metric, "%q is not a metric: use %s", metric, list(known, ""))
 		}
 	}
 	visit(query, func(q Query) {
 		switch q := q.(type) {
 		case Is:
-			name(q.Signal)
+			name(q.Metric)
 			number(q.Value)
 		case Missing:
-			name(q.Signal)
+			name(q.Metric)
 		case Agg:
-			name(q.Signal)
+			name(q.Metric)
 			number(q.Value)
 			span(q.Range)
 			span(q.Ahead)

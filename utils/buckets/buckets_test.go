@@ -33,7 +33,7 @@ func TestSeriesIsTimedByAReading(t *testing.T) {
 	require.Equal(t, s.Time(s.Len()), s.To())
 	// A time outside it is ignored, and a series is never more than MaxBuckets
 	s.Set(Glucose, noon.Add(-7*time.Hour), 100)
-	require.False(t, s.Now(Agg{Func: "count_over_time", Signal: Glucose, Op: ">", Value: Number{}}, nil))
+	require.False(t, s.Now(Agg{Func: "count_over_time", Metric: Glucose, Op: ">", Value: Number{}}, nil))
 	require.Equal(t, MaxBuckets, New(noon.AddDate(-1, 0, 0), noon, noon, time.UTC).Len())
 	require.Equal(t, 0, New(noon, noon.Add(-time.Hour), noon, time.UTC).Len())
 }
@@ -41,32 +41,32 @@ func TestSeriesIsTimedByAReading(t *testing.T) {
 // A rule's string and its structs are the same rule: the string parses to the structs, and the structs' string
 // parses back to them
 func TestARuleIsAStringOrStructs(t *testing.T) {
-	glucose, insulin, carbs := Is{Signal: Glucose}, Is{Signal: Insulin}, Is{Signal: Carbs}
+	glucose, insulin, carbs := Is{Metric: Glucose}, Is{Metric: Insulin}, Is{Metric: Carbs}
 	tests := map[string]Query{
 		"carbs":                 carbs,
-		"glucose < 70":          Is{Signal: Glucose, Op: "<", Value: Number{Value: 70}},
-		"glucose >= $low":       Is{Signal: Glucose, Op: ">=", Value: Number{Var: "low"}},
+		"glucose < 70":          Is{Metric: Glucose, Op: "<", Value: Number{Value: 70}},
+		"glucose >= $low":       Is{Metric: Glucose, Op: ">=", Value: Number{Var: "low"}},
 		"no glucose for 20m":    Window{Of: glucose, Quant: None, Dir: Back, Span: Span{Length: minutes(20)}},
-		"glucose > 180 for 2h":  Window{Of: Is{Signal: Glucose, Op: ">", Value: Number{Value: 180}}, Quant: All, Dir: Back, Span: Span{Length: 2 * time.Hour}},
+		"glucose > 180 for 2h":  Window{Of: Is{Metric: Glucose, Op: ">", Value: Number{Value: 180}}, Quant: All, Dir: Back, Span: Span{Length: 2 * time.Hour}},
 		"insulin in last 30m":   Window{Of: insulin, Quant: Any, Dir: Back, Span: Span{Length: minutes(30)}},
 		"carbs in next $window": Window{Of: carbs, Quant: Any, Dir: Next, Span: Span{Var: "window"}},
 		"no insulin within 30m": Window{Of: insulin, Quant: None, Dir: Around, Span: Span{Length: minutes(30)}},
 		"no insulin":            Not{Of: insulin},
-		"missing glucose":       Missing{Signal: Glucose},
-		`carbs and missing battery{device="phone"}`:   And{carbs, Missing{Signal: Battery, Labels: map[string]string{"device": "phone"}}},
+		"missing glucose":       Missing{Metric: Glucose},
+		`carbs and missing battery{device="phone"}`:   And{carbs, Missing{Metric: Battery, Labels: map[string]string{"device": "phone"}}},
 		"not (carbs or insulin)":                      Not{Of: Or{carbs, insulin}},
-		"delta(glucose[15m]) <= -15":                  Agg{Func: "delta", Signal: Glucose, Range: Span{Length: minutes(15)}, Op: "<=", Value: Number{Value: 15, Negative: true}},
-		"predict_linear(glucose[15m], $ahead) < $low": Agg{Func: "predict_linear", Signal: Glucose, Range: Span{Length: minutes(15)}, Ahead: Span{Var: "ahead"}, Op: "<", Value: Number{Var: "low"}},
-		// A signal with labels, as Prometheus writes one
-		`battery{device="phone"} < 20`: Is{Signal: Battery, Labels: map[string]string{"device": "phone"}, Op: "<", Value: Number{Value: 20}},
-		`max_over_time(battery{device="phone", kind="pump"}[1h]) < 20`: Agg{Func: "max_over_time", Signal: Battery, Labels: map[string]string{"device": "phone", "kind": "pump"},
+		"delta(glucose[15m]) <= -15":                  Agg{Func: "delta", Metric: Glucose, Range: Span{Length: minutes(15)}, Op: "<=", Value: Number{Value: 15, Negative: true}},
+		"predict_linear(glucose[15m], $ahead) < $low": Agg{Func: "predict_linear", Metric: Glucose, Range: Span{Length: minutes(15)}, Ahead: Span{Var: "ahead"}, Op: "<", Value: Number{Var: "low"}},
+		// A metric with labels, as Prometheus writes one
+		`battery{device="phone"} < 20`: Is{Metric: Battery, Labels: map[string]string{"device": "phone"}, Op: "<", Value: Number{Value: 20}},
+		`max_over_time(battery{device="phone", kind="pump"}[1h]) < 20`: Agg{Func: "max_over_time", Metric: Battery, Labels: map[string]string{"device": "phone", "kind": "pump"},
 			Range: Span{Length: time.Hour}, Op: "<", Value: Number{Value: 20}},
-		"count_over_time(glucose) > 0": Agg{Func: "count_over_time", Signal: Glucose, Op: ">", Value: Number{}},
+		"count_over_time(glucose) > 0": Agg{Func: "count_over_time", Metric: Glucose, Op: ">", Value: Number{}},
 		// "then" is a rule and the next within a time after it
 		"insulin then carbs within 20m": Seq{First: insulin, Then: []Then{{Of: carbs, Within: Span{Length: minutes(20)}}}},
 		"insulin then carbs within 20m then glucose < 70 within 2h until glucose > 180 for 10m": Seq{First: insulin, Then: []Then{{Of: carbs, Within: Span{Length: minutes(20)}},
-			{Of: Is{Signal: Glucose, Op: "<", Value: Number{Value: 70}}, Within: Span{Length: 2 * time.Hour}}},
-			Until: Window{Of: Is{Signal: Glucose, Op: ">", Value: Number{Value: 180}}, Quant: All, Dir: Back, Span: Span{Length: minutes(10)}}},
+			{Of: Is{Metric: Glucose, Op: "<", Value: Number{Value: 70}}, Within: Span{Length: 2 * time.Hour}}},
+			Until: Window{Of: Is{Metric: Glucose, Op: ">", Value: Number{Value: 180}}, Quant: All, Dir: Back, Span: Span{Length: minutes(10)}}},
 		"(carbs and glucose) then (insulin or glucose) within 1h": Seq{First: And{carbs, glucose}, Then: []Then{{Of: Or{insulin, glucose}, Within: Span{Length: time.Hour}}}},
 		"carbs and (insulin then glucose within 5m)":              And{carbs, Seq{First: insulin, Then: []Then{{Of: glucose, Within: Span{Length: minutes(5)}}}}},
 		"insulin in last 5m then no carbs within 20m until (carbs or glucose)": Seq{First: Window{Of: insulin, Quant: Any, Dir: Back, Span: Span{Length: minutes(5)}}, Then: []Then{
@@ -83,7 +83,7 @@ func TestARuleIsAStringOrStructs(t *testing.T) {
 		require.NoError(t, err, got.String())
 		require.Equal(t, want, again, got.String())
 	}
-	// Prometheus's way to say that a signal has no value in a range is the same rule as "no ... for"
+	// Prometheus's way to say that a metric has no value in a range is the same rule as "no ... for"
 	absent, err := Parse("absent_over_time(glucose[20m])")
 	require.NoError(t, err)
 	require.Equal(t, tests["no glucose for 20m"], absent)
@@ -97,21 +97,21 @@ func TestARuleIsAStringOrStructs(t *testing.T) {
 // A string that is not a rule is refused, with what is wrong with it
 func TestAStringThatIsNotARuleIsRefused(t *testing.T) {
 	for text, want := range map[string]string{
-		"":                          "is not a signal",
+		"":                          "is not a metric",
 		"glucose <":                 "a number is expected",
 		"glucose < seventy":         "a number is expected",
-		"missing":                   "is not a signal",
-		"missing (glucose)":         "is not a signal",
+		"missing":                   "is not a metric",
+		"missing (glucose)":         "is not a metric",
 		"lowest(glucose[15m]) < 70": `"lowest" is not a function`,
 		"glucose for":               "a length of time is expected",
 		"glucose for 20":            "a length of time is expected",
 		"glucose in 20m":            `"last" or "next" is expected`,
 		"insulin then carbs":        `"within" is expected`,
 		"carbs" + strings.Repeat(" then carbs within 5m", 9):        "a sequence has at most 8 steps",
-		"insulin then carbs within 20m until":                       "is not a signal",
+		"insulin then carbs within 20m until":                       "is not a metric",
 		"(glucose < 70":                                             `")" is expected`,
 		"glucose < 70 70":                                           "is not expected",
-		"and":                                                       "is not a signal",
+		"and":                                                       "is not a metric",
 		"sum_over_time(carbs[30m])":                                 "an operator is expected",
 		"predict_linear(glucose) < 70":                              "predict_linear needs a range",
 		"predict_linear(glucose[15m]) < 70":                         `"," is expected`,
@@ -208,10 +208,10 @@ func TestWhatARuleAsks(t *testing.T) {
 	require.False(t, s.At(held, noon.Add(-10*time.Hour), nil))
 }
 
-// A signal with labels is one name of several things, as each device's battery. A rule that names a label asks of
-// the signals that have it; one that names none is true if it is of any; and a rule of several signals of one
+// A metric with labels is one name of several things, as each device's battery. A rule that names a label asks of
+// the metrics that have it; one that names none is true if it is of any; and a rule of several metrics of one
 // device is asked of the series With the device.
-func TestSignalsWithLabels(t *testing.T) {
+func TestMetricsWithLabels(t *testing.T) {
 	s := series(noon)
 	s.Set(Battery, noon, 15, "device", "phone")
 	s.Set(Charging, noon, 1, "device", "phone")

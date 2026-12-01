@@ -15,7 +15,7 @@ func ask(t *testing.T, s *Series, text string, at time.Time, vars Vars) Answer {
 }
 
 // A rule is not true or false by a value that is not there: a state with no value is unknown, an event with none
-// is not there, and rules join in Kleene's logic. An unknown answer names the signals it is unknown by.
+// is not there, and rules join in Kleene's logic. An unknown answer names the metrics it is unknown by.
 func TestAnAnswerCanBeUnknown(t *testing.T) {
 	s := series(noon)
 	// Carbs at noon and nothing else: no reading, no loop's report, no dose
@@ -71,16 +71,16 @@ func TestAnAnswerCanBeUnknown(t *testing.T) {
 	// The first rule that is true is the bucket's: one that is unknown is passed over
 	rules := MustRules("low", "carbs and cob < 5", "carbs", "carbs")
 	require.Equal(t, "carbs", rules.First(s, noon, nil))
-	// A signal the schema does not have is an event
+	// A metric the schema does not have is an event
 	s.Schema = Schema{}
 	require.Equal(t, Answer{Truth: False}, ask(t, s, "cob > 1", noon, nil))
 }
 
-// A rule says which signals it reads and how far from its bucket, so a check loads only those, of only that time
+// A rule says which metrics it reads and how far from its bucket, so a check loads only those, of only that time
 func TestWhatARuleReads(t *testing.T) {
 	tests := []struct {
 		rule        string
-		signals     []string
+		metrics     []string
 		back, ahead time.Duration
 	}{
 		{"carbs", []string{Carbs}, 0, 0},
@@ -99,21 +99,21 @@ func TestWhatARuleReads(t *testing.T) {
 	for _, tt := range tests {
 		query, err := Parse(tt.rule)
 		require.NoError(t, err, tt.rule)
-		require.Equal(t, tt.signals, Signals(query), tt.rule)
+		require.Equal(t, tt.metrics, Metrics(query), tt.rule)
 		back, ahead := Reach(query, Vars{"low": 70, "minutes": 20})
 		require.Equal(t, tt.back, back, tt.rule)
 		require.Equal(t, tt.ahead, ahead, tt.rule)
 	}
 }
 
-// A signal is loaded by its function the first time a rule asks of it, once, and not at all if none does: a rule
-// that an event decides does not load the signals after it
-func TestASignalIsLoadedOnlyWhenARuleReadsIt(t *testing.T) {
+// A metric is loaded by its function the first time a rule asks of it, once, and not at all if none does: a rule
+// that an event decides does not load the metrics after it
+func TestAMetricIsLoadedOnlyWhenARuleReadsIt(t *testing.T) {
 	s, runs := series(noon), map[string]int{}
-	load := func(signal string, fill func()) {
-		s.Load(signal, func(loading *Series) error {
+	load := func(metric string, fill func()) {
+		s.Load(metric, func(loading *Series) error {
 			require.Equal(t, s.From(), loading.From())
-			runs[signal]++
+			runs[metric]++
 			fill()
 			return nil
 		})
@@ -135,17 +135,17 @@ func TestASignalIsLoadedOnlyWhenARuleReadsIt(t *testing.T) {
 	require.Equal(t, []string{Carbs, Insulin}, s.Loaded())
 	require.Equal(t, map[string]int{Carbs: 1, Insulin: 1}, runs)
 	// Glucose is read only by a rule of it, and the hour reads nothing
-	require.True(t, s.At(Is{Signal: Hour, Op: "=", Value: Number{Value: 12}}, noon, nil))
+	require.True(t, s.At(Is{Metric: Hour, Op: "=", Value: Number{Value: 12}}, noon, nil))
 	require.Equal(t, 0, runs[Glucose])
-	require.True(t, s.At(Is{Signal: Glucose, Op: "<", Value: Number{Value: 70}}, noon, nil))
+	require.True(t, s.At(Is{Metric: Glucose, Op: "<", Value: Number{Value: 70}}, noon, nil))
 	require.Equal(t, 1, runs[Glucose])
 	require.NoError(t, s.Err())
-	// A loader that fails leaves its signal with no values, so a rule of it is unknown, and the series says why
+	// A loader that fails leaves its metric with no values, so a rule of it is unknown, and the series says why
 	require.Equal(t, Answer{Unknown, []string{COB}}, ask(t, s, "cob >= 10", noon, nil))
 	require.EqualError(t, s.Err(), "the database is closed")
 	require.Equal(t, []string{Carbs, Insulin, Glucose, COB}, s.Loaded())
 
-	// The devices of a label are those of every signal, so asking for them loads every one
+	// The devices of a label are those of every metric, so asking for them loads every one
 	devices := series(noon)
 	devices.Load(Battery, func(s *Series) error { s.Set(Battery, noon, 15, "device", "phone"); return nil })
 	devices.Load(Status, func(s *Series) error { s.Set(Status, noon, 1, "device", "pump"); return nil })
@@ -158,7 +158,7 @@ func TestASignalIsLoadedOnlyWhenARuleReadsIt(t *testing.T) {
 
 // A rule a person wrote is checked, and each thing wrong with it is said with where it is
 func TestARuleAPersonWroteIsChecked(t *testing.T) {
-	check := Check{Signals: Catalog, Vars: []string{"low", "high"}, MaxSpan: 24 * time.Hour}
+	check := Check{Metrics: Catalog, Vars: []string{"low", "high"}, MaxSpan: 24 * time.Hour}
 	tests := []struct {
 		rule   string
 		issues []Issue
@@ -171,21 +171,21 @@ func TestARuleAPersonWroteIsChecked(t *testing.T) {
 		{"(glucose < 70 and carbs", []Issue{{"syntax", `")" is expected, not ""`, 23, ""}}},
 		{"glucose < 70) and carbs", []Issue{{"syntax", `")" is not expected`, 12, ")"}}},
 		{"glucose < 70 und carbs", []Issue{{"syntax", `"und" is not expected`, 13, "und"}}},
-		{"glucose < 70 and or carbs", []Issue{{"syntax", `"or" is not a signal`, 17, "or"}}},
+		{"glucose < 70 and or carbs", []Issue{{"syntax", `"or" is not a metric`, 17, "or"}}},
 		{"glucose < 70 for 15", []Issue{{"syntax", `a length of time is expected, as 20m, not "15"`, 17, "15"}}},
 		{"glucose < 70 & carbs", []Issue{{"syntax", `cannot read "& carbs"`, 13, "& carbs"}}},
 		{"lowest(glucose[15m]) < 70", []Issue{{"unknown_function", `"lowest" is not a function`, 0, "lowest"}}},
 		{"delta(glucose[0.5m]) < 0", []Issue{{"never_known", "delta needs 2 values, and a range of 0m has 1", 0, "delta"}}},
-		// A rule that reads, with every signal, variable and time that is wrong
+		// A rule that reads, with every metric, variable and time that is wrong
 		{"glucos < $lo and carb > 20 for 2d", []Issue{
-			{"unknown_signal", `"glucos" is not a signal: use battery, carbs, charging, cob, glucose, hour, insulin, intervention, site_change, status`, 0, "glucos"},
+			{"unknown_metric", `"glucos" is not a metric: use battery, carbs, charging, cob, glucose, hour, insulin, intervention, site_change, status`, 0, "glucos"},
 			{"unknown_variable", "$lo is not a variable: use $high, $low", 9, "$lo"},
-			{"unknown_signal", `"carb" is not a signal: use battery, carbs, charging, cob, glucose, hour, insulin, intervention, site_change, status`, 17, "carb"},
+			{"unknown_metric", `"carb" is not a metric: use battery, carbs, charging, cob, glucose, hour, insulin, intervention, site_change, status`, 17, "carb"},
 			{"span_too_long", "48h is too long: a rule looks at most 24h", 31, "2d"},
 		}},
 		{"missing glucos or delta(bg[$mins]) < -$drop then carbs within $wait", []Issue{
-			{"unknown_signal", `"glucos" is not a signal: use battery, carbs, charging, cob, glucose, hour, insulin, intervention, site_change, status`, 8, "glucos"},
-			{"unknown_signal", `"bg" is not a signal: use battery, carbs, charging, cob, glucose, hour, insulin, intervention, site_change, status`, 24, "bg"},
+			{"unknown_metric", `"glucos" is not a metric: use battery, carbs, charging, cob, glucose, hour, insulin, intervention, site_change, status`, 8, "glucos"},
+			{"unknown_metric", `"bg" is not a metric: use battery, carbs, charging, cob, glucose, hour, insulin, intervention, site_change, status`, 24, "bg"},
 			{"unknown_variable", "$mins is not a variable: use $high, $low", 27, "$mins"},
 			{"unknown_variable", "$drop is not a variable: use $high, $low", 38, "$drop"},
 			{"unknown_variable", "$wait is not a variable: use $high, $low", 62, "$wait"},

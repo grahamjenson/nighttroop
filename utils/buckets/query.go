@@ -30,7 +30,7 @@ type Vars map[string]float64
 // Query is a rule: a question asked of a bucket of a series. Its String is the rule as a string, which Parse reads
 // back to the same Query.
 type Query interface {
-	// eval is the rule's answer of the bucket at i and, when it is Unknown, the signals it is unknown by
+	// eval is the rule's answer of the bucket at i and, when it is Unknown, the metrics it is unknown by
 	eval(s *Series, i int, vars Vars) (Truth, []string)
 	String() string
 }
@@ -107,26 +107,26 @@ func compare(value float64, op string, to float64) bool {
 	return op == "!=" && value != to
 }
 
-// answer is a comparison's answer of the signals of a name: True if it is true of any; else False if any had a
-// value, or the signal is an event, which with no value is not there; else Unknown by the signal, a state that is
+// answer is a comparison's answer of the metrics of a name: True if it is true of any; else False if any had a
+// value, or the metric is an event, which with no value is not there; else Unknown by the metric, a state that is
 // not known
-func (s *Series) answer(signal string, any, known bool) (Truth, []string) {
+func (s *Series) answer(metric string, any, known bool) (Truth, []string) {
 	switch {
 	case any:
 		return True, nil
-	case known || s.kind(signal) == Event:
+	case known || s.kind(metric) == Event:
 		return False, nil
 	}
-	return Unknown, []string{signal}
+	return Unknown, []string{metric}
 }
 
-// Is asks about a signal at a bucket. With no Op it asks whether the bucket has its own value of it: "carbs" is
+// Is asks about a metric at a bucket. With no Op it asks whether the bucket has its own value of it: "carbs" is
 // whether carbs were eaten in the bucket, and "glucose" whether a reading came in it. With an Op it compares the
-// signal's value, which for a state is the newest of the Hold before: "glucose < 70". With no value to compare, an
-// event's answer is False and a state's is Unknown. With Labels it asks of the signals that have them, as
-// battery{device="phone"}; of several signals, it is true if it is of any.
+// metric's value, which for a state is the newest of the Hold before: "glucose < 70". With no value to compare, an
+// event's answer is False and a state's is Unknown. With Labels it asks of the metrics that have them, as
+// battery{device="phone"}; of several metrics, it is true if it is of any.
 type Is struct {
-	Signal string
+	Metric string
 	Labels map[string]string
 	Op     string
 	Value  Number
@@ -134,7 +134,7 @@ type Is struct {
 
 func (q Is) eval(s *Series, i int, vars Vars) (Truth, []string) {
 	any, known := false, false
-	for _, k := range s.keys(q.Signal, q.Labels) {
+	for _, k := range s.keys(q.Metric, q.Labels) {
 		if q.Op == "" {
 			_, ok := s.own(k, i)
 			any, known = any || ok, true
@@ -145,25 +145,25 @@ func (q Is) eval(s *Series, i int, vars Vars) (Truth, []string) {
 	if q.Op == "" {
 		known = true
 	}
-	return s.answer(q.Signal, any, known)
+	return s.answer(q.Metric, any, known)
 }
 
 func (q Is) String() string {
 	if q.Op == "" {
-		return key(q.Signal, q.Labels)
+		return key(q.Metric, q.Labels)
 	}
-	return key(q.Signal, q.Labels) + " " + q.Op + " " + q.Value.String()
+	return key(q.Metric, q.Labels) + " " + q.Op + " " + q.Value.String()
 }
 
-// Missing is True of a bucket where a signal has no value, and False where it has: "missing glucose" is no reading
+// Missing is True of a bucket where a metric has no value, and False where it has: "missing glucose" is no reading
 // in the Hold before. It is never Unknown, so it is how a rule says what to do without a value.
 type Missing struct {
-	Signal string
+	Metric string
 	Labels map[string]string
 }
 
 func (q Missing) eval(s *Series, i int, _ Vars) (Truth, []string) {
-	for _, k := range s.keys(q.Signal, q.Labels) {
+	for _, k := range s.keys(q.Metric, q.Labels) {
 		if _, ok := s.value(k, i); ok {
 			return False, nil
 		}
@@ -171,23 +171,23 @@ func (q Missing) eval(s *Series, i int, _ Vars) (Truth, []string) {
 	return True, nil
 }
 
-func (q Missing) String() string { return "missing " + key(q.Signal, q.Labels) }
+func (q Missing) String() string { return "missing " + key(q.Metric, q.Labels) }
 
-// Agg compares a function of a signal's own values over a range: the buckets of the Range up to the bucket, or all
+// Agg compares a function of a metric's own values over a range: the buckets of the Range up to the bucket, or all
 // the buckets up to it with no Range. It is written as Prometheus writes it, and its functions have Prometheus's
 // names:
 //
 //	delta(glucose[15m]) <= -15                the newest value less the oldest
 //	max_over_time(glucose[30m]) < 70          also min_, avg_, sum_, count_ and last_over_time
 //	count_over_time(glucose) > 0              with no range, all the buckets before
-//	predict_linear(glucose[15m], 30m) < 70    what the signal will be the time Ahead, on the line through the range
+//	predict_linear(glucose[15m], 30m) < 70    what the metric will be the time Ahead, on the line through the range
 //
 // A count and a sum of no values are 0. Another function with no values, or delta and predict_linear with one, has
 // no value: an event's answer is then False and a state's Unknown. Unlike Prometheus, a range is whole buckets, the
 // bucket asked at and those before it, and delta is not stretched to the ends of the range.
 type Agg struct {
 	Func   string
-	Signal string
+	Metric string
 	Labels map[string]string
 	Range  Span
 	Ahead  Span
@@ -200,20 +200,20 @@ func (q Agg) eval(s *Series, i int, vars Vars) (Truth, []string) {
 	if q.Range != (Span{}) {
 		first = i - q.Range.buckets(vars)
 	}
-	keys, any, known := s.keys(q.Signal, q.Labels), false, false
+	keys, any, known := s.keys(q.Metric, q.Labels), false, false
 	if len(keys) == 0 && (q.Func == "count_over_time" || q.Func == "sum_over_time") {
-		return s.answer(q.Signal, compare(0, q.Op, q.Value.of(vars)), true)
+		return s.answer(q.Metric, compare(0, q.Op, q.Value.of(vars)), true)
 	}
 	for _, k := range keys {
 		if value, ok := s.aggregate(q.Func, k, first, i, q.Ahead.of(vars)); ok {
 			any, known = any || compare(value, q.Op, q.Value.of(vars)), true
 		}
 	}
-	return s.answer(q.Signal, any, known)
+	return s.answer(q.Metric, any, known)
 }
 
 func (q Agg) String() string {
-	text := q.Func + "(" + key(q.Signal, q.Labels)
+	text := q.Func + "(" + key(q.Metric, q.Labels)
 	if q.Range != (Span{}) {
 		text += "[" + q.Range.String() + "]"
 	}
@@ -277,7 +277,7 @@ func (q Window) eval(s *Series, i int, vars Vars) (Truth, []string) {
 	unknown := q.Quant == All && (first < 0 || last >= s.Len())
 	var missing []string
 	if unknown {
-		missing = Signals(q.Of)
+		missing = Metrics(q.Of)
 	}
 	for j := max(first, 0); j <= min(last, s.Len()-1); j++ {
 		truth, by := q.Of.eval(s, j, vars)
@@ -337,7 +337,7 @@ func (q Seq) eval(s *Series, i int, vars Vars) (Truth, []string) {
 }
 
 // match is the bucket of each step of the sequence that starts at the bucket at i, the earliest of each, or nil
-// when it does not start there, with the signals a step that could have been one is unknown by
+// when it does not start there, with the metrics a step that could have been one is unknown by
 func (q Seq) match(s *Series, i int, vars Vars) ([]int, []string) {
 	if q.First == nil {
 		return nil, nil
@@ -457,18 +457,18 @@ func (q And) String() string { return join(q, " and ") }
 func (q Or) String() string  { return join(q, " or ") }
 func (q Not) String() string { return "not " + group(q.Of) }
 
-// union is the signals of two lists, each once, in order
+// union is the metrics of two lists, each once, in order
 func union(a, b []string) []string {
-	for _, signal := range b {
-		if !slices.Contains(a, signal) {
-			a = append(a, signal)
+	for _, metric := range b {
+		if !slices.Contains(a, metric) {
+			a = append(a, metric)
 		}
 	}
 	slices.Sort(a)
 	return a
 }
 
-// group is a rule as a part of another: in brackets, unless it asks of one signal
+// group is a rule as a part of another: in brackets, unless it asks of one metric
 func group(q Query) string {
 	switch q.(type) {
 	case Is, Agg, Missing:
@@ -519,25 +519,25 @@ func visit(q Query, each func(Query)) {
 	}
 }
 
-// Signals are the signals a rule reads, each once, in order: what its check must load, and what a change of must
-// ask it again. A rule of no signal but the hour reads none.
-func Signals(q Query) []string {
-	var signals []string
+// Metrics are the metrics a rule reads, each once, in order: what its check must load, and what a change of must
+// ask it again. A rule of no metric but the hour reads none.
+func Metrics(q Query) []string {
+	var metrics []string
 	visit(q, func(q Query) {
 		name := ""
 		switch q := q.(type) {
 		case Is:
-			name = q.Signal
+			name = q.Metric
 		case Agg:
-			name = q.Signal
+			name = q.Metric
 		case Missing:
-			name = q.Signal
+			name = q.Metric
 		}
 		if name != "" && name != Hour {
-			signals = union(signals, []string{name})
+			metrics = union(metrics, []string{name})
 		}
 	})
-	return signals
+	return metrics
 }
 
 // Whole is the Reach of a rule that reads every bucket before the one it is asked at, as count_over_time(glucose)
@@ -555,7 +555,7 @@ func Reach(q Query, vars Vars) (back, ahead time.Duration) {
 	}
 	switch q := q.(type) {
 	case Is:
-		if q.Op != "" && q.Signal != Hour {
+		if q.Op != "" && q.Metric != Hour {
 			return Hold, 0
 		}
 	case Missing:
@@ -600,7 +600,7 @@ func Reach(q Query, vars Vars) (back, ahead time.Duration) {
 	return back, ahead
 }
 
-// Answer is a rule's answer of a bucket, and when it is Unknown, the signals it is unknown by: those with no value
+// Answer is a rule's answer of a bucket, and when it is Unknown, the metrics it is unknown by: those with no value
 // that the answer needs
 type Answer struct {
 	Truth   Truth
@@ -611,7 +611,7 @@ type Answer struct {
 func (s *Series) Ask(q Query, at time.Time, vars Vars) Answer {
 	i := s.Index(at)
 	if i < 0 {
-		return Answer{Truth: Unknown, Missing: Signals(q)}
+		return Answer{Truth: Unknown, Missing: Metrics(q)}
 	}
 	truth, missing := q.eval(s, i, vars)
 	return Answer{Truth: truth, Missing: missing}
@@ -627,11 +627,11 @@ func (s *Series) Now(q Query, vars Vars) bool {
 	return s.Len() > 0 && s.At(q, s.Time(s.Len()-1), vars)
 }
 
-// Newest is the time of the newest bucket that has its own value of a signal, and whether one has. A rule of
+// Newest is the time of the newest bucket that has its own value of a metric, and whether one has. A rule of
 // glucose alone is asked there, so that it is measured by readings: time that passes with no reading does not make
 // "glucose < 70 for 15m" true.
-func (s *Series) Newest(signal string) (time.Time, bool) {
-	keys := s.keys(signal, nil)
+func (s *Series) Newest(metric string) (time.Time, bool) {
+	keys := s.keys(metric, nil)
 	for i := s.Len() - 1; i >= 0; i-- {
 		for _, k := range keys {
 			if _, ok := s.own(k, i); ok {
