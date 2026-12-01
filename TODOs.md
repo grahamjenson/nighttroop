@@ -49,8 +49,6 @@
 1. Security
     1. P5: The FCM and APNs token caches (`utils/push`) keep the tokens of a deleted site's push credentials until
        4096 others are used, as `DeleteSites` deletes them without their IDs: forget them with `push.Forget`
-    1. P5: `mail.Links` keeps the link last sent for each site and control admin, and a deleted one's stays: forget
-       it as its owner is deleted
     1. P2: Add a `script-src` Content-Security-Policy with nonces, as only `frame-ancestors` is set now: the templ and
        htmx pages use inline scripts and handlers (`onclick`, `hx-on`) that would need auditing
     1. Abuse levels: the score and level (`controldb.AbuseLevel`) are shown to control admins only. Check the levels
