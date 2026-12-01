@@ -32,12 +32,12 @@ import (
 //   - a treatment's glucose is left out, as AAPS sends a Bolus Wizard that used no BG with glucose 0, and does not send
 //     a refused one again
 //   - a treatment's carbs refuse it, as xDrip+ is told so rather than its treatment kept without them
-//   - a temp basal's percent refuses it, as one left out would keep a temp basal of 0 U/hr
+//   - a temp basal's rate or percent refuses it, as one left out would keep a temp basal of 0 U/hr
 //   - a profile switch's shift of more than a day refuses it, as one left out would keep it unshifted
 //   - an activity's heart rate refuses it, as xDrip+ is told so rather than its heart rate kept without one
 var columnRequired = map[string]bool{
 	"treatments.glucose_readings.mgdl": false, "treatments.food_intakes.carbs": true,
-	"treatments.temp_basals.multiplier": true, "treatments.profile_switches.timeshift": true,
+	"treatments.temp_basals.rate": true, "treatments.temp_basals.multiplier": true, "treatments.profile_switches.timeshift": true,
 	"treatments.profile_switches.original_timeshift_ms": true, "activity.activities.heart_rate": true,
 }
 
