@@ -98,6 +98,30 @@ func TestRecordClientErrorsCutALongMethod(t *testing.T) {
 	require.Contains(t, *recorded[0].Attributes, `"method":"`+strings.Repeat("X", clientErrorTextLength)+`"`)
 }
 
+// A request's ID is the server's own, not the X-Request-Id its client sends: a client cannot record its errors under
+// the ID of another's request, nor under one as long as its headers may be
+func TestRecordClientErrorsMakeTheRequestID(t *testing.T) {
+	for method, sent := range map[string]string{http.MethodPut: "another-request/abc-000001", http.MethodDelete: strings.Repeat("X", 60000)} {
+		cfg, controlDB := testutils.NewControlDB(t)
+		router := chi.NewRouter()
+		AddStandardMiddleware(router, cfg, controlDB)
+		router.Get("/api/v1/entries", func(w http.ResponseWriter, r *http.Request) {})
+		r := httptest.NewRequest(method, "/api/v1/entries", nil)
+		r.Header.Set("X-Request-Id", sent)
+		r = r.WithContext(CreateSiteContext(r.Context(), cfg, controlDB, nil, &controldb.Site{ID: "somesite"}, "somesite", "", HTTPActionRead, AcceptTypeJSON, ContentTypeJSON))
+		rr := httptest.NewRecorder()
+		router.ServeHTTP(rr, r)
+		require.Equal(t, http.StatusMethodNotAllowed, rr.Code)
+
+		recorded, err := controlDB.Logs.Queries.SearchErrors(t.Context(), logsdb.SearchErrorsParams{Limit: 10})
+		require.NoError(t, err)
+		require.Len(t, recorded, 1, method)
+		require.Regexp(t, `^[^X]*-\d{6}$`, *recorded[0].RequestID)
+		require.NotEqual(t, sent, *recorded[0].RequestID)
+		require.Contains(t, *recorded[0].Attributes, `"request_id":"`+*recorded[0].RequestID+`"`)
+	}
+}
+
 // sentEvents is a Sentry transport that keeps what it is sent
 type sentEvents struct{ events []*sentry.Event }
 
