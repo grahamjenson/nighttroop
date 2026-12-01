@@ -17,6 +17,11 @@ const (
 	Intervention = "intervention"
 )
 
+// Catalog is the signals of the catalog and the kind of each: what a series knows of a signal it has no value of,
+// and what a rule a person writes can ask of
+var Catalog = Schema{Glucose: State, COB: State, Status: State, Battery: State, Charging: State,
+	Carbs: Event, Insulin: Event, SiteChange: Event, Intervention: Event}
+
 // AlarmRules are the alarms, each named by its alarms.Type. The variables are the person's alarm settings. A rule of
 // glucose is asked at the newest reading (Series.Newest); no_data and device_battery are asked now (Series.Now), and
 // device_battery of each device: its signals have the label device, and it is asked of Series.With("device", name).
@@ -37,7 +42,7 @@ const (
 	fewCarbsAlone  = "carbs <= 20 and no insulin within 30m"
 	moreCarbsAlone = "carbs > 20 and no insulin within 30m"
 	doseAlone      = "insulin and no carbs within 30m"
-	unknown        = "not glucose >= 0"
+	unknown        = "missing glucose"
 	night          = "hour < 6"
 )
 
@@ -52,7 +57,7 @@ var SuggestionRules = MustRules(
 	"low", fewCarbsAlone+" and glucose < $low",
 	"prevent-low", fewCarbsAlone+" and (glucose < $near_low or (delta(glucose[15m]) <= -15 and glucose <= $high))",
 	"high", fewCarbsAlone+" and glucose > $high",
-	"meal", moreCarbsAlone+" and not glucose < $low",
+	"meal", moreCarbsAlone+" and (missing glucose or glucose >= $low)",
 	"high", doseAlone+" and glucose > $high",
 	"meal", doseAlone+" and cob >= 10",
 	"prevent-high", doseAlone+" and delta(glucose[15m]) >= 15 and glucose >= $low",

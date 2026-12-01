@@ -1,4 +1,4 @@
-// Package buckets is a site's data as a series of 5 minute buckets, timed by its glucose readings, and rules asked of
+// Package buckets is a site's data as a series of 1 minute buckets, timed by its glucose readings, and rules asked of
 // it. A rule is a query over the buckets, written as a string, as "no glucose for 20m", or as the structs the string
 // parses to. It is where an alarm, or the reason to suggest for a record, says what it looks for, in one format, so
 // the rules of the codebase read the same way. It does no I/O: its caller fills the series.
@@ -12,15 +12,30 @@ import (
 	"time"
 )
 
-// Step is how long a bucket is: the time between two readings of a glucose sensor
-const Step = 5 * time.Minute
+// Step is how long a bucket is. It is shorter than the time between two readings of a glucose sensor, so that a
+// rule's times are to the minute and events a few minutes apart are in their order.
+const Step = time.Minute
 
 // Hold is how long a value that was Set is still the signal's value: a glucose reading is what glucose is until the
 // next one, which can be late or missed
 const Hold = 15 * time.Minute
 
 // MaxBuckets is the most buckets a series has, 31 days, so a rule's cost is bounded
-const MaxBuckets = 31 * 24 * 12
+const MaxBuckets = 31 * 24 * 60
+
+// Kind is what a signal is of: an Event, as carbs or a dose, that a bucket has or has not, or a State, as glucose or
+// a battery, that has a value at every time, known or not
+type Kind int
+
+const (
+	Event Kind = iota
+	State
+)
+
+// Schema is the signals rules can ask of, and the kind of each. It says whether a signal with no value is not there
+// (an event: no carbs were eaten) or not known (a state: there is no reading), and it is what a rule a person wrote
+// is checked against (Validate).
+type Schema map[string]Kind
 
 // Hour is the signal every bucket has: the hour of the day its middle is in, 0 to 23, in the series' timezone
 const Hour = "hour"
@@ -34,7 +49,22 @@ type Series struct {
 	scope map[string]string
 }
 
+// kind is whether a signal is a state or an event: as it was written to the series, or for a signal the series has
+// no value of, as the schema says, an event when it does not say
+func (s *Series) kind(signal string) Kind {
+	s.fill(signal)
+	for _, k := range s.signals[signal] {
+		if s.held[k] {
+			return State
+		}
+		return Event
+	}
+	return s.Schema[signal]
+}
+
 type data struct {
+	// Schema is the kind of each signal the series has no value of. It is Catalog unless its caller sets another.
+	Schema   Schema
 	origin   time.Time
 	location *time.Location
 	// buckets are each bucket's values, by a signal's key: its name and its labels
@@ -43,11 +73,44 @@ type data struct {
 	// signals are the keys of each name, and labels each key's labels
 	signals map[string][]string
 	labels  map[string]map[string]string
+	// loaders are the functions that fill a signal, each until it has run, loaded the signals that were filled so,
+	// in their order, and err the first error one returned
+	loaders map[string]func(*Series) error
+	loaded  []string
+	err     error
+}
+
+// Load says how to fill a signal: a function that reads the signal's values of the series' time, from a database
+// say, and Sets or Adds them. It runs once, the first time a rule asks of the signal, and never if none does, so a
+// check reads only the data its rules need. If it returns an error the signal has no values, and Err says so.
+func (s *Series) Load(signal string, fill func(*Series) error) {
+	s.loaders[signal] = fill
+}
+
+// From and To are the time the series is of: when its oldest bucket starts and its newest ends, for a loader to read
+func (s *Series) From() time.Time { return s.origin }
+func (s *Series) To() time.Time   { return s.Time(s.Len()) }
+
+// Loaded are the signals whose loaders have run, in their order, and Err the first error one returned
+func (s *Series) Loaded() []string { return slices.Clone(s.loaded) }
+func (s *Series) Err() error       { return s.err }
+
+// fill runs a signal's loader if it has one that has not run
+func (s *Series) fill(signal string) {
+	fill, ok := s.loaders[signal]
+	if !ok {
+		return
+	}
+	delete(s.loaders, signal)
+	s.loaded = append(s.loaded, signal)
+	if err := fill(s); err != nil && s.err == nil {
+		s.err = err
+	}
 }
 
 // New is an empty series of the buckets that have from to to in them, with at most MaxBuckets, the newest kept. The
-// buckets are timed by anchor, the time of a glucose reading: it is in the middle of its bucket, so readings that
-// come a little early or late are still one to a bucket. Hours are in location.
+// buckets are timed by anchor, the time of a glucose reading: it is in the middle of its bucket, so a reading is
+// never at the edge of one. Hours are in location.
 func New(from, to, anchor time.Time, location *time.Location) *Series {
 	phase := anchor.Add(-Step/2).Sub(from) % Step
 	if phase > 0 {
@@ -58,7 +121,7 @@ func New(from, to, anchor time.Time, location *time.Location) *Series {
 	if count > MaxBuckets {
 		origin, count = origin.Add(time.Duration(count-MaxBuckets)*Step), MaxBuckets
 	}
-	s := &Series{data: &data{origin: origin, location: location, held: map[string]bool{}, signals: map[string][]string{},
+	s := &Series{data: &data{Schema: Catalog, loaders: map[string]func(*Series) error{}, origin: origin, location: location, held: map[string]bool{}, signals: map[string][]string{},
 		labels: map[string]map[string]string{}}}
 	if count > 0 {
 		s.buckets = make([]map[string]float64, count)
@@ -141,8 +204,12 @@ func (s *Series) With(label, value string) *Series {
 	return &Series{data: s.data, scope: scope}
 }
 
-// Values are the values the signals of the series have of a label, in order, as each device
+// Values are the values the signals of the series have of a label, in order, as each device. It runs every loader.
 func (s *Series) Values(label string) []string {
+	// Every signal is loaded, as any can have the label
+	for _, signal := range slices.Sorted(maps.Keys(s.loaders)) {
+		s.fill(signal)
+	}
 	var values []string
 	for _, labels := range s.labels {
 		if value, ok := labels[label]; ok && !slices.Contains(values, value) {
@@ -160,6 +227,7 @@ func (s *Series) keys(signal string, labels map[string]string) []string {
 	if signal == Hour {
 		return []string{Hour}
 	}
+	s.fill(signal)
 	var keys []string
 	for _, k := range s.signals[signal] {
 		has, ok := s.labels[k], true

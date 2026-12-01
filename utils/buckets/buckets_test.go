@@ -17,18 +17,20 @@ func series(at time.Time) *Series {
 
 func minutes(n int) time.Duration { return time.Duration(n) * time.Minute }
 
-// A series is timed by a reading: the reading is in the middle of its bucket, so one a little early or late is in
-// the bucket of its turn
+// A series is timed by a reading: the reading is in the middle of its 1 minute bucket, never at the edge of one
 func TestSeriesIsTimedByAReading(t *testing.T) {
 	s := series(noon)
 	i := s.Index(noon)
-	require.Equal(t, noon.Add(-150*time.Second), s.Time(i))
-	require.Equal(t, i, s.Index(noon.Add(2*time.Minute)))
-	require.Equal(t, i, s.Index(noon.Add(-2*time.Minute)))
-	require.Equal(t, i+1, s.Index(noon.Add(4*time.Minute)))
-	require.Equal(t, i-1, s.Index(noon.Add(-6*time.Minute)))
+	require.Equal(t, noon.Add(-30*time.Second), s.Time(i))
+	require.Equal(t, i, s.Index(noon.Add(20*time.Second)))
+	require.Equal(t, i, s.Index(noon.Add(-20*time.Second)))
+	require.Equal(t, i+1, s.Index(noon.Add(40*time.Second)))
+	require.Equal(t, i-1, s.Index(noon.Add(-40*time.Second)))
+	require.Equal(t, i+5, s.Index(noon.Add(5*time.Minute)))
 	require.Equal(t, -1, s.Index(noon.Add(-7*time.Hour)))
 	require.Equal(t, -1, s.Index(noon.Add(2*time.Hour)))
+	require.Equal(t, s.Time(0), s.From())
+	require.Equal(t, s.Time(s.Len()), s.To())
 	// A time outside it is ignored, and a series is never more than MaxBuckets
 	s.Set(Glucose, noon.Add(-7*time.Hour), 100)
 	require.False(t, s.Now(Agg{Func: "count_over_time", Signal: Glucose, Op: ">", Value: Number{}}, nil))
@@ -41,15 +43,17 @@ func TestSeriesIsTimedByAReading(t *testing.T) {
 func TestARuleIsAStringOrStructs(t *testing.T) {
 	glucose, insulin, carbs := Is{Signal: Glucose}, Is{Signal: Insulin}, Is{Signal: Carbs}
 	tests := map[string]Query{
-		"carbs":                                       carbs,
-		"glucose < 70":                                Is{Signal: Glucose, Op: "<", Value: Number{Value: 70}},
-		"glucose >= $low":                             Is{Signal: Glucose, Op: ">=", Value: Number{Var: "low"}},
-		"no glucose for 20m":                          Window{Of: glucose, Quant: None, Dir: Back, Span: Span{Length: minutes(20)}},
-		"glucose > 180 for 2h":                        Window{Of: Is{Signal: Glucose, Op: ">", Value: Number{Value: 180}}, Quant: All, Dir: Back, Span: Span{Length: 2 * time.Hour}},
-		"insulin in last 30m":                         Window{Of: insulin, Quant: Any, Dir: Back, Span: Span{Length: minutes(30)}},
-		"carbs in next $window":                       Window{Of: carbs, Quant: Any, Dir: Next, Span: Span{Var: "window"}},
-		"no insulin within 30m":                       Window{Of: insulin, Quant: None, Dir: Around, Span: Span{Length: minutes(30)}},
-		"no insulin":                                  Not{Of: insulin},
+		"carbs":                 carbs,
+		"glucose < 70":          Is{Signal: Glucose, Op: "<", Value: Number{Value: 70}},
+		"glucose >= $low":       Is{Signal: Glucose, Op: ">=", Value: Number{Var: "low"}},
+		"no glucose for 20m":    Window{Of: glucose, Quant: None, Dir: Back, Span: Span{Length: minutes(20)}},
+		"glucose > 180 for 2h":  Window{Of: Is{Signal: Glucose, Op: ">", Value: Number{Value: 180}}, Quant: All, Dir: Back, Span: Span{Length: 2 * time.Hour}},
+		"insulin in last 30m":   Window{Of: insulin, Quant: Any, Dir: Back, Span: Span{Length: minutes(30)}},
+		"carbs in next $window": Window{Of: carbs, Quant: Any, Dir: Next, Span: Span{Var: "window"}},
+		"no insulin within 30m": Window{Of: insulin, Quant: None, Dir: Around, Span: Span{Length: minutes(30)}},
+		"no insulin":            Not{Of: insulin},
+		"missing glucose":       Missing{Signal: Glucose},
+		`carbs and missing battery{device="phone"}`:   And{carbs, Missing{Signal: Battery, Labels: map[string]string{"device": "phone"}}},
 		"not (carbs or insulin)":                      Not{Of: Or{carbs, insulin}},
 		"delta(glucose[15m]) <= -15":                  Agg{Func: "delta", Signal: Glucose, Range: Span{Length: minutes(15)}, Op: "<=", Value: Number{Value: 15, Negative: true}},
 		"predict_linear(glucose[15m], $ahead) < $low": Agg{Func: "predict_linear", Signal: Glucose, Range: Span{Length: minutes(15)}, Ahead: Span{Var: "ahead"}, Op: "<", Value: Number{Var: "low"}},
@@ -93,13 +97,16 @@ func TestARuleIsAStringOrStructs(t *testing.T) {
 // A string that is not a rule is refused, with what is wrong with it
 func TestAStringThatIsNotARuleIsRefused(t *testing.T) {
 	for text, want := range map[string]string{
-		"":                   "is not a signal",
-		"glucose <":          "a number is expected",
-		"glucose < seventy":  "a number is expected",
-		"glucose for":        "a length of time is expected",
-		"glucose for 20":     "a length of time is expected",
-		"glucose in 20m":     `"last" or "next" is expected`,
-		"insulin then carbs": `"within" is expected`,
+		"":                          "is not a signal",
+		"glucose <":                 "a number is expected",
+		"glucose < seventy":         "a number is expected",
+		"missing":                   "is not a signal",
+		"missing (glucose)":         "is not a signal",
+		"lowest(glucose[15m]) < 70": `"lowest" is not a function`,
+		"glucose for":               "a length of time is expected",
+		"glucose for 20":            "a length of time is expected",
+		"glucose in 20m":            `"last" or "next" is expected`,
+		"insulin then carbs":        `"within" is expected`,
 		"carbs" + strings.Repeat(" then carbs within 5m", 9):        "a sequence has at most 8 steps",
 		"insulin then carbs within 20m until":                       "is not a signal",
 		"(glucose < 70":                                             `")" is expected`,
@@ -133,7 +140,7 @@ func TestWhatARuleAsks(t *testing.T) {
 		s.Set(Glucose, noon.Add(minutes(5*i-55)), float64(100+5*i))
 	}
 	s.Add(Carbs, noon, 12)
-	s.Add(Carbs, noon.Add(time.Minute), 8)
+	s.Add(Carbs, noon.Add(20*time.Second), 8)
 	s.Add(Insulin, noon.Add(minutes(-10)), 3)
 	s.Add(Insulin, noon.Add(minutes(40)), 1)
 	vars := Vars{"high": 150, "wait": 20}
@@ -169,10 +176,14 @@ func TestWhatARuleAsks(t *testing.T) {
 		"absent_over_time(insulin[10m])":          false,
 		"predict_linear(insulin[1h], 30m) > 0":    false, // one value has no line
 		"hour = 12":                               true,
-		"cob > 0":                                 false, // a signal with no value is not more or less than a number
-		"not cob > 0":                             true,
+		"cob > 0":                                 false, // a state with no value is not known to be more than a number
+		"not cob > 0":                             false, // nor is it not: a state with no value is not known
+		"missing cob":                             true,
+		"missing glucose":                         false,
+		"missing carbs":                           false,
+		"missing insulin":                         true,
 		"min_over_time(cob) < 5":                  false,
-		"sum_over_time(cob) = 0":                  false, // a signal the series never had has no sum
+		"sum_over_time(cob) = 0":                  true,  // a sum and a count of no values are 0
 		"insulin then carbs within 10m":           false, // asked at the carbs, not at the dose
 	} {
 		query, err := Parse(text)
@@ -263,7 +274,7 @@ func TestASequenceOfSteps(t *testing.T) {
 		// Until: glucose under 70 is between the first dose and the carbs, but not between the low and the carbs. The
 		// first dose has a low before its carbs, so "until carbs" does not stop it.
 		"insulin then carbs within 6h until glucose < 70": nil,
-		"glucose < 70 then carbs within 1h until insulin": {{at(90), []time.Time{at(90), at(100)}}, {at(95), []time.Time{at(95), at(100)}}, {at(100), []time.Time{at(100), at(100)}}, {at(105), []time.Time{at(105), at(110)}}},
+
 		"insulin then glucose < 70 within 8h until carbs": {{at(0), []time.Time{at(0), at(90)}}, {at(180), []time.Time{at(180), at(420)}}},
 		"insulin then glucose = 65 within 8h until carbs": {{at(180), []time.Time{at(180), at(420)}}}, // the first dose has carbs before it
 		// A rule that is not a sequence has one step, its bucket
@@ -279,5 +290,15 @@ func TestASequenceOfSteps(t *testing.T) {
 		}
 		require.Equal(t, where, s.Where(query, nil), text)
 	}
-	require.False(t, Seq{}.eval(s, 0, nil))
+	require.False(t, s.At(Seq{}, noon, nil))
+	// A reading is glucose for 15 minutes, so the low is the first step of a sequence for each of those minutes:
+	// the carbs at 100 minutes follow the first 11, and those at 110 the rest
+	low, err := Parse("glucose < 70 then carbs within 1h until insulin")
+	require.NoError(t, err)
+	matches := s.Matches(low, nil)
+	require.Len(t, matches, 16)
+	require.Equal(t, Match{at(90), []time.Time{at(90), at(100)}}, matches[0])
+	require.Equal(t, Match{at(100), []time.Time{at(100), at(100)}}, matches[10])
+	require.Equal(t, Match{at(101), []time.Time{at(101), at(110)}}, matches[11])
+	require.Equal(t, Match{at(105), []time.Time{at(105), at(110)}}, matches[15])
 }
