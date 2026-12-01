@@ -11,7 +11,9 @@ import (
 func ask(t *testing.T, s *Series, text string, at time.Time, vars Vars) Answer {
 	query, err := Parse(text)
 	require.NoError(t, err, text)
-	return s.Ask(query, at, vars)
+	answer, err := s.Ask(query, at, vars)
+	require.NoError(t, err, text)
+	return answer
 }
 
 // A rule is not true or false by a value that is not there: a state with no value is unknown, an event with none
@@ -70,7 +72,7 @@ func TestAnAnswerCanBeUnknown(t *testing.T) {
 	require.Equal(t, "unknown", Unknown.String())
 	// The first rule that is true is the bucket's: one that is unknown is passed over
 	rules := MustRules("low", "carbs and cob < 5", "carbs", "carbs")
-	require.Equal(t, "carbs", rules.First(s, noon, nil))
+	require.Equal(t, "carbs", first(t, rules, s, noon, nil))
 	// A metric the schema does not have is an event
 	s.Schema = Schema{}
 	require.Equal(t, Answer{Truth: False}, ask(t, s, "cob > 1", noon, nil))
@@ -100,7 +102,8 @@ func TestWhatARuleReads(t *testing.T) {
 		query, err := Parse(tt.rule)
 		require.NoError(t, err, tt.rule)
 		require.Equal(t, tt.metrics, Metrics(query), tt.rule)
-		back, ahead := Reach(query, Vars{"low": 70, "minutes": 20})
+		back, ahead, err := Reach(query, Vars{"low": 70, "minutes": 20})
+		require.NoError(t, err, tt.rule)
 		require.Equal(t, tt.back, back, tt.rule)
 		require.Equal(t, tt.ahead, ahead, tt.rule)
 	}
@@ -127,22 +130,26 @@ func TestAMetricIsLoadedOnlyWhenARuleReadsIt(t *testing.T) {
 	// No carbs an hour before noon: the carbs decide the rule, and the doses are not read
 	meal, err := Parse("carbs and insulin in last 30m")
 	require.NoError(t, err)
-	require.False(t, s.At(meal, noon.Add(-time.Hour), nil))
+	require.False(t, isAt(t, s, meal, noon.Add(-time.Hour), nil))
 	require.Equal(t, []string{Carbs}, s.Loaded())
 	// Carbs at noon: now the doses are read, once, and the carbs not again
-	require.True(t, s.At(meal, noon, nil))
-	require.True(t, s.At(meal, noon, nil))
+	require.True(t, isAt(t, s, meal, noon, nil))
+	require.True(t, isAt(t, s, meal, noon, nil))
 	require.Equal(t, []string{Carbs, Insulin}, s.Loaded())
 	require.Equal(t, map[string]int{Carbs: 1, Insulin: 1}, runs)
 	// Glucose is read only by a rule of it, and the hour reads nothing
-	require.True(t, s.At(Is{Metric: Hour, Op: "=", Value: Number{Value: 12}}, noon, nil))
+	require.True(t, isAt(t, s, Is{Metric: Hour, Op: "=", Value: Number{Value: 12}}, noon, nil))
 	require.Equal(t, 0, runs[Glucose])
-	require.True(t, s.At(Is{Metric: Glucose, Op: "<", Value: Number{Value: 70}}, noon, nil))
+	require.True(t, isAt(t, s, Is{Metric: Glucose, Op: "<", Value: Number{Value: 70}}, noon, nil))
 	require.Equal(t, 1, runs[Glucose])
-	require.NoError(t, s.Err())
-	// A loader that fails leaves its metric with no values, so a rule of it is unknown, and the series says why
-	require.Equal(t, Answer{Unknown, []string{COB}}, ask(t, s, "cob >= 10", noon, nil))
-	require.EqualError(t, s.Err(), "the database is closed")
+	// A loader that fails is the error of the rule that read its metric, whose answer is unknown, and of every rule
+	// asked after: an answer from data that could not be read is not an answer
+	answer, err := s.Ask(Is{Metric: COB, Op: ">=", Value: Number{Value: 10}}, noon, nil)
+	require.EqualError(t, err, "the database is closed")
+	require.Equal(t, Answer{Unknown, []string{COB}}, answer)
+	is, err := s.At(meal, noon, nil)
+	require.EqualError(t, err, "the database is closed")
+	require.False(t, is)
 	require.Equal(t, []string{Carbs, Insulin, Glucose, COB}, s.Loaded())
 
 	// The devices of a label are those of every metric, so asking for them loads every one
@@ -229,20 +236,20 @@ func TestARuleIsReplayedOverHistory(t *testing.T) {
 	low, err := Parse("glucose < $low for 10m")
 	require.NoError(t, err)
 	// With a low of 70: under it from 60 minutes, so for 10 minutes from 70, until the reading of 76 at 80
-	require.Equal(t, []Period{{at(70), at(80)}}, s.Periods(low, Vars{"low": 70}))
+	require.Equal(t, []Period{{at(70), at(80)}}, periods(t, s, low, Vars{"low": 70}))
 	// A low of 75 would have been active 20 minutes sooner
-	require.Equal(t, []Period{{at(50), at(80)}}, s.Periods(low, Vars{"low": 75}))
-	require.Equal(t, []Change{{Period{at(50), at(70)}, False, True}}, s.Compare(low, Vars{"low": 70}, low, Vars{"low": 75}))
+	require.Equal(t, []Period{{at(50), at(80)}}, periods(t, s, low, Vars{"low": 75}))
+	require.Equal(t, []Change{{Period{at(50), at(70)}, False, True}}, changes(t, s, low, Vars{"low": 70}, low, Vars{"low": 75}))
 	// A low of 80 is also active to the last reading and the 15 minutes it is held. For the 10 minutes after that it
 	// is not known, where a low of 70 is known not to be active by the readings of 76; then neither is known.
 	require.Equal(t, []Change{{Period{at(50), at(70)}, False, True}, {Period{at(80), at(136)}, False, True}, {Period{at(136), at(146)}, False, Unknown}},
-		s.Compare(low, Vars{"low": 70}, low, Vars{"low": 80}))
+		changes(t, s, low, Vars{"low": 70}, low, Vars{"low": 80}))
 	// A change of the rule: 20 minutes for 10 is never active here
 	longer, err := Parse("glucose < $low for 20m")
 	require.NoError(t, err)
-	require.Contains(t, s.Compare(low, Vars{"low": 70}, longer, Vars{"low": 70}), Change{Period{at(70), at(80)}, True, False})
-	require.Empty(t, s.Compare(low, Vars{"low": 70}, low, Vars{"low": 70}))
-	require.Empty(t, s.Periods(longer, Vars{"low": 50}))
+	require.Contains(t, changes(t, s, low, Vars{"low": 70}, longer, Vars{"low": 70}), Change{Period{at(70), at(80)}, True, False})
+	require.Empty(t, changes(t, s, low, Vars{"low": 70}, low, Vars{"low": 70}))
+	require.Empty(t, periods(t, s, longer, Vars{"low": 50}))
 
 	// Rules at the times of records: the carbs eaten at 50 minutes, while glucose is 72 and falling, prevent a low
 	// with a low of 70 and treat one with a low of 75
@@ -251,11 +258,11 @@ func TestARuleIsReplayedOverHistory(t *testing.T) {
 	s.Add(Carbs, noon.Add(minutes(100)), 15)
 	records := []time.Time{noon.Add(minutes(50)), noon.Add(minutes(65)), noon.Add(minutes(100))}
 	before, after := Vars{"low": 70, "high": 180, "near_low": 71}, Vars{"low": 75, "high": 180, "near_low": 76}
-	require.Equal(t, "prevent-low", SuggestionRules.First(s, records[0], before))
-	require.Equal(t, []Renamed{{records[0], "prevent-low", "low"}}, SuggestionRules.Compare(s, records, before, SuggestionRules, after))
+	require.Equal(t, "prevent-low", first(t, SuggestionRules, s, records[0], before))
+	require.Equal(t, []Renamed{{records[0], "prevent-low", "low"}}, renames(t, SuggestionRules, s, records, before, SuggestionRules, after))
 	// A change of the rules: carbs under 75 are always "low"
 	changed := append(MustRules("low", "carbs and glucose < 75"), SuggestionRules...)
-	require.Equal(t, []Renamed{{records[0], "prevent-low", "low"}}, SuggestionRules.Compare(s, records, before, changed, before))
+	require.Equal(t, []Renamed{{records[0], "prevent-low", "low"}}, renames(t, SuggestionRules, s, records, before, changed, before))
 }
 
 // history is a series of days of readings each 5 minutes, with carbs and a dose each 4 hours
@@ -282,7 +289,7 @@ func BenchmarkAlarmCheck(b *testing.B) {
 	newest, _ := s.Newest(Glucose)
 	for b.Loop() {
 		for _, rule := range AlarmRules[:8] {
-			s.At(rule.Query, newest, vars)
+			isAt(b, s, rule.Query, newest, vars)
 		}
 	}
 }
@@ -293,7 +300,57 @@ func BenchmarkReplay31Days(b *testing.B) {
 	window, _ := Parse("glucose > 100 for 30m")
 	sequence, _ := Parse("insulin then carbs within 30m")
 	for b.Loop() {
-		s.Periods(window, nil)
-		s.Matches(sequence, nil)
+		periods(b, s, window, nil)
+		matchesOf(b, s, sequence, nil)
 	}
+}
+
+// A variable a rule names must have a value: asking without one is an error that names it, whichever way the rule
+// is asked, and no value is assumed
+func TestAVariableWithNoValueIsAnError(t *testing.T) {
+	s := series(noon)
+	s.Set(Glucose, noon, 62)
+	low, err := Parse("glucose < $low for $minutes and delta(glucose[$range]) <= -$drop")
+	require.NoError(t, err)
+	require.Equal(t, []string{"drop", "low", "minutes", "range"}, Variables(low))
+	some, none := Vars{"low": 70, "minutes": 10}, "no value for $drop, $range"
+
+	_, err = s.Ask(low, noon, some)
+	require.EqualError(t, err, none)
+	var missing *VarsError
+	require.ErrorAs(t, err, &missing)
+	require.Equal(t, []string{"drop", "range"}, missing.Missing)
+	is, err := s.At(low, noon, some)
+	require.EqualError(t, err, none)
+	require.False(t, is)
+	_, err = s.Now(low, nil)
+	require.EqualError(t, err, "no value for $drop, $low, $minutes, $range")
+	_, err = New(noon, noon.Add(-time.Hour), noon, time.UTC).Now(low, some)
+	require.EqualError(t, err, none)
+	_, err = s.Where(low, some)
+	require.EqualError(t, err, none)
+	_, err = s.Matches(low, some)
+	require.EqualError(t, err, none)
+	_, err = s.Periods(low, some)
+	require.EqualError(t, err, none)
+	_, _, err = Reach(low, some)
+	require.EqualError(t, err, none)
+	all := Vars{"low": 70, "minutes": 10, "drop": 15, "range": 15}
+	_, err = s.Compare(low, some, low, all)
+	require.EqualError(t, err, none)
+	_, err = s.Compare(low, all, low, some)
+	require.EqualError(t, err, none)
+
+	// Rules: every rule's variables, whichever is the first that is true
+	rules := MustRules("reading", "glucose", "low", "glucose < $low", "high", "glucose > $high")
+	_, err = rules.First(s, noon, Vars{"low": 70})
+	require.EqualError(t, err, "no value for $high")
+	_, err = rules.Compare(s, []time.Time{noon}, Vars{"low": 70}, rules, Vars{"low": 70, "high": 180})
+	require.EqualError(t, err, "no value for $high")
+	_, err = rules.Compare(s, []time.Time{noon}, Vars{"low": 70, "high": 180}, rules, Vars{"high": 180})
+	require.EqualError(t, err, "no value for $low")
+
+	// A value of 0 is a value, and a variable no rule names needs none
+	require.False(t, isAt(t, s, low, noon, Vars{"low": 0, "minutes": 0, "drop": 0, "range": 0, "other": 1}))
+	require.Equal(t, "reading", first(t, rules, s, noon, Vars{"low": 70, "high": 180}))
 }

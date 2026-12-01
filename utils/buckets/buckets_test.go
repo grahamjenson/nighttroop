@@ -33,7 +33,7 @@ func TestSeriesIsTimedByAReading(t *testing.T) {
 	require.Equal(t, s.Time(s.Len()), s.To())
 	// A time outside it is ignored, and a series is never more than MaxBuckets
 	s.Set(Glucose, noon.Add(-7*time.Hour), 100)
-	require.False(t, s.Now(Agg{Func: "count_over_time", Metric: Glucose, Op: ">", Value: Number{}}, nil))
+	require.False(t, isNow(t, s, Agg{Func: "count_over_time", Metric: Glucose, Op: ">", Value: Number{}}, nil))
 	require.Equal(t, MaxBuckets, New(noon.AddDate(-1, 0, 0), noon, noon, time.UTC).Len())
 	require.Equal(t, 0, New(noon, noon.Add(-time.Hour), noon, time.UTC).Len())
 }
@@ -188,24 +188,24 @@ func TestWhatARuleAsks(t *testing.T) {
 	} {
 		query, err := Parse(text)
 		require.NoError(t, err, text)
-		require.Equal(t, want, s.At(query, noon, vars), text)
+		require.Equal(t, want, isAt(t, s, query, noon, vars), text)
 	}
 	then, _ := Parse("insulin then carbs within 10m")
-	require.Equal(t, []time.Time{s.Time(s.Index(noon.Add(minutes(-10))))}, s.Where(then, nil))
+	require.Equal(t, []time.Time{s.Time(s.Index(noon.Add(minutes(-10))))}, where(t, s, then, nil))
 	// A reading is glucose for 15 minutes after it, and no longer: then the bucket has no glucose
 	held, _ := Parse("glucose = 155")
-	require.True(t, s.At(held, noon.Add(minutes(15)), nil))
-	require.False(t, s.At(held, noon.Add(minutes(20)), nil))
+	require.True(t, isAt(t, s, held, noon.Add(minutes(15)), nil))
+	require.False(t, isAt(t, s, held, noon.Add(minutes(20)), nil))
 	silent, _ := Parse("no glucose for 20m")
-	require.False(t, s.At(silent, noon.Add(minutes(20)), nil))
-	require.True(t, s.At(silent, noon.Add(minutes(25)), nil))
-	require.True(t, s.Now(silent, nil))
+	require.False(t, isAt(t, s, silent, noon.Add(minutes(20)), nil))
+	require.True(t, isAt(t, s, silent, noon.Add(minutes(25)), nil))
+	require.True(t, isNow(t, s, silent, nil))
 	newest, ok := s.Newest(Glucose)
 	require.True(t, ok)
 	require.Equal(t, s.Time(s.Index(noon)), newest)
 	_, ok = s.Newest(COB)
 	require.False(t, ok)
-	require.False(t, s.At(held, noon.Add(-10*time.Hour), nil))
+	require.False(t, isAt(t, s, held, noon.Add(-10*time.Hour), nil))
 }
 
 // A metric with labels is one name of several things, as each device's battery. A rule that names a label asks of
@@ -233,14 +233,14 @@ func TestMetricsWithLabels(t *testing.T) {
 	} {
 		query, err := Parse(text)
 		require.NoError(t, err, text)
-		require.Equal(t, want, s.At(query, noon, nil), text)
+		require.Equal(t, want, isAt(t, s, query, noon, nil), text)
 	}
 	low, _ := Parse("battery < 20 and charging = 0 and glucose = 100")
-	require.False(t, s.With("device", "phone").At(low, noon, nil), "the phone charges")
-	require.False(t, s.With("device", "pump").At(low, noon, nil), "the pump is not low")
+	require.False(t, isAt(t, s.With("device", "phone"), low, noon, nil), "the phone charges")
+	require.False(t, isAt(t, s.With("device", "pump"), low, noon, nil), "the pump is not low")
 	s.Set(Charging, noon, 0, "device", "phone")
-	require.True(t, s.With("device", "phone").At(low, noon, nil), "glucose has no device, so is every device's")
-	require.False(t, s.With("device", "phone").With("kind", "x").With("device", "pump").At(low, noon, nil))
+	require.True(t, isAt(t, s.With("device", "phone"), low, noon, nil), "glucose has no device, so is every device's")
+	require.False(t, isAt(t, s.With("device", "phone").With("kind", "x").With("device", "pump"), low, noon, nil))
 	at, ok := s.Newest(Battery)
 	require.True(t, ok)
 	require.Equal(t, s.Time(s.Index(noon)), at)
@@ -283,19 +283,19 @@ func TestASequenceOfSteps(t *testing.T) {
 	for text, want := range tests {
 		query, err := Parse(text)
 		require.NoError(t, err, text)
-		require.Equal(t, want, s.Matches(query, nil), text)
-		var where []time.Time
+		require.Equal(t, want, matchesOf(t, s, query, nil), text)
+		var times []time.Time
 		for _, match := range want {
-			where = append(where, match.At)
+			times = append(times, match.At)
 		}
-		require.Equal(t, where, s.Where(query, nil), text)
+		require.Equal(t, times, where(t, s, query, nil), text)
 	}
-	require.False(t, s.At(Seq{}, noon, nil))
+	require.False(t, isAt(t, s, Seq{}, noon, nil))
 	// A reading is glucose for 15 minutes, so the low is the first step of a sequence for each of those minutes:
 	// the carbs at 100 minutes follow the first 11, and those at 110 the rest
 	low, err := Parse("glucose < 70 then carbs within 1h until insulin")
 	require.NoError(t, err)
-	matches := s.Matches(low, nil)
+	matches := matchesOf(t, s, low, nil)
 	require.Len(t, matches, 16)
 	require.Equal(t, Match{at(90), []time.Time{at(90), at(100)}}, matches[0])
 	require.Equal(t, Match{at(100), []time.Time{at(100), at(100)}}, matches[10])

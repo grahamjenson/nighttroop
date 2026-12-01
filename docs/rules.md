@@ -52,7 +52,8 @@ A check must not read data that its rules do not use. The series helps in three 
    after its bucket that the rule reads. An alarm that is asked now needs a series of only that time.
 
 - `s.Loaded()` gives the metrics that were loaded, to test that a check reads no more than necessary.
-- If a loader returns an error, its metric has no values, and `s.Err()` gives the error.
+- If a loader returns an error, the rule that read its metric returns the error. So does each rule that is asked
+  after it.
 - Measured on a development machine: a check of the 8 glucose alarms takes about 9 microseconds after the readings
   are loaded. A replay of 2 rules for each minute of 31 days takes about 60 milliseconds.
 
@@ -87,8 +88,11 @@ A rule is true or false for one bucket.
   `sum_over_time`, `count_over_time`, `min_over_time`, `max_over_time`, `avg_over_time`, `delta`, `predict_linear`
   and `absent_over_time`. The range is in square brackets: `glucose[15m]`.
 - Without a range, a function uses all the buckets before: `count_over_time(glucose) > 0`.
-- A variable starts with `$`: `glucose < $low`. The caller gives its value, for example from a person's settings.
-  Where a rule has a time, a variable is in minutes: `glucose < $low for $low_minutes`.
+- A variable starts with `$`: `glucose < $low`. The caller gives its value when it asks the rule:
+  `buckets.Vars{"low": 70}`. Where a rule has a time, a variable is in minutes: `glucose < $low for $low_minutes`.
+- Each variable that a rule names must have a value. If one does not, each way to ask the rule returns an error:
+  `no value for $low`. The engine does not use a default. A default is for the caller to give.
+- `Variables(rule)` gives the variables that a rule names.
 ### Answers: true, false or unknown
 
 A rule is not true or false because of a value that is not there. This is the same as the alert engine of Nocturne.
@@ -195,7 +199,7 @@ Example: what if the low changes from 70 to 75?
 
 ```go
 low, _ := buckets.Parse("glucose < $low for 10m")
-s.Compare(low, buckets.Vars{"low": 70}, low, buckets.Vars{"low": 75})
+changes, err := s.Compare(low, buckets.Vars{"low": 70}, low, buckets.Vars{"low": 75})
 // [{From: 12:50, To: 13:10, Before: False, After: True}]: the alarm would be active 20 minutes sooner
 ```
 
@@ -225,6 +229,13 @@ s.At(rule, recordTime, vars) // the bucket of a time: a record
 s.Where(rule, vars)          // each bucket where the rule is true: a report
 s.Matches(rule, vars)        // the same, with the time of each step of a sequence
 rules.First(s, at, vars)     // the name of the first rule that is true
+```
+
+Each of these also returns an error. The error is not nil if a variable of the rule has no value, or if a loader
+failed:
+
+```go
+active, err := s.Now(rule, buckets.Vars{"low": 70})
 ```
 
 ## The catalog

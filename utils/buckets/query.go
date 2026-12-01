@@ -24,8 +24,63 @@ const (
 func (t Truth) String() string { return [...]string{"false", "true", "unknown"}[t] }
 
 // Vars are the values a rule's variables have when it is asked, as the settings of the person it is asked for:
-// "glucose < $low" with Vars{"low": 70}. A variable where a rule has a length of time is in minutes.
+// "glucose < $low" with Vars{"low": 70}. A variable where a rule has a length of time is in minutes. Every variable
+// a rule names must have a value: asking a rule without one is an error (*VarsError), never a value assumed. A
+// default is its caller's to give.
 type Vars map[string]float64
+
+// VarsError is the error of asking a rule whose variables do not all have values: Missing are those without, in
+// order
+type VarsError struct {
+	Missing []string
+}
+
+func (e *VarsError) Error() string {
+	return "no value for " + list(e.Missing, "$")
+}
+
+// Variables are the variables a rule names, each once, in order
+func Variables(q Query) []string {
+	var names []string
+	add := func(vars ...string) {
+		for _, name := range vars {
+			if name != "" {
+				names = union(names, []string{name})
+			}
+		}
+	}
+	visit(q, func(q Query) {
+		switch q := q.(type) {
+		case Is:
+			add(q.Value.Var)
+		case Agg:
+			add(q.Value.Var, q.Range.Var, q.Ahead.Var)
+		case Window:
+			add(q.Span.Var)
+		case Seq:
+			for _, step := range q.Then {
+				add(step.Within.Var)
+			}
+		}
+	})
+	return names
+}
+
+// bound is the error of the variables rules name that vars has no value of, or nil when it has every one
+func bound(vars Vars, rules ...Query) error {
+	var missing []string
+	for _, rule := range rules {
+		for _, name := range Variables(rule) {
+			if _, ok := vars[name]; !ok {
+				missing = union(missing, []string{name})
+			}
+		}
+	}
+	if missing != nil {
+		return &VarsError{Missing: missing}
+	}
+	return nil
+}
 
 // Query is a rule: a question asked of a bucket of a series. Its String is the rule as a string, which Parse reads
 // back to the same Query.
@@ -545,8 +600,16 @@ const Whole = time.Duration(math.MaxInt64)
 
 // Reach is how far a rule reads from the bucket it is asked at: back before it and ahead after it. A check that
 // asks a rule now needs a series of only its reach back, so it loads only that much. It is Whole back for a rule
-// with a function of no range.
-func Reach(q Query, vars Vars) (back, ahead time.Duration) {
+// with a function of no range. It is an error if a variable the rule names has no value.
+func Reach(q Query, vars Vars) (back, ahead time.Duration, err error) {
+	if err := bound(vars, q); err != nil {
+		return 0, 0, err
+	}
+	back, ahead = reach(q, vars)
+	return back, ahead, nil
+}
+
+func reach(q Query, vars Vars) (back, ahead time.Duration) {
 	add := func(a, b time.Duration) time.Duration {
 		if a == Whole || b == Whole {
 			return Whole
@@ -566,18 +629,18 @@ func Reach(q Query, vars Vars) (back, ahead time.Duration) {
 		}
 		return q.Range.of(vars), 0
 	case Not:
-		return Reach(q.Of, vars)
+		return reach(q.Of, vars)
 	case And, Or:
 		parts, _ := q.(And)
 		if or, ok := q.(Or); ok {
 			parts = And(or)
 		}
 		for _, part := range parts {
-			b, a := Reach(part, vars)
+			b, a := reach(part, vars)
 			back, ahead = max(back, b), max(ahead, a)
 		}
 	case Window:
-		back, ahead = Reach(q.Of, vars)
+		back, ahead = reach(q.Of, vars)
 		if q.Dir != Next {
 			back = add(back, q.Span.of(vars))
 		}
@@ -585,15 +648,15 @@ func Reach(q Query, vars Vars) (back, ahead time.Duration) {
 			ahead = add(ahead, q.Span.of(vars))
 		}
 	case Seq:
-		back, ahead = Reach(q.First, vars)
+		back, ahead = reach(q.First, vars)
 		after := time.Duration(0)
 		for _, step := range q.Then {
 			after = add(after, step.Within.of(vars))
-			b, a := Reach(step.Of, vars)
+			b, a := reach(step.Of, vars)
 			back, ahead = max(back, b), max(ahead, add(after, a))
 		}
 		if q.Until != nil {
-			b, a := Reach(q.Until, vars)
+			b, a := reach(q.Until, vars)
 			back, ahead = max(back, b), max(ahead, add(after, a))
 		}
 	}
@@ -607,24 +670,33 @@ type Answer struct {
 	Missing []string
 }
 
-// Ask is a rule's answer of the bucket a time is in. It is Unknown of a time the series does not have.
-func (s *Series) Ask(q Query, at time.Time, vars Vars) Answer {
+// Ask is a rule's answer of the bucket a time is in. It is Unknown of a time the series does not have. It is an
+// error if a variable the rule names has no value, or if a metric it read could not be loaded; so are the other
+// ways to ask a rule.
+func (s *Series) Ask(q Query, at time.Time, vars Vars) (Answer, error) {
+	if err := bound(vars, q); err != nil {
+		return Answer{Truth: Unknown}, err
+	}
 	i := s.Index(at)
 	if i < 0 {
-		return Answer{Truth: Unknown, Missing: Metrics(q)}
+		return Answer{Truth: Unknown, Missing: Metrics(q)}, nil
 	}
 	truth, missing := q.eval(s, i, vars)
-	return Answer{Truth: truth, Missing: missing}
+	return Answer{Truth: truth, Missing: missing}, s.err
 }
 
 // At is whether a rule is True of the bucket a time is in: not when it is False or Unknown
-func (s *Series) At(q Query, at time.Time, vars Vars) bool {
-	return s.Ask(q, at, vars).Truth == True
+func (s *Series) At(q Query, at time.Time, vars Vars) (bool, error) {
+	answer, err := s.Ask(q, at, vars)
+	return answer.Truth == True && err == nil, err
 }
 
 // Now is whether a rule is True of the newest bucket, as an alarm asks
-func (s *Series) Now(q Query, vars Vars) bool {
-	return s.Len() > 0 && s.At(q, s.Time(s.Len()-1), vars)
+func (s *Series) Now(q Query, vars Vars) (bool, error) {
+	if s.Len() == 0 {
+		return false, bound(vars, q)
+	}
+	return s.At(q, s.Time(s.Len()-1), vars)
 }
 
 // Newest is the time of the newest bucket that has its own value of a metric, and whether one has. A rule of
@@ -643,14 +715,13 @@ func (s *Series) Newest(metric string) (time.Time, bool) {
 }
 
 // Where is when each bucket a rule is True of starts, the oldest first
-func (s *Series) Where(q Query, vars Vars) []time.Time {
+func (s *Series) Where(q Query, vars Vars) ([]time.Time, error) {
+	matches, err := s.Matches(q, vars)
 	var times []time.Time
-	for i := range s.buckets {
-		if truth, _ := q.eval(s, i, vars); truth == True {
-			times = append(times, s.Time(i))
-		}
+	for _, match := range matches {
+		times = append(times, match.At)
 	}
-	return times
+	return times, err
 }
 
 // Match is a bucket a rule is True of: when it starts and, for a sequence, when the bucket of each of its steps
@@ -661,7 +732,10 @@ type Match struct {
 }
 
 // Matches are the buckets a rule is True of, the oldest first, each with its steps
-func (s *Series) Matches(q Query, vars Vars) []Match {
+func (s *Series) Matches(q Query, vars Vars) ([]Match, error) {
+	if err := bound(vars, q); err != nil {
+		return nil, err
+	}
 	var matches []Match
 	for i := range s.buckets {
 		steps := []int{i}
@@ -679,7 +753,7 @@ func (s *Series) Matches(q Query, vars Vars) []Match {
 		}
 		matches = append(matches, match)
 	}
-	return matches
+	return matches, s.err
 }
 
 // Rule is a rule with the name of what it finds, as an alarm's type or a reason
@@ -691,15 +765,28 @@ type Rule struct {
 // Rules are rules in the order they are asked: the first that is True of a bucket is the bucket's
 type Rules []Rule
 
+// queries are the rules' queries
+func (r Rules) queries() []Query {
+	queries := make([]Query, len(r))
+	for i, rule := range r {
+		queries[i] = rule.Query
+	}
+	return queries
+}
+
 // First is the name of the first rule that is True of the bucket a time is in, or "" with none. A rule that is
-// Unknown is passed over, as one that is False is.
-func (r Rules) First(s *Series, at time.Time, vars Vars) string {
+// Unknown is passed over, as one that is False is. It is an error if a variable any of the rules names has no
+// value, whichever rule is the first.
+func (r Rules) First(s *Series, at time.Time, vars Vars) (string, error) {
+	if err := bound(vars, r.queries()...); err != nil {
+		return "", err
+	}
 	for _, rule := range r {
-		if s.At(rule.Query, at, vars) {
-			return rule.Name
+		if is, err := s.At(rule.Query, at, vars); is || err != nil {
+			return rule.Name, err
 		}
 	}
-	return ""
+	return "", nil
 }
 
 // MustRules are the rules of names and strings, in pairs, in their order. It panics on a string that is not a rule,

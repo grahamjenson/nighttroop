@@ -82,7 +82,7 @@ type data struct {
 
 // Load says how to fill a metric: a function that reads the metric's values of the series' time, from a database
 // say, and Sets or Adds them. It runs once, the first time a rule asks of the metric, and never if none does, so a
-// check reads only the data its rules need. If it returns an error the metric has no values, and Err says so.
+// check reads only the data its rules need. If it returns an error, so does asking a rule that read the metric, and every rule asked of the series after.
 func (s *Series) Load(metric string, fill func(*Series) error) {
 	s.loaders[metric] = fill
 }
@@ -91,9 +91,8 @@ func (s *Series) Load(metric string, fill func(*Series) error) {
 func (s *Series) From() time.Time { return s.origin }
 func (s *Series) To() time.Time   { return s.Time(s.Len()) }
 
-// Loaded are the metrics whose loaders have run, in their order, and Err the first error one returned
+// Loaded are the metrics whose loaders have run, in their order
 func (s *Series) Loaded() []string { return slices.Clone(s.loaded) }
-func (s *Series) Err() error       { return s.err }
 
 // fill runs a metric's loader if it has one that has not run
 func (s *Series) fill(metric string) {

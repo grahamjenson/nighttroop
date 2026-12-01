@@ -75,9 +75,9 @@ func TestAlarmRulesAreTheAlarmsOfToday(t *testing.T) {
 				// A rule of glucose is asked at the newest reading, and no data now
 				query, is := rule(t, AlarmRules, string(kind)), false
 				if at, has := s.Newest(Glucose); kind == alarms.NoData {
-					is = s.Now(query, vars)
+					is = isNow(t, s, query, vars)
 				} else if has {
-					is = s.At(query, at, vars)
+					is = isAt(t, s, query, at, vars)
 				}
 				require.Equal(t, alarm.IsActive(readings, now.UnixMilli()), is, kind)
 				if is {
@@ -124,7 +124,7 @@ func TestDeviceBatteryRule(t *testing.T) {
 			require.Equal(t, tt.want, today.IsActive(nil, noon.Add(time.Hour).UnixMilli()))
 			active := false
 			for _, device := range s.Values("device") {
-				active = active || s.With("device", device).Now(query, vars)
+				active = active || isNow(t, s.With("device", device), query, vars)
 			}
 			require.Equal(t, tt.want, active)
 		})
@@ -218,7 +218,7 @@ func TestSuggestionRulesAreTheSuggestionsOfToday(t *testing.T) {
 			}
 			tt.record.At, tt.record.LowMgdl, tt.record.HighMgdl = tt.at, 70, 180
 			require.Equal(t, tt.want, reasons.Suggest(tt.record), "today's code")
-			require.Equal(t, tt.want, SuggestionRules.First(s, tt.at, vars), "the rules")
+			require.Equal(t, tt.want, first(t, SuggestionRules, s, tt.at, vars), "the rules")
 		})
 	}
 }
@@ -231,8 +231,8 @@ func TestChainRules(t *testing.T) {
 	s.Add(Intervention, noon, 1, "against", "high")
 	s.Add(Intervention, noon.Add(minutes(180)), 1, "against", "low")
 	s.Add(Intervention, noon.Add(minutes(600)), 1, "against", "high")
-	require.Equal(t, []Match{{at(0), []time.Time{at(0), at(180)}}}, s.Matches(rule(t, ChainRules, "low_after_high"), nil))
-	require.Empty(t, s.Matches(rule(t, ChainRules, "high_after_low"), nil))
-	require.Equal(t, "low_after_high", ChainRules.First(s, noon, nil))
-	require.Equal(t, "", ChainRules.First(s, noon.Add(minutes(180)), nil))
+	require.Equal(t, []Match{{at(0), []time.Time{at(0), at(180)}}}, matchesOf(t, s, rule(t, ChainRules, "low_after_high"), nil))
+	require.Empty(t, matchesOf(t, s, rule(t, ChainRules, "high_after_low"), nil))
+	require.Equal(t, "low_after_high", first(t, ChainRules, s, noon, nil))
+	require.Equal(t, "", first(t, ChainRules, s, noon.Add(minutes(180)), nil))
 }
