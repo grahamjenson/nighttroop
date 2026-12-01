@@ -180,7 +180,13 @@ query, issues := buckets.Validate("glucos < $lo and carb > 20 for 2d",
 | `span_too_long` | 31 | `2d` | 48h is too long: a rule looks at most 24h |
 
 - `Code` is for a message in the language of the person. `At` and `Text` are for a mark in the text field.
-- The other codes are `syntax`, `unknown_function`, and `never_known` (example: `delta` of a range that holds 1 value).
+- The other codes are `syntax`, `unknown_function`, `never_known` (example: `delta` of a range that holds 1 value),
+  `no_range` and `too_costly`.
+- With a `MaxSpan`, a function must have a range. `count_over_time(glucose) > 0` reads the full series, so it is
+  `no_range`.
+- `MaxCost` is the most buckets that a rule can look at for one check. `Cost(rule, vars, longest)` gives the number.
+  A window in a window multiplies: `(glucose > 180 for 24h) for 24h` looks at 2 million buckets, so it is
+  `too_costly`.
 - Limits: a rule has 1000 characters at most, brackets 20 deep at most, and a sequence of 8 steps at most.
 - `and` joins before `or`. Brackets group: `a and (b or c)`.
 
@@ -370,6 +376,36 @@ check. PromQL is also a poor fit for events: "insulin, then carbs" has no simple
 - `since`: "high since the last dose".
 - A comparison with the value of a step before: "more carbs than the step before".
 - Things that have a duration, such as a temp target: "a dose during a temp target".
+
+## Custom alarms (later)
+
+A person can write their own alarm with their own variables. This is not in the first implementation, but the
+engine has what it needs.
+
+A custom alarm is one item in `settings_json`, for example:
+
+```json
+{"name": "High after dinner", "rule": "hour >= 18 and glucose > $limit for $minutes",
+ "vars": {"limit": 200, "minutes": 45}, "repeat_minutes": 30}
+```
+
+| Step | With |
+|---|---|
+| Check the rule when it is saved | `Validate(rule, Check{Metrics, Vars, MaxSpan, MaxCost})`. `Vars` is the names of the settings (`low`, `high`) and the names in the alarm's `vars`. |
+| Show the problems in the form | Each `Issue` has a code, a message and the position in the text. |
+| Show what the alarm does before it is saved | `Periods` on the last 14 days: "This alarm was active 3 times." |
+| Ask the rule | `s.Now(rule, vars)` with the settings and the alarm's `vars` in one `Vars`. A name with no value is an error, not 0. |
+| Load only the data it reads | `Metrics(rule)` and `Reach(rule, vars)`, and the loaders of the series. |
+
+Work that is necessary outside the engine:
+
+- **The alarm state** (`utils/alarms`) has a fixed list of alarm types. It must take an alarm with an ID of its own.
+  Do this when the alarms move to rules (step 2 below), so that a custom alarm is one more row.
+- **A setting** `CustomAlarms` in `Settings`, added as `AGENTS.md` says, with a limit on the number of alarms.
+- **Units.** A rule compares glucose in mg/dL. A person who uses mmol/L must not write `glucose > 11.1` and get
+  a wrong alarm. Give each variable of the alarm a unit and convert it, or let a rule say `11.1 mmol`.
+- **Limits against abuse**: `MaxSpan`, `MaxCost`, the 1000 characters of a rule, and which metrics a person can read.
+- **The name** is text from a person. Escape it, and limit its length.
 
 ## Next steps
 

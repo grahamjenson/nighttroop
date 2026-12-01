@@ -203,6 +203,42 @@ func TestARuleAPersonWroteIsChecked(t *testing.T) {
 		require.Equal(t, tt.issues, issues, tt.rule)
 		require.Equal(t, tt.issues == nil, query != nil, tt.rule)
 	}
+	// A rule a person wrote is also bounded: a function needs a range, and a rule cannot cost too much to ask
+	bounded := Check{Metrics: Catalog, Vars: []string{"low", "minutes"}, MaxSpan: 24 * time.Hour, MaxCost: 10_000}
+	for rule, codes := range map[string][]string{
+		"glucose < $low for $minutes":                              nil, // 1441 at the longest
+		"count_over_time(glucose[1h]) > 0":                         nil,
+		"count_over_time(glucose) > 0":                             {"no_range"},
+		"(glucose > 180 for 24h) for 24h":                          {"too_costly"},
+		"(glucose > 180 within 3h) for 3h":                         {"too_costly"},
+		"carbs then insulin within 2h then glucose < 70 within 2h": nil,
+		"(carbs in last 6h) then (insulin in last 6h) within 6h":   {"too_costly"},
+	} {
+		_, issues := Validate(rule, bounded)
+		var got []string
+		for _, issue := range issues {
+			got = append(got, issue.Code)
+		}
+		require.Equal(t, codes, got, rule)
+	}
+	for rule, cost := range map[string]int{
+		"carbs":                                              1,
+		"not glucose < 70":                                   1,
+		"glucose < 70 for 30m":                               31,
+		"no insulin within 30m":                              61,
+		"delta(glucose[15m]) < 0":                            16,
+		"count_over_time(glucose) > 0":                       1441,
+		"glucose < $low for $minutes":                        11,
+		"glucose < $low for $other":                          1441,
+		"carbs and (insulin in last 30m or missing glucose)": 33,
+		"(glucose > 180 for 24h) for 24h":                    1441 * 1441,
+		"carbs then insulin within 20m then glucose < 70 within 2h until cob > 5": 1 + 21 + 141 + 141,
+	} {
+		query, err := Parse(rule)
+		require.NoError(t, err, rule)
+		require.Equal(t, cost, Cost(query, Vars{"low": 70, "minutes": 10}, 24*time.Hour), rule)
+	}
+
 	// With nothing to check against, only what is not a rule is wrong
 	query, issues := Validate("glucos < $lo for 90d", Check{})
 	require.Nil(t, issues)

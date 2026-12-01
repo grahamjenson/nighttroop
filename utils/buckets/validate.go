@@ -10,7 +10,7 @@ import (
 // Issue is one thing wrong with a rule a person wrote, to show them beside it: a Code that names the kind of thing,
 // for a message in their language; a Message in English; and At, the character the Text that is wrong starts at,
 // from 0, to mark it. The codes are "syntax" and "unknown_function" (see SyntaxError), "unknown_metric",
-// "unknown_variable", "span_too_long" and "never_known".
+// "unknown_variable", "span_too_long", "no_range", "too_costly" and "never_known".
 type Issue struct {
 	Code    string
 	Message string
@@ -18,12 +18,60 @@ type Issue struct {
 	Text    string
 }
 
-// Check is what a rule a person wrote is checked against: the Metrics it can ask of, the Vars it can name, and the
-// longest length of time, MaxSpan, it can have. The issues are in the order they are in the string. A nil Metrics or Vars, or no MaxSpan, is not checked.
+// Check is what a rule a person wrote is checked against: the Metrics it can ask of, the Vars it can name, the
+// longest length of time, MaxSpan, it can have, and the most it can cost to ask, MaxCost (see Cost). A nil Metrics or
+// Vars, or no MaxSpan or MaxCost, is not checked. With a MaxSpan, a function must have a range: one with none reads
+// the whole series. The issues are in the order they are in the string.
 type Check struct {
 	Metrics Schema
 	Vars    []string
 	MaxSpan time.Duration
+	MaxCost int
+}
+
+// Cost is the most buckets a rule looks at when it is asked of one bucket: what a check of it costs. A window
+// looks at each of its buckets, so a window of a window costs the two multiplied: "(glucose > 180 for 24h) for 24h"
+// is 2 million. A length of time that is a variable is as long as vars says, or as long as longest when vars does
+// not say; a function with no range is as long as longest too.
+func Cost(q Query, vars Vars, longest time.Duration) int {
+	buckets := func(s Span) int {
+		if _, ok := vars[s.Var]; s == (Span{}) || s.Var != "" && !ok {
+			return int(longest/Step) + 1
+		}
+		return s.buckets(vars) + 1
+	}
+	switch q := q.(type) {
+	case Agg:
+		return buckets(q.Range)
+	case Not:
+		return Cost(q.Of, vars, longest)
+	case And:
+		total := 0
+		for _, part := range q {
+			total += Cost(part, vars, longest)
+		}
+		return total
+	case Or:
+		return Cost(And(q), vars, longest)
+	case Window:
+		n := buckets(q.Span)
+		if q.Dir == Around {
+			n = 2*n - 1
+		}
+		return n * Cost(q.Of, vars, longest)
+	case Seq:
+		// Each step can be at any bucket from the first step's to the end of its own time, and so can the until
+		total, reach := Cost(q.First, vars, longest), 1
+		for _, step := range q.Then {
+			reach += buckets(step.Within) - 1
+			total += reach * Cost(step.Of, vars, longest)
+		}
+		if q.Until != nil {
+			total += reach * Cost(q.Until, vars, longest)
+		}
+		return total
+	}
+	return 1
 }
 
 // Validate reads a rule a person wrote and says everything wrong with it. A string that is not a rule has one
@@ -89,6 +137,9 @@ func Validate(text string, check Check) (Query, []Issue) {
 			number(q.Value)
 			span(q.Range)
 			span(q.Ahead)
+			if check.MaxSpan > 0 && q.Range == (Span{}) {
+				add("no_range", q.Func, "%s needs a range, as %s(%s[1h]): a rule looks at most %s", q.Func, q.Func, q.Metric, Span{Length: check.MaxSpan})
+			}
 			if (q.Func == "delta" || q.Func == "predict_linear") && q.Range.Var == "" && q.Range != (Span{}) && q.Range.Length < Step {
 				add("never_known", q.Func, "%s needs 2 values, and a range of %s has 1", q.Func, q.Range)
 			}
@@ -100,6 +151,9 @@ func Validate(text string, check Check) (Query, []Issue) {
 			}
 		}
 	})
+	if cost := Cost(query, nil, max(check.MaxSpan, Hold)); check.MaxCost > 0 && cost > check.MaxCost {
+		add("too_costly", "", "the rule looks at %d minutes of data each time it is asked, and can look at %d: use shorter times, or fewer windows inside windows", cost, check.MaxCost)
+	}
 	if issues != nil {
 		slices.SortStableFunc(issues, func(a, b Issue) int { return a.At - b.At })
 		return nil, issues
