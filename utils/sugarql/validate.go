@@ -54,6 +54,8 @@ func Cost(q Query, vars Vars, longest time.Duration) int {
 		return Cost(q.Of, vars, longest)
 	case AtLast:
 		return Cost(q.Of, vars, longest)
+	case Possibly:
+		return Cost(q.Of, vars, longest)
 	case And:
 		total := 0
 		for _, part := range q {

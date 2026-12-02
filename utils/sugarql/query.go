@@ -572,6 +572,20 @@ func sub(q Query) string {
 	return q.String()
 }
 
+// Possibly is True where its rule is True or Unknown: where the rule cannot be said to be False. A rule says with it
+// what to do when a value it needs is not there: "possibly(glucose < 70 for 15m)" is true unless glucose is known to
+// have been 70 or more at some time of the 15 minutes.
+type Possibly struct{ Of Query }
+
+func (q Possibly) eval(s *Series, at int64, vars Vars) (Truth, []string) {
+	if truth, _ := q.Of.eval(s, at, vars); truth == False {
+		return False, nil
+	}
+	return True, nil
+}
+
+func (q Possibly) String() string { return "possibly(" + q.Of.String() + ")" }
+
 // AtLast asks a rule at the time of the newest value of a metric, at or before the time it is asked at: "glucose <
 // 70 for 15m at last glucose_reading" is measured by readings, so time that passes with no reading does not make it
 // true, and does not stop it. With no value of the metric it is False.
@@ -661,7 +675,7 @@ func union(a, b []string) []string {
 // group is a rule as a part of another: in brackets, unless it asks of one metric
 func group(q Query) string {
 	switch q.(type) {
-	case Is, Agg:
+	case Is, Agg, Possibly:
 		return q.String()
 	}
 	return "(" + q.String() + ")"
@@ -699,6 +713,8 @@ func visit(q Query, each func(Query)) {
 	case Not:
 		visit(q.Of, each)
 	case AtLast:
+		visit(q.Of, each)
+	case Possibly:
 		visit(q.Of, each)
 	case Window:
 		visit(q.Of, each)
@@ -748,6 +764,8 @@ func (s *Series) marks(q Query, vars Vars) marks {
 			m[q.Metric] = []int64{offset, offset + q.Range.ms(vars)}
 		}
 	case Not:
+		return s.marks(q.Of, vars)
+	case Possibly:
 		return s.marks(q.Of, vars)
 	case AtLast:
 		// Its answer changes only when a value of its metric comes
@@ -825,6 +843,8 @@ func reach(q Query, vars Vars) (back, ahead time.Duration) {
 		}
 		return q.Range.of(vars) + q.Offset.of(vars), 0
 	case Not:
+		return reach(q.Of, vars)
+	case Possibly:
 		return reach(q.Of, vars)
 	case AtLast:
 		return Whole, 0

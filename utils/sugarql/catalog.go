@@ -11,7 +11,7 @@ import "time"
 // near. Glucose is in mg/dL. Insulin is what a person gave, not a loop's own doses.
 const (
 	// States
-	Glucose  = "glucose"  // the newest glucose reading; stands 15 minutes
+	Glucose  = "glucose"  // the newest glucose reading; stands 12 minutes: a reading that did not come does not stop it
 	IOB      = "iob"      // the insulin on board a loop reports, in units; stands 15 minutes
 	COB      = "cob"      // the carbs on board a loop reports, in grams; stands 15 minutes
 	Basal    = "basal"    // the rate insulin is given at, in U/hr, a temp basal's while one runs; stands until the next
@@ -32,7 +32,7 @@ const (
 // Catalog is the metrics of the catalog and what each is: what a series knows of a metric it has no value of, and
 // what a rule a person writes can ask of
 var Catalog = Schema{
-	Glucose: {Kind: State, Type: "glucose", Of: GlucoseReading}, IOB: {Kind: State, Type: "units"}, COB: {Kind: State, Type: "grams"},
+	Glucose: {Kind: State, Type: "glucose", Of: GlucoseReading, Hold: 12 * time.Minute}, IOB: {Kind: State, Type: "units"}, COB: {Kind: State, Type: "grams"},
 	Basal:   {Kind: State, Type: "rate", Hold: Day},
 	Battery: {Kind: State, Type: "percent", Hold: time.Hour}, Charging: {Kind: State, Type: "number", Hold: time.Hour},
 	GlucoseReading: {Kind: Event, Type: "glucose"}, DeviceStatus: {Kind: Event, Type: "number"},

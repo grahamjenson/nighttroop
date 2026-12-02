@@ -9,6 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// reading is how long a reading is glucose
+const reading = 12 * time.Minute
+
 // A rule says which metrics and variables it reads, how far from its time, and the most minutes a check of it
 // looks at, so a check loads only what it needs and a rule a person wrote is bounded
 func TestWhatARuleReads(t *testing.T) {
@@ -22,16 +25,17 @@ func TestWhatARuleReads(t *testing.T) {
 	}{
 		{"carbs", []string{Carbs}, nil, 0, 0, 1},
 		{"hour < 6", nil, nil, 0, 0, 1},
-		{"glucose < 70", []string{Glucose}, nil, Hold, 0, 1},
-		{"not glucose < 70", []string{Glucose}, nil, Hold, 0, 1},
+		{"glucose < 70", []string{Glucose}, nil, reading, 0, 1},
+		{"not glucose < 70", []string{Glucose}, nil, reading, 0, 1},
 		{"no glucose_reading for 15m", []string{GlucoseReading}, nil, Hold, 0, 16},
-		{"no glucose", []string{Glucose}, nil, Hold, 0, 1},
+		{"no glucose", []string{Glucose}, nil, reading, 0, 1},
 		{"basal > 1", []string{Basal}, nil, Day, 0, 1},
-		{"glucose < 70 for 30m", []string{Glucose}, nil, Hold + 30*time.Minute, 0, 31},
-		{"glucose < $low for $minutes", []string{Glucose}, []string{"low", "minutes"}, Hold + 20*time.Minute, 0, 21},
+		{"glucose < 70 for 30m", []string{Glucose}, nil, reading + 30*time.Minute, 0, 31},
+		{"glucose < $low for $minutes", []string{Glucose}, []string{"low", "minutes"}, reading + 20*time.Minute, 0, 21},
 		{"no insulin within 30m", []string{Insulin}, nil, 30 * time.Minute, 30 * time.Minute, 61},
 		{"carbs in next 30m", []string{Carbs}, nil, 0, 30 * time.Minute, 31},
 		{"delta(glucose[15m]) < 0", []string{Glucose}, nil, 15 * time.Minute, 0, 16},
+		{"possibly(glucose < 70 for 30m)", []string{Glucose}, nil, reading + 30*time.Minute, 0, 31},
 		{"glucose < 70 for 15m at last glucose_reading", []string{Glucose, GlucoseReading}, nil, Whole, 0, 16},
 		{"count_over_time(carbs[10m] offset 5m) > 0", []string{Carbs}, nil, 15 * time.Minute, 0, 11},
 		{"delta(glucose[15m]) <= -$drop and predict_linear(glucose[30m], $ahead) < $low", []string{Glucose}, []string{"ahead", "drop", "low"}, 30 * time.Minute, 0, 16 + 31},
@@ -40,7 +44,7 @@ func TestWhatARuleReads(t *testing.T) {
 		{"(count_over_time(carbs) > 1) for 1h", []string{Carbs}, nil, Whole, 0, 61 * 1441},
 		{"not (carbs or cob >= 10)", []string{Carbs, COB}, nil, Hold, 0, 2},
 		{"carbs and (insulin in last 30m or no glucose_reading for 15m)", []string{Carbs, GlucoseReading, Insulin}, nil, 30 * time.Minute, 0, 48},
-		{"(glucose > 180 for 24h) for 24h", []string{Glucose}, nil, 2*day + Hold, 0, 1441 * 1441},
+		{"(glucose > 180 for 24h) for 24h", []string{Glucose}, nil, 2*day + reading, 0, 1441 * 1441},
 		{"carbs then insulin within 20m then glucose < 70 within 2h until cob > 5", []string{Carbs, COB, Glucose, Insulin}, nil, Hold, 140 * time.Minute, 1 + 21 + 141 + 141},
 		{"insulin then carbs within $wait until cob > 5 in last 1h", []string{Carbs, COB, Insulin}, []string{"wait"}, Hold + time.Hour, 20 * time.Minute, 1 + 21 + 21*61},
 		{`battery{device="phone"} < $percent`, []string{Battery}, []string{"percent"}, time.Hour, 0, 1},

@@ -53,7 +53,7 @@ type Schema map[string]Def
 // search, so a rule of 10 days costs what one of 15 minutes does.
 type Series struct {
 	*data
-	// Schema is what each metric is. It is Catalog unless As gives another.
+	// Schema is what each metric is. It is Catalog unless its caller sets another.
 	Schema Schema
 	// scope are the labels a metric must have to be asked of, which With sets
 	scope map[string]string
@@ -196,12 +196,6 @@ func (s *Series) With(label, value string) *Series {
 	}
 	scope[label] = value
 	return &Series{data: s.data, Schema: s.Schema, scope: scope}
-}
-
-// As is the series with its metrics as another schema says they are, of the same values: as an alarm's, for which
-// glucose is the newest reading however old it is
-func (s *Series) As(schema Schema) *Series {
-	return &Series{data: s.data, Schema: schema, scope: s.scope}
 }
 
 // Values are the values the metrics of the series have of a label, in order, as each device. It runs every loader.

@@ -5,7 +5,6 @@
 package alarms
 
 import (
-	"maps"
 	"time"
 
 	"nighttroop.t1d.nz/utils/sugarql"
@@ -88,7 +87,7 @@ func (LowAlarm) Type() Type      { return Low }
 func (LowAlarm) RepeatMs() int64 { return 15 * minute }
 func (LowAlarm) QuietedBy() Type { return UrgentLow }
 
-var lowRule = sugarql.MustParse("glucose < $low for $low_minutes at last glucose_reading")
+var lowRule = sugarql.MustParse("(possibly(glucose < $low for $low_minutes) and last_over_time(glucose offset $low_minutes) < $low) at last glucose_reading")
 
 func (LowAlarm) Rule() sugarql.Query { return lowRule }
 func (a LowAlarm) Vars() sugarql.Vars {
@@ -138,7 +137,7 @@ func (HighAlarm) Type() Type      { return High }
 func (HighAlarm) RepeatMs() int64 { return 15 * minute }
 func (HighAlarm) QuietedBy() Type { return UrgentHigh }
 
-var highRule = sugarql.MustParse("glucose > $high for $high_minutes at last glucose_reading")
+var highRule = sugarql.MustParse("(possibly(glucose > $high for $high_minutes) and last_over_time(glucose offset $high_minutes) > $high) at last glucose_reading")
 
 func (HighAlarm) Rule() sugarql.Query { return highRule }
 func (a HighAlarm) Vars() sugarql.Vars {
@@ -216,18 +215,10 @@ func (a DeviceBatteryAlarm) Vars() sugarql.Vars {
 	return sugarql.Vars{"percent": a.Percent, "battery_minutes": float64(a.Minutes), "device": a.Device}
 }
 
-// schema is the catalog's metrics with glucose the newest reading however old it is: an alarm of glucose is
-// measured by readings, so a reading that did not come does not stop one
-var schema = func() sugarql.Schema {
-	schema := maps.Clone(sugarql.Catalog)
-	schema[sugarql.Glucose] = sugarql.Def{Kind: sugarql.State, Type: "glucose", Of: sugarql.GlucoseReading, Hold: sugarql.MaxRange}
-	return schema
-}()
-
 // IsActive is whether an alarm's rule is true of a site's series at now, or at the newest value the rule reads if a
 // clock that is ahead put one after now
 func IsActive(alarm Alarm, s *sugarql.Series, now int64) (bool, error) {
-	s, at := s.As(schema), time.UnixMilli(now)
+	at := time.UnixMilli(now)
 	for _, metric := range sugarql.Metrics(alarm.Rule()) {
 		if newest, has := s.Newest(metric); has && newest.After(at) {
 			at = newest

@@ -127,7 +127,7 @@ func TestWhenAnAlarmWasActive(t *testing.T) {
 		readings = append(readings, Reading{At: start + int64(i)*5*minute, Mgdl: mgdl})
 	}
 	end := start + 16*5*minute
-	s := seriesOf(end, readings).As(schema)
+	s := seriesOf(end, readings)
 	type span struct{ from, to int64 } // minutes from the first reading
 	tests := []struct {
 		alarm Alarm

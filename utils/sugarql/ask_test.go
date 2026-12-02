@@ -28,7 +28,7 @@ func TestWhatARuleAnswers(t *testing.T) {
 		{"rising", -10, "", "insulin >= 3", True, nil},
 		{"rising", 0, "", "hour = 12", True, nil},
 		{"rising", -1, "", "hour = 11", True, nil},
-		// A state: a reading is glucose for the 15 minutes after it, and then glucose is not known
+		// A state: a reading is glucose for the 12 minutes after it, and then glucose is not known
 		{"rising", 0, "", "glucose_reading", True, nil},
 		{"rising", 1, "", "glucose_reading", False, nil}, // no reading came in this minute
 		{"rising", 0, "", "glucose_reading = 155", True, nil},
@@ -38,8 +38,20 @@ func TestWhatARuleAnswers(t *testing.T) {
 		{"rising", 16, "", "glucose", False, nil},
 		{"rising", 0, "", "glucose = 155", True, nil},
 		{"rising", 0, "", "glucose > $high", True, nil},
-		{"rising", 15, "", "glucose = 155", True, nil},
-		{"rising", 16, "", "glucose = 155", Unknown, g},
+		{"rising", 12, "", "glucose = 155", True, nil},
+		{"rising", 13, "", "glucose = 155", Unknown, g},
+		// possibly is true where its rule is true or unknown: where it cannot be said to be false
+		{"rising", 13, "", "possibly(glucose = 155)", True, nil},
+		{"rising", 13, "", "possibly(glucose = 155 for 5m)", True, nil},
+		{"rising", 12, "", "possibly(glucose = 150)", False, nil},
+		// A range that ended a time before, with no start: the newest value of all those before
+		{"rising", 13, "", "last_over_time(glucose offset 5m) = 155", True, nil},
+		{"rising", 4, "", "last_over_time(glucose offset 5m) = 150", True, nil},
+		{"rising", 0, "", "possibly(glucose = 155 for 5m)", False, nil}, // it was 150, 5 minutes before
+		{"rising", 0, "", "possibly(cob > 0)", True, nil},
+		{"rising", 0, "", "not possibly(cob > 0)", False, nil},
+		{"empty", 0, "", "possibly(glucose < 70)", True, nil},
+		{"empty", 0, "", "possibly(glucose < 70) at last glucose_reading", False, nil}, // with no reading to ask at
 		// Asked at the newest reading, a rule is measured by readings: it is what it was at noon however long after
 		{"rising", 16, "", "glucose = 155 at last glucose_reading", True, nil},
 		{"rising", 55, "", "delta(glucose[15m]) = 15 at last glucose_reading", True, nil},
@@ -57,8 +69,8 @@ func TestWhatARuleAnswers(t *testing.T) {
 		{"rising", 14, "", "no glucose_reading for 15m", False, nil},
 		{"rising", 15, "", "no glucose_reading for 15m", True, nil},
 		{"rising", 16, "", "no glucose_reading for 15m", True, nil},
-		{"rising", 15, "", "no glucose", False, nil},
-		{"rising", 16, "", "no glucose", True, nil},
+		{"rising", 12, "", "no glucose", False, nil},
+		{"rising", 13, "", "no glucose", True, nil},
 		{"rising", 0, "", "no insulin for 9m", True, nil},
 		{"rising", 0, "", "not (no cob for 15m)", False, nil},
 		{"rising", 16, "", "no glucose_reading for 15m or glucose >= 70", True, nil},
@@ -247,7 +259,7 @@ func TestTheStepsOfASequence(t *testing.T) {
 		// The first dose has a low before its carbs, so "until carbs" does not stop it; it has carbs before 65
 		{"insulin then glucose < 70 within 8h until carbs", []steps{{0, 90}, {180, 420}}},
 		{"insulin then glucose = 65 within 8h until carbs", []steps{{180, 420}}},
-		// A reading is glucose for 15 minutes, so the low is a first step for all that time, and is one match, at the
+		// A reading is glucose for 12 minutes, so the low is a first step for all that time, and is one match, at the
 		// time it started, with the first carbs after it
 		{"glucose < 70 then carbs within 1h until insulin", []steps{{90, 100}}},
 		// A rule that is not a sequence has one step, its time

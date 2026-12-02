@@ -62,7 +62,7 @@ Each metric is an event or a state. The two are different, and a rule uses them 
 
 | Metric | Value | Type | Hold |
 |---|---|---|---|
-| `glucose` | The newest `glucose_reading`, in mg/dL | `glucose` | 15 minutes |
+| `glucose` | The newest `glucose_reading`, in mg/dL | `glucose` | 12 minutes |
 | `iob` | The insulin on board that a loop reports, in units | `units` | 15 minutes |
 | `cob` | The carbs on board that a loop reports, in grams | `grams` | 15 minutes |
 | `basal` | The rate of insulin, in U/hr. During a temp basal, the rate of the temp basal. | `rate` | Until the next value (24 hours at most) |
@@ -70,7 +70,7 @@ Each metric is an event or a state. The two are different, and a rule uses them 
 | `charging` | 1 if a device charges, 0 if not | `number` | 1 hour |
 
 - The **hold** is the time that a value stays the value of the state. After the hold, the state has no value.
-  A glucose reading is glucose for 15 minutes, so that 2 readings that do not come do not stop a rule. A basal rate
+  A glucose reading is glucose for 12 minutes, so that 1 reading that does not come does not stop a rule. A basal rate
   stays until the next rate.
 - A state can come from an event. `glucose` is the newest `glucose_reading`. The caller adds the readings only.
 - Use the event to ask about the readings: `no glucose_reading for 20m` (no data), `count_over_time(glucose_reading[1h])`.
@@ -121,7 +121,7 @@ A rule is true or false at one time.
 |---|---|
 | `carbs` | Carbs were eaten at this time. |
 | `carbs <= 20` | Carbs were eaten at this time, and they are 20 or less. |
-| `glucose < 70` | Glucose is less than 70. Glucose is a state: the newest reading, for 15 minutes at most. |
+| `glucose < 70` | Glucose is less than 70. Glucose is a state: the newest reading, for 12 minutes at most. |
 | `insulin in last 30m` | Insulin was given in the last 30 minutes. |
 | `carbs in next 30m` | Carbs are eaten in the next 30 minutes. |
 | `insulin within 15m` | Insulin was given 15 minutes or less before or after. |
@@ -139,6 +139,8 @@ A rule is true or false at one time.
 | `count_over_time(glucose_reading[10m] offset 5m) > 0` | A reading came from 15 minutes before to 5 minutes before. |
 | `sum_over_time(carbs[2h]) > 60` | The carbs of the last 2 hours are more than 60. |
 | `absent_over_time(glucose_reading[20m])` | The same as `no glucose_reading for 20m`. |
+| `possibly(glucose < 70 for 15m)` | The rule in the brackets is true or unknown: glucose was not known to be 70 or more in the 15 minutes. |
+| `last_over_time(glucose offset 15m) < 70` | The newest reading that is 15 minutes old or older is less than 70. |
 | `glucose < 70 for 15m at last glucose_reading` | The rule before `at last` was true at the time of the newest reading. |
 | `battery{device="phone"} < 20` | The battery of the phone is less than 20. |
 | `hour < 6` | The time is from 00:00 to 05:59. |
@@ -204,7 +206,7 @@ A value that is not in its type is an error:
 A rule is not true or false because of a value that is not there. This is the same as the alert engine of Nocturne.
 
 - A **state** (`glucose`, `cob`, `battery`) with no value is **unknown**. `glucose < 70` with no reading in the last
-  15 minutes is unknown.
+  12 minutes is unknown.
 - An **event** (`carbs`, `insulin`) with no value did not occur. `carbs > 20` with no carbs is false.
 - `and`, `or` and `not` keep unknown where the answer depends on it (Kleene logic):
 
@@ -218,6 +220,9 @@ A rule is not true or false because of a value that is not there. This is the sa
   15 minutes, and then glucose has no value. Use it to say what a rule does without a value:
   `no glucose_reading for 15m or glucose >= $low`. `no glucose` asks the same of the state.
 - `glucose > 180 for 30m` is unknown if the series does not have the full 30 minutes.
+- A rule says what it does with unknown. `possibly(rule)` is true where the rule is true or unknown: where it cannot
+  be false. `possibly(glucose < 70 for 15m)` is true unless a reading of the 15 minutes was 70 or more. Without
+  `possibly`, a rule that is unknown is not true: an alarm does not start.
 - `s.Ask(rule, at, vars)` gives the answer and, if it is unknown, the metrics that have no value:
   `{Truth: Unknown, Missing: ["glucose"]}`.
 - `At`, `Now`, `Where` and `Rules.First` use only a true answer. An alarm does not start on an unknown answer.
@@ -370,10 +375,10 @@ suggestion rules compare each rule with the code of today, for the same data.
 | Alarm | Rule |
 |---|---|
 | `urgent_low` | `last_over_time(glucose) < $urgent_low` |
-| `low` | `glucose < $low for $low_minutes at last glucose_reading` |
+| `low` | `(possibly(glucose < $low for $low_minutes) and last_over_time(glucose offset $low_minutes) < $low) at last glucose_reading` |
 | `predicted_low` | `(delta(glucose[15m]) < 0 and count_over_time(glucose_reading[10m] offset 5m) > 0 and extrapolate(glucose[15m], $predict_minutes) < $low) at last glucose_reading` |
 | `urgent_high` | `last_over_time(glucose) > $urgent_high` |
-| `high` | `glucose > $high for $high_minutes at last glucose_reading` |
+| `high` | `(possibly(glucose > $high for $high_minutes) and last_over_time(glucose offset $high_minutes) > $high) at last glucose_reading` |
 | `fast_rise` | `delta(glucose[$rise_minutes]) >= $rise at last glucose_reading` |
 | `fast_drop` | `delta(glucose[$drop_minutes]) <= -$drop at last glucose_reading` |
 | `no_data` | `count_over_time(glucose_reading) > 0 and no glucose_reading for $no_data_minutes` |
@@ -393,8 +398,12 @@ suggestion rules compare each rule with the code of today, for the same data.
   `low` or `high` true, and does not stop them.
 - The same rules give the history of an alarm: `series.Periods(alarm.Rule(), alarm.Vars())` is each time that the
   alarm was active.
-- For an alarm, glucose is the newest reading for as long as there is no newer one (`Series.As`). For other rules a
-  reading is glucose for 15 minutes.
+- `low` and `high` say what they do where glucose is unknown. A reading is glucose for 12 minutes, so glucose is
+  unknown in a longer time with no reading. The rule has two parts:
+  - `possibly(glucose < $low for $low_minutes)`: no reading of the minutes was at or over the low. A time with no
+    reading in the minutes does not stop the alarm.
+  - `last_over_time(glucose offset $low_minutes) < $low`: the newest reading before the minutes was under the low
+    too. One low reading with no reading before it does not start the alarm.
 - The repeat time, the louder alarm that makes an alarm quiet, and the snooze are the state of an alarm. They stay
   in `utils/alarms`.
 
@@ -442,7 +451,7 @@ The suggestion rules give the same answer as the code of today in all the tests.
 |---|---|---|
 | A value that is not there | False | Unknown for a state. A rule must say `no glucose_reading for 15m` to use it. |
 | A dose and its carbs | The nearest record of the other type decides | Any record in the window decides |
-| Glucose of a record | The nearest reading, 15 minutes or less before or after | The newest reading of the 15 minutes before |
+| Glucose of a record | The nearest reading, 15 minutes or less before or after | The newest reading of the 12 minutes before |
 | Trend of a record | From the reading about 15 minutes before | The newest reading less the oldest of the last 15 minutes |
 
 The alarms pass the tests that they had before they moved to their rules. These differences are known:
