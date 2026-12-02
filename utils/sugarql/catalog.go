@@ -2,9 +2,9 @@ package sugarql
 
 import "time"
 
-// This file is the catalog: every alarm and every suggested reason, written as a rule. The alarms are checked by
-// their rules (utils/alarms). Nothing uses the suggestion rules yet: their tests check each against the code it would
-// take the place of (utils/reasons).
+// This file is the catalog: the metrics, and every suggested reason written as a rule. Nothing uses the suggestion
+// rules yet: their tests check each against the code it would take the place of (utils/reasons). Each alarm has its
+// own rule (utils/alarms).
 
 // The metrics of the catalog. A State has a value at every time, which stands until the next, for at most its hold:
 // a rule compares it at any minute. An Event is in the minute it happened and no other: a rule asks whether one was
@@ -39,22 +39,6 @@ var Catalog = Schema{
 	Carbs: {Kind: Event, Type: "grams"}, Insulin: {Kind: Event, Type: "units"}, TempBasal: {Kind: Event, Type: "rate"},
 	SiteChange: {Kind: Event, Type: "number"}, Intervention: {Kind: Event, Type: "number"},
 }
-
-// AlarmRules are the alarms, each named by its alarms.Type. The variables are the person's alarm settings. A rule of
-// glucose is asked at the newest reading (Series.Newest); no_data and device_battery are asked now (Series.Now), and
-// device_battery of each device: its metrics have the label device, and it is asked of Series.With("device", name).
-var AlarmRules = MustRules(
-	"urgent_low", "last_over_time(glucose) < $urgent_low",
-	"low", "glucose < $low for $low_minutes",
-	// The readings a trend is of are 5 minutes apart or more, so two close together do not make a steep one
-	"predicted_low", "delta(glucose[15m]) < 0 and count_over_time(glucose_reading[10m] offset 5m) > 0 and extrapolate(glucose[15m], $predict_minutes) < $low",
-	"urgent_high", "last_over_time(glucose) > $urgent_high",
-	"high", "glucose > $high for $high_minutes",
-	"fast_rise", "delta(glucose[$rise_minutes]) >= $rise",
-	"fast_drop", "delta(glucose[$drop_minutes]) <= -$drop",
-	"no_data", "count_over_time(glucose_reading) > 0 and no glucose_reading for $no_data_minutes",
-	"device_battery", "(last_over_time(battery) < $percent and not last_over_time(charging) = 1) or (count_over_time(device_status) > 0 and no device_status for $battery_minutes)",
-)
 
 // Parts of the suggestion rules, so each rule says what it is of in the same words
 const (

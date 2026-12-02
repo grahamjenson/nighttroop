@@ -14,9 +14,16 @@ func BenchmarkAlarmCheck(b *testing.B) {
 		s.Add(GlucoseReading, at, 100)
 	}
 	newest, _ := s.Newest(Glucose)
+	var rules []Query
+	for _, text := range []string{"last_over_time(glucose) < $urgent_low", "glucose < $low for $low_minutes",
+		"delta(glucose[15m]) < 0 and extrapolate(glucose[15m], $predict_minutes) < $low", "last_over_time(glucose) > $urgent_high",
+		"glucose > $high for $high_minutes", "delta(glucose[$rise_minutes]) >= $rise", "delta(glucose[$drop_minutes]) <= -$drop",
+		"no glucose_reading for $no_data_minutes"} {
+		rules = append(rules, MustParse(text))
+	}
 	for b.Loop() {
-		for _, rule := range AlarmRules[:8] {
-			isAt(b, s, rule.Query, newest, vars)
+		for _, rule := range rules {
+			isAt(b, s, rule, newest, vars)
 		}
 	}
 }

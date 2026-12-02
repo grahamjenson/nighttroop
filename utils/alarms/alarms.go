@@ -1,5 +1,5 @@
 // Package alarms decides, from a person's alarms and recent glucose readings, which alarms are active, which are
-// alerting, and when to notify about them. Whether an alarm is active is a SugarQL rule (sugarql.AlarmRules), asked
+// alerting, and when to notify about them. Whether an alarm is active is the alarm's SugarQL rule, asked
 // of the readings. It does no I/O: its caller gives it the readings, the time and the state it returned last, keeps
 // the new state and sends the notifications.
 package alarms
@@ -20,8 +20,10 @@ type Alarm interface {
 	// QuietedBy is the louder alarm that says all this one would, so this one does not alert while that one is
 	// active, or "" when there is none
 	QuietedBy() Type
-	// Vars are its settings, as the variables of its rule: the one of sugarql.AlarmRules with its Type's name. The
-	// alarm is active while its rule is true.
+	// Rule is its condition, a SugarQL rule: the alarm is active while it is true. Its String is the rule to show a
+	// person. A rule of glucose is asked at the newest reading, and the others at now.
+	Rule() sugarql.Query
+	// Vars are its settings, as the variables of its rule
 	Vars() sugarql.Vars
 }
 
@@ -66,9 +68,13 @@ const minute = int64(60_000)
 // UrgentLowAlarm is active while the newest reading is under Mgdl, and alerts every 5 minutes
 type UrgentLowAlarm struct{ Mgdl float64 }
 
-func (UrgentLowAlarm) Type() Type           { return UrgentLow }
-func (UrgentLowAlarm) RepeatMs() int64      { return 5 * minute }
-func (UrgentLowAlarm) QuietedBy() Type      { return "" }
+func (UrgentLowAlarm) Type() Type      { return UrgentLow }
+func (UrgentLowAlarm) RepeatMs() int64 { return 5 * minute }
+func (UrgentLowAlarm) QuietedBy() Type { return "" }
+
+var urgentLowRule = sugarql.MustParse("last_over_time(glucose) < $urgent_low")
+
+func (UrgentLowAlarm) Rule() sugarql.Query  { return urgentLowRule }
 func (a UrgentLowAlarm) Vars() sugarql.Vars { return sugarql.Vars{"urgent_low": a.Mgdl} }
 
 // LowAlarm is active once readings have been under Mgdl for Minutes, alerts every 15 minutes, and is quiet while the
@@ -81,6 +87,10 @@ type LowAlarm struct {
 func (LowAlarm) Type() Type      { return Low }
 func (LowAlarm) RepeatMs() int64 { return 15 * minute }
 func (LowAlarm) QuietedBy() Type { return UrgentLow }
+
+var lowRule = sugarql.MustParse("glucose < $low for $low_minutes")
+
+func (LowAlarm) Rule() sugarql.Query { return lowRule }
 func (a LowAlarm) Vars() sugarql.Vars {
 	return sugarql.Vars{"low": a.Mgdl, "low_minutes": float64(a.Minutes)}
 }
@@ -96,6 +106,11 @@ type PredictedLowAlarm struct {
 func (PredictedLowAlarm) Type() Type      { return PredictedLow }
 func (PredictedLowAlarm) RepeatMs() int64 { return 15 * minute }
 func (PredictedLowAlarm) QuietedBy() Type { return Low }
+
+// The readings a trend is of are 5 minutes apart or more, so two close together do not make a steep one.
+var predictedLowRule = sugarql.MustParse("delta(glucose[15m]) < 0 and count_over_time(glucose_reading[10m] offset 5m) > 0 and extrapolate(glucose[15m], $predict_minutes) < $low")
+
+func (PredictedLowAlarm) Rule() sugarql.Query { return predictedLowRule }
 func (a PredictedLowAlarm) Vars() sugarql.Vars {
 	return sugarql.Vars{"low": a.Mgdl, "predict_minutes": float64(a.Minutes)}
 }
@@ -103,9 +118,13 @@ func (a PredictedLowAlarm) Vars() sugarql.Vars {
 // UrgentHighAlarm is active while the newest reading is over Mgdl, and alerts every 5 minutes
 type UrgentHighAlarm struct{ Mgdl float64 }
 
-func (UrgentHighAlarm) Type() Type           { return UrgentHigh }
-func (UrgentHighAlarm) RepeatMs() int64      { return 5 * minute }
-func (UrgentHighAlarm) QuietedBy() Type      { return "" }
+func (UrgentHighAlarm) Type() Type      { return UrgentHigh }
+func (UrgentHighAlarm) RepeatMs() int64 { return 5 * minute }
+func (UrgentHighAlarm) QuietedBy() Type { return "" }
+
+var urgentHighRule = sugarql.MustParse("last_over_time(glucose) > $urgent_high")
+
+func (UrgentHighAlarm) Rule() sugarql.Query  { return urgentHighRule }
 func (a UrgentHighAlarm) Vars() sugarql.Vars { return sugarql.Vars{"urgent_high": a.Mgdl} }
 
 // HighAlarm is active once readings have been over Mgdl for Minutes, alerts every 15 minutes, and is quiet while the
@@ -118,6 +137,10 @@ type HighAlarm struct {
 func (HighAlarm) Type() Type      { return High }
 func (HighAlarm) RepeatMs() int64 { return 15 * minute }
 func (HighAlarm) QuietedBy() Type { return UrgentHigh }
+
+var highRule = sugarql.MustParse("glucose > $high for $high_minutes")
+
+func (HighAlarm) Rule() sugarql.Query { return highRule }
 func (a HighAlarm) Vars() sugarql.Vars {
 	return sugarql.Vars{"high": a.Mgdl, "high_minutes": float64(a.Minutes)}
 }
@@ -132,6 +155,10 @@ type FastRiseAlarm struct {
 func (FastRiseAlarm) Type() Type      { return FastRise }
 func (FastRiseAlarm) RepeatMs() int64 { return 15 * minute }
 func (FastRiseAlarm) QuietedBy() Type { return "" }
+
+var fastRiseRule = sugarql.MustParse("delta(glucose[$rise_minutes]) >= $rise")
+
+func (FastRiseAlarm) Rule() sugarql.Query { return fastRiseRule }
 func (a FastRiseAlarm) Vars() sugarql.Vars {
 	return sugarql.Vars{"rise": a.Mgdl, "rise_minutes": float64(a.Minutes)}
 }
@@ -146,6 +173,10 @@ type FastDropAlarm struct {
 func (FastDropAlarm) Type() Type      { return FastDrop }
 func (FastDropAlarm) RepeatMs() int64 { return 15 * minute }
 func (FastDropAlarm) QuietedBy() Type { return "" }
+
+var fastDropRule = sugarql.MustParse("delta(glucose[$drop_minutes]) <= -$drop")
+
+func (FastDropAlarm) Rule() sugarql.Query { return fastDropRule }
 func (a FastDropAlarm) Vars() sugarql.Vars {
 	return sugarql.Vars{"drop": a.Mgdl, "drop_minutes": float64(a.Minutes)}
 }
@@ -153,9 +184,13 @@ func (a FastDropAlarm) Vars() sugarql.Vars {
 // NoDataAlarm is active once there has been no reading for Minutes, after at least one, and alerts every 15 minutes
 type NoDataAlarm struct{ Minutes int64 }
 
-func (NoDataAlarm) Type() Type           { return NoData }
-func (NoDataAlarm) RepeatMs() int64      { return 15 * minute }
-func (NoDataAlarm) QuietedBy() Type      { return "" }
+func (NoDataAlarm) Type() Type      { return NoData }
+func (NoDataAlarm) RepeatMs() int64 { return 15 * minute }
+func (NoDataAlarm) QuietedBy() Type { return "" }
+
+var noDataRule = sugarql.MustParse("count_over_time(glucose_reading) > 0 and no glucose_reading for $no_data_minutes")
+
+func (NoDataAlarm) Rule() sugarql.Query  { return noDataRule }
 func (a NoDataAlarm) Vars() sugarql.Vars { return sugarql.Vars{"no_data_minutes": float64(a.Minutes)} }
 
 // DeviceBatteryAlarm is active while any of its Devices, by its newest status, is under Percent battery and not
@@ -179,18 +214,14 @@ type DeviceStatus struct {
 func (DeviceBatteryAlarm) Type() Type      { return DeviceBattery }
 func (DeviceBatteryAlarm) RepeatMs() int64 { return 30 * minute }
 func (DeviceBatteryAlarm) QuietedBy() Type { return "" }
+
+// It is asked of each of its devices: the metrics of a device have the label device.
+var deviceBatteryRule = sugarql.MustParse("(last_over_time(battery) < $percent and not last_over_time(charging) = 1) or (count_over_time(device_status) > 0 and no device_status for $battery_minutes)")
+
+func (DeviceBatteryAlarm) Rule() sugarql.Query { return deviceBatteryRule }
 func (a DeviceBatteryAlarm) Vars() sugarql.Vars {
 	return sugarql.Vars{"percent": a.Percent, "battery_minutes": float64(a.Minutes)}
 }
-
-// rules are the alarms' rules, by the type each is named for
-var rules = func() map[Type]sugarql.Query {
-	rules := map[Type]sugarql.Query{}
-	for _, rule := range sugarql.AlarmRules {
-		rules[Type(rule.Name)] = rule.Query
-	}
-	return rules
-}()
 
 // schema is the catalog's metrics with glucose the newest reading however old it is: an alarm of glucose is
 // measured by readings, not the time now, so a check without a new reading cannot make one last
@@ -248,7 +279,7 @@ func actives(alarms []Alarm, readings []Reading, now int64) (map[Type]bool, erro
 			}
 		}
 		for _, series := range of {
-			is, err := series.At(rules[alarm.Type()], at, alarm.Vars())
+			is, err := series.At(alarm.Rule(), at, alarm.Vars())
 			if err != nil {
 				return nil, err
 			}

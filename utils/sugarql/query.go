@@ -897,6 +897,15 @@ func (r Rules) First(s *Series, at time.Time, vars Vars) (string, error) {
 	return "", nil
 }
 
+// MustParse is the rule of a string. It panics on a string that is not a rule, so is for a rule written in the code.
+func MustParse(text string) Query {
+	query, err := Parse(text)
+	if err != nil {
+		panic(fmt.Sprintf("sugarql: rule %q: %v", text, err))
+	}
+	return query
+}
+
 // MustRules are the rules of names and strings, in pairs, in their order. It panics on a string that is not a rule,
 // so is for rules written in the code.
 func MustRules(pairs ...string) Rules {

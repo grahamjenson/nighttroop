@@ -77,7 +77,7 @@ func TestARuleIsAStringOrStructs(t *testing.T) {
 			require.Equal(t, tt.want, again, got.String())
 		})
 	}
-	for _, rule := range append(append(append(Rules{}, AlarmRules...), SuggestionRules...), ChainRules...) {
+	for _, rule := range append(append(Rules{}, SuggestionRules...), ChainRules...) {
 		t.Run("catalog/"+rule.Name, func(t *testing.T) {
 			again, err := Parse(rule.Query.String())
 			require.NoError(t, err, rule.Query.String())

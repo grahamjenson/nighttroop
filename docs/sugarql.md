@@ -351,8 +351,9 @@ active, err := s.Now(rule, sugarql.Vars{"low": 70})
 
 ## The catalog
 
-`utils/sugarql/catalog.go` has each alarm and each suggested reason as a rule. `utils/alarms` checks each alarm with
-its rule. The tests of the suggestion rules compare each rule with the code of today, for the same data.
+Each alarm has its rule on its own struct in `utils/alarms` (`Rule()`), and is checked with it. The string of the
+rule can be shown to a person. `utils/sugarql/catalog.go` has each suggested reason as a rule. The tests of the
+suggestion rules compare each rule with the code of today, for the same data.
 
 ### Alarms
 
@@ -516,7 +517,7 @@ Work that is necessary outside the engine:
 Each step is one PR.
 
 1. Move the suggested reasons to `SuggestionRules`. Remove `reasons.Suggest` and its `Record`.
-2. Done: each alarm is checked with its rule of `AlarmRules`. The alarm state stays in `utils/alarms`.
+2. Done: each alarm is checked with its own rule. The alarm state stays in `utils/alarms`.
 3. Write the "intervention before" of the Interventions report with `ChainRules` and `Matches`.
 4. Use rules for new work: the summary page (stale data, a suspended pump) and reports (time above range after a meal).
 
