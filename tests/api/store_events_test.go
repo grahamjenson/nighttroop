@@ -48,6 +48,12 @@ func newEventsSite(t *testing.T) *eventsSite {
 // event stream it opens is read
 func (s *eventsSite) request(identity string, role consts.IdentityRole, method, path, body string) *http.Response {
 	t := s.t
+	// A JWT issued in the millisecond its identity was made is refused, see CheckIssuedAfterCredentialsChanged. A sign
+	// in checks a password first, which takes longer, but a JWT made here can be that soon after the identity is.
+	row, err := s.controlDB.Queries.GetSiteIdentity(t.Context(), controldb.GetSiteIdentityParams{SiteID: s.site.SiteDB.Subdomain, Name: identity})
+	for err == nil && time.Now().UnixMilli() <= row.CredentialsChangedAt {
+		time.Sleep(time.Millisecond)
+	}
 	jwt, _, err := s.config.Security.GenerateUserJWTToken(s.site.SiteDB.Subdomain, identity, string(role))
 	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -61,6 +67,17 @@ func (s *eventsSite) request(identity string, role consts.IdentityRole, method, 
 	require.NoError(t, err)
 	t.Cleanup(func() { resp.Body.Close() })
 	return resp
+}
+
+// A request as an identity made the moment before is signed in, as its JWT is not issued in the millisecond it was made
+func TestRequestAsANewIdentity(t *testing.T) {
+	s := newEventsSite(t)
+	for i := range 5 {
+		name := fmt.Sprintf("kitchen%d", i)
+		created := s.request(consts.FIRST_ADMIN_NAME, consts.IdentityRoleAdmin, http.MethodPost, "/settings/identities", fmt.Sprintf(`{"name": %q, "role": "device_read"}`, name))
+		require.Equal(t, http.StatusCreated, created.StatusCode)
+		require.Equal(t, http.StatusOK, s.request(name, consts.IdentityRoleDeviceRead, http.MethodGet, "/settings/push-registrations", "").StatusCode, name)
+	}
 }
 
 // stream opens the site's event stream at path as one of its identities
