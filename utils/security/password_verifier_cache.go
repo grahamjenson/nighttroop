@@ -14,6 +14,8 @@ import (
 
 type passwordCacheEntry struct {
 	verifiedAt time.Time
+	// matches is whether the password is the hash's
+	matches bool
 }
 
 type PasswordVerifier struct {
@@ -41,12 +43,14 @@ func (p *PasswordVerifier) VerifyPassword(plainPassword, storedHash string) bool
 	return err == nil
 }
 
+// VerifyPasswordWithCache is VerifyPassword, checked once for the cache's time. A wrong password is kept as a right one
+// is, as it stays wrong for its hash, so a token that no longer works costs one check, however often it is sent.
 func (p *PasswordVerifier) VerifyPasswordWithCache(plainPassword, storedHash string) bool {
 	key := passwordCacheKey(plainPassword, storedHash)
 
 	if entry, ok := p.cache.Get(key); ok {
 		if time.Since(entry.verifiedAt) < p.ttl {
-			return true
+			return entry.matches
 		}
 
 		p.cache.Remove(key)
@@ -54,13 +58,9 @@ func (p *PasswordVerifier) VerifyPasswordWithCache(plainPassword, storedHash str
 
 	// Counted with VerifyPassword's, as a password checked here costs as much
 	p.verified.Add(1)
-	err := bcrypt.CompareHashAndPassword([]byte(storedHash), []byte(plainPassword))
-
-	if err == nil {
-		p.cache.Add(key, passwordCacheEntry{verifiedAt: time.Now()})
-		return true
-	}
-	return false
+	matches := bcrypt.CompareHashAndPassword([]byte(storedHash), []byte(plainPassword)) == nil
+	p.cache.Add(key, passwordCacheEntry{verifiedAt: time.Now(), matches: matches})
+	return matches
 }
 
 func passwordCacheKey(password, hash string) string {
