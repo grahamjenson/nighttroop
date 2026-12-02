@@ -1,8 +1,8 @@
 # SugarQL
 
 SugarQL is a query language for the data of a site. It is the one format for the rules of Nighttroop. A rule is a
-SugarQL query. The code is in `utils/sugarql`. The alarms use it (`utils/alarms`). The suggested reasons do not use
-it yet.
+SugarQL query. The code is in `utils/sugarql`. The alarms use it (`utils/alarms`), and so do the reasons
+that the Review page suggests (`utils/reasons`).
 
 ## Why
 
@@ -376,8 +376,8 @@ active, err := s.Now(rule, sugarql.Vars{"low": 70})
 ## The catalog
 
 Each alarm has its rule on its own struct in `utils/alarms` (`Rule()`), and is checked with it. The string of the
-rule can be shown to a person. `utils/sugarql/catalog.go` has each suggested reason as a rule. The tests of the
-suggestion rules compare each rule with the code of today, for the same data.
+rule can be shown to a person. `utils/reasons` has the rules that suggest a reason for a dose or for carbs (`reasons.Rules`).
+The Review page asks them of a series of the records, the site changes, the glucose and the carbs on board.
 
 ### Alarms
 
@@ -433,13 +433,13 @@ The first rule that is true gives the reason. `alone` rules use these parts:
 | `low` | few carbs alone `and glucose < $low` |
 | `prevent-low` | few carbs alone `and (glucose < $near_low or (delta(glucose[15m]) <= -15 and glucose <= $high))` |
 | `high` | few carbs alone `and glucose > $high` |
-| `meal` | more carbs alone `and (no glucose_reading for 15m or glucose >= $low)` |
+| `meal` | more carbs alone `and (no glucose or glucose >= $low)` |
 | `high` | a dose alone `and glucose > $high` |
 | `meal` | a dose alone `and cob >= 10` |
 | `prevent-high` | a dose alone `and delta(glucose[15m]) >= 15 and glucose >= $low` |
-| `low` | `hour < 6 and` few carbs alone `and no glucose_reading for 15m` |
+| `low` | `hour < 6 and` few carbs alone `and no glucose` |
 | `prevent-low` | `hour < 6 and` few carbs alone |
-| `high` | `hour < 6 and` a dose alone `and no glucose_reading for 15m` |
+| `high` | `hour < 6 and` a dose alone `and no glucose` |
 | `prevent-high` | `hour < 6 and` a dose alone |
 
 ### Interventions report
@@ -451,13 +451,13 @@ The first rule that is true gives the reason. `alone` rules use these parts:
 | `low_after_high` | `intervention{against="high"} then intervention{against="low"} within 6h` |
 | `high_after_low` | `intervention{against="low"} then intervention{against="high"} within 6h` |
 
-## Differences from the code of today
+## Differences from the code before
 
-The suggestion rules give the same answer as the code of today in all the tests. These differences are known:
+The suggestion rules pass the tests of the code that they replaced. These differences are known:
 
-| Topic | Today | With SugarQL |
+| Topic | Before | With SugarQL |
 |---|---|---|
-| A value that is not there | False | Unknown for a state. A rule must say `no glucose_reading for 15m` to use it. |
+| A value that is not there | False | Unknown for a state. A rule must say `no glucose` to use it. |
 | A dose and its carbs | The nearest record of the other type decides | Any record in the window decides |
 | Glucose of a record | The nearest reading, 15 minutes or less before or after | The newest reading of the 12 minutes before |
 | Trend of a record | From the reading about 15 minutes before | The newest reading less the oldest of the last 15 minutes |
@@ -567,7 +567,7 @@ Work that is necessary outside the engine:
 
 Each step is one PR.
 
-1. Move the suggested reasons to `SuggestionRules`. Remove `reasons.Suggest` and its `Record`.
+1. Done: the suggested reasons are `reasons.Rules`.
 2. Done: each alarm is checked with its own rule. The alarm state stays in `utils/alarms`.
 3. Write the "intervention before" of the Interventions report with `ChainRules` and `Matches`.
 4. Use rules for new work: the summary page (stale data, a suspended pump) and reports (time above range after a meal).
