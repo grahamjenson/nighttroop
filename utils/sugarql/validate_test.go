@@ -24,11 +24,11 @@ func TestARuleAPersonWroteIsChecked(t *testing.T) {
 		{"battery{device=$device} < 20", Check{Vars: []string{"percent"}}, []Issue{{"unknown_variable", "$device is not a variable: use $percent", 15, "$device"}}},
 		{"battery{device=$device} < 20", Check{Values: Vars{"device": 3}}, []Issue{{"out_of_range", "$device of 3 is not text, as the value of a label is", 15, "$device"}}},
 		{"glucose < $low for $minutes", bounded, nil},
-		{"count_over_time(glucose[1h]) > 0", bounded, nil},
+		{"count(glucose[1h]) > 0", bounded, nil},
 		{"carbs then insulin within 2h then glucose < 70 within 2h", bounded, nil},
 		// With nothing to check against, only what is not a rule is wrong
 		{"glucos < $lo for 90d", Check{}, nil},
-		{"count_over_time(glucos) > $lo", Check{}, nil},
+		{"count(glucos) > $lo", Check{}, nil},
 		// A string that is not a rule: where it stops being one
 		{"glucose < ", named, []Issue{{"syntax", `a number is expected, not ""`, 10, ""}}},
 		{"(glucose < 70 and carbs", named, []Issue{{"syntax", `")" is expected, not ""`, 23, ""}}},
@@ -59,8 +59,8 @@ func TestARuleAPersonWroteIsChecked(t *testing.T) {
 		{"battery < 120 and hour < 24 and insulin > 0.5", named, []Issue{
 			{"out_of_range", "120 is outside percent: 0 to 100 %", 10, "120"},
 			{"out_of_range", "24 is outside hour: 0 to 23 h", 25, "24"}}},
-		{"delta(glucose[15m]) <= -15 and count_over_time(glucose[1h]) > 2.5", named, []Issue{
-			{"out_of_range", "2.5 is not a whole number, as count is", 62, "2.5"}}},
+		{"delta(glucose[15m]) <= -15 and count(glucose[1h]) > 2.5", named, []Issue{
+			{"out_of_range", "2.5 is not a whole number, as count is", 52, "2.5"}}},
 		{"glucose < $low and carbs > $low", named, []Issue{
 			{"type_conflict", "$low is compared as glucose and as grams: use two variables", 10, "$low"}}},
 		{"glucose < $low::percent", named, []Issue{{"type_conflict", "$low is compared as glucose, not percent", 10, "$low::percent"}}},
@@ -76,8 +76,8 @@ func TestARuleAPersonWroteIsChecked(t *testing.T) {
 		{"steps > $many::count", Check{Values: Vars{"many": 1.5}}, []Issue{
 			{"out_of_range", "$many of 1.5 is not a whole number, as count is", 8, "$many::count"}}},
 		// A rule a person wrote is bounded: a function needs a range, and a rule cannot cost too much to ask
-		{"count_over_time(glucose) > 0", bounded, []Issue{
-			{"no_range", "count_over_time needs a range, as count_over_time(glucose[1h]): a rule looks at most 24h", 0, "count_over_time"}}},
+		{"count(glucose) > 0", bounded, []Issue{
+			{"no_range", "count needs a range, as count(glucose[1h]): a rule looks at most 24h", 0, "count"}}},
 		{"(glucose > 180 for 24h) for 24h", bounded, []Issue{
 			{"too_costly", "the rule looks at 2076481 minutes of data each time it is asked, and can look at 10000: use shorter times, or fewer windows inside windows", 0, ""}}},
 		{"(glucose > 180 within 3h) for 3h", bounded, []Issue{

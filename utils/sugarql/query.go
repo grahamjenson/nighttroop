@@ -284,14 +284,14 @@ func (q Is) String() string {
 
 // Agg compares a function of the values a metric was given over a range, a state's as an event's: those of the
 // Range up to the time, or all those of the series up to it with no Range. It is written as Prometheus writes it,
-// and its functions have Prometheus's names:
+// with shorter names for its functions (last for last_over_time):
 //
 //	delta(glucose[15m]) <= -15                the newest value less the oldest
-//	max_over_time(glucose[30m]) < 70          also min_, avg_, sum_, count_ and last_over_time
-//	count_over_time(glucose) > 0              with no range, all the values before
+//	max(glucose[30m]) < 70          also min_, avg_, sum_, count_ and last
+//	count(glucose) > 0              with no range, all the values before
 //	predict_linear(glucose[15m], 30m) < 70    what the metric will be the time Ahead, on the line through the range
 //	extrapolate(glucose[15m], 30m) < 70       the same, on the line from the oldest value of the range to the newest
-//	count_over_time(glucose_reading[10m] offset 5m) > 0    the range that ended the Offset before the time
+//	count(glucose_reading[10m] offset 5m) > 0    the range that ended the Offset before the time
 //
 // A count and a sum of no values are 0. Another function with no values, or delta, predict_linear and extrapolate with one, has
 // no value: an event's answer is then False and a state's Unknown. Unlike Prometheus, a range has both its ends,
@@ -316,7 +316,7 @@ func (q Agg) eval(s *Series, at int64, vars Vars) (Truth, []string) {
 		first = at - q.Range.ms(vars)
 	}
 	keys, any, known := s.keys(q.Metric, labels(q.Labels, q.LabelVars, vars)), false, false
-	if len(keys) == 0 && (q.Func == "count_over_time" || q.Func == "sum_over_time") {
+	if len(keys) == 0 && (q.Func == "count" || q.Func == "sum") {
 		return s.answer(q.Metric, compare(0, q.Op, q.Value.of(vars)), true)
 	}
 	for _, k := range keys {
@@ -366,7 +366,7 @@ const (
 //	insulin within 15m       Any, Around    insulin 15 minutes or less before or after
 //	glucose > 180 for 30m    All, Back      at every time of the last 30 minutes
 //	no glucose for 20m       None, Back     for 20 minutes or more: at no time after 20 minutes before; also
-//	                                        absent_over_time(glucose[20m])
+//	                                        absent(glucose[20m])
 //	no insulin within 30m    None, Around   at no time 30 minutes or less before or after
 //
 // A time at which the answer is Unknown leaves the window Unknown, unless another time decides it: one that is True
@@ -790,7 +790,7 @@ func (s *Series) marks(q Query, vars Vars) marks {
 	return m
 }
 
-// Whole is the Reach of a rule that reads every value before the time it is asked at, as count_over_time(glucose)
+// Whole is the Reach of a rule that reads every value before the time it is asked at, as count(glucose)
 const Whole = time.Duration(math.MaxInt64)
 
 // Reach is how far a rule reads from the time it is asked at: back before it and ahead after it. A check that

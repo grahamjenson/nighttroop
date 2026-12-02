@@ -24,8 +24,8 @@ var tokens = regexp.MustCompile(`^\s*(\d+(?:\.\d+)?[mhd]\b|\d+(?:\.\d+)?|\$[a-z_
 
 // functions are the functions of Agg, and words the words of a rule, which no metric is named
 var (
-	functions = []string{"last_over_time", "sum_over_time", "count_over_time", "min_over_time", "max_over_time", "avg_over_time",
-		"delta", "predict_linear", "extrapolate", "absent_over_time"}
+	functions = []string{"last", "sum", "count", "min", "max", "avg",
+		"delta", "predict_linear", "extrapolate", "absent"}
 	words     = []string{"and", "or", "not", "no", "then", "until", "within", "for", "in", "last", "next", "at"}
 	operators = []string{"<", "<=", ">", ">=", "=", "!="}
 )
@@ -60,7 +60,7 @@ type parser struct {
 //	step   = term { "then" term "within" span } [ "until" term ]        a sequence, see Seq
 //	term   = "not" term | ["no"] ask [window]
 //	ask    = "(" rule ")" | metric [op number] | function "(" metric ["[" span "]"] ")" op number
-//	         | ("predict_linear" | "extrapolate") "(" metric "[" span "]" "," span ")" op number | "absent_over_time" "(" metric "[" span "]" ")"
+//	         | ("predict_linear" | "extrapolate") "(" metric "[" span "]" "," span ")" op number | "absent" "(" metric "[" span "]" ")"
 //	metric = name [ "{" label "=" "\"value\"" { "," ... } "}" ]
 //	window = "within" span | "in" "last" span | "in" "next" span | "for" span
 //	span   = 20m, 2h, 1d or $variable (minutes)
@@ -278,7 +278,7 @@ func (p *parser) ask() (Query, *SyntaxError) {
 		}
 		return query, nil
 	}
-	if p.at+1 < len(p.parts) && p.parts[p.at+1] == "(" && metric(p.peek()) {
+	if p.at+1 < len(p.parts) && p.parts[p.at+1] == "(" && (metric(p.peek()) || slices.Contains(functions, p.peek())) {
 		name := p.next()
 		p.at++
 		if !slices.Contains(functions, name) {
@@ -313,7 +313,7 @@ func (p *parser) function(name string) (Query, *SyntaxError) {
 		if agg.Range, err = p.span(); err == nil {
 			err = p.expect("]")
 		}
-	} else if ahead(name) || name == "absent_over_time" {
+	} else if ahead(name) || name == "absent" {
 		err = p.fail(0, "%s needs a range, as %s[15m]", name, agg.Metric)
 	}
 	if err == nil && p.take("offset") {
@@ -331,7 +331,7 @@ func (p *parser) function(name string) (Query, *SyntaxError) {
 		return nil, err
 	}
 	// Prometheus's way to say that a metric has no value in a range
-	if name == "absent_over_time" {
+	if name == "absent" {
 		return Window{Of: Is{Metric: agg.Metric, Labels: agg.Labels, LabelVars: agg.LabelVars}, Quant: None, Dir: Back, Span: agg.Range}, nil
 	}
 	if agg.Op = p.peek(); !slices.Contains(operators, agg.Op) {

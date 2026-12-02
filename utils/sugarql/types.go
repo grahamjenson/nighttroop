@@ -96,7 +96,7 @@ type typed struct {
 }
 
 // numbers are every number and length of time of a rule, each with the type it is compared as by the schema: a
-// metric's type, a count for count_over_time, a change for a delta of glucose, and minutes for a length of time
+// metric's type, a count for count, a change for a delta of glucose, and minutes for a length of time
 func numbers(q Query, schema Schema) []typed {
 	of := func(metric string) string {
 		if metric == Hour {
@@ -122,7 +122,7 @@ func numbers(q Query, schema Schema) []typed {
 		case Agg:
 			typ := of(q.Metric)
 			switch {
-			case q.Func == "count_over_time":
+			case q.Func == "count":
 				typ = "count"
 			case q.Func == "delta" && typ == "glucose":
 				typ = "glucose_change"

@@ -312,8 +312,7 @@ func (s *Series) value(key string, at, hold int64) (float64, bool) {
 }
 
 // aggregate is a function of a metric's values from a time to another, and whether it has a value. The functions
-// have Prometheus's names: last_over_time, sum_over_time, count_over_time, min_over_time, max_over_time,
-// avg_over_time, delta (the newest less the oldest), predict_linear and extrapolate (see Agg).
+// are last, sum, count, min, max, avg, delta (the newest less the oldest), predict_linear and extrapolate (see Agg).
 func (s *Series) aggregate(function, key string, first, last int64, ahead time.Duration) (float64, bool) {
 	entries := s.between(key, first, last)
 	n, total, low, high := float64(len(entries)), 0.0, math.Inf(1), math.Inf(-1)
@@ -321,19 +320,19 @@ func (s *Series) aggregate(function, key string, first, last int64, ahead time.D
 		total, low, high = total+e.value, min(low, e.value), max(high, e.value)
 	}
 	switch {
-	case function == "count_over_time":
+	case function == "count":
 		return n, true
-	case function == "sum_over_time":
+	case function == "sum":
 		return total, true
 	case n == 0:
 		return 0, false
-	case function == "last_over_time":
+	case function == "last":
 		return entries[len(entries)-1].value, true
-	case function == "min_over_time":
+	case function == "min":
 		return low, true
-	case function == "max_over_time":
+	case function == "max":
 		return high, true
-	case function == "avg_over_time":
+	case function == "avg":
 		return total / n, true
 	case function == "delta":
 		return entries[len(entries)-1].value - entries[0].value, n > 1

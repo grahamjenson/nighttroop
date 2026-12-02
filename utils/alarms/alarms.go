@@ -71,7 +71,7 @@ func (UrgentLowAlarm) Type() Type      { return UrgentLow }
 func (UrgentLowAlarm) RepeatMs() int64 { return 5 * minute }
 func (UrgentLowAlarm) QuietedBy() Type { return "" }
 
-var urgentLowRule = sugarql.MustParse("last_over_time(glucose) < $urgent_low")
+var urgentLowRule = sugarql.MustParse("last(glucose) < $urgent_low")
 
 func (UrgentLowAlarm) Rule() sugarql.Query  { return urgentLowRule }
 func (a UrgentLowAlarm) Vars() sugarql.Vars { return sugarql.Vars{"urgent_low": a.Mgdl} }
@@ -87,7 +87,7 @@ func (LowAlarm) Type() Type      { return Low }
 func (LowAlarm) RepeatMs() int64 { return 15 * minute }
 func (LowAlarm) QuietedBy() Type { return UrgentLow }
 
-var lowRule = sugarql.MustParse("(no glucose_reading >= $low for $low_minutes and last_over_time(glucose_reading offset $low_minutes) < $low) at last glucose_reading")
+var lowRule = sugarql.MustParse("(no glucose_reading >= $low for $low_minutes and last(glucose_reading offset $low_minutes) < $low) at last glucose_reading")
 
 func (LowAlarm) Rule() sugarql.Query { return lowRule }
 func (a LowAlarm) Vars() sugarql.Vars {
@@ -107,7 +107,7 @@ func (PredictedLowAlarm) RepeatMs() int64 { return 15 * minute }
 func (PredictedLowAlarm) QuietedBy() Type { return Low }
 
 // The readings a trend is of are 5 minutes apart or more, so two close together do not make a steep one.
-var predictedLowRule = sugarql.MustParse("(delta(glucose[15m]) < 0 and count_over_time(glucose_reading[10m] offset 5m) > 0 and extrapolate(glucose[15m], $predict_minutes) < $low) at last glucose_reading")
+var predictedLowRule = sugarql.MustParse("(delta(glucose[15m]) < 0 and count(glucose_reading[10m] offset 5m) > 0 and extrapolate(glucose[15m], $predict_minutes) < $low) at last glucose_reading")
 
 func (PredictedLowAlarm) Rule() sugarql.Query { return predictedLowRule }
 func (a PredictedLowAlarm) Vars() sugarql.Vars {
@@ -121,7 +121,7 @@ func (UrgentHighAlarm) Type() Type      { return UrgentHigh }
 func (UrgentHighAlarm) RepeatMs() int64 { return 5 * minute }
 func (UrgentHighAlarm) QuietedBy() Type { return "" }
 
-var urgentHighRule = sugarql.MustParse("last_over_time(glucose) > $urgent_high")
+var urgentHighRule = sugarql.MustParse("last(glucose) > $urgent_high")
 
 func (UrgentHighAlarm) Rule() sugarql.Query  { return urgentHighRule }
 func (a UrgentHighAlarm) Vars() sugarql.Vars { return sugarql.Vars{"urgent_high": a.Mgdl} }
@@ -137,7 +137,7 @@ func (HighAlarm) Type() Type      { return High }
 func (HighAlarm) RepeatMs() int64 { return 15 * minute }
 func (HighAlarm) QuietedBy() Type { return UrgentHigh }
 
-var highRule = sugarql.MustParse("(no glucose_reading <= $high for $high_minutes and last_over_time(glucose_reading offset $high_minutes) > $high) at last glucose_reading")
+var highRule = sugarql.MustParse("(no glucose_reading <= $high for $high_minutes and last(glucose_reading offset $high_minutes) > $high) at last glucose_reading")
 
 func (HighAlarm) Rule() sugarql.Query { return highRule }
 func (a HighAlarm) Vars() sugarql.Vars {
@@ -187,7 +187,7 @@ func (NoDataAlarm) Type() Type      { return NoData }
 func (NoDataAlarm) RepeatMs() int64 { return 15 * minute }
 func (NoDataAlarm) QuietedBy() Type { return "" }
 
-var noDataRule = sugarql.MustParse("count_over_time(glucose_reading) > 0 and no glucose_reading for $no_data_minutes")
+var noDataRule = sugarql.MustParse("count(glucose_reading) > 0 and no glucose_reading for $no_data_minutes")
 
 func (NoDataAlarm) Rule() sugarql.Query  { return noDataRule }
 func (a NoDataAlarm) Vars() sugarql.Vars { return sugarql.Vars{"no_data_minutes": float64(a.Minutes)} }
@@ -207,8 +207,8 @@ func (DeviceBatteryAlarm) Type() Type      { return DeviceBattery }
 func (DeviceBatteryAlarm) RepeatMs() int64 { return 30 * minute }
 func (DeviceBatteryAlarm) QuietedBy() Type { return "" }
 
-var deviceBatteryRule = sugarql.MustParse("(last_over_time(battery{device=$device}) < $percent and not last_over_time(charging{device=$device}) = 1) or " +
-	"(count_over_time(device_status{device=$device}) > 0 and no device_status{device=$device} for $battery_minutes)")
+var deviceBatteryRule = sugarql.MustParse("(last(battery{device=$device}) < $percent and not last(charging{device=$device}) = 1) or " +
+	"(count(device_status{device=$device}) > 0 and no device_status{device=$device} for $battery_minutes)")
 
 func (DeviceBatteryAlarm) Rule() sugarql.Query { return deviceBatteryRule }
 func (a DeviceBatteryAlarm) Vars() sugarql.Vars {

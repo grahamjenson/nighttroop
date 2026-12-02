@@ -73,10 +73,10 @@ Each metric is an event or a state. The two are different, and a rule uses them 
   A glucose reading is glucose for 12 minutes, so that 1 reading that does not come does not stop a rule. A basal rate
   stays until the next rate.
 - A state can come from an event. `glucose` is the newest `glucose_reading`. The caller adds the readings only.
-- Use the event to ask about the readings: `no glucose_reading for 20m` (no data), `count_over_time(glucose_reading[1h])`.
+- Use the event to ask about the readings: `no glucose_reading for 20m` (no data), `count(glucose_reading[1h])`.
 - Use the state to ask about the value: `glucose < 70`.
 - To ask how old the newest event is, use `no ... for`: `no site_change for 3d`. There is no `age()` function.
-  Add `count_over_time(site_change[14d]) > 0 and` if the rule must be false when there is no event at all.
+  Add `count(site_change[14d]) > 0 and` if the rule must be false when there is no event at all.
 - Something with a duration is an event for its start and a state for its effect: `temp_basal` and `basal`.
 
 ### Load only the data that a rule reads
@@ -136,19 +136,19 @@ A rule is true or false at one time.
 | `delta(glucose[15m]) <= -15` | Glucose fell 15 or more in the last 15 minutes. |
 | `predict_linear(glucose[15m], 30m) < 70` | On the line through the last 15 minutes, glucose is less than 70 in 30 minutes. |
 | `extrapolate(glucose[15m], 30m) < 70` | The same, on the line from the oldest reading of the last 15 minutes to the newest. |
-| `count_over_time(glucose_reading[10m] offset 5m) > 0` | A reading came from 15 minutes before to 5 minutes before. |
-| `sum_over_time(carbs[2h]) > 60` | The carbs of the last 2 hours are more than 60. |
-| `absent_over_time(glucose_reading[20m])` | The same as `no glucose_reading for 20m`. |
+| `count(glucose_reading[10m] offset 5m) > 0` | A reading came from 15 minutes before to 5 minutes before. |
+| `sum(carbs[2h]) > 60` | The carbs of the last 2 hours are more than 60. |
+| `absent(glucose_reading[20m])` | The same as `no glucose_reading for 20m`. |
 | `no glucose_reading >= 70 for 15m` | No reading of the last 15 minutes was 70 or more. |
-| `last_over_time(glucose offset 15m) < 70` | The newest reading that is 15 minutes old or older is less than 70. |
+| `last(glucose offset 15m) < 70` | The newest reading that is 15 minutes old or older is less than 70. |
 | `glucose < 70 for 15m at last glucose_reading` | The rule before `at last` was true at the time of the newest reading. |
 | `battery{device="phone"} < 20` | The battery of the phone is less than 20. |
 | `hour < 6` | The time is from 00:00 to 05:59. |
 
 - Join rules with `and`, `or` and `not`. Use brackets to group them.
-- The functions over a range have the names and the syntax of Prometheus (PromQL): `last_over_time`,
-  `sum_over_time`, `count_over_time`, `min_over_time`, `max_over_time`, `avg_over_time`, `delta`, `predict_linear`
-  and `absent_over_time`. The range is in square brackets: `glucose[15m]`.
+- The functions over a range are `last`, `sum`, `count`, `min`, `max`, `avg`, `delta`, `predict_linear` and `absent`.
+  The range is in square brackets, as in Prometheus (PromQL): `glucose[15m]`. The names are shorter than the names
+  of PromQL: `last` is `last_over_time` there.
 - `offset` after a range moves the range back, as in PromQL: `[10m] offset 5m` is the 10 minutes that ended
   5 minutes before.
 - `extrapolate` is not a PromQL function. It is the prediction of the predicted low alarm.
@@ -161,7 +161,7 @@ A rule is true or false at one time.
   before.
 - `for` is for the time or more. `glucose > 180 for 30m` is true when glucose is more than 180 for 30 minutes or
   more. `no glucose_reading for 20m` is true when the newest reading is exactly 20 minutes old.
-- Without a range, a function uses all the values before: `count_over_time(glucose_reading) > 0`.
+- Without a range, a function uses all the values before: `count(glucose_reading) > 0`.
 - A variable can be the value of a label: `battery{device=$device}`, with `sugarql.Vars{"device": "phone"}`. Such a
   variable is text.
 - A variable starts with `$`: `glucose < $low`. The caller gives its value when it asks the rule:
@@ -192,7 +192,7 @@ give the type of each metric.
 | `grams` | g | 0 to 1000 | `carbs`, `cob` |
 | `percent` | % | 0 to 100 | `battery` |
 | `hour` | h | 0 to 23, whole | `hour` |
-| `count` | | 0 to 44640, whole | `count_over_time` |
+| `count` | | 0 to 44640, whole | `count` |
 | `number` | | All | A metric with no type |
 
 A value that is not in its type is an error:
@@ -291,7 +291,7 @@ query, issues := sugarql.Validate("glucos < $lo and carb > 20 for 2d",
 - `Code` is for a message in the language of the person. `At` and `Text` are for a mark in the text field.
 - The other codes are `syntax`, `unknown_function`, `never_known` (example: `delta` of a range that holds 1 value),
   `no_range` and `too_costly`.
-- With a `MaxSpan`, a function must have a range. `count_over_time(glucose_reading) > 0` reads the full series, so it is
+- With a `MaxSpan`, a function must have a range. `count(glucose_reading) > 0` reads the full series, so it is
   `no_range`.
 - `MaxCost` is the most minutes of data that a rule can look at for one check. `Cost(rule, vars, longest)` gives
   the number. A window in a window multiplies: `(glucose > 180 for 24h) for 24h` looks at 2 million minutes, so it
@@ -371,15 +371,15 @@ suggestion rules compare each rule with the code of today, for the same data.
 
 | Alarm | Rule |
 |---|---|
-| `urgent_low` | `last_over_time(glucose) < $urgent_low` |
-| `low` | `(no glucose_reading >= $low for $low_minutes and last_over_time(glucose_reading offset $low_minutes) < $low) at last glucose_reading` |
-| `predicted_low` | `(delta(glucose[15m]) < 0 and count_over_time(glucose_reading[10m] offset 5m) > 0 and extrapolate(glucose[15m], $predict_minutes) < $low) at last glucose_reading` |
-| `urgent_high` | `last_over_time(glucose) > $urgent_high` |
-| `high` | `(no glucose_reading <= $high for $high_minutes and last_over_time(glucose_reading offset $high_minutes) > $high) at last glucose_reading` |
+| `urgent_low` | `last(glucose) < $urgent_low` |
+| `low` | `(no glucose_reading >= $low for $low_minutes and last(glucose_reading offset $low_minutes) < $low) at last glucose_reading` |
+| `predicted_low` | `(delta(glucose[15m]) < 0 and count(glucose_reading[10m] offset 5m) > 0 and extrapolate(glucose[15m], $predict_minutes) < $low) at last glucose_reading` |
+| `urgent_high` | `last(glucose) > $urgent_high` |
+| `high` | `(no glucose_reading <= $high for $high_minutes and last(glucose_reading offset $high_minutes) > $high) at last glucose_reading` |
 | `fast_rise` | `delta(glucose[$rise_minutes]) >= $rise at last glucose_reading` |
 | `fast_drop` | `delta(glucose[$drop_minutes]) <= -$drop at last glucose_reading` |
-| `no_data` | `count_over_time(glucose_reading) > 0 and no glucose_reading for $no_data_minutes` |
-| `device_battery` | `(last_over_time(battery{device=$device}) < $percent and not last_over_time(charging{device=$device}) = 1) or (count_over_time(device_status{device=$device}) > 0 and no device_status{device=$device} for $battery_minutes)` |
+| `no_data` | `count(glucose_reading) > 0 and no glucose_reading for $no_data_minutes` |
+| `device_battery` | `(last(battery{device=$device}) < $percent and not last(charging{device=$device}) = 1) or (count(device_status{device=$device}) > 0 and no device_status{device=$device} for $battery_minutes)` |
 
 - A check asks each rule of one series of the site (`utils/siteseries`), at the time now. No alarm has code of its
   own for this:
@@ -399,7 +399,7 @@ suggestion rules compare each rule with the code of today, for the same data.
   parts:
   - `no glucose_reading >= $low for $low_minutes`: no reading of the minutes was at or over the low. A reading that
     did not come does not stop the alarm.
-  - `last_over_time(glucose_reading offset $low_minutes) < $low`: the newest reading before the minutes was under
+  - `last(glucose_reading offset $low_minutes) < $low`: the newest reading before the minutes was under
     the low too. One low reading with no reading before it does not start the alarm.
 - The repeat time, the louder alarm that makes an alarm quiet, and the snooze are the state of an alarm. They stay
   in `utils/alarms`.
@@ -480,6 +480,7 @@ check. PromQL is also a poor fit for events: "insulin, then carbs" has no simple
 
 | Topic | PromQL | SugarQL |
 |---|---|---|
+| Names of functions | `last_over_time`, `sum_over_time`, `count_over_time` | `last`, `sum`, `count` |
 | Result | A list of series | True or false at a time |
 | `and`, `or` | Set operations on series with the same labels | Boolean. Use `With` to join metrics of one device. |
 | A range | Open at its start | The two ends are in the range |
