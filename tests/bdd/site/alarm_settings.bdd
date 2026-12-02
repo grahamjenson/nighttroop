@@ -16,7 +16,20 @@ ASSERT_VISIBLE #alarm_settings_page h2:text-is("Lows")
 ASSERT_VISIBLE #alarm_settings_page h2:text-is("No Data")
 ASSERT_NOT_VISIBLE #site--alarms--site--units
 ASSERT_TEXT_VISIBLE Urgent Low Under (mmol/L)
-ASSERT_TEXT_EQUALS #site--alarms--site--alarm_urgent_low_enabled>option[value=""] Default (Off)
+ASSERT_VISIBLE #site--alarms--site--alarm_urgent_low_enabled--switch[data-on="false"]
+// An alarm is turned on or off with a switch, which says Off. While it is off its other settings are dimmed; turned
+// on, they are not, before it is saved
+ASSERT_VISIBLE #site--alarms--site--alarm_low_enabled--switch >> text=Off
+ASSERT_COUNT #alarm_settings_page div[data-alarm-of="low"][data-alarm-column="site--alarms--site--"].opacity-50:has(#site--alarms--site--range_low) 1
+ASSERT_COUNT #alarm_settings_page div[data-alarm-of="low"][data-alarm-column="site--alarms--site--"].opacity-50:has(#site--alarms--site--alarm_low_minutes) 1
+CLICK #site--alarms--site--alarm_low_enabled--switch
+ASSERT_VISIBLE #site--alarms--site--alarm_low_enabled--switch[data-on="true"] >> text=On
+ASSERT_COUNT #alarm_settings_page div[data-alarm-of="low"][data-alarm-column="site--alarms--site--"].opacity-50 0
+// The urgent low's settings are still dimmed, and so are the low's in the other column
+ASSERT_COUNT #alarm_settings_page div[data-alarm-of="urgent_low"][data-alarm-column="site--alarms--site--"].opacity-50:has(#site--alarms--site--range_urgent_low) 1
+ASSERT_COUNT #alarm_settings_page div[data-alarm-of="low"][data-alarm-column="site--alarms--identity--"].opacity-50:has(#site--alarms--identity--range_low) 1
+CLICK #site--alarms--site--alarm_low_enabled--switch
+ASSERT_VISIBLE #site--alarms--site--alarm_low_enabled--switch[data-on="false"] >> text=Off
 ASSERT_VISIBLE #site--alarms--site--range_urgent_low[placeholder="Default (3.1)"]
 ASSERT_VISIBLE #site--alarms--site--alarm_low_minutes[placeholder="Default (5)"]
 // The predicted low follows the trend 20 minutes ahead by default
@@ -53,7 +66,7 @@ ASSERT_TEXT_EQUALS #site--alarms--about--low>details>dl>dd[data-alarm-value="$lo
 SCREENSHOT alarm_settings
 
 // The site turns on its urgent low at 3.5 mmol/L
-INPUT #site--alarms--site--alarm_urgent_low_enabled true
+CLICK #site--alarms--site--alarm_urgent_low_enabled--switch
 INPUT #site--alarms--site--range_urgent_low 3.5
 CLICK #site--alarms--site--save
 ASSERT_STATUS 200
@@ -63,9 +76,9 @@ ASSERT_TEXT_VISIBLE Settings Saved
 // Opened afresh, at the top of the page without the saved toasts
 GOTO /settings/alarms
 ASSERT_STATUS 200
-ASSERT_TEXT_EQUALS #site--alarms--site--alarm_urgent_low_enabled>option[selected] On
+ASSERT_VISIBLE #site--alarms--site--alarm_urgent_low_enabled--switch[data-on="true"]
 ASSERT_VISIBLE #site--alarms--site--range_urgent_low[value="3.5"]
-ASSERT_TEXT_EQUALS #site--alarms--identity--alarm_urgent_low_enabled>option[value=""] Site setting (On)
+ASSERT_VISIBLE #site--alarms--identity--alarm_urgent_low_enabled--switch[data-on="true"] [data-alarm-follows]
 ASSERT_VISIBLE #site--alarms--identity--range_urgent_low[placeholder="Site setting (3.5)"]
 // What the urgent low says of itself follows the settings: it is on, at 3.5
 ASSERT_TEXT_EQUALS #site--alarms--about--urgent_low--state On for you
@@ -86,8 +99,8 @@ ASSERT_TEXT_VISIBLE Urgent Low Under (mg/dL)
 ASSERT_VISIBLE #site--alarms--site--range_urgent_low[value="63"]
 
 // The admin turns the urgent low off just for themselves, and a low on, for 10 minutes under 80 mg/dL
-INPUT #site--alarms--identity--alarm_urgent_low_enabled false
-INPUT #site--alarms--identity--alarm_low_enabled true
+CLICK #site--alarms--identity--alarm_urgent_low_enabled--switch
+CLICK #site--alarms--identity--alarm_low_enabled--switch
 INPUT #site--alarms--identity--range_low 80
 INPUT #site--alarms--identity--alarm_low_minutes 10
 CLICK #site--alarms--identity--save
@@ -96,15 +109,19 @@ ASSERT_TEXT_VISIBLE Settings Saved
 // Opened afresh, at the top of the page without the saved toasts
 GOTO /settings/alarms
 ASSERT_STATUS 200
-ASSERT_TEXT_EQUALS #site--alarms--identity--alarm_urgent_low_enabled>option[selected] Off
-ASSERT_TEXT_EQUALS #site--alarms--site--alarm_urgent_low_enabled>option[selected] On
-ASSERT_TEXT_EQUALS #site--alarms--identity--alarm_low_enabled>option[selected] On
+ASSERT_VISIBLE #site--alarms--identity--alarm_urgent_low_enabled--switch[data-on="false"]
+// An alarm that was changed is set: it no longer follows the site, which has it on
+ASSERT_NOT_VISIBLE #site--alarms--identity--alarm_urgent_low_enabled--switch [data-alarm-follows]
+// One that was not changed still follows the site
+ASSERT_VISIBLE #site--alarms--identity--alarm_high_enabled--switch[data-on="false"] [data-alarm-follows]
+ASSERT_VISIBLE #site--alarms--site--alarm_urgent_low_enabled--switch[data-on="true"]
+ASSERT_VISIBLE #site--alarms--identity--alarm_low_enabled--switch[data-on="true"]
 ASSERT_VISIBLE #site--alarms--identity--range_low[value="80"]
 ASSERT_VISIBLE #site--alarms--identity--alarm_low_minutes[value="10"]
 SCREENSHOT alarm_settings_identity
 
 // The admin turns on a fast drop, of 27 mg/dL within 10 minutes
-INPUT #site--alarms--identity--alarm_fast_drop_enabled true
+CLICK #site--alarms--identity--alarm_fast_drop_enabled--switch
 INPUT #site--alarms--identity--alarm_fast_drop 27
 INPUT #site--alarms--identity--alarm_fast_drop_minutes 10
 CLICK #site--alarms--identity--save
@@ -113,13 +130,13 @@ ASSERT_TEXT_VISIBLE Settings Saved
 // Opened afresh, at the top of the page without the saved toasts
 GOTO /settings/alarms
 ASSERT_STATUS 200
-ASSERT_TEXT_EQUALS #site--alarms--identity--alarm_fast_drop_enabled>option[selected] On
+ASSERT_VISIBLE #site--alarms--identity--alarm_fast_drop_enabled--switch[data-on="true"]
 ASSERT_VISIBLE #site--alarms--identity--alarm_fast_drop[value="27"]
 ASSERT_VISIBLE #site--alarms--identity--alarm_fast_drop_minutes[value="10"]
 SCREENSHOT alarm_settings_fast_drop
 
 // The admin turns on the predicted low, following the trend 30 minutes ahead to their 80 mg/dL low
-INPUT #site--alarms--identity--alarm_low_prediction_enabled true
+CLICK #site--alarms--identity--alarm_low_prediction_enabled--switch
 INPUT #site--alarms--identity--alarm_low_prediction_minutes 30
 CLICK #site--alarms--identity--save
 ASSERT_STATUS 200
@@ -127,7 +144,7 @@ ASSERT_TEXT_VISIBLE Settings Saved
 // Opened afresh, at the top of the page without the saved toasts
 GOTO /settings/alarms
 ASSERT_STATUS 200
-ASSERT_TEXT_EQUALS #site--alarms--identity--alarm_low_prediction_enabled>option[selected] On
+ASSERT_VISIBLE #site--alarms--identity--alarm_low_prediction_enabled--switch[data-on="true"]
 ASSERT_VISIBLE #site--alarms--identity--alarm_low_prediction_minutes[value="30"]
 SCREENSHOT alarm_settings_predicted_low
 
@@ -170,7 +187,7 @@ WINDOW 1280x1400
 GOTO /settings/alarms
 ASSERT_STATUS 200
 ASSERT_VISIBLE #alarm_settings_page h2:text-is("Device Battery")
-ASSERT_TEXT_EQUALS #site--alarms--site--alarm_device_battery_low_enabled>option[value=""] Default (Off)
+ASSERT_VISIBLE #site--alarms--site--alarm_device_battery_low_enabled--switch[data-on="false"]
 ASSERT_TEXT_EQUALS #site--alarms--site--alarm_device_battery_low_device>option[value=""] No device
 ASSERT_VISIBLE #site--alarms--site--alarm_device_battery_low_percent[placeholder="Default (20)"]
 ASSERT_VISIBLE #site--alarms--site--alarm_device_battery_low_percent[inputmode="numeric"]
@@ -190,7 +207,7 @@ GOTO {{ .site_url }}/settings/alarms
 ASSERT_STATUS 200
 ASSERT_TEXT_EQUALS #site--alarms--site--alarm_device_battery_low_device>option[value="loop://iPhone"] loop://iPhone
 ASSERT_TEXT_EQUALS #site--alarms--site--alarm_device_battery_low_device>option[value="watch"] watch
-INPUT #site--alarms--site--alarm_device_battery_low_enabled true
+CLICK #site--alarms--site--alarm_device_battery_low_enabled--switch
 INPUT #site--alarms--site--alarm_device_battery_low_device loop://iPhone
 INPUT #site--alarms--site--alarm_device_battery_low_percent 25
 CLICK #site--alarms--site--save
@@ -200,7 +217,7 @@ ASSERT_TEXT_VISIBLE Settings Saved
 // It is saved, and the admin's own alarm follows the site's
 GOTO {{ .site_url }}/settings/alarms
 ASSERT_STATUS 200
-ASSERT_TEXT_EQUALS #site--alarms--site--alarm_device_battery_low_enabled>option[selected] On
+ASSERT_VISIBLE #site--alarms--site--alarm_device_battery_low_enabled--switch[data-on="true"]
 ASSERT_TEXT_EQUALS #site--alarms--site--alarm_device_battery_low_device>option[selected] loop://iPhone
 ASSERT_VISIBLE #site--alarms--site--alarm_device_battery_low_percent[value="25"]
 ASSERT_TEXT_EQUALS #site--alarms--identity--alarm_device_battery_low_device>option[value=""] Site setting (loop://iPhone)

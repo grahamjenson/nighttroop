@@ -17,6 +17,7 @@ site:
       yours: "Yours"
       save_yours: "Save Your Settings"
       site_setting: "Site setting ({{.Value}})"
+      follows_site: "follows the site"
       save_other: "Save {{.Name}}'s Settings"
       site_scope: "For everyone on this site"
       yours_scope: "For you only"
