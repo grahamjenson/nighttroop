@@ -78,6 +78,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.cGMDaysWrittenSinceStmt, err = db.PrepareContext(ctx, cGMDaysWrittenSince); err != nil {
 		return nil, fmt.Errorf("error preparing query CGMDaysWrittenSince: %w", err)
 	}
+	if q.cGMReadingsBeforeStmt, err = db.PrepareContext(ctx, cGMReadingsBefore); err != nil {
+		return nil, fmt.Errorf("error preparing query CGMReadingsBefore: %w", err)
+	}
 	if q.cGMReadingsOfDayStmt, err = db.PrepareContext(ctx, cGMReadingsOfDay); err != nil {
 		return nil, fmt.Errorf("error preparing query CGMReadingsOfDay: %w", err)
 	}
@@ -735,6 +738,11 @@ func (q *Queries) Close() error {
 	if q.cGMDaysWrittenSinceStmt != nil {
 		if cerr := q.cGMDaysWrittenSinceStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing cGMDaysWrittenSinceStmt: %w", cerr)
+		}
+	}
+	if q.cGMReadingsBeforeStmt != nil {
+		if cerr := q.cGMReadingsBeforeStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing cGMReadingsBeforeStmt: %w", cerr)
 		}
 	}
 	if q.cGMReadingsOfDayStmt != nil {
@@ -1734,6 +1742,7 @@ type Queries struct {
 	allTempBasalsStmt                           *sql.Stmt
 	allTempTargetsStmt                          *sql.Stmt
 	cGMDaysWrittenSinceStmt                     *sql.Stmt
+	cGMReadingsBeforeStmt                       *sql.Stmt
 	cGMReadingsOfDayStmt                        *sql.Stmt
 	clearDeviceReportStatusesStmt               *sql.Stmt
 	clearOldDeviceReportJSONStmt                *sql.Stmt
@@ -1946,6 +1955,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		allTempBasalsStmt:                           q.allTempBasalsStmt,
 		allTempTargetsStmt:                          q.allTempTargetsStmt,
 		cGMDaysWrittenSinceStmt:                     q.cGMDaysWrittenSinceStmt,
+		cGMReadingsBeforeStmt:                       q.cGMReadingsBeforeStmt,
 		cGMReadingsOfDayStmt:                        q.cGMReadingsOfDayStmt,
 		clearDeviceReportStatusesStmt:               q.clearDeviceReportStatusesStmt,
 		clearOldDeviceReportJSONStmt:                q.clearOldDeviceReportJSONStmt,

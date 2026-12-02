@@ -151,3 +151,45 @@ func TestValuesAreWrittenInAnyOrder(t *testing.T) {
 		})
 	}
 }
+
+// A metric's value at a time is its newest at or before the time while it holds: glucose 12 minutes after its
+// reading, a value of a label the newest of any, and a loader runs to give it
+func TestLast(t *testing.T) {
+	minute := func(m int) time.Time { return noon.Add(time.Duration(m) * time.Minute) }
+	s := New(minute(-60), minute(60), time.UTC)
+	s.Set(GlucoseReading, minute(-20), 100)
+	s.Set(GlucoseReading, minute(0), 120)
+	s.Set(Battery, minute(-5), 40, "device", "phone")
+	s.Set(Battery, minute(-3), 60, "device", "pump")
+	s.Load(COB, func(s *Series) error { s.Set(COB, minute(-10), 25); return nil })
+	tests := []struct {
+		name   string
+		metric string
+		at     int
+		want   float64
+		has    bool
+	}{
+		{"a reading at its time", Glucose, 0, 120, true},
+		{"a reading 12 minutes after", Glucose, 12, 120, true},
+		{"a reading 13 minutes after", Glucose, 13, 0, false},
+		{"the reading before", Glucose, -10, 100, true},
+		{"before any reading", Glucose, -21, 0, false},
+		{"of the event a state is of", GlucoseReading, -5, 100, true},
+		{"the newest of any label", Battery, 0, 60, true},
+		{"the only label then", Battery, -4, 40, true},
+		{"from its loader", COB, 0, 25, true},
+		{"of a metric with none", IOB, 0, 0, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			last, ok := s.Last(tt.metric, minute(tt.at))
+			require.Equal(t, tt.has, ok)
+			require.Equal(t, tt.want, last.Value)
+		})
+	}
+	// A scope keeps only its label's
+	last, ok := s.With("device", "phone").Last(Battery, minute(0))
+	require.True(t, ok)
+	require.Equal(t, 40.0, last.Value)
+	require.Equal(t, minute(-5), last.At)
+}

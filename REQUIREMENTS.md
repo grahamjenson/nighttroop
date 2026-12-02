@@ -1476,26 +1476,40 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
   | A name with sleep or night | `sleep` |
   | AAPS `Custom` and `Wear`, Loop's `Custom Override`, all other names | None. A person sorts it. |
 
-- Apps send no reason with a bolus or with carbs. The reason the site suggests for one, the first that applies:
-  1. Carbs and a dose 15 minutes or less from each other: `meal`.
-  2. A dose 30 minutes or less before its carbs (a pre-bolus), and those carbs: `meal`.
-  3. A dose of 2 U or less in the 15 minutes after a site change or a cannula fill: `prime`.
+- Apps send no reason with a bolus or with carbs. The site suggests a reason for one from signals. A signal is a
+  sign of a reason, and has a weight.
+- The signals of the record and of the glucose near it, with the weight of each:
+  1. Carbs and a dose 15 minutes or less from each other: `meal` (4).
+  2. A dose 30 minutes or less before its carbs (a pre-bolus), and those carbs: `meal` (4).
+  3. A dose of 2 U or less in the 15 minutes after a site change or a cannula fill: `prime` (6).
   4. 20 g of carbs or less, with no dose in 30 minutes:
-     - while glucose is below the range: `low`;
-     - while glucose is less than 20 mg/dL above the low of the range, or not above the range and falling:
-       `prevent-low`;
-     - while glucose is above the range: `high`. The carbs are entered so that the loop gives insulin.
-  5. More than 20 g of carbs with no dose in 30 minutes, if glucose is not below the range: `meal`. The loop gives
-     the insulin for it.
+     - while glucose is below the range: `low` (2);
+     - while glucose is in range, and less than 20 mg/dL above the low of the range or falling: `prevent-low` (2);
+     - while glucose is above the range: `high` (2). The carbs are entered so that the loop gives insulin.
+  5. More than 20 g of carbs with no dose in 30 minutes, if glucose is not below the range: `meal` (2). The loop
+     gives the insulin for it.
   6. A dose with no carbs in 30 minutes:
-     - while glucose is above the range: `high`;
-     - while the loop reports 10 g or more of carbs on board: `meal`;
-     - while glucose is in range or above and rising: `prevent-high`.
+     - while glucose is above the range: `high` (2);
+     - while the loop reports 10 g or more of carbs on board: `meal` (2);
+     - while glucose is in range and rising: `prevent-high` (2).
   7. In the night (00:00 to 05:59), 20 g of carbs or less with no dose in 30 minutes: `low` with no glucose
-     reading, `prevent-low` with one.
-  8. In the night, a dose with no carbs in 30 minutes: `high` with no glucose reading, `prevent-high` with one.
-  9. If none applies, the site suggests none.
-- The site suggests with SugarQL rules (`reasons.Rules`, `docs/sugarql.md`):
+     reading, `prevent-low` with glucose in range (2).
+  8. In the night, a dose with no carbs in 30 minutes: `high` with no glucose reading, `prevent-high` with glucose
+     in range (2).
+- The signals of the alarms. An alarm is a signal if its rule was true in the 20 minutes before carbs, or in the 30
+  minutes before a dose:
+  - Carbs: the low alarm is `low` (2), and the urgent low alarm is `low` (1).
+  - Carbs while glucose is in range: the predicted low alarm and the fast drop alarm are each `prevent-low` (2).
+  - A dose: the high alarm is `high` (2), and the urgent high alarm is `high` (1).
+  - A dose while glucose is in range: the fast rise alarm is `prevent-high` (2).
+  - An urgent alarm has half the weight, because its alarm that is not urgent is almost always true with it.
+  - The alarms use the site's own settings, not the settings of the identity that reads the page. An alarm is a
+    signal if it is on or off.
+- The site adds the weights of the signals that are true for each reason. It suggests the reason with the largest
+  sum, if the sum is 2 or more and larger than the sum of each other reason. If not, the site suggests none.
+- Glucose gives one reason of a side: `low` below the range, `prevent-low` or `prevent-high` in range, and `high`
+  above the range. Thus the signals of one side do not outweigh each other.
+- The site suggests with SugarQL rules (`reasons.SignalsOf`, `docs/sugarql.md`):
   - A dose is one that a person gave. The doses of a loop are not in the rules.
   - Glucose is the newest reading of the 12 minutes before the record. With no such reading, there is no glucose
     reading.
@@ -1504,7 +1518,7 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
   - The carbs on board are the newest that the loop reported in the 15 minutes before the record.
   - A dose or carbs is with the other if any of the other is in the time, not only the nearest.
 - On the Review page, a record shows falling or rising if glucose changes by 5 mg/dL or more for each 5 minutes,
-  from the reading about 15 minutes before.
+  from the reading about 15 minutes before. If no reading is that old, the trend is from the reading before.
 
 #### Review page
 
@@ -1529,10 +1543,12 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
   - The time of day in large text, in the settings' timezone.
   - A **Night** mark, and the time in the dark colour, if the time is from 00:00 to 05:59.
   - The units of insulin or the grams of carbs, with the food's name.
-  - The glucose reading at most 15 minutes from it, in the settings' units, with ↓ if glucose was falling and ↑ if it was rising.
+  - Its glucose: the newest reading of the 12 minutes before it, in the settings' units, with ↓ if glucose was
+    falling and ↑ if it was rising.
   - The reading has the colour of its range, from the range settings: an urgent low and an urgent high are filled, a
     low and a high are coloured text. Its title says the range. Example: "Urgent low".
-  - The loop's IOB and COB at most 15 minutes from it. A value that is not known is a dash.
+  - The loop's IOB and COB: the newest that the loop reported in the 15 minutes before it. A value that is not
+    known is a dash.
   - A menu of the reasons the record can have, with the suggested reason selected. The menu does not say which
     reason is suggested.
   - A **Save** button.

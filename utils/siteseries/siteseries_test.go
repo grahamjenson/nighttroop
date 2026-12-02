@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/models/nightscoutmodels"
 	"nighttroop.t1d.nz/utils/sugarql"
 	"nighttroop.t1d.nz/utils/testutils"
 )
@@ -127,4 +128,74 @@ func TestTheSeriesBeforeAnEarlierTime(t *testing.T) {
 	require.True(t, is)
 	// A time after now is now
 	require.True(t, now.Equal(Before(t.Context(), q, time.Hour, now.Add(time.Hour), now, time.UTC).To()))
+	// The newest reading before a series of a time in the past is at its start, however long ago the newest reading of
+	// all is after it: the series reads the readings back from its own end
+	q = site(t, []reading{{8 * 60, 90, "cgm"}, {30, 130, "cgm"}}, nil)
+	earlier = now.Add(-3 * time.Hour)
+	s = Before(t.Context(), q, time.Hour, earlier, now, time.UTC)
+	is, err = s.At(sugarql.MustParse("count(glucose_reading) = 1 and last(glucose_reading) = 90"), earlier, nil)
+	require.NoError(t, err)
+	require.True(t, is)
+}
+
+// The records of a site in its series: the doses a person gave and not a loop's, the carbs, the site changes, and the
+// IOB and COB a loop reported. Each is read the first time a rule asks of it.
+func TestTheRecordsOfASite(t *testing.T) {
+	q := site(t, nil, nil)
+	ctx, ago := t.Context(), func(m int) int64 { return now.Add(-time.Duration(m) * time.Minute).UnixMilli() }
+	doses := []sitedb.CreateInsulinDoseParams{
+		{ID: "bolus", Dose: 4, OccurredAt: ago(30)},
+		{ID: "automatic", Dose: 0.3, Automatic: new(true), OccurredAt: ago(25)},
+		{ID: "aaps-smb", Dose: 0.2, DoseType: new("SMB"), OccurredAt: ago(20)},
+		{ID: "trio-smb", Dose: 0.1, OccurredAt: ago(15)},
+	}
+	for _, dose := range doses {
+		dose.CreatedByIdentityName = "test"
+		_, err := q.CreateInsulinDose(ctx, dose)
+		require.NoError(t, err)
+	}
+	for i, carbs := range []*float64{new(45.0), new(0.0), nil} {
+		_, err := q.CreateFoodIntake(ctx, sitedb.CreateFoodIntakeParams{ID: fmt.Sprint("food", i), Carbs: carbs, OccurredAt: ago(30 + i), CreatedByIdentityName: "test"})
+		require.NoError(t, err)
+	}
+	for _, group := range []sitedb.CreateEventGroupParams{
+		{ID: "smb", GroupType: string(nightscoutmodels.SMB), InsulinDoseID: new("trio-smb"), OccurredAt: ago(15)},
+		{ID: "site", GroupType: string(nightscoutmodels.SiteChange), OccurredAt: ago(60)},
+		{ID: "fill", GroupType: string(nightscoutmodels.CannulaFill), OccurredAt: ago(55)},
+	} {
+		group.CreatedByIdentityName = "test"
+		_, err := q.CreateEventGroup(ctx, group)
+		require.NoError(t, err)
+	}
+	for i, report := range []struct {
+		ago      int
+		iob, cob float64
+	}{{130, 0.5, 0}, {10, 3.2, 40}} {
+		_, err := q.CreateDeviceReport(ctx, sitedb.CreateDeviceReportParams{ID: fmt.Sprint("loop", i), OccurredAt: ago(report.ago), LoopIob: &report.iob,
+			LoopCob: &report.cob, CreatedByDeviceName: new("phone"), CreatedByIdentityName: "test"})
+		require.NoError(t, err)
+	}
+	tests := []struct {
+		rule   string
+		loaded []string
+	}{
+		{"sum(insulin[2h]) = 4 and count(insulin[2h]) = 1", []string{sugarql.Insulin}},
+		{"sum(carbs[2h]) = 45 and count(carbs[2h]) = 1", []string{sugarql.Carbs}},
+		{"count(site_change[2h]) = 2", []string{sugarql.SiteChange}},
+		{"iob = 3.2 and cob = 40", []string{sugarql.IOB, sugarql.COB}},
+		{"count(iob[2h]) = 2 and count(cob[2h]) = 2", []string{sugarql.IOB, sugarql.COB}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.rule, func(t *testing.T) {
+			s := Last(ctx, q, 2*time.Hour, now, time.UTC)
+			is, err := s.At(sugarql.MustParse(tt.rule), now, nil)
+			require.NoError(t, err)
+			require.True(t, is)
+			require.Equal(t, tt.loaded, s.Loaded())
+		})
+	}
+	given, err := GivenDoses(ctx, q, ago(120), ago(0), 100)
+	require.NoError(t, err)
+	require.Len(t, given, 1)
+	require.Equal(t, "bolus", given[0].ID)
 }
