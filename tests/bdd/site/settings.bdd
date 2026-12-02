@@ -84,14 +84,16 @@ ASSERT_TEXT_VISIBLE invalid timezone
 ASSERT_VISIBLE #toaster [data-tui-toast][data-variant="error"]:has-text("invalid timezone")
 SCREENSHOT invalid_timezone_toast
 
-// Times are shown in the site's timezone and date format, as the admin has none of their own
+// Times are shown in the site's timezone and date format, as the admin has none of their own. The reading is given
+// its time, the minute the test started, so the steps check that minute however long they take, over the end of an hour
 GOTO /data/glucose
 ASSERT_STATUS 200
 CLICK #site--glucose--add
 INPUT #site--glucose--create--reading 120
+INPUT #site--glucose--create--occurred-at {{ started "Pacific/Auckland" "2006-01-02T15:04" }}
 CLICK #site--glucose--create--submit
 ASSERT_STATUS 201
-ASSERT_TEXT_VISIBLE {{ now "Pacific/Auckland" "02/01/2006 15:" }}
+ASSERT_TEXT_VISIBLE {{ started "Pacific/Auckland" "02/01/2006 15:04:00" }}
 SCREENSHOT glucose_in_site_timezone
 
 // The admin's own timezone is used over the site's
@@ -103,7 +105,7 @@ ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE Settings Saved
 GOTO /data/glucose
 ASSERT_STATUS 200
-ASSERT_TEXT_VISIBLE {{ now "Asia/Kathmandu" "02/01/2006 15:" }}
+ASSERT_TEXT_VISIBLE {{ started "Asia/Kathmandu" "02/01/2006 15:04:00" }}
 SCREENSHOT glucose_in_identity_timezone
 
 // The admin's own date format is used over the site's on every page: a data page, its details and the summary
@@ -115,15 +117,15 @@ ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE Settings Saved
 GOTO /data/glucose
 ASSERT_STATUS 200
-ASSERT_TEXT_VISIBLE {{ now "Asia/Kathmandu" "01/02/2006 15:" }}
+ASSERT_TEXT_VISIBLE {{ started "Asia/Kathmandu" "01/02/2006 15:04:00" }}
 SCREENSHOT glucose_in_identity_date_format
 CLICK #glucoseReadingsTable tbody tr >> nth=0
-ASSERT_VISIBLE #site--glucose--details >> text={{ now "Asia/Kathmandu" "01/02/2006 15:" }} >> nth=0
+ASSERT_VISIBLE #site--glucose--details >> text={{ started "Asia/Kathmandu" "01/02/2006 15:04:00" }} >> nth=0
 SCREENSHOT glucose_details_in_identity_date_format
 CLICK #site--glucose--details--close
 GOTO /
 ASSERT_STATUS 200
-ASSERT_VISIBLE #site--summary--glucose--ago[title^="{{ now "Asia/Kathmandu" "01/02/2006 15:" }}"]
+ASSERT_VISIBLE #site--summary--glucose--ago[title^="{{ started "Asia/Kathmandu" "01/02/2006 15:04:00" }}"]
 SCREENSHOT summary_in_identity_date_format
 
 // The admin's own time format is used over the default's: 12-hour without seconds, so a phone's table is narrower
@@ -135,7 +137,7 @@ ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE Settings Saved
 GOTO /data/glucose
 ASSERT_STATUS 200
-ASSERT_TEXT_VISIBLE {{ now "Asia/Kathmandu" "01/02/2006 03:" }}
+ASSERT_TEXT_VISIBLE {{ started "Asia/Kathmandu" "01/02/2006 03:04 PM" }}
 ASSERT_VISIBLE #glucoseReadingsTable tbody tr >> nth=0 >> td >> nth=0 >> text=/^\S+ \d\d:\d\d [AP]M$/
 SCREENSHOT glucose_in_identity_time_format
 

@@ -3,6 +3,7 @@ package flow
 import (
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/pquerna/otp/totp"
 	"github.com/stretchr/testify/require"
@@ -70,4 +71,26 @@ func TestRender(t *testing.T) {
 	code, err := Render(`{{ totp "JBSWY3DPEHPK3PXP" }}`, ctx)
 	require.NoError(t, err)
 	require.True(t, totp.Validate(code, "JBSWY3DPEHPK3PXP"))
+}
+
+// started is one time for every step of a scenario, in each timezone, where now is the time of each step
+func TestRenderStartedIsOneTimeForAScenario(t *testing.T) {
+	ctx := map[string]any{}
+	started := func(ctx map[string]any, zone string) time.Time {
+		text, err := Render(`{{ started "`+zone+`" "`+time.RFC3339Nano+`" }}`, ctx)
+		require.NoError(t, err)
+		at, err := time.Parse(time.RFC3339Nano, text)
+		require.NoError(t, err)
+		return at
+	}
+	first := started(ctx, "UTC")
+	time.Sleep(2 * time.Millisecond)
+	later := started(ctx, "Asia/Kathmandu")
+	require.True(t, first.Equal(later), "%s and %s", first, later)
+	_, offset := later.Zone()
+	require.Equal(t, 5*3600+45*60, offset)
+	// Another scenario has its own
+	require.True(t, started(map[string]any{}, "UTC").After(first))
+	_, err := Render(`{{ started "Mars/Olympus" "15:04" }}`, ctx)
+	require.Error(t, err)
 }
