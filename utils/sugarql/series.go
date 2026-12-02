@@ -53,13 +53,13 @@ type Schema map[string]Def
 // search, so a rule of 10 days costs what one of 15 minutes does.
 type Series struct {
 	*data
+	// Schema is what each metric is. It is Catalog unless As gives another.
+	Schema Schema
 	// scope are the labels a metric must have to be asked of, which With sets
 	scope map[string]string
 }
 
 type data struct {
-	// Schema is what each metric is. It is Catalog unless its caller sets another.
-	Schema Schema
 	// from and to are the times the series is of, in milliseconds, both of it
 	from, to int64
 	location *time.Location
@@ -82,7 +82,7 @@ func New(from, to time.Time, location *time.Location) *Series {
 	if to.Sub(from) > MaxRange {
 		from = to.Add(-MaxRange)
 	}
-	return &Series{data: &data{Schema: Catalog, from: from.UnixMilli(), to: to.UnixMilli(), location: location, tracks: map[string]*track{},
+	return &Series{Schema: Catalog, data: &data{from: from.UnixMilli(), to: to.UnixMilli(), location: location, tracks: map[string]*track{},
 		set: map[string]bool{}, metrics: map[string][]string{}, labels: map[string]map[string]string{}, loaders: map[string]func(*Series) error{}}}
 }
 
@@ -195,7 +195,13 @@ func (s *Series) With(label, value string) *Series {
 		scope = map[string]string{}
 	}
 	scope[label] = value
-	return &Series{data: s.data, scope: scope}
+	return &Series{data: s.data, Schema: s.Schema, scope: scope}
+}
+
+// As is the series with its metrics as another schema says they are, of the same values: as an alarm's, for which
+// glucose is the newest reading however old it is
+func (s *Series) As(schema Schema) *Series {
+	return &Series{data: s.data, Schema: schema, scope: s.scope}
 }
 
 // Values are the values the metrics of the series have of a label, in order, as each device. It runs every loader.

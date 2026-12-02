@@ -26,7 +26,7 @@ var tokens = regexp.MustCompile(`^\s*(\d+(?:\.\d+)?[mhd]\b|\d+(?:\.\d+)?|\$[a-z_
 var (
 	functions = []string{"last_over_time", "sum_over_time", "count_over_time", "min_over_time", "max_over_time", "avg_over_time",
 		"delta", "predict_linear", "extrapolate", "absent_over_time"}
-	words     = []string{"and", "or", "not", "no", "then", "until", "within", "for", "in", "last", "next"}
+	words     = []string{"and", "or", "not", "no", "then", "until", "within", "for", "in", "last", "next", "at"}
 	operators = []string{"<", "<=", ">", ">=", "=", "!="}
 )
 
@@ -198,9 +198,29 @@ func (p *parser) step() (Query, *SyntaxError) {
 	return sequence, nil
 }
 
-// term reads an ask, with "no" or "not" before it and a window after it. After "then" the window is not read: its
-// "within" is the "then"'s.
+// term reads an ask with its window, and "at last" and a metric after it: the rule is then asked at the newest
+// value of the metric
 func (p *parser) term(window bool) (Query, *SyntaxError) {
+	query, err := p.windowed(window)
+	for err == nil && p.take("at") {
+		if err = p.expect("last"); err != nil {
+			break
+		}
+		name := p.next()
+		if !metric(name) {
+			return nil, p.fail(1, "%q is not a metric", name)
+		}
+		query = AtLast{Of: query, Metric: name}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return query, nil
+}
+
+// windowed reads an ask, with "no" or "not" before it and a window after it. After "then" the window is not read:
+// its "within" is the "then"'s.
+func (p *parser) windowed(window bool) (Query, *SyntaxError) {
 	if p.take("not") {
 		of, err := p.term(window)
 		if err != nil {

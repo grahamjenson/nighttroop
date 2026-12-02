@@ -515,11 +515,35 @@ func (q Seq) String() string {
 // sub is a rule as a part of a sequence that can have a window: in brackets if it has words of its own
 func sub(q Query) string {
 	switch q.(type) {
-	case And, Or, Seq:
+	case And, Or, Seq, Not:
 		return "(" + q.String() + ")"
 	}
 	return q.String()
 }
+
+// AtLast asks a rule at the time of the newest value of a metric, at or before the time it is asked at: "glucose <
+// 70 for 15m at last glucose_reading" is measured by readings, so time that passes with no reading does not make it
+// true, and does not stop it. With no value of the metric it is False.
+type AtLast struct {
+	Of     Query
+	Metric string
+}
+
+func (q AtLast) eval(s *Series, at int64, vars Vars) (Truth, []string) {
+	newest, has := int64(0), false
+	for _, k := range s.keys(q.Metric, nil) {
+		entries := s.tracks[k].read()
+		if n := from(entries, at+1) - 1; n >= 0 && (!has || entries[n].at > newest) {
+			newest, has = entries[n].at, true
+		}
+	}
+	if !has {
+		return False, nil
+	}
+	return q.Of.eval(s, newest, vars)
+}
+
+func (q AtLast) String() string { return sub(q.Of) + " at last " + q.Metric }
 
 // And is True at a time that every one of its rules is True at, and Or at one that any is, in Kleene's logic (see
 // Truth). Not is True at a time its rule is False at, and Unknown at one it is Unknown at.
@@ -599,7 +623,7 @@ func join(rules []Query, word string) string {
 		// A rule of both words says in brackets which is asked first. A Not's or a Window's words would take what
 		// follows them, so each is in brackets too.
 		switch rule.(type) {
-		case And, Or, Not, Window, Seq:
+		case And, Or, Not, Window, Seq, AtLast:
 			parts[i] = "(" + parts[i] + ")"
 		}
 	}
@@ -623,6 +647,8 @@ func visit(q Query, each func(Query)) {
 		}
 	case Not:
 		visit(q.Of, each)
+	case AtLast:
+		visit(q.Of, each)
 	case Window:
 		visit(q.Of, each)
 	case Seq:
@@ -644,6 +670,8 @@ func Metrics(q Query) []string {
 		case Is:
 			name = q.Metric
 		case Agg:
+			name = q.Metric
+		case AtLast:
 			name = q.Metric
 		}
 		if name != "" && name != Hour {
@@ -670,6 +698,9 @@ func (s *Series) marks(q Query, vars Vars) marks {
 		}
 	case Not:
 		return s.marks(q.Of, vars)
+	case AtLast:
+		// Its answer changes only when a value of its metric comes
+		m[q.Metric] = []int64{0}
 	case And:
 		for _, part := range q {
 			m.add(s.marks(part, vars), 0)
@@ -744,6 +775,8 @@ func reach(q Query, vars Vars) (back, ahead time.Duration) {
 		return q.Range.of(vars) + q.Offset.of(vars), 0
 	case Not:
 		return reach(q.Of, vars)
+	case AtLast:
+		return Whole, 0
 	case And, Or:
 		parts, _ := q.(And)
 		if or, ok := q.(Or); ok {

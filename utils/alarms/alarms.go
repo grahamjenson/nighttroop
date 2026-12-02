@@ -1,7 +1,7 @@
 // Package alarms decides, from a person's alarms and recent glucose readings, which alarms are active, which are
 // alerting, and when to notify about them. Whether an alarm is active is the alarm's SugarQL rule, asked
-// of the readings. It does no I/O: its caller gives it the readings, the time and the state it returned last, keeps
-// the new state and sends the notifications.
+// of the site's series. It does no I/O: its caller gives it the series, the time and the state it returned last,
+// keeps the new state and sends the notifications.
 package alarms
 
 import (
@@ -20,8 +20,8 @@ type Alarm interface {
 	// QuietedBy is the louder alarm that says all this one would, so this one does not alert while that one is
 	// active, or "" when there is none
 	QuietedBy() Type
-	// Rule is its condition, a SugarQL rule: the alarm is active while it is true. Its String is the rule to show a
-	// person. A rule of glucose is asked at the newest reading, and the others at now.
+	// Rule is its condition, a SugarQL rule: the alarm is active while it is true of the site's series. Its String
+	// is the rule to show a person. Asked over history (Series.Periods), it is when the alarm was active.
 	Rule() sugarql.Query
 	// Vars are its settings, as the variables of its rule
 	Vars() sugarql.Vars
@@ -88,7 +88,7 @@ func (LowAlarm) Type() Type      { return Low }
 func (LowAlarm) RepeatMs() int64 { return 15 * minute }
 func (LowAlarm) QuietedBy() Type { return UrgentLow }
 
-var lowRule = sugarql.MustParse("glucose < $low for $low_minutes")
+var lowRule = sugarql.MustParse("glucose < $low for $low_minutes at last glucose_reading")
 
 func (LowAlarm) Rule() sugarql.Query { return lowRule }
 func (a LowAlarm) Vars() sugarql.Vars {
@@ -108,7 +108,7 @@ func (PredictedLowAlarm) RepeatMs() int64 { return 15 * minute }
 func (PredictedLowAlarm) QuietedBy() Type { return Low }
 
 // The readings a trend is of are 5 minutes apart or more, so two close together do not make a steep one.
-var predictedLowRule = sugarql.MustParse("delta(glucose[15m]) < 0 and count_over_time(glucose_reading[10m] offset 5m) > 0 and extrapolate(glucose[15m], $predict_minutes) < $low")
+var predictedLowRule = sugarql.MustParse("(delta(glucose[15m]) < 0 and count_over_time(glucose_reading[10m] offset 5m) > 0 and extrapolate(glucose[15m], $predict_minutes) < $low) at last glucose_reading")
 
 func (PredictedLowAlarm) Rule() sugarql.Query { return predictedLowRule }
 func (a PredictedLowAlarm) Vars() sugarql.Vars {
@@ -138,7 +138,7 @@ func (HighAlarm) Type() Type      { return High }
 func (HighAlarm) RepeatMs() int64 { return 15 * minute }
 func (HighAlarm) QuietedBy() Type { return UrgentHigh }
 
-var highRule = sugarql.MustParse("glucose > $high for $high_minutes")
+var highRule = sugarql.MustParse("glucose > $high for $high_minutes at last glucose_reading")
 
 func (HighAlarm) Rule() sugarql.Query { return highRule }
 func (a HighAlarm) Vars() sugarql.Vars {
@@ -156,7 +156,7 @@ func (FastRiseAlarm) Type() Type      { return FastRise }
 func (FastRiseAlarm) RepeatMs() int64 { return 15 * minute }
 func (FastRiseAlarm) QuietedBy() Type { return "" }
 
-var fastRiseRule = sugarql.MustParse("delta(glucose[$rise_minutes]) >= $rise")
+var fastRiseRule = sugarql.MustParse("delta(glucose[$rise_minutes]) >= $rise at last glucose_reading")
 
 func (FastRiseAlarm) Rule() sugarql.Query { return fastRiseRule }
 func (a FastRiseAlarm) Vars() sugarql.Vars {
@@ -174,7 +174,7 @@ func (FastDropAlarm) Type() Type      { return FastDrop }
 func (FastDropAlarm) RepeatMs() int64 { return 15 * minute }
 func (FastDropAlarm) QuietedBy() Type { return "" }
 
-var fastDropRule = sugarql.MustParse("delta(glucose[$drop_minutes]) <= -$drop")
+var fastDropRule = sugarql.MustParse("delta(glucose[$drop_minutes]) <= -$drop at last glucose_reading")
 
 func (FastDropAlarm) Rule() sugarql.Query { return fastDropRule }
 func (a FastDropAlarm) Vars() sugarql.Vars {
@@ -193,106 +193,57 @@ var noDataRule = sugarql.MustParse("count_over_time(glucose_reading) > 0 and no 
 func (NoDataAlarm) Rule() sugarql.Query  { return noDataRule }
 func (a NoDataAlarm) Vars() sugarql.Vars { return sugarql.Vars{"no_data_minutes": float64(a.Minutes)} }
 
-// DeviceBatteryAlarm is active while any of its Devices, by its newest status, is under Percent battery and not
-// charging, or has sent no status for Minutes. A device that has never sent one is not alarmed for, as no data is
-// not. It alerts every 30 minutes.
+// DeviceBatteryAlarm is active while any of its Devices is under Percent battery and not charging, by the newest it
+// said of each, or has sent no status for Minutes. A device that has never sent one is not alarmed for, as no data
+// is not. It alerts every 30 minutes.
 type DeviceBatteryAlarm struct {
 	Percent float64
 	Minutes int64
 	Devices []string
-	// Statuses are the newest status of each of its devices that has sent one, which its checker gives it
-	Statuses map[string]DeviceStatus
-}
-
-// DeviceStatus is what a device last said of itself, at a time in milliseconds
-type DeviceStatus struct {
-	At             int64
-	BatteryPercent *float64
-	Charging       bool
 }
 
 func (DeviceBatteryAlarm) Type() Type      { return DeviceBattery }
 func (DeviceBatteryAlarm) RepeatMs() int64 { return 30 * minute }
 func (DeviceBatteryAlarm) QuietedBy() Type { return "" }
 
-// It is asked of each of its devices: the metrics of a device have the label device.
-var deviceBatteryRule = sugarql.MustParse("(last_over_time(battery) < $percent and not last_over_time(charging) = 1) or (count_over_time(device_status) > 0 and no device_status for $battery_minutes)")
+// Rule is the rule of each of its devices, joined with "or": the metrics of a device have the label device
+func (a DeviceBatteryAlarm) Rule() sugarql.Query {
+	rule := sugarql.Or{}
+	for _, device := range a.Devices {
+		of := map[string]string{"device": device}
+		last := func(metric, op string, value sugarql.Number) sugarql.Query {
+			return sugarql.Agg{Func: "last_over_time", Metric: metric, Labels: of, Op: op, Value: value}
+		}
+		rule = append(rule,
+			sugarql.And{last(sugarql.Battery, "<", sugarql.Number{Var: "percent"}), sugarql.Not{Of: last(sugarql.Charging, "=", sugarql.Number{Value: 1})}},
+			sugarql.And{sugarql.Agg{Func: "count_over_time", Metric: sugarql.DeviceStatus, Labels: of, Op: ">", Value: sugarql.Number{}},
+				sugarql.Window{Of: sugarql.Is{Metric: sugarql.DeviceStatus, Labels: of}, Quant: sugarql.None, Dir: sugarql.Back, Span: sugarql.Span{Var: "battery_minutes"}}})
+	}
+	return rule
+}
 
-func (DeviceBatteryAlarm) Rule() sugarql.Query { return deviceBatteryRule }
 func (a DeviceBatteryAlarm) Vars() sugarql.Vars {
 	return sugarql.Vars{"percent": a.Percent, "battery_minutes": float64(a.Minutes)}
 }
 
 // schema is the catalog's metrics with glucose the newest reading however old it is: an alarm of glucose is
-// measured by readings, not the time now, so a check without a new reading cannot make one last
+// measured by readings, so a reading that did not come does not stop one
 var schema = func() sugarql.Schema {
 	schema := maps.Clone(sugarql.Catalog)
 	schema[sugarql.Glucose] = sugarql.Def{Kind: sugarql.State, Type: "glucose", Of: sugarql.GlucoseReading, Hold: sugarql.MaxRange}
 	return schema
 }()
 
-// actives are the types of the alarms whose rules are true at now, of the readings and of the statuses of the
-// devices a battery alarm checks. An alarm of glucose is asked at the newest reading, and the others at now, or at
-// the newest reading or status if a clock that is ahead put one after now.
-func actives(alarms []Alarm, readings []Reading, now int64) (map[Type]bool, error) {
-	end, newest := now, int64(0)
-	for _, reading := range readings {
-		end, newest = max(end, reading.At), max(newest, reading.At)
-	}
-	for _, alarm := range alarms {
-		if battery, ok := alarm.(DeviceBatteryAlarm); ok {
-			for _, device := range battery.Devices {
-				end = max(end, battery.Statuses[device].At)
-			}
+// IsActive is whether an alarm's rule is true of a site's series at now, or at the newest value the rule reads if a
+// clock that is ahead put one after now
+func IsActive(alarm Alarm, s *sugarql.Series, now int64) (bool, error) {
+	s, at := s.As(schema), time.UnixMilli(now)
+	for _, metric := range sugarql.Metrics(alarm.Rule()) {
+		if newest, has := s.Newest(metric); has && newest.After(at) {
+			at = newest
 		}
 	}
-	s := sugarql.New(time.UnixMilli(end).Add(-sugarql.MaxRange), time.UnixMilli(end), time.UTC)
-	s.Schema = schema
-	for _, reading := range readings {
-		s.Add(sugarql.GlucoseReading, time.UnixMilli(reading.At), reading.Mgdl)
-	}
-	active := map[Type]bool{}
-	for _, alarm := range alarms {
-		of, at := []*sugarql.Series{s}, time.UnixMilli(end)
-		switch alarm := alarm.(type) {
-		case NoDataAlarm:
-		case DeviceBatteryAlarm:
-			of = nil
-			for _, device := range alarm.Devices {
-				status, ok := alarm.Statuses[device]
-				if !ok {
-					continue
-				}
-				// A status from before the series is at its start: the device has still not reported since
-				when := time.UnixMilli(max(status.At, s.From().UnixMilli()))
-				s.Add(sugarql.DeviceStatus, when, 1, "device", device)
-				if status.BatteryPercent != nil {
-					s.Set(sugarql.Battery, when, *status.BatteryPercent, "device", device)
-				}
-				charging := map[bool]float64{true: 1}[status.Charging]
-				s.Set(sugarql.Charging, when, charging, "device", device)
-				of = append(of, s.With("device", device))
-			}
-		default:
-			if at = time.UnixMilli(newest); len(readings) == 0 {
-				of = nil
-			}
-		}
-		for _, series := range of {
-			is, err := series.At(alarm.Rule(), at, alarm.Vars())
-			if err != nil {
-				return nil, err
-			}
-			active[alarm.Type()] = active[alarm.Type()] || is
-		}
-	}
-	return active, nil
-}
-
-// Reading is a glucose reading in mg/dL at a time in milliseconds
-type Reading struct {
-	At   int64
-	Mgdl float64
+	return s.At(alarm.Rule(), at, alarm.Vars())
 }
 
 // AlarmState is one kind of alarm's state between checks, all times in milliseconds
@@ -338,18 +289,18 @@ type Result struct {
 	Notifications []Notification
 }
 
-// Check is the alarms at now, from the alarms turned on, the last check's state, and the recent readings, which must
-// include the newest if there is any. It is called for each new reading, and periodically, so an alarm that waits on
+// Check is the alarms at now, from the alarms turned on, the last check's state, and the site's series, which must
+// have the newest reading if there is any. It is called for each new reading, and periodically, so an alarm that waits on
 // time, like no data or a repeat, notifies without a new reading. It is an error if an alarm's settings are not
 // values its rule can have.
-func Check(alarms []Alarm, state State, readings []Reading, now int64) (Result, error) {
-	turnedOn := map[Type]Alarm{}
+func Check(alarms []Alarm, state State, s *sugarql.Series, now int64) (Result, error) {
+	turnedOn, active := map[Type]Alarm{}, map[Type]bool{}
 	for _, alarm := range alarms {
-		turnedOn[alarm.Type()] = alarm
-	}
-	active, err := actives(alarms, readings, now)
-	if err != nil {
-		return Result{}, err
+		is, err := IsActive(alarm, s, now)
+		if err != nil {
+			return Result{}, err
+		}
+		turnedOn[alarm.Type()], active[alarm.Type()] = alarm, is
 	}
 
 	result := Result{State: State{}}

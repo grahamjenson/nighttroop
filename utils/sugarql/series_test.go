@@ -151,3 +151,31 @@ func TestValuesAreWrittenInAnyOrder(t *testing.T) {
 		})
 	}
 }
+
+// A series is asked as another schema says its metrics are, of the same values: glucose that stands 15 minutes, or
+// for as long as an alarm's does
+func TestASeriesAsAnotherSchema(t *testing.T) {
+	long := Schema{Glucose: {Kind: State, Type: "glucose", Of: GlucoseReading, Hold: 3 * time.Hour}, GlucoseReading: Catalog[GlucoseReading]}
+	tests := []struct {
+		name   string
+		schema Schema
+		minute int
+		want   Truth
+	}{
+		{"the catalog's, 15 minutes after the newest reading", Catalog, 15, True},
+		{"the catalog's, 16 minutes after", Catalog, 16, Unknown},
+		{"another, 16 minutes after", long, 16, True},
+		{"another, 3 hours after", long, 180, True},
+		{"another, after its hold", long, 181, Unknown},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := New(noon.Add(-time.Hour), noon.Add(4*time.Hour), time.UTC)
+			s.Add(GlucoseReading, noon, 155)
+			answer, err := s.As(tt.schema).Ask(mustParse(t, "glucose = 155"), noon.Add(minutes(tt.minute)), nil)
+			require.NoError(t, err)
+			require.Equal(t, tt.want, answer.Truth)
+			require.Equal(t, s.Schema[Glucose], Catalog[Glucose])
+		})
+	}
+}

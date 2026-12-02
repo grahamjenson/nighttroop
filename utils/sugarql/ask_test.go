@@ -40,6 +40,14 @@ func TestWhatARuleAnswers(t *testing.T) {
 		{"rising", 0, "", "glucose > $high", True, nil},
 		{"rising", 15, "", "glucose = 155", True, nil},
 		{"rising", 16, "", "glucose = 155", Unknown, g},
+		// Asked at the newest reading, a rule is measured by readings: it is what it was at noon however long after
+		{"rising", 16, "", "glucose = 155 at last glucose_reading", True, nil},
+		{"rising", 55, "", "delta(glucose[15m]) = 15 at last glucose_reading", True, nil},
+		{"rising", -5, "", "glucose = 150 at last glucose_reading", True, nil},
+		{"rising", 30, "", "(insulin in last 15m) at last glucose_reading", True, nil},
+		{"rising", 30, "", "insulin in last 15m", False, nil},
+		{"rising", 0, "", "glucose > 0 at last cob", False, nil}, // no value of the metric to ask at
+		{"empty", 0, "", "glucose > 0 at last glucose_reading", False, nil},
 		{"rising", 0, "", "cob > 0", Unknown, c},
 		{"rising", 0, "", "not cob > 0", Unknown, c},
 		// Whether a state has a value is never unknown: no reading for the 15 minutes one is held

@@ -102,6 +102,10 @@ A check must not read data that its rules do not use. The series helps in three 
 3. **A rule says what it reads.** `Metrics(rule)` gives the metrics. `Reach(rule, vars)` gives the time before and
    after the time it is asked at that the rule reads. An alarm that is asked now needs a series of only that time.
 
+- `utils/siteseries` is the series of a site: it has the loader of each metric, from the database of the site.
+  `siteseries.Last(ctx, q, length, now, location)` gives the series of the time before now. It has the loaders of
+  `glucose_reading`, `device_status`, `battery` and `charging`. The loaders of the other metrics are not written
+  yet.
 - `s.Loaded()` gives the metrics that were loaded, to test that a check reads no more than necessary.
 - If a loader returns an error, the rule that read its metric returns the error. So does each rule that is asked
   after it.
@@ -135,6 +139,7 @@ A rule is true or false at one time.
 | `count_over_time(glucose_reading[10m] offset 5m) > 0` | A reading came from 15 minutes before to 5 minutes before. |
 | `sum_over_time(carbs[2h]) > 60` | The carbs of the last 2 hours are more than 60. |
 | `absent_over_time(glucose_reading[20m])` | The same as `no glucose_reading for 20m`. |
+| `glucose < 70 for 15m at last glucose_reading` | The rule before `at last` was true at the time of the newest reading. |
 | `battery{device="phone"} < 20` | The battery of the phone is less than 20. |
 | `hour < 6` | The time is from 00:00 to 05:59. |
 
@@ -145,6 +150,9 @@ A rule is true or false at one time.
 - `offset` after a range moves the range back, as in PromQL: `[10m] offset 5m` is the 10 minutes that ended
   5 minutes before.
 - `extrapolate` is not a PromQL function. It is the prediction of the predicted low alarm.
+- `at last` and a metric after a rule asks the rule at the time of the newest value of the metric. The answer
+  changes only when a new value comes. Use it for a rule that is measured by readings and not by the clock. With no
+  value of the metric, the answer is false.
 - An event is at its own time only. Two events are almost never at the same millisecond. To ask for two events
   together, say how near they are: `carbs and insulin within 1m`.
 - A window and a range have the two times at their ends. `carbs in last 30m` is true for carbs exactly 30 minutes
@@ -360,19 +368,31 @@ suggestion rules compare each rule with the code of today, for the same data.
 | Alarm | Rule |
 |---|---|
 | `urgent_low` | `last_over_time(glucose) < $urgent_low` |
-| `low` | `glucose < $low for $low_minutes` |
-| `predicted_low` | `delta(glucose[15m]) < 0 and count_over_time(glucose_reading[10m] offset 5m) > 0 and extrapolate(glucose[15m], $predict_minutes) < $low` |
+| `low` | `glucose < $low for $low_minutes at last glucose_reading` |
+| `predicted_low` | `(delta(glucose[15m]) < 0 and count_over_time(glucose_reading[10m] offset 5m) > 0 and extrapolate(glucose[15m], $predict_minutes) < $low) at last glucose_reading` |
 | `urgent_high` | `last_over_time(glucose) > $urgent_high` |
-| `high` | `glucose > $high for $high_minutes` |
-| `fast_rise` | `delta(glucose[$rise_minutes]) >= $rise` |
-| `fast_drop` | `delta(glucose[$drop_minutes]) <= -$drop` |
+| `high` | `glucose > $high for $high_minutes at last glucose_reading` |
+| `fast_rise` | `delta(glucose[$rise_minutes]) >= $rise at last glucose_reading` |
+| `fast_drop` | `delta(glucose[$drop_minutes]) <= -$drop at last glucose_reading` |
 | `no_data` | `count_over_time(glucose_reading) > 0 and no glucose_reading for $no_data_minutes` |
-| `device_battery` | `(last_over_time(battery) < $percent and not last_over_time(charging) = 1) or (count_over_time(device_status) > 0 and no device_status for $battery_minutes)` |
+| `device_battery` | For each device of the alarm, joined with `or`: `(last_over_time(battery{device="phone"}) < $percent and not last_over_time(charging{device="phone"}) = 1) or (count_over_time(device_status{device="phone"}) > 0 and no device_status{device="phone"} for $battery_minutes)` |
 
-- A rule about glucose is asked at the time of the newest reading (`Series.Newest`). Thus time with no reading
-  does not make `low` or `high` true, as today.
-- `no_data` and `device_battery` are asked at the end of the series (`Series.Now`).
-- `device_battery` is asked for each device. Its metrics have the label `device`.
+- A check asks each rule of one series of the site (`utils/siteseries`), at the time now. No alarm has code of its
+  own for this:
+
+  ```go
+  series := siteseries.Last(ctx, q, 4*time.Hour, now, location)
+  for _, alarm := range alarms {
+  	active, err := alarms.IsActive(alarm, series, now)
+  }
+  ```
+
+- `at last glucose_reading` asks a rule at the time of the newest reading. Thus time with no reading does not make
+  `low` or `high` true, and does not stop them.
+- The same rules give the history of an alarm: `series.Periods(alarm.Rule(), alarm.Vars())` is each time that the
+  alarm was active.
+- For an alarm, glucose is the newest reading for as long as there is no newer one (`Series.As`). For other rules a
+  reading is glucose for 15 minutes.
 - The repeat time, the louder alarm that makes an alarm quiet, and the snooze are the state of an alarm. They stay
   in `utils/alarms`.
 
@@ -414,8 +434,7 @@ The first rule that is true gives the reason. `alone` rules use these parts:
 
 ## Differences from the code of today
 
-The alarms did not change when they moved to their rules. The suggestion rules give the same answer as the code of
-today in all the tests. These differences are known:
+The suggestion rules give the same answer as the code of today in all the tests. These differences are known:
 
 | Topic | Today | With SugarQL |
 |---|---|---|
@@ -423,6 +442,15 @@ today in all the tests. These differences are known:
 | A dose and its carbs | The nearest record of the other type decides | Any record in the window decides |
 | Glucose of a record | The nearest reading, 15 minutes or less before or after | The newest reading of the 15 minutes before |
 | Trend of a record | From the reading about 15 minutes before | The newest reading less the oldest of the last 15 minutes |
+
+The alarms pass the tests that they had before they moved to their rules. These differences are known:
+
+| Topic | Before | With SugarQL |
+|---|---|---|
+| Battery of a device | The battery of its newest status | The newest battery that a status had |
+| A device that stops | The alarm stays active | The alarm stops when the newest status is more than 28 hours old |
+| No reading for a long time | Each alarm that was active stays active | `low`, `high`, `predicted_low`, `fast_rise` and `fast_drop` stop when the newest reading is more than 4 hours old, less the minutes that the alarm waits. `urgent_low`, `urgent_high` and `no_data` stay active. |
+| A setting that its rule cannot have | Checked with the value | An error of the check |
 
 ## Prior work
 

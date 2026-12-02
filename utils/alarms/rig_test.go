@@ -103,7 +103,7 @@ func runTimeline(t *testing.T, config []Alarm, text string) {
 			readings = append(readings, Reading{At: at, Mgdl: mgdl})
 		}
 
-		result, err := Check(config, state, readings, now)
+		result, err := Check(config, state, seriesOf(now, readings), now)
 		if err != nil {
 			fail("%v", err)
 		}

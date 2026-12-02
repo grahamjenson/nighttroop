@@ -37,6 +37,10 @@ func TestARuleIsAStringOrStructs(t *testing.T) {
 		{"carbs in next $window", Window{Of: carbs, Quant: Any, Dir: Next, Span: Span{Var: "window"}}},
 		{"no insulin within 30m", Window{Of: insulin, Quant: None, Dir: Around, Span: span(30)}},
 		{"no carbs in next 1d", Window{Of: carbs, Quant: None, Dir: Next, Span: span(1440)}},
+		{"glucose < 70 for 15m at last glucose_reading", AtLast{Of: Window{Of: Is{Metric: Glucose, Op: "<", Value: Number{Value: 70}}, Quant: All, Dir: Back, Span: span(15)}, Metric: GlucoseReading}},
+		{"(carbs and insulin) at last glucose_reading", AtLast{Of: And{carbs, insulin}, Metric: GlucoseReading}},
+		{"(not carbs) at last insulin", AtLast{Of: Not{Of: carbs}, Metric: Insulin}},
+		{"carbs and (insulin at last carbs)", And{carbs, AtLast{Of: insulin, Metric: Carbs}}},
 		{"(carbs and insulin) within 15m", Window{Of: And{carbs, insulin}, Quant: Any, Dir: Around, Span: span(15)}},
 		// Functions over a range, as Prometheus writes them
 		{"delta(glucose[15m]) <= -15", Agg{Func: "delta", Metric: Glucose, Range: span(15), Op: "<=", Value: Number{Value: 15, Negative: true}}},
@@ -116,6 +120,8 @@ func TestAStringThatIsNotARuleIsRefused(t *testing.T) {
 		{"insulin then carbs", `"within" is expected, not ""`, 18},
 		{"insulin then carbs within 20m until", `"" is not a metric`, 35},
 		{"carbs" + strings.Repeat(" then carbs within 5m", 9), "a sequence has at most 8 steps", 171},
+		{"glucose < 70 at glucose_reading", `"last" is expected, not "glucose_reading"`, 16},
+		{"glucose < 70 at last 5m", `"5m" is not a metric`, 21},
 		// Types
 		{"glucose < $low::bgl", `"bgl" is not a type: use count, glucose, glucose_change, grams, hour, minutes, number, percent, rate, units`, 10},
 		{"glucose < $low::", `"" is not a type: use count, glucose, glucose_change, grams, hour, minutes, number, percent, rate, units`, 10},

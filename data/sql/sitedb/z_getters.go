@@ -2621,6 +2621,11 @@ func (m *DeviceReportsLoopBetweenParams) SetLimit(v int64) {
 	m.Limit = v
 }
 
+// SetLimit sets the Limit value and returns the updated DeviceStatusesSinceParams.
+func (m *DeviceStatusesSinceParams) SetLimit(v int64) {
+	m.Limit = v
+}
+
 // GetID returns the ID value.
 func (m GetDeviceReportParams) GetID() string {
 	return m.ID

@@ -51,6 +51,8 @@ func Cost(q Query, vars Vars, longest time.Duration) int {
 		return minutes(q.Range)
 	case Not:
 		return Cost(q.Of, vars, longest)
+	case AtLast:
+		return Cost(q.Of, vars, longest)
 	case And:
 		total := 0
 		for _, part := range q {
@@ -148,6 +150,8 @@ func Validate(text string, check Check) (Query, []Issue) {
 			if (q.Func == "delta" || ahead(q.Func)) && q.Range.Var == "" && q.Range != (Span{}) && q.Range.Length < time.Minute {
 				add("never_known", q.Func, "%s needs 2 values, and a range of %s has 1", q.Func, q.Range)
 			}
+		case AtLast:
+			name(q.Metric)
 		case Window:
 			span(q.Span)
 		case Seq:

@@ -15,6 +15,8 @@
 1. SugarQL: one query language for the rules of the codebase (see `docs/sugarql.md`, `utils/sugarql`).
     1. P2: Move the suggested reasons to `sugarql.SuggestionRules`, and remove `reasons.Suggest`
     1. P3: Write the Interventions report's "intervention before" with `Series.Where`
+    1. P2: Add the loaders of the other metrics (carbs, insulin, IOB, COB, basal, site changes) to `utils/siteseries`
+    1. P2: Show each alarm's rule on its settings, and when alarms were active on the summary (`Series.Periods`)
 1. Cold days and thinning: not holding onto years of full data, keep only the necessary stuff.
     1. P3: A made treatment is not read or deleted by its `_id`: its `_id` does not say which day it is of
     1. P2: A treatment written late for a day whose rows are deleted stays a row for ever: add it to the day's
