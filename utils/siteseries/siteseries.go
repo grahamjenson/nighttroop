@@ -35,10 +35,11 @@ func Last(ctx context.Context, q *sitedb.Queries, length time.Duration, now time
 	s.Load(sugarql.GlucoseReading, func(s *sugarql.Series) error {
 		rows, err := q.AlarmGlucoseReadings(ctx, sitedb.AlarmGlucoseReadingsParams{Minutes: int64(length / time.Minute), Limit: limit})
 		for i, clean := range glucose.CleanReadings(rows) {
+			// Set, not Add: two readings at one time are not one reading of their sum
 			if at := time.UnixMilli(clean.Row.OccurredAt); !at.Before(s.From()) {
-				s.Add(sugarql.GlucoseReading, at, clean.Row.Mgdl)
+				s.Set(sugarql.GlucoseReading, at, clean.Row.Mgdl)
 			} else if i == 0 {
-				s.Add(sugarql.GlucoseReading, s.From(), clean.Row.Mgdl)
+				s.Set(sugarql.GlucoseReading, s.From(), clean.Row.Mgdl)
 			}
 		}
 		return err

@@ -166,16 +166,18 @@ func TestSitesWithoutAlarmsAreNotChecked(t *testing.T) {
 	require.Empty(t, r.kept())
 }
 
-func TestALowLastsOverEarlierReadings(t *testing.T) {
+func TestALowWaitsFromTheLastReadingAtOrOverIt(t *testing.T) {
 	r := newRig(t)
 	ctx := t.Context()
 	require.NoError(t, r.control.UpdateSiteSettings(ctx, controldb.UpdateSiteSettingsParams{ID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{Low: settings.TimedAlarm{Enabled: new(true), Minutes: new(int64(5))}}, Range: settings.GlucoseRange{LowMgdl: new(int64(72))}})}))
+	r.reading(100)
+	r.now = r.now.Add(3 * time.Minute)
 	r.reading(70)
-	require.Empty(t, r.check(false), "one reading under it is not enough")
-	r.now = r.now.Add(5 * time.Minute)
+	require.Empty(t, r.check(false), "a reading at or over it was 3 minutes ago")
+	r.now = r.now.Add(2 * time.Minute)
 	r.reading(70)
 	sent := r.check(false)
-	require.Len(t, sent, 3, "it has lasted 5 minutes, for each of the site's identities")
+	require.Len(t, sent, 3, "it is 5 minutes since a reading at or over it, for each of the site's identities")
 	require.Equal(t, notified(alarms.Started, alarms.Low, r.now), sent[r.identities()[0].ID].Notifications)
 }
 

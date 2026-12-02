@@ -372,10 +372,10 @@ suggestion rules compare each rule with the code of today, for the same data.
 | Alarm | Rule |
 |---|---|
 | `urgent_low` | `last(glucose) < $urgent_low` |
-| `low` | `(no glucose_reading >= $low for $low_minutes and last(glucose_reading offset $low_minutes) < $low) at last glucose_reading` |
+| `low` | `glucose < $low and no glucose_reading >= $low for $low_minutes` |
 | `predicted_low` | `(delta(glucose[15m]) < 0 and count(glucose_reading[10m] offset 5m) > 0 and extrapolate(glucose[15m], $predict_minutes) < $low) at last glucose_reading` |
 | `urgent_high` | `last(glucose) > $urgent_high` |
-| `high` | `(no glucose_reading <= $high for $high_minutes and last(glucose_reading offset $high_minutes) > $high) at last glucose_reading` |
+| `high` | `glucose > $high and no glucose_reading <= $high for $high_minutes` |
 | `fast_rise` | `delta(glucose[$rise_minutes]) >= $rise at last glucose_reading` |
 | `fast_drop` | `delta(glucose[$drop_minutes]) <= -$drop at last glucose_reading` |
 | `no_data` | `count(glucose_reading) > 0 and no glucose_reading for $no_data_minutes` |
@@ -391,16 +391,15 @@ suggestion rules compare each rule with the code of today, for the same data.
   }
   ```
 
-- `at last glucose_reading` asks a rule at the time of the newest reading. Thus time with no reading does not make
-  `low` or `high` true, and does not stop them.
+- `at last glucose_reading` asks a rule at the time of the newest reading. The trend alarms (`predicted_low`,
+  `fast_rise`, `fast_drop`) use it: their range is from the newest reading, not from the time now.
 - The same rules give the history of an alarm: `series.Periods(alarm.Rule(), alarm.Vars())` is each time that the
   alarm was active.
-- `low` and `high` ask of the readings, not of the state `glucose`, so they are never unknown. The rule has two
-  parts:
-  - `no glucose_reading >= $low for $low_minutes`: no reading of the minutes was at or over the low. A reading that
-    did not come does not stop the alarm.
-  - `last(glucose_reading offset $low_minutes) < $low`: the newest reading before the minutes was under
-    the low too. One low reading with no reading before it does not start the alarm.
+- `low` and `high` have two parts:
+  - `glucose < $low`: glucose is under the low now. A reading is glucose for 12 minutes. With no reading for longer,
+    this part is unknown and the alarm is not active. The `no_data` alarm is for that time.
+  - `no glucose_reading >= $low for $low_minutes`: no reading of the minutes was at or over the low. One low reading
+    starts the alarm if there is no such reading.
 - The repeat time, the louder alarm that makes an alarm quiet, and the snooze are the state of an alarm. They stay
   in `utils/alarms`.
 
@@ -458,7 +457,9 @@ The alarms pass the tests that they had before they moved to their rules. These 
 | Battery of a device | The battery of its newest status | The newest battery that a status had |
 | Devices of the battery alarm | Each device of a list | One device, which a person sets. With none set, the first of the list. |
 | A device that stops | The alarm stays active | The alarm stops when the newest status is more than 28 hours old |
-| No reading for a long time | Each alarm that was active stays active | `low`, `high`, `predicted_low`, `fast_rise` and `fast_drop` stop when the newest reading is more than 4 hours old, less the minutes that the alarm waits. `urgent_low`, `urgent_high` and `no_data` stay active. |
+| Low and high | Active when the newest readings were all beyond the threshold for the minutes | Active while glucose is beyond the threshold and no reading of the minutes was not. One reading can start the alarm. The minutes count from the newest reading that was not beyond it. |
+| Low and high with no reading | Stay active | Stop 12 minutes after the newest reading |
+| No reading for a long time | Each alarm that was active stays active | `predicted_low`, `fast_rise` and `fast_drop` stop when the newest reading is about 4 hours old. `urgent_low`, `urgent_high` and `no_data` stay active. |
 | A setting that its rule cannot have | Checked with the value | An error of the check |
 
 ## Prior work

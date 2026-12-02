@@ -64,6 +64,7 @@ func TestARuleIsAskedOfTheSitesData(t *testing.T) {
 		{"the newest reading", readings, statuses, "glucose = 130", true, []string{sugarql.GlucoseReading}},
 		{"a reading two sources have is one reading", readings, statuses, "count(glucose_reading[20m]) = 4", true, []string{sugarql.GlucoseReading}},
 		{"the change of the readings", readings, statuses, "delta(glucose[15m]) = 30", true, []string{sugarql.GlucoseReading}},
+		{"two CGMs that read differently at one time are not one reading of their sum", []reading{{0, 130, "cgm"}, {0, 200, "phone"}}, nil, "glucose <= 200 and count(glucose_reading) = 1", true, []string{sugarql.GlucoseReading}},
 		{"no readings", nil, statuses, "count(glucose_reading) = 0", true, []string{sugarql.GlucoseReading}},
 		// The newest reading from before the series is at its start
 		{"a reading 5 hours before", []reading{{300, 90, "cgm"}, {305, 95, "cgm"}}, nil, "count(glucose_reading) = 1 and last(glucose) = 90", true, []string{sugarql.GlucoseReading}},

@@ -1735,8 +1735,14 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
       it checks nothing.
     - The alarm uses the newest battery that the device said. It stops when the newest status of the device is more
       than 28 hours old.
-  - With no reading for 4 hours, only the urgent low, urgent high and no data alarms stay active. An alarm that
-    waits for some minutes stops that many minutes sooner.
+  - The low alarm is active while glucose is under the low and no reading of the alarm's minutes was at or over
+    the low. The high alarm is the same, for over the high.
+    - One low reading starts the alarm, if no reading of the minutes before it was at or over the low.
+    - The minutes count from the newest reading that was at or over the low. Time makes them pass, with no new
+      reading.
+    - A reading is glucose for 12 minutes. With no reading for more than 12 minutes the low and high alarms stop.
+      The no data alarm is for that time.
+  - With no reading for 4 hours, only the urgent low, urgent high and no data alarms stay active.
 - An active alarm shows live in a banner below the header on all pages, and can be snoozed.
 - A snoozed alarm's row in the banner says when the snooze ends, as "Snoozed: Urgent high until 14:35": in the
   settings' timezone and time format, with no seconds.

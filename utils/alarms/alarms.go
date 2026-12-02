@@ -87,7 +87,7 @@ func (LowAlarm) Type() Type      { return Low }
 func (LowAlarm) RepeatMs() int64 { return 15 * minute }
 func (LowAlarm) QuietedBy() Type { return UrgentLow }
 
-var lowRule = sugarql.MustParse("(no glucose_reading >= $low for $low_minutes and last(glucose_reading offset $low_minutes) < $low) at last glucose_reading")
+var lowRule = sugarql.MustParse("glucose < $low and no glucose_reading >= $low for $low_minutes")
 
 func (LowAlarm) Rule() sugarql.Query { return lowRule }
 func (a LowAlarm) Vars() sugarql.Vars {
@@ -137,7 +137,7 @@ func (HighAlarm) Type() Type      { return High }
 func (HighAlarm) RepeatMs() int64 { return 15 * minute }
 func (HighAlarm) QuietedBy() Type { return UrgentHigh }
 
-var highRule = sugarql.MustParse("(no glucose_reading <= $high for $high_minutes and last(glucose_reading offset $high_minutes) > $high) at last glucose_reading")
+var highRule = sugarql.MustParse("glucose > $high and no glucose_reading <= $high for $high_minutes")
 
 func (HighAlarm) Rule() sugarql.Query { return highRule }
 func (a HighAlarm) Vars() sugarql.Vars {

@@ -59,7 +59,7 @@ func TestTheAlarmsThatAreActive(t *testing.T) {
 	}{
 		{"steady in range", []float64{100, 101, 100, 99, 100, 100, 101, 100}, 0, 1, nil},
 		{"no readings", nil, 0, 0, nil},
-		{"one reading under the urgent low", []float64{50}, 0, 1, []Type{UrgentLow}},
+		{"one reading under the urgent low", []float64{50}, 0, 1, []Type{UrgentLow, Low}},
 		{"just low", []float64{100, 100, 65}, 0, 1, []Type{PredictedLow, FastDrop}},
 		{"low for 20 minutes", []float64{100, 90, 65, 64, 63, 62, 61}, 0, 1, []Type{Low, PredictedLow}},
 		{"low for 20 minutes with a reading that did not come", []float64{100, 65, 64, 0, 63, 62}, 0, 1, []Type{Low, PredictedLow}},
@@ -74,7 +74,9 @@ func TestTheAlarmsThatAreActive(t *testing.T) {
 		{"no reading for 30 minutes", []float64{100, 100, 100}, 0, 30, []Type{NoData}},
 		{"no reading for 20 minutes, to the millisecond", []float64{100, 100, 100}, 0, 20, []Type{NoData}},
 		{"no reading for 10 minutes", []float64{100, 100, 100}, 0, 10, nil},
-		{"low, then no reading for 30 minutes", []float64{65, 64, 63, 62}, 0, 30, []Type{Low, PredictedLow, NoData}},
+		// The low stops when the newest reading is too old to be glucose: no data says the rest
+		{"low, then no reading for 30 minutes", []float64{65, 64, 63, 62}, 0, 30, []Type{PredictedLow, NoData}},
+		{"low, then no reading for 12 minutes", []float64{65, 64, 63, 62}, 0, 12, []Type{Low, PredictedLow}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -133,11 +135,11 @@ func TestWhenAnAlarmWasActive(t *testing.T) {
 		alarm Alarm
 		want  []span
 	}{
-		// Under 70 from 10 minutes, so for 15 minutes from 25, until the reading of 80 at 35
-		{LowAlarm{Mgdl: 70, Minutes: 15}, []span{{25, 35}}},
+		// The last reading at or over 70 is at 5 minutes, so from 15 minutes after it, until the reading of 80 at 35
+		{LowAlarm{Mgdl: 70, Minutes: 15}, []span{{20, 35}}},
 		{UrgentLowAlarm{Mgdl: 64}, []span{{20, 35}}},
-		// Over 180 from 45 minutes, so for 30 minutes from 75, until the reading of 150 at 80
-		{HighAlarm{Mgdl: 180, Minutes: 30}, []span{{75, 80}}},
+		// The last reading at or under 180 is at 40 minutes, so from 30 minutes after it, until the reading of 150 at 80
+		{HighAlarm{Mgdl: 180, Minutes: 30}, []span{{70, 80}}},
 		// Up 37 in the 15 minutes to 40, until the reading at 60 is 3 over the one at 45
 		{FastRiseAlarm{Mgdl: 30, Minutes: 15}, []span{{40, 60}}},
 		{UrgentHighAlarm{Mgdl: 250}, nil},
