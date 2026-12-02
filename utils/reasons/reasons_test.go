@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"nighttroop.t1d.nz/utils/sugarql"
 )
 
 func TestKindOf(t *testing.T) {
@@ -39,60 +40,101 @@ func TestFromApp(t *testing.T) {
 	}
 }
 
+// The reason the rules suggest for the record at a time, from what is near it. The events are minutes from the
+// record, with glucose readings each 5 minutes up to it. The range is 70 to 180 mg/dL.
 func TestSuggest(t *testing.T) {
-	at := func(mgdl float64) *float64 { return &mgdl }
-	within := func(d time.Duration) *time.Duration { return &d }
-	base := Record{LowMgdl: 70, HighMgdl: 180}
+	noon, night := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC), time.Date(2026, 1, 2, 2, 0, 0, 0, time.UTC)
+	type event struct {
+		metric string
+		minute int
+		value  float64
+	}
+	glucose := func(values ...float64) []event {
+		var events []event
+		for i, value := range values {
+			events = append(events, event{sugarql.GlucoseReading, 5 * (i + 1 - len(values)), value})
+		}
+		return events
+	}
+	carbs := func(minute int, grams float64) event { return event{sugarql.Carbs, minute, grams} }
+	dose := func(minute int, units float64) event { return event{sugarql.Insulin, minute, units} }
 	tests := []struct {
 		name   string
-		change func(*Record)
+		at     time.Time
+		events []event
 		want   string
 	}{
-		{"carbs with a dose 5 minutes away are a meal", func(r *Record) { r.Carbs, r.PairedWithin, r.Mgdl = 45, within(5 * time.Minute), at(60) }, Meal},
-		{"a dose with carbs 15 minutes away is a meal", func(r *Record) { r.Units, r.PairedWithin, r.Mgdl = 4, within(15 * time.Minute), at(250) }, Meal},
-		{"a few carbs alone while low treat a low", func(r *Record) { r.Carbs, r.Mgdl = 15, at(62) }, TreatLow},
-		{"a few carbs alone just above low prevent one", func(r *Record) { r.Carbs, r.Mgdl = 15, at(85) }, PreventLow},
-		{"a few carbs alone while falling in range prevent one", func(r *Record) { r.Carbs, r.Mgdl, r.Falling = 10, at(120), true }, PreventLow},
-		{"a few carbs alone while steady in range say nothing", func(r *Record) { r.Carbs, r.Mgdl = 10, at(120) }, ""},
-		{"many carbs alone while low say nothing", func(r *Record) { r.Carbs, r.Mgdl = 60, at(62) }, ""},
-		{"a few carbs 20 minutes from a dose say nothing", func(r *Record) { r.Carbs, r.Mgdl, r.PairedWithin = 15, at(62), within(20 * time.Minute) }, ""},
-		{"carbs alone while high are against the high", func(r *Record) { r.Carbs, r.Mgdl = 20, at(240) }, TreatHigh},
-		{"many carbs alone while high are a meal a loop doses for", func(r *Record) { r.Carbs, r.Mgdl = 60, at(240) }, Meal},
-		{"many carbs alone in range are a meal a loop doses for", func(r *Record) { r.Carbs, r.Mgdl = 45, at(120) }, Meal},
-		{"many carbs alone with no glucose are a meal", func(r *Record) { r.Carbs = 45 }, Meal},
-		{"a dose 25 minutes before its carbs is the meal's", func(r *Record) { r.Units, r.Mgdl, r.PairedWithin, r.DoseFirst = 4, at(140), within(25 * time.Minute), true }, Meal},
-		{"carbs 25 minutes after their dose are a meal", func(r *Record) { r.Carbs, r.Mgdl, r.PairedWithin, r.DoseFirst = 45, at(140), within(25 * time.Minute), true }, Meal},
-		{"a dose 25 minutes after carbs is not paired or alone", func(r *Record) { r.Units, r.Mgdl, r.PairedWithin = 2, at(240), within(25 * time.Minute) }, ""},
-		{"a dose alone in range with carbs on board is for the meal", func(r *Record) { r.Units, r.Mgdl, r.COB = 2, at(140), at(25) }, Meal},
-		{"a dose alone while high with carbs on board treats the high", func(r *Record) { r.Units, r.Mgdl, r.COB = 2, at(240), at(25) }, TreatHigh},
-		{"a dose alone in range with few carbs on board says nothing", func(r *Record) { r.Units, r.Mgdl, r.COB = 2, at(140), at(4) }, ""},
-		{"a dose alone in range while rising prevents a high", func(r *Record) { r.Units, r.Mgdl, r.Rising = 1, at(160), true }, PreventHigh},
-		{"a dose alone below the range while rising says nothing", func(r *Record) { r.Units, r.Mgdl, r.Rising = 1, at(60), true }, ""},
-		{"a few carbs alone while high and falling are still against the high", func(r *Record) { r.Carbs, r.Mgdl, r.Falling = 10, at(240), true }, TreatHigh},
-		{"a large dose after a site change is not a prime", func(r *Record) { r.Units, r.Mgdl, r.AfterSiteChange = 6, at(240), true }, TreatHigh},
-		{"carbs with a dose while high are a meal", func(r *Record) { r.Carbs, r.Mgdl, r.PairedWithin = 20, at(240), within(5 * time.Minute) }, Meal},
-		{"a dose alone while high treats a high", func(r *Record) { r.Units, r.Mgdl = 2, at(240) }, TreatHigh},
-		{"a dose with carbs an hour away while high treats a high", func(r *Record) { r.Units, r.Mgdl, r.PairedWithin = 2, at(240), within(time.Hour) }, TreatHigh},
-		{"a dose alone in range says nothing", func(r *Record) { r.Units, r.Mgdl = 2, at(140) }, ""},
-		{"a dose after a site change is a prime", func(r *Record) { r.Units, r.Mgdl, r.AfterSiteChange = 0.7, at(240), true }, Prime},
-		{"with no glucose it says nothing", func(r *Record) { r.Carbs = 15 }, ""},
-		{"a few carbs alone in the night with no glucose treat a low", func(r *Record) { r.Carbs, r.Night = 15, true }, TreatLow},
-		{"a few carbs alone in the night while steady in range prevent a low", func(r *Record) { r.Carbs, r.Mgdl, r.Night = 10, at(120), true }, PreventLow},
-		{"a dose alone in the night with no glucose treats a high", func(r *Record) { r.Units, r.Night = 1, true }, TreatHigh},
-		{"a dose alone in the night in range prevents a high", func(r *Record) { r.Units, r.Mgdl, r.Night = 1, at(140), true }, PreventHigh},
-		{"many carbs alone in the night are a meal", func(r *Record) { r.Carbs, r.Night = 60, true }, Meal},
-		{"carbs with a dose in the night are still a meal", func(r *Record) { r.Carbs, r.PairedWithin, r.Night = 30, within(0), true }, Meal},
-		{"carbs with a dose and no glucose are still a meal", func(r *Record) { r.Carbs, r.PairedWithin = 30, within(0) }, Meal},
+		// Carbs and a dose near each other are a meal, whatever glucose is
+		{"carbs with a dose 5 minutes after", noon, append(glucose(60), carbs(0, 45), dose(5, 4)), Meal},
+		{"a dose with carbs 5 minutes before", noon, append(glucose(120), dose(0, 4), carbs(-5, 45)), Meal},
+		{"a dose with carbs 15 minutes before", noon, append(glucose(250), dose(0, 4), carbs(-15, 45)), Meal},
+		{"carbs with a dose 15 minutes after", noon, append(glucose(250), carbs(0, 20), dose(15, 4)), Meal},
+		{"a dose 25 minutes before its carbs", noon, append(glucose(140), dose(0, 4), carbs(25, 45)), Meal},
+		{"carbs 25 minutes after their dose", noon, append(glucose(140), carbs(0, 45), dose(-25, 4)), Meal},
+		{"carbs with a dose at the same time in the night", night, []event{carbs(0, 30), dose(0, 3)}, Meal},
+		{"carbs with a dose at the same time and no glucose", noon, []event{carbs(0, 30), dose(0, 3)}, Meal},
+		// Neither a meal nor alone: the other is more than 15 minutes after, and 30 or less away
+		{"a dose 25 minutes after carbs while high", noon, append(glucose(240), dose(0, 2), carbs(-25, 45)), ""},
+		{"a few carbs 20 minutes before a dose while low", noon, append(glucose(62), carbs(0, 15), dose(20, 2)), ""},
+		// A prime
+		{"a small dose after a site change", noon, append(glucose(240), dose(0, 0.5), event{sugarql.SiteChange, -10, 1}), Prime},
+		{"a large dose after a site change", noon, append(glucose(240), dose(0, 6), event{sugarql.SiteChange, -10, 1}), TreatHigh},
+		{"a small dose 20 minutes after a site change", noon, append(glucose(240), dose(0, 0.5), event{sugarql.SiteChange, -20, 1}), TreatHigh},
+		// A few carbs alone
+		{"a few carbs alone while low", noon, append(glucose(62), carbs(0, 15)), TreatLow},
+		{"a few carbs alone near the low", noon, append(glucose(85), carbs(0, 15)), PreventLow},
+		{"a few carbs alone while falling in range", noon, append(glucose(165, 150, 135, 120), carbs(0, 10)), PreventLow},
+		{"a few carbs alone while steady in range", noon, append(glucose(120, 121, 120, 120), carbs(0, 10)), ""},
+		{"a few carbs alone while high", noon, append(glucose(240), carbs(0, 20)), TreatHigh},
+		{"a few carbs alone while high and falling", noon, append(glucose(285, 270, 255, 240), carbs(0, 10)), TreatHigh},
+		{"a few carbs alone with no glucose", noon, []event{carbs(0, 15)}, ""},
+		{"a few carbs alone with a reading 13 minutes before", noon, []event{{sugarql.GlucoseReading, -13, 62}, carbs(0, 15)}, ""},
+		// More carbs alone
+		{"more carbs alone in range", noon, append(glucose(120), carbs(0, 45)), Meal},
+		{"more carbs alone while high", noon, append(glucose(240), carbs(0, 60)), Meal},
+		{"more carbs alone with no glucose", noon, []event{carbs(0, 45)}, Meal},
+		{"more carbs alone while low", noon, append(glucose(62), carbs(0, 60)), ""},
+		{"more carbs alone in the night", night, []event{carbs(0, 60)}, Meal},
+		// A dose alone
+		{"a dose alone while high", noon, append(glucose(240), dose(0, 2)), TreatHigh},
+		{"a dose with carbs an hour before while high", noon, append(glucose(240), dose(0, 2), carbs(-60, 45)), TreatHigh},
+		{"a dose alone in range", noon, append(glucose(140, 141, 140, 140), dose(0, 2)), ""},
+		{"a dose alone in range with carbs on board", noon, append(glucose(140), dose(0, 2), event{sugarql.COB, 0, 25}), Meal},
+		{"a dose alone while high with carbs on board", noon, append(glucose(240), dose(0, 2), event{sugarql.COB, 0, 25}), TreatHigh},
+		{"a dose alone in range with few carbs on board", noon, append(glucose(140), dose(0, 2), event{sugarql.COB, 0, 4}), ""},
+		{"a dose alone in range while rising", noon, append(glucose(115, 130, 145, 160), dose(0, 1)), PreventHigh},
+		{"a dose alone below the range while rising", noon, append(glucose(15, 30, 45, 60), dose(0, 1)), ""},
+		// In the night a few carbs alone or a dose alone are an intervention
+		{"a few carbs alone in the night with no glucose", night, []event{carbs(0, 15)}, TreatLow},
+		{"a few carbs alone in the night while steady in range", night, append(glucose(120), carbs(0, 10)), PreventLow},
+		{"a dose alone in the night with no glucose", night, []event{dose(0, 1)}, TreatHigh},
+		{"a dose alone in the night in range", night, append(glucose(140), dose(0, 1)), PreventHigh},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			record := base
-			tt.change(&record)
-			require.Equal(t, tt.want, Suggest(record))
+			s := sugarql.New(tt.at.Add(-6*time.Hour), tt.at.Add(2*time.Hour), time.UTC)
+			for _, e := range tt.events {
+				switch at := tt.at.Add(time.Duration(e.minute) * time.Minute); e.metric {
+				case sugarql.GlucoseReading, sugarql.COB:
+					s.Set(e.metric, at, e.value)
+				default:
+					s.Add(e.metric, at, e.value)
+				}
+			}
+			got, err := Suggest(s, tt.at, 70, 180)
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got)
 		})
 	}
 	require.True(t, IsNight(time.Date(2026, 1, 2, 2, 0, 0, 0, time.UTC)))
 	require.True(t, IsNight(time.Date(2026, 1, 2, 5, 59, 0, 0, time.UTC)))
 	require.False(t, IsNight(time.Date(2026, 1, 2, 6, 0, 0, 0, time.UTC)))
 	require.False(t, IsNight(time.Date(2026, 1, 2, 23, 0, 0, 0, time.UTC)))
+	// Each rule is named by a reserved reason, and reads back from its string
+	for _, rule := range Rules {
+		require.True(t, IsReserved(rule.Name), rule.Name)
+		read, err := sugarql.Parse(rule.Query.String())
+		require.NoError(t, err, rule.Query.String())
+		require.Equal(t, rule.Query, read)
+	}
 }

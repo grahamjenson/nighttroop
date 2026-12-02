@@ -2,9 +2,8 @@ package sugarql
 
 import "time"
 
-// This file is the catalog: the metrics, and every suggested reason written as a rule. Nothing uses the suggestion
-// rules yet: their tests check each against the code it would take the place of (utils/reasons). Each alarm has its
-// own rule (utils/alarms).
+// This file is the catalog: the metrics rules ask of. Each alarm has its own rule (utils/alarms), and the reasons
+// suggested for a record have theirs (utils/reasons).
 
 // The metrics of the catalog. A State has a value at every time, which stands until the next, for at most its hold:
 // a rule compares it at any minute. An Event is in the minute it happened and no other: a rule asks whether one was
@@ -39,36 +38,6 @@ var Catalog = Schema{
 	Carbs: {Kind: Event, Type: "grams"}, Insulin: {Kind: Event, Type: "units"}, TempBasal: {Kind: Event, Type: "rate"},
 	SiteChange: {Kind: Event, Type: "number"}, Intervention: {Kind: Event, Type: "number"},
 }
-
-// Parts of the suggestion rules, so each rule says what it is of in the same words
-const (
-	fewCarbsAlone  = "carbs <= 20 and no insulin within 30m"
-	moreCarbsAlone = "carbs > 20 and no insulin within 30m"
-	doseAlone      = "insulin and no carbs within 30m"
-	unknown        = "no glucose_reading for 15m"
-	night          = "hour < 6"
-)
-
-// SuggestionRules are the reason to suggest for a dose or for carbs, asked at the record's time: the first that is
-// true, each named by its reserved reason. The variables are the range: low, high, and near_low, 20 mg/dL over low.
-var SuggestionRules = MustRules(
-	"meal", "insulin then carbs within 30m",
-	"meal", "carbs then insulin within 15m",
-	"meal", "carbs and insulin in last 30m",
-	"meal", "insulin and carbs in last 15m",
-	"prime", "insulin <= 2 and site_change in last 15m",
-	"low", fewCarbsAlone+" and glucose < $low",
-	"prevent-low", fewCarbsAlone+" and (glucose < $near_low or (delta(glucose[15m]) <= -15 and glucose <= $high))",
-	"high", fewCarbsAlone+" and glucose > $high",
-	"meal", moreCarbsAlone+" and (no glucose_reading for 15m or glucose >= $low)",
-	"high", doseAlone+" and glucose > $high",
-	"meal", doseAlone+" and cob >= 10",
-	"prevent-high", doseAlone+" and delta(glucose[15m]) >= 15 and glucose >= $low",
-	"low", night+" and "+fewCarbsAlone+" and "+unknown,
-	"prevent-low", night+" and "+fewCarbsAlone,
-	"high", night+" and "+doseAlone+" and "+unknown,
-	"prevent-high", night+" and "+doseAlone,
-)
 
 // ChainRules are what the Interventions report asks: an intervention that another followed within 6 hours, as a dose
 // against a high and then carbs against a low. Series.Matches says when each of the two was.
