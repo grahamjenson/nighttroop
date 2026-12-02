@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -90,4 +91,47 @@ func TestRecoverWelcome(t *testing.T) {
 	require.Contains(t, shown.Body.String(), "public--passkey-login-button")
 	require.NotEmpty(t, shown.Result().Cookies())
 	require.Contains(t, show(site.SiteSubdomain).Body.String(), gone)
+}
+
+// A site ID and backup key pasted with spaces or new lines around them, and a site ID a phone gave capitals, recover
+// the site as the ID and key alone do, and a key that is not the site's is still refused
+func TestRecoverTakesAPastedSiteIDAndKey(t *testing.T) {
+	cfg, controlDB := testutils.NewControlDB(t)
+	ips := 0
+	for name, pasted := range map[string]func(siteID, key string) (string, string, int){
+		"as shown": func(siteID, key string) (string, string, int) { return siteID, key, http.StatusOK },
+		"spaces around": func(siteID, key string) (string, string, int) {
+			return " " + siteID + " ", "  " + key + " ", http.StatusOK
+		},
+		"new lines around": func(siteID, key string) (string, string, int) {
+			return siteID + "\n", "\t" + key + "\r\n", http.StatusOK
+		},
+		"capitals in the ID": func(siteID, key string) (string, string, int) {
+			return strings.ToUpper(siteID[:1]) + siteID[1:], key, http.StatusOK
+		},
+		"capitals in the key": func(siteID, key string) (string, string, int) {
+			return siteID, strings.ToUpper(key), http.StatusUnauthorized
+		},
+		"a space in the key": func(siteID, key string) (string, string, int) {
+			return siteID, key[:len(key)-4] + " " + key[len(key)-4:], http.StatusUnauthorized
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			site, err := controlDB.CreateSite(t.Context())
+			require.NoError(t, err)
+			siteID, key, want := pasted(site.SiteDB.Subdomain, site.BackupPassword)
+			recover := httptest.NewRequest(http.MethodPost, "/recover", strings.NewReader(url.Values{"site_id": {siteID}, "backup_key": {key}}.Encode()))
+			recover.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			// Each from its own IP, as an IP has only a few attempts
+			ips++
+			recover.RemoteAddr = "10.2.0." + strconv.Itoa(ips) + ":1234"
+			recover = recover.WithContext(httputils.WithClientIP(recover))
+			w := httptest.NewRecorder()
+			POSTRecoverSiteHandler(controlDB, cfg)(w, recover)
+			require.Equal(t, want, w.Code)
+			if want == http.StatusOK {
+				require.True(t, strings.HasPrefix(w.Header().Get("HX-Redirect"), cfg.SiteURL(site.SiteDB.Subdomain)+"/welcome#"))
+			}
+		})
+	}
 }

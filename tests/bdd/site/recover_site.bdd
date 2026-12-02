@@ -28,8 +28,10 @@ ASSERT_VISIBLE #public--recover--error
 SCREENSHOT refused
 
 // The site's ID and backup key give the admin a new password and TOTP, and the site a new backup key, shown on the
-// site's own address as a new site's credentials are, less the phone's, which are left as they were
-INPUT #public--recover--backup-key {{ .backup_key }}
+// site's own address as a new site's credentials are, less the phone's, which are left as they were. They are pasted
+// with spaces around them, as from a note, which are not why a site is not recovered
+INPUT #public--recover--site-id {{ printf " %s " .site_id }}
+INPUT #public--recover--backup-key {{ printf " %s " .backup_key }}
 CLICK #public--recover--submit
 ASSERT_STATUS 200
 ASSERT_PATH /welcome
