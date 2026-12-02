@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"sync"
 
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
@@ -72,23 +73,62 @@ func loopSettingsJSON(ctx context.Context, siteContext *httputils.SiteContext, i
 	return withDeviceToken(ctx, siteContext, row.App, json.RawMessage(row.SettingsJson))
 }
 
-// newestLoopSettingsJSON are Loop's last seen settings, as the request's identity may see them, for a record made at
-// date that was sent with none. They are none if Loop sent them after that date, as the record is then not the newest.
-// LoopFollow reads Loop's device token and override presets from the newest profile, which is not Loop's when AAPS or
-// the careportal also send profiles to the site.
-func newestLoopSettingsJSON(ctx context.Context, siteContext *httputils.SiteContext, date int64) json.RawMessage {
+// newestLoop is Loop's last seen settings, as the request's identity may see them, and when it sent them last. LoopFollow
+// reads Loop's device token and override presets from the newest profile, which is not Loop's when AAPS or the
+// careportal also send profiles to the site.
+type newestLoop struct {
+	lastSeenAt int64
+	settings   func() json.RawMessage
+}
+
+func readNewestLoop(ctx context.Context, siteContext *httputils.SiteContext) newestLoop {
 	if siteContext == nil || siteContext.SiteDB == nil {
-		return nil
+		return newestLoop{}
 	}
 	rows, err := siteContext.SiteDB.Queries().SearchLoopSettings(ctx, sitedb.SearchLoopSettingsParams{App: ptr(loopApp), Limit: 1})
-	if err != nil {
-		slog.WarnContext(ctx, "Cannot read Loop's newest settings", "error", err)
+	if err != nil || len(rows) == 0 {
+		if err != nil {
+			slog.WarnContext(ctx, "Cannot read Loop's newest settings", "error", err)
+		}
+		return newestLoop{}
+	}
+	return newestLoop{rows[0].LastSeenAt, sync.OnceValue(func() json.RawMessage {
+		return withDeviceToken(ctx, siteContext, loopApp, json.RawMessage(rows[0].SettingsJson))
+	})}
+}
+
+// settingsReads are the loop settings read for a search's documents, kept so that each row is read once for all of
+// them, as a site's profiles and device statuses mostly refer to the same settings. The zero value is one document's.
+type settingsReads struct {
+	byID   map[string]json.RawMessage
+	newest *newestLoop
+}
+
+// of are the settings a record refers to, see loopSettingsJSON
+func (s *settingsReads) of(siteContext *httputils.SiteContext, id *string) json.RawMessage {
+	if id == nil {
 		return nil
 	}
-	if len(rows) == 0 || rows[0].LastSeenAt > date {
+	settings, read := s.byID[*id]
+	if !read {
+		settings = loopSettingsJSON(context.Background(), siteContext, id)
+		if s.byID != nil {
+			s.byID[*id] = settings
+		}
+	}
+	return settings
+}
+
+// newestAt are Loop's last seen settings, for a record made at date that was sent with none. They are none if Loop sent
+// them after that date, as the record is then not the newest.
+func (s *settingsReads) newestAt(siteContext *httputils.SiteContext, date int64) json.RawMessage {
+	if s.newest == nil {
+		s.newest = new(readNewestLoop(context.Background(), siteContext))
+	}
+	if s.newest.settings == nil || s.newest.lastSeenAt > date {
 		return nil
 	}
-	return withDeviceToken(ctx, siteContext, loopApp, json.RawMessage(rows[0].SettingsJson))
+	return s.newest.settings()
 }
 
 // withDeviceToken are Loop's or Trio's settings with the app's deviceToken put back, for an identity that is given

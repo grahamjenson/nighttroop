@@ -145,6 +145,20 @@ func (c DeviceStatusCollection) SearchModels(q *sitedb.Queries, ctx context.Cont
 // DBToNightscoutDeviceStatus is a device report as Nightscout's device status: its columns, then its uploader, pump,
 // configuration and loop, each read from what was kept as sent and filled in from the columns
 func DBToNightscoutDeviceStatus(source *sitedb.DeviceReport, siteContext *httputils.SiteContext) nightscoutmodels.DeviceStatus {
+	return deviceStatusWith(source, siteContext, &settingsReads{})
+}
+
+// ToNSBatch is DBToNightscoutDeviceStatus for the reports, with the configurations they refer to read once for all of
+// them, as an app sends the same configuration again and again
+func (c DeviceStatusCollection) ToNSBatch(_ []*sitedb.DeviceReport, _ *httputils.SiteContext) func(*sitedb.DeviceReport, *httputils.SiteContext) nightscoutmodels.DeviceStatus {
+	settings := &settingsReads{byID: map[string]json.RawMessage{}}
+	return func(source *sitedb.DeviceReport, siteContext *httputils.SiteContext) nightscoutmodels.DeviceStatus {
+		return deviceStatusWith(source, siteContext, settings)
+	}
+}
+
+// deviceStatusWith is the report as a device status, with the configuration it refers to read through settings
+func deviceStatusWith(source *sitedb.DeviceReport, siteContext *httputils.SiteContext, settings *settingsReads) nightscoutmodels.DeviceStatus {
 	if source == nil {
 		return nightscoutmodels.DeviceStatus{}
 	}
@@ -162,7 +176,7 @@ func DBToNightscoutDeviceStatus(source *sitedb.DeviceReport, siteContext *httput
 	nsModel.Uploader = uploaderStatus(source)
 	nsModel.Pump = pumpStatus(source)
 	// Its configuration is the loop_settings it refers to, left out when they were deleted
-	if configuration := loopSettingsJSON(context.Background(), siteContext, source.ConfigurationID); configuration != nil {
+	if configuration := settings.of(siteContext, source.ConfigurationID); configuration != nil {
 		nsModel.ConfigurationRaw = &configuration
 	}
 	if status := loopStatus(source); status != nil && *source.LoopName == "openaps" {

@@ -161,6 +161,20 @@ func (c ProfileCollection) SearchModels(q *sitedb.Queries, ctx context.Context, 
 ///////
 
 func DBToNightscoutProfileStore(source *sitedb.ProfilePresetBundle, siteContext *httputils.SiteContext) nightscoutmodels.ProfileStore {
+	return profileStoreWith(source, siteContext, &settingsReads{})
+}
+
+// ToNSBatch is DBToNightscoutProfileStore for the stores, with the loop settings they refer to read once for all of
+// them, as a search gives 10 stores that mostly refer to the same settings
+func (c ProfileCollection) ToNSBatch(_ []*sitedb.ProfilePresetBundle, _ *httputils.SiteContext) func(*sitedb.ProfilePresetBundle, *httputils.SiteContext) nightscoutmodels.ProfileStore {
+	settings := &settingsReads{byID: map[string]json.RawMessage{}}
+	return func(source *sitedb.ProfilePresetBundle, siteContext *httputils.SiteContext) nightscoutmodels.ProfileStore {
+		return profileStoreWith(source, siteContext, settings)
+	}
+}
+
+// profileStoreWith is the bundle as a profile store, with the loop settings it refers to read through settings
+func profileStoreWith(source *sitedb.ProfilePresetBundle, siteContext *httputils.SiteContext, settings *settingsReads) nightscoutmodels.ProfileStore {
 	if source == nil {
 		return nightscoutmodels.ProfileStore{}
 	}
@@ -188,16 +202,16 @@ func DBToNightscoutProfileStore(source *sitedb.ProfilePresetBundle, siteContext 
 	// Loop's and Trio's settings are the loop_settings it refers to, left out when they were deleted. Loop's glucose
 	// is in the profile's units, from mg/dL, or guessed from its size for settings kept in the units Loop sent. A
 	// profile sent with neither, as AAPS's and the careportal's are, has Loop's newest, for LoopFollow to control Loop.
-	loop := loopSettingsJSON(context.Background(), siteContext, defaultProfile.LoopSettingsID)
+	loop := settings.of(siteContext, defaultProfile.LoopSettingsID)
 	if defaultProfile.LoopSettingsID == nil && defaultProfile.RemoteSettingsID == nil {
-		loop = newestLoopSettingsJSON(context.Background(), siteContext, defaultProfile.OccurredAt)
+		loop = settings.newestAt(siteContext, defaultProfile.OccurredAt)
 	}
 	if loop != nil {
 		profileStore.LoopSettings = nightscoutmodels.JSONToLoopSettings(ptr(string(loop))).WithGlucose(func(glucose float64) float64 {
 			return storeUnits.FromMGDL((*consts.Units)(nil).ToMGDL(glucose))
 		})
 	}
-	if remote := loopSettingsJSON(context.Background(), siteContext, defaultProfile.RemoteSettingsID); remote != nil {
+	if remote := settings.of(siteContext, defaultProfile.RemoteSettingsID); remote != nil {
 		profileStore.RemoteSettings = nightscoutmodels.JSONToRemoteSettings(ptr(string(remote)))
 	}
 
