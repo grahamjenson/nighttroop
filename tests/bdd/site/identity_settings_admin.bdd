@@ -12,12 +12,12 @@ ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE pwd_phone's Settings
 // Its own settings and alarms, each following the site until set
 ASSERT_VISIBLE #site--identity-settings--identity--units
-ASSERT_VISIBLE #site--identity-settings--identity--alarm_low_enabled
+ASSERT_VISIBLE #site--identity-settings--identity--alarm_low_enabled--switch
 SCREENSHOT identity_settings
 
 // Its units are set to mg/dL, for a client that needs them, whatever the site's
 INPUT #site--identity-settings--identity--units mg/dL
-INPUT #site--identity-settings--identity--alarm_low_enabled true
+CLICK #site--identity-settings--identity--alarm_low_enabled--switch
 CLICK #site--identity-settings--identity--save
 ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE Settings Saved
