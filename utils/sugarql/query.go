@@ -2,6 +2,7 @@ package sugarql
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -24,10 +25,24 @@ const (
 func (t Truth) String() string { return [...]string{"false", "true", "unknown"}[t] }
 
 // Vars are the values a rule's variables have when it is asked, as the settings of the person it is asked for:
-// "glucose < $low" with Vars{"low": 70}. A variable where a rule has a length of time is in minutes. Every variable
-// a rule names must have a value: asking a rule without one is an error (*VarsError), never a value assumed. A
-// default is its caller's to give.
-type Vars map[string]float64
+// "glucose < $low" with Vars{"low": 70}. A variable where a rule has a length of time is in minutes, and one that is
+// the value of a label is text: battery{device=$device} with Vars{"device": "phone"}. Every variable a rule names
+// must have a value: asking a rule without one is an error (*VarsError), never a value assumed. A default is its
+// caller's to give.
+type Vars map[string]any
+
+// number is the number a variable is, and whether it is one
+func (v Vars) number(name string) (float64, bool) {
+	switch value := v[name].(type) {
+	case float64:
+		return value, true
+	case int:
+		return float64(value), true
+	case int64:
+		return float64(value), true
+	}
+	return 0, false
+}
 
 // VarsError is the error of asking a rule whose variables do not all have values of their types: Missing are those
 // with no value, in order, and Invalid why each value that is not one of its variable's type is not
@@ -58,8 +73,10 @@ func Variables(q Query) []string {
 		switch q := q.(type) {
 		case Is:
 			add(q.Value.Var)
+			add(slices.Sorted(maps.Values(q.LabelVars))...)
 		case Agg:
-			add(q.Value.Var, q.Range.Var, q.Ahead.Var)
+			add(q.Value.Var, q.Range.Var, q.Offset.Var, q.Ahead.Var)
+			add(slices.Sorted(maps.Values(q.LabelVars))...)
 		case Window:
 			add(q.Span.Var)
 		case Seq:
@@ -83,7 +100,7 @@ func bound(schema Schema, vars Vars, rules ...Query) error {
 		}
 		for name, typ := range VariableTypes(rule, schema) {
 			if value, ok := vars[name]; ok {
-				if why := typ.wrong(value); why != "" {
+				if why := typ.wrongValue(value); why != "" {
 					invalid = union(invalid, []string{"$" + name + " of " + why})
 				}
 			}
@@ -115,7 +132,7 @@ type Number struct {
 func (n Number) of(vars Vars) float64 {
 	value := n.Value
 	if n.Var != "" {
-		value = vars[n.Var]
+		value, _ = vars.number(n.Var)
 	}
 	if n.Negative {
 		return -value
@@ -145,7 +162,8 @@ type Span struct {
 
 func (s Span) of(vars Vars) time.Duration {
 	if s.Var != "" {
-		return time.Duration(vars[s.Var] * float64(time.Minute))
+		minutes, _ := vars.number(s.Var)
+		return time.Duration(minutes * float64(time.Minute))
 	}
 	return s.Length
 }
@@ -160,6 +178,37 @@ func (s Span) String() string {
 		return fmt.Sprintf("%dh", s.Length/time.Hour)
 	}
 	return fmt.Sprintf("%dm", s.Length/time.Minute)
+}
+
+// labels are the labels a rule asks of: those it names, and those whose values are its variables'
+func labels(named, variables map[string]string, vars Vars) map[string]string {
+	if len(variables) == 0 {
+		return named
+	}
+	all := maps.Clone(named)
+	if all == nil {
+		all = map[string]string{}
+	}
+	for label, name := range variables {
+		all[label], _ = vars[name].(string)
+	}
+	return all
+}
+
+// selector is a metric with its labels as a rule writes them: battery{device="phone"}, battery{device=$device}
+func selector(metric string, named, variables map[string]string) string {
+	if len(variables) == 0 {
+		return key(metric, named)
+	}
+	var parts []string
+	for _, label := range slices.Sorted(maps.Keys(named)) {
+		parts = append(parts, label+`="`+named[label]+`"`)
+	}
+	for _, label := range slices.Sorted(maps.Keys(variables)) {
+		parts = append(parts, label+"=$"+variables[label])
+	}
+	slices.Sort(parts)
+	return metric + "{" + strings.Join(parts, ", ") + "}"
 }
 
 // compare is whether a value is to another as an operator says: < <= > >= = or !=
@@ -204,12 +253,13 @@ func (s *Series) answer(metric string, any, known bool) (Truth, []string) {
 // insulin within 1m".
 //
 // With Labels it asks of the metrics that have them, as battery{device="phone"}; of several, it is true if it is of
-// any.
+// any. LabelVars are the labels whose value is a variable's, each with the variable's name: battery{device=$device}.
 type Is struct {
-	Metric string
-	Labels map[string]string
-	Op     string
-	Value  Number
+	Metric    string
+	Labels    map[string]string
+	LabelVars map[string]string
+	Op        string
+	Value     Number
 }
 
 func (q Is) eval(s *Series, at int64, vars Vars) (Truth, []string) {
@@ -217,7 +267,7 @@ func (q Is) eval(s *Series, at int64, vars Vars) (Truth, []string) {
 	if s.kind(q.Metric) == State {
 		hold = s.hold(q.Metric)
 	}
-	for _, k := range s.keys(q.Metric, q.Labels) {
+	for _, k := range s.keys(q.Metric, labels(q.Labels, q.LabelVars, vars)) {
 		if value, ok := s.value(k, at, hold); ok {
 			any, known = any || q.Op == "" || compare(value, q.Op, q.Value.of(vars)), true
 		}
@@ -227,41 +277,46 @@ func (q Is) eval(s *Series, at int64, vars Vars) (Truth, []string) {
 
 func (q Is) String() string {
 	if q.Op == "" {
-		return key(q.Metric, q.Labels)
+		return selector(q.Metric, q.Labels, q.LabelVars)
 	}
-	return key(q.Metric, q.Labels) + " " + q.Op + " " + q.Value.String()
+	return selector(q.Metric, q.Labels, q.LabelVars) + " " + q.Op + " " + q.Value.String()
 }
 
 // Agg compares a function of the values a metric was given over a range, a state's as an event's: those of the
 // Range up to the time, or all those of the series up to it with no Range. It is written as Prometheus writes it,
-// and its functions have Prometheus's names:
+// with shorter names for its functions (last for last_over_time):
 //
 //	delta(glucose[15m]) <= -15                the newest value less the oldest
-//	max_over_time(glucose[30m]) < 70          also min_, avg_, sum_, count_ and last_over_time
-//	count_over_time(glucose) > 0              with no range, all the values before
+//	max(glucose[30m]) < 70          also min_, avg_, sum_, count_ and last
+//	count(glucose) > 0              with no range, all the values before
 //	predict_linear(glucose[15m], 30m) < 70    what the metric will be the time Ahead, on the line through the range
+//	extrapolate(glucose[15m], 30m) < 70       the same, on the line from the oldest value of the range to the newest
+//	count(glucose_reading[10m] offset 5m) > 0    the range that ended the Offset before the time
 //
-// A count and a sum of no values are 0. Another function with no values, or delta and predict_linear with one, has
+// A count and a sum of no values are 0. Another function with no values, or delta, predict_linear and extrapolate with one, has
 // no value: an event's answer is then False and a state's Unknown. Unlike Prometheus, a range has both its ends,
 // delta is not stretched to the ends of the range, and predict_linear is the time Ahead of the newest value, not of
 // the time it is asked at, so an answer changes only when a value comes into the range or goes out of it.
 type Agg struct {
-	Func   string
-	Metric string
-	Labels map[string]string
-	Range  Span
-	Ahead  Span
-	Op     string
-	Value  Number
+	Func      string
+	Metric    string
+	Labels    map[string]string
+	LabelVars map[string]string
+	Range     Span
+	Offset    Span
+	Ahead     Span
+	Op        string
+	Value     Number
 }
 
 func (q Agg) eval(s *Series, at int64, vars Vars) (Truth, []string) {
+	at -= q.Offset.ms(vars)
 	first := s.from
 	if q.Range != (Span{}) {
 		first = at - q.Range.ms(vars)
 	}
-	keys, any, known := s.keys(q.Metric, q.Labels), false, false
-	if len(keys) == 0 && (q.Func == "count_over_time" || q.Func == "sum_over_time") {
+	keys, any, known := s.keys(q.Metric, labels(q.Labels, q.LabelVars, vars)), false, false
+	if len(keys) == 0 && (q.Func == "count" || q.Func == "sum") {
 		return s.answer(q.Metric, compare(0, q.Op, q.Value.of(vars)), true)
 	}
 	for _, k := range keys {
@@ -272,12 +327,18 @@ func (q Agg) eval(s *Series, at int64, vars Vars) (Truth, []string) {
 	return s.answer(q.Metric, any, known)
 }
 
+// ahead is whether a function takes a time ahead after its range
+func ahead(function string) bool { return function == "predict_linear" || function == "extrapolate" }
+
 func (q Agg) String() string {
-	text := q.Func + "(" + key(q.Metric, q.Labels)
+	text := q.Func + "(" + selector(q.Metric, q.Labels, q.LabelVars)
 	if q.Range != (Span{}) {
 		text += "[" + q.Range.String() + "]"
 	}
-	if q.Func == "predict_linear" {
+	if q.Offset != (Span{}) {
+		text += " offset " + q.Offset.String()
+	}
+	if ahead(q.Func) {
 		text += ", " + q.Ahead.String()
 	}
 	return text + ") " + q.Op + " " + q.Value.String()
@@ -304,7 +365,8 @@ const (
 //	carbs in next 30m        Any, Next      carbs at the time or in the 30 minutes after
 //	insulin within 15m       Any, Around    insulin 15 minutes or less before or after
 //	glucose > 180 for 30m    All, Back      at every time of the last 30 minutes
-//	no glucose for 20m       None, Back     at no time of the last 20 minutes; also absent_over_time(glucose[20m])
+//	no glucose for 20m       None, Back     for 20 minutes or more: at no time after 20 minutes before; also
+//	                                        absent(glucose[20m])
 //	no insulin within 30m    None, Around   at no time 30 minutes or less before or after
 //
 // A time at which the answer is Unknown leaves the window Unknown, unless another time decides it: one that is True
@@ -328,10 +390,14 @@ func (q Window) eval(s *Series, at int64, vars Vars) (Truth, []string) {
 	if q.Dir != Back {
 		last = at + n
 	}
+	// "no ... for" is for the Span or more: a value the Span before, to the millisecond, is that long ago
+	if q.Quant == None && q.Dir == Back && n > 0 {
+		first++
+	}
 	// Whether an event is in the window is found without asking at each time, however long the window is
 	if is, ok := q.Of.(Is); ok && q.Quant != All && is.Metric != Hour && s.kind(is.Metric) == Event {
 		found := false
-		for _, k := range s.keys(is.Metric, is.Labels) {
+		for _, k := range s.keys(is.Metric, labels(is.Labels, is.LabelVars, vars)) {
 			for _, e := range s.between(k, first, last) {
 				found = found || is.Op == "" || compare(e.value, is.Op, is.Value.of(vars))
 			}
@@ -500,11 +566,35 @@ func (q Seq) String() string {
 // sub is a rule as a part of a sequence that can have a window: in brackets if it has words of its own
 func sub(q Query) string {
 	switch q.(type) {
-	case And, Or, Seq:
+	case And, Or, Seq, Not:
 		return "(" + q.String() + ")"
 	}
 	return q.String()
 }
+
+// AtLast asks a rule at the time of the newest value of a metric, at or before the time it is asked at: "glucose <
+// 70 for 15m at last glucose_reading" is measured by readings, so time that passes with no reading does not make it
+// true, and does not stop it. With no value of the metric it is False.
+type AtLast struct {
+	Of     Query
+	Metric string
+}
+
+func (q AtLast) eval(s *Series, at int64, vars Vars) (Truth, []string) {
+	newest, has := int64(0), false
+	for _, k := range s.keys(q.Metric, nil) {
+		entries := s.tracks[k].read()
+		if n := from(entries, at+1) - 1; n >= 0 && (!has || entries[n].at > newest) {
+			newest, has = entries[n].at, true
+		}
+	}
+	if !has {
+		return False, nil
+	}
+	return q.Of.eval(s, newest, vars)
+}
+
+func (q AtLast) String() string { return sub(q.Of) + " at last " + q.Metric }
 
 // And is True at a time that every one of its rules is True at, and Or at one that any is, in Kleene's logic (see
 // Truth). Not is True at a time its rule is False at, and Unknown at one it is Unknown at.
@@ -584,7 +674,7 @@ func join(rules []Query, word string) string {
 		// A rule of both words says in brackets which is asked first. A Not's or a Window's words would take what
 		// follows them, so each is in brackets too.
 		switch rule.(type) {
-		case And, Or, Not, Window, Seq:
+		case And, Or, Not, Window, Seq, AtLast:
 			parts[i] = "(" + parts[i] + ")"
 		}
 	}
@@ -608,6 +698,8 @@ func visit(q Query, each func(Query)) {
 		}
 	case Not:
 		visit(q.Of, each)
+	case AtLast:
+		visit(q.Of, each)
 	case Window:
 		visit(q.Of, each)
 	case Seq:
@@ -630,6 +722,8 @@ func Metrics(q Query) []string {
 			name = q.Metric
 		case Agg:
 			name = q.Metric
+		case AtLast:
+			name = q.Metric
 		}
 		if name != "" && name != Hour {
 			metrics = union(metrics, []string{name})
@@ -648,12 +742,16 @@ func (s *Series) marks(q Query, vars Vars) marks {
 			m[q.Metric] = []int64{0, s.hold(q.Metric)}
 		}
 	case Agg:
-		m[q.Metric] = []int64{0}
+		offset := q.Offset.ms(vars)
+		m[q.Metric] = []int64{offset}
 		if q.Range != (Span{}) {
-			m[q.Metric] = []int64{0, q.Range.ms(vars)}
+			m[q.Metric] = []int64{offset, offset + q.Range.ms(vars)}
 		}
 	case Not:
 		return s.marks(q.Of, vars)
+	case AtLast:
+		// Its answer changes only when a value of its metric comes
+		m[q.Metric] = []int64{0}
 	case And:
 		for _, part := range q {
 			m.add(s.marks(part, vars), 0)
@@ -692,7 +790,7 @@ func (s *Series) marks(q Query, vars Vars) marks {
 	return m
 }
 
-// Whole is the Reach of a rule that reads every value before the time it is asked at, as count_over_time(glucose)
+// Whole is the Reach of a rule that reads every value before the time it is asked at, as count(glucose)
 const Whole = time.Duration(math.MaxInt64)
 
 // Reach is how far a rule reads from the time it is asked at: back before it and ahead after it. A check that
@@ -725,9 +823,11 @@ func reach(q Query, vars Vars) (back, ahead time.Duration) {
 		if q.Range == (Span{}) {
 			return Whole, 0
 		}
-		return q.Range.of(vars), 0
+		return q.Range.of(vars) + q.Offset.of(vars), 0
 	case Not:
 		return reach(q.Of, vars)
+	case AtLast:
+		return Whole, 0
 	case And, Or:
 		parts, _ := q.(And)
 		if or, ok := q.(Or); ok {
@@ -879,6 +979,15 @@ func (r Rules) First(s *Series, at time.Time, vars Vars) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+// MustParse is the rule of a string. It panics on a string that is not a rule, so is for a rule written in the code.
+func MustParse(text string) Query {
+	query, err := Parse(text)
+	if err != nil {
+		panic(fmt.Sprintf("sugarql: rule %q: %v", text, err))
+	}
+	return query
 }
 
 // MustRules are the rules of names and strings, in pairs, in their order. It panics on a string that is not a rule,

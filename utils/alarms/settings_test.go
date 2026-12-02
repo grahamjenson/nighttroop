@@ -3,10 +3,11 @@ package alarms
 import (
 	"testing"
 
+	"nighttroop.t1d.nz/data/types"
+
 	"github.com/stretchr/testify/require"
 
 	"nighttroop.t1d.nz/data/sql/controldb"
-	"nighttroop.t1d.nz/data/types"
 	"nighttroop.t1d.nz/utils/settings"
 )
 
@@ -62,14 +63,26 @@ func TestFromSettings(t *testing.T) {
 			want:     []Alarm{FastDropAlarm{Mgdl: 27, Minutes: 10}},
 		},
 		{
-			name:     "the device battery alarm checks nothing with no devices listed",
+			name:     "the device battery alarm checks nothing with no device chosen",
 			identity: controldb.SiteIdentity{SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{DeviceBatteryLow: settings.BatteryAlarm{Enabled: new(true)}}})},
 		},
 		{
-			name:     "the device battery alarm checks the devices listed, at the defaults",
+			name:     "the device battery alarm checks the first of the devices it was given as a list, with none chosen",
 			site:     controldb.Site{SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{DeviceBatteryLow: settings.BatteryAlarm{Devices: &types.DeviceNames{"openaps://pixel", "SugarPixel"}}}})},
 			identity: controldb.SiteIdentity{SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{DeviceBatteryLow: settings.BatteryAlarm{Enabled: new(true)}}})},
-			want:     []Alarm{DeviceBatteryAlarm{Percent: 20, Minutes: 30, Devices: []string{"openaps://pixel", "SugarPixel"}}},
+			want:     []Alarm{DeviceBatteryAlarm{Percent: 20, Minutes: 30, Device: "openaps://pixel"}},
+		},
+		{
+			name:     "the device chosen is checked, not the list",
+			site:     controldb.Site{SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{DeviceBatteryLow: settings.BatteryAlarm{Devices: &types.DeviceNames{"SugarPixel"}, Device: new("phone")}}})},
+			identity: controldb.SiteIdentity{SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{DeviceBatteryLow: settings.BatteryAlarm{Enabled: new(true)}}})},
+			want:     []Alarm{DeviceBatteryAlarm{Percent: 20, Minutes: 30, Device: "phone"}},
+		},
+		{
+			name:     "the device battery alarm checks the device chosen, at the defaults",
+			site:     controldb.Site{SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{DeviceBatteryLow: settings.BatteryAlarm{Device: new("openaps://pixel")}}})},
+			identity: controldb.SiteIdentity{SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{DeviceBatteryLow: settings.BatteryAlarm{Enabled: new(true)}}})},
+			want:     []Alarm{DeviceBatteryAlarm{Percent: 20, Minutes: 30, Device: "openaps://pixel"}},
 		},
 	}
 	for _, tt := range tests {

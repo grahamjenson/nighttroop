@@ -13,8 +13,8 @@ func TestNight(t *testing.T) {
 			timeline: `
 				0m    100                                 // 5.5 mmol/L, in range
 				5m    95
-				10m   70                                  // under 4.0
-				15m   65    -> low started                // and it has lasted 5 minutes
+				10m   70    -> low started                // under 4.0, 5 minutes after the last reading at or over it
+				15m   65
 				20m   54    -> urgent_low started         active: urgent_low, low   alerting: urgent_low   // under 3.1, which quiets the low
 				25m   50    -> urgent_low repeated
 				30m   62    -> urgent_low cleared, low repeated   // treated, over 3.1 but still under 4.0
@@ -107,46 +107,40 @@ func TestUrgentLow(t *testing.T) {
 func TestLow(t *testing.T) {
 	runTimelines(t, []timeline{
 		{
-			name:     "one reading under it is not enough",
+			name:     "one reading under it starts it, with no reading at or over it in its minutes",
 			config:   "low 72 5m",
-			timeline: `0m 70   active:`,
+			timeline: `0m 70 -> low started   active: low`,
 		},
 		{
-			name:   "it starts on the reading that makes it last 5 minutes",
+			name:   "it waits its minutes from the last reading at or over it, and time makes them pass",
 			config: "low 72 5m",
 			timeline: `
-				0m     70
-				4m59s  70
-				5m     70   -> low started   active: low
+				0m     100
+				3m     70     active:
+				4m59s  check  active:
+				5m     check  -> low started   active: low
 			`,
 		},
 		{
-			name:   "time alone does not make it last, a reading must",
+			name:   "a reading at or over it stops it and starts the wait again",
 			config: "low 72 5m",
 			timeline: `
-				0m  70
-				4m  70
-				8m  check
-				9m  70     -> low started
+				0m     70     -> low started
+				3m     72     -> low cleared   active:
+				4m     70     active:
+				7m59s  check  active:
+				8m     check  active: low      // it notified 8 minutes ago, so waits for its repeat
+				15m    70     -> low started
 			`,
 		},
 		{
-			name:   "a reading at or over it starts the wait again",
-			config: "low 72 5m",
+			name:   "it stops when the newest reading is too old to be glucose, and no data says the rest",
+			config: "low 72 5m, no_data 20m",
 			timeline: `
-				0m  70
-				3m  72
-				4m  70
-				8m  70
-				9m  70   -> low started
-			`,
-		},
-		{
-			name:   "readings far apart still make it last",
-			config: "low 72 5m",
-			timeline: `
-				0m   70
-				30m  70   -> low started
+				0m     70     -> low started
+				12m    check  active: low
+				12m1s  check  -> low cleared      active:
+				20m    check  -> no_data started  active: no_data
 			`,
 		},
 		{
@@ -158,28 +152,23 @@ func TestLow(t *testing.T) {
 			name:   "it repeats every 15 minutes, and a reading at it clears it",
 			config: "low 72 5m",
 			timeline: `
-				0m      70
-				5m      70     -> low started
-				19m59s  check
-				20m     check  -> low repeated
-				25m     72     -> low cleared   active:
+				0m      70     -> low started
+				5m      70
+				10m     70
+				14m59s  check
+				15m     70     -> low repeated
+				20m     72     -> low cleared   active:
 			`,
 		},
 		{
-			name:   "a late reading for an earlier time can make it last",
+			name:   "a late reading at or over it, for a time in its minutes, stops it until the minutes pass",
 			config: "low 72 5m",
 			timeline: `
-				0m   70
-				10m  70 at 5m   -> low started
-			`,
-		},
-		{
-			name:   "a reading backfilled over it, between the lows, means it has not lasted",
-			config: "low 72 5m",
-			timeline: `
-				0m  70
-				5m  70          -> low started
-				6m  80 at 2m    -> low cleared
+				0m     70          -> low started
+				5m     70
+				6m     80 at 2m    -> low cleared   active:
+				6m59s  check       active:
+				7m     check       active: low
 			`,
 		},
 	})
@@ -242,42 +231,45 @@ func TestPredictedLow(t *testing.T) {
 func TestHigh(t *testing.T) {
 	runTimelines(t, []timeline{
 		{
-			name:   "it starts once over it for 30 minutes",
+			name:   "it starts 30 minutes after the last reading at or under it",
 			config: "high 180 30m",
 			timeline: `
-				0m   181
+				0m   150
+				5m   181
 				15m  200
-				29m  190
+				29m  190   active:
 				30m  185   -> high started
 			`,
 		},
 		{
-			name:   "a reading at it is not over it",
+			name:   "one reading over it starts it, with no reading at or under it in its minutes, and a reading at it is not over it",
 			config: "high 180 30m",
 			timeline: `
-				0m   181
-				30m  180   active:
+				0m   181   -> high started
+				10m  180   -> high cleared   active:
 			`,
 		},
 		{
-			name:   "a dip under it starts the wait again",
+			name:   "a dip to it or under it starts the wait again",
 			config: "high 180 30m",
 			timeline: `
-				0m   200
-				20m  170
+				0m   200   -> high started
+				10m  200
+				20m  170   -> high cleared
 				25m  200
-				54m  200
-				55m  200   -> high started
+				37m  200
+				49m  200   active:
+				50m  200   -> high started
 			`,
 		},
 		{
 			name:   "it repeats every 15 minutes, and a reading under it clears it",
 			config: "high 180 30m",
 			timeline: `
-				0m   200
-				30m  200   -> high started
-				45m  200   -> high repeated
-				50m  150   -> high cleared
+				0m   200   -> high started
+				10m  200
+				15m  200   -> high repeated
+				20m  150   -> high cleared
 			`,
 		},
 	})
@@ -446,8 +438,8 @@ func TestUrgentQuietsTheOther(t *testing.T) {
 			name:   "a low that drops under the urgent low is quiet until it is back over it",
 			config: "urgent_low 56, low 72 5m",
 			timeline: `
-				0m   70
-				5m   70   -> low started
+				0m   70   -> low started
+				5m   70
 				10m  50   -> urgent_low started              active: urgent_low, low   alerting: urgent_low
 				15m  50   -> urgent_low repeated
 				20m  50   -> urgent_low repeated             // the low's repeat is due, but the urgent low says it
@@ -459,7 +451,7 @@ func TestUrgentQuietsTheOther(t *testing.T) {
 			name:   "a drop straight under the urgent low starts the low once it is back over it",
 			config: "urgent_low 56, low 72 5m",
 			timeline: `
-				0m   50   -> urgent_low started              active: urgent_low
+				0m   50   -> urgent_low started              active: urgent_low, low   alerting: urgent_low
 				5m   50   -> urgent_low repeated             active: urgent_low, low   alerting: urgent_low
 				10m  60   -> urgent_low cleared, low started   active: low
 			`,
@@ -468,9 +460,10 @@ func TestUrgentQuietsTheOther(t *testing.T) {
 			name:   "a high that goes over the urgent high is quiet until it is back under it",
 			config: "urgent_high 270, high 180 30m",
 			timeline: `
-				0m   200
-				30m  280   -> urgent_high started              active: urgent_high, high   alerting: urgent_high
-				35m  250   -> urgent_high cleared, high started
+				0m   200   -> high started
+				10m  280   -> urgent_high started              active: urgent_high, high   alerting: urgent_high
+				15m  280   -> urgent_high repeated             // the high's repeat is due, but the urgent high says it
+				20m  250   -> urgent_high cleared, high repeated   active: high
 			`,
 		},
 	})

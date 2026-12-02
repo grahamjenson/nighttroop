@@ -24,13 +24,13 @@ func TestWhenARuleWasTrue(t *testing.T) {
 		{"low run", "glucose < $low for 10m", Vars{"low": 70}, []span{{70 * time.Minute, 80 * time.Minute}}},
 		// A low of 75 would have been active 20 minutes sooner
 		{"low run", "glucose < $low for 10m", Vars{"low": 75}, []span{{50 * time.Minute, 80 * time.Minute}}},
-		// A low of 80 also from 80 to the last reading, at 120, and the 15 minutes it is held
-		{"low run", "glucose < $low for 10m", Vars{"low": 80}, []span{{50 * time.Minute, 135*time.Minute + ms}}},
+		// A low of 80 also from 80 to the last reading, at 120, and the 12 minutes it is held
+		{"low run", "glucose < $low for 10m", Vars{"low": 80}, []span{{50 * time.Minute, 132*time.Minute + ms}}},
 		{"low run", "glucose < $low for 20m", Vars{"low": 70}, nil},
 		{"low run", "carbs", nil, []span{{50 * time.Minute, 50*time.Minute + ms}, {65 * time.Minute, 65*time.Minute + ms}, {100 * time.Minute, 100*time.Minute + ms}}},
 		{"low run", "carbs in last 4m", nil, []span{{50 * time.Minute, 54*time.Minute + ms}, {65 * time.Minute, 69*time.Minute + ms}, {100 * time.Minute, 104*time.Minute + ms}}},
-		{"low run", "no glucose_reading for 20m", nil, []span{{-60 * time.Minute, 0}, {140*time.Minute + ms, 240 * time.Minute}}},
-		{"low run", "no glucose", nil, []span{{-60 * time.Minute, 0}, {135*time.Minute + ms, 240 * time.Minute}}},
+		{"low run", "no glucose_reading for 20m", nil, []span{{-60 * time.Minute, 0}, {140 * time.Minute, 240 * time.Minute}}},
+		{"low run", "no glucose", nil, []span{{-60 * time.Minute, 0}, {132*time.Minute + ms, 240 * time.Minute}}},
 		{"empty", "glucose < 70", nil, nil},
 	}
 	for _, tt := range tests {
@@ -66,11 +66,11 @@ func TestWhatAChangeWouldHaveChanged(t *testing.T) {
 		{"nothing changes", low10, Vars{"low": 70}, low10, Vars{"low": 70}, nil, false},
 		{"a setting: a low of 75 for 70 is active 20 minutes sooner", low10, Vars{"low": 70}, low10, Vars{"low": 75},
 			[]change{{span{50 * time.Minute, 70 * time.Minute}, False, True}}, false},
-		// A low of 80 is also active to the last reading and the 15 minutes it is held. For the 10 minutes after
+		// A low of 80 is also active to the last reading and the 12 minutes it is held. For the 10 minutes after
 		// that it is not known, where a low of 70 is known not to be active by the readings of 76.
 		{"a setting: a low of 80 for 70", low10, Vars{"low": 70}, low10, Vars{"low": 80},
-			[]change{{span{50 * time.Minute, 70 * time.Minute}, False, True}, {span{80 * time.Minute, 135*time.Minute + ms}, False, True},
-				{span{135*time.Minute + ms, 145*time.Minute + ms}, False, Unknown}}, false},
+			[]change{{span{50 * time.Minute, 70 * time.Minute}, False, True}, {span{80 * time.Minute, 132*time.Minute + ms}, False, True},
+				{span{132*time.Minute + ms, 142*time.Minute + ms}, False, Unknown}}, false},
 		{"a setting, the other way", low10, Vars{"low": 75}, low10, Vars{"low": 70}, []change{{span{50 * time.Minute, 70 * time.Minute}, True, False}}, false},
 		{"the rule: 20 minutes for 10 is never active here", low10, Vars{"low": 70}, low20, Vars{"low": 70},
 			[]change{{span{70 * time.Minute, 80 * time.Minute}, True, False}}, true},

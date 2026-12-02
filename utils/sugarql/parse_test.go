@@ -29,6 +29,10 @@ func TestARuleIsAStringOrStructs(t *testing.T) {
 		{"delta(glucose[$range::minutes]) <= -$drop::glucose_change", Agg{Func: "delta", Metric: Glucose, Range: Span{Var: "range"}, Op: "<=",
 			Value: Number{Var: "drop", Type: "glucose_change", Negative: true}}},
 		{`battery{device="phone"} < 20`, Is{Metric: Battery, Labels: phone, Op: "<", Value: Number{Value: 20}}},
+		{`battery{device=$device} < $percent`, Is{Metric: Battery, LabelVars: map[string]string{"device": "device"}, Op: "<", Value: Number{Var: "percent"}}},
+		{`last(battery{device=$device, kind="pump"}[1h]) < 20`, Agg{Func: "last", Metric: Battery, Labels: map[string]string{"kind": "pump"},
+			LabelVars: map[string]string{"device": "device"}, Range: span(60), Op: "<", Value: Number{Value: 20}}},
+		{`no device_status{device=$device} for 30m`, Window{Of: Is{Metric: DeviceStatus, LabelVars: map[string]string{"device": "device"}}, Quant: None, Dir: Back, Span: span(30)}},
 		{`no battery{device="phone"} for 15m`, Window{Of: Is{Metric: Battery, Labels: phone}, Quant: None, Dir: Back, Span: span(15)}},
 		// Windows
 		{"no glucose for 20m", Window{Of: glucose, Quant: None, Dir: Back, Span: span(20)}},
@@ -37,14 +41,22 @@ func TestARuleIsAStringOrStructs(t *testing.T) {
 		{"carbs in next $window", Window{Of: carbs, Quant: Any, Dir: Next, Span: Span{Var: "window"}}},
 		{"no insulin within 30m", Window{Of: insulin, Quant: None, Dir: Around, Span: span(30)}},
 		{"no carbs in next 1d", Window{Of: carbs, Quant: None, Dir: Next, Span: span(1440)}},
+		{"glucose < 70 for 15m at last glucose_reading", AtLast{Of: Window{Of: Is{Metric: Glucose, Op: "<", Value: Number{Value: 70}}, Quant: All, Dir: Back, Span: span(15)}, Metric: GlucoseReading}},
+		{"(carbs and insulin) at last glucose_reading", AtLast{Of: And{carbs, insulin}, Metric: GlucoseReading}},
+		{"(not carbs) at last insulin", AtLast{Of: Not{Of: carbs}, Metric: Insulin}},
+		{"carbs and (insulin at last carbs)", And{carbs, AtLast{Of: insulin, Metric: Carbs}}},
 		{"(carbs and insulin) within 15m", Window{Of: And{carbs, insulin}, Quant: Any, Dir: Around, Span: span(15)}},
 		// Functions over a range, as Prometheus writes them
 		{"delta(glucose[15m]) <= -15", Agg{Func: "delta", Metric: Glucose, Range: span(15), Op: "<=", Value: Number{Value: 15, Negative: true}}},
-		{"count_over_time(glucose) > 0", Agg{Func: "count_over_time", Metric: Glucose, Op: ">", Value: Number{}}},
+		{"count(glucose) > 0", Agg{Func: "count", Metric: Glucose, Op: ">", Value: Number{}}},
+		{"extrapolate(glucose[15m], 30m) < 70", Agg{Func: "extrapolate", Metric: Glucose, Range: span(15), Ahead: span(30), Op: "<", Value: Number{Value: 70}}},
+		{"count(glucose_reading[10m] offset 5m) > 0", Agg{Func: "count", Metric: GlucoseReading, Range: span(10), Offset: span(5), Op: ">", Value: Number{Value: 0}}},
+		{"last(glucose offset 5m) < 70", Agg{Func: "last", Metric: Glucose, Offset: span(5), Op: "<", Value: Number{Value: 70}}},
+		{"sum(carbs[1h] offset $ago) > 0", Agg{Func: "sum", Metric: Carbs, Range: span(60), Offset: Span{Var: "ago"}, Op: ">", Value: Number{Value: 0}}},
 		{"predict_linear(glucose[15m], $ahead) < $low", Agg{Func: "predict_linear", Metric: Glucose, Range: span(15), Ahead: Span{Var: "ahead"}, Op: "<", Value: Number{Var: "low"}}},
-		{`max_over_time(battery{device="phone", kind="pump"}[1h]) < 20`, Agg{Func: "max_over_time", Metric: Battery,
+		{`max(battery{device="phone", kind="pump"}[1h]) < 20`, Agg{Func: "max", Metric: Battery,
 			Labels: map[string]string{"device": "phone", "kind": "pump"}, Range: span(60), Op: "<", Value: Number{Value: 20}}},
-		{"absent_over_time(glucose[20m])", Window{Of: glucose, Quant: None, Dir: Back, Span: span(20)}},
+		{"absent(glucose[20m])", Window{Of: glucose, Quant: None, Dir: Back, Span: span(20)}},
 		// and, or, not and brackets: "and" joins before "or"
 		{"no insulin", Not{Of: insulin}},
 		{"not (carbs or insulin)", Not{Of: Or{carbs, insulin}}},
@@ -74,7 +86,7 @@ func TestARuleIsAStringOrStructs(t *testing.T) {
 			require.Equal(t, tt.want, again, got.String())
 		})
 	}
-	for _, rule := range append(append(append(Rules{}, AlarmRules...), SuggestionRules...), ChainRules...) {
+	for _, rule := range append(append(Rules{}, SuggestionRules...), ChainRules...) {
 		t.Run("catalog/"+rule.Name, func(t *testing.T) {
 			again, err := Parse(rule.Query.String())
 			require.NoError(t, err, rule.Query.String())
@@ -113,6 +125,8 @@ func TestAStringThatIsNotARuleIsRefused(t *testing.T) {
 		{"insulin then carbs", `"within" is expected, not ""`, 18},
 		{"insulin then carbs within 20m until", `"" is not a metric`, 35},
 		{"carbs" + strings.Repeat(" then carbs within 5m", 9), "a sequence has at most 8 steps", 171},
+		{"glucose < 70 at glucose_reading", `"last" is expected, not "glucose_reading"`, 16},
+		{"glucose < 70 at last 5m", `"5m" is not a metric`, 21},
 		// Types
 		{"glucose < $low::bgl", `"bgl" is not a type: use count, glucose, glucose_change, grams, hour, minutes, number, percent, rate, units`, 10},
 		{"glucose < $low::", `"" is not a type: use count, glucose, glucose_change, grams, hour, minutes, number, percent, rate, units`, 10},
@@ -122,12 +136,14 @@ func TestAStringThatIsNotARuleIsRefused(t *testing.T) {
 		{"missing glucose", `"glucose" is not expected`, 8}, // "missing" is no word of a rule: it reads as a metric
 		{"no", `"" is not a metric`, 2},
 		{"lowest(glucose[15m]) < 70", `"lowest" is not a function`, 0},
-		{"sum_over_time(carbs[30m])", `an operator is expected after sum_over_time(...), not ""`, 25},
+		{"sum(carbs[30m])", `an operator is expected after sum(...), not ""`, 15},
 		{"predict_linear(glucose) < 70", "predict_linear needs a range, as glucose[15m]", 22},
+		{"extrapolate(glucose) < 70", "extrapolate needs a range, as glucose[15m]", 19},
 		{"predict_linear(glucose[15m]) < 70", `"," is expected, not ")"`, 27},
-		{"absent_over_time(glucose)", "absent_over_time needs a range, as glucose[15m]", 24},
+		{"absent(glucose)", "absent needs a range, as glucose[15m]", 14},
 		{"delta(glucose[15m) < 0", `"]" is expected, not ")"`, 17},
-		{"battery{device=phone} < 20", `a label's value is expected in quotes, not "phone"`, 15},
+		{"battery{device=phone} < 20", `a label's value is expected in quotes or as a variable, not "phone"`, 15},
+		{"battery{device=$device::glucose} < 20", `a label's value is expected in quotes or as a variable, not "$device::glucose"`, 15},
 		{`battery{device="phone" < 20`, `"}" is expected, not "<"`, 23},
 		{`battery{"device"="phone"}`, `"\"device\"" is not a label`, 8},
 		{`battery{device "phone"}`, `"=" is expected, not "\"phone\""`, 15},

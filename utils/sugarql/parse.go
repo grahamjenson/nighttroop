@@ -24,9 +24,9 @@ var tokens = regexp.MustCompile(`^\s*(\d+(?:\.\d+)?[mhd]\b|\d+(?:\.\d+)?|\$[a-z_
 
 // functions are the functions of Agg, and words the words of a rule, which no metric is named
 var (
-	functions = []string{"last_over_time", "sum_over_time", "count_over_time", "min_over_time", "max_over_time", "avg_over_time",
-		"delta", "predict_linear", "absent_over_time"}
-	words     = []string{"and", "or", "not", "no", "then", "until", "within", "for", "in", "last", "next"}
+	functions = []string{"last", "sum", "count", "min", "max", "avg",
+		"delta", "predict_linear", "extrapolate", "absent"}
+	words     = []string{"and", "or", "not", "no", "then", "until", "within", "for", "in", "last", "next", "at"}
 	operators = []string{"<", "<=", ">", ">=", "=", "!="}
 )
 
@@ -60,7 +60,7 @@ type parser struct {
 //	step   = term { "then" term "within" span } [ "until" term ]        a sequence, see Seq
 //	term   = "not" term | ["no"] ask [window]
 //	ask    = "(" rule ")" | metric [op number] | function "(" metric ["[" span "]"] ")" op number
-//	         | "predict_linear" "(" metric "[" span "]" "," span ")" op number | "absent_over_time" "(" metric "[" span "]" ")"
+//	         | ("predict_linear" | "extrapolate") "(" metric "[" span "]" "," span ")" op number | "absent" "(" metric "[" span "]" ")"
 //	metric = name [ "{" label "=" "\"value\"" { "," ... } "}" ]
 //	window = "within" span | "in" "last" span | "in" "next" span | "for" span
 //	span   = 20m, 2h, 1d or $variable (minutes)
@@ -198,9 +198,29 @@ func (p *parser) step() (Query, *SyntaxError) {
 	return sequence, nil
 }
 
-// term reads an ask, with "no" or "not" before it and a window after it. After "then" the window is not read: its
-// "within" is the "then"'s.
+// term reads an ask with its window, and "at last" and a metric after it: the rule is then asked at the newest
+// value of the metric
 func (p *parser) term(window bool) (Query, *SyntaxError) {
+	query, err := p.windowed(window)
+	for err == nil && p.take("at") {
+		if err = p.expect("last"); err != nil {
+			break
+		}
+		name := p.next()
+		if !metric(name) {
+			return nil, p.fail(1, "%q is not a metric", name)
+		}
+		query = AtLast{Of: query, Metric: name}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return query, nil
+}
+
+// windowed reads an ask, with "no" or "not" before it and a window after it. After "then" the window is not read:
+// its "within" is the "then"'s.
+func (p *parser) windowed(window bool) (Query, *SyntaxError) {
 	if p.take("not") {
 		of, err := p.term(window)
 		if err != nil {
@@ -258,7 +278,7 @@ func (p *parser) ask() (Query, *SyntaxError) {
 		}
 		return query, nil
 	}
-	if p.at+1 < len(p.parts) && p.parts[p.at+1] == "(" && metric(p.peek()) {
+	if p.at+1 < len(p.parts) && p.parts[p.at+1] == "(" && (metric(p.peek()) || slices.Contains(functions, p.peek())) {
 		name := p.next()
 		p.at++
 		if !slices.Contains(functions, name) {
@@ -270,7 +290,7 @@ func (p *parser) ask() (Query, *SyntaxError) {
 	}
 	is := Is{}
 	var err *SyntaxError
-	if is.Metric, is.Labels, err = p.selector(); err != nil {
+	if is.Metric, is.Labels, is.LabelVars, err = p.selector(); err != nil {
 		return nil, err
 	}
 	if slices.Contains(operators, p.peek()) {
@@ -286,17 +306,20 @@ func (p *parser) ask() (Query, *SyntaxError) {
 func (p *parser) function(name string) (Query, *SyntaxError) {
 	agg := Agg{Func: name}
 	var err *SyntaxError
-	if agg.Metric, agg.Labels, err = p.selector(); err != nil {
+	if agg.Metric, agg.Labels, agg.LabelVars, err = p.selector(); err != nil {
 		return nil, err
 	}
 	if p.take("[") {
 		if agg.Range, err = p.span(); err == nil {
 			err = p.expect("]")
 		}
-	} else if name == "predict_linear" || name == "absent_over_time" {
+	} else if ahead(name) || name == "absent" {
 		err = p.fail(0, "%s needs a range, as %s[15m]", name, agg.Metric)
 	}
-	if err == nil && name == "predict_linear" {
+	if err == nil && p.take("offset") {
+		agg.Offset, err = p.span()
+	}
+	if err == nil && ahead(name) {
 		if err = p.expect(","); err == nil {
 			agg.Ahead, err = p.span()
 		}
@@ -308,8 +331,8 @@ func (p *parser) function(name string) (Query, *SyntaxError) {
 		return nil, err
 	}
 	// Prometheus's way to say that a metric has no value in a range
-	if name == "absent_over_time" {
-		return Window{Of: Is{Metric: agg.Metric, Labels: agg.Labels}, Quant: None, Dir: Back, Span: agg.Range}, nil
+	if name == "absent" {
+		return Window{Of: Is{Metric: agg.Metric, Labels: agg.Labels, LabelVars: agg.LabelVars}, Quant: None, Dir: Back, Span: agg.Range}, nil
 	}
 	if agg.Op = p.peek(); !slices.Contains(operators, agg.Op) {
 		return nil, p.fail(0, "an operator is expected after %s(...), not %q", name, agg.Op)
@@ -322,33 +345,42 @@ func (p *parser) function(name string) (Query, *SyntaxError) {
 }
 
 // selector reads a metric's name and, in curly brackets, the labels it must have: battery{device="phone"}
-func (p *parser) selector() (string, map[string]string, *SyntaxError) {
+func (p *parser) selector() (string, map[string]string, map[string]string, *SyntaxError) {
 	name := p.next()
 	if !metric(name) {
-		return "", nil, p.fail(1, "%q is not a metric", name)
+		return "", nil, nil, p.fail(1, "%q is not a metric", name)
 	}
 	if !p.take("{") {
-		return name, nil, nil
+		return name, nil, nil, nil
 	}
-	labels := map[string]string{}
+	var labels, variables map[string]string
 	for {
 		label := p.next()
 		if !metric(label) {
-			return "", nil, p.fail(1, "%q is not a label", label)
+			return "", nil, nil, p.fail(1, "%q is not a label", label)
 		}
 		if err := p.expect("="); err != nil {
-			return "", nil, err
+			return "", nil, nil, err
 		}
-		value := p.next()
-		if len(value) < 2 || value[0] != '"' {
-			return "", nil, p.fail(1, "a label's value is expected in quotes, not %q", value)
+		switch value := p.next(); {
+		case len(value) > 1 && value[0] == '$' && !strings.Contains(value, "::"):
+			if variables == nil {
+				variables = map[string]string{}
+			}
+			variables[label] = value[1:]
+		case len(value) < 2 || value[0] != '"':
+			return "", nil, nil, p.fail(1, "a label's value is expected in quotes or as a variable, not %q", value)
+		default:
+			if labels == nil {
+				labels = map[string]string{}
+			}
+			labels[label] = value[1 : len(value)-1]
 		}
-		labels[label] = value[1 : len(value)-1]
 		if !p.take(",") {
 			if err := p.expect("}"); err != nil {
-				return "", nil, err
+				return "", nil, nil, err
 			}
-			return name, labels, nil
+			return name, labels, variables, nil
 		}
 	}
 }

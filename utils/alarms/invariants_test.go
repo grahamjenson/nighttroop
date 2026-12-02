@@ -78,7 +78,10 @@ func TestInvariants(t *testing.T) {
 			}
 			lines = append(lines, line)
 
-			result := Check(config, state, readings, now)
+			result, err := Check(config, state, seriesOf(now, readings), now)
+			if err != nil {
+				t.Fatalf("seed %d: %v", seed, err)
+			}
 			state = result.State
 			fail := func(format string, args ...any) {
 				t.Helper()
@@ -153,8 +156,8 @@ func TestInvariants(t *testing.T) {
 }
 
 // oracle is whether an alarm's condition holds, worked out the slow way: for no data, whether the newest reading is
-// at least its minutes old; for the others, whether some reading at least its minutes before the newest has only
-// readings beyond the threshold from it on
+// at least its minutes old; for the low and the high, whether glucose is beyond the threshold with no reading of
+// their minutes that is not; for the urgent ones, whether the newest reading is beyond the threshold
 func oracle(alarm Alarm, readings []Reading, now int64) bool {
 	if alarm == nil || len(readings) == 0 {
 		return false
@@ -205,6 +208,22 @@ func oracle(alarm Alarm, readings []Reading, now int64) bool {
 			return reading.Mgdl < mgdl
 		}
 		return reading.Mgdl > mgdl
+	}
+	// The low and the high: the newest reading is beyond the threshold and still glucose, 12 minutes or less old,
+	// and no reading of the alarm's minutes was not beyond it. They are asked at now, or at the newest reading if a
+	// clock that is ahead put it after now.
+	switch alarm.(type) {
+	case LowAlarm, HighAlarm:
+		at := max(now, newest.At)
+		if at-newest.At > 12*minute || !beyond(newest) {
+			return false
+		}
+		for _, reading := range readings {
+			if !beyond(reading) && reading.At > at-minutes*minute {
+				return false
+			}
+		}
+		return true
 	}
 	for _, from := range readings {
 		if newest.At-from.At < minutes*minute {

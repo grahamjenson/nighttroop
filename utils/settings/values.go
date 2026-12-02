@@ -75,6 +75,7 @@ type BatteryAlarmValues struct {
 	Enabled          bool
 	Percent, Minutes int64
 	Devices          types.DeviceNames
+	Device           string
 }
 
 type ReservoirAlarmValues struct {

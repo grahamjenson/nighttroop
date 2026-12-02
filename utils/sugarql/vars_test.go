@@ -79,3 +79,35 @@ func TestAVariableWithNoValueIsAnError(t *testing.T) {
 		}
 	}
 }
+
+// A variable can be the value of a label, as the device an alarm is of: it is text, and the rule asks of the metrics
+// with that label
+func TestAVariableThatIsALabelsValue(t *testing.T) {
+	rule := mustParse(t, "battery{device=$device} < $percent and not charging{device=$device} = 1")
+	tests := []struct {
+		name string
+		vars Vars
+		want Truth
+		err  string
+	}{
+		{"the phone, which is low and charges", Vars{"device": "phone", "percent": 20}, False, ""},
+		{"the pump, which is not low", Vars{"device": "pump", "percent": 20}, False, ""},
+		{"the pump, with a percent it is under", Vars{"device": "pump", "percent": 90}, True, ""},
+		{"a device with no statuses", Vars{"device": "watch", "percent": 20}, Unknown, ""},
+		{"no device", Vars{"percent": 20}, Unknown, "no value for $device"},
+		{"a device that is a number", Vars{"device": 7, "percent": 20}, Unknown, "$device of 7 is not text, as the value of a label is"},
+		{"a percent that is text", Vars{"device": "phone", "percent": "low"}, Unknown, `$percent of "low" is not a number, as percent is`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			answer, err := fixtures["devices"]().Ask(rule, noon, tt.vars)
+			if tt.err != "" {
+				require.EqualError(t, err, tt.err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tt.want, answer.Truth)
+		})
+	}
+	require.Equal(t, "battery{device=$device} < $percent and (not charging{device=$device} = 1)", rule.String())
+}

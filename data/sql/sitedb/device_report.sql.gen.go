@@ -547,6 +547,55 @@ func (q *Queries) DeviceReportsLoopBetween(ctx context.Context, arg DeviceReport
 	return items, nil
 }
 
+const deviceStatusesSince = `-- name: DeviceStatusesSince :many
+SELECT occurred_at, created_by_device_name, device_battery_percent, is_device_charging FROM device_reports
+WHERE deleted_at IS NULL AND occurred_at >= ?1 AND created_by_device_name IS NOT NULL
+ORDER BY occurred_at DESC
+LIMIT CAST(?2 AS INTEGER)
+`
+
+type DeviceStatusesSinceParams struct {
+	Since int64
+	Limit int64
+}
+
+type DeviceStatusesSinceRow struct {
+	OccurredAt           int64
+	CreatedByDeviceName  *string
+	DeviceBatteryPercent *float64
+	IsDeviceCharging     *bool
+}
+
+// What each device said of itself since Since, newest first, without the JSON, which is most of a report: the device
+// statuses a rule is asked of
+func (q *Queries) DeviceStatusesSince(ctx context.Context, arg DeviceStatusesSinceParams) ([]*DeviceStatusesSinceRow, error) {
+	rows, err := q.query(ctx, q.deviceStatusesSinceStmt, deviceStatusesSince, arg.Since, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*DeviceStatusesSinceRow
+	for rows.Next() {
+		var i DeviceStatusesSinceRow
+		if err := rows.Scan(
+			&i.OccurredAt,
+			&i.CreatedByDeviceName,
+			&i.DeviceBatteryPercent,
+			&i.IsDeviceCharging,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getDeviceReport = `-- name: GetDeviceReport :one
 SELECT id, device_battery_percent, is_device_charging, pump_state, pump_reservoir, pump_battery_percent, pump_charging_state, loop_iob, loop_iob_basal, loop_iob_treatment, loop_cob, configuration_id, loop_status_json, loop_name, pump_clock, pump_manufacturer, pump_model, pump_id, pump_suspended, pump_bolusing, override_json, pump_json, uploader_json, deleted_at, utc_offset_minutes, occurred_at, created_at, updated_at, updated_by_identity_id, updated_by_identity_name, created_by_app_name, created_by_device_name, created_by_identity_id, created_by_identity_name FROM device_reports WHERE id = ? AND (CAST(?2 AS BOOL) = TRUE OR deleted_at IS NULL)
 `

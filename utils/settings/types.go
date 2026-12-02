@@ -139,6 +139,14 @@ func ParseDeviceNames(value any) (types.DeviceNames, error) {
 // maxDeviceNames and maxDeviceName keep the list of device names within its column
 const maxDeviceNames, maxDeviceName = 10, 64
 
+// ValidDeviceName is a device's name of at most 64 characters, or none
+func ValidDeviceName(name string) error {
+	if len(name) > maxDeviceName {
+		return i18n.NewError("errors.settings.device_length", i18n.Data{"Max": maxDeviceName})
+	}
+	return nil
+}
+
 // ValidDeviceNames is at most 10 different device names, each of 1 to 64 characters
 func ValidDeviceNames(names types.DeviceNames) error {
 	if len(names) > maxDeviceNames {

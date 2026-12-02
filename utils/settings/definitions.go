@@ -240,14 +240,25 @@ var AlarmDeviceBatteryLowPercent = numberSetting("alarm_device_battery_low_perce
 // AlarmDeviceBatteryLowMinutes is how long a listed device can go without a status before it is alarmed for too
 var AlarmDeviceBatteryLowMinutes = numberSetting("alarm_device_battery_low_minutes", 30, 5, MaxAlarmMinutes, ParseInt)
 
-// AlarmDeviceBatteryLowDevicesJson are the names of the devices whose batteries and statuses the alarm checks, as
-// their device statuses name them; none are checked by default
+// AlarmDeviceBatteryLowDevicesJson are the names of the devices the alarm checked before it checked one device: only
+// the first is used now, and only with no AlarmDeviceBatteryLowDevice. It stays a setting as rows have it stored.
 var AlarmDeviceBatteryLowDevicesJson = &SettingDefinition[types.DeviceNames]{
 	Identifier:   "alarm_device_battery_low_devices",
 	TypeString:   "array",
 	Default:      types.DeviceNames{},
 	ValidateFunc: ValidDeviceNames,
 	ParseFunc:    ParseDeviceNames,
+}
+
+// AlarmDeviceBatteryLowDevice is the name of the device whose battery and statuses the alarm checks, as its device
+// statuses name it: the phone of the person with diabetes. With none, it is the first of
+// AlarmDeviceBatteryLowDevicesJson, which the alarm checked all of before it checked one device.
+var AlarmDeviceBatteryLowDevice = &SettingDefinition[string]{
+	Identifier:   "alarm_device_battery_low_device",
+	TypeString:   "string",
+	Default:      "",
+	ValidateFunc: ValidDeviceName,
+	ParseFunc:    ParseString,
 }
 
 var AlarmLowReservoirEnabled = onOffSetting("alarm_low_reservoir_enabled")

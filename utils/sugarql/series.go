@@ -53,13 +53,13 @@ type Schema map[string]Def
 // search, so a rule of 10 days costs what one of 15 minutes does.
 type Series struct {
 	*data
+	// Schema is what each metric is. It is Catalog unless its caller sets another.
+	Schema Schema
 	// scope are the labels a metric must have to be asked of, which With sets
 	scope map[string]string
 }
 
 type data struct {
-	// Schema is what each metric is. It is Catalog unless its caller sets another.
-	Schema Schema
 	// from and to are the times the series is of, in milliseconds, both of it
 	from, to int64
 	location *time.Location
@@ -82,7 +82,7 @@ func New(from, to time.Time, location *time.Location) *Series {
 	if to.Sub(from) > MaxRange {
 		from = to.Add(-MaxRange)
 	}
-	return &Series{data: &data{Schema: Catalog, from: from.UnixMilli(), to: to.UnixMilli(), location: location, tracks: map[string]*track{},
+	return &Series{Schema: Catalog, data: &data{from: from.UnixMilli(), to: to.UnixMilli(), location: location, tracks: map[string]*track{},
 		set: map[string]bool{}, metrics: map[string][]string{}, labels: map[string]map[string]string{}, loaders: map[string]func(*Series) error{}}}
 }
 
@@ -195,7 +195,7 @@ func (s *Series) With(label, value string) *Series {
 		scope = map[string]string{}
 	}
 	scope[label] = value
-	return &Series{data: s.data, scope: scope}
+	return &Series{data: s.data, Schema: s.Schema, scope: scope}
 }
 
 // Values are the values the metrics of the series have of a label, in order, as each device. It runs every loader.
@@ -312,8 +312,7 @@ func (s *Series) value(key string, at, hold int64) (float64, bool) {
 }
 
 // aggregate is a function of a metric's values from a time to another, and whether it has a value. The functions
-// have Prometheus's names: last_over_time, sum_over_time, count_over_time, min_over_time, max_over_time,
-// avg_over_time, delta (the newest less the oldest) and predict_linear (see Agg).
+// are last, sum, count, min, max, avg, delta (the newest less the oldest), predict_linear and extrapolate (see Agg).
 func (s *Series) aggregate(function, key string, first, last int64, ahead time.Duration) (float64, bool) {
 	entries := s.between(key, first, last)
 	n, total, low, high := float64(len(entries)), 0.0, math.Inf(1), math.Inf(-1)
@@ -321,22 +320,26 @@ func (s *Series) aggregate(function, key string, first, last int64, ahead time.D
 		total, low, high = total+e.value, min(low, e.value), max(high, e.value)
 	}
 	switch {
-	case function == "count_over_time":
+	case function == "count":
 		return n, true
-	case function == "sum_over_time":
+	case function == "sum":
 		return total, true
 	case n == 0:
 		return 0, false
-	case function == "last_over_time":
+	case function == "last":
 		return entries[len(entries)-1].value, true
-	case function == "min_over_time":
+	case function == "min":
 		return low, true
-	case function == "max_over_time":
+	case function == "max":
 		return high, true
-	case function == "avg_over_time":
+	case function == "avg":
 		return total / n, true
 	case function == "delta":
 		return entries[len(entries)-1].value - entries[0].value, n > 1
+	case function == "extrapolate" && n > 1:
+		// The newest value, going on for the time ahead as it went from the oldest
+		oldest, newest := entries[0], entries[len(entries)-1]
+		return newest.value + (newest.value-oldest.value)/float64(newest.at-oldest.at)*float64(ahead.Milliseconds()), true
 	case function == "predict_linear" && n > 1:
 		// The line of least squares through the values, as Prometheus draws it, from the newest value
 		newest, meanAt, mean, over, under := entries[len(entries)-1].at, 0.0, total/n, 0.0, 0.0

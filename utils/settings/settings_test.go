@@ -176,3 +176,28 @@ func TestCreatedAtIsMilliseconds(t *testing.T) {
 		require.Greater(t, setting.CreatedAt, before, setting.Identifier)
 	}
 }
+
+func TestDeviceBatteryLowDevice(t *testing.T) {
+	tests := []struct {
+		name  string
+		value any
+		want  string
+		err   bool
+	}{
+		{"a name", "openaps://pixel", "openaps://pixel", false},
+		{"none", "", "", false},
+		{"a list", []any{"openaps://pixel"}, "", true},
+		{"a number", 3, "", true},
+		{"a name of 64 characters", strings.Repeat("a", 64), strings.Repeat("a", 64), false},
+		{"a name too long", strings.Repeat("a", 65), "", true},
+	}
+	for _, tt := range tests {
+		got, err := settings.AlarmDeviceBatteryLowDevice.ParseValidate(tt.value)
+		if tt.err {
+			require.Error(t, err, tt.name)
+			continue
+		}
+		require.NoError(t, err, tt.name)
+		require.Equal(t, tt.want, *got, tt.name)
+	}
+}

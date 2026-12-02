@@ -1,0 +1,113 @@
+package siteseries
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/utils/sugarql"
+	"nighttroop.t1d.nz/utils/testutils"
+)
+
+var now = time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
+
+// reading is a CGM reading, minutes before now, and status what a device said of itself then
+type reading struct {
+	ago    int
+	mgdl   float64
+	source string
+}
+
+type status struct {
+	ago      int
+	device   string
+	battery  float64 // 0 when it did not say
+	charging bool
+}
+
+func site(t *testing.T, readings []reading, statuses []status) *sitedb.Queries {
+	_, _, site := testutils.NewControlDBWithSite(t)
+	q := site.SiteDB.Queries()
+	for i, r := range readings {
+		at := now.Add(-time.Duration(r.ago) * time.Minute).UnixMilli()
+		_, err := q.CreateGlucoseReading(t.Context(), sitedb.CreateGlucoseReadingParams{
+			ID: fmt.Sprint("r", i), Mgdl: r.mgdl, ReadingType: "sgv", OccurredAt: at, CreatedByIdentityName: "test", CreatedByDeviceName: &r.source,
+		})
+		require.NoError(t, err)
+	}
+	for i, s := range statuses {
+		params := sitedb.CreateDeviceReportParams{ID: fmt.Sprint("s", i), CreatedByDeviceName: &s.device, IsDeviceCharging: &s.charging,
+			OccurredAt: now.Add(-time.Duration(s.ago) * time.Minute).UnixMilli(), CreatedByIdentityName: "test"}
+		if s.battery > 0 {
+			params.DeviceBatteryPercent = &s.battery
+		}
+		_, err := q.CreateDeviceReport(t.Context(), params)
+		require.NoError(t, err)
+	}
+	return q
+}
+
+// What a rule answers of a site's series of the last 2 hours, and the metrics it read from the database for it
+func TestARuleIsAskedOfTheSitesData(t *testing.T) {
+	readings := []reading{{15, 100, "cgm"}, {10, 110, "cgm"}, {5, 120, "cgm"}, {5, 121, "phone"}, {0, 130, "cgm"}}
+	statuses := []status{{50, "phone", 80, false}, {20, "phone", 15, false}, {10, "pump", 60, true}, {26 * 60, "watch", 40, false}, {30 * 60, "old", 40, false}}
+	tests := []struct {
+		name     string
+		readings []reading
+		statuses []status
+		rule     string
+		want     bool
+		loaded   []string
+	}{
+		{"the newest reading", readings, statuses, "glucose = 130", true, []string{sugarql.GlucoseReading}},
+		{"a reading two sources have is one reading", readings, statuses, "count(glucose_reading[20m]) = 4", true, []string{sugarql.GlucoseReading}},
+		{"the change of the readings", readings, statuses, "delta(glucose[15m]) = 30", true, []string{sugarql.GlucoseReading}},
+		{"two CGMs that read differently at one time are not one reading of their sum", []reading{{0, 130, "cgm"}, {0, 200, "phone"}}, nil, "glucose <= 200 and count(glucose_reading) = 1", true, []string{sugarql.GlucoseReading}},
+		{"no readings", nil, statuses, "count(glucose_reading) = 0", true, []string{sugarql.GlucoseReading}},
+		// The newest reading from before the series is at its start
+		{"a reading 5 hours before", []reading{{300, 90, "cgm"}, {305, 95, "cgm"}}, nil, "count(glucose_reading) = 1 and last(glucose) = 90", true, []string{sugarql.GlucoseReading}},
+		{"a reading 5 hours before is no reading for 20 minutes", []reading{{300, 90, "cgm"}}, nil, "count(glucose_reading) > 0 and no glucose_reading for 20m", true, []string{sugarql.GlucoseReading}},
+		{"a device's newest battery", readings, statuses, `last(battery{device="phone"}) = 15`, true, []string{sugarql.Battery}},
+		{"a device that charges", readings, statuses, `last(charging{device="pump"}) = 1`, true, []string{sugarql.Charging}},
+		{"each status of a device", readings, statuses, `count(device_status{device="phone"}) = 2`, true, []string{sugarql.DeviceStatus}},
+		// The newest status of a device in the day before the series is at its start; an older one is not in it
+		{"a status 26 hours before", readings, statuses, `count(device_status{device="watch"}) = 1 and no device_status{device="watch"} for 30m`, true, []string{sugarql.DeviceStatus}},
+		{"a status 30 hours before", readings, statuses, `count(device_status{device="old"}) = 0`, true, []string{sugarql.DeviceStatus}},
+		{"the statuses are read once for their three metrics", readings, statuses, `last(battery{device="phone"}) < 20 and not last(charging{device="phone"}) = 1 and device_status{device="pump"} in last 15m`, true,
+			[]string{sugarql.Battery, sugarql.Charging, sugarql.DeviceStatus}},
+		{"readings and statuses", readings, statuses, "glucose > 100 and device_status in last 15m", true, []string{sugarql.GlucoseReading, sugarql.DeviceStatus}},
+		{"the hour", readings, statuses, "hour = 12", true, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := Last(t.Context(), site(t, tt.readings, tt.statuses), 2*time.Hour, now, time.UTC)
+			require.True(t, now.Add(-2*time.Hour).Equal(s.From()))
+			require.True(t, now.Equal(s.To()))
+			rule, err := sugarql.Parse(tt.rule)
+			require.NoError(t, err)
+			is, err := s.At(rule, now, nil)
+			require.NoError(t, err)
+			require.Equal(t, tt.want, is)
+			require.Equal(t, tt.loaded, s.Loaded())
+		})
+	}
+}
+
+// A reading and a status from a clock that is ahead are in the series at now: neither can be of the future, and a
+// rule that is asked now sees them
+func TestAValueFromAClockThatIsAheadIsAtNow(t *testing.T) {
+	q := site(t, []reading{{-2, 140, "cgm"}, {5, 100, "cgm"}}, []status{{-3, "phone", 15, false}, {20, "phone", 80, false}})
+	s := Last(t.Context(), q, 2*time.Hour, now, time.UTC)
+	for _, metric := range []string{sugarql.GlucoseReading, sugarql.DeviceStatus} {
+		newest, has := s.Newest(metric)
+		require.True(t, has, metric)
+		require.True(t, now.Equal(newest), metric)
+	}
+	rule, err := sugarql.Parse(`glucose = 140 and last(battery{device="phone"}) = 15`)
+	require.NoError(t, err)
+	is, err := s.At(rule, now, nil)
+	require.NoError(t, err)
+	require.True(t, is)
+}

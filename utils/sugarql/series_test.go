@@ -62,8 +62,8 @@ func TestValuesAreAtTheirOwnTime(t *testing.T) {
 		{"a state a millisecond before", "iob", -time.Millisecond, false},
 		{"a state at the end of its hold", "iob = 2", Hold, true},
 		{"a state a millisecond after its hold", "iob", Hold + time.Millisecond, false},
-		{"a range has both its ends", "count_over_time(carbs[10m]) = 1", 10 * time.Minute, true},
-		{"a millisecond after a range", "count_over_time(carbs[10m]) = 0", 10*time.Minute + time.Millisecond, true},
+		{"a range has both its ends", "count(carbs[10m]) = 1", 10 * time.Minute, true},
+		{"a millisecond after a range", "count(carbs[10m]) = 0", 10*time.Minute + time.Millisecond, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -130,7 +130,7 @@ func TestValuesAreWrittenInAnyOrder(t *testing.T) {
 		want   bool
 	}{
 		{"events of a time are added", []point{{Carbs, 0, 12, nil}, {Carbs, 0, 8, nil}}, "carbs = 20", 0, true},
-		{"written newest first", []point{{Carbs, 10, 5, nil}, {Carbs, 0, 12, nil}, {Carbs, -10, 7, nil}}, "sum_over_time(carbs[20m]) = 24", 10, true},
+		{"written newest first", []point{{Carbs, 10, 5, nil}, {Carbs, 0, 12, nil}, {Carbs, -10, 7, nil}}, "sum(carbs[20m]) = 24", 10, true},
 		{"added after a read", []point{{Carbs, 0, 12, nil}}, "carbs = 12", 0, true},
 		{"a state's last written value of a time", []point{{IOB, 0, 2, nil}, {IOB, 0, 3, nil}}, "iob = 3", 0, true},
 		{"a state written newest first", []point{{IOB, 0, 3, nil}, {IOB, -10, 1, nil}}, "iob = 3", 5, true},

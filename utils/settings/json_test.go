@@ -74,9 +74,11 @@ func TestARowOfVersion1IsStillRead(t *testing.T) {
 	again, err := s.JSON()
 	require.NoError(t, err)
 	assert.JSONEq(t, settingsV1, again)
+	// The settings that came after version 1, which a row of it has not got
+	later := []string{"alarm_device_battery_low_device"}
 	for _, f := range allSettings {
 		_, set := f.own(&s)
-		assert.True(t, set, f.identifier)
+		assert.Equal(t, !slices.Contains(later, f.identifier), set, f.identifier)
 	}
 
 	// And is the values it says, in effect over the defaults
@@ -147,6 +149,8 @@ func TestSetAndClearByName(t *testing.T) {
 	require.NoError(t, c.Identity.Set("units", "mmol/L"))
 	require.NoError(t, c.Identity.Set("alarm_low_minutes", "15"))
 	require.NoError(t, c.Identity.Set("alarm_device_battery_low_devices", []any{"phone"}))
+	require.NoError(t, c.Identity.Set("alarm_device_battery_low_device", "pixel"))
+	assert.Equal(t, "pixel", c.Values().Alarms.DeviceBatteryLow.Device)
 	assert.Equal(t, consts.UnitsMMOLL, c.GetUnits())
 	assert.Equal(t, int64(15), *c.Identity.Alarms.Low.Minutes)
 	assert.Equal(t, types.DeviceNames{"phone"}, c.Values().Alarms.DeviceBatteryLow.Devices)

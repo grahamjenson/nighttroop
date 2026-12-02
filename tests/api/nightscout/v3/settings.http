@@ -943,6 +943,36 @@ ASSERT_STATUS 200
 ASSERT_LENGTH 2 "@result.value"
 ASSERT_EQUALS "SugarPixel" "@result.value.1"
 
+// No device is chosen by default
+NAME get_alarm_device_battery_low_device_settings_v3
+GET http://{{ site }}/api/v3/settings/alarm_device_battery_low_device
+H Authorization: Bearer {{ jwt }}
+ASSERT_STATUS 200
+ASSERT_EQUALS "alarm_device_battery_low_device" "@result.identifier"
+ASSERT_EQUALS "string" "@result.type"
+ASSERT_EQUALS "" "@result.value"
+
+// The device the alarm checks is one name
+NAME put_alarm_device_battery_low_device_settings_v3
+PUT http://{{ site }}/api/v3/settings/alarm_device_battery_low_device
+H Authorization: Bearer {{ jwt }}
+B { "value": "openaps://pixel" }
+ASSERT_STATUS 200
+ASSERT_EQUALS "alarm_device_battery_low_device" "@result.identifier"
+ASSERT_EQUALS "openaps://pixel" "@result.value"
+
+NAME get_alarm_device_battery_low_device_saved_settings_v3
+GET http://{{ site }}/api/v3/settings/alarm_device_battery_low_device
+H Authorization: Bearer {{ jwt }}
+ASSERT_STATUS 200
+ASSERT_EQUALS "openaps://pixel" "@result.value"
+
+NAME fail_alarm_device_battery_low_device_a_list_settings_v3
+PUT http://{{ site }}/api/v3/settings/alarm_device_battery_low_device
+H Authorization: Bearer {{ jwt }}
+B { "value": ["openaps://pixel"] }
+ASSERT_STATUS 400
+
 NAME put_alarm_low_reservoir_enabled_settings_v3
 PUT http://{{ site }}/api/v3/settings/alarm_low_reservoir_enabled
 H Authorization: Bearer {{ jwt }}

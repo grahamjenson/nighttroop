@@ -66,6 +66,14 @@ AND (sqlc.narg('Before') IS NULL OR occurred_at < sqlc.narg('Before') OR id < CA
 ORDER BY occurred_at DESC, id DESC
 LIMIT CAST(sqlc.arg('Limit') AS INTEGER) OFFSET CAST(sqlc.arg('Skip') AS INTEGER);
 
+-- name: DeviceStatusesSince :many
+-- What each device said of itself since Since, newest first, without the JSON, which is most of a report: the device
+-- statuses a rule is asked of
+SELECT occurred_at, created_by_device_name, device_battery_percent, is_device_charging FROM device_reports
+WHERE deleted_at IS NULL AND occurred_at >= sqlc.arg('Since') AND created_by_device_name IS NOT NULL
+ORDER BY occurred_at DESC
+LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
+
 -- name: DeviceReportTotals :one
 -- How many a device's statuses DeviceReportsForDevice pages through, and when the earliest and latest occurred, 0 when there are none
 SELECT COUNT(*) AS total, CAST(COALESCE(MIN(occurred_at), 0) AS INTEGER) AS earliest_at,

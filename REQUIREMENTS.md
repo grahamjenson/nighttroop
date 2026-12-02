@@ -1724,6 +1724,27 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - Each off by default: urgent low, low, predicted low, high, urgent high, fast rise, fast drop, no data, low device
   battery, low reservoir.
 - Site alarms are each identity's default, which it can change.
+- The condition of each alarm is a SugarQL rule (`docs/sugarql.md`, "Alarms"). An alarm is active while its rule is
+  true.
+  - A setting that is not a value its rule can have is an error of the check, not an alarm that stays quiet.
+  - A check asks the rules of one series of the site (`utils/siteseries`), which reads from the database only the
+    metrics that the rules ask of.
+    - The series is of the past. A glucose reading or a device status with a time after now, from a clock that is
+      ahead, is in the series at the time now.
+  - The low device battery alarm is for one device: the phone of the person with diabetes. The setting
+    `alarm_device_battery_low_device` is the name that the device gives its statuses.
+    - With no device set, the alarm uses the first name of `alarm_device_battery_low_devices`. With no name there,
+      it checks nothing.
+    - The alarm uses the newest battery that the device said. It stops when the newest status of the device is more
+      than 28 hours old.
+  - The low alarm is active while glucose is under the low and no reading of the alarm's minutes was at or over
+    the low. The high alarm is the same, for over the high.
+    - One low reading starts the alarm, if no reading of the minutes before it was at or over the low.
+    - The minutes count from the newest reading that was at or over the low. Time makes them pass, with no new
+      reading.
+    - A reading is glucose for 12 minutes. With no reading for more than 12 minutes the low and high alarms stop.
+      The no data alarm is for that time.
+  - With no reading for 4 hours, only the urgent low, urgent high and no data alarms stay active.
 - An active alarm shows live in a banner below the header on all pages, and can be snoozed.
 - A snoozed alarm's row in the banner says when the snooze ends, as "Snoozed: Urgent high until 14:35": in the
   settings' timezone and time format, with no seconds.

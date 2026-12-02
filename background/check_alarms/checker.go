@@ -18,12 +18,13 @@ import (
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/aslog"
 	"nighttroop.t1d.nz/utils/config"
-	"nighttroop.t1d.nz/utils/glucose"
 	"nighttroop.t1d.nz/utils/settings"
+	"nighttroop.t1d.nz/utils/siteseries"
 )
 
-// maxReadings is the most readings a check reads, only a cap: a reading every 4 seconds over the longest alarm
-const maxReadings = 2000
+// seriesLength is how long before now the series a check asks its rules of is: twice the longest alarm, so an alarm
+// that waits its longest is known for as long again after the newest reading
+const seriesLength = 2 * settings.MaxAlarmMinutes * time.Minute
 
 type Checker struct {
 	controlDB *db.ControlDB
@@ -125,18 +126,17 @@ func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error
 	if err := c.forget(ctx, kept, turnedOn); err != nil || len(turnedOn) == 0 {
 		return err
 	}
-	if err := giveDeviceStatuses(ctx, siteDB.Queries(), turnedOn); err != nil {
-		return err
-	}
-	readings, err := alarmReadings(ctx, siteDB.Queries())
-	if err != nil {
-		return err
-	}
+	// One series for every identity's alarms, which reads from the database only what their rules ask of
+	series := siteseries.Last(ctx, siteDB.Queries(), seriesLength, time.UnixMilli(now), time.UTC)
 
 	var errs []error
 	for identityID, on := range turnedOn {
 		last := kept[identityID]
-		result := alarms.Check(on, last.state(), readings, now)
+		result, err := alarms.Check(on, last.state(), series, now)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
 		checked := alarms.Checked{IdentityID: identityID, Notifications: result.Notifications, Alerting: types(result.Alerting), WasAlerting: last.alerting()}
 		if len(checked.Notifications) > 0 || !slices.Equal(checked.Alerting, checked.WasAlerting) {
 			c.events.Publish(siteID, events.Event{Name: events.Alarm, SiteID: siteID, Attributes: checked, StartedAt: time.UnixMilli(now)})
@@ -182,21 +182,6 @@ func (c *Checker) alarmsToCheck(ctx context.Context, siteID string, site *contro
 	return turnedOn, nil
 }
 
-// alarmReadings are a site's glucose readings over the longest alarm, the same glucose from more than one source
-// counting once
-func alarmReadings(ctx context.Context, q *sitedb.Queries) ([]alarms.Reading, error) {
-	rows, err := q.AlarmGlucoseReadings(ctx, sitedb.AlarmGlucoseReadingsParams{Minutes: settings.MaxAlarmMinutes, Limit: maxReadings})
-	if err != nil {
-		return nil, err
-	}
-	cleaned := glucose.CleanReadings(rows)
-	readings := make([]alarms.Reading, len(cleaned))
-	for i, clean := range cleaned {
-		readings[i] = alarms.Reading{At: clean.Row.OccurredAt, Mgdl: clean.Row.Mgdl}
-	}
-	return readings, nil
-}
-
 // keep saves an identity's checked state in the live DB for its next check, upserting each alarm with a state and
 // deleting those kept from the last check without one, and publishes each alarm's change
 func (c *Checker) keep(ctx context.Context, siteID string, identityID int64, last keptAlarms, state alarms.State, alerting []alarms.Type) error {
@@ -237,38 +222,6 @@ func (k keptAlarms) alerting() []alarms.Type {
 		}
 	}
 	return alerting
-}
-
-// giveDeviceStatuses gives each device battery alarm the newest status of each device it checks, reading each device
-// once however many alarms list it
-func giveDeviceStatuses(ctx context.Context, q *sitedb.Queries, turnedOn map[int64][]alarms.Alarm) error {
-	statuses := map[string]alarms.DeviceStatus{}
-	read := map[string]bool{}
-	for _, on := range turnedOn {
-		for i, alarm := range on {
-			battery, ok := alarm.(alarms.DeviceBatteryAlarm)
-			if !ok {
-				continue
-			}
-			for _, device := range battery.Devices {
-				if read[device] {
-					continue
-				}
-				read[device] = true
-				reports, err := q.DeviceReportsForDevice(ctx, sitedb.DeviceReportsForDeviceParams{Device: &device, Limit: 1})
-				if err != nil {
-					return err
-				}
-				if len(reports) > 0 {
-					r := reports[0]
-					statuses[device] = alarms.DeviceStatus{At: r.OccurredAt, BatteryPercent: r.DeviceBatteryPercent, Charging: r.IsDeviceCharging != nil && *r.IsDeviceCharging}
-				}
-			}
-			battery.Statuses = statuses
-			on[i] = battery
-		}
-	}
-	return nil
 }
 
 // forget deletes the kept alarms of a site's identities that are not to be checked

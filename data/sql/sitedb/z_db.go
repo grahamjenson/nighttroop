@@ -228,6 +228,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.deviceReportsLoopBetweenStmt, err = db.PrepareContext(ctx, deviceReportsLoopBetween); err != nil {
 		return nil, fmt.Errorf("error preparing query DeviceReportsLoopBetween: %w", err)
 	}
+	if q.deviceStatusesSinceStmt, err = db.PrepareContext(ctx, deviceStatusesSince); err != nil {
+		return nil, fmt.Errorf("error preparing query DeviceStatusesSince: %w", err)
+	}
 	if q.eventDaysWrittenSinceStmt, err = db.PrepareContext(ctx, eventDaysWrittenSince); err != nil {
 		return nil, fmt.Errorf("error preparing query EventDaysWrittenSince: %w", err)
 	}
@@ -982,6 +985,11 @@ func (q *Queries) Close() error {
 	if q.deviceReportsLoopBetweenStmt != nil {
 		if cerr := q.deviceReportsLoopBetweenStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing deviceReportsLoopBetweenStmt: %w", cerr)
+		}
+	}
+	if q.deviceStatusesSinceStmt != nil {
+		if cerr := q.deviceStatusesSinceStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing deviceStatusesSinceStmt: %w", cerr)
 		}
 	}
 	if q.eventDaysWrittenSinceStmt != nil {
@@ -1776,6 +1784,7 @@ type Queries struct {
 	deviceReportTotalsStmt                      *sql.Stmt
 	deviceReportsForDeviceStmt                  *sql.Stmt
 	deviceReportsLoopBetweenStmt                *sql.Stmt
+	deviceStatusesSinceStmt                     *sql.Stmt
 	eventDaysWrittenSinceStmt                   *sql.Stmt
 	eventGroupAscendingIDsStmt                  *sql.Stmt
 	eventGroupHistoryIDsStmt                    *sql.Stmt
@@ -1987,6 +1996,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		deviceReportTotalsStmt:                      q.deviceReportTotalsStmt,
 		deviceReportsForDeviceStmt:                  q.deviceReportsForDeviceStmt,
 		deviceReportsLoopBetweenStmt:                q.deviceReportsLoopBetweenStmt,
+		deviceStatusesSinceStmt:                     q.deviceStatusesSinceStmt,
 		eventDaysWrittenSinceStmt:                   q.eventDaysWrittenSinceStmt,
 		eventGroupAscendingIDsStmt:                  q.eventGroupAscendingIDsStmt,
 		eventGroupHistoryIDsStmt:                    q.eventGroupHistoryIDsStmt,
