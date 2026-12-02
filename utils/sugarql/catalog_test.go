@@ -58,7 +58,7 @@ func TestAlarmRulesAreTheAlarmsOfToday(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			newest := noon
 			now := newest.Add(minutes(tt.after))
-			s := New(now.Add(-6*time.Hour), now, newest, time.UTC)
+			s := New(now.Add(-6*time.Hour), now, time.UTC)
 			var readings []alarms.Reading
 			for i, mgdl := range tt.readings {
 				if at := newest.Add(minutes(5 * (i + 1 - len(tt.readings)))); mgdl > 0 {
@@ -247,7 +247,7 @@ func TestChainRules(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name+"/"+tt.rule, func(t *testing.T) {
-			s := New(noon.Add(-time.Hour), noon.Add(12*time.Hour), noon, time.UTC)
+			s := New(noon.Add(-time.Hour), noon.Add(12*time.Hour), time.UTC)
 			for _, minute := range tt.high {
 				s.Add(Intervention, noon.Add(minutes(minute)), 1, "against", "high")
 			}

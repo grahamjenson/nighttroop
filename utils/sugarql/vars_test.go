@@ -21,8 +21,8 @@ func TestAVariableWithNoValueIsAnError(t *testing.T) {
 		{"Ask", func(s *Series, vars Vars) error { _, err := s.Ask(low, noon, vars); return err }},
 		{"At", func(s *Series, vars Vars) error { _, err := s.At(low, noon, vars); return err }},
 		{"Now", func(s *Series, vars Vars) error { _, err := s.Now(low, vars); return err }},
-		{"Now of no buckets", func(_ *Series, vars Vars) error {
-			_, err := New(noon, noon.Add(-time.Hour), noon, time.UTC).Now(low, vars)
+		{"Now of a series of no time", func(_ *Series, vars Vars) error {
+			_, err := New(noon, noon.Add(-time.Hour), time.UTC).Now(low, vars)
 			return err
 		}},
 		{"Where", func(s *Series, vars Vars) error { _, err := s.Where(low, vars); return err }},

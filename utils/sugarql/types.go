@@ -25,13 +25,13 @@ type Type struct {
 var Types = map[string]Type{
 	"glucose":        {Name: "glucose", Unit: "mg/dL", Min: 20, Max: 1000},
 	"glucose_change": {Name: "glucose_change", Unit: "mg/dL", Min: 0, Max: 500, Signed: true},
-	"minutes":        {Name: "minutes", Unit: "min", Min: 0, Max: float64(MaxBuckets), Whole: true},
+	"minutes":        {Name: "minutes", Unit: "min", Min: 0, Max: float64(MaxRange / time.Minute), Whole: true},
 	"units":          {Name: "units", Unit: "U", Min: 0, Max: 500},
 	"rate":           {Name: "rate", Unit: "U/hr", Min: 0, Max: 50},
 	"grams":          {Name: "grams", Unit: "g", Min: 0, Max: 1000},
 	"percent":        {Name: "percent", Unit: "%", Min: 0, Max: 100},
 	"hour":           {Name: "hour", Unit: "h", Min: 0, Max: 23, Whole: true},
-	"count":          {Name: "count", Min: 0, Max: float64(MaxBuckets), Whole: true},
+	"count":          {Name: "count", Min: 0, Max: float64(MaxRange / time.Minute), Whole: true},
 	"number":         {Name: "number", Min: -1e9, Max: 1e9, Signed: true},
 }
 
@@ -91,7 +91,7 @@ func numbers(q Query, schema Schema) []typed {
 	var all []typed
 	span := func(s Span) {
 		if s != (Span{}) {
-			all = append(all, typed{number: Number{Value: float64(s.Length / Step), Var: s.Var}, typ: "minutes"})
+			all = append(all, typed{number: Number{Value: float64(s.Length / time.Minute), Var: s.Var}, typ: "minutes"})
 		}
 	}
 	visit(q, func(q Query) {

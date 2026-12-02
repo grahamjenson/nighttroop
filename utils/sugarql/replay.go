@@ -1,14 +1,44 @@
 package sugarql
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // This file replays rules over the history a series holds: when a rule was true, and what a change to a rule, or
-// to the settings its variables are, would have changed. Nothing is kept between buckets, as an answer is of the
+// to the settings its variables are, would have changed. Nothing is kept between times, as an answer is of the
 // series alone, so a replay asks exactly what a check asks.
 
-// Period is a time a rule's answer was the same for: from when its first bucket starts to when its last ends
+// Period is a time a rule's answer was the same for: From when it started, To when it stopped, the first time it
+// was another, or the end of the series
 type Period struct {
 	From, To time.Time
+}
+
+// runs calls a function with each time, of the series, that the answers of rules asked together are the same for,
+// the oldest first
+func (s *Series) runs(rules []Query, vars []Vars, each func(Period, []Truth)) {
+	m := marks{}
+	for n, rule := range rules {
+		m.add(s.marks(rule, vars[n]), 0)
+	}
+	var was []Truth
+	var since int64
+	for _, point := range s.points(m, s.from, s.to) {
+		is := make([]Truth, len(rules))
+		for n, rule := range rules {
+			is[n], _ = rule.eval(s, point, vars[n])
+		}
+		if was != nil && !slices.Equal(was, is) {
+			each(Period{From: s.time(since), To: s.time(point)}, was)
+		}
+		if was == nil || !slices.Equal(was, is) {
+			was, since = is, point
+		}
+	}
+	if was != nil {
+		each(Period{From: s.time(since), To: s.To()}, was)
+	}
 }
 
 // Periods are the times a rule was True, the oldest first, each as long as it stayed True: when an alarm of the rule
@@ -18,16 +48,11 @@ func (s *Series) Periods(q Query, vars Vars) ([]Period, error) {
 		return nil, err
 	}
 	var periods []Period
-	for i := range s.length {
-		if truth, _ := q.eval(s, i, vars); truth != True {
-			continue
+	s.runs([]Query{q}, []Vars{vars}, func(period Period, truth []Truth) {
+		if truth[0] == True {
+			periods = append(periods, period)
 		}
-		if n := len(periods); n > 0 && periods[n-1].To.Equal(s.Time(i)) {
-			periods[n-1].To = s.Time(i + 1)
-		} else {
-			periods = append(periods, Period{From: s.Time(i), To: s.Time(i + 1)})
-		}
-	}
+	})
 	return periods, s.err
 }
 
@@ -49,18 +74,11 @@ func (s *Series) Compare(before Query, beforeVars Vars, after Query, afterVars V
 		return nil, err
 	}
 	var changes []Change
-	for i := range s.length {
-		was, _ := before.eval(s, i, beforeVars)
-		is, _ := after.eval(s, i, afterVars)
-		if was == is {
-			continue
+	s.runs([]Query{before, after}, []Vars{beforeVars, afterVars}, func(period Period, truth []Truth) {
+		if truth[0] != truth[1] {
+			changes = append(changes, Change{Period: period, Before: truth[0], After: truth[1]})
 		}
-		if n := len(changes); n > 0 && changes[n-1].To.Equal(s.Time(i)) && changes[n-1].Before == was && changes[n-1].After == is {
-			changes[n-1].To = s.Time(i + 1)
-		} else {
-			changes = append(changes, Change{Period: Period{From: s.Time(i), To: s.Time(i + 1)}, Before: was, After: is})
-		}
-	}
+	})
 	return changes, s.err
 }
 

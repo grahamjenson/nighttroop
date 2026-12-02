@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A rule says which metrics and variables it reads, how far from its bucket, and the most buckets a check of it
+// A rule says which metrics and variables it reads, how far from its time, and the most minutes a check of it
 // looks at, so a check loads only what it needs and a rule a person wrote is bounded
 func TestWhatARuleReads(t *testing.T) {
 	const day = 24 * time.Hour

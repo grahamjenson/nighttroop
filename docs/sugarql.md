@@ -16,19 +16,19 @@ Review page handler). The rules are hard to compare, and a new rule needs new co
 With this proposal, a rule is a query: a short string that a person can read, or the Go structs that the string
 parses to. The engine asks the query of the data.
 
-## The data: buckets
+## The data: values at their times
 
-- A `Series` is a list of buckets. Each bucket is 1 minute. A series has 31 days of buckets at most.
-- A glucose reading sets the time of the buckets. The reading is in the middle of its bucket.
-- A bucket has values of metrics. A metric is a name: `glucose`, `carbs`, `insulin`.
+- A `Series` holds the values of a site from one time to another: 31 days at most.
+- Each value is of a metric, at a time. A metric is a name: `glucose`, `carbs`, `insulin`.
+- A value keeps its own time, to the millisecond. There are no time slots: the series does not round a time, and no
+  reading sets a clock for the others.
 - The caller fills the series. The package does no I/O.
-- A bucket is how a rule counts time. It is not memory. The series keeps only the values of each metric, in the
-  order of time. A series of 31 days with a reading each 5 minutes keeps 9,000 values (about 180 KB), not 44,640
-  buckets.
-- The engine finds the newest value before a minute, or the values in a window, with a binary search. Thus
+- The series keeps the values of each metric in the order of time. A series of 31 days with a reading each
+  5 minutes keeps 9,000 values (about 140 KB).
+- The engine finds the newest value before a time, or the values in a window, with a binary search. Thus
   `no site_change for 10d`, or a basal rate that stays for a day, costs the same as a rule of 15 minutes.
 - The caller can write values in any order.
-- `hour` is a metric that each bucket has: the hour of the day, 0 to 23, in the timezone of the series.
+- `hour` is a metric that each time has: the hour of the day, 0 to 23, in the timezone of the series.
 
 ## Metrics: events and states
 
@@ -38,13 +38,13 @@ Each metric is an event or a state. The two are different, and a rule uses them 
 |---|---|---|
 | What it is | A thing that occurs at one time | A value that is true at each time |
 | Examples | A dose, carbs, a glucose reading, a temp basal is set | Glucose, IOB, the basal rate, a battery |
-| In the series | In the minute that it occurred. Not in other minutes. | Not copied to each minute. The engine reads the newest value. |
-| How long it lasts | 1 minute | Until the next value, but not longer than its hold |
-| `metric` alone | It occurred in this minute: `carbs` | It has a value now: `glucose` |
-| `metric < 5` | It occurred in this minute with this value | Its value now is this |
+| In the series | At the time that it occurred, and at no other time | At the time that it was measured. The engine reads the newest value. |
+| How long it lasts | No time: it is at one instant | Until the next value, but not longer than its hold |
+| `metric` alone | It occurred at this time: `carbs` | It has a value now: `glucose` |
+| `metric < 5` | It occurred at this time with this value | Its value now is this |
 | No value | False. It did not occur. | Unknown. See "Answers". |
 | Use it with | A window: `insulin in last 30m`, `no carbs within 1h`, `then` | A comparison: `glucose < 70`, `glucose > 180 for 30m` |
-| The caller | `Add(metric, at, value)`. Events in one minute are added. | `Set(metric, at, value)`. The newest value in a minute is used. |
+| The caller | `Add(metric, at, value)`. Events at the same millisecond are added. | `Set(metric, at, value)`. For one time, the value written last is used. |
 
 ### Events
 
@@ -87,7 +87,7 @@ A check must not read data that its rules do not use. The series helps in three 
    first reads the metric. If no rule reads the metric, the function does not run.
 
    ```go
-   s := sugarql.New(from, now, newestReading, location)
+   s := sugarql.New(from, now, location)
    s.Load("carbs", func(s *sugarql.Series) error {
    	rows, err := q.SearchFoodIntakes(ctx, s.From(), s.To()) // one query, for the time of the series
    	for _, row := range rows {
@@ -97,36 +97,36 @@ A check must not read data that its rules do not use. The series helps in three 
    })
    ```
 
-2. **Rules stop early.** `carbs and insulin in last 30m` does not read insulin for a bucket that has no carbs. Put
+2. **Rules stop early.** `carbs and insulin in last 30m` does not read insulin at a time that has no carbs. Put
    the cheap or rare metric first.
 3. **A rule says what it reads.** `Metrics(rule)` gives the metrics. `Reach(rule, vars)` gives the time before and
-   after its bucket that the rule reads. An alarm that is asked now needs a series of only that time.
+   after the time it is asked at that the rule reads. An alarm that is asked now needs a series of only that time.
 
 - `s.Loaded()` gives the metrics that were loaded, to test that a check reads no more than necessary.
 - If a loader returns an error, the rule that read its metric returns the error. So does each rule that is asked
   after it.
 - Measured on a development machine: a check of the 8 glucose alarms takes about 16 microseconds after the readings
   are loaded. A check of `no site_change for 10d` and of a basal rate takes about 1 microsecond. A replay of 2
-  rules for each minute of 31 days takes about 75 milliseconds.
+  rules over 31 days takes about 80 milliseconds.
 
 ## The language
 
-A rule is true or false for one bucket.
+A rule is true or false at one time.
 
 | Rule | It is true if |
 |---|---|
-| `carbs` | The bucket has carbs. |
-| `carbs <= 20` | The carbs of the bucket are 20 or less. |
+| `carbs` | Carbs were eaten at this time. |
+| `carbs <= 20` | Carbs were eaten at this time, and they are 20 or less. |
 | `glucose < 70` | Glucose is less than 70. Glucose is a state: the newest reading, for 15 minutes at most. |
-| `insulin in last 30m` | A bucket of the last 30 minutes has insulin. |
-| `carbs in next 30m` | A bucket of the next 30 minutes has carbs. |
-| `insulin within 15m` | A bucket 15 minutes or less before or after has insulin. |
-| `glucose > 180 for 30m` | Glucose is more than 180 in each bucket of the last 30 minutes. |
+| `insulin in last 30m` | Insulin was given in the last 30 minutes. |
+| `carbs in next 30m` | Carbs are eaten in the next 30 minutes. |
+| `insulin within 15m` | Insulin was given 15 minutes or less before or after. |
+| `glucose > 180 for 30m` | Glucose is more than 180 for all of the last 30 minutes. |
 | `no glucose_reading for 20m` | No reading came in the last 20 minutes. |
 | `no site_change for 3d` | The newest site change is more than 3 days old, or there is none. |
 | `no glucose` | Glucose has no value: no reading stands. |
-| `no insulin within 30m` | No bucket 30 minutes or less before or after has insulin. |
-| `insulin then carbs within 20m` | The bucket has insulin, and a bucket of the next 20 minutes has carbs. |
+| `no insulin within 30m` | No insulin was given 30 minutes or less before or after. |
+| `insulin then carbs within 20m` | Insulin was given at this time, and carbs are eaten in the next 20 minutes. |
 | `insulin then carbs within 20m then glucose < 70 within 2h` | The same, and glucose is less than 70 in the 2 hours after the carbs. |
 | `insulin then carbs within 2h until glucose < 70` | The same sequence, if glucose is not less than 70 between the insulin and the carbs. |
 | `delta(glucose[15m]) <= -15` | Glucose fell 15 or more in the last 15 minutes. |
@@ -140,7 +140,11 @@ A rule is true or false for one bucket.
 - The functions over a range have the names and the syntax of Prometheus (PromQL): `last_over_time`,
   `sum_over_time`, `count_over_time`, `min_over_time`, `max_over_time`, `avg_over_time`, `delta`, `predict_linear`
   and `absent_over_time`. The range is in square brackets: `glucose[15m]`.
-- Without a range, a function uses all the buckets before: `count_over_time(glucose_reading) > 0`.
+- An event is at its own time only. Two events are almost never at the same millisecond. To ask for two events
+  together, say how near they are: `carbs and insulin within 1m`.
+- A window and a range have the two times at their ends. `carbs in last 30m` is true for carbs exactly 30 minutes
+  before.
+- Without a range, a function uses all the values before: `count_over_time(glucose_reading) > 0`.
 - A variable starts with `$`: `glucose < $low`. The caller gives its value when it asks the rule:
   `sugarql.Vars{"low": 70}`. Where a rule has a time, a variable is in minutes: `glucose < $low for $low_minutes`.
 - Each variable that a rule names must have a value. If one does not, each way to ask the rule returns an error:
@@ -211,9 +215,9 @@ before it.
 insulin then carbs within 20m then glucose < 70 within 2h until glucose > 180
 ```
 
-- A sequence is true for the bucket of its first step.
-- A step can be in the same bucket as the step before it. A dose and its carbs at the same time are a sequence.
-- `until` stops a sequence. If a bucket between the first step and the last step is true for the `until` rule, the
+- A sequence is true at the time of its first step.
+- A step can be at the same time as the step before it. A dose and its carbs at the same time are a sequence.
+- `until` stops a sequence. If the `until` rule is true at a time between the first step and the last step, the
   sequence is not true.
 - A sequence has 8 steps at most.
 - A step is one term. Use brackets for a step with `and` or `or`: `(carbs and glucose < 70) then insulin within 1h`.
@@ -270,9 +274,9 @@ query, issues := sugarql.Validate("glucos < $lo and carb > 20 for 2d",
   `no_range` and `too_costly`.
 - With a `MaxSpan`, a function must have a range. `count_over_time(glucose_reading) > 0` reads the full series, so it is
   `no_range`.
-- `MaxCost` is the most buckets that a rule can look at for one check. `Cost(rule, vars, longest)` gives the number.
-  A window in a window multiplies: `(glucose > 180 for 24h) for 24h` looks at 2 million buckets, so it is
-  `too_costly`.
+- `MaxCost` is the most minutes of data that a rule can look at for one check. `Cost(rule, vars, longest)` gives
+  the number. A window in a window multiplies: `(glucose > 180 for 24h) for 24h` looks at 2 million minutes, so it
+  is `too_costly`.
 - Limits: a rule has 1000 characters at most, brackets 20 deep at most, and a sequence of 8 steps at most.
 - `and` joins before `or`. Brackets group: `a and (b or c)`.
 
@@ -297,6 +301,13 @@ changes, err := s.Compare(low, sugarql.Vars{"low": 70}, low, sugarql.Vars{"low":
 
 The rule can also change: compare `glucose < $low for 10m` with `glucose < $low for 20m`.
 
+- A period has exact times. Its end is the first time that the answer is different. `carbs` is true for 1
+  millisecond.
+- A replay does not ask the rule at each millisecond. The answer of a rule changes only when a value that it reads
+  comes, or when a hold, a range or a window of such a value ends. The engine asks the rule at those times only.
+  A test asks each rule at each second and compares.
+- `Where` and `Matches` give one match for each period: the time that the rule starts to be true.
+
 ### String or structs
 
 `sugarql.Parse` reads a string into structs. Each struct has a `String()` that gives the string back.
@@ -311,15 +322,16 @@ rule := sugarql.Window{Of: sugarql.Is{Metric: "glucose_reading"}, Quant: sugarql
 ### Ask a rule
 
 ```go
-s := sugarql.New(from, now, newestReading, location)
+s := sugarql.New(from, now, location)
 s.Add("glucose_reading", readingTime, 104) // glucose is the newest of these
 s.Add("carbs", mealTime, 45)
 
 s.Ask(rule, at, vars)        // true, false or unknown, and the metrics that have no value
-s.Now(rule, vars)           // the newest bucket: an alarm
-s.At(rule, recordTime, vars) // the bucket of a time: a record
-s.Where(rule, vars)          // each bucket where the rule is true: a report
+s.Now(rule, vars)           // the end of the series: an alarm
+s.At(rule, recordTime, vars) // a time: a record
+s.Where(rule, vars)          // each time where the rule starts to be true: a report
 s.Matches(rule, vars)        // the same, with the time of each step of a sequence
+s.Periods(rule, vars)        // each time where the rule is true, from its start to its end
 rules.First(s, at, vars)     // the name of the first rule that is true
 ```
 
@@ -349,9 +361,9 @@ with the code of today, for the same data.
 | `no_data` | `count_over_time(glucose_reading) > 0 and no glucose_reading for $no_data_minutes` |
 | `device_battery` | `(last_over_time(battery) < $percent and not last_over_time(charging) = 1) or (count_over_time(device_status) > 0 and no device_status for $battery_minutes)` |
 
-- A rule about glucose is asked at the bucket of the newest reading (`Series.Newest`). Thus time with no reading
+- A rule about glucose is asked at the time of the newest reading (`Series.Newest`). Thus time with no reading
   does not make `low` or `high` true, as today.
-- `no_data` and `device_battery` are asked at the newest bucket (`Series.Now`).
+- `no_data` and `device_battery` are asked at the end of the series (`Series.Now`).
 - `device_battery` is asked for each device. Its metrics have the label `device`.
 - The repeat time, the louder alarm that makes an alarm quiet, and the snooze are the state of an alarm. They stay
   in `utils/alarms`.
@@ -396,15 +408,14 @@ The first rule that is true gives the reason. `alone` rules use these parts:
 
 The rules give the same answer as the code of today in all the tests. These differences are known:
 
-| Topic | Today | With buckets |
+| Topic | Today | With SugarQL |
 |---|---|---|
-| Time | To the millisecond | To the minute. A rule of 20 minutes can be true as much as 30 seconds early or late. |
 | A value that is not there | False | Unknown for a state. A rule must say `no glucose_reading for 15m` to use it. |
 | A dose and its carbs | The nearest record of the other type decides | Any record in the window decides |
 | Glucose of a record | The nearest reading, 15 minutes or less before or after | The newest reading of the 15 minutes before |
 | Trend of a record | From the reading about 15 minutes before | The newest reading less the oldest of the last 15 minutes |
 | Device battery | The battery of the newest status | The newest battery that a status had |
-| Predicted low | The line from the oldest to the newest reading of 15 minutes | The least squares line through the readings of 15 minutes, as Prometheus |
+| Predicted low | The line from the oldest to the newest reading of 15 minutes | The least squares line through the readings of 15 minutes, as Prometheus, from the newest reading |
 
 ## Prior work
 
@@ -425,12 +436,12 @@ check. PromQL is also a poor fit for events: "insulin, then carbs" has no simple
 
 | Topic | PromQL | SugarQL |
 |---|---|---|
-| Result | A list of series | True or false for a bucket |
+| Result | A list of series | True or false at a time |
 | `and`, `or` | Set operations on series with the same labels | Boolean. Use `With` to join metrics of one device. |
-| A range | A time, with samples at all times | Whole buckets: the bucket and those before it |
+| A range | Open at its start | The two ends are in the range |
 | `delta` | Stretched to the ends of the range | The newest value less the oldest |
-| `predict_linear(x[15m], t)` | `t` in seconds | `t` as a time: `30m` |
-| No range | Not permitted for a range function | All the buckets before |
+| `predict_linear(x[15m], t)` | `t` in seconds, after the time of the query | `t` as a time: `30m`, after the newest value |
+| No range | Not permitted for a range function | All the values before |
 | Thresholds | Numbers in the rule | Variables: `$low` |
 | Events and sequences | None | `carbs`, `in next`, `then ... within` |
 
@@ -438,11 +449,11 @@ check. PromQL is also a poor fit for events: "insulin, then carbs" has no simple
 
 | Topic | EQL | SugarQL |
 |---|---|---|
-| Steps | Different events | Buckets. Two steps can be in one bucket. |
+| Steps | Different events | Times. Two steps can be at one time. |
 | Time | `maxspan` for the full sequence | `within` for each step, from the step before |
 | A step that must not occur | `![event]` | `no ... within`, or `until` |
 | Fields | `where units > 2` | A value (`insulin > 2`) and labels (`insulin{reason="high"}`) |
-| Result | The events | True or false for a bucket, and with `Matches` the time of each step |
+| Result | The events | True or false at a time, and with `Matches` the time of each step |
 
 ### Differences from the Nocturne alert engine
 
@@ -451,7 +462,7 @@ check. PromQL is also a poor fit for events: "insulin, then carbs" has no simple
 | Use | Alerts | Alarms, suggested reasons, reports |
 | A rule | A JSON tree, for a rule editor | A string, or Go structs |
 | Conditions | About 40 typed conditions | Metrics with a schema |
-| Data | The newest facts, and a short glucose series | A series of 1 minute buckets, loaded when read |
+| Data | The newest facts, and a short glucose series | A series of values at their times, loaded when read |
 | "For 15 minutes" | A timer that the host keeps | From the series. No state. |
 | Sequences of events | None | `then ... within`, `until` |
 | Life of an alarm (clear margin, snooze, repeat) | In the engine | Not in the rule. It stays in `utils/alarms`. |
@@ -507,7 +518,7 @@ Each step is one PR. This PR is step 0.
 
 - **Ranges of the types.** Is 20 to 1000 mg/dL correct for a glucose threshold? Is 500 correct for a change?
 - **Where the strings live.** In Go code now. Later, a person could write their own alarm as a rule. Then the limits
-  on length and depth of a rule, and on the buckets of a series, are important.
+  on length and depth of a rule, and on the time of a series, are important.
 - **Cost.** A check loads the metrics that its rules read, for the time that they reach. The code that loads from
   the database is not in this proposal. It must use one query for each metric.
 - **How much of PromQL.** `offset`, `rate` and arithmetic between metrics are not in the language. Add them only if a

@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// What each part of a rule answers of a bucket: true, false, or unknown by the metrics that have no value. A state
+// What each part of a rule answers at a time: true, false, or unknown by the metrics that have no value. A state
 // with no value is unknown, an event with none is not there, and rules join in Kleene's logic.
 func TestWhatARuleAnswers(t *testing.T) {
 	g, c := []string{Glucose}, []string{COB}
@@ -19,7 +19,7 @@ func TestWhatARuleAnswers(t *testing.T) {
 		want    Truth
 		missing []string
 	}{
-		// Events and their values: the events of a bucket are added
+		// Events and their values: the events of a time are added
 		{"rising", 0, "", "carbs", True, nil},
 		{"rising", 0, "", "carbs = 20", True, nil},
 		{"rising", 0, "", "carbs > 20", False, nil},
@@ -67,7 +67,7 @@ func TestWhatARuleAnswers(t *testing.T) {
 		{"rising", 0, "", "glucose > 0 for 5h", Unknown, g},    // the first hours have no readings
 		{"rising", 0, "", "glucose > 0 for 30h", Unknown, g},   // the series does not go back that far
 		{"rising", 0, "", "hour >= 0 for 30h", Unknown, nil},
-		{"rising", 0, "", "carbs > 0 for 30h", False, nil}, // a bucket with no carbs decides it
+		{"rising", 0, "", "carbs > 0 for 30h", False, nil}, // a time with no carbs decides it
 		{"rising", 20, "", "no glucose_reading for 19m", True, nil},
 		{"rising", 20, "", "no glucose_reading for 20m", False, nil},
 		{"rising", 20, "", "absent_over_time(glucose_reading[19m])", True, nil},
@@ -204,8 +204,8 @@ func TestTheSchemaSaysWhatNoValueMeans(t *testing.T) {
 	}
 }
 
-// A sequence is its steps in their order, each within its time of the one before, with no bucket between the
-// first and the last that its until is true of; and a match says when each step was
+// A sequence is its steps in their order, each within its time of the one before, with no time between the
+// first and the last that its until is true at; and a match says when each step was
 func TestTheStepsOfASequence(t *testing.T) {
 	type steps = []int // minutes from noon, the first the match's own
 	tests := []struct {
@@ -217,9 +217,9 @@ func TestTheStepsOfASequence(t *testing.T) {
 		{`insulin{reason="high"} then carbs{reason="low"} within 1h`, nil},
 		// Three steps
 		{"insulin then glucose < 70 within 2h then carbs within 15m", []steps{{0, 90, 100}}},
-		// A step can be in the bucket of the step before it
+		// A step can be at the time of the step before it
 		{"carbs then carbs within 5m", []steps{{100, 100}, {110, 110}}},
-		// The earliest bucket of a step that leads on is taken: the second carbs, as glucose is not 65 within 310
+		// The earliest time of a step that leads on is taken: the second carbs, as glucose is not 65 within 310
 		// minutes of the first
 		{"insulin then carbs within 2h then glucose = 65 within 310m", []steps{{0, 110, 420}}},
 		// Until: glucose under 70 is between the first dose and its carbs
@@ -227,11 +227,10 @@ func TestTheStepsOfASequence(t *testing.T) {
 		// The first dose has a low before its carbs, so "until carbs" does not stop it; it has carbs before 65
 		{"insulin then glucose < 70 within 8h until carbs", []steps{{0, 90}, {180, 420}}},
 		{"insulin then glucose = 65 within 8h until carbs", []steps{{180, 420}}},
-		// A reading is glucose for 15 minutes, so the low is a first step for each of those minutes: the carbs at
-		// 100 minutes follow the first 11, and those at 110 the rest
-		{"glucose < 70 then carbs within 1h until insulin", []steps{{90, 100}, {91, 100}, {92, 100}, {93, 100}, {94, 100}, {95, 100},
-			{96, 100}, {97, 100}, {98, 100}, {99, 100}, {100, 100}, {101, 110}, {102, 110}, {103, 110}, {104, 110}, {105, 110}}},
-		// A rule that is not a sequence has one step, its bucket
+		// A reading is glucose for 15 minutes, so the low is a first step for all that time, and is one match, at the
+		// time it started, with the first carbs after it
+		{"glucose < 70 then carbs within 1h until insulin", []steps{{90, 100}}},
+		// A rule that is not a sequence has one step, its time
 		{"carbs >= 15", []steps{{100}}},
 		{"cob > 5", nil},
 	}
@@ -258,7 +257,7 @@ func TestTheStepsOfASequence(t *testing.T) {
 	require.False(t, isAt(t, fixtures["day"](), Seq{}, noon, nil))
 }
 
-// The first rule that is true is the bucket's: one that is false or unknown is passed over
+// The first rule that is true is the time's: one that is false or unknown is passed over
 func TestTheFirstRule(t *testing.T) {
 	rules := MustRules("low", "carbs and glucose < 70", "loop", "carbs and cob < 5", "carbs", "carbs", "dose", "insulin")
 	tests := []struct {

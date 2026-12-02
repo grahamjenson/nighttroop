@@ -35,20 +35,20 @@ type Check struct {
 	MaxCost int
 }
 
-// Cost is the most buckets a rule looks at when it is asked of one bucket: what a check of it costs. A window
-// looks at each of its buckets, so a window of a window costs the two multiplied: "(glucose > 180 for 24h) for 24h"
+// Cost is the most minutes of data a rule looks at when it is asked at one time: what a check of it costs. A window
+// looks at each of its minutes, so a window of a window costs the two multiplied: "(glucose > 180 for 24h) for 24h"
 // is 2 million. A length of time that is a variable is as long as vars says, or as long as longest when vars does
 // not say; a function with no range is as long as longest too.
 func Cost(q Query, vars Vars, longest time.Duration) int {
-	buckets := func(s Span) int {
+	minutes := func(s Span) int {
 		if _, ok := vars[s.Var]; s == (Span{}) || s.Var != "" && !ok {
-			return int(longest/Step) + 1
+			return int(longest/time.Minute) + 1
 		}
-		return s.buckets(vars) + 1
+		return int(s.of(vars)/time.Minute) + 1
 	}
 	switch q := q.(type) {
 	case Agg:
-		return buckets(q.Range)
+		return minutes(q.Range)
 	case Not:
 		return Cost(q.Of, vars, longest)
 	case And:
@@ -60,16 +60,16 @@ func Cost(q Query, vars Vars, longest time.Duration) int {
 	case Or:
 		return Cost(And(q), vars, longest)
 	case Window:
-		n := buckets(q.Span)
+		n := minutes(q.Span)
 		if q.Dir == Around {
 			n = 2*n - 1
 		}
 		return n * Cost(q.Of, vars, longest)
 	case Seq:
-		// Each step can be at any bucket from the first step's to the end of its own time, and so can the until
+		// Each step can be at any time from the first step's to the end of its own time, and so can the until
 		total, reach := Cost(q.First, vars, longest), 1
 		for _, step := range q.Then {
-			reach += buckets(step.Within) - 1
+			reach += minutes(step.Within) - 1
 			total += reach * Cost(step.Of, vars, longest)
 		}
 		if q.Until != nil {
@@ -144,7 +144,7 @@ func Validate(text string, check Check) (Query, []Issue) {
 			if check.MaxSpan > 0 && q.Range == (Span{}) {
 				add("no_range", q.Func, "%s needs a range, as %s(%s[1h]): a rule looks at most %s", q.Func, q.Func, q.Metric, Span{Length: check.MaxSpan})
 			}
-			if (q.Func == "delta" || q.Func == "predict_linear") && q.Range.Var == "" && q.Range != (Span{}) && q.Range.Length < Step {
+			if (q.Func == "delta" || q.Func == "predict_linear") && q.Range.Var == "" && q.Range != (Span{}) && q.Range.Length < time.Minute {
 				add("never_known", q.Func, "%s needs 2 values, and a range of %s has 1", q.Func, q.Range)
 			}
 		case Window:

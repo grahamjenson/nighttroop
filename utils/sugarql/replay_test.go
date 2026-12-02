@@ -7,8 +7,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// span is a time from a minute after noon to another, which it does not have
-type span struct{ from, to int }
+// span is a time from a time after noon to another, which it does not have
+type span struct{ from, to time.Duration }
+
+// ms is the first time after a time: a rule that is true at a time stops a millisecond after it
+const ms = time.Millisecond
 
 // When a rule was true in the history a series holds, each time as long as it stayed true
 func TestWhenARuleWasTrue(t *testing.T) {
@@ -18,16 +21,16 @@ func TestWhenARuleWasTrue(t *testing.T) {
 		want          []span
 	}{
 		// Under 70 from 60 minutes, so for 10 minutes from 70, until the reading of 76 at 80
-		{"low run", "glucose < $low for 10m", Vars{"low": 70}, []span{{70, 80}}},
+		{"low run", "glucose < $low for 10m", Vars{"low": 70}, []span{{70 * time.Minute, 80 * time.Minute}}},
 		// A low of 75 would have been active 20 minutes sooner
-		{"low run", "glucose < $low for 10m", Vars{"low": 75}, []span{{50, 80}}},
-		// A low of 80 also from 90 to the last reading and the 15 minutes it is held
-		{"low run", "glucose < $low for 10m", Vars{"low": 80}, []span{{50, 136}}},
+		{"low run", "glucose < $low for 10m", Vars{"low": 75}, []span{{50 * time.Minute, 80 * time.Minute}}},
+		// A low of 80 also from 80 to the last reading, at 120, and the 15 minutes it is held
+		{"low run", "glucose < $low for 10m", Vars{"low": 80}, []span{{50 * time.Minute, 135*time.Minute + ms}}},
 		{"low run", "glucose < $low for 20m", Vars{"low": 70}, nil},
-		{"low run", "carbs", nil, []span{{50, 51}, {65, 66}, {100, 101}}},
-		{"low run", "carbs in last 4m", nil, []span{{50, 55}, {65, 70}, {100, 105}}},
-		{"low run", "no glucose_reading for 20m", nil, []span{{-60, 0}, {141, 241}}},
-		{"low run", "no glucose", nil, []span{{-60, 0}, {136, 241}}},
+		{"low run", "carbs", nil, []span{{50 * time.Minute, 50*time.Minute + ms}, {65 * time.Minute, 65*time.Minute + ms}, {100 * time.Minute, 100*time.Minute + ms}}},
+		{"low run", "carbs in last 4m", nil, []span{{50 * time.Minute, 54*time.Minute + ms}, {65 * time.Minute, 69*time.Minute + ms}, {100 * time.Minute, 104*time.Minute + ms}}},
+		{"low run", "no glucose_reading for 20m", nil, []span{{-60 * time.Minute, 0}, {140*time.Minute + ms, 240 * time.Minute}}},
+		{"low run", "no glucose", nil, []span{{-60 * time.Minute, 0}, {135*time.Minute + ms, 240 * time.Minute}}},
 		{"empty", "glucose < 70", nil, nil},
 	}
 	for _, tt := range tests {
@@ -35,7 +38,7 @@ func TestWhenARuleWasTrue(t *testing.T) {
 			s := fixtures[tt.fixture]()
 			var want []Period
 			for _, span := range tt.want {
-				want = append(want, Period{From: at(s, span.from), To: at(s, span.to-1).Add(Step)})
+				want = append(want, Period{From: noon.Add(span.from), To: noon.Add(span.to)})
 			}
 			got, err := s.Periods(mustParse(t, tt.rule), tt.vars)
 			require.NoError(t, err)
@@ -62,22 +65,23 @@ func TestWhatAChangeWouldHaveChanged(t *testing.T) {
 	}{
 		{"nothing changes", low10, Vars{"low": 70}, low10, Vars{"low": 70}, nil, false},
 		{"a setting: a low of 75 for 70 is active 20 minutes sooner", low10, Vars{"low": 70}, low10, Vars{"low": 75},
-			[]change{{span{50, 70}, False, True}}, false},
+			[]change{{span{50 * time.Minute, 70 * time.Minute}, False, True}}, false},
 		// A low of 80 is also active to the last reading and the 15 minutes it is held. For the 10 minutes after
 		// that it is not known, where a low of 70 is known not to be active by the readings of 76.
 		{"a setting: a low of 80 for 70", low10, Vars{"low": 70}, low10, Vars{"low": 80},
-			[]change{{span{50, 70}, False, True}, {span{80, 136}, False, True}, {span{136, 146}, False, Unknown}}, false},
-		{"a setting, the other way", low10, Vars{"low": 75}, low10, Vars{"low": 70}, []change{{span{50, 70}, True, False}}, false},
+			[]change{{span{50 * time.Minute, 70 * time.Minute}, False, True}, {span{80 * time.Minute, 135*time.Minute + ms}, False, True},
+				{span{135*time.Minute + ms, 145*time.Minute + ms}, False, Unknown}}, false},
+		{"a setting, the other way", low10, Vars{"low": 75}, low10, Vars{"low": 70}, []change{{span{50 * time.Minute, 70 * time.Minute}, True, False}}, false},
 		{"the rule: 20 minutes for 10 is never active here", low10, Vars{"low": 70}, low20, Vars{"low": 70},
-			[]change{{span{70, 80}, True, False}}, true},
-		{"the rule: another metric", "carbs", nil, "carbs and glucose < 70", nil, []change{{span{50, 51}, True, False}, {span{100, 101}, True, False}}, false},
+			[]change{{span{70 * time.Minute, 80 * time.Minute}, True, False}}, true},
+		{"the rule: another metric", "carbs", nil, "carbs and glucose < 70", nil, []change{{span{50 * time.Minute, 50*time.Minute + ms}, True, False}, {span{100 * time.Minute, 100*time.Minute + ms}, True, False}}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := fixtures["low run"]()
 			var want []Change
 			for _, c := range tt.want {
-				want = append(want, Change{Period: Period{From: at(s, c.from), To: at(s, c.to-1).Add(Step)}, Before: c.before, After: c.after})
+				want = append(want, Change{Period: Period{From: noon.Add(c.from), To: noon.Add(c.to)}, Before: c.before, After: c.after})
 			}
 			got, err := s.Compare(mustParse(t, tt.before), tt.beforeVars, mustParse(t, tt.after), tt.afterVars)
 			require.NoError(t, err)

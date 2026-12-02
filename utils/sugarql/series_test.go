@@ -7,62 +7,75 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A series is timed by a reading: the reading is in the middle of its 1 minute bucket, never at the edge of one
-func TestSeriesIsTimedByAReading(t *testing.T) {
-	s := series(noon)
-	bucket := s.Index(noon)
-	require.Equal(t, noon.Add(-30*time.Second), s.Time(bucket))
-	tests := []struct {
-		name    string
-		from    time.Duration
-		want    int // buckets from noon's
-		outside bool
-	}{
-		{"the reading", 0, 0, false},
-		{"20 seconds after", 20 * time.Second, 0, false},
-		{"20 seconds before", -20 * time.Second, 0, false},
-		{"40 seconds after", 40 * time.Second, 1, false},
-		{"40 seconds before", -40 * time.Second, -1, false},
-		{"5 minutes after", 5 * time.Minute, 5, false},
-		{"an hour before", -time.Hour, -60, false},
-		{"before the series", -7 * time.Hour, 0, true},
-		{"after the series", 2 * time.Hour, 0, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			want := bucket + tt.want
-			if tt.outside {
-				want = -1
-			}
-			require.Equal(t, want, s.Index(noon.Add(tt.from)))
-		})
-	}
-}
-
-// A series has the buckets from a time to another, never more than MaxBuckets, the newest kept
-func TestSeriesLength(t *testing.T) {
+// A series is of the time from a time to another, both of it, never more than MaxRange, the newest kept: a value
+// outside it is not kept, and a rule asked outside it is unknown
+func TestSeriesIsOfATime(t *testing.T) {
 	tests := []struct {
 		name     string
 		from, to time.Time
-		want     int
 		oldest   time.Time
+		at       time.Time
+		want     Truth
 	}{
-		{"an hour", noon.Add(-time.Hour), noon, 61, noon.Add(-time.Hour - 30*time.Second)},
-		{"6 hours before and 1 after", noon.Add(-6 * time.Hour), noon.Add(time.Hour), 421, noon.Add(-6*time.Hour - 30*time.Second)},
-		{"a year is cut to 31 days", noon.AddDate(-1, 0, 0), noon, MaxBuckets, noon.Add(30*time.Second - MaxBuckets*time.Minute)},
-		{"an end before its start is no buckets", noon, noon.Add(-time.Hour), 0, noon.Add(-30 * time.Second)},
+		{"its start", noon.Add(-time.Hour), noon, noon.Add(-time.Hour), noon.Add(-time.Hour), True},
+		{"its end", noon.Add(-time.Hour), noon, noon.Add(-time.Hour), noon, True},
+		{"a second in it", noon.Add(-time.Hour), noon, noon.Add(-time.Hour), noon.Add(-30*time.Minute - 17*time.Second), True},
+		{"a millisecond before it", noon.Add(-time.Hour), noon, noon.Add(-time.Hour), noon.Add(-time.Hour - time.Millisecond), Unknown},
+		{"a millisecond after it", noon.Add(-time.Hour), noon, noon.Add(-time.Hour), noon.Add(time.Millisecond), Unknown},
+		{"a year is cut to 31 days", noon.AddDate(-1, 0, 0), noon, noon.Add(-MaxRange), noon.Add(-MaxRange), True},
+		{"before the cut", noon.AddDate(-1, 0, 0), noon, noon.Add(-MaxRange), noon.Add(-MaxRange - time.Second), Unknown},
+		{"an end before its start has no time", noon, noon.Add(-time.Hour), noon, noon.Add(-30 * time.Minute), Unknown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := New(tt.from, tt.to, noon, time.UTC)
-			require.Equal(t, tt.want, s.Len())
-			require.Equal(t, tt.oldest, s.From())
-			require.Equal(t, s.Time(s.Len()), s.To())
+			s := New(tt.from, tt.to, time.UTC)
+			require.True(t, tt.oldest.Equal(s.From()))
+			require.True(t, tt.to.Equal(s.To()))
+			s.Add(Carbs, tt.at, 15)
+			answer, err := s.Ask(mustParse(t, "carbs"), tt.at, nil)
+			require.NoError(t, err)
+			require.Equal(t, tt.want, answer.Truth)
+			if tt.want == Unknown {
+				require.Empty(t, s.tracks)
+			}
 		})
 	}
 }
 
-// The newest bucket that has its own value of a metric, of any labels
+// A value is at its own time, to the millisecond: an event is at that time and no other, and a state is from that
+// time for its hold
+func TestValuesAreAtTheirOwnTime(t *testing.T) {
+	second := 17 * time.Second
+	tests := []struct {
+		name string
+		rule string
+		from time.Duration // from the value's time
+		want bool
+	}{
+		{"an event at its time", "carbs", 0, true},
+		{"a millisecond before", "carbs", -time.Millisecond, false},
+		{"a millisecond after", "carbs", time.Millisecond, false},
+		{"20 seconds after, in the last minute", "carbs in last 1m", 20 * time.Second, true},
+		{"61 seconds after, in the last minute", "carbs in last 1m", 61 * time.Second, false},
+		{"a minute after to the millisecond", "carbs in last 1m", time.Minute, true},
+		{"a state at its time", "iob = 2", 0, true},
+		{"a state a millisecond before", "iob", -time.Millisecond, false},
+		{"a state at the end of its hold", "iob = 2", Hold, true},
+		{"a state a millisecond after its hold", "iob", Hold + time.Millisecond, false},
+		{"a range has both its ends", "count_over_time(carbs[10m]) = 1", 10 * time.Minute, true},
+		{"a millisecond after a range", "count_over_time(carbs[10m]) = 0", 10*time.Minute + time.Millisecond, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := series(noon)
+			s.Add(Carbs, noon.Add(second), 15)
+			s.Set(IOB, noon.Add(second), 2)
+			require.Equal(t, tt.want, isAt(t, s, mustParse(t, tt.rule), noon.Add(second+tt.from), nil))
+		})
+	}
+}
+
+// The time of the newest value of a metric, of any labels
 func TestNewest(t *testing.T) {
 	tests := []struct {
 		fixture, metric string
@@ -106,8 +119,8 @@ func TestLabelValues(t *testing.T) {
 	}
 }
 
-// A series keeps its values, not its buckets, and they can be written in any order: events of one minute are added,
-// and of a state's values in one minute the last written is kept
+// A series' values can be written in any order: events of one time are added, and of a state's values at one time
+// the last written is kept
 func TestValuesAreWrittenInAnyOrder(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -116,10 +129,10 @@ func TestValuesAreWrittenInAnyOrder(t *testing.T) {
 		minute int
 		want   bool
 	}{
-		{"events of a minute are added", []point{{Carbs, 0, 12, nil}, {Carbs, 0, 8, nil}}, "carbs = 20", 0, true},
+		{"events of a time are added", []point{{Carbs, 0, 12, nil}, {Carbs, 0, 8, nil}}, "carbs = 20", 0, true},
 		{"written newest first", []point{{Carbs, 10, 5, nil}, {Carbs, 0, 12, nil}, {Carbs, -10, 7, nil}}, "sum_over_time(carbs[20m]) = 24", 10, true},
 		{"added after a read", []point{{Carbs, 0, 12, nil}}, "carbs = 12", 0, true},
-		{"a state's last written value of a minute", []point{{IOB, 0, 2, nil}, {IOB, 0, 3, nil}}, "iob = 3", 0, true},
+		{"a state's last written value of a time", []point{{IOB, 0, 2, nil}, {IOB, 0, 3, nil}}, "iob = 3", 0, true},
 		{"a state written newest first", []point{{IOB, 0, 3, nil}, {IOB, -10, 1, nil}}, "iob = 3", 5, true},
 		{"the older value before the newer one", []point{{IOB, 0, 3, nil}, {IOB, -10, 1, nil}}, "iob = 1", -1, true},
 		{"readings written newest first", []point{{Glucose, 0, 120, nil}, {Glucose, -5, 110, nil}, {Glucose, -10, 100, nil}}, "delta(glucose[10m]) = 20", 0, true},
@@ -130,7 +143,7 @@ func TestValuesAreWrittenInAnyOrder(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := New(noon.AddDate(0, 0, -14), noon.Add(time.Hour), noon, time.UTC)
+			s := New(noon.AddDate(0, 0, -14), noon.Add(time.Hour), time.UTC)
 			fill(s, tt.points[:1]...)
 			isAt(t, s, mustParse(t, tt.rule), noon, nil) // a read between writes
 			fill(s, tt.points[1:]...)

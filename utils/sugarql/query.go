@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// Truth is a rule's answer of a bucket: True, False, or Unknown when a state it compares has no value, as glucose
+// Truth is a rule's answer at a time: True, False, or Unknown when a state it compares has no value, as glucose
 // with no reading. Rules join in Kleene's logic, as Nocturne's alert engine does: "a and b" is False if either is,
 // else Unknown if either is; "a or b" is True if either is, else Unknown if either is; "not" keeps Unknown. So a
 // rule is never True or False by a value that is not there.
@@ -95,11 +95,11 @@ func bound(schema Schema, vars Vars, rules ...Query) error {
 	return nil
 }
 
-// Query is a rule: a question asked of a bucket of a series. Its String is the rule as a string, which Parse reads
+// Query is a rule: a question asked of a series at a time. Its String is the rule as a string, which Parse reads
 // back to the same Query.
 type Query interface {
-	// eval is the rule's answer of the bucket at i and, when it is Unknown, the metrics it is unknown by
-	eval(s *Series, i int, vars Vars) (Truth, []string)
+	// eval is the rule's answer at a time, in milliseconds, and, when it is Unknown, the metrics it is unknown by
+	eval(s *Series, at int64, vars Vars) (Truth, []string)
 	String() string
 }
 
@@ -137,8 +137,7 @@ func (n Number) String() string {
 	return text
 }
 
-// Span is a length of time of a rule: itself, or the minutes of the variable named. It is counted in buckets, a part
-// of one as a whole one.
+// Span is a length of time of a rule: itself, or the minutes of the variable named
 type Span struct {
 	Length time.Duration
 	Var    string
@@ -151,7 +150,7 @@ func (s Span) of(vars Vars) time.Duration {
 	return s.Length
 }
 
-func (s Span) buckets(vars Vars) int { return int((s.of(vars) + Step - 1) / Step) }
+func (s Span) ms(vars Vars) int64 { return s.of(vars).Milliseconds() }
 
 func (s Span) String() string {
 	if s.Var != "" {
@@ -193,13 +192,16 @@ func (s *Series) answer(metric string, any, known bool) (Truth, []string) {
 	return Unknown, []string{metric}
 }
 
-// Is asks about a metric at a bucket. An event is in the bucket it happened in and no other; a state has the newest
-// value it was given, for its hold after.
+// Is asks about a metric at a time. An event is at the time it happened and no other; a state has the newest value
+// it was given, for its hold after.
 //
-// With no Op it asks whether the metric is there: "carbs" is whether carbs were eaten in the bucket, "glucose_reading"
-// whether a reading came in it, and "glucose" whether glucose has a value, a reading still standing. That is never
+// With no Op it asks whether the metric is there: "carbs" is whether carbs were eaten at the time, "glucose_reading"
+// whether a reading came at it, and "glucose" whether glucose has a value, a reading still standing. That is never
 // Unknown, so "no glucose" is how a rule says there is no value to compare. With an Op it compares the value:
 // "glucose < 70", "carbs <= 20". With no value to compare, an event's answer is False and a state's is Unknown.
+//
+// Two events are seldom at one time, to the millisecond, so a rule of two says how near they are: "carbs and
+// insulin within 1m".
 //
 // With Labels it asks of the metrics that have them, as battery{device="phone"}; of several, it is true if it is of
 // any.
@@ -210,13 +212,13 @@ type Is struct {
 	Value  Number
 }
 
-func (q Is) eval(s *Series, i int, vars Vars) (Truth, []string) {
-	any, known, hold := false, q.Op == "", 0
+func (q Is) eval(s *Series, at int64, vars Vars) (Truth, []string) {
+	any, known, hold := false, q.Op == "", int64(0)
 	if s.kind(q.Metric) == State {
 		hold = s.hold(q.Metric)
 	}
 	for _, k := range s.keys(q.Metric, q.Labels) {
-		if value, ok := s.value(k, i, hold); ok {
+		if value, ok := s.value(k, at, hold); ok {
 			any, known = any || q.Op == "" || compare(value, q.Op, q.Value.of(vars)), true
 		}
 	}
@@ -230,18 +232,19 @@ func (q Is) String() string {
 	return key(q.Metric, q.Labels) + " " + q.Op + " " + q.Value.String()
 }
 
-// Agg compares a function of the values a metric was given over a range, a state's as an event's: the buckets of the Range up to the bucket, or all
-// the buckets up to it with no Range. It is written as Prometheus writes it, and its functions have Prometheus's
-// names:
+// Agg compares a function of the values a metric was given over a range, a state's as an event's: those of the
+// Range up to the time, or all those of the series up to it with no Range. It is written as Prometheus writes it,
+// and its functions have Prometheus's names:
 //
 //	delta(glucose[15m]) <= -15                the newest value less the oldest
 //	max_over_time(glucose[30m]) < 70          also min_, avg_, sum_, count_ and last_over_time
-//	count_over_time(glucose) > 0              with no range, all the buckets before
+//	count_over_time(glucose) > 0              with no range, all the values before
 //	predict_linear(glucose[15m], 30m) < 70    what the metric will be the time Ahead, on the line through the range
 //
 // A count and a sum of no values are 0. Another function with no values, or delta and predict_linear with one, has
-// no value: an event's answer is then False and a state's Unknown. Unlike Prometheus, a range is whole buckets, the
-// bucket asked at and those before it, and delta is not stretched to the ends of the range.
+// no value: an event's answer is then False and a state's Unknown. Unlike Prometheus, a range has both its ends,
+// delta is not stretched to the ends of the range, and predict_linear is the time Ahead of the newest value, not of
+// the time it is asked at, so an answer changes only when a value comes into the range or goes out of it.
 type Agg struct {
 	Func   string
 	Metric string
@@ -252,17 +255,17 @@ type Agg struct {
 	Value  Number
 }
 
-func (q Agg) eval(s *Series, i int, vars Vars) (Truth, []string) {
-	first := 0
+func (q Agg) eval(s *Series, at int64, vars Vars) (Truth, []string) {
+	first := s.from
 	if q.Range != (Span{}) {
-		first = i - q.Range.buckets(vars)
+		first = at - q.Range.ms(vars)
 	}
 	keys, any, known := s.keys(q.Metric, q.Labels), false, false
 	if len(keys) == 0 && (q.Func == "count_over_time" || q.Func == "sum_over_time") {
 		return s.answer(q.Metric, compare(0, q.Op, q.Value.of(vars)), true)
 	}
 	for _, k := range keys {
-		if value, ok := s.aggregate(q.Func, k, first, i, q.Ahead.of(vars)); ok {
+		if value, ok := s.aggregate(q.Func, k, first, at, q.Ahead.of(vars)); ok {
 			any, known = any || compare(value, q.Op, q.Value.of(vars)), true
 		}
 	}
@@ -280,33 +283,36 @@ func (q Agg) String() string {
 	return text + ") " + q.Op + " " + q.Value.String()
 }
 
-// The buckets a Window is of, from the bucket it is asked at: the Span before it and itself (Back), the Span after it
-// and itself (Next), or both (Around)
+// The time a Window is of, from the time it is asked at: the Span before it (Back), the Span after it (Next), or
+// both (Around). Each has the time itself and both its ends.
 const (
 	Back   = "back"
 	Next   = "next"
 	Around = "around"
 )
 
-// How many of a Window's buckets its rule is true of: at least one (Any), every one (All) or not one (None)
+// How much of a Window's time its rule is true at: some time (Any), every time (All) or no time (None)
 const (
 	Any  = "any"
 	All  = "all"
 	None = "none"
 )
 
-// Window asks a rule of the buckets near a bucket, and how many it is true of:
+// Window asks a rule of the time near a time, and how much of it the rule is true at:
 //
-//	insulin in last 30m      Any, Back      insulin in the bucket or the 30 minutes before
-//	carbs in next 30m        Any, Next      carbs in the bucket or the 30 minutes after
+//	insulin in last 30m      Any, Back      insulin at the time or in the 30 minutes before
+//	carbs in next 30m        Any, Next      carbs at the time or in the 30 minutes after
 //	insulin within 15m       Any, Around    insulin 15 minutes or less before or after
-//	glucose > 180 for 30m    All, Back      every bucket of the last 30 minutes
-//	no glucose for 20m       None, Back     no bucket of the last 20 minutes; also absent_over_time(glucose[20m])
-//	no insulin within 30m    None, Around   no bucket 30 minutes or less before or after
+//	glucose > 180 for 30m    All, Back      at every time of the last 30 minutes
+//	no glucose for 20m       None, Back     at no time of the last 20 minutes; also absent_over_time(glucose[20m])
+//	no insulin within 30m    None, Around   at no time 30 minutes or less before or after
 //
-// A bucket whose answer is Unknown leaves the window Unknown, unless another bucket decides it: one that is True
-// for Any, False for All, True for None. The buckets the series does not have are left out, but All is Unknown
-// without every one: the series does not go back far enough to say.
+// A time at which the answer is Unknown leaves the window Unknown, unless another time decides it: one that is True
+// for Any, False for All, True for None. The time the series does not have is left out, but All is Unknown without
+// all of it: the series does not go back far enough to say.
+//
+// A window does not ask at every millisecond: a rule's answer changes only when a value it reads comes or stops
+// standing, so it is asked at those times (see marks).
 type Window struct {
 	Of    Query
 	Quant string
@@ -314,24 +320,28 @@ type Window struct {
 	Span  Span
 }
 
-func (q Window) eval(s *Series, i int, vars Vars) (Truth, []string) {
-	n, first, last := q.Span.buckets(vars), i, i
+func (q Window) eval(s *Series, at int64, vars Vars) (Truth, []string) {
+	n, first, last := q.Span.ms(vars), at, at
 	if q.Dir != Next {
-		first = i - n
+		first = at - n
 	}
 	if q.Dir != Back {
-		last = i + n
+		last = at + n
 	}
-	// Whether an event is in the window is found without asking of each bucket, however long the window is
-	if is, ok := q.Of.(Is); ok && is.Op == "" && q.Quant != All && is.Metric != Hour && s.kind(is.Metric) == Event {
+	// Whether an event is in the window is found without asking at each time, however long the window is
+	if is, ok := q.Of.(Is); ok && q.Quant != All && is.Metric != Hour && s.kind(is.Metric) == Event {
+		found := false
 		for _, k := range s.keys(is.Metric, is.Labels) {
-			if len(s.between(k, max(first, 0), last)) > 0 {
-				return map[bool]Truth{true: True, false: False}[q.Quant == Any], nil
+			for _, e := range s.between(k, first, last) {
+				found = found || is.Op == "" || compare(e.value, is.Op, is.Value.of(vars))
 			}
 		}
-		return map[bool]Truth{true: False, false: True}[q.Quant == Any], nil
+		if found == (q.Quant == Any) {
+			return True, nil
+		}
+		return False, nil
 	}
-	// What one bucket's answer decides the window by, and the window's answer when none does
+	// What one time's answer decides the window by, and the window's answer when none does
 	decides, decided, otherwise := True, True, False
 	switch q.Quant {
 	case All:
@@ -339,14 +349,14 @@ func (q Window) eval(s *Series, i int, vars Vars) (Truth, []string) {
 	case None:
 		decided, otherwise = False, True
 	}
-	// Without every bucket, All cannot be known true
-	unknown := q.Quant == All && (first < 0 || last >= s.Len())
+	// Without all its time, All cannot be known true
+	unknown := q.Quant == All && (first < s.from || last > s.to)
 	var missing []string
 	if unknown {
 		missing = Metrics(q.Of)
 	}
-	for j := max(first, 0); j <= min(last, s.Len()-1); j++ {
-		truth, by := q.Of.eval(s, j, vars)
+	for _, point := range s.points(s.marks(q.Of, vars), max(first, s.from), min(last, s.to)) {
+		truth, by := q.Of.eval(s, point, vars)
 		if truth == decides {
 			return decided, nil
 		}
@@ -374,10 +384,9 @@ func (q Window) String() string {
 }
 
 // Seq is a sequence of steps, as Elastic's EQL has: "insulin then carbs within 20m then glucose < 70 within 2h". It
-// is true of a bucket its first step is true of, when each next step is true of a bucket that is the one before's or
-// in the step's Within after it. A step can be in the bucket of the step before it: a dose and its carbs given
-// together are a sequence. With Until, no bucket between the first step's and the last step's is one that Until is
-// true of: "insulin then carbs within 2h until glucose < 70". It is Unknown when it has no such steps but a step
+// is true at a time its first step is true at, when each next step is true at the time of the step before it or in
+// the step's Within after. With Until, no time between the first step's and the last step's is one that Until is
+// true at: "insulin then carbs within 2h until glucose < 70". It is Unknown when it has no such steps but a step
 // that is Unknown could have been one.
 type Seq struct {
 	First Query
@@ -391,8 +400,8 @@ type Then struct {
 	Within Span
 }
 
-func (q Seq) eval(s *Series, i int, vars Vars) (Truth, []string) {
-	steps, missing := q.match(s, i, vars)
+func (q Seq) eval(s *Series, at int64, vars Vars) (Truth, []string) {
+	steps, missing := q.match(s, at, vars)
 	switch {
 	case steps != nil:
 		return True, nil
@@ -402,48 +411,73 @@ func (q Seq) eval(s *Series, i int, vars Vars) (Truth, []string) {
 	return False, nil
 }
 
-// match is the bucket of each step of the sequence that starts at the bucket at i, the earliest of each, or nil
-// when it does not start there, with the metrics a step that could have been one is unknown by
-func (q Seq) match(s *Series, i int, vars Vars) ([]int, []string) {
+// rests are the marks of the sequence from each of its steps after the first: when a step, with those after it,
+// can start or stop being one the sequence goes on from
+func (q Seq) rests(s *Series, vars Vars) []marks {
+	rests := make([]marks, len(q.Then)+1)
+	rests[len(q.Then)] = marks{}
+	for n := len(q.Then) - 1; n >= 0; n-- {
+		rests[n] = s.marks(q.Then[n].Of, vars)
+		rests[n].add(rests[n+1], 0)
+		if n+1 < len(q.Then) {
+			rests[n].add(rests[n+1], -q.Then[n+1].Within.ms(vars))
+		}
+	}
+	return rests
+}
+
+// match is the time of each step of the sequence that starts at a time, the earliest of each, or nil when it does
+// not start there, with the metrics a step that could have been one is unknown by
+func (q Seq) match(s *Series, at int64, vars Vars) ([]int64, []string) {
 	if q.First == nil {
 		return nil, nil
 	}
-	first, missing := q.First.eval(s, i, vars)
+	first, missing := q.First.eval(s, at, vars)
 	if first != True {
 		return nil, missing
 	}
-	// The last step is no later than the first bucket after the first step's that Until is true of
-	limit := s.Len() - 1
-	for j := i + 1; q.Until != nil && j < limit; j++ {
-		truth, by := q.Until.eval(s, j, vars)
-		if truth == True {
-			limit = j
-		}
-		missing = union(missing, by)
+	// The last step is no later than the first time after the first step's that Until is true at
+	limit := at
+	for _, step := range q.Then {
+		limit += step.Within.ms(vars)
 	}
-	// A step that was tried at a bucket and did not lead to the last step is not tried there again
-	failed := map[[2]int]bool{}
-	var from func(step int, path []int) []int
-	from = func(step int, path []int) []int {
+	limit = min(limit, s.to)
+	if q.Until != nil {
+		for _, point := range s.points(s.marks(q.Until, vars), at+1, limit) {
+			truth, by := q.Until.eval(s, point, vars)
+			if missing = union(missing, by); truth == True {
+				limit = point
+				break
+			}
+		}
+	}
+	// A step that was tried at a time and did not lead to the last step is not tried there again
+	type try struct {
+		step int
+		at   int64
+	}
+	rests, failed := q.rests(s, vars), map[try]bool{}
+	var from func(step int, path []int64) []int64
+	from = func(step int, path []int64) []int64 {
 		if step == len(q.Then) {
 			return path
 		}
 		before := path[len(path)-1]
-		for j := before; j <= min(before+q.Then[step].Within.buckets(vars), limit); j++ {
-			if failed[[2]int{step, j}] {
+		for _, point := range s.points(rests[step], before, min(before+q.Then[step].Within.ms(vars), limit)) {
+			if failed[try{step, point}] {
 				continue
 			}
-			truth, by := q.Then[step].Of.eval(s, j, vars)
+			truth, by := q.Then[step].Of.eval(s, point, vars)
 			if missing = union(missing, by); truth == True {
-				if found := from(step+1, append(path, j)); found != nil {
+				if found := from(step+1, append(path, point)); found != nil {
 					return found
 				}
 			}
-			failed[[2]int{step, j}] = true
+			failed[try{step, point}] = true
 		}
 		return nil
 	}
-	if steps := from(0, []int{i}); steps != nil {
+	if steps := from(0, []int64{at}); steps != nil {
 		return steps, nil
 	}
 	return nil, missing
@@ -472,8 +506,8 @@ func sub(q Query) string {
 	return q.String()
 }
 
-// And is True of a bucket that every one of its rules is True of, and Or of one that any is, in Kleene's logic (see
-// Truth). Not is True of a bucket its rule is False of, and Unknown of one it is Unknown of.
+// And is True at a time that every one of its rules is True at, and Or at one that any is, in Kleene's logic (see
+// Truth). Not is True at a time its rule is False at, and Unknown at one it is Unknown at.
 type (
 	And []Query
 	Or  []Query
@@ -482,11 +516,11 @@ type (
 
 // kleene joins rules' answers: decides is the answer of one rule that is the answer of them all (False for and,
 // True for or), and otherwise the answer when every rule's is the other
-func kleene(rules []Query, s *Series, i int, vars Vars, decides, otherwise Truth) (Truth, []string) {
+func kleene(rules []Query, s *Series, at int64, vars Vars, decides, otherwise Truth) (Truth, []string) {
 	var missing []string
 	unknown := false
 	for _, each := range rules {
-		truth, by := each.eval(s, i, vars)
+		truth, by := each.eval(s, at, vars)
 		if truth == decides {
 			return decides, nil
 		}
@@ -500,16 +534,16 @@ func kleene(rules []Query, s *Series, i int, vars Vars, decides, otherwise Truth
 	return otherwise, nil
 }
 
-func (q And) eval(s *Series, i int, vars Vars) (Truth, []string) {
-	return kleene(q, s, i, vars, False, True)
+func (q And) eval(s *Series, at int64, vars Vars) (Truth, []string) {
+	return kleene(q, s, at, vars, False, True)
 }
 
-func (q Or) eval(s *Series, i int, vars Vars) (Truth, []string) {
-	return kleene(q, s, i, vars, True, False)
+func (q Or) eval(s *Series, at int64, vars Vars) (Truth, []string) {
+	return kleene(q, s, at, vars, True, False)
 }
 
-func (q Not) eval(s *Series, i int, vars Vars) (Truth, []string) {
-	truth, missing := q.Of.eval(s, i, vars)
+func (q Not) eval(s *Series, at int64, vars Vars) (Truth, []string) {
+	truth, missing := q.Of.eval(s, at, vars)
 	switch truth {
 	case True:
 		return False, nil
@@ -604,10 +638,64 @@ func Metrics(q Query) []string {
 	return metrics
 }
 
-// Whole is the Reach of a rule that reads every bucket before the one it is asked at, as count_over_time(glucose)
+// marks are a rule's marks: for each metric it reads, how long after a value of the metric its answer can change
+func (s *Series) marks(q Query, vars Vars) marks {
+	m := marks{}
+	switch q := q.(type) {
+	case Is:
+		m[q.Metric] = []int64{0}
+		if q.Metric != Hour && s.kind(q.Metric) == State {
+			m[q.Metric] = []int64{0, s.hold(q.Metric)}
+		}
+	case Agg:
+		m[q.Metric] = []int64{0}
+		if q.Range != (Span{}) {
+			m[q.Metric] = []int64{0, q.Range.ms(vars)}
+		}
+	case Not:
+		return s.marks(q.Of, vars)
+	case And:
+		for _, part := range q {
+			m.add(s.marks(part, vars), 0)
+		}
+	case Or:
+		return s.marks(And(q), vars)
+	case Window:
+		of, n := s.marks(q.Of, vars), q.Span.ms(vars)
+		m.add(of, 0)
+		if q.Dir != Next {
+			m.add(of, n)
+		}
+		if q.Dir != Back {
+			m.add(of, -n)
+		}
+	case Seq:
+		if q.First == nil {
+			return m
+		}
+		m, after := s.marks(q.First, vars), int64(0)
+		until := marks{}
+		if q.Until != nil {
+			until = s.marks(q.Until, vars)
+		}
+		m.add(until, 0)
+		if rests := q.rests(s, vars); len(q.Then) > 0 {
+			m.add(rests[0], 0)
+			m.add(rests[0], -q.Then[0].Within.ms(vars))
+		}
+		for _, step := range q.Then {
+			after += step.Within.ms(vars)
+			m.add(until, -after)
+		}
+		return m
+	}
+	return m
+}
+
+// Whole is the Reach of a rule that reads every value before the time it is asked at, as count_over_time(glucose)
 const Whole = time.Duration(math.MaxInt64)
 
-// Reach is how far a rule reads from the bucket it is asked at: back before it and ahead after it. A check that
+// Reach is how far a rule reads from the time it is asked at: back before it and ahead after it. A check that
 // asks a rule now needs a series of only its reach back, so it loads only that much. It is Whole back for a rule
 // with a function of no range. It is an error if a variable the rule names has no value of its type, by the
 // Catalog.
@@ -673,56 +761,52 @@ func reach(q Query, vars Vars) (back, ahead time.Duration) {
 	return back, ahead
 }
 
-// Answer is a rule's answer of a bucket, and when it is Unknown, the metrics it is unknown by: those with no value
+// Answer is a rule's answer at a time, and when it is Unknown, the metrics it is unknown by: those with no value
 // that the answer needs
 type Answer struct {
 	Truth   Truth
 	Missing []string
 }
 
-// Ask is a rule's answer of the bucket a time is in. It is Unknown of a time the series does not have. It is an
-// error if a variable the rule names has no value, or if a metric it read could not be loaded; so are the other
-// ways to ask a rule.
+// Ask is a rule's answer at a time. It is Unknown at a time the series does not have. It is an error if a variable
+// the rule names has no value, or if a metric it read could not be loaded; so are the other ways to ask a rule.
 func (s *Series) Ask(q Query, at time.Time, vars Vars) (Answer, error) {
 	if err := bound(s.Schema, vars, q); err != nil {
 		return Answer{Truth: Unknown}, err
 	}
-	i := s.Index(at)
-	if i < 0 {
+	t := at.UnixMilli()
+	if t < s.from || t > s.to {
 		return Answer{Truth: Unknown, Missing: Metrics(q)}, nil
 	}
-	truth, missing := q.eval(s, i, vars)
+	truth, missing := q.eval(s, t, vars)
 	return Answer{Truth: truth, Missing: missing}, s.err
 }
 
-// At is whether a rule is True of the bucket a time is in: not when it is False or Unknown
+// At is whether a rule is True at a time: not when it is False or Unknown
 func (s *Series) At(q Query, at time.Time, vars Vars) (bool, error) {
 	answer, err := s.Ask(q, at, vars)
 	return answer.Truth == True && err == nil, err
 }
 
-// Now is whether a rule is True of the newest bucket, as an alarm asks
+// Now is whether a rule is True at the end of the series, as an alarm asks
 func (s *Series) Now(q Query, vars Vars) (bool, error) {
-	if s.Len() == 0 {
-		return false, bound(s.Schema, vars, q)
-	}
-	return s.At(q, s.Time(s.Len()-1), vars)
+	return s.At(q, s.To(), vars)
 }
 
-// Newest is the time of the newest bucket that has its own value of a metric, and whether one has. A rule of
-// glucose alone is asked there, so that it is measured by readings: time that passes with no reading does not make
-// "glucose < 70 for 15m" true.
+// Newest is the time of the newest value of a metric, and whether it has one. A rule of glucose alone is asked
+// there, so that it is measured by readings: time that passes with no reading does not make "glucose < 70 for 15m"
+// true.
 func (s *Series) Newest(metric string) (time.Time, bool) {
-	newest := -1
+	newest, has := int64(0), false
 	for _, k := range s.keys(metric, nil) {
-		if entries := s.tracks[k].read(); len(entries) > 0 {
-			newest = max(newest, entries[len(entries)-1].at)
+		if entries := s.tracks[k].read(); len(entries) > 0 && (!has || entries[len(entries)-1].at > newest) {
+			newest, has = entries[len(entries)-1].at, true
 		}
 	}
-	return s.Time(newest), newest >= 0
+	return s.time(newest), has
 }
 
-// Where is when each bucket a rule is True of starts, the oldest first
+// Where is each time a rule starts to be True, the oldest first
 func (s *Series) Where(q Query, vars Vars) ([]time.Time, error) {
 	matches, err := s.Matches(q, vars)
 	var times []time.Time
@@ -732,34 +816,34 @@ func (s *Series) Where(q Query, vars Vars) ([]time.Time, error) {
 	return times, err
 }
 
-// Match is a bucket a rule is True of: when it starts and, for a sequence, when the bucket of each of its steps
-// does, so that what led to what can be shown. For a rule that is not a sequence, its one step is the bucket.
+// Match is a time a rule starts to be True and, for a sequence, the time of each of its steps, so that what led to
+// what can be shown. For a rule that is not a sequence, its one step is the time.
 type Match struct {
 	At    time.Time
 	Steps []time.Time
 }
 
-// Matches are the buckets a rule is True of, the oldest first, each with its steps
+// Matches are the times a rule starts to be True, the oldest first, each with its steps. A rule that stays True is
+// one match, at the time it started.
 func (s *Series) Matches(q Query, vars Vars) ([]Match, error) {
 	if err := bound(s.Schema, vars, q); err != nil {
 		return nil, err
 	}
 	var matches []Match
-	for i := range s.length {
-		steps := []int{i}
-		if sequence, ok := q.(Seq); ok {
-			steps, _ = sequence.match(s, i, vars)
-		} else if truth, _ := q.eval(s, i, vars); truth != True {
-			steps = nil
+	was := False
+	for _, point := range s.points(s.marks(q, vars), s.from, s.to) {
+		truth, _ := q.eval(s, point, vars)
+		if truth == True && was != True {
+			match, steps := Match{At: s.time(point)}, []int64{point}
+			if sequence, ok := q.(Seq); ok {
+				steps, _ = sequence.match(s, point, vars)
+			}
+			for _, step := range steps {
+				match.Steps = append(match.Steps, s.time(step))
+			}
+			matches = append(matches, match)
 		}
-		if steps == nil {
-			continue
-		}
-		match := Match{At: s.Time(i)}
-		for _, step := range steps {
-			match.Steps = append(match.Steps, s.Time(step))
-		}
-		matches = append(matches, match)
+		was = truth
 	}
 	return matches, s.err
 }
@@ -770,7 +854,7 @@ type Rule struct {
 	Query Query
 }
 
-// Rules are rules in the order they are asked: the first that is True of a bucket is the bucket's
+// Rules are rules in the order they are asked: the first that is True at a time is the time's
 type Rules []Rule
 
 // queries are the rules' queries
@@ -782,7 +866,7 @@ func (r Rules) queries() []Query {
 	return queries
 }
 
-// First is the name of the first rule that is True of the bucket a time is in, or "" with none. A rule that is
+// First is the name of the first rule that is True at a time, or "" with none. A rule that is
 // Unknown is passed over, as one that is False is. It is an error if a variable any of the rules names has no
 // value, whichever rule is the first.
 func (r Rules) First(s *Series, at time.Time, vars Vars) (string, error) {

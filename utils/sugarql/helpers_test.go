@@ -11,9 +11,9 @@ var noon = time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
 
 func minutes(n int) time.Duration { return time.Duration(n) * time.Minute }
 
-// series is 6 hours of buckets before a time and 1 after, timed by it
+// series is 6 hours before a time and 1 after
 func series(at time.Time) *Series {
-	return New(at.Add(-6*time.Hour), at.Add(time.Hour), at, time.UTC)
+	return New(at.Add(-6*time.Hour), at.Add(time.Hour), time.UTC)
 }
 
 // point is a value of a metric, minutes from noon: an event that is added, or a state that is set, with labels in
@@ -77,7 +77,7 @@ var fixtures = map[string]func() *Series{
 	// 10 hours: a dose against a high at noon and 3 hours after; carbs against a low 100 and 110 minutes after noon;
 	// glucose 62 at 90 minutes and 65 at 7 hours
 	"day": func() *Series {
-		return fill(New(noon.Add(-time.Hour), noon.Add(9*time.Hour), noon, time.UTC),
+		return fill(New(noon.Add(-time.Hour), noon.Add(9*time.Hour), time.UTC),
 			point{Insulin, 0, 2, []string{"reason", "high"}}, point{Insulin, 180, 1, []string{"reason", "high"}},
 			point{Carbs, 100, 15, []string{"reason", "low"}}, point{Carbs, 110, 10, []string{"reason", "low"}},
 			point{Glucose, 90, 62, nil}, point{Glucose, 420, 65, nil})
@@ -99,12 +99,12 @@ var fixtures = map[string]func() *Series{
 			points = append(points, point{Glucose, minute, mgdl, nil})
 		}
 		points = append(points, point{Carbs, 50, 15, nil}, point{Carbs, 65, 15, nil}, point{Carbs, 100, 15, nil})
-		return fill(New(noon.Add(-time.Hour), noon.Add(4*time.Hour), noon, time.UTC), points...)
+		return fill(New(noon.Add(-time.Hour), noon.Add(4*time.Hour), time.UTC), points...)
 	},
 }
 
-// at is when the bucket of a minute from noon starts
-func at(s *Series, minute int) time.Time { return s.Time(s.Index(noon.Add(minutes(minute)))) }
+// at is a minute from noon
+func at(_ *Series, minute int) time.Time { return noon.Add(minutes(minute)) }
 
 func mustParse(t testing.TB, rule string) Query {
 	query, err := Parse(rule)
