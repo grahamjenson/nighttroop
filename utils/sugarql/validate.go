@@ -1,4 +1,4 @@
-package buckets
+package sugarql
 
 import (
 	"fmt"
@@ -136,8 +136,6 @@ func Validate(text string, check Check) (Query, []Issue) {
 		case Is:
 			name(q.Metric)
 			number(q.Value)
-		case Missing:
-			name(q.Metric)
 		case Agg:
 			name(q.Metric)
 			number(q.Value)

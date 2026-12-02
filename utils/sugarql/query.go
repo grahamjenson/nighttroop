@@ -1,4 +1,4 @@
-package buckets
+package sugarql
 
 import (
 	"fmt"
@@ -194,9 +194,10 @@ func (s *Series) answer(metric string, any, known bool) (Truth, []string) {
 }
 
 // Is asks about a metric at a bucket. With no Op it asks whether the bucket has its own value of it: "carbs" is
-// whether carbs were eaten in the bucket, and "glucose" whether a reading came in it. With an Op it compares the
-// metric's value, which for a state is the newest of the Hold before: "glucose < 70". With no value to compare, an
-// event's answer is False and a state's is Unknown. With Labels it asks of the metrics that have them, as
+// whether carbs were eaten in the bucket, and "glucose" whether a reading came in it, which is never Unknown: so
+// "no glucose for 15m" is how a rule says there is no reading to compare. With an Op it compares the metric's value,
+// which for a state is the newest of the Hold before: "glucose < 70". With no value to compare, an event's answer
+// is False and a state's is Unknown. With Labels it asks of the metrics that have them, as
 // battery{device="phone"}; of several metrics, it is true if it is of any.
 type Is struct {
 	Metric string
@@ -227,24 +228,6 @@ func (q Is) String() string {
 	}
 	return key(q.Metric, q.Labels) + " " + q.Op + " " + q.Value.String()
 }
-
-// Missing is True of a bucket where a metric has no value, and False where it has: "missing glucose" is no reading
-// in the Hold before. It is never Unknown, so it is how a rule says what to do without a value.
-type Missing struct {
-	Metric string
-	Labels map[string]string
-}
-
-func (q Missing) eval(s *Series, i int, _ Vars) (Truth, []string) {
-	for _, k := range s.keys(q.Metric, q.Labels) {
-		if _, ok := s.value(k, i); ok {
-			return False, nil
-		}
-	}
-	return True, nil
-}
-
-func (q Missing) String() string { return "missing " + key(q.Metric, q.Labels) }
 
 // Agg compares a function of a metric's own values over a range: the buckets of the Range up to the bucket, or all
 // the buckets up to it with no Range. It is written as Prometheus writes it, and its functions have Prometheus's
@@ -544,7 +527,7 @@ func union(a, b []string) []string {
 // group is a rule as a part of another: in brackets, unless it asks of one metric
 func group(q Query) string {
 	switch q.(type) {
-	case Is, Agg, Missing:
+	case Is, Agg:
 		return q.String()
 	}
 	return "(" + q.String() + ")"
@@ -603,8 +586,6 @@ func Metrics(q Query) []string {
 			name = q.Metric
 		case Agg:
 			name = q.Metric
-		case Missing:
-			name = q.Metric
 		}
 		if name != "" && name != Hour {
 			metrics = union(metrics, []string{name})
@@ -640,8 +621,6 @@ func reach(q Query, vars Vars) (back, ahead time.Duration) {
 		if q.Op != "" && q.Metric != Hour {
 			return Hold, 0
 		}
-	case Missing:
-		return Hold, 0
 	case Agg:
 		if q.Range == (Span{}) {
 			return Whole, 0
@@ -815,7 +794,7 @@ func MustRules(pairs ...string) Rules {
 	for i := 0; i+1 < len(pairs); i += 2 {
 		query, err := Parse(pairs[i+1])
 		if err != nil {
-			panic(fmt.Sprintf("buckets: rule %s: %v", pairs[i], err))
+			panic(fmt.Sprintf("sugarql: rule %s: %v", pairs[i], err))
 		}
 		rules = append(rules, Rule{Name: pairs[i], Query: query})
 	}

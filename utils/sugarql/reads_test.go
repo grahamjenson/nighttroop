@@ -1,4 +1,4 @@
-package buckets
+package sugarql
 
 import (
 	"errors"
@@ -24,7 +24,7 @@ func TestWhatARuleReads(t *testing.T) {
 		{"hour < 6", nil, nil, 0, 0, 1},
 		{"glucose < 70", []string{Glucose}, nil, Hold, 0, 1},
 		{"not glucose < 70", []string{Glucose}, nil, Hold, 0, 1},
-		{"missing glucose", []string{Glucose}, nil, Hold, 0, 1},
+		{"no glucose for 15m", []string{Glucose}, nil, Hold, 0, 16},
 		{"glucose < 70 for 30m", []string{Glucose}, nil, Hold + 30*time.Minute, 0, 31},
 		{"glucose < $low for $minutes", []string{Glucose}, []string{"low", "minutes"}, Hold + 20*time.Minute, 0, 21},
 		{"no insulin within 30m", []string{Insulin}, nil, 30 * time.Minute, 30 * time.Minute, 61},
@@ -35,7 +35,7 @@ func TestWhatARuleReads(t *testing.T) {
 		{"count_over_time(glucose) > 0 and absent_over_time(glucose[20m])", []string{Glucose}, nil, Whole, 0, 1441 + 21},
 		{"(count_over_time(carbs) > 1) for 1h", []string{Carbs}, nil, Whole, 0, 61 * 1441},
 		{"not (carbs or cob >= 10)", []string{Carbs, COB}, nil, Hold, 0, 2},
-		{"carbs and (insulin in last 30m or missing glucose)", []string{Carbs, Glucose, Insulin}, nil, 30 * time.Minute, 0, 33},
+		{"carbs and (insulin in last 30m or no glucose for 15m)", []string{Carbs, Glucose, Insulin}, nil, 30 * time.Minute, 0, 48},
 		{"(glucose > 180 for 24h) for 24h", []string{Glucose}, nil, 2*day + Hold, 0, 1441 * 1441},
 		{"carbs then insulin within 20m then glucose < 70 within 2h until cob > 5", []string{Carbs, COB, Glucose, Insulin}, nil, Hold, 140 * time.Minute, 1 + 21 + 141 + 141},
 		{"insulin then carbs within $wait until cob > 5 in last 1h", []string{Carbs, COB, Insulin}, []string{"wait"}, Hold + time.Hour, 20 * time.Minute, 1 + 21 + 21*61},
@@ -99,7 +99,7 @@ func TestAMetricIsLoadedOnlyWhenARuleReadsIt(t *testing.T) {
 		{"without them, the or reads on", []asked{{"carbs or glucose < 70", -60}}, []string{Carbs, Glucose}},
 		{"a sequence that does not start reads its first step only", []asked{{"insulin then carbs within 30m", 0}}, []string{Insulin}},
 		{"a sequence that starts reads its next step", []asked{{"insulin then carbs within 30m", -10}}, []string{Insulin, Carbs}},
-		{"in the order they are read", []asked{{"glucose < 70", 0}, {"carbs", 0}, {"missing insulin", 0}}, []string{Glucose, Carbs, Insulin}},
+		{"in the order they are read", []asked{{"glucose < 70", 0}, {"carbs", 0}, {"no insulin for 15m", 0}}, []string{Glucose, Carbs, Insulin}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -1,6 +1,7 @@
-# Rules over buckets (proposal)
+# SugarQL (proposal)
 
-This document proposes one format for the rules of Nighttroop. The code is in `utils/buckets`. Nothing uses it yet.
+SugarQL is a query language for the data of a site. This document proposes it as the one format for the rules of
+Nighttroop. A rule is a SugarQL query. The code is in `utils/sugarql`. Nothing uses it yet.
 
 ## Why
 
@@ -12,7 +13,8 @@ Many decisions ask the same type of question about recent data:
 Today each rule is Go code with its own loops, windows and thresholds (`utils/alarms`, `utils/reasons`, and the
 Review page handler). The rules are hard to compare, and a new rule needs new code.
 
-With this proposal, a rule is a short string that a person can read, or the Go structs that the string parses to.
+With this proposal, a rule is a query: a short string that a person can read, or the Go structs that the string
+parses to. The engine asks the query of the data.
 
 ## The data: buckets
 
@@ -36,8 +38,8 @@ A check must not read data that its rules do not use. The series helps in three 
    first reads the metric. If no rule reads the metric, the function does not run.
 
    ```go
-   s := buckets.New(from, now, newestReading, location)
-   s.Load("carbs", func(s *buckets.Series) error {
+   s := sugarql.New(from, now, newestReading, location)
+   s.Load("carbs", func(s *sugarql.Series) error {
    	rows, err := q.SearchFoodIntakes(ctx, s.From(), s.To()) // one query, for the time of the series
    	for _, row := range rows {
    		s.Add("carbs", row.At, row.Carbs)
@@ -57,7 +59,7 @@ A check must not read data that its rules do not use. The series helps in three 
 - Measured on a development machine: a check of the 8 glucose alarms takes about 9 microseconds after the readings
   are loaded. A replay of 2 rules for each minute of 31 days takes about 60 milliseconds.
 
-## The rule language
+## The language
 
 A rule is true or false for one bucket.
 
@@ -66,7 +68,6 @@ A rule is true or false for one bucket.
 | `carbs` | The bucket has carbs. |
 | `carbs <= 20` | The carbs of the bucket are 20 or less. |
 | `glucose < 70` | Glucose is less than 70. A reading is glucose for 15 minutes. |
-| `missing glucose` | Glucose has no value: no reading in the last 15 minutes. |
 | `insulin in last 30m` | A bucket of the last 30 minutes has insulin. |
 | `carbs in next 30m` | A bucket of the next 30 minutes has carbs. |
 | `insulin within 15m` | A bucket 15 minutes or less before or after has insulin. |
@@ -89,7 +90,7 @@ A rule is true or false for one bucket.
   and `absent_over_time`. The range is in square brackets: `glucose[15m]`.
 - Without a range, a function uses all the buckets before: `count_over_time(glucose) > 0`.
 - A variable starts with `$`: `glucose < $low`. The caller gives its value when it asks the rule:
-  `buckets.Vars{"low": 70}`. Where a rule has a time, a variable is in minutes: `glucose < $low for $low_minutes`.
+  `sugarql.Vars{"low": 70}`. Where a rule has a time, a variable is in minutes: `glucose < $low for $low_minutes`.
 - Each variable that a rule names must have a value. If one does not, each way to ask the rule returns an error:
   `no value for $low`. The engine does not use a default. A default is for the caller to give.
 - `Variables(rule)` gives the variables that a rule names.
@@ -138,8 +139,8 @@ A rule is not true or false because of a value that is not there. This is the sa
   | false | unknown | false | unknown | true |
   | unknown | unknown | unknown | unknown | unknown |
 
-- `missing glucose` is true if glucose has no value. It is never unknown. Use it to say what a rule does without a
-  value: `missing glucose or glucose >= $low`.
+- `no glucose for 15m` is true if glucose has no value: no reading came in the 15 minutes that a reading is held.
+  It is never unknown. Use it to say what a rule does without a value: `no glucose for 15m or glucose >= $low`.
 - `glucose > 180 for 30m` is unknown if the series does not have the full 30 minutes.
 - `s.Ask(rule, at, vars)` gives the answer and, if it is unknown, the metrics that have no value:
   `{Truth: Unknown, Missing: ["glucose"]}`.
@@ -164,7 +165,7 @@ insulin then carbs within 20m then glucose < 70 within 2h until glucose > 180
 - `Series.Matches` gives the time of each step, to show what came before what:
 
 ```go
-rule, _ := buckets.Parse(`intervention{against="high"} then intervention{against="low"} within 6h`)
+rule, _ := sugarql.Parse(`intervention{against="high"} then intervention{against="low"} within 6h`)
 for _, match := range s.Matches(rule, nil) {
 	dose, carbs := match.Steps[0], match.Steps[1]
 }
@@ -198,8 +199,8 @@ problem: `"und" is not expected (at character 14)`.
 `Validate` is for a rule that a person types. It gives each problem as an `Issue`, in the order of the string:
 
 ```go
-query, issues := buckets.Validate("glucos < $lo and carb > 20 for 2d",
-	buckets.Check{Metrics: buckets.Catalog, Vars: []string{"low", "high"}, MaxSpan: 24 * time.Hour})
+query, issues := sugarql.Validate("glucos < $lo and carb > 20 for 2d",
+	sugarql.Check{Metrics: sugarql.Catalog, Vars: []string{"low", "high"}, MaxSpan: 24 * time.Hour})
 ```
 
 | Code | At | Text | Message |
@@ -234,8 +235,8 @@ check asks.
 Example: what if the low changes from 70 to 75?
 
 ```go
-low, _ := buckets.Parse("glucose < $low for 10m")
-changes, err := s.Compare(low, buckets.Vars{"low": 70}, low, buckets.Vars{"low": 75})
+low, _ := sugarql.Parse("glucose < $low for 10m")
+changes, err := s.Compare(low, sugarql.Vars{"low": 70}, low, sugarql.Vars{"low": 75})
 // [{From: 12:50, To: 13:10, Before: False, After: True}]: the alarm would be active 20 minutes sooner
 ```
 
@@ -243,19 +244,19 @@ The rule can also change: compare `glucose < $low for 10m` with `glucose < $low 
 
 ### String or structs
 
-`buckets.Parse` reads a string into structs. Each struct has a `String()` that gives the string back.
+`sugarql.Parse` reads a string into structs. Each struct has a `String()` that gives the string back.
 
 ```go
 // These two are the same rule.
-rule, err := buckets.Parse("no glucose for 20m")
-rule := buckets.Window{Of: buckets.Is{Metric: "glucose"}, Quant: buckets.None, Dir: buckets.Back,
-	Span: buckets.Span{Length: 20 * time.Minute}}
+rule, err := sugarql.Parse("no glucose for 20m")
+rule := sugarql.Window{Of: sugarql.Is{Metric: "glucose"}, Quant: sugarql.None, Dir: sugarql.Back,
+	Span: sugarql.Span{Length: 20 * time.Minute}}
 ```
 
 ### Ask a rule
 
 ```go
-s := buckets.New(from, now, newestReading, location)
+s := sugarql.New(from, now, newestReading, location)
 s.Set("glucose", readingTime, 104)
 s.Add("carbs", mealTime, 45)
 
@@ -271,12 +272,12 @@ Each of these also returns an error. The error is not nil if a variable of the r
 failed:
 
 ```go
-active, err := s.Now(rule, buckets.Vars{"low": 70})
+active, err := s.Now(rule, sugarql.Vars{"low": 70})
 ```
 
 ## The catalog
 
-`utils/buckets/catalog.go` has each alarm and each suggested reason of today as a rule. Its tests compare each rule
+`utils/sugarql/catalog.go` has each alarm and each suggested reason of today as a rule. Its tests compare each rule
 with the code of today, for the same data.
 
 ### Alarms
@@ -318,13 +319,13 @@ The first rule that is true gives the reason. `alone` rules use these parts:
 | `low` | few carbs alone `and glucose < $low` |
 | `prevent-low` | few carbs alone `and (glucose < $near_low or (delta(glucose[15m]) <= -15 and glucose <= $high))` |
 | `high` | few carbs alone `and glucose > $high` |
-| `meal` | more carbs alone `and (missing glucose or glucose >= $low)` |
+| `meal` | more carbs alone `and (no glucose for 15m or glucose >= $low)` |
 | `high` | a dose alone `and glucose > $high` |
 | `meal` | a dose alone `and cob >= 10` |
 | `prevent-high` | a dose alone `and delta(glucose[15m]) >= 15 and glucose >= $low` |
-| `low` | `hour < 6 and` few carbs alone `and missing glucose` |
+| `low` | `hour < 6 and` few carbs alone `and no glucose for 15m` |
 | `prevent-low` | `hour < 6 and` few carbs alone |
-| `high` | `hour < 6 and` a dose alone `and missing glucose` |
+| `high` | `hour < 6 and` a dose alone `and no glucose for 15m` |
 | `prevent-high` | `hour < 6 and` a dose alone |
 
 ### Interventions report
@@ -343,7 +344,7 @@ The rules give the same answer as the code of today in all the tests. These diff
 | Topic | Today | With buckets |
 |---|---|---|
 | Time | To the millisecond | To the minute. A rule of 20 minutes can be true as much as 30 seconds early or late. |
-| A value that is not there | False | Unknown for a state. A rule must say `missing` to use it. |
+| A value that is not there | False | Unknown for a state. A rule must say `no glucose for 15m` to use it. |
 | A dose and its carbs | The nearest record of the other type decides | Any record in the window decides |
 | Glucose of a record | The nearest reading, 15 minutes or less before or after | The newest reading of the 15 minutes before |
 | Trend of a record | From the reading about 15 minutes before | The newest reading less the oldest of the last 15 minutes |
@@ -367,7 +368,7 @@ The language takes ideas from these. It does not use their code.
 The proposal does not embed the Prometheus engine. It is a large dependency, and it parses and allocates for each
 check. PromQL is also a poor fit for events: "insulin, then carbs" has no simple form in it.
 
-| Topic | PromQL | Rules over buckets |
+| Topic | PromQL | SugarQL |
 |---|---|---|
 | Result | A list of series | True or false for a bucket |
 | `and`, `or` | Set operations on series with the same labels | Boolean. Use `With` to join metrics of one device. |
@@ -380,7 +381,7 @@ check. PromQL is also a poor fit for events: "insulin, then carbs" has no simple
 
 ### Differences from EQL
 
-| Topic | EQL | Rules over buckets |
+| Topic | EQL | SugarQL |
 |---|---|---|
 | Steps | Different events | Buckets. Two steps can be in one bucket. |
 | Time | `maxspan` for the full sequence | `within` for each step, from the step before |
@@ -390,7 +391,7 @@ check. PromQL is also a poor fit for events: "insulin, then carbs" has no simple
 
 ### Differences from the Nocturne alert engine
 
-| Topic | Nocturne | Rules over buckets |
+| Topic | Nocturne | SugarQL |
 |---|---|---|
 | Use | Alerts | Alarms, suggested reasons, reports |
 | A rule | A JSON tree, for a rule editor | A string, or Go structs |
@@ -454,6 +455,5 @@ Each step is one PR. This PR is step 0.
   on length and depth of a rule, and on the buckets of a series, are important.
 - **Cost.** A check loads the metrics that its rules read, for the time that they reach. The code that loads from
   the database is not in this proposal. It must use one query for each metric.
-- **Names.** Is `buckets` the correct name? Other choices: `rules`, `timeline`.
 - **How much of PromQL.** `offset`, `rate` and arithmetic between metrics are not in the language. Add them only if a
   rule needs them.

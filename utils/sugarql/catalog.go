@@ -1,4 +1,4 @@
-package buckets
+package sugarql
 
 // This file is the proposal's catalog: every alarm and every suggested reason of today, written as a rule. Nothing
 // uses it yet. Its tests check each against the code it would take the place of (utils/alarms, utils/reasons).
@@ -44,7 +44,7 @@ const (
 	fewCarbsAlone  = "carbs <= 20 and no insulin within 30m"
 	moreCarbsAlone = "carbs > 20 and no insulin within 30m"
 	doseAlone      = "insulin and no carbs within 30m"
-	unknown        = "missing glucose"
+	unknown        = "no glucose for 15m"
 	night          = "hour < 6"
 )
 
@@ -59,7 +59,7 @@ var SuggestionRules = MustRules(
 	"low", fewCarbsAlone+" and glucose < $low",
 	"prevent-low", fewCarbsAlone+" and (glucose < $near_low or (delta(glucose[15m]) <= -15 and glucose <= $high))",
 	"high", fewCarbsAlone+" and glucose > $high",
-	"meal", moreCarbsAlone+" and (missing glucose or glucose >= $low)",
+	"meal", moreCarbsAlone+" and (no glucose for 15m or glucose >= $low)",
 	"high", doseAlone+" and glucose > $high",
 	"meal", doseAlone+" and cob >= 10",
 	"prevent-high", doseAlone+" and delta(glucose[15m]) >= 15 and glucose >= $low",

@@ -1,8 +1,9 @@
-// Package buckets is a site's data as a series of 1 minute buckets, timed by its glucose readings, and rules asked of
-// it. A rule is a query over the buckets, written as a string, as "no glucose for 20m", or as the structs the string
-// parses to. It is where an alarm, or the reason to suggest for a record, says what it looks for, in one format, so
-// the rules of the codebase read the same way. It does no I/O: its caller fills the series.
-package buckets
+// Package sugarql is SugarQL, a query language over a site's data: a rule is a query, as "no glucose for 20m" or
+// "insulin then carbs within 20m", asked of a series of 1 minute buckets timed by the site's glucose readings. A
+// query is written as a string or as the structs the string parses to. It is where an alarm, or the reason to
+// suggest for a record, says what it looks for, in one language, so the rules of the codebase read the same way. It
+// does no I/O: its caller gives the series the functions that load each metric.
+package sugarql
 
 import (
 	"maps"

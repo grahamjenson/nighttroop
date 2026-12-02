@@ -1,4 +1,4 @@
-package buckets
+package sugarql
 
 import (
 	"testing"
@@ -19,7 +19,7 @@ func TestARuleAPersonWroteIsChecked(t *testing.T) {
 	}{
 		// Rules with nothing wrong
 		{"glucose < $low for 15m and (carbs or insulin in last 30m)", named, nil},
-		{`hour < 6 and missing glucose and battery{device="phone"} < 20`, named, nil},
+		{`hour < 6 and no glucose for 15m and battery{device="phone"} < 20`, named, nil},
 		{"glucose < $low for $minutes", bounded, nil},
 		{"count_over_time(glucose[1h]) > 0", bounded, nil},
 		{"carbs then insulin within 2h then glucose < 70 within 2h", bounded, nil},
@@ -41,12 +41,12 @@ func TestARuleAPersonWroteIsChecked(t *testing.T) {
 			{"unknown_metric", `"carb" is not a metric: ` + metrics, 17, "carb"},
 			{"span_too_long", "48h is too long: a rule looks at most 24h", 31, "2d"},
 		}},
-		{"missing glucos or delta(bg[$mins]) < -$drop then carbs within $wait", named, []Issue{
-			{"unknown_metric", `"glucos" is not a metric: ` + metrics, 8, "glucos"},
-			{"unknown_metric", `"bg" is not a metric: ` + metrics, 24, "bg"},
-			{"unknown_variable", "$mins is not a variable: use $high, $low", 27, "$mins"},
-			{"unknown_variable", "$drop is not a variable: use $high, $low", 38, "$drop"},
-			{"unknown_variable", "$wait is not a variable: use $high, $low", 62, "$wait"},
+		{"no glucos for 15m or delta(bg[$mins]) < -$drop then carbs within $wait", named, []Issue{
+			{"unknown_metric", `"glucos" is not a metric: ` + metrics, 3, "glucos"},
+			{"unknown_metric", `"bg" is not a metric: ` + metrics, 27, "bg"},
+			{"unknown_variable", "$mins is not a variable: use $high, $low", 30, "$mins"},
+			{"unknown_variable", "$drop is not a variable: use $high, $low", 41, "$drop"},
+			{"unknown_variable", "$wait is not a variable: use $high, $low", 65, "$wait"},
 		}},
 		{"glucos < 70 or glucos > 180", named, []Issue{{"unknown_metric", `"glucos" is not a metric: ` + metrics, 0, "glucos"}}},
 		{"delta(glucose[0.5m]) < 0", named, []Issue{{"never_known", "delta needs 2 values, and a range of 0m has 1", 0, "delta"}}},

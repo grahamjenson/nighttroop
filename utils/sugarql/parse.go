@@ -1,4 +1,4 @@
-package buckets
+package sugarql
 
 import (
 	"fmt"
@@ -26,7 +26,7 @@ var tokens = regexp.MustCompile(`^\s*(\d+(?:\.\d+)?[mhd]\b|\d+(?:\.\d+)?|\$[a-z_
 var (
 	functions = []string{"last_over_time", "sum_over_time", "count_over_time", "min_over_time", "max_over_time", "avg_over_time",
 		"delta", "predict_linear", "absent_over_time"}
-	words     = []string{"and", "or", "not", "no", "missing", "then", "until", "within", "for", "in", "last", "next"}
+	words     = []string{"and", "or", "not", "no", "then", "until", "within", "for", "in", "last", "next"}
 	operators = []string{"<", "<=", ">", ">=", "=", "!="}
 )
 
@@ -58,7 +58,7 @@ type parser struct {
 //	rule   = part { "or" part }
 //	part   = step { "and" step }
 //	step   = term { "then" term "within" span } [ "until" term ]        a sequence, see Seq
-//	term   = "not" term | "missing" metric | ["no"] ask [window]
+//	term   = "not" term | ["no"] ask [window]
 //	ask    = "(" rule ")" | metric [op number] | function "(" metric ["[" span "]"] ")" op number
 //	         | "predict_linear" "(" metric "[" span "]" "," span ")" op number | "absent_over_time" "(" metric "[" span "]" ")"
 //	metric = name [ "{" label "=" "\"value\"" { "," ... } "}" ]
@@ -66,7 +66,7 @@ type parser struct {
 //	span   = 20m, 2h, 1d or $variable (minutes)
 //	number = 70, 5.5, $variable or $variable::type, each with "-" before it or not (see Type)
 //
-// "and" joins before "or", and brackets group: "a and (b or c)". See Is, Agg, Missing, Window and Seq for what each
+// "and" joins before "or", and brackets group: "a and (b or c)". See Is, Agg, Window and Seq for what each
 // asks. The error of a string that is not a rule is a *SyntaxError, which says where. Parse does not know which
 // metrics and variables there are: Validate checks a rule a person wrote against them.
 func Parse(text string) (Query, error) {
@@ -207,13 +207,6 @@ func (p *parser) term(window bool) (Query, *SyntaxError) {
 			return nil, err
 		}
 		return Not{Of: of}, nil
-	}
-	if p.take("missing") {
-		metric, labels, err := p.selector()
-		if err != nil {
-			return nil, err
-		}
-		return Missing{Metric: metric, Labels: labels}, nil
 	}
 	no := p.take("no")
 	query, err := p.ask()

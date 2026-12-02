@@ -1,4 +1,4 @@
-package buckets
+package sugarql
 
 import (
 	"testing"
@@ -37,13 +37,15 @@ func TestWhatARuleAnswers(t *testing.T) {
 		{"rising", 16, "", "glucose = 155", Unknown, g},
 		{"rising", 0, "", "cob > 0", Unknown, c},
 		{"rising", 0, "", "not cob > 0", Unknown, c},
-		// missing is never unknown
-		{"rising", 0, "", "missing cob", True, nil},
-		{"rising", 0, "", "missing glucose", False, nil},
-		{"rising", 16, "", "missing glucose", True, nil},
-		{"rising", 0, "", "missing carbs", False, nil},
-		{"rising", 0, "", "missing insulin", True, nil},
-		{"rising", 0, "", "not missing cob", False, nil},
+		// Whether a state has a value is never unknown: no reading for the 15 minutes one is held
+		{"rising", 0, "", "no cob for 15m", True, nil},
+		{"rising", 0, "", "no glucose for 15m", False, nil},
+		{"rising", 15, "", "no glucose for 15m", False, nil},
+		{"rising", 16, "", "no glucose for 15m", True, nil},
+		{"rising", 0, "", "no insulin for 9m", True, nil},
+		{"rising", 0, "", "not (no cob for 15m)", False, nil},
+		{"rising", 16, "", "no glucose for 15m or glucose >= 70", True, nil},
+		{"rising", 16, "", "glucose >= 70", Unknown, g},
 		// Windows
 		{"rising", 0, "", "insulin in last 10m", True, nil},
 		{"rising", 0, "", "insulin in last 9m", False, nil},
@@ -93,7 +95,7 @@ func TestWhatARuleAnswers(t *testing.T) {
 		{"carbs only", 0, "", "glucose < 70 and carbs", Unknown, g},
 		{"carbs only", 0, "", "glucose < 70 and cob > 1", Unknown, []string{COB, Glucose}},
 		{"carbs only", 0, "", "carbs and (cob > 1 or insulin)", Unknown, c},
-		{"carbs only", 0, "", "carbs and (missing glucose or glucose >= 70)", True, nil},
+		{"carbs only", 0, "", "carbs and (no glucose for 15m or glucose >= 70)", True, nil},
 		{"carbs only", 0, "", "not (glucose < 70 and insulin)", True, nil},
 		{"carbs only", 0, "", "glucose > 180 for 30m", Unknown, g},
 		{"carbs only", 0, "", "glucose > 180 in last 30m", Unknown, g},
@@ -120,7 +122,8 @@ func TestWhatARuleAnswers(t *testing.T) {
 		{"devices", 0, "", "battery > 50", True, nil},
 		{"devices", 0, "", `min_over_time(battery{device="pump"}[1h]) = 80`, True, nil},
 		{"devices", 0, "", "min_over_time(battery[1h]) = 15", True, nil},
-		{"devices", 0, "", `missing battery{device="watch"}`, True, nil},
+		{"devices", 0, "", `no battery{device="watch"} for 15m`, True, nil},
+		{"devices", 0, "", `no battery{device="phone"} for 15m`, False, nil},
 		// Of any device, this joins the phone's battery with the pump's charging. Of one device, it does not.
 		{"devices", 0, "", "battery < 20 and charging = 0", True, nil},
 		{"devices", 0, "phone", "battery < 20 and charging = 0", False, nil},

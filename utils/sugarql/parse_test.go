@@ -1,4 +1,4 @@
-package buckets
+package sugarql
 
 import (
 	"fmt"
@@ -24,13 +24,12 @@ func TestARuleIsAStringOrStructs(t *testing.T) {
 		{"glucose < 70", under70},
 		{"glucose >= $low", Is{Metric: Glucose, Op: ">=", Value: Number{Var: "low"}}},
 		{"glucose != -5.5", Is{Metric: Glucose, Op: "!=", Value: Number{Value: 5.5, Negative: true}}},
-		{"missing glucose", Missing{Metric: Glucose}},
 		// A variable can state its type
 		{"glucose < $low::glucose", Is{Metric: Glucose, Op: "<", Value: Number{Var: "low", Type: "glucose"}}},
 		{"delta(glucose[$range::minutes]) <= -$drop::glucose_change", Agg{Func: "delta", Metric: Glucose, Range: Span{Var: "range"}, Op: "<=",
 			Value: Number{Var: "drop", Type: "glucose_change", Negative: true}}},
 		{`battery{device="phone"} < 20`, Is{Metric: Battery, Labels: phone, Op: "<", Value: Number{Value: 20}}},
-		{`missing battery{device="phone"}`, Missing{Metric: Battery, Labels: phone}},
+		{`no battery{device="phone"} for 15m`, Window{Of: Is{Metric: Battery, Labels: phone}, Quant: None, Dir: Back, Span: span(15)}},
 		// Windows
 		{"no glucose for 20m", Window{Of: glucose, Quant: None, Dir: Back, Span: span(20)}},
 		{"glucose > 180 for 2h", Window{Of: over180, Quant: All, Dir: Back, Span: span(120)}},
@@ -53,7 +52,7 @@ func TestARuleIsAStringOrStructs(t *testing.T) {
 		{"carbs and insulin or glucose", Or{And{carbs, insulin}, glucose}},
 		{"carbs or insulin and glucose", Or{carbs, And{insulin, glucose}}},
 		{"carbs and (insulin or glucose)", And{carbs, Or{insulin, glucose}}},
-		{"(carbs or insulin) and (glucose or missing glucose)", And{Or{carbs, insulin}, Or{glucose, Missing{Metric: Glucose}}}},
+		{"(carbs or insulin) and (glucose or no glucose for 15m)", And{Or{carbs, insulin}, Or{glucose, Window{Of: glucose, Quant: None, Dir: Back, Span: span(15)}}}},
 		{"((carbs))", carbs},
 		// Sequences
 		{"insulin then carbs within 20m", Seq{First: insulin, Then: []Then{{Of: carbs, Within: span(20)}}}},
@@ -119,9 +118,9 @@ func TestAStringThatIsNotARuleIsRefused(t *testing.T) {
 		{"glucose < $low::", `"" is not a type: use count, glucose, glucose_change, grams, hour, minutes, number, percent, units`, 10},
 		{"glucose < 70 for $wait::glucose", `a length of time is in minutes, not "glucose"`, 17},
 		{"glucose < 70 for $wait::", `a length of time is in minutes, not ""`, 17},
-		// missing, functions and labels
-		{"missing", `"" is not a metric`, 7},
-		{"missing (glucose)", `"(" is not a metric`, 8},
+		// functions and labels
+		{"missing glucose", `"glucose" is not expected`, 8}, // "missing" is no word of a rule: it reads as a metric
+		{"no", `"" is not a metric`, 2},
 		{"lowest(glucose[15m]) < 70", `"lowest" is not a function`, 0},
 		{"sum_over_time(carbs[30m])", `an operator is expected after sum_over_time(...), not ""`, 25},
 		{"predict_linear(glucose) < 70", "predict_linear needs a range, as glucose[15m]", 22},
