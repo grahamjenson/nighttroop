@@ -83,6 +83,18 @@ func Render(input string, ctx map[string]any) (string, error) {
 				}
 				return time.Now().In(location).Format(layout), nil
 			},
+			// started is the time the scenario first asked for it, in a timezone, so every step writes the same minute: one
+			// step enters it and those after check it, though an hour ends between them, as now would then differ
+			"started": func(zone string, layout string) (string, error) {
+				location, err := time.LoadLocation(zone)
+				if err != nil {
+					return "", err
+				}
+				if _, ok := ctx["started"]; !ok {
+					ctx["started"] = time.Now()
+				}
+				return ctx["started"].(time.Time).In(location).Format(layout), nil
+			},
 			// replace is s with each old replaced by new, e.g. {{ replace ".localhost" ".ns.localhost" .site_url }}
 			// repeat is s count times, e.g. for a value longer than a field keeps
 			"repeat": func(s string, count int) string { return strings.Repeat(s, count) },
