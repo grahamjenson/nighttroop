@@ -111,7 +111,9 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - The page always says the same, so it does not show which emails are verified.
   - An email that is not verified, or is no admin's, is sent nothing.
   - The email is sent after the answer. The response time does not show if it was sent.
-  - Each admin is sent one link each hour. Requests count against the sign in rate limits.
+  - Each admin is sent one link each hour. Requests count against the sign in rate limits: of their IP, and of the
+    email typed, in any case. Requests for one email do not stop the requests for another.
+  - If the email cannot be sent, the admin can ask again at once, not after an hour.
 - The link opens a page with **Get a new password**. Opening the link changes nothing, as mail scanners open links.
 - **Get a new password** gives the admin a new random password, shown once, and says to sign in again.
   - It works one time, for 1 hour, and only while the email is still the verified one it was sent to.

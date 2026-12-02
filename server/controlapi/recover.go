@@ -24,8 +24,10 @@ import (
 // works for an hour, and an admin is sent one an hour, by their ID. They still need their TOTP code to sign in.
 var recoverLinks = mail.NewLinks(time.Hour, time.Hour)
 
-// recoverLimit is the name the sign in limits count requests for a link under, longer than any admin's name can be
-const recoverLimit = "recovering a password by an email"
+// recoverLimit is the name the sign in limits count requests for a link to email under, with the email in lower case
+// after it, longer than any admin's name can be. Each email has its own count, so requests for others, from however
+// many IPs, do not stop an admin's; the limiter keeps only a hash of it.
+const recoverLimit = "recovering a password by an email:"
 
 // GETRecoverPage is where an admin types their verified email, on a server that sends email
 func GETRecoverPage(cfg *config.ServerConfig) http.HandlerFunc {
@@ -47,7 +49,7 @@ func POSTRecover(controlDB *db.ControlDB, cfg *config.ServerConfig) http.Handler
 			Email string `json:"email"`
 		}](httputils.GetContentType(r), r)
 		email := strings.TrimSpace(form.Email)
-		allowed, _ := httputils.ControlLoginAttemptsWithinRateLimit(cfg, r, recoverLimit)
+		allowed, _ := httputils.ControlLoginAttemptsWithinRateLimit(cfg, r, recoverLimit+strings.ToLower(email))
 		switch {
 		case !cfg.EmailWorking():
 			herr = apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.control.email_off"))
@@ -63,8 +65,9 @@ func POSTRecover(controlDB *db.ControlDB, cfg *config.ServerConfig) http.Handler
 		}
 		if admin := verifiedAdmin(r.Context(), controlDB, cfg, email); admin != nil {
 			owner, key := strconv.FormatInt(admin.ID, 10), mail.Key()
-			// The admin's hour is taken in one step, so requests at once send one email
-			if wait, _ := recoverLinks.Claim(owner); wait == 0 {
+			// The admin's hour is taken in one step, so requests at once send one email. If it is not sent, the hour is
+			// given back, so the admin can ask again at once, rather than wait an hour for a link that never came.
+			if wait, notSent := recoverLinks.Claim(owner); wait == 0 {
 				recoverLinks.Sent(owner, key, *admin.EmailEnc)
 				link := controlOrigin(cfg) + "/login/recover/password?id=" + owner + "&key=" + key
 				subject := i18n.T(r.Context(), "control.login.recover.subject")
@@ -72,6 +75,7 @@ func POSTRecover(controlDB *db.ControlDB, cfg *config.ServerConfig) http.Handler
 				go func(ctx context.Context) {
 					if err := mail.New(cfg.ResendAPIKey, cfg.ResendFrom, cfg.ResendAPIURL).Send(ctx, email, subject, text); err != nil {
 						slog.ErrorContext(ctx, "cannot send a control admin's recover email", "control_identity_id", admin.ID, "error", err)
+						notSent()
 					}
 				}(context.WithoutCancel(r.Context()))
 			}
