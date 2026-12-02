@@ -14,8 +14,8 @@ import (
 	"nighttroop.t1d.nz/utils/settings"
 )
 
-// A snoozed alarm's row says when its snooze ends, in the settings' timezone and time format with no seconds, and an
-// alerting alarm says no time
+// A snoozed alarm's row has the alarm's name, and a badge of when its snooze ends, in the settings' timezone and time
+// format with no seconds. An alerting alarm says no time
 func TestAlarmRowSaysWhenASnoozeEnds(t *testing.T) {
 	until := new(time.Date(2026, 1, 15, 1, 35, 20, 0, time.UTC).UnixMilli())
 	site := func(s settings.Settings) context.Context {
@@ -27,10 +27,10 @@ func TestAlarmRowSaysWhenASnoozeEnds(t *testing.T) {
 		alarm sitemodels.SiteAlarm
 		want  string
 	}{
-		{"the default settings are UTC on a 24 hour clock", site(settings.Settings{}), sitemodels.SiteAlarm{SnoozedUntil: until}, "Snoozed: Urgent high until 01:35<"},
-		{"the site's timezone", site(settings.Settings{Timezone: new("Pacific/Auckland")}), sitemodels.SiteAlarm{SnoozedUntil: until}, "Snoozed: Urgent high until 14:35<"},
-		{"a 12 hour clock", site(settings.Settings{Timezone: new("Pacific/Auckland"), TimeFormat: new("hh:mm:ss a")}), sitemodels.SiteAlarm{SnoozedUntil: until}, "Snoozed: Urgent high until 02:35 PM<"},
-		{"with no site, as when rendered alone", context.Background(), sitemodels.SiteAlarm{SnoozedUntil: until}, "Snoozed: Urgent high until 01:35<"},
+		{"the default settings are UTC on a 24 hour clock", site(settings.Settings{}), sitemodels.SiteAlarm{SnoozedUntil: until}, "Snoozed until 01:35<"},
+		{"the site's timezone", site(settings.Settings{Timezone: new("Pacific/Auckland")}), sitemodels.SiteAlarm{SnoozedUntil: until}, "Snoozed until 14:35<"},
+		{"a 12 hour clock", site(settings.Settings{Timezone: new("Pacific/Auckland"), TimeFormat: new("hh:mm:ss a")}), sitemodels.SiteAlarm{SnoozedUntil: until}, "Snoozed until 02:35 PM<"},
+		{"with no site, as when rendered alone", context.Background(), sitemodels.SiteAlarm{SnoozedUntil: until}, "Snoozed until 01:35<"},
 		{"alerting", site(settings.Settings{}), sitemodels.SiteAlarm{Alerting: true}, "Alarm: Urgent high<"},
 	}
 	for _, tt := range tests {
@@ -39,6 +39,8 @@ func TestAlarmRowSaysWhenASnoozeEnds(t *testing.T) {
 			var html bytes.Buffer
 			require.NoError(t, AlarmRow(&tt.alarm).Render(tt.ctx, &html))
 			require.Contains(t, html.String(), tt.want)
+			require.Contains(t, html.String(), "Urgent high<")
+			require.NotContains(t, html.String(), "Snoozed:")
 		})
 	}
 }
@@ -54,7 +56,7 @@ func TestAlarmBannerLeavesOutAQuietedAlarm(t *testing.T) {
 		want   string
 	}{
 		{"its louder alarm is alerting", sitemodels.SiteAlarm{Alerting: true}, "Alarm: Urgent high<"},
-		{"its louder alarm is snoozed", sitemodels.SiteAlarm{SnoozedUntil: until}, "Snoozed: Urgent high until 01:35<"},
+		{"its louder alarm is snoozed", sitemodels.SiteAlarm{SnoozedUntil: until}, "Snoozed until 01:35<"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

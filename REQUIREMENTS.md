@@ -1805,8 +1805,10 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
   - The low device battery alarm with no device says to choose a device.
   - Another identity's settings page does not have this.
 - An active alarm shows live in a banner below the header on all pages, and can be snoozed.
-- A snoozed alarm's row in the banner says when the snooze ends, as "Snoozed: Urgent high until 14:35": in the
-  settings' timezone and time format, with no seconds.
+- A snoozed alarm's row in the banner is quiet: white, with a bell-off icon and the alarm's name, as "Urgent high".
+- A badge in the row says when the snooze ends, as "Snoozed until 14:35": in the settings' timezone and time format,
+  with no seconds.
+- On a phone, the snoozed row fits the window.
 - The banner has no row for an alarm that a louder alarm quiets, as a high under its urgent high. This is the same
   while the louder alarm is snoozed.
 - Impossible settings are refused (for example a high below the low).
