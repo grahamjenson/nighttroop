@@ -62,7 +62,7 @@ func TestAlarmRulesAreTheAlarmsOfToday(t *testing.T) {
 			var readings []alarms.Reading
 			for i, mgdl := range tt.readings {
 				if at := newest.Add(minutes(5 * (i + 1 - len(tt.readings)))); mgdl > 0 {
-					s.Set(Glucose, at, mgdl)
+					s.Add(GlucoseReading, at, mgdl)
 					readings = append(readings, alarms.Reading{At: at.UnixMilli(), Mgdl: mgdl})
 				}
 			}
@@ -115,7 +115,7 @@ func TestDeviceBatteryRule(t *testing.T) {
 			s, statuses := series(noon), map[string]alarms.DeviceStatus{}
 			for device, status := range tt.devices {
 				at := noon.Add(minutes(60 - status.ago))
-				s.Set(Status, at, 1, "device", device)
+				s.Add(DeviceStatus, at, 1, "device", device)
 				s.Set(Battery, at, status.battery, "device", device)
 				s.Set(Charging, at, status.charging, "device", device)
 				statuses[device] = alarms.DeviceStatus{At: at.UnixMilli(), BatteryPercent: &status.battery, Charging: status.charging == 1}
@@ -210,9 +210,12 @@ func TestSuggestionRulesAreTheSuggestionsOfToday(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			s := series(tt.at)
 			for _, e := range tt.events {
-				if at := tt.at.Add(minutes(e.minute)); e.metric == Glucose || e.metric == COB {
-					s.Set(e.metric, at, e.value)
-				} else {
+				switch at := tt.at.Add(minutes(e.minute)); e.metric {
+				case Glucose:
+					s.Add(GlucoseReading, at, e.value)
+				case COB:
+					s.Set(COB, at, e.value)
+				default:
 					s.Add(e.metric, at, e.value)
 				}
 			}

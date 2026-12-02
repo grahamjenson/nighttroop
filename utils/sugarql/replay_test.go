@@ -26,7 +26,8 @@ func TestWhenARuleWasTrue(t *testing.T) {
 		{"low run", "glucose < $low for 20m", Vars{"low": 70}, nil},
 		{"low run", "carbs", nil, []span{{50, 51}, {65, 66}, {100, 101}}},
 		{"low run", "carbs in last 4m", nil, []span{{50, 55}, {65, 70}, {100, 105}}},
-		{"low run", "absent_over_time(glucose[20m])", nil, []span{{-60, 0}, {141, 241}}},
+		{"low run", "no glucose_reading for 20m", nil, []span{{-60, 0}, {141, 241}}},
+		{"low run", "no glucose", nil, []span{{-60, 0}, {136, 241}}},
 		{"empty", "glucose < 70", nil, nil},
 	}
 	for _, tt := range tests {

@@ -11,7 +11,7 @@ import (
 func TestARuleAPersonWroteIsChecked(t *testing.T) {
 	named := Check{Metrics: Catalog, Vars: []string{"low", "high"}, MaxSpan: 24 * time.Hour}
 	bounded := Check{Metrics: Catalog, Vars: []string{"low", "minutes"}, MaxSpan: 24 * time.Hour, MaxCost: 10_000}
-	metrics := "use battery, carbs, charging, cob, glucose, hour, insulin, intervention, site_change, status"
+	metrics := "use basal, battery, carbs, charging, cob, device_status, glucose, glucose_reading, hour, insulin, intervention, iob, site_change, temp_basal"
 	tests := []struct {
 		rule   string
 		check  Check
@@ -19,7 +19,7 @@ func TestARuleAPersonWroteIsChecked(t *testing.T) {
 	}{
 		// Rules with nothing wrong
 		{"glucose < $low for 15m and (carbs or insulin in last 30m)", named, nil},
-		{`hour < 6 and no glucose for 15m and battery{device="phone"} < 20`, named, nil},
+		{`hour < 6 and no glucose_reading for 15m and battery{device="phone"} < 20`, named, nil},
 		{"glucose < $low for $minutes", bounded, nil},
 		{"count_over_time(glucose[1h]) > 0", bounded, nil},
 		{"carbs then insulin within 2h then glucose < 70 within 2h", bounded, nil},
@@ -62,8 +62,8 @@ func TestARuleAPersonWroteIsChecked(t *testing.T) {
 			{"type_conflict", "$low is compared as glucose and as grams: use two variables", 10, "$low"}}},
 		{"glucose < $low::percent", named, []Issue{{"type_conflict", "$low is compared as glucose, not percent", 10, "$low::percent"}}},
 		{"glucose < $low::bgl", named, []Issue{
-			{"unknown_type", `"bgl" is not a type: use count, glucose, glucose_change, grams, hour, minutes, number, percent, units`, 10, "$low::bgl"}}},
-		{"status = $low::count and glucose < $high::glucose", named, nil},
+			{"unknown_type", `"bgl" is not a type: use count, glucose, glucose_change, grams, hour, minutes, number, percent, rate, units`, 10, "$low::bgl"}}},
+		{"device_status = $low::count and glucose < $high::glucose", named, nil},
 		// The values a person gave the variables, each checked against its type
 		{"glucose < $low for $minutes", Check{Metrics: Catalog, Values: Vars{"low": 70, "minutes": 15}}, nil},
 		{"glucose < $low for $minutes", Check{Metrics: Catalog, Values: Vars{"low": 70}}, nil}, // $minutes has a value when it is asked

@@ -193,12 +193,16 @@ func (s *Series) answer(metric string, any, known bool) (Truth, []string) {
 	return Unknown, []string{metric}
 }
 
-// Is asks about a metric at a bucket. With no Op it asks whether the bucket has its own value of it: "carbs" is
-// whether carbs were eaten in the bucket, and "glucose" whether a reading came in it, which is never Unknown: so
-// "no glucose for 15m" is how a rule says there is no reading to compare. With an Op it compares the metric's value,
-// which for a state is the newest of the Hold before: "glucose < 70". With no value to compare, an event's answer
-// is False and a state's is Unknown. With Labels it asks of the metrics that have them, as
-// battery{device="phone"}; of several metrics, it is true if it is of any.
+// Is asks about a metric at a bucket. An event is in the bucket it happened in and no other; a state has the newest
+// value it was given, for its hold after.
+//
+// With no Op it asks whether the metric is there: "carbs" is whether carbs were eaten in the bucket, "glucose_reading"
+// whether a reading came in it, and "glucose" whether glucose has a value, a reading still standing. That is never
+// Unknown, so "no glucose" is how a rule says there is no value to compare. With an Op it compares the value:
+// "glucose < 70", "carbs <= 20". With no value to compare, an event's answer is False and a state's is Unknown.
+//
+// With Labels it asks of the metrics that have them, as battery{device="phone"}; of several, it is true if it is of
+// any.
 type Is struct {
 	Metric string
 	Labels map[string]string
@@ -207,17 +211,14 @@ type Is struct {
 }
 
 func (q Is) eval(s *Series, i int, vars Vars) (Truth, []string) {
-	any, known := false, false
-	for _, k := range s.keys(q.Metric, q.Labels) {
-		if q.Op == "" {
-			_, ok := s.own(k, i)
-			any, known = any || ok, true
-		} else if value, ok := s.value(k, i); ok {
-			any, known = any || compare(value, q.Op, q.Value.of(vars)), true
-		}
+	any, known, hold := false, q.Op == "", 0
+	if s.kind(q.Metric) == State {
+		hold = s.hold(q.Metric)
 	}
-	if q.Op == "" {
-		known = true
+	for _, k := range s.keys(q.Metric, q.Labels) {
+		if value, ok := s.value(k, i, hold); ok {
+			any, known = any || q.Op == "" || compare(value, q.Op, q.Value.of(vars)), true
+		}
 	}
 	return s.answer(q.Metric, any, known)
 }
@@ -229,7 +230,7 @@ func (q Is) String() string {
 	return key(q.Metric, q.Labels) + " " + q.Op + " " + q.Value.String()
 }
 
-// Agg compares a function of a metric's own values over a range: the buckets of the Range up to the bucket, or all
+// Agg compares a function of the values a metric was given over a range, a state's as an event's: the buckets of the Range up to the bucket, or all
 // the buckets up to it with no Range. It is written as Prometheus writes it, and its functions have Prometheus's
 // names:
 //
@@ -618,7 +619,9 @@ func reach(q Query, vars Vars) (back, ahead time.Duration) {
 	}
 	switch q := q.(type) {
 	case Is:
-		if q.Op != "" && q.Metric != Hour {
+		if def := Catalog[q.Metric]; def.Kind == State && def.Hold > 0 {
+			return def.Hold, 0
+		} else if def.Kind == State {
 			return Hold, 0
 		}
 	case Agg:

@@ -11,7 +11,7 @@ func BenchmarkAlarmCheck(b *testing.B) {
 		"rise": 30, "rise_minutes": 15, "drop": 30, "drop_minutes": 15, "predict_minutes": 30, "no_data_minutes": 20}
 	s := New(noon.Add(-3*time.Hour), noon, noon, time.UTC)
 	for at := s.From(); !at.After(noon); at = at.Add(5 * time.Minute) {
-		s.Set(Glucose, at, 100)
+		s.Add(GlucoseReading, at, 100)
 	}
 	newest, _ := s.Newest(Glucose)
 	for b.Loop() {
@@ -26,7 +26,7 @@ func BenchmarkAlarmCheck(b *testing.B) {
 func BenchmarkReplay31Days(b *testing.B) {
 	s := New(noon.AddDate(0, 0, -31), noon, noon, time.UTC)
 	for at := s.From(); at.Before(noon); at = at.Add(5 * time.Minute) {
-		s.Set(Glucose, at, float64(80+at.Minute()))
+		s.Add(GlucoseReading, at, float64(80+at.Minute()))
 	}
 	for at := s.From(); at.Before(noon); at = at.Add(4 * time.Hour) {
 		s.Add(Insulin, at, 3)

@@ -17,9 +17,13 @@ import (
 // rule's times are to the minute and events a few minutes apart are in their order.
 const Step = time.Minute
 
-// Hold is how long a value that was Set is still the metric's value: a glucose reading is what glucose is until the
-// next one, which can be late or missed
-const Hold = 15 * time.Minute
+// Hold is how long a value that was Set is still the metric's value, for a metric whose Def does not say: a glucose
+// reading is what glucose is until the next one, which can be late or missed. Day is the hold of a state that
+// stands until its next value, as a basal rate: the series looks no further back for one.
+const (
+	Hold = 15 * time.Minute
+	Day  = 24 * time.Hour
+)
 
 // MaxBuckets is the most buckets a series has, 31 days, so a rule's cost is bounded
 const MaxBuckets = 31 * 24 * 60
@@ -51,17 +55,27 @@ type Series struct {
 	scope map[string]string
 }
 
-// kind is whether a metric is a state or an event: as it was written to the series, or for a metric the series has
-// no value of, as the schema says, an event when it does not say
+// kind is whether a metric is a state or an event: as the schema says, or for a metric the schema does not have,
+// as it was written to the series, an event when it was not written
 func (s *Series) kind(metric string) Kind {
+	if def, ok := s.Schema[metric]; ok {
+		return def.Kind
+	}
 	s.fill(metric)
 	for _, k := range s.metrics[metric] {
-		if s.held[k] {
+		if _, set := s.held[k]; set {
 			return State
 		}
-		return Event
 	}
-	return s.Schema[metric].Kind
+	return Event
+}
+
+// hold is how many buckets a value of a state is still its value for: what its Def says, or Hold
+func (s *Series) hold(metric string) int {
+	if def := s.Schema[metric]; def.Hold > 0 {
+		return int(def.Hold / Step)
+	}
+	return int(Hold / Step)
 }
 
 type data struct {
@@ -71,7 +85,8 @@ type data struct {
 	location *time.Location
 	// buckets are each bucket's values, by a metric's key: its name and its labels
 	buckets []map[string]float64
-	held    map[string]bool
+	// held are the keys that were Set, so are states
+	held map[string]int
 	// metrics are the keys of each name, and labels each key's labels
 	metrics map[string][]string
 	labels  map[string]map[string]string
@@ -122,7 +137,7 @@ func New(from, to, anchor time.Time, location *time.Location) *Series {
 	if count > MaxBuckets {
 		origin, count = origin.Add(time.Duration(count-MaxBuckets)*Step), MaxBuckets
 	}
-	s := &Series{data: &data{Schema: Catalog, loaders: map[string]func(*Series) error{}, origin: origin, location: location, held: map[string]bool{}, metrics: map[string][]string{},
+	s := &Series{data: &data{Schema: Catalog, loaders: map[string]func(*Series) error{}, origin: origin, location: location, held: map[string]int{}, metrics: map[string][]string{},
 		labels: map[string]map[string]string{}}}
 	if count > 0 {
 		s.buckets = make([]map[string]float64, count)
@@ -182,10 +197,10 @@ func (s *Series) put(metric string, at time.Time, value float64, add bool, pairs
 }
 
 // Set says what a metric is at a time, as glucose, insulin on board or a battery: the newest in a bucket is the
-// bucket's, and it is still the metric's value for Hold after. Labels are pairs of a name and its value, as
+// bucket's, and it is still the metric's value for its hold after: what its Def says, or Hold. Labels are pairs of a name and its value, as
 // "device", "phone". A time outside the series is ignored.
 func (s *Series) Set(metric string, at time.Time, value float64, labels ...string) {
-	s.held[s.put(metric, at, value, false, labels)] = true
+	s.held[s.put(metric, at, value, false, labels)] = s.hold(metric)
 }
 
 // Add adds an event to its bucket, as carbs eaten or insulin given: a bucket's value is the sum of its events, and
@@ -228,6 +243,10 @@ func (s *Series) keys(metric string, labels map[string]string) []string {
 	if metric == Hour {
 		return []string{Hour}
 	}
+	// A state that is of an event is asked of the event's values
+	if of := s.Schema[metric].Of; of != "" {
+		metric = of
+	}
 	s.fill(metric)
 	var keys []string
 	for _, k := range s.metrics[metric] {
@@ -256,14 +275,10 @@ func (s *Series) own(metric string, i int) (float64, bool) {
 	return value, ok
 }
 
-// value is what a metric is at a bucket: its own, or for a metric that was Set, the newest of the Hold before it
-func (s *Series) value(metric string, i int) (float64, bool) {
-	last := i
-	if s.held[metric] {
-		last = max(0, i-int(Hold/Step))
-	}
-	for ; i >= last; i-- {
-		if value, ok := s.own(metric, i); ok {
+// value is what a state is at a bucket: the newest of its own values in the bucket and the hold buckets before it
+func (s *Series) value(key string, i, hold int) (float64, bool) {
+	for last := max(0, i-hold); i >= last; i-- {
+		if value, ok := s.own(key, i); ok {
 			return value, true
 		}
 	}

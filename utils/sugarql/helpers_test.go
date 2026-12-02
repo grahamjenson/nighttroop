@@ -25,12 +25,17 @@ type point struct {
 	labels []string
 }
 
-// fill gives a series points: a metric the catalog has as a state is set, and any other is added
+// fill gives a series points: a state the catalog has as of an event is added as the event, another state is set,
+// and any other metric is added
 func fill(s *Series, points ...point) *Series {
 	for _, p := range points {
-		if at := noon.Add(minutes(p.minute)); Catalog[p.metric].Kind == State {
+		at, def := noon.Add(minutes(p.minute)), Catalog[p.metric]
+		switch {
+		case def.Of != "":
+			s.Add(def.Of, at, p.value, p.labels...)
+		case def.Kind == State:
 			s.Set(p.metric, at, p.value, p.labels...)
-		} else {
+		default:
 			s.Add(p.metric, at, p.value, p.labels...)
 		}
 	}
@@ -62,6 +67,12 @@ var fixtures = map[string]func() *Series{
 	"devices": func() *Series {
 		return fill(series(noon), point{Battery, 0, 15, []string{"device", "phone"}}, point{Charging, 0, 1, []string{"device", "phone"}},
 			point{Battery, 0, 80, []string{"device", "pump"}}, point{Charging, 0, 0, []string{"device", "pump"}}, point{Glucose, 0, 100, nil})
+	},
+	// A basal of 0.8 U/hr from 2 hours before noon, a temp basal of 1.5 U/hr set 30 minutes before, and 0.8 again at
+	// noon; a loop's report of 2 U on board 10 minutes before; a phone at 15% 40 minutes before
+	"pump": func() *Series {
+		return fill(series(noon), point{Basal, -120, 0.8, nil}, point{TempBasal, -30, 1.5, nil}, point{Basal, -30, 1.5, nil},
+			point{Basal, 0, 0.8, nil}, point{IOB, -10, 2, nil}, point{Battery, -40, 15, []string{"device", "phone"}})
 	},
 	// 10 hours: a dose against a high at noon and 3 hours after; carbs against a low 100 and 110 minutes after noon;
 	// glucose 62 at 90 minutes and 65 at 7 hours

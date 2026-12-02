@@ -24,7 +24,9 @@ func TestWhatARuleReads(t *testing.T) {
 		{"hour < 6", nil, nil, 0, 0, 1},
 		{"glucose < 70", []string{Glucose}, nil, Hold, 0, 1},
 		{"not glucose < 70", []string{Glucose}, nil, Hold, 0, 1},
-		{"no glucose for 15m", []string{Glucose}, nil, Hold, 0, 16},
+		{"no glucose_reading for 15m", []string{GlucoseReading}, nil, Hold, 0, 16},
+		{"no glucose", []string{Glucose}, nil, Hold, 0, 1},
+		{"basal > 1", []string{Basal}, nil, Day, 0, 1},
 		{"glucose < 70 for 30m", []string{Glucose}, nil, Hold + 30*time.Minute, 0, 31},
 		{"glucose < $low for $minutes", []string{Glucose}, []string{"low", "minutes"}, Hold + 20*time.Minute, 0, 21},
 		{"no insulin within 30m", []string{Insulin}, nil, 30 * time.Minute, 30 * time.Minute, 61},
@@ -35,11 +37,11 @@ func TestWhatARuleReads(t *testing.T) {
 		{"count_over_time(glucose) > 0 and absent_over_time(glucose[20m])", []string{Glucose}, nil, Whole, 0, 1441 + 21},
 		{"(count_over_time(carbs) > 1) for 1h", []string{Carbs}, nil, Whole, 0, 61 * 1441},
 		{"not (carbs or cob >= 10)", []string{Carbs, COB}, nil, Hold, 0, 2},
-		{"carbs and (insulin in last 30m or no glucose for 15m)", []string{Carbs, Glucose, Insulin}, nil, 30 * time.Minute, 0, 48},
+		{"carbs and (insulin in last 30m or no glucose_reading for 15m)", []string{Carbs, GlucoseReading, Insulin}, nil, 30 * time.Minute, 0, 48},
 		{"(glucose > 180 for 24h) for 24h", []string{Glucose}, nil, 2*day + Hold, 0, 1441 * 1441},
 		{"carbs then insulin within 20m then glucose < 70 within 2h until cob > 5", []string{Carbs, COB, Glucose, Insulin}, nil, Hold, 140 * time.Minute, 1 + 21 + 141 + 141},
 		{"insulin then carbs within $wait until cob > 5 in last 1h", []string{Carbs, COB, Insulin}, []string{"wait"}, Hold + time.Hour, 20 * time.Minute, 1 + 21 + 21*61},
-		{`battery{device="phone"} < $percent`, []string{Battery}, []string{"percent"}, Hold, 0, 1},
+		{`battery{device="phone"} < $percent`, []string{Battery}, []string{"percent"}, time.Hour, 0, 1},
 	}
 	vars := Vars{"low": 70, "minutes": 20, "drop": 15, "ahead": 30, "wait": 20, "percent": 20}
 	for _, tt := range tests {
@@ -91,20 +93,21 @@ func TestAMetricIsLoadedOnlyWhenARuleReadsIt(t *testing.T) {
 	}{
 		{"nothing is asked", nil, nil},
 		{"the hour reads nothing", []asked{{"hour = 12", 0}}, nil},
-		{"one metric", []asked{{"glucose < 70", 0}}, []string{Glucose}},
-		{"asked twice, loaded once", []asked{{"glucose < 70", 0}, {"glucose < 70 for 10m", 0}}, []string{Glucose}},
+		{"a state is loaded as the event it is of", []asked{{"glucose < 70", 0}}, []string{GlucoseReading}},
+		{"the event", []asked{{"no glucose_reading for 20m", 0}}, []string{GlucoseReading}},
+		{"asked twice, loaded once", []asked{{"glucose < 70", 0}, {"glucose_reading", 0}, {"glucose < 70 for 10m", 0}}, []string{GlucoseReading}},
 		{"no carbs decide the rule, so the doses are not read", []asked{{"carbs and insulin in last 30m", -60}}, []string{Carbs}},
 		{"with carbs, the doses are read", []asked{{"carbs and insulin in last 30m", 0}}, []string{Carbs, Insulin}},
 		{"carbs decide an or", []asked{{"carbs or glucose < 70", 0}}, []string{Carbs}},
-		{"without them, the or reads on", []asked{{"carbs or glucose < 70", -60}}, []string{Carbs, Glucose}},
+		{"without them, the or reads on", []asked{{"carbs or glucose < 70", -60}}, []string{Carbs, GlucoseReading}},
 		{"a sequence that does not start reads its first step only", []asked{{"insulin then carbs within 30m", 0}}, []string{Insulin}},
 		{"a sequence that starts reads its next step", []asked{{"insulin then carbs within 30m", -10}}, []string{Insulin, Carbs}},
-		{"in the order they are read", []asked{{"glucose < 70", 0}, {"carbs", 0}, {"no insulin for 15m", 0}}, []string{Glucose, Carbs, Insulin}},
+		{"in the order they are read", []asked{{"glucose < 70", 0}, {"carbs", 0}, {"no insulin for 15m", 0}}, []string{GlucoseReading, Carbs, Insulin}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, runs := series(noon), map[string]int{}
-			for metric, points := range map[string][]point{Glucose: {{Glucose, 0, 62, nil}}, Carbs: {{Carbs, 0, 15, nil}}, Insulin: {{Insulin, -10, 2, nil}}} {
+			for metric, points := range map[string][]point{GlucoseReading: {{Glucose, 0, 62, nil}}, Carbs: {{Carbs, 0, 15, nil}}, Insulin: {{Insulin, -10, 2, nil}}} {
 				s.Load(metric, func(loading *Series) error {
 					require.Equal(t, s.From(), loading.From())
 					require.Equal(t, s.To(), loading.To())
@@ -159,9 +162,9 @@ func TestALoaderThatFails(t *testing.T) {
 func TestLabelValuesLoadEveryMetric(t *testing.T) {
 	s := series(noon)
 	s.Load(Battery, func(s *Series) error { fill(s, point{Battery, 0, 15, []string{"device", "phone"}}); return nil })
-	s.Load(Status, func(s *Series) error { fill(s, point{Status, 0, 1, []string{"device", "pump"}}); return nil })
+	s.Load(DeviceStatus, func(s *Series) error { fill(s, point{DeviceStatus, 0, 1, []string{"device", "pump"}}); return nil })
 	require.Equal(t, []string{"phone", "pump"}, s.Values("device"))
-	require.Equal(t, []string{Battery, Status}, s.Loaded())
+	require.Equal(t, []string{Battery, DeviceStatus}, s.Loaded())
 }
 
 // Every variable has a type: the type a rule states, or else the type of what it is compared with

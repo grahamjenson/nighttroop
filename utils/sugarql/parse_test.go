@@ -114,8 +114,8 @@ func TestAStringThatIsNotARuleIsRefused(t *testing.T) {
 		{"insulin then carbs within 20m until", `"" is not a metric`, 35},
 		{"carbs" + strings.Repeat(" then carbs within 5m", 9), "a sequence has at most 8 steps", 171},
 		// Types
-		{"glucose < $low::bgl", `"bgl" is not a type: use count, glucose, glucose_change, grams, hour, minutes, number, percent, units`, 10},
-		{"glucose < $low::", `"" is not a type: use count, glucose, glucose_change, grams, hour, minutes, number, percent, units`, 10},
+		{"glucose < $low::bgl", `"bgl" is not a type: use count, glucose, glucose_change, grams, hour, minutes, number, percent, rate, units`, 10},
+		{"glucose < $low::", `"" is not a type: use count, glucose, glucose_change, grams, hour, minutes, number, percent, rate, units`, 10},
 		{"glucose < 70 for $wait::glucose", `a length of time is in minutes, not "glucose"`, 17},
 		{"glucose < 70 for $wait::", `a length of time is in minutes, not ""`, 17},
 		// functions and labels

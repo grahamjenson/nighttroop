@@ -29,8 +29,13 @@ func TestWhatARuleAnswers(t *testing.T) {
 		{"rising", 0, "", "hour = 12", True, nil},
 		{"rising", -1, "", "hour = 11", True, nil},
 		// A state: a reading is glucose for the 15 minutes after it, and then glucose is not known
+		{"rising", 0, "", "glucose_reading", True, nil},
+		{"rising", 1, "", "glucose_reading", False, nil}, // no reading came in this minute
+		{"rising", 0, "", "glucose_reading = 155", True, nil},
+		{"rising", 1, "", "glucose_reading = 155", False, nil}, // an event has its value in its own minute only
 		{"rising", 0, "", "glucose", True, nil},
-		{"rising", 1, "", "glucose", False, nil}, // no reading came in this bucket: that is known
+		{"rising", 1, "", "glucose", True, nil}, // glucose has a value: the reading still stands
+		{"rising", 16, "", "glucose", False, nil},
 		{"rising", 0, "", "glucose = 155", True, nil},
 		{"rising", 0, "", "glucose > $high", True, nil},
 		{"rising", 15, "", "glucose = 155", True, nil},
@@ -39,12 +44,14 @@ func TestWhatARuleAnswers(t *testing.T) {
 		{"rising", 0, "", "not cob > 0", Unknown, c},
 		// Whether a state has a value is never unknown: no reading for the 15 minutes one is held
 		{"rising", 0, "", "no cob for 15m", True, nil},
-		{"rising", 0, "", "no glucose for 15m", False, nil},
-		{"rising", 15, "", "no glucose for 15m", False, nil},
-		{"rising", 16, "", "no glucose for 15m", True, nil},
+		{"rising", 0, "", "no glucose_reading for 15m", False, nil},
+		{"rising", 15, "", "no glucose_reading for 15m", False, nil},
+		{"rising", 16, "", "no glucose_reading for 15m", True, nil},
+		{"rising", 15, "", "no glucose", False, nil},
+		{"rising", 16, "", "no glucose", True, nil},
 		{"rising", 0, "", "no insulin for 9m", True, nil},
 		{"rising", 0, "", "not (no cob for 15m)", False, nil},
-		{"rising", 16, "", "no glucose for 15m or glucose >= 70", True, nil},
+		{"rising", 16, "", "no glucose_reading for 15m or glucose >= 70", True, nil},
 		{"rising", 16, "", "glucose >= 70", Unknown, g},
 		// Windows
 		{"rising", 0, "", "insulin in last 10m", True, nil},
@@ -61,9 +68,9 @@ func TestWhatARuleAnswers(t *testing.T) {
 		{"rising", 0, "", "glucose > 0 for 30h", Unknown, g},   // the series does not go back that far
 		{"rising", 0, "", "hour >= 0 for 30h", Unknown, nil},
 		{"rising", 0, "", "carbs > 0 for 30h", False, nil}, // a bucket with no carbs decides it
-		{"rising", 20, "", "no glucose for 19m", True, nil},
-		{"rising", 20, "", "no glucose for 20m", False, nil},
-		{"rising", 20, "", "absent_over_time(glucose[19m])", True, nil},
+		{"rising", 20, "", "no glucose_reading for 19m", True, nil},
+		{"rising", 20, "", "no glucose_reading for 20m", False, nil},
+		{"rising", 20, "", "absent_over_time(glucose_reading[19m])", True, nil},
 		{"rising", 0, "", "absent_over_time(insulin[9m])", True, nil},
 		{"rising", 0, "", "absent_over_time(insulin[10m])", False, nil},
 		// Functions over a range
@@ -95,7 +102,7 @@ func TestWhatARuleAnswers(t *testing.T) {
 		{"carbs only", 0, "", "glucose < 70 and carbs", Unknown, g},
 		{"carbs only", 0, "", "glucose < 70 and cob > 1", Unknown, []string{COB, Glucose}},
 		{"carbs only", 0, "", "carbs and (cob > 1 or insulin)", Unknown, c},
-		{"carbs only", 0, "", "carbs and (no glucose for 15m or glucose >= 70)", True, nil},
+		{"carbs only", 0, "", "carbs and (no glucose_reading for 15m or glucose >= 70)", True, nil},
 		{"carbs only", 0, "", "not (glucose < 70 and insulin)", True, nil},
 		{"carbs only", 0, "", "glucose > 180 for 30m", Unknown, g},
 		{"carbs only", 0, "", "glucose > 180 in last 30m", Unknown, g},
@@ -113,6 +120,27 @@ func TestWhatARuleAnswers(t *testing.T) {
 		{"carbs only", 0, "", "carbs then carbs within 5m until glucose < 70", True, nil},
 		{"empty", 0, "", "glucose < 70 or carbs", Unknown, g},
 		{"empty", 0, "", "no carbs within 1h", True, nil},
+
+		// Each state stands for its own time: a basal rate until the next, a loop's report 15 minutes, a battery an
+		// hour. An event, as a temp basal being set, is in its own minute.
+		{"pump", -60, "", "basal = 0.8", True, nil},
+		{"pump", -31, "", "basal = 0.8", True, nil},
+		{"pump", -30, "", "basal = 1.5", True, nil},
+		{"pump", -1, "", "basal > 1", True, nil},
+		{"pump", 0, "", "basal = 0.8", True, nil},
+		{"pump", -121, "", "basal > 0", Unknown, []string{Basal}},
+		{"pump", -30, "", "temp_basal", True, nil},
+		{"pump", -30, "", "temp_basal >= 1.5", True, nil},
+		{"pump", -29, "", "temp_basal", False, nil},
+		{"pump", -10, "", "temp_basal in last 30m and basal > 1", True, nil},
+		{"pump", 0, "", "temp_basal in last 30m and basal > 1", False, nil},
+		{"pump", 0, "", "iob >= 2", True, nil},
+		{"pump", 5, "", "iob >= 2", True, nil},
+		{"pump", 6, "", "iob >= 2", Unknown, []string{IOB}},
+		{"pump", 0, "", "battery < 20", True, nil},
+		{"pump", 20, "", "battery < 20", True, nil},
+		{"pump", 21, "", "battery < 20", Unknown, []string{Battery}},
+		{"pump", 21, "", "no battery", True, nil},
 
 		// Labels: a rule that names one asks of the metrics that have it; one that names none is true if it is of any
 		{"devices", 0, "", `battery{device="phone"} < 20`, True, nil},
@@ -162,8 +190,8 @@ func TestTheSchemaSaysWhatNoValueMeans(t *testing.T) {
 		{"no schema is an event", Schema{}, "cob > 1", False},
 		{"a schema of its own", Schema{"steps": {Kind: State}}, "steps > 1", Unknown},
 		{"a metric no schema has", Schema{"steps": {Kind: State}}, "jumps > 1", False},
-		// A metric with a value is what it was written as, whatever the schema says
-		{"carbs were added", Schema{Carbs: {Kind: State}}, "carbs > 100", False},
+		// The schema says what a metric is, however it was written
+		{"carbs as a state", Schema{Carbs: {Kind: State}}, "carbs > 100", Unknown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

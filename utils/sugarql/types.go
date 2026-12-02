@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"time"
 )
 
 // Type is what a variable, or a number of a rule, is a value of: its name, the unit the engine has it in, and the
@@ -26,6 +27,7 @@ var Types = map[string]Type{
 	"glucose_change": {Name: "glucose_change", Unit: "mg/dL", Min: 0, Max: 500, Signed: true},
 	"minutes":        {Name: "minutes", Unit: "min", Min: 0, Max: float64(MaxBuckets), Whole: true},
 	"units":          {Name: "units", Unit: "U", Min: 0, Max: 500},
+	"rate":           {Name: "rate", Unit: "U/hr", Min: 0, Max: 50},
 	"grams":          {Name: "grams", Unit: "g", Min: 0, Max: 1000},
 	"percent":        {Name: "percent", Unit: "%", Min: 0, Max: 100},
 	"hour":           {Name: "hour", Unit: "h", Min: 0, Max: 23, Whole: true},
@@ -53,11 +55,17 @@ func (t Type) unit() string {
 	return " " + t.Unit
 }
 
-// Def is what a schema says of a metric: whether it is a state or an event, and the type of its values, "number"
-// when it does not say
+// Def is what a schema says of a metric: whether it is a state or an event; the type of its values, "number" when it
+// does not say; and for a state, how long a value is still the metric's after it was set, Hold when it does not
+// say: a glucose reading for 15 minutes, a basal rate until the next one.
+//
+// A state can be Of an event: glucose is of glucose_reading. Such a state is not set: its value is the newest of
+// the event's, for its hold, so a loader adds the readings only and a rule can ask of either.
 type Def struct {
 	Kind Kind
 	Type string
+	Hold time.Duration
+	Of   string
 }
 
 // typed is a number of a rule with the type it is compared as, and whether it is a length of time
