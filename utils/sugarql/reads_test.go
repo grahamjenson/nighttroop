@@ -35,7 +35,6 @@ func TestWhatARuleReads(t *testing.T) {
 		{"no insulin within 30m", []string{Insulin}, nil, 30 * time.Minute, 30 * time.Minute, 61},
 		{"carbs in next 30m", []string{Carbs}, nil, 0, 30 * time.Minute, 31},
 		{"delta(glucose[15m]) < 0", []string{Glucose}, nil, 15 * time.Minute, 0, 16},
-		{"possibly(glucose < 70 for 30m)", []string{Glucose}, nil, reading + 30*time.Minute, 0, 31},
 		{"glucose < 70 for 15m at last glucose_reading", []string{Glucose, GlucoseReading}, nil, Whole, 0, 16},
 		{"count_over_time(carbs[10m] offset 5m) > 0", []string{Carbs}, nil, 15 * time.Minute, 0, 11},
 		{"delta(glucose[15m]) <= -$drop and predict_linear(glucose[30m], $ahead) < $low", []string{Glucose}, []string{"ahead", "drop", "low"}, 30 * time.Minute, 0, 16 + 31},

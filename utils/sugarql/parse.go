@@ -264,15 +264,6 @@ func (p *parser) windowed(window bool) (Query, *SyntaxError) {
 }
 
 func (p *parser) ask() (Query, *SyntaxError) {
-	// possibly(rule): the rule, true where it is unknown too
-	if p.peek() == "possibly" && p.at+1 < len(p.parts) && p.parts[p.at+1] == "(" {
-		p.at++
-		of, err := p.ask()
-		if err != nil {
-			return nil, err
-		}
-		return Possibly{Of: of}, nil
-	}
 	if p.take("(") {
 		if p.depth++; p.depth > maxDepth {
 			return nil, p.fail(1, "a rule's brackets are at most %d deep", maxDepth)

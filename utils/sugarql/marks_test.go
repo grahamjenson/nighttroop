@@ -33,8 +33,6 @@ func TestAnAnswerChangesOnlyAtItsMarks(t *testing.T) {
 		"count_over_time(glucose_reading) > 3",
 		"predict_linear(glucose[16m], 30m) < 80",
 		"extrapolate(glucose[16m], 30m) < 80",
-		"possibly(glucose < 100 for 12m)",
-		"possibly(glucose < 100 for 12m) at last glucose_reading",
 		"delta(glucose[11m]) < 0 at last glucose_reading",
 		"glucose < 100 for 12m at last glucose_reading",
 		"(carbs in last 20m) at last insulin",

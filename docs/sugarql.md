@@ -139,7 +139,7 @@ A rule is true or false at one time.
 | `count_over_time(glucose_reading[10m] offset 5m) > 0` | A reading came from 15 minutes before to 5 minutes before. |
 | `sum_over_time(carbs[2h]) > 60` | The carbs of the last 2 hours are more than 60. |
 | `absent_over_time(glucose_reading[20m])` | The same as `no glucose_reading for 20m`. |
-| `possibly(glucose < 70 for 15m)` | The rule in the brackets is true or unknown: glucose was not known to be 70 or more in the 15 minutes. |
+| `no glucose_reading >= 70 for 15m` | No reading of the last 15 minutes was 70 or more. |
 | `last_over_time(glucose offset 15m) < 70` | The newest reading that is 15 minutes old or older is less than 70. |
 | `glucose < 70 for 15m at last glucose_reading` | The rule before `at last` was true at the time of the newest reading. |
 | `battery{device="phone"} < 20` | The battery of the phone is less than 20. |
@@ -220,9 +220,6 @@ A rule is not true or false because of a value that is not there. This is the sa
   15 minutes, and then glucose has no value. Use it to say what a rule does without a value:
   `no glucose_reading for 15m or glucose >= $low`. `no glucose` asks the same of the state.
 - `glucose > 180 for 30m` is unknown if the series does not have the full 30 minutes.
-- A rule says what it does with unknown. `possibly(rule)` is true where the rule is true or unknown: where it cannot
-  be false. `possibly(glucose < 70 for 15m)` is true unless a reading of the 15 minutes was 70 or more. Without
-  `possibly`, a rule that is unknown is not true: an alarm does not start.
 - `s.Ask(rule, at, vars)` gives the answer and, if it is unknown, the metrics that have no value:
   `{Truth: Unknown, Missing: ["glucose"]}`.
 - `At`, `Now`, `Where` and `Rules.First` use only a true answer. An alarm does not start on an unknown answer.
@@ -375,10 +372,10 @@ suggestion rules compare each rule with the code of today, for the same data.
 | Alarm | Rule |
 |---|---|
 | `urgent_low` | `last_over_time(glucose) < $urgent_low` |
-| `low` | `(possibly(glucose < $low for $low_minutes) and last_over_time(glucose offset $low_minutes) < $low) at last glucose_reading` |
+| `low` | `(no glucose_reading >= $low for $low_minutes and last_over_time(glucose_reading offset $low_minutes) < $low) at last glucose_reading` |
 | `predicted_low` | `(delta(glucose[15m]) < 0 and count_over_time(glucose_reading[10m] offset 5m) > 0 and extrapolate(glucose[15m], $predict_minutes) < $low) at last glucose_reading` |
 | `urgent_high` | `last_over_time(glucose) > $urgent_high` |
-| `high` | `(possibly(glucose > $high for $high_minutes) and last_over_time(glucose offset $high_minutes) > $high) at last glucose_reading` |
+| `high` | `(no glucose_reading <= $high for $high_minutes and last_over_time(glucose_reading offset $high_minutes) > $high) at last glucose_reading` |
 | `fast_rise` | `delta(glucose[$rise_minutes]) >= $rise at last glucose_reading` |
 | `fast_drop` | `delta(glucose[$drop_minutes]) <= -$drop at last glucose_reading` |
 | `no_data` | `count_over_time(glucose_reading) > 0 and no glucose_reading for $no_data_minutes` |
@@ -398,12 +395,12 @@ suggestion rules compare each rule with the code of today, for the same data.
   `low` or `high` true, and does not stop them.
 - The same rules give the history of an alarm: `series.Periods(alarm.Rule(), alarm.Vars())` is each time that the
   alarm was active.
-- `low` and `high` say what they do where glucose is unknown. A reading is glucose for 12 minutes, so glucose is
-  unknown in a longer time with no reading. The rule has two parts:
-  - `possibly(glucose < $low for $low_minutes)`: no reading of the minutes was at or over the low. A time with no
-    reading in the minutes does not stop the alarm.
-  - `last_over_time(glucose offset $low_minutes) < $low`: the newest reading before the minutes was under the low
-    too. One low reading with no reading before it does not start the alarm.
+- `low` and `high` ask of the readings, not of the state `glucose`, so they are never unknown. The rule has two
+  parts:
+  - `no glucose_reading >= $low for $low_minutes`: no reading of the minutes was at or over the low. A reading that
+    did not come does not stop the alarm.
+  - `last_over_time(glucose_reading offset $low_minutes) < $low`: the newest reading before the minutes was under
+    the low too. One low reading with no reading before it does not start the alarm.
 - The repeat time, the louder alarm that makes an alarm quiet, and the snooze are the state of an alarm. They stay
   in `utils/alarms`.
 

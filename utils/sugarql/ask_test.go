@@ -40,18 +40,9 @@ func TestWhatARuleAnswers(t *testing.T) {
 		{"rising", 0, "", "glucose > $high", True, nil},
 		{"rising", 12, "", "glucose = 155", True, nil},
 		{"rising", 13, "", "glucose = 155", Unknown, g},
-		// possibly is true where its rule is true or unknown: where it cannot be said to be false
-		{"rising", 13, "", "possibly(glucose = 155)", True, nil},
-		{"rising", 13, "", "possibly(glucose = 155 for 5m)", True, nil},
-		{"rising", 12, "", "possibly(glucose = 150)", False, nil},
 		// A range that ended a time before, with no start: the newest value of all those before
 		{"rising", 13, "", "last_over_time(glucose offset 5m) = 155", True, nil},
 		{"rising", 4, "", "last_over_time(glucose offset 5m) = 150", True, nil},
-		{"rising", 0, "", "possibly(glucose = 155 for 5m)", False, nil}, // it was 150, 5 minutes before
-		{"rising", 0, "", "possibly(cob > 0)", True, nil},
-		{"rising", 0, "", "not possibly(cob > 0)", False, nil},
-		{"empty", 0, "", "possibly(glucose < 70)", True, nil},
-		{"empty", 0, "", "possibly(glucose < 70) at last glucose_reading", False, nil}, // with no reading to ask at
 		// Asked at the newest reading, a rule is measured by readings: it is what it was at noon however long after
 		{"rising", 16, "", "glucose = 155 at last glucose_reading", True, nil},
 		{"rising", 55, "", "delta(glucose[15m]) = 15 at last glucose_reading", True, nil},
