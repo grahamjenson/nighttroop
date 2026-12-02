@@ -103,7 +103,8 @@ A check must not read data that its rules do not use. The series helps in three 
    after the time it is asked at that the rule reads. An alarm that is asked now needs a series of only that time.
 
 - `utils/siteseries` is the series of a site: it has the loader of each metric, from the database of the site.
-  `siteseries.Last(ctx, q, length, now, location)` gives the series of the time before now. It has the loaders of
+  `siteseries.Last(ctx, q, length, now, location)` gives the series of the time before now. A glucose reading or a
+  device status with a time after now, from a clock that is ahead, is in the series at the time now. It has the loaders of
   `glucose_reading`, `device_status`, `battery` and `charging`. The loaders of the other metrics are not written
   yet.
 - `s.Loaded()` gives the metrics that were loaded, to test that a check reads no more than necessary.

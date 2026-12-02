@@ -111,11 +111,12 @@ type Reading struct {
 	Mgdl float64
 }
 
-// seriesOf is a series of readings, from 30 days before now to a day after it
+// seriesOf is a series of readings, of the 30 days before now, as a site's is (siteseries.Last): a reading from a
+// clock that is ahead is at now
 func seriesOf(now int64, readings []Reading) *sugarql.Series {
-	s := sugarql.New(time.UnixMilli(now).Add(-30*24*time.Hour), time.UnixMilli(now).Add(24*time.Hour), time.UTC)
+	s := sugarql.New(time.UnixMilli(now).Add(-30*24*time.Hour), time.UnixMilli(now), time.UTC)
 	for _, reading := range readings {
-		s.Add(sugarql.GlucoseReading, time.UnixMilli(reading.At), reading.Mgdl)
+		s.Set(sugarql.GlucoseReading, time.UnixMilli(min(reading.At, now)), reading.Mgdl)
 	}
 	return s
 }

@@ -215,16 +215,9 @@ func (a DeviceBatteryAlarm) Vars() sugarql.Vars {
 	return sugarql.Vars{"percent": a.Percent, "battery_minutes": float64(a.Minutes), "device": a.Device}
 }
 
-// IsActive is whether an alarm's rule is true of a site's series at now, or at the newest value the rule reads if a
-// clock that is ahead put one after now
+// IsActive is whether an alarm's rule is true of a site's series at now
 func IsActive(alarm Alarm, s *sugarql.Series, now int64) (bool, error) {
-	at := time.UnixMilli(now)
-	for _, metric := range sugarql.Metrics(alarm.Rule()) {
-		if newest, has := s.Newest(metric); has && newest.After(at) {
-			at = newest
-		}
-	}
-	return s.At(alarm.Rule(), at, alarm.Vars())
+	return s.At(alarm.Rule(), time.UnixMilli(now), alarm.Vars())
 }
 
 // AlarmState is one kind of alarm's state between checks, all times in milliseconds

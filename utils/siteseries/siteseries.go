@@ -13,15 +13,15 @@ import (
 )
 
 const (
-	// Ahead is how long after now a series is of, so a value from a clock that is ahead is in it
-	Ahead = time.Hour
 	// statusLookback is how long before a series a device's newest status is looked for
 	statusLookback = 24 * time.Hour
 	// each is the least time between the values a metric is read with, only to cap how many are read
 	each = 4 * time.Second
 )
 
-// Last is a site's series of the length of time before now, and Ahead after it, with the hours of location.
+// Last is a site's series of the length of time before now, with the hours of location. All of it is in the past: a
+// glucose reading or a device status with a time after now, from a clock that is ahead, is at now, as neither can be
+// of the future.
 //
 // Glucose readings are the CGM's, cleaned as the summary's are: the same glucose from more than one source is one
 // reading. Device statuses are each device's, with the label device, and its battery and whether it charges.
@@ -30,13 +30,20 @@ const (
 // they are from before it, so a rule knows there was one: "no glucose_reading for 20m" is not true of a site that
 // never had a reading.
 func Last(ctx context.Context, q *sitedb.Queries, length time.Duration, now time.Time, location *time.Location) *sugarql.Series {
-	s := sugarql.New(now.Add(-length), now.Add(Ahead), location)
-	limit := int64((length + Ahead) / each)
+	s := sugarql.New(now.Add(-length), now, location)
+	limit := int64(length / each)
+	// past is a time, or now for one that is after it
+	past := func(ms int64) time.Time {
+		if at := time.UnixMilli(ms); at.Before(now) {
+			return at
+		}
+		return now
+	}
 	s.Load(sugarql.GlucoseReading, func(s *sugarql.Series) error {
 		rows, err := q.AlarmGlucoseReadings(ctx, sitedb.AlarmGlucoseReadingsParams{Minutes: int64(length / time.Minute), Limit: limit})
 		for i, clean := range glucose.CleanReadings(rows) {
 			// Set, not Add: two readings at one time are not one reading of their sum
-			if at := time.UnixMilli(clean.Row.OccurredAt); !at.Before(s.From()) {
+			if at := past(clean.Row.OccurredAt); !at.Before(s.From()) {
 				s.Set(sugarql.GlucoseReading, at, clean.Row.Mgdl)
 			} else if i == 0 {
 				s.Set(sugarql.GlucoseReading, s.From(), clean.Row.Mgdl)
@@ -54,7 +61,7 @@ func Last(ctx context.Context, q *sitedb.Queries, length time.Duration, now time
 		rows, err := q.DeviceStatusesSince(ctx, sitedb.DeviceStatusesSinceParams{Since: s.From().Add(-statusLookback).UnixMilli(), Limit: limit})
 		seen := map[string]bool{}
 		for _, row := range rows {
-			device, at := *row.CreatedByDeviceName, time.UnixMilli(row.OccurredAt)
+			device, at := *row.CreatedByDeviceName, past(row.OccurredAt)
 			if at.Before(s.From()) {
 				if seen[device] {
 					continue

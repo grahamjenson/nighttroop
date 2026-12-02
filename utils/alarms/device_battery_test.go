@@ -44,7 +44,7 @@ func TestDeviceBattery(t *testing.T) {
 		s := seriesOf(now, nil)
 		for device, statuses := range tt.statuses {
 			for _, status := range statuses {
-				at := time.UnixMilli(status.At)
+				at := time.UnixMilli(min(status.At, now)) // as a site's series has it
 				s.Add(sugarql.DeviceStatus, at, 1, "device", device)
 				if status.BatteryPercent != nil {
 					s.Set(sugarql.Battery, at, *status.BatteryPercent, "device", device)

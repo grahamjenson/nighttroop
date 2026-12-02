@@ -84,7 +84,7 @@ func TestARuleIsAskedOfTheSitesData(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			s := Last(t.Context(), site(t, tt.readings, tt.statuses), 2*time.Hour, now, time.UTC)
 			require.True(t, now.Add(-2*time.Hour).Equal(s.From()))
-			require.True(t, now.Add(Ahead).Equal(s.To()))
+			require.True(t, now.Equal(s.To()))
 			rule, err := sugarql.Parse(tt.rule)
 			require.NoError(t, err)
 			is, err := s.At(rule, now, nil)
@@ -95,10 +95,19 @@ func TestARuleIsAskedOfTheSitesData(t *testing.T) {
 	}
 }
 
-// A value from a clock that is ahead is in the series, at its own time
-func TestAValueFromAClockThatIsAhead(t *testing.T) {
-	s := Last(t.Context(), site(t, []reading{{-2, 140, "cgm"}, {5, 100, "cgm"}}, nil), 2*time.Hour, now, time.UTC)
-	newest, has := s.Newest(sugarql.GlucoseReading)
-	require.True(t, has)
-	require.True(t, now.Add(2*time.Minute).Equal(newest))
+// A reading and a status from a clock that is ahead are in the series at now: neither can be of the future, and a
+// rule that is asked now sees them
+func TestAValueFromAClockThatIsAheadIsAtNow(t *testing.T) {
+	q := site(t, []reading{{-2, 140, "cgm"}, {5, 100, "cgm"}}, []status{{-3, "phone", 15, false}, {20, "phone", 80, false}})
+	s := Last(t.Context(), q, 2*time.Hour, now, time.UTC)
+	for _, metric := range []string{sugarql.GlucoseReading, sugarql.DeviceStatus} {
+		newest, has := s.Newest(metric)
+		require.True(t, has, metric)
+		require.True(t, now.Equal(newest), metric)
+	}
+	rule, err := sugarql.Parse(`glucose = 140 and last(battery{device="phone"}) = 15`)
+	require.NoError(t, err)
+	is, err := s.At(rule, now, nil)
+	require.NoError(t, err)
+	require.True(t, is)
 }
