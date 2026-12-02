@@ -12,6 +12,7 @@ import (
 	"nighttroop.t1d.nz/server/components/heading"
 	"nighttroop.t1d.nz/server/components/successtoast"
 	"nighttroop.t1d.nz/server/components/ui/alert"
+	"nighttroop.t1d.nz/server/components/ui/badge"
 	"nighttroop.t1d.nz/server/components/ui/button"
 	"nighttroop.t1d.nz/server/components/ui/icon"
 	"nighttroop.t1d.nz/server/components/ui/input"
@@ -328,6 +329,10 @@ templ settingsPageOf(page settingsPage, site *sitemodels.Settings, yours *sitemo
 				if field.Section != "" {
 					<h2 class="col-span-full mt-2 border-t border-gray-200 pt-4 text-sm font-semibold text-brand-night">{ i18n.T(ctx, field.Section) }</h2>
 				}
+				// On the alarms page each alarm says what it is before its settings
+				if info := alarmInfoOf(ctx, field.Name); info != nil && page.ID == alarmsPage.ID {
+					@alarmAbout(info)
+				}
 				// Every column has the same units, as another identity's, which has its own, is alone on its page
 				<span class="mt-2 text-sm font-medium sm:mt-0">{ fieldLabel(ctx, columns[0], field) }</span>
 				if field.Name == "timezone" {
@@ -360,6 +365,41 @@ templ settingsPageOf(page settingsPage, site *sitemodels.Settings, yours *sitemo
 				</div>
 			}
 		</div>
+	</div>
+}
+
+// alarmAbout says what an alarm is, across the page above its settings: whether it is on for the signed in identity,
+// when it starts, an example with the values in effect, how often it sounds, and its SugarQL rule with the value of
+// each of its variables
+templ alarmAbout(info *alarmInfo) {
+	<div id={ "site--alarms--about--" + string(info.Type) } class="col-span-full mt-2 space-y-2 rounded-md border border-gray-200 bg-gray-50 p-3 text-sm">
+		<div class="flex flex-wrap items-center gap-2">
+			<span class="font-semibold text-brand-night">{ i18n.T(ctx, alarmLabels[info.Type]) }</span>
+			if info.On {
+				@badge.Badge(badge.Props{ID: "site--alarms--about--" + string(info.Type) + "--state", Variant: badge.VariantSuccess}) {
+					{ i18n.T(ctx, "site.settings.alarm_info.on") }
+				}
+			} else {
+				@badge.Badge(badge.Props{ID: "site--alarms--about--" + string(info.Type) + "--state", Variant: badge.VariantNeutral}) {
+					{ i18n.T(ctx, "site.settings.alarm_info.off") }
+				}
+			}
+		</div>
+		<p data-alarm-describe class="text-gray-700">{ info.Describe }</p>
+		if info.Example != "" {
+			<p data-alarm-example class="text-gray-600"><span class="font-medium">{ i18n.T(ctx, "site.settings.alarm_info.example") }</span> { info.Example }</p>
+		}
+		<p class="text-xs text-gray-500">{ info.Repeats }</p>
+		<details class="text-xs text-gray-600">
+			<summary class="cursor-pointer">{ i18n.T(ctx, "site.settings.alarm_info.rule") }</summary>
+			<code data-alarm-rule class="mt-1 block overflow-x-auto rounded border border-gray-200 bg-white p-2 font-mono text-gray-900">{ info.Rule }</code>
+			<dl class="mt-1 grid grid-cols-[auto_1fr] gap-x-3 font-mono">
+				for _, value := range info.Values {
+					<dt class="text-gray-900">{ value.Name }</dt>
+					<dd data-alarm-value={ value.Name }>{ value.Value }</dd>
+				}
+			</dl>
+		</details>
 	</div>
 }
 

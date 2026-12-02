@@ -1775,6 +1775,16 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
     - A reading is glucose for 12 minutes. With no reading for more than 12 minutes the low and high alarms stop.
       The no data alarm is for that time.
   - With no reading for 4 hours, only the urgent low, urgent high and no data alarms stay active.
+- On the alarms page, each alarm says what it is, above its settings, with the settings in effect for the signed in
+  identity:
+  - "On for you" or "Off for you";
+  - when it starts, with its glucose in the units of the settings;
+  - an example with values that start it;
+  - how often it sounds while it is active, and the alarm that makes it quiet;
+  - its SugarQL rule and the value of each variable of the rule, under "The rule, and its values now". A glucose
+    is in the units of the settings, with the mg/dL that the rule has.
+  - The low device battery alarm with no device says to choose a device.
+  - Another identity's settings page does not have this.
 - An active alarm shows live in a banner below the header on all pages, and can be snoozed.
 - A snoozed alarm's row in the banner says when the snooze ends, as "Snoozed: Urgent high until 14:35": in the
   settings' timezone and time format, with no seconds.

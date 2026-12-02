@@ -34,6 +34,22 @@ ASSERT_VISIBLE #site--alarms--site--alarm_no_data_minutes[inputmode="numeric"]
 // The page says that alarms start off, and where one that goes off shows
 ASSERT_VISIBLE #site--alarms--about >> text=Every alarm is off until it is turned on.
 ASSERT_VISIBLE #site--alarms--about >> text=shows in a banner at the top of every page
+// Each alarm says what it is, with the settings in effect: whether it is on for you, when it starts in the settings'
+// units, an example, how often it sounds, and its rule with the value of each variable
+ASSERT_TEXT_EQUALS #site--alarms--about--low--state Off for you
+ASSERT_VISIBLE #site--alarms--about--low [data-alarm-describe] >> text=Starts when glucose is under 4.0 mmol/L and no reading of the last 5 minutes was 4.0 or more.
+ASSERT_VISIBLE #site--alarms--about--low [data-alarm-example] >> text=it starts 5 minutes after the 4.0
+ASSERT_VISIBLE #site--alarms--about--low >> text=It sounds again every 15 minutes while it is active. It is quiet while the Urgent Low Alarm is active.
+ASSERT_VISIBLE #site--alarms--about--urgent_low [data-alarm-describe] >> text=under 3.1 mmol/L
+ASSERT_VISIBLE #site--alarms--about--fast_rise [data-alarm-describe] >> text=rose by 1.0 mmol/L or more in 15 minutes
+ASSERT_VISIBLE #site--alarms--about--no_data [data-alarm-describe] >> text=no reading came for 20 minutes or more
+ASSERT_VISIBLE #site--alarms--about--device_battery [data-alarm-describe] >> text=Choose a device for this alarm
+// The rule opens under the alarm: a glucose is in the settings' units, with the mg/dL the rule has it in
+ASSERT_NOT_VISIBLE #site--alarms--about--low [data-alarm-rule]
+CLICK #site--alarms--about--low summary
+ASSERT_TEXT_EQUALS #site--alarms--about--low>details>code glucose < $low and (no glucose_reading >= $low for $low_minutes)
+ASSERT_TEXT_EQUALS #site--alarms--about--low>details>dl>dd[data-alarm-value="$low"] 4.0 mmol/L (72 mg/dL in the rule)
+ASSERT_TEXT_EQUALS #site--alarms--about--low>details>dl>dd[data-alarm-value="$low_minutes"] 5 minutes
 SCREENSHOT alarm_settings
 
 // The site turns on its urgent low at 3.5 mmol/L
@@ -51,6 +67,9 @@ ASSERT_TEXT_EQUALS #site--alarms--site--alarm_urgent_low_enabled>option[selected
 ASSERT_VISIBLE #site--alarms--site--range_urgent_low[value="3.5"]
 ASSERT_TEXT_EQUALS #site--alarms--identity--alarm_urgent_low_enabled>option[value=""] Site setting (On)
 ASSERT_VISIBLE #site--alarms--identity--range_urgent_low[placeholder="Site setting (3.5)"]
+// What the urgent low says of itself follows the settings: it is on, at 3.5
+ASSERT_TEXT_EQUALS #site--alarms--about--urgent_low--state On for you
+ASSERT_VISIBLE #site--alarms--about--urgent_low [data-alarm-describe] >> text=Starts as soon as the newest reading is under 3.5 mmol/L.
 SCREENSHOT alarm_settings_saved
 
 // In mg/dL the same urgent low reads as the 63 mg/dL it is kept as
@@ -133,7 +152,7 @@ ASSERT_VISIBLE #toaster [data-tui-toast][data-variant="error"]:has-text("the low
 SCREENSHOT alarm_settings_low_over_high
 
 // On a phone the alarms are one column too, each alarm's site and own controls named, and the save buttons fit
-WINDOW 390x4400
+WINDOW 390x8000
 GOTO /settings/alarms
 ASSERT_STATUS 200
 ASSERT_TEXT_EQUALS #alarm_settings_page>div>div:has(#site--alarms--site--alarm_low_enabled)>span Site
@@ -186,6 +205,12 @@ ASSERT_TEXT_EQUALS #site--alarms--site--alarm_device_battery_low_device>option[s
 ASSERT_VISIBLE #site--alarms--site--alarm_device_battery_low_percent[value="25"]
 ASSERT_TEXT_EQUALS #site--alarms--identity--alarm_device_battery_low_device>option[value=""] Site setting (loop://iPhone)
 ASSERT_VISIBLE #site--alarms--identity--alarm_device_battery_low_percent[placeholder="Site setting (25)"]
+// The alarm says what it is with the device and the percent it has
+ASSERT_TEXT_EQUALS #site--alarms--about--device_battery--state On for you
+ASSERT_VISIBLE #site--alarms--about--device_battery [data-alarm-describe] >> text=Starts when the battery of loop://iPhone is under 25% and it does not charge, or when it sends no status for 30 minutes.
+CLICK #site--alarms--about--device_battery summary
+ASSERT_TEXT_EQUALS #site--alarms--about--device_battery>details>dl>dd[data-alarm-value="$device"] loop://iPhone
+ASSERT_TEXT_EQUALS #site--alarms--about--device_battery>details>dl>dd[data-alarm-value="$percent"] 25%
 SCREENSHOT alarm_settings_device_battery
 
 // A percent that is not one is refused

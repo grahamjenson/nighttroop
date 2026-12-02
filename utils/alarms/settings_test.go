@@ -91,3 +91,18 @@ func TestFromSettings(t *testing.T) {
 		})
 	}
 }
+
+// Every kind of alarm has the settings' values whether it is turned on or not, and the settings say which are on
+func TestEveryAlarmHasItsSettings(t *testing.T) {
+	values := settings.NewContextSettings(&controldb.Site{SettingsJson: settings.StoredOf(settings.Settings{
+		Alarms: settings.Alarms{Low: settings.TimedAlarm{Enabled: new(true), Minutes: new(int64(10))}}})}, nil).Values()
+	every := Every(values)
+	require.Len(t, every, len(Types))
+	for n, alarm := range every {
+		require.Equal(t, Types[n] == Low, TurnedOn(values, alarm.Type()), alarm.Type())
+	}
+	require.Contains(t, every, Alarm(LowAlarm{Mgdl: 72, Minutes: 10}))
+	// With no device the device battery alarm has none, and is not one of the alarms to check
+	require.Contains(t, every, Alarm(DeviceBatteryAlarm{Percent: 20, Minutes: 30}))
+	require.Equal(t, []Alarm{LowAlarm{Mgdl: 72, Minutes: 10}}, FromSettings(values))
+}

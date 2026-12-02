@@ -86,12 +86,8 @@ func SugarQLPage(ctx context.Context, q *sitedb.Queries, site *controldb.Site, q
 
 	// The site's alarms, each with the site's settings, are rules to try, and their values are what a variable of
 	// their names is with none given
-	values := own.Values()
-	on := &values.Alarms
-	on.UrgentLow.Enabled, on.Low.Enabled, on.LowPrediction.Enabled, on.UrgentHigh.Enabled, on.High.Enabled = true, true, true, true, true
-	on.FastRise.Enabled, on.FastDrop.Enabled, on.NoData.Enabled, on.DeviceBatteryLow.Enabled = true, true, true, true
 	defaults := map[string]string{}
-	for _, alarm := range alarms.FromSettings(values) {
+	for _, alarm := range alarms.Every(own.Values()) {
 		example := controlmodels.SugarQLExample{Name: string(alarm.Type()), Rule: alarm.Rule().String(), Vars: map[string]string{}}
 		for name, value := range alarm.Vars() {
 			example.Vars[name] = fmt.Sprint(value)
