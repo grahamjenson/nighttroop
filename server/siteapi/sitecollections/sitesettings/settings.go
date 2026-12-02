@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"nighttroop.t1d.nz/utils/apiutils"
 	"nighttroop.t1d.nz/utils/can"
@@ -15,6 +16,7 @@ import (
 	"github.com/a-h/templ"
 	"nighttroop.t1d.nz/data/events"
 	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/site_templ/site_settings_templ"
 	"nighttroop.t1d.nz/server/siteapi/siteapiutils"
@@ -39,7 +41,15 @@ var settingNames = []string{"units", "timezone", "language", "date_format", "tim
 	"alarm_low_prediction_enabled", "alarm_low_prediction_minutes",
 	"alarm_high_enabled", "range_high", "alarm_high_minutes", "alarm_urgent_high_enabled", "range_urgent_high",
 	"alarm_fast_rise_enabled", "alarm_fast_rise", "alarm_fast_rise_minutes", "alarm_fast_drop_enabled", "alarm_fast_drop",
-	"alarm_fast_drop_minutes", "alarm_no_data_enabled", "alarm_no_data_minutes"}
+	"alarm_fast_drop_minutes", "alarm_no_data_enabled", "alarm_no_data_minutes",
+	"alarm_device_battery_low_enabled", "alarm_device_battery_low_device", "alarm_device_battery_low_percent", "alarm_device_battery_low_minutes"}
+
+// The devices the low device battery alarm's device is chosen from: those that sent a status in the last week, and
+// at most 20 of them
+const (
+	recentDevices = 7 * 24 * time.Hour
+	maxDevices    = 20
+)
 
 // glucoseSettings are shown and typed in the settings' units, a fast rise or drop as how far, and kept in mg/dL as
 // the setting of the same name ending _mgdl
@@ -161,6 +171,19 @@ func (s *SettingsCollection) GetRow(ctx context.Context, collectionTx *siteapiut
 		if inherited, err := below.Get(settingID(name)); err == nil {
 			model.Inherited[name] = showSetting(inherited, units)
 		}
+	}
+
+	// The devices the low device battery alarm's device is chosen from
+	q, err := collectionTx.Site()
+	if err != nil {
+		return nil, err
+	}
+	devices, err := q.RecentDeviceNames(ctx, sitedb.RecentDeviceNamesParams{Since: time.Now().Add(-recentDevices).UnixMilli(), Limit: maxDevices})
+	if err != nil {
+		return nil, err
+	}
+	for _, device := range devices {
+		model.Devices = append(model.Devices, *device)
 	}
 
 	// An admin's settings page shows the site's settings beside their own

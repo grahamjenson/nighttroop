@@ -2,6 +2,7 @@ package site_settings_templ
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -47,6 +48,8 @@ type settingField struct {
 	Section string
 	// Glucose is shown and typed in the settings' units, which its label says
 	Glucose bool
+	// Device is chosen from the devices that sent a status lately
+	Device bool
 }
 
 // onOff are the options of an alarm, turned on or off
@@ -101,6 +104,10 @@ var alarmFields = []settingField{
 	{Name: "alarm_fast_drop_minutes", Label: "site.settings.fields.alarm_fast_drop_minutes"},
 	{Name: "alarm_no_data_enabled", Label: "site.settings.fields.alarm_no_data_enabled", Options: onOff, Section: "site.settings.sections.no_data"},
 	{Name: "alarm_no_data_minutes", Label: "site.settings.fields.alarm_no_data_minutes"},
+	{Name: "alarm_device_battery_low_enabled", Label: "site.settings.fields.alarm_device_battery_low_enabled", Options: onOff, Section: "site.settings.sections.device_battery"},
+	{Name: "alarm_device_battery_low_device", Label: "site.settings.fields.alarm_device_battery_low_device", Device: true},
+	{Name: "alarm_device_battery_low_percent", Label: "site.settings.fields.alarm_device_battery_low_percent"},
+	{Name: "alarm_device_battery_low_minutes", Label: "site.settings.fields.alarm_device_battery_low_minutes"},
 }
 
 // numberKeys is the inputmode of a setting that is typed in as a number, so a phone shows its number keys: with a
@@ -109,7 +116,7 @@ func numberKeys(field settingField) string {
 	switch {
 	case field.Glucose:
 		return "decimal"
-	case strings.HasSuffix(field.Name, "_minutes"):
+	case strings.HasSuffix(field.Name, "_minutes"), strings.HasSuffix(field.Name, "_percent"):
 		return "numeric"
 	}
 	return ""
@@ -360,14 +367,22 @@ templ settingsPageOf(page settingsPage, site *sitemodels.Settings, yours *sitemo
 templ settingControl(column settingsColumn, field settingField) {
 	{{ inherited := i18n.Data{"Value": optionLabel(ctx, field, column.Model.Inherited[field.Name])} }}
 	{{ value, placeholder := column.value(field.Name), i18n.T(ctx, column.Inherited, inherited) }}
+	// With no device above it to follow, the alarm has none
+	if field.Device && column.Model.Inherited[field.Name] == "" {
+		{{ placeholder = i18n.T(ctx, "site.settings.no_device") }}
+	}
 	{{ label := fieldLabel(ctx, column, field) + " (" + column.Title + ")" }}
-	if field.Options != nil {
+	{{ options := fieldOptions(column, field) }}
+	if options != nil {
 		<select id={ column.IDPrefix + field.Name } name={ field.Name } form={ column.FormID } aria-label={ label } class="h-9 w-full rounded-md border border-gray-200 bg-white px-3 text-sm">
 			<option value="" selected?={ value == nil }>{ placeholder }</option>
-			for _, option := range field.Options {
+			for _, option := range options {
 				<option value={ option } selected?={ value != nil && *value == option }>{ optionLabel(ctx, field, option) }</option>
 			}
 		</select>
+		if field.Device {
+			<p id={ column.IDPrefix + field.Name + "--help" } class="mt-1 text-xs text-gray-500">{ i18n.T(ctx, "site.settings.device_help") }</p>
+		}
 	} else {
 		{{ attributes := templ.Attributes{"form": column.FormID, "aria-label": label} }}
 		if field.Name == "timezone" {
@@ -400,6 +415,19 @@ templ settingControl(column settingsColumn, field settingField) {
 			}
 		</div>
 	}
+}
+
+// fieldOptions are what a setting is chosen from, or nil for one that is typed in: its own options, or for the alarm's
+// device, the devices that sent a status lately, with the device the column has when it is not one of them
+func fieldOptions(column settingsColumn, field settingField) []string {
+	if !field.Device {
+		return field.Options
+	}
+	options := append([]string{}, column.Model.Devices...)
+	if value := column.value(field.Name); value != nil && !slices.Contains(options, *value) {
+		options = append(options, *value)
+	}
+	return options
 }
 
 // timezonesID is the list of timezones the timezone inputs suggest as they are typed

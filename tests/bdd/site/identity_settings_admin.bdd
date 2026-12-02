@@ -49,7 +49,7 @@ ASSERT_STATUS 200
 ASSERT_TEXT_EQUALS #site--settings--identity--units>option[selected] Site setting (mmol/L)
 
 // On a phone another identity's settings are one column under its name, and its save button fits
-WINDOW 390x3000
+WINDOW 390x4200
 // Opened by its address, as on a phone the toast from the last save is over the menu until it goes
 GOTO /settings/identities
 CLICK #site--identities--pwd_phone--manage
