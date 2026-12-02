@@ -1,0 +1,288 @@
+package control_sites_templ
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"nighttroop.t1d.nz/models/controlmodels"
+	"nighttroop.t1d.nz/server/components/card"
+	"nighttroop.t1d.nz/server/components/field"
+	"nighttroop.t1d.nz/server/components/heading"
+	"nighttroop.t1d.nz/server/components/ui/badge"
+	"nighttroop.t1d.nz/server/components/ui/button"
+	"nighttroop.t1d.nz/server/components/ui/input"
+	"nighttroop.t1d.nz/utils/i18n"
+	"nighttroop.t1d.nz/utils/sugarql"
+)
+
+// sugarQLExampleNames are what each example rule shows
+var sugarQLExampleNames = map[string]string{
+	"glucose < 72":                                              "control.sugarql.example_state",
+	"glucose_reading in last 20m":                               "control.sugarql.example_event",
+	"no glucose_reading for 20m":                                "control.sugarql.example_none",
+	"glucose > 180 for 30m":                                     "control.sugarql.example_for",
+	"delta(glucose[15m]) <= -15":                                "control.sugarql.example_function",
+	"delta(glucose[15m]) >= 15 at last glucose_reading":         "control.sugarql.example_at_last",
+	"glucose > 180 and delta(glucose[15m]) > 0":                 "control.sugarql.example_and",
+	"glucose < 72 or glucose > 180":                             "control.sugarql.example_or",
+	"glucose_reading < 72 then glucose_reading >= 72 within 1h": "control.sugarql.example_sequence",
+	"hour < 6 and glucose < 80":                                 "control.sugarql.example_hour",
+	"device_status in last 30m":                                 "control.sugarql.example_device",
+}
+
+// sugarQLKinds are what each kind of part of a rule is called
+var sugarQLKinds = map[string]string{
+	"value":    "control.sugarql.kind_value",
+	"function": "control.sugarql.kind_function",
+	"window":   "control.sugarql.kind_window",
+	"sequence": "control.sugarql.kind_sequence",
+	"at last":  "control.sugarql.kind_at_last",
+	"and":      "control.sugarql.kind_and",
+	"or":       "control.sugarql.kind_or",
+	"not":      "control.sugarql.kind_not",
+}
+
+func sugarQLTruth(ctx context.Context, truth sugarql.Truth) string {
+	switch truth {
+	case sugarql.True:
+		return i18n.T(ctx, "control.sugarql.true")
+	case sugarql.False:
+		return i18n.T(ctx, "control.sugarql.false")
+	}
+	return i18n.T(ctx, "control.sugarql.unknown")
+}
+
+var sugarQLTruthBadges = map[sugarql.Truth]badge.Variant{sugarql.True: badge.VariantSuccess, sugarql.False: badge.VariantError, sugarql.Unknown: badge.VariantWarning}
+
+// SugarQL is the page a control admin asks a SugarQL rule of a site's data on: the rule and its values, rules to try,
+// and, for a rule that was asked, its answer, a timeline of the values it read and where each part of it looked, and
+// each part with its own answer. Pointing at a part marks its row and the values it read.
+templ SugarQL(page *controlmodels.SugarQLPage) {
+	<div id="control--sugarql" class="mx-auto max-w-6xl space-y-6">
+		@heading.Page(i18n.T(ctx, "control.sugarql.title", i18n.Data{"Site": page.SiteID})) {
+			{ i18n.T(ctx, "control.sugarql.intro") }
+		}
+		@card.Card(card.Props{ID: "control--sugarql--ask", Title: i18n.T(ctx, "control.sugarql.ask")}) {
+			<form id="control--sugarql--form" method="get" action={ templ.SafeURL("/sites/" + page.SiteID + "/sugarql") } class="space-y-3">
+				@field.Field("control--sugarql--rule", i18n.T(ctx, "control.sugarql.rule"), "") {
+					<textarea id="control--sugarql--rule" name="rule" rows="3" spellcheck="false" class="w-full rounded-md border border-gray-200 px-3 py-2 font-mono text-sm shadow-xs outline-none focus:border-gray-400">{ page.Rule }</textarea>
+				}
+				for n, issue := range page.Issues {
+					<pre id={ fmt.Sprintf("control--sugarql--issue--%d", n) } class="overflow-x-auto rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{ sugarQLMarked(page.Rule, issue) + "\n" + issue.Message }</pre>
+				}
+				<div class="flex flex-wrap items-end gap-3">
+					@field.Field("control--sugarql--at", i18n.T(ctx, "control.sugarql.at"), "w-56") {
+						@input.Input(input.Props{ID: "control--sugarql--at", Name: "at", Type: "datetime-local", Value: sugarQLAtValue(page)})
+					}
+					@field.Field("control--sugarql--hours", i18n.T(ctx, "control.sugarql.hours"), "w-32") {
+						@input.Input(input.Props{ID: "control--sugarql--hours", Name: "hours", Type: input.TypeNumber, Value: strconv.Itoa(page.Hours), Attributes: templ.Attributes{"min": "1", "max": "72"}})
+					}
+					for _, variable := range page.Vars {
+						@field.Field("control--sugarql--var--"+variable.Name, sugarQLVarLabel(variable), "w-40") {
+							@input.Input(input.Props{ID: "control--sugarql--var--" + variable.Name, Name: "var." + variable.Name, Value: variable.Value})
+						}
+					}
+					@button.Button(button.Props{ID: "control--sugarql--run", Type: button.TypeSubmit}) {
+						{ i18n.T(ctx, "control.sugarql.run") }
+					}
+				</div>
+				<p class="text-xs text-gray-500">{ i18n.T(ctx, "control.sugarql.at_note") }</p>
+			</form>
+		}
+		if page.Result != nil {
+			@sugarQLResult(page, sugarQLRows(page.Result.Part))
+		}
+		<div class="grid gap-6 lg:grid-cols-2">
+			@card.Card(card.Props{ID: "control--sugarql--examples", Title: i18n.T(ctx, "control.sugarql.examples"), Note: i18n.T(ctx, "control.sugarql.examples_note")}) {
+				<ul class="divide-y divide-gray-200">
+					for n, example := range page.Examples {
+						<li class="py-2">
+							<a id={ fmt.Sprintf("control--sugarql--example--%d", n) } href={ templ.SafeURL(sugarQLHref(page, example)) } class="block hover:bg-gray-50">
+								<span class="block text-sm text-gray-700">{ i18n.T(ctx, sugarQLExampleNames[example.Rule]) }</span>
+								<code class="block font-mono text-xs text-blue-700">{ example.Rule }</code>
+							</a>
+						</li>
+					}
+				</ul>
+			}
+			@card.Card(card.Props{ID: "control--sugarql--alarms", Title: i18n.T(ctx, "control.sugarql.alarms"), Note: i18n.T(ctx, "control.sugarql.alarms_note")}) {
+				<ul class="divide-y divide-gray-200">
+					for _, alarm := range page.Alarms {
+						<li class="py-2">
+							<a id={ "control--sugarql--alarm--" + alarm.Name } href={ templ.SafeURL(sugarQLHref(page, alarm)) } class="block hover:bg-gray-50">
+								<span class="block text-sm font-medium text-gray-700">{ alarm.Name }</span>
+								<code class="block font-mono text-xs text-blue-700">{ alarm.Rule }</code>
+							</a>
+						</li>
+					}
+				</ul>
+			}
+		</div>
+	</div>
+}
+
+func sugarQLVarLabel(variable controlmodels.SugarQLVar) string {
+	label := "$" + variable.Name
+	if variable.Unit != "" {
+		return label + " (" + variable.Unit + ")"
+	}
+	if variable.Type != "" && variable.Type != "number" {
+		return label + " (" + variable.Type + ")"
+	}
+	return label
+}
+
+// sugarQLResult is a rule's answer, the timeline, and each part of the rule
+templ sugarQLResult(page *controlmodels.SugarQLPage, rows []sugarQLRow) {
+	{{ result := page.Result }}
+	@card.Card(card.Props{ID: "control--sugarql--answer", Title: i18n.T(ctx, "control.sugarql.answer")}) {
+		<div class="flex flex-wrap items-center gap-3">
+			@badge.Badge(badge.Props{ID: "control--sugarql--truth", Variant: sugarQLTruthBadges[result.Part.Truth], Class: "px-3 py-1 text-base"}) {
+				{ sugarQLTruth(ctx, result.Part.Truth) }
+			}
+			<p id="control--sugarql--asked" class="text-sm text-gray-700">
+				{ i18n.T(ctx, "control.sugarql.asked", i18n.Data{"At": sugarQLTime(result, page.At), "From": sugarQLTime(result, result.From), "Hours": page.Hours}) }
+			</p>
+		</div>
+		if len(result.Part.Missing) > 0 {
+			<p id="control--sugarql--missing" class="mt-2 text-sm text-amber-800">
+				{ i18n.T(ctx, "control.sugarql.missing", i18n.Data{"Metrics": strings.Join(result.Part.Missing, ", ")}) }
+			</p>
+		}
+		<p id="control--sugarql--loaded" class="mt-2 text-xs text-gray-500">
+			if len(result.Loaded) > 0 {
+				{ i18n.T(ctx, "control.sugarql.loaded", i18n.Data{"Metrics": strings.Join(result.Loaded, ", ")}) }
+			} else {
+				{ i18n.T(ctx, "control.sugarql.loaded_none") }
+			}
+		</p>
+	}
+	@card.Card(card.Props{ID: "control--sugarql--timeline", Title: i18n.T(ctx, "control.sugarql.timeline"), Note: i18n.T(ctx, "control.sugarql.timeline_note")}) {
+		<div class="overflow-x-auto">
+			<svg id="control--sugarql--chart" viewBox={ sugarQLViewBox(result, rows) } class="w-full min-w-[640px] text-xs" role="img" aria-label={ i18n.T(ctx, "control.sugarql.timeline") }>
+				// The axis: 6 times across the series, and a line at the time the rule was asked at
+				for n, tick := range sugarQLTicks(result) {
+					<line x1={ px(sugarQLX(result, tick)) } x2={ px(sugarQLX(result, tick)) } y1={ px(sugarQLAxisHeight - 4) } y2={ px(sugarQLHeight(result, rows)) } class="stroke-gray-200"></line>
+					<text x={ px(sugarQLX(result, tick)) } y="12" text-anchor={ sugarQLAnchor(n) } class="fill-gray-500">{ tick.Format("15:04") }</text>
+				}
+				<line id="control--sugarql--chart--asked" x1={ px(sugarQLX(result, page.At)) } x2={ px(sugarQLX(result, page.At)) } y1={ px(sugarQLAxisHeight - 4) } y2={ px(sugarQLHeight(result, rows)) } class="stroke-brand-night" stroke-dasharray="4 3"></line>
+				// A row for each metric the rule reads, with a dot for each of its values, higher for a higher value
+				for n, metric := range result.Metrics {
+					<g data-sugarql-metric={ metric.Name }>
+						<rect x="0" y={ px(sugarQLMetricTop(n)) } width={ strconv.Itoa(sugarQLWidth) } height={ strconv.Itoa(sugarQLMetricRow) } class={ templ.KV("fill-gray-50", n%2 == 0), templ.KV("fill-white", n%2 == 1) }></rect>
+						<text x="6" y={ px(sugarQLMetricTop(n) + 20) } class="fill-gray-700 font-mono">{ metric.Name }</text>
+						<text x="6" y={ px(sugarQLMetricTop(n) + 36) } class="fill-gray-400">{ i18n.N(ctx, "control.sugarql.values", len(metric.Points)) }</text>
+						for _, point := range metric.Points {
+							<circle data-sugarql-used={ sugarQLUsedBy(rows, point) } cx={ px(sugarQLX(result, point.At)) } cy={ px(sugarQLMetricTop(n) + sugarQLY(metric, point.Value)) } r="3.5" class="fill-blue-500">
+								<title>{ point.Metric + " = " + sugarQLNumber(point.Value) + " · " + sugarQLTime(result, point.At) }</title>
+							</circle>
+						}
+					</g>
+				}
+				// When the rule was true, over the whole series
+				<g id="control--sugarql--chart--true">
+					<text x="6" y={ px(sugarQLTrueTop(result) + 14) } class="fill-gray-700">{ i18n.T(ctx, "control.sugarql.was_true") }</text>
+					<rect x={ strconv.Itoa(sugarQLGutter) } y={ px(sugarQLTrueTop(result) + 4) } width={ strconv.Itoa(sugarQLRight - sugarQLGutter) } height="12" class="fill-gray-100"></rect>
+					for _, period := range result.Periods {
+						<rect data-sugarql-period x={ px(sugarQLX(result, period.From)) } y={ px(sugarQLTrueTop(result) + 4) } width={ px(sugarQLBand(result, period.From, period.To)) } height="12" class="fill-green-500">
+							<title>{ sugarQLTime(result, period.From) + " – " + sugarQLTime(result, period.To) }</title>
+						</rect>
+					}
+				</g>
+				// A row for each part of the rule: the time it looked at, and a mark at the time it was asked at
+				for _, row := range rows {
+					<g data-sugarql-part={ strconv.Itoa(row.N) } tabindex="0" class="cursor-pointer outline-none">
+						<rect x="0" y={ px(sugarQLPartTop(result, row.N)) } width={ strconv.Itoa(sugarQLWidth) } height={ strconv.Itoa(sugarQLPartRow) } class="fill-transparent"></rect>
+						<text x={ px(6 + float64(row.Depth)*10) } y={ px(sugarQLPartTop(result, row.N) + 14) } class="fill-gray-700 font-mono">{ fmt.Sprintf("#%d", row.N) }</text>
+						<rect x={ px(sugarQLX(result, row.Part.From)) } y={ px(sugarQLPartTop(result, row.N) + 5) } width={ px(sugarQLBand(result, row.Part.From, row.Part.To)) } height="10" rx="2" class={ sugarQLTruthFill(row.Part.Truth), "opacity-70" }>
+							<title>{ row.Part.Rule + " · " + sugarQLTime(result, row.Part.From) + " – " + sugarQLTime(result, row.Part.To) }</title>
+						</rect>
+						<line x1={ px(sugarQLX(result, row.Part.At)) } x2={ px(sugarQLX(result, row.Part.At)) } y1={ px(sugarQLPartTop(result, row.N) + 2) } y2={ px(sugarQLPartTop(result, row.N) + 18) } class="stroke-brand-night" stroke-width="2"></line>
+					</g>
+				}
+			</svg>
+		</div>
+		<p class="mt-2 text-xs text-gray-500">{ i18n.T(ctx, "control.sugarql.legend") }</p>
+	}
+	@card.Card(card.Props{ID: "control--sugarql--parts", Title: i18n.T(ctx, "control.sugarql.parts"), Note: i18n.T(ctx, "control.sugarql.parts_note")}) {
+		<ol class="space-y-1">
+			for _, row := range rows {
+				<li
+					id={ fmt.Sprintf("control--sugarql--part--%d", row.N) }
+					data-sugarql-part={ strconv.Itoa(row.N) }
+					tabindex="0"
+					class="cursor-pointer rounded-md border border-transparent px-2 py-1.5 outline-none hover:border-gray-200 hover:bg-gray-50 focus:border-gray-300 data-[sugarql-active]:border-blue-200 data-[sugarql-active]:bg-blue-50"
+					style={ fmt.Sprintf("margin-left: %drem", row.Depth) }
+				>
+					<div class="flex flex-wrap items-center gap-2">
+						<span class="font-mono text-xs text-gray-500">{ fmt.Sprintf("#%d", row.N) }</span>
+						@badge.Badge(badge.Props{Variant: sugarQLTruthBadges[row.Part.Truth]}) {
+							{ sugarQLTruth(ctx, row.Part.Truth) }
+						}
+						<code class="font-mono text-sm text-gray-900">{ row.Part.Rule }</code>
+						<span class="text-xs text-gray-500">{ i18n.T(ctx, sugarQLKinds[row.Part.Kind]) }</span>
+						if !row.Part.Reached {
+							@badge.Badge(badge.Props{Variant: badge.VariantNeutral}) {
+								{ i18n.T(ctx, "control.sugarql.not_reached") }
+							}
+						}
+					</div>
+					<p class="mt-0.5 text-xs text-gray-500">
+						{ i18n.T(ctx, "control.sugarql.part_asked", i18n.Data{"At": sugarQLTime(result, row.Part.At), "From": sugarQLTime(result, row.Part.From), "To": sugarQLTime(result, row.Part.To)}) }
+						if len(row.Part.Missing) > 0 {
+							{ " · " + i18n.T(ctx, "control.sugarql.missing", i18n.Data{"Metrics": strings.Join(row.Part.Missing, ", ")}) }
+						}
+					</p>
+					<details class="mt-0.5 text-xs text-gray-600">
+						<summary class="cursor-pointer">{ i18n.N(ctx, "control.sugarql.used", len(row.Part.Used)) }</summary>
+						<table class="mt-1 font-mono">
+							for n, value := range row.Part.Used {
+								if n < 50 {
+									<tr>
+										<td class="pr-4">{ sugarQLTime(result, value.At) }</td>
+										<td class="pr-4">{ value.Metric }</td>
+										<td class="text-right">{ sugarQLNumber(value.Value) }</td>
+									</tr>
+								}
+							}
+						</table>
+						if len(row.Part.Used) > 50 {
+							<p>{ i18n.T(ctx, "control.sugarql.used_more", i18n.Data{"Count": len(row.Part.Used) - 50}) }</p>
+						}
+					</details>
+				</li>
+			}
+		</ol>
+	}
+	// Pointing at a part, or moving to it with the keyboard, marks its row and the values it read, and fades the rest.
+	// A click keeps a part marked, until a click on it again.
+	<script type="text/javascript">
+		(() => {
+			const page = document.getElementById('control--sugarql')
+			const mark = (n) => {
+				page.querySelectorAll('[data-sugarql-part]').forEach((el) => {
+					el.classList.toggle('opacity-30', n !== null && el.dataset.sugarqlPart !== n)
+					el.toggleAttribute('data-sugarql-active', n !== null && el.dataset.sugarqlPart === n)
+				})
+				page.querySelectorAll('[data-sugarql-used]').forEach((el) => {
+					const used = n !== null && el.dataset.sugarqlUsed.split(' ').includes(n)
+					el.classList.toggle('opacity-20', n !== null && !used)
+					el.toggleAttribute('data-sugarql-active', used)
+					el.setAttribute('r', used ? '6' : '3.5')
+				})
+			}
+			let kept = null
+			page.querySelectorAll('[data-sugarql-part]').forEach((el) => {
+				for (const on of ['mouseenter', 'focus']) el.addEventListener(on, () => mark(el.dataset.sugarqlPart))
+				for (const off of ['mouseleave', 'blur']) el.addEventListener(off, () => mark(kept))
+				el.addEventListener('click', (event) => {
+					if (event.target.closest('summary')) return
+					kept = kept === el.dataset.sugarqlPart ? null : el.dataset.sugarqlPart
+					mark(kept)
+				})
+			})
+		})()
+	</script>
+}

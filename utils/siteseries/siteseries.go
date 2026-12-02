@@ -30,7 +30,18 @@ const (
 // they are from before it, so a rule knows there was one: "no glucose_reading for 20m" is not true of a site that
 // never had a reading.
 func Last(ctx context.Context, q *sitedb.Queries, length time.Duration, now time.Time, location *time.Location) *sugarql.Series {
-	s := sugarql.New(now.Add(-length), now, location)
+	return Before(ctx, q, length, now, now, location)
+}
+
+// Before is a site's series of the length of time before a time that is now or earlier, as Last is of the time before
+// now: what a rule that was asked at that time was asked of. A value from after the time is not in it.
+func Before(ctx context.Context, q *sitedb.Queries, length time.Duration, end, now time.Time, location *time.Location) *sugarql.Series {
+	if end.After(now) {
+		end = now
+	}
+	s := sugarql.New(end.Add(-length), end, location)
+	// The readings are read back from the newest there is, which can be as late as now
+	length = now.Sub(s.From())
 	limit := int64(length / each)
 	// past is a time, or now for one that is after it
 	past := func(ms int64) time.Time {
