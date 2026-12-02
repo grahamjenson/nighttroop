@@ -2,11 +2,18 @@ package nscollections
 
 import (
 	"encoding/json"
+	"math"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
+	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/data/sql/sqltiming"
 	"nighttroop.t1d.nz/models/nightscoutmodels"
+	"nighttroop.t1d.nz/server/nightscoutapi/nsquery"
+	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/testutils"
 	"nighttroop.t1d.nz/utils/types"
@@ -122,4 +129,55 @@ func TestDeviceStatusConfigurationFromLoopSettings(t *testing.T) {
 	report, err = q.GetDeviceReport(ctx, sitedb.GetDeviceReportParams{ID: report.ID})
 	require.NoError(t, err)
 	require.Nil(t, DBToNightscoutDeviceStatus(report, siteContext).ConfigurationRaw)
+}
+
+// A search reads the loop settings its documents refer to once for all of them, as a site's profiles and device
+// statuses mostly refer to the same settings: Loop's profiles to Loop's, the careportal's to Loop's newest, and
+// AAPS's device statuses to its configuration
+func TestSearchReadsLoopSettingsOnce(t *testing.T) {
+	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
+	siteDB, model, err := controlDB.GetSite(t.Context(), site.SiteDB.Subdomain)
+	require.NoError(t, err)
+	// An admin is given device tokens, so Loop's settings are read with its push registration
+	siteContext := &httputils.SiteContext{SiteID: model.ID, Config: cfg, ControlDB: controlDB, SiteDB: siteDB, SiteModel: model,
+		IdentityModel: &controldb.SiteIdentity{ID: 1, Name: "admin", Role: consts.IdentityRoleAdmin}}
+	profiles, statuses := NewProfileCollection(), NewDeviceStatusCollection()
+	store := `"defaultProfile":"Default","store":{"Default":{"dia":6,"units":"mg/dL","timezone":"UTC","basal":[{"time":"00:00","timeAsSeconds":0,"value":0.7}]}}`
+	date := time.Now().Add(-time.Hour).UnixMilli()
+	create := func(collection CollectionStore, body string, i int) {
+		data := decode(t, body)
+		data["date"] = float64(date + int64(i)*1000)
+		_, _, httpErr := collection.Create(t.Context(), siteContext, data)
+		require.Nil(t, httpErr)
+	}
+	for i := range 5 {
+		create(profiles, `{`+store+`,"enteredBy":"Loop","loopSettings":{"maximumBolus":10}}`, i)
+		create(profiles, `{`+store+`,"enteredBy":"careportal"}`, 5+i)
+		create(statuses, `{"device":"openaps://AAPS","configuration":{"aps":"SMB","insulin":2}}`, i)
+	}
+	sqltiming.SetSamplePercent(100)
+	t.Cleanup(func() { sqltiming.SetSamplePercent(0) })
+	reads := func() (count int64) {
+		for _, query := range sqltiming.Slowest(math.MaxInt) {
+			if slices.Contains([]string{"GetLoopSettings", "SearchLoopSettings", "NewestPushRegistrationForApp"}, query.Query) {
+				count += query.Count
+			}
+		}
+		return count
+	}
+	for _, search := range []struct {
+		collection CollectionStore
+		field      string
+		documents  int
+		reads      int64
+	}{{profiles, "loopSettings", 10, 4}, {statuses, "configuration", 5, 1}} {
+		before := reads()
+		documents, httpErr := search.collection.Search(t.Context(), siteContext, nsquery.Query{Limit: 10, CountGiven: true})
+		require.Nil(t, httpErr)
+		require.Equal(t, search.reads, reads()-before, search.field)
+		require.Len(t, documents, search.documents)
+		for _, document := range documents {
+			require.NotNil(t, document.Fields(false)[search.field], search.field)
+		}
+	}
 }
