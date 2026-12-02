@@ -218,7 +218,7 @@ SCREENSHOT sites_phone
 // and when it was last seen are under its name rather than columns of their own, and its actions stack. Its latest
 // events and errors leave out the site, as they are all its own. The window is tall enough for all of it, so fitting
 // it checks only its width.
-WINDOW 390x3200
+WINDOW 390x3400
 GOTO {{ .control_url }}/sites/{{ .new_site }}
 ASSERT_STATUS 200
 ASSERT_VISIBLE #control--site--page
