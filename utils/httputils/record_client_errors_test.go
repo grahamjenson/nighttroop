@@ -116,8 +116,8 @@ func TestRecordClientErrorsMakeTheRequestID(t *testing.T) {
 		recorded, err := controlDB.Logs.Queries.SearchErrors(t.Context(), logsdb.SearchErrorsParams{Limit: 10})
 		require.NoError(t, err)
 		require.Len(t, recorded, 1, method)
-		require.Regexp(t, `^[^X]*-\d{6}$`, *recorded[0].RequestID)
-		require.NotEqual(t, sent, *recorded[0].RequestID)
+		require.Regexp(t, `^[^/]+/[0-9A-Za-z]{10}-\d{6}$`, *recorded[0].RequestID)
+		require.NotContains(t, *recorded[0].RequestID, sent)
 		require.Contains(t, *recorded[0].Attributes, `"request_id":"`+*recorded[0].RequestID+`"`)
 	}
 }
