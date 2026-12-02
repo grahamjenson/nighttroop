@@ -75,6 +75,8 @@ Each metric is an event or a state. The two are different, and a rule uses them 
 - A state can come from an event. `glucose` is the newest `glucose_reading`. The caller adds the readings only.
 - Use the event to ask about the readings: `no glucose_reading for 20m` (no data), `count_over_time(glucose_reading[1h])`.
 - Use the state to ask about the value: `glucose < 70`.
+- To ask how old the newest event is, use `no ... for`: `no site_change for 3d`. There is no `age()` function.
+  Add `count_over_time(site_change[14d]) > 0 and` if the rule must be false when there is no event at all.
 - Something with a duration is an event for its start and a state for its effect: `temp_basal` and `basal`.
 
 ### Load only the data that a rule reads
@@ -121,6 +123,7 @@ A rule is true or false for one bucket.
 | `insulin within 15m` | A bucket 15 minutes or less before or after has insulin. |
 | `glucose > 180 for 30m` | Glucose is more than 180 in each bucket of the last 30 minutes. |
 | `no glucose_reading for 20m` | No reading came in the last 20 minutes. |
+| `no site_change for 3d` | The newest site change is more than 3 days old, or there is none. |
 | `no glucose` | Glucose has no value: no reading stands. |
 | `no insulin within 30m` | No bucket 30 minutes or less before or after has insulin. |
 | `insulin then carbs within 20m` | The bucket has insulin, and a bucket of the next 20 minutes has carbs. |
