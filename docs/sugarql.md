@@ -328,6 +328,17 @@ The rule can also change: compare `glucose < $low for 10m` with `glucose < $low 
   A test asks each rule at each second and compares.
 - `Where` and `Matches` give one match for each period: the time that the rule starts to be true.
 
+### See how a rule was answered
+
+`s.Explain(rule, at, vars)` gives the answer, and how each part of the rule was answered:
+
+- the answer of the part, and the metrics that have no value if it is unknown;
+- the time that the part was asked at, and the time that it looked at;
+- the values that it read.
+
+A control admin can see this for a site at `/sites/<site>/sugarql`: a timeline of the values, when the rule was
+true, and where each part looked. Use it to learn how a rule works and to find why an alarm did or did not start.
+
 ### String or structs
 
 `sugarql.Parse` reads a string into structs. Each struct has a `String()` that gives the string back.

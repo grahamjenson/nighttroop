@@ -111,3 +111,20 @@ func TestAValueFromAClockThatIsAheadIsAtNow(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, is)
 }
+
+// The series of the time before an earlier time is what a rule asked then was asked of: a reading from after it is
+// not in it, and is not put at its end
+func TestTheSeriesBeforeAnEarlierTime(t *testing.T) {
+	q := site(t, []reading{{30, 100, "cgm"}, {20, 110, "cgm"}, {10, 120, "cgm"}, {0, 130, "cgm"}}, nil)
+	earlier := now.Add(-15 * time.Minute)
+	s := Before(t.Context(), q, time.Hour, earlier, now, time.UTC)
+	require.True(t, earlier.Add(-time.Hour).Equal(s.From()))
+	require.True(t, earlier.Equal(s.To()))
+	rule, err := sugarql.Parse("glucose = 110 and count(glucose_reading) = 2")
+	require.NoError(t, err)
+	is, err := s.At(rule, earlier, nil)
+	require.NoError(t, err)
+	require.True(t, is)
+	// A time after now is now
+	require.True(t, now.Equal(Before(t.Context(), q, time.Hour, now.Add(time.Hour), now, time.UTC).To()))
+}

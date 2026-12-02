@@ -1,0 +1,87 @@
+// A site with a reading each 5 minutes for half an hour, rising from 5.6 to 11.1 mmol/L (100 to 200 mg/dL)
+INCLUDE steps/new_site_admin.steps
+POST /data/glucose {"reading": 5.6, "reading_type": "sgv", "occurred_at": {{ itime 31 }}}
+POST /data/glucose {"reading": 6.1, "reading_type": "sgv", "occurred_at": {{ itime 26 }}}
+POST /data/glucose {"reading": 7.2, "reading_type": "sgv", "occurred_at": {{ itime 21 }}}
+POST /data/glucose {"reading": 8.3, "reading_type": "sgv", "occurred_at": {{ itime 16 }}}
+POST /data/glucose {"reading": 9.4, "reading_type": "sgv", "occurred_at": {{ itime 11 }}}
+POST /data/glucose {"reading": 10.6, "reading_type": "sgv", "occurred_at": {{ itime 6 }}}
+POST /data/glucose {"reading": 11.1, "reading_type": "sgv", "occurred_at": {{ itime 1 }}}
+
+GOTO {{ .control_url }}/login
+INPUT #control--login--name admin
+INPUT #control--login--password password
+TYPE #control--login--otp-1 123123
+ASSERT_VISIBLE #control--nav--logo
+
+// A control admin opens SugarQL from the site's page. With no rule it asks the first example, now: glucose is not
+// under 72 mg/dL
+GOTO {{ .control_url }}/sites/{{ .create_new_site.site_subdomain }}
+ASSERT_STATUS 200
+CLICK #control--site--sugarql
+ASSERT_STATUS 200
+ASSERT_PATH /sites/{{ .create_new_site.site_subdomain }}/sugarql
+ASSERT_VISIBLE #control--sugarql--truth >> text=False
+ASSERT_TEXT_VISIBLE Read from the site's database: glucose_reading
+// The timeline has the site's readings, and a row for the rule
+ASSERT_DRAWN #control--sugarql--chart
+ASSERT_COUNT #control--sugarql--chart [data-sugarql-metric="glucose_reading"] circle 7
+ASSERT_COUNT #control--sugarql--parts li 1
+ASSERT_NO_PAGE_ERRORS
+SCREENSHOT sugarql
+
+// A rule of two parts: each part has its own answer, and the rule was true for a time, drawn on the timeline
+INPUT #control--sugarql--rule glucose > 180 and delta(glucose[15m]) > 0
+CLICK #control--sugarql--run
+ASSERT_STATUS 200
+ASSERT_VISIBLE #control--sugarql--truth >> text=True
+ASSERT_COUNT #control--sugarql--parts li 3
+ASSERT_VISIBLE #control--sugarql--part--2 >> text=glucose > 180
+ASSERT_VISIBLE #control--sugarql--part--3 >> text=a function of a range
+ASSERT_COUNT #control--sugarql--chart [data-sugarql-period] 1
+
+// Pointing at a part marks the values it read on the timeline: the 3 readings of the last 15 minutes for the function,
+// and the newest reading for glucose
+HOVER #control--sugarql--part--3
+ASSERT_COUNT #control--sugarql--chart circle[data-sugarql-active] 3
+HOVER #control--sugarql--part--2
+ASSERT_COUNT #control--sugarql--chart circle[data-sugarql-active] 1
+// A click keeps a part marked when the pointer leaves it, and a click on it again lets it go
+CLICK #control--sugarql--part--3 code
+HOVER #control--sugarql--rule
+ASSERT_COUNT #control--sugarql--chart circle[data-sugarql-active] 3
+SCREENSHOT sugarql_part
+CLICK #control--sugarql--part--3 code
+HOVER #control--sugarql--rule
+ASSERT_COUNT #control--sugarql--chart circle[data-sugarql-active] 0
+// A part lists the values it read
+CLICK #control--sugarql--part--3 summary
+ASSERT_VISIBLE #control--sugarql--part--3 >> text=3 values read
+ASSERT_COUNT #control--sugarql--part--3 tr 3
+
+// An example is loaded with a click: no reading for 20 minutes is false, as one came a minute ago
+CLICK #control--sugarql--example--2
+ASSERT_STATUS 200
+ASSERT_VISIBLE #control--sugarql--rule >> text=no glucose_reading for 20m
+ASSERT_VISIBLE #control--sugarql--truth >> text=False
+
+// An alarm is loaded with the site's settings as the values of its variables, which can be changed
+CLICK #control--sugarql--alarm--high
+ASSERT_STATUS 200
+ASSERT_VISIBLE #control--sugarql--var--high[value="180"]
+ASSERT_VISIBLE #control--sugarql--var--high_minutes[value="30"]
+ASSERT_VISIBLE #control--sugarql--truth >> text=False
+INPUT #control--sugarql--var--high_minutes 5
+CLICK #control--sugarql--run
+ASSERT_VISIBLE #control--sugarql--truth >> text=True
+SCREENSHOT sugarql_alarm
+
+// A string that is not a rule says what is wrong, with a mark where
+INPUT #control--sugarql--rule glucose <
+CLICK #control--sugarql--run
+ASSERT_STATUS 200
+ASSERT_TEXT_VISIBLE a number is expected
+ASSERT_DRAWN #control--sugarql--issue--0
+SCREENSHOT sugarql_issue
+ASSERT_NOT_VISIBLE #control--sugarql--truth
+ASSERT_NO_PAGE_ERRORS

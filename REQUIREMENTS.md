@@ -317,6 +317,29 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - the site's Events page shows a "Signed in by control" event, with the identity and admin;
   - not for Read only control identities.
 
+### SugarQL for a site
+
+- An admin asks a SugarQL rule of the data of a site at `/sites/<site>/sugarql`. The site page has a link to it.
+  - Not for Read only control identities: the page reads the data of the site.
+- The page asks the rule at the time now, of the 4 hours of data before it.
+  - The admin can set the time, in the timezone of the site, and the hours of data (1 to 72).
+  - With no rule, the page asks the first example.
+- The page shows the answer: true, false or unknown, and the metrics that have no value when it is unknown.
+- The page shows the metrics that were read from the database of the site.
+- A timeline shows:
+  - a dot for each value of each metric that the rule reads;
+  - the times that the rule was true;
+  - a bar for each part of the rule, for the time that the part looked at, in the colour of its answer.
+- The page lists each part of the rule with its answer, the time it was asked at, the time it looked at, and the
+  values it read.
+  - If the admin points at a part, the timeline marks the values that the part read and fades the other parts.
+  - A click on a part keeps it marked. A click on it again stops this.
+- A rule that is not a rule shows what is wrong, with a mark at the character.
+- Each variable of the rule has a field. Its value is the setting of the site with its name, until the admin gives
+  a value.
+- The page lists example rules, one for each thing that a rule can do. A click asks the example.
+- The page lists each alarm of the site as its rule, with the settings of the site as the values. A click asks it.
+
 ### Background jobs
 
 - Jobs page: newest first, with duration. A click shows details and errors.

@@ -494,6 +494,12 @@ templ siteActions(site *controlmodels.Site) {
 				}
 			}
 			if httputils.IsControlAdmin(ctx) {
+				@actionCard("control--site--action-sugarql", i18n.T(ctx, "control.sugarql.open"), i18n.T(ctx, "control.sugarql.open_intro"),
+					needsDB(ctx, site, site.State == "live" || site.State == "disabled", i18n.T(ctx, "control.site.db_here_only")), icon.Search) {
+					<a id="control--site--sugarql" href={ templ.SafeURL("/sites/" + site.ID + "/sugarql") } class="inline-flex items-center justify-center gap-1.5 rounded-md border border-gray-200 bg-white px-3 py-2 text-sm font-medium shadow-sm hover:bg-gray-50">
+						{ i18n.T(ctx, "control.sugarql.open") }
+					</a>
+				}
 				@actionCard("control--site--action-download-db", i18n.T(ctx, "control.site.download_db"), i18n.T(ctx, "control.site.download_db_intro"),
 					needsDB(ctx, site, site.State == "live" || site.State == "disabled", i18n.T(ctx, "control.site.db_here_only")), icon.Download) {
 					@button.Button(button.Props{

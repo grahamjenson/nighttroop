@@ -59,6 +59,8 @@ func NewControlRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.
 		admin.Get("/sites/{id}/db", (&controlcollections.SitesCollection{}).DownloadDBHandler)
 		admin.Post("/sites/{id}/db", (&controlcollections.SitesCollection{}).UploadDBHandler)
 		r.Get("/sites/{id}/identities", (&controlcollections.SitesCollection{}).IdentitiesHandler)
+		// A SugarQL rule asked of a site's data, with how it was answered: only an admin, as it reads the site's data
+		admin.Get("/sites/{id}/sugarql", (&controlcollections.SitesCollection{}).SugarQLHandler)
 		admin.Post("/sites/{id}/identities/{identity}/password", (&controlcollections.SitesCollection{}).ResetPasswordHandler)
 		admin.Post("/sites/{id}/identities/{identity}/totp", (&controlcollections.SitesCollection{}).ResetTOTPHandler)
 		admin.Post("/sites/{id}/identities/{identity}/assume", (&controlcollections.SitesCollection{}).AssumeHandler(config))
