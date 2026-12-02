@@ -24,6 +24,7 @@ import (
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/httputils"
+	"nighttroop.t1d.nz/utils/testutils"
 )
 
 // testConfig allows 3 writes a site and identity, then 1 a minute; a config can only be made once per process
@@ -38,11 +39,7 @@ func TestMain(m *testing.M) {
 	os.Setenv("SITE_UNAUTH_PER_MINUTE_BURST", "4")
 	os.Setenv("SOCKET_MAX_SESSIONS_PER_SITE", "4")
 	os.Setenv("SOCKET_MAX_UNAUTH_SESSIONS_PER_IP", "2")
-	cfg, err := config.NewServerConfig()
-	if err != nil {
-		panic(err)
-	}
-	testConfig = cfg
+	testConfig = testutils.GetTestServerConfig()
 	os.Exit(m.Run())
 }
 

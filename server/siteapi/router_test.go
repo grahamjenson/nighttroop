@@ -13,6 +13,7 @@ import (
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/security"
+	"nighttroop.t1d.nz/utils/testutils"
 )
 
 // testConfig allows 2 unauthenticated requests an IP on a site; a config can only be made once per process
@@ -25,11 +26,7 @@ func TestMain(m *testing.M) {
 	os.Setenv("SITE_POST_PER_MINUTE_BURST", "3")
 	os.Setenv("SITE_UNAUTH_PER_MINUTE_LIMIT", "1")
 	os.Setenv("SITE_UNAUTH_PER_MINUTE_BURST", "2")
-	cfg, err := config.NewServerConfig()
-	if err != nil {
-		panic(err)
-	}
-	testConfig = cfg
+	testConfig = testutils.GetTestServerConfig()
 	os.Exit(m.Run())
 }
 

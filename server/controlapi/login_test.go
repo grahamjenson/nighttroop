@@ -14,6 +14,7 @@ import (
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/httputils"
+	"nighttroop.t1d.nz/utils/testutils"
 )
 
 // testConfig allows one login attempt an IP; a config can only be made once per process
@@ -22,11 +23,7 @@ var testConfig *config.ServerConfig
 func TestMain(m *testing.M) {
 	os.Setenv("SITE_LOGIN_PER_MINUTE_LIMIT", "1")
 	os.Setenv("SITE_LOGIN_PER_MINUTE_BURST", "1")
-	cfg, err := config.NewServerConfig()
-	if err != nil {
-		panic(err)
-	}
-	testConfig = cfg
+	testConfig = testutils.GetTestServerConfig()
 	os.Exit(m.Run())
 }
 
