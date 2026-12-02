@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/getsentry/sentry-go"
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -99,4 +100,15 @@ func TestRequestLogLevelIsFromItsStatus(t *testing.T) {
 
 	config.WithCustomMessage = func(w http.ResponseWriter, r *http.Request) string { return "custom " + r.Method }
 	assert.Equal(t, "custom POST", logRequest(t, config, http.StatusOK, newLoggedRequest())["msg"])
+}
+
+// An emailed link's key, as a control admin's link to recover their password (/login/recover/password?id=1&key=...)
+// or to verify an email, is a credential: it is in neither the log nor what is sent to Sentry
+func TestRequestLogAndSentryLeaveOutALinksKey(t *testing.T) {
+	r := httptest.NewRequest(http.MethodPost, "/things/x?id=7&key=linkkey789", strings.NewReader(""))
+	request := logRequest(t, DefaultConfig(), http.StatusOK, r)["request"].(map[string]any)
+	assert.Equal(t, "id=7&key=REDACTED", request["query"])
+
+	event := RedactSentryEvent(&sentry.Event{Request: &sentry.Request{URL: "https://control.example.com/login/recover/password", QueryString: "id=7&key=linkkey789"}}, nil)
+	assert.Equal(t, "id=7&key=REDACTED", event.Request.QueryString)
 }

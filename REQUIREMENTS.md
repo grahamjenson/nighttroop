@@ -435,7 +435,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - An ID that is not a number matches no row. A blank ID matches all rows.
   - The details of an event, error or log show **Identity** (the name) and **Identity ID** or **Control admin ID**.
 - Logs waiting to be written are capped at 1 MB. Past that, they are dropped and the logs say how many.
-- Request logs and Sentry show `REDACTED` for the query's `token`, `secret` and Socket.IO `sid`.
+- Request logs and Sentry show `REDACTED` for the query's `token`, `secret`, Socket.IO `sid`, and the `key` of an
+  emailed link (recover a control password, verify an email).
 - The log of a request refused before its router (server busy, site unavailable, country not allowed) or of a
   Nightscout 404 shows `REDACTED` for the token at the end of a `/authorization/request/` path.
 
