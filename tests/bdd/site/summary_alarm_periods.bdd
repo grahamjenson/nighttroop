@@ -1,0 +1,66 @@
+INCLUDE steps/new_site_admin.steps
+
+// The admin turns on the urgent low and the low for themselves. The high and the others stay off.
+GOTO /settings/alarms
+ASSERT_STATUS 200
+INPUT #site--alarms--identity--alarm_urgent_low_enabled true
+INPUT #site--alarms--identity--alarm_low_enabled true
+CLICK #site--alarms--identity--save
+ASSERT_STATUS 200
+ASSERT_TEXT_VISIBLE Settings Saved
+
+// With no readings no alarm's condition was true, so the summary has no alarm periods
+GOTO /
+ASSERT_STATUS 200
+ASSERT_NOT_VISIBLE #site--summary--alarm-periods
+
+// A CGM's last three hours, a reading every 5 minutes: in range, 30 minutes at 50 mg/dL, under the urgent low of 56
+// and the low of 72, in range again, 50 minutes at 200 mg/dL, over the high of 180 but under the urgent high of 270,
+// then in range until now
+HTTP
+NAME entries
+POST {{ replace ".localhost" ".ns.localhost" .site_url }}/api/v1/entries?token={{ .create_new_site.pwd_nstoken }}
+B [{"type": "sgv", "sgv": 100, "date": {{ itime 180 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 175 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 170 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 165 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 160 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 155 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 150 }}}, {"type": "sgv", "sgv": 50, "date": {{ itime 145 }}}, {"type": "sgv", "sgv": 50, "date": {{ itime 140 }}}, {"type": "sgv", "sgv": 50, "date": {{ itime 135 }}}, {"type": "sgv", "sgv": 50, "date": {{ itime 130 }}}, {"type": "sgv", "sgv": 50, "date": {{ itime 125 }}}, {"type": "sgv", "sgv": 50, "date": {{ itime 120 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 115 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 110 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 105 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 100 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 95 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 90 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 85 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 80 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 75 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 70 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 65 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 60 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 55 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 50 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 45 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 40 }}}, {"type": "sgv", "sgv": 110, "date": {{ itime 35 }}}, {"type": "sgv", "sgv": 110, "date": {{ itime 30 }}}, {"type": "sgv", "sgv": 110, "date": {{ itime 25 }}}, {"type": "sgv", "sgv": 110, "date": {{ itime 20 }}}, {"type": "sgv", "sgv": 110, "date": {{ itime 15 }}}, {"type": "sgv", "sgv": 110, "date": {{ itime 10 }}}, {"type": "sgv", "sgv": 110, "date": {{ itime 5 }}}, {"type": "sgv", "sgv": 110, "date": {{ itime 1 }}}]
+ASSERT_STATUS 200
+BROWSE
+
+// Under the graph, each alarm whose condition was true has a row. The urgent low and the low are on, each with one
+// solid bar, red for the urgent low and amber for the low, which says the alarm and when it was
+WINDOW 1280x1400
+GOTO /
+ASSERT_STATUS 200
+ASSERT_VISIBLE #site--summary--graph
+ASSERT_VISIBLE #site--summary--alarm-periods >> text=When alarms were active
+ASSERT_VISIBLE #site--summary--alarm-periods--urgent_low >> text=Urgent low
+ASSERT_VISIBLE #site--summary--alarm-periods--urgent_low >> text=/^on$/
+ASSERT_COUNT #site--summary--alarm-periods--urgent_low [data-alarm-period].bg-red-500 1
+ASSERT_VISIBLE #site--summary--alarm-periods--urgent_low [data-alarm-period][title^="Urgent low: "][title*=" – "]
+ASSERT_VISIBLE #site--summary--alarm-periods--low >> text=/^on$/
+ASSERT_COUNT #site--summary--alarm-periods--low [data-alarm-period].bg-amber-500 1
+
+// The high is off, so its row says it would have been active, with an outlined bar
+ASSERT_VISIBLE #site--summary--alarm-periods--high >> text=off, would have been active
+ASSERT_COUNT #site--summary--alarm-periods--high [data-alarm-period].border-amber-500 1
+ASSERT_COUNT #site--summary--alarm-periods--high [data-alarm-period].bg-amber-500 0
+// So are the fast rise and fast drop, of the steps up and down
+ASSERT_VISIBLE #site--summary--alarm-periods--fast_rise >> text=off, would have been active
+ASSERT_VISIBLE #site--summary--alarm-periods--fast_drop >> text=off, would have been active
+
+// An alarm whose condition was never true has no row: no reading was over the urgent high, readings never stopped,
+// and the device battery alarm has no device
+ASSERT_NOT_VISIBLE #site--summary--alarm-periods--urgent_high
+ASSERT_NOT_VISIBLE #site--summary--alarm-periods--no_data
+ASSERT_NOT_VISIBLE #site--summary--alarm-periods--device_battery
+// It says what the bars are, and what they leave out
+ASSERT_TEXT_VISIBLE Snoozes, repeats and a louder alarm quieting another are not shown.
+ASSERT_FITS
+SCREENSHOT summary_alarm_periods
+
+// On a phone the rows are under the graph too, and the page is no wider than the window
+WINDOW 390x2600
+GOTO /
+ASSERT_STATUS 200
+ASSERT_VISIBLE #site--summary--alarm-periods--urgent_low [data-alarm-period]
+ASSERT_VISIBLE #site--summary--alarm-periods--high >> text=off, would have been active
+ASSERT_FITS
+SCREENSHOT summary_alarm_periods_phone

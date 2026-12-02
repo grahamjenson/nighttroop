@@ -204,6 +204,13 @@ site:
         insulin: "Insulin: {{.Dose}}"
         smb: "SMB: {{.Dose}}"
         carbs: "Carbs: {{.Carbs}}"
+    # Under the graph: when each alarm's condition was true over the graph's time
+    alarm_periods:
+      title: "When alarms were active"
+      "on": "on"
+      "off": "off, would have been active"
+      period: "{{.AlarmName}}: {{.From}} – {{.To}}"
+      note: "Each bar is when the alarm's condition was true, with your settings as they are now. A solid bar is an alarm that is on. An outlined bar is an alarm that is off. Snoozes, repeats and a louder alarm quieting another are not shown."
     insulin_and_carbs: "Insulin and carbs"
     intake:
       when: "When"

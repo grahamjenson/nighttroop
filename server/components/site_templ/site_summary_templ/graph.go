@@ -375,6 +375,28 @@ func runs(s *sitemodels.Summary, now int64, values func(sitemodels.SummaryMinute
 	return all
 }
 
+// alarmPeriodClass is the colour of an alarm's bands, red for an urgent alarm and amber for the others: solid for an
+// alarm that is on, and outlined over a light fill for one that is off
+func alarmPeriodClass(alarm sitemodels.SummaryAlarmPeriods) string {
+	switch {
+	case alarm.Urgent && alarm.Enabled:
+		return "bg-red-500"
+	case alarm.Urgent:
+		return "border border-red-500 bg-red-500/15"
+	case alarm.Enabled:
+		return "bg-amber-500"
+	}
+	return "border border-amber-500 bg-amber-500/15"
+}
+
+// alarmPeriodStyle is where a period's band is across its row, which is the graph's time axis: from the summary's
+// start to now, in the location's time as the graph draws it
+func alarmPeriodStyle(s *sitemodels.Summary, period sitemodels.SummaryAlarmPeriod, now int64, at localTime) string {
+	whole := float64(at(now) - at(s.Since))
+	share := func(ms int64) float64 { return min(max(float64(at(ms)-at(s.Since))/whole, 0), 1) * 100 }
+	return fmt.Sprintf("left: %.2f%%; width: %.2f%%", share(period.From), share(period.To)-share(period.From))
+}
+
 // hover is what the tooltip looks up for the time pointed at, in the location's time as the graph draws it: each
 // reading, each stretch of a basal and of targets, and each treatment, with their values written as the tables write
 // them, and the text of its lines, whose {names} it fills in

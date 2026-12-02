@@ -5,11 +5,53 @@ import (
 	"time"
 
 	"nighttroop.t1d.nz/models/sitemodels"
+	"nighttroop.t1d.nz/server/components/site_templ"
 	"nighttroop.t1d.nz/server/components/site_templ/site_data_templ"
+	"nighttroop.t1d.nz/utils/i18n"
 )
 
-// Graph draws the summary with go-echarts
+// Graph draws the summary with go-echarts, and under it when each alarm's condition was true
 templ Graph(summary *sitemodels.Summary) {
-	{{ chart := graph(ctx, summary, time.Now().UnixMilli(), site_data_templ.Location(ctx)) }}
+	{{ now := time.Now().UnixMilli() }}
+	{{ chart := graph(ctx, summary, now, site_data_templ.Location(ctx)) }}
 	@echart.Chart("site--summary--graph", chart.ChartID, chart.RenderSnippet().Script)
+	@alarmPeriods(summary, now)
+}
+
+// alarmPeriods are when each alarm's condition was true over the graph's time: a row for each alarm with a period,
+// its bands under the graph's times. An alarm that is on has solid bands, and one that is off has outlined bands, as
+// that is when it would have been active.
+templ alarmPeriods(summary *sitemodels.Summary, now int64) {
+	if len(summary.AlarmPeriods) > 0 {
+		<div id="site--summary--alarm-periods" class="@container mt-3 text-xs text-gray-700">
+			// The margins are the graph's grid's, narrower on a phone, so a band is under its time on the graph
+			<div class="space-y-1 pr-[70px] pl-[60px] @max-[500px]:pl-10">
+				<h3 class="font-semibold text-brand-night">{ i18n.T(ctx, "site.summary.alarm_periods.title") }</h3>
+				for _, alarm := range summary.AlarmPeriods {
+					{{ name := site_templ.AlarmName(ctx, alarm.Type) }}
+					<div id={ "site--summary--alarm-periods--" + alarm.Type }>
+						<span class="font-medium">{ name }</span>
+						<span class="text-gray-500">
+							if alarm.Enabled {
+								{ i18n.T(ctx, "site.summary.alarm_periods.on") }
+							} else {
+								{ i18n.T(ctx, "site.summary.alarm_periods.off") }
+							}
+						</span>
+						<div class="relative h-2.5 rounded-sm bg-gray-100">
+							for _, period := range alarm.Periods {
+								<div
+									data-alarm-period
+									class={ "absolute inset-y-0 min-w-[3px] rounded-sm", alarmPeriodClass(alarm) }
+									style={ alarmPeriodStyle(summary, period, now, inLocation(site_data_templ.Location(ctx))) }
+									title={ i18n.T(ctx, "site.summary.alarm_periods.period", i18n.Data{"AlarmName": name, "From": site_data_templ.FormatDate(ctx, period.From), "To": site_data_templ.FormatDate(ctx, period.To)}) }
+								></div>
+							}
+						</div>
+					</div>
+				}
+				<p class="pt-1 text-gray-500">{ i18n.T(ctx, "site.summary.alarm_periods.note") }</p>
+			</div>
+		</div>
+	}
 }

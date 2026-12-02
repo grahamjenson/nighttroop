@@ -13,11 +13,13 @@ import (
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/site_templ/site_summary_templ"
 	"nighttroop.t1d.nz/server/siteapi/siteapiutils"
+	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/apiutils"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/glucose"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/limits"
+	"nighttroop.t1d.nz/utils/siteseries"
 )
 
 type SummaryCollection struct{}
@@ -186,7 +188,36 @@ func getSummary(ctx context.Context, tx *siteapiutils.CollectionTx, hours int64,
 	if summary.Alarms, herr = apiutils.Searched(alarms, err, "summary alarms", apiutils.WithContext((&AlarmsCollection{}).ToModel, siteContext)); herr != nil {
 		return nil, herr
 	}
-	return summary, nil
+	return summary, addAlarmPeriods(ctx, q, summary, siteContext)
+}
+
+// addAlarmPeriods finds when each kind of alarm's rule was true from the summary's start, with the settings in effect
+// for the identity, for the alarms turned on and those that are not. All the rules are asked of one series, which
+// reads each metric once, and only if a rule asks of it.
+func addAlarmPeriods(ctx context.Context, q *sitedb.Queries, summary *sitemodels.Summary, siteContext *httputils.SiteContext) *apiutils.HTTPError {
+	now, values := time.Now(), siteContext.GetSettings().Values()
+	series := siteseries.Last(ctx, q, now.Sub(time.UnixMilli(summary.Since)), now, siteContext.GetSiteTimezone())
+	summary.AlarmPeriods = []sitemodels.SummaryAlarmPeriods{}
+	for _, alarm := range alarms.Every(values) {
+		// With no device chosen there is nothing for the device battery alarm to check
+		if battery, ok := alarm.(alarms.DeviceBatteryAlarm); ok && battery.Device == "" {
+			continue
+		}
+		periods, err := series.Periods(alarm.Rule(), alarm.Vars())
+		if err != nil {
+			slog.ErrorContext(ctx, "Error finding the summary's alarm periods", "alarm", alarm.Type(), "error", err)
+			return apiutils.ErrInternalServerError
+		}
+		if len(periods) == 0 {
+			continue
+		}
+		kind := sitemodels.SummaryAlarmPeriods{Type: string(alarm.Type()), Urgent: alarm.Type().Level() == alarms.Urgent, Enabled: alarms.TurnedOn(values, alarm.Type())}
+		for _, period := range periods {
+			kind.Periods = append(kind.Periods, sitemodels.SummaryAlarmPeriod{From: period.From.UnixMilli(), To: period.To.UnixMilli()})
+		}
+		summary.AlarmPeriods = append(summary.AlarmPeriods, kind)
+	}
+	return nil
 }
 
 // maxCGMRows caps the CGM readings the current glucose is cleaned from at trendLookback of them each minute from three

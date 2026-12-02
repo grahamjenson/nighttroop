@@ -16,7 +16,10 @@
     1. P2: Move the suggested reasons to `sugarql.SuggestionRules`, and remove `reasons.Suggest`
     1. P3: Write the Interventions report's "intervention before" with `Series.Where`
     1. P2: Add the loaders of the other metrics (carbs, insulin, IOB, COB, basal, site changes) to `utils/siteseries`
-    1. P2: Show when alarms were active on the summary (`Series.Periods`)
+    1. P3: The summary's alarm periods are of each alarm's condition, with the settings as they are now: show the
+       snoozes, and when a louder alarm quieted one
+    1. P3: The summary's alarm periods of a week take about 90 ms, as a rule is asked again at each reading:
+       make `Series.Periods` quicker over a long series
     1. P3: Control's SugarQL page reads glucose readings and device statuses only: it gets the other metrics with
        their loaders
 1. Cold days and thinning: not holding onto years of full data, keep only the necessary stuff.

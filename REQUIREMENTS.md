@@ -973,6 +973,24 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - A temp basal kept as a rate keeps its rate.
   - A temp basal kept as a multiplier, with no profile in force, gives no basal.
 
+#### Alarm periods
+
+- Under the graph, **When alarms were active** shows when the condition of each alarm was true in the graph's time.
+- Each alarm with a period has one row: its name, then its bars. An alarm with no period has no row.
+  - With no period for any alarm, the section does not show.
+  - The device battery alarm with no device has no row.
+- A bar is below its time on the graph, on a laptop and on a phone. It starts and ends with the period.
+- An alarm that is on says "on" and has solid bars. An alarm that is off says "off, would have been active" and has
+  outlined bars.
+- The bars of the urgent low and urgent high are red. The bars of the other alarms are amber.
+- Pointing at a bar shows the alarm's name, and the start and end of the period in the settings' timezone and formats.
+- The periods use the alarm settings in effect for the signed in identity, as they are now.
+- A period is when the alarm's rule was true. A snooze, a repeat and a louder alarm that quiets another do not
+  change it. A note below the rows says this.
+- `GET /summary` gives them as `alarm_periods`: for each alarm its `type`, `urgent`, `enabled`, and `periods` with
+  `from` and `to` in milliseconds.
+- The summary reads the readings and device statuses for the periods one time each, and only if a rule uses them.
+
 #### Periods and time in range
 
 - Today, yesterday, last week, last month: time in range, total daily dose, last sensor and site change.

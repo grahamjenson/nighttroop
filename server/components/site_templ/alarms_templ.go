@@ -26,8 +26,8 @@ var alarmNames = map[string]string{
 	"device_battery": "site.alarms.device_battery",
 }
 
-// alarmName is how the site's pages name the alarm, in the context's language, or "" for one they do not name
-func alarmName(ctx context.Context, id string) string {
+// AlarmName is how the site's pages name the alarm, in the context's language, or "" for one they do not name
+func AlarmName(ctx context.Context, id string) string {
 	if name, ok := alarmNames[id]; ok {
 		return i18n.T(ctx, name)
 	}
@@ -181,7 +181,7 @@ func AlarmRow(alarm *sitemodels.SiteAlarm) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var7 string
-			templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(i18n.T(ctx, "site.alarms.alarm", i18n.Data{"AlarmName": alarmName(ctx, alarm.ID)}))
+			templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(i18n.T(ctx, "site.alarms.alarm", i18n.Data{"AlarmName": AlarmName(ctx, alarm.ID)}))
 			if templ_7745c5c3_Err != nil {
 				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/alarms.templ`, Line: 77, Col: 93}
 			}
@@ -254,7 +254,7 @@ func AlarmRow(alarm *sitemodels.SiteAlarm) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var11 string
-			templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(i18n.T(ctx, "site.alarms.snoozed_until", i18n.Data{"AlarmName": alarmName(ctx, alarm.ID), "Until": snoozeEnd(ctx, *alarm.SnoozedUntil)}))
+			templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(i18n.T(ctx, "site.alarms.snoozed_until", i18n.Data{"AlarmName": AlarmName(ctx, alarm.ID), "Until": snoozeEnd(ctx, *alarm.SnoozedUntil)}))
 			if templ_7745c5c3_Err != nil {
 				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/alarms.templ`, Line: 95, Col: 141}
 			}
