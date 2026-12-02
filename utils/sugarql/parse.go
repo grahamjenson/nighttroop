@@ -290,7 +290,7 @@ func (p *parser) ask() (Query, *SyntaxError) {
 	}
 	is := Is{}
 	var err *SyntaxError
-	if is.Metric, is.Labels, err = p.selector(); err != nil {
+	if is.Metric, is.Labels, is.LabelVars, err = p.selector(); err != nil {
 		return nil, err
 	}
 	if slices.Contains(operators, p.peek()) {
@@ -306,7 +306,7 @@ func (p *parser) ask() (Query, *SyntaxError) {
 func (p *parser) function(name string) (Query, *SyntaxError) {
 	agg := Agg{Func: name}
 	var err *SyntaxError
-	if agg.Metric, agg.Labels, err = p.selector(); err != nil {
+	if agg.Metric, agg.Labels, agg.LabelVars, err = p.selector(); err != nil {
 		return nil, err
 	}
 	if p.take("[") {
@@ -332,7 +332,7 @@ func (p *parser) function(name string) (Query, *SyntaxError) {
 	}
 	// Prometheus's way to say that a metric has no value in a range
 	if name == "absent_over_time" {
-		return Window{Of: Is{Metric: agg.Metric, Labels: agg.Labels}, Quant: None, Dir: Back, Span: agg.Range}, nil
+		return Window{Of: Is{Metric: agg.Metric, Labels: agg.Labels, LabelVars: agg.LabelVars}, Quant: None, Dir: Back, Span: agg.Range}, nil
 	}
 	if agg.Op = p.peek(); !slices.Contains(operators, agg.Op) {
 		return nil, p.fail(0, "an operator is expected after %s(...), not %q", name, agg.Op)
@@ -345,33 +345,42 @@ func (p *parser) function(name string) (Query, *SyntaxError) {
 }
 
 // selector reads a metric's name and, in curly brackets, the labels it must have: battery{device="phone"}
-func (p *parser) selector() (string, map[string]string, *SyntaxError) {
+func (p *parser) selector() (string, map[string]string, map[string]string, *SyntaxError) {
 	name := p.next()
 	if !metric(name) {
-		return "", nil, p.fail(1, "%q is not a metric", name)
+		return "", nil, nil, p.fail(1, "%q is not a metric", name)
 	}
 	if !p.take("{") {
-		return name, nil, nil
+		return name, nil, nil, nil
 	}
-	labels := map[string]string{}
+	var labels, variables map[string]string
 	for {
 		label := p.next()
 		if !metric(label) {
-			return "", nil, p.fail(1, "%q is not a label", label)
+			return "", nil, nil, p.fail(1, "%q is not a label", label)
 		}
 		if err := p.expect("="); err != nil {
-			return "", nil, err
+			return "", nil, nil, err
 		}
-		value := p.next()
-		if len(value) < 2 || value[0] != '"' {
-			return "", nil, p.fail(1, "a label's value is expected in quotes, not %q", value)
+		switch value := p.next(); {
+		case len(value) > 1 && value[0] == '$' && !strings.Contains(value, "::"):
+			if variables == nil {
+				variables = map[string]string{}
+			}
+			variables[label] = value[1:]
+		case len(value) < 2 || value[0] != '"':
+			return "", nil, nil, p.fail(1, "a label's value is expected in quotes or as a variable, not %q", value)
+		default:
+			if labels == nil {
+				labels = map[string]string{}
+			}
+			labels[label] = value[1 : len(value)-1]
 		}
-		labels[label] = value[1 : len(value)-1]
 		if !p.take(",") {
 			if err := p.expect("}"); err != nil {
-				return "", nil, err
+				return "", nil, nil, err
 			}
-			return name, labels, nil
+			return name, labels, variables, nil
 		}
 	}
 }

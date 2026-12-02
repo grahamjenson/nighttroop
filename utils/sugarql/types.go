@@ -36,6 +36,25 @@ var Types = map[string]Type{
 }
 
 // wrong is why a value is not one of the type, or "" when it is one
+// Text is the type of a variable that is the value of a label, as a device's name
+var Text = Type{Name: "text"}
+
+// wrongValue is why a variable's value is not one of the type, or "" when it is: text for a label, and a number of
+// the type for any other
+func (t Type) wrongValue(value any) string {
+	text, isText := value.(string)
+	number, isNumber := Vars{"": value}.number("")
+	switch {
+	case t.Name == Text.Name && !isText:
+		return fmt.Sprintf("%v is not text, as the value of a label is", value)
+	case t.Name == Text.Name:
+		return ""
+	case !isNumber:
+		return fmt.Sprintf("%q is not a number, as %s is", text, t.Name)
+	}
+	return t.wrong(number)
+}
+
 func (t Type) wrong(value float64) string {
 	text := strconv.FormatFloat(value, 'f', -1, 64)
 	switch {
@@ -141,5 +160,17 @@ func VariableTypes(q Query, schema Schema) map[string]Type {
 		}
 		types[n.number.Var] = typ
 	}
+	visit(q, func(q Query) {
+		variables := map[string]string{}
+		switch q := q.(type) {
+		case Is:
+			variables = q.LabelVars
+		case Agg:
+			variables = q.LabelVars
+		}
+		for _, name := range variables {
+			types[name] = Text
+		}
+	})
 	return types
 }

@@ -1729,8 +1729,12 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
   - A setting that is not a value its rule can have is an error of the check, not an alarm that stays quiet.
   - A check asks the rules of one series of the site (`utils/siteseries`), which reads from the database only the
     metrics that the rules ask of.
-  - The low device battery alarm uses the newest battery that a device said. It stops when the newest status of the
-    device is more than 28 hours old.
+  - The low device battery alarm is for one device: the phone of the person with diabetes. The setting
+    `alarm_device_battery_low_device` is the name that the device gives its statuses.
+    - With no device set, the alarm uses the first name of `alarm_device_battery_low_devices`. With no name there,
+      it checks nothing.
+    - The alarm uses the newest battery that the device said. It stops when the newest status of the device is more
+      than 28 hours old.
   - With no reading for 4 hours, only the urgent low, urgent high and no data alarms stay active. An alarm that
     waits for some minutes stops that many minutes sooner.
 - An active alarm shows live in a banner below the header on all pages, and can be snoozed.

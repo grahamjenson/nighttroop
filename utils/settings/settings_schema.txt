@@ -44,3 +44,4 @@ alarms.device_battery_low.devices *types.DeviceNames alarm_device_battery_low_de
 alarms.low_reservoir.enabled *bool alarm_low_reservoir_enabled
 alarms.low_reservoir.units *int64 alarm_low_reservoir_units
 notifications.enabled *bool notifications_enabled
+alarms.device_battery_low.device *string alarm_device_battery_low_device

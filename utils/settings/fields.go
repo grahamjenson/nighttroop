@@ -88,6 +88,7 @@ var allSettings, byName = func() ([]field, map[string]field) {
 		settingAt(AlarmDeviceBatteryLowPercent, "alarms.device_battery_low.percent"),
 		settingAt(AlarmDeviceBatteryLowMinutes, "alarms.device_battery_low.minutes"),
 		settingAt(AlarmDeviceBatteryLowDevicesJson, "alarms.device_battery_low.devices"),
+		settingAt(AlarmDeviceBatteryLowDevice, "alarms.device_battery_low.device"),
 		settingAt(AlarmLowReservoirEnabled, "alarms.low_reservoir.enabled"),
 		settingAt(AlarmLowReservoirUnits, "alarms.low_reservoir.units"),
 		settingAt(NotificationsEnabled, "notifications.enabled"),

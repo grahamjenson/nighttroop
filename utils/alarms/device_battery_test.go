@@ -35,10 +35,10 @@ func TestDeviceBattery(t *testing.T) {
 		{"a status from a clock that is ahead", map[string][]status{"phone": {{At: now + 2*minute, BatteryPercent: battery(10)}}}, true},
 		{"no status for its minutes", map[string][]status{"phone": {{At: old, BatteryPercent: battery(90)}}}, true},
 		{"no status for its minutes, charging when it was last heard from", map[string][]status{"phone": {{At: old, Charging: true}}}, true},
-		{"any one listed device", map[string][]status{"phone": {{At: fresh, BatteryPercent: battery(90)}}, "pixel": {{At: fresh, BatteryPercent: battery(10)}}}, true},
-		{"a low phone that charges and a full pixel that does not", map[string][]status{"phone": {{At: fresh, BatteryPercent: battery(10), Charging: true}}, "pixel": {{At: fresh, BatteryPercent: battery(90)}}}, false},
-		{"a full phone that charges and a low pixel that does not", map[string][]status{"phone": {{At: fresh, BatteryPercent: battery(90), Charging: true}}, "pixel": {{At: fresh, BatteryPercent: battery(10)}}}, true},
-		{"a device that is not listed", map[string][]status{"other": {{At: old, BatteryPercent: battery(1)}}}, false},
+		{"another device that is low", map[string][]status{"phone": {{At: fresh, BatteryPercent: battery(90)}}, "pixel": {{At: fresh, BatteryPercent: battery(10)}}}, false},
+		{"a low phone that charges and another device that does not", map[string][]status{"phone": {{At: fresh, BatteryPercent: battery(10), Charging: true}}, "pixel": {{At: fresh, BatteryPercent: battery(90)}}}, false},
+		{"a low phone that does not charge and another device that does", map[string][]status{"phone": {{At: fresh, BatteryPercent: battery(10)}}, "pixel": {{At: fresh, BatteryPercent: battery(90), Charging: true}}}, true},
+		{"only another device, which went quiet", map[string][]status{"other": {{At: old, BatteryPercent: battery(1)}}}, false},
 	}
 	for _, tt := range tests {
 		s := seriesOf(now, nil)
@@ -52,7 +52,7 @@ func TestDeviceBattery(t *testing.T) {
 				s.Set(sugarql.Charging, at, map[bool]float64{true: 1}[status.Charging], "device", device)
 			}
 		}
-		active, err := IsActive(DeviceBatteryAlarm{Percent: 20, Minutes: 30, Devices: []string{"phone", "pixel"}}, s, now)
+		active, err := IsActive(DeviceBatteryAlarm{Percent: 20, Minutes: 30, Device: "phone"}, s, now)
 		require.NoError(t, err)
 		require.Equal(t, tt.active, active, tt.name)
 	}
@@ -66,7 +66,7 @@ func TestCheckRefusesSettingsItsRuleCannotHave(t *testing.T) {
 	}{
 		{"a low that is not a glucose", LowAlarm{Mgdl: 5, Minutes: 15}},
 		{"minutes that are less than none", HighAlarm{Mgdl: 180, Minutes: -5}},
-		{"a percent over 100", DeviceBatteryAlarm{Percent: 120, Minutes: 30, Devices: []string{"phone"}}},
+		{"a percent over 100", DeviceBatteryAlarm{Percent: 120, Minutes: 30, Device: "phone"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

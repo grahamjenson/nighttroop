@@ -1,6 +1,10 @@
 package alarms
 
-import "nighttroop.t1d.nz/utils/settings"
+import (
+	"cmp"
+
+	"nighttroop.t1d.nz/utils/settings"
+)
 
 // FromSettings is the alarms turned on in the settings in effect for an identity, in the order they are checked
 func FromSettings(v settings.SettingsValues) []Alarm {
@@ -30,9 +34,11 @@ func FromSettings(v settings.SettingsValues) []Alarm {
 	if on.NoData.Enabled {
 		alarms = append(alarms, NoDataAlarm{Minutes: on.NoData.Minutes})
 	}
-	// With no devices listed there is nothing for it to check
-	if battery := on.DeviceBatteryLow; battery.Enabled && len(battery.Devices) > 0 {
-		alarms = append(alarms, DeviceBatteryAlarm{Percent: float64(battery.Percent), Minutes: battery.Minutes, Devices: battery.Devices})
+	// With no device chosen it checks the first of the devices it was given when it checked a list of them, and
+	// with none there is nothing for it to check
+	battery := on.DeviceBatteryLow
+	if device := cmp.Or(battery.Device, cmp.Or(battery.Devices...)); battery.Enabled && device != "" {
+		alarms = append(alarms, DeviceBatteryAlarm{Percent: float64(battery.Percent), Minutes: battery.Minutes, Device: device})
 	}
 	return alarms
 }

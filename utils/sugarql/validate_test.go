@@ -20,6 +20,9 @@ func TestARuleAPersonWroteIsChecked(t *testing.T) {
 		// Rules with nothing wrong
 		{"glucose < $low for 15m and (carbs or insulin in last 30m)", named, nil},
 		{`hour < 6 and no glucose_reading for 15m and battery{device="phone"} < 20`, named, nil},
+		{"battery{device=$device} < 20", Check{Values: Vars{"device": "phone"}}, nil},
+		{"battery{device=$device} < 20", Check{Vars: []string{"percent"}}, []Issue{{"unknown_variable", "$device is not a variable: use $percent", 15, "$device"}}},
+		{"battery{device=$device} < 20", Check{Values: Vars{"device": 3}}, []Issue{{"out_of_range", "$device of 3 is not text, as the value of a label is", 15, "$device"}}},
 		{"glucose < $low for $minutes", bounded, nil},
 		{"count_over_time(glucose[1h]) > 0", bounded, nil},
 		{"carbs then insulin within 2h then glucose < 70 within 2h", bounded, nil},

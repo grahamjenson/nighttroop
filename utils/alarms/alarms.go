@@ -193,37 +193,27 @@ var noDataRule = sugarql.MustParse("count_over_time(glucose_reading) > 0 and no 
 func (NoDataAlarm) Rule() sugarql.Query  { return noDataRule }
 func (a NoDataAlarm) Vars() sugarql.Vars { return sugarql.Vars{"no_data_minutes": float64(a.Minutes)} }
 
-// DeviceBatteryAlarm is active while any of its Devices is under Percent battery and not charging, by the newest it
-// said of each, or has sent no status for Minutes. A device that has never sent one is not alarmed for, as no data
-// is not. It alerts every 30 minutes.
+// DeviceBatteryAlarm is active while its Device is under Percent battery and not charging, by the newest it said of
+// each, or has sent no status for Minutes. A device that has never sent one is not alarmed for, as no data is not.
+// It alerts every 30 minutes.
 type DeviceBatteryAlarm struct {
 	Percent float64
 	Minutes int64
-	Devices []string
+	// Device is the name the device gives its statuses, which its person chooses: the phone of the person with
+	// diabetes
+	Device string
 }
 
 func (DeviceBatteryAlarm) Type() Type      { return DeviceBattery }
 func (DeviceBatteryAlarm) RepeatMs() int64 { return 30 * minute }
 func (DeviceBatteryAlarm) QuietedBy() Type { return "" }
 
-// Rule is the rule of each of its devices, joined with "or": the metrics of a device have the label device
-func (a DeviceBatteryAlarm) Rule() sugarql.Query {
-	rule := sugarql.Or{}
-	for _, device := range a.Devices {
-		of := map[string]string{"device": device}
-		last := func(metric, op string, value sugarql.Number) sugarql.Query {
-			return sugarql.Agg{Func: "last_over_time", Metric: metric, Labels: of, Op: op, Value: value}
-		}
-		rule = append(rule,
-			sugarql.And{last(sugarql.Battery, "<", sugarql.Number{Var: "percent"}), sugarql.Not{Of: last(sugarql.Charging, "=", sugarql.Number{Value: 1})}},
-			sugarql.And{sugarql.Agg{Func: "count_over_time", Metric: sugarql.DeviceStatus, Labels: of, Op: ">", Value: sugarql.Number{}},
-				sugarql.Window{Of: sugarql.Is{Metric: sugarql.DeviceStatus, Labels: of}, Quant: sugarql.None, Dir: sugarql.Back, Span: sugarql.Span{Var: "battery_minutes"}}})
-	}
-	return rule
-}
+var deviceBatteryRule = sugarql.MustParse("(last_over_time(battery{device=$device}) < $percent and not last_over_time(charging{device=$device}) = 1) or " +
+	"(count_over_time(device_status{device=$device}) > 0 and no device_status{device=$device} for $battery_minutes)")
 
+func (DeviceBatteryAlarm) Rule() sugarql.Query { return deviceBatteryRule }
 func (a DeviceBatteryAlarm) Vars() sugarql.Vars {
-	return sugarql.Vars{"percent": a.Percent, "battery_minutes": float64(a.Minutes)}
+	return sugarql.Vars{"percent": a.Percent, "battery_minutes": float64(a.Minutes), "device": a.Device}
 }
 
 // schema is the catalog's metrics with glucose the newest reading however old it is: an alarm of glucose is

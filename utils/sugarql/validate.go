@@ -2,6 +2,7 @@ package sugarql
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -124,6 +125,15 @@ func Validate(text string, check Check) (Query, []Issue) {
 			add("span_too_long", written, "%s is too long: a rule looks at most %s", s, Span{Length: check.MaxSpan})
 		}
 	}
+	// A variable that is a label's value is one a person can name, and text
+	labelled := func(variables map[string]string) {
+		for _, variable := range slices.Sorted(maps.Values(variables)) {
+			number(Number{Var: variable})
+			if value, given := check.Values[variable]; given && Text.wrongValue(value) != "" {
+				add("out_of_range", "$"+variable, "$%s of %s", variable, Text.wrongValue(value))
+			}
+		}
+	}
 	name := func(metric string) {
 		if _, ok := check.Metrics[metric]; check.Metrics != nil && !ok && metric != Hour {
 			known := []string{Hour}
@@ -138,9 +148,11 @@ func Validate(text string, check Check) (Query, []Issue) {
 		case Is:
 			name(q.Metric)
 			number(q.Value)
+			labelled(q.LabelVars)
 		case Agg:
 			name(q.Metric)
 			number(q.Value)
+			labelled(q.LabelVars)
 			span(q.Range)
 			span(q.Offset)
 			span(q.Ahead)
@@ -184,8 +196,8 @@ func Validate(text string, check Check) (Query, []Issue) {
 			}
 		case of[n.number.Var] != "" && of[n.number.Var] != typ:
 			add("type_conflict", part, "$%s is compared as %s and as %s: use two variables", n.number.Var, of[n.number.Var], typ)
-		case given && Types[typ].wrong(value) != "":
-			add("out_of_range", part, "$%s of %s", n.number.Var, Types[typ].wrong(value))
+		case given && Types[typ].wrongValue(value) != "":
+			add("out_of_range", part, "$%s of %s", n.number.Var, Types[typ].wrongValue(value))
 		}
 		if n.number.Var != "" && of[n.number.Var] == "" {
 			of[n.number.Var] = typ

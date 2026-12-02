@@ -160,6 +160,8 @@ A rule is true or false at one time.
 - `for` is for the time or more. `glucose > 180 for 30m` is true when glucose is more than 180 for 30 minutes or
   more. `no glucose_reading for 20m` is true when the newest reading is exactly 20 minutes old.
 - Without a range, a function uses all the values before: `count_over_time(glucose_reading) > 0`.
+- A variable can be the value of a label: `battery{device=$device}`, with `sugarql.Vars{"device": "phone"}`. Such a
+  variable is text.
 - A variable starts with `$`: `glucose < $low`. The caller gives its value when it asks the rule:
   `sugarql.Vars{"low": 70}`. Where a rule has a time, a variable is in minutes: `glucose < $low for $low_minutes`.
 - Each variable that a rule names must have a value. If one does not, each way to ask the rule returns an error:
@@ -375,7 +377,7 @@ suggestion rules compare each rule with the code of today, for the same data.
 | `fast_rise` | `delta(glucose[$rise_minutes]) >= $rise at last glucose_reading` |
 | `fast_drop` | `delta(glucose[$drop_minutes]) <= -$drop at last glucose_reading` |
 | `no_data` | `count_over_time(glucose_reading) > 0 and no glucose_reading for $no_data_minutes` |
-| `device_battery` | For each device of the alarm, joined with `or`: `(last_over_time(battery{device="phone"}) < $percent and not last_over_time(charging{device="phone"}) = 1) or (count_over_time(device_status{device="phone"}) > 0 and no device_status{device="phone"} for $battery_minutes)` |
+| `device_battery` | `(last_over_time(battery{device=$device}) < $percent and not last_over_time(charging{device=$device}) = 1) or (count_over_time(device_status{device=$device}) > 0 and no device_status{device=$device} for $battery_minutes)` |
 
 - A check asks each rule of one series of the site (`utils/siteseries`), at the time now. No alarm has code of its
   own for this:
@@ -448,6 +450,7 @@ The alarms pass the tests that they had before they moved to their rules. These 
 | Topic | Before | With SugarQL |
 |---|---|---|
 | Battery of a device | The battery of its newest status | The newest battery that a status had |
+| Devices of the battery alarm | Each device of a list | One device, which a person sets. With none set, the first of the list. |
 | A device that stops | The alarm stays active | The alarm stops when the newest status is more than 28 hours old |
 | No reading for a long time | Each alarm that was active stays active | `low`, `high`, `predicted_low`, `fast_rise` and `fast_drop` stop when the newest reading is more than 4 hours old, less the minutes that the alarm waits. `urgent_low`, `urgent_high` and `no_data` stay active. |
 | A setting that its rule cannot have | Checked with the value | An error of the check |

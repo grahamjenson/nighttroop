@@ -44,8 +44,9 @@ func TestWhatARuleReads(t *testing.T) {
 		{"carbs then insulin within 20m then glucose < 70 within 2h until cob > 5", []string{Carbs, COB, Glucose, Insulin}, nil, Hold, 140 * time.Minute, 1 + 21 + 141 + 141},
 		{"insulin then carbs within $wait until cob > 5 in last 1h", []string{Carbs, COB, Insulin}, []string{"wait"}, Hold + time.Hour, 20 * time.Minute, 1 + 21 + 21*61},
 		{`battery{device="phone"} < $percent`, []string{Battery}, []string{"percent"}, time.Hour, 0, 1},
+		{`battery{device=$device} < $percent and no device_status{device=$device} for 30m`, []string{Battery, DeviceStatus}, []string{"device", "percent"}, time.Hour, 0, 1 + 31},
 	}
-	vars := Vars{"low": 70, "minutes": 20, "drop": 15, "ahead": 30, "wait": 20, "percent": 20}
+	vars := Vars{"low": 70, "minutes": 20, "drop": 15, "ahead": 30, "wait": 20, "percent": 20, "device": "phone"}
 	for _, tt := range tests {
 		t.Run(tt.rule, func(t *testing.T) {
 			query := mustParse(t, tt.rule)
@@ -185,6 +186,7 @@ func TestTheTypeOfAVariable(t *testing.T) {
 		{"delta(battery[1h]) < $fall", map[string]string{"fall": "number"}},
 		{"predict_linear(glucose[15m], $ahead) < $low", map[string]string{"ahead": "minutes", "low": "glucose"}},
 		{"sum_over_time(carbs[1h] offset $ago) > 0", map[string]string{"ago": "minutes"}},
+		{`battery{device=$device} < $percent`, map[string]string{"device": "text", "percent": "percent"}},
 		{"max_over_time(glucose[1h]) > $high and sum_over_time(carbs[2h]) > $carbs", map[string]string{"high": "glucose", "carbs": "grams"}},
 		{"count_over_time(glucose[1h]) < $few", map[string]string{"few": "count"}},
 		{"insulin then carbs within $wait until glucose < $low", map[string]string{"wait": "minutes", "low": "glucose"}},

@@ -14,7 +14,7 @@ var every = []Alarm{
 	UrgentLowAlarm{Mgdl: 54}, LowAlarm{Mgdl: 70, Minutes: 15}, PredictedLowAlarm{Mgdl: 70, Minutes: 30},
 	UrgentHighAlarm{Mgdl: 250}, HighAlarm{Mgdl: 180, Minutes: 30}, FastRiseAlarm{Mgdl: 30, Minutes: 15},
 	FastDropAlarm{Mgdl: 30, Minutes: 15}, NoDataAlarm{Minutes: 20},
-	DeviceBatteryAlarm{Percent: 20, Minutes: 30, Devices: []string{"phone"}},
+	DeviceBatteryAlarm{Percent: 20, Minutes: 30, Device: "phone"},
 }
 
 // Each kind of alarm has its own rule, which is shown to a person as its string: the string reads back to the same

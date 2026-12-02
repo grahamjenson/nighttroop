@@ -13,7 +13,6 @@ import (
 	"nighttroop.t1d.nz/data/sql/livedb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
-	datatypes "nighttroop.t1d.nz/data/types"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/testutils"
@@ -351,10 +350,10 @@ func (r *rig) status(device string, battery float64, charging bool) {
 func TestDeviceBatteryAlarm(t *testing.T) {
 	r := newRig(t)
 	identity := r.identities()[0]
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{DeviceBatteryLow: settings.BatteryAlarm{Enabled: new(true), Devices: &datatypes.DeviceNames{"phone"}}}})}))
+	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{DeviceBatteryLow: settings.BatteryAlarm{Enabled: new(true), Device: new("phone")}}})}))
 
 	r.status("other", 5, false)
-	require.Empty(t, r.check(false), "only listed devices are checked")
+	require.Empty(t, r.check(false), "only the device chosen is checked")
 	r.status("phone", 50, false)
 	require.Empty(t, r.check(false))
 

@@ -110,6 +110,7 @@ type BatteryAlarm struct {
 	Percent *int64             `json:"percent,omitempty"`
 	Minutes *int64             `json:"minutes,omitempty"`
 	Devices *types.DeviceNames `json:"devices,omitempty"`
+	Device  *string            `json:"device,omitempty"`
 }
 
 // ReservoirAlarm is the alarm for a pump's reservoir running low
