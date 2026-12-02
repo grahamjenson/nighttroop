@@ -302,7 +302,7 @@ The rule can also change: compare `glucose < $low for 10m` with `glucose < $low 
 
 - A period has exact times. Its end is the first time that the answer is different. `carbs` is true for 1
   millisecond.
-- A replay does not ask the rule at each millisecond. The answer of a rule changes only when a value that it reads
+- In a replay, the answer of a rule changes only when a value that it reads
   comes, or when a hold, a range or a window of such a value ends. The engine asks the rule at those times only.
   A test asks each rule at each second and compares.
 - `Where` and `Matches` give one match for each period: the time that the rule starts to be true.
