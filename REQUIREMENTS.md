@@ -1724,6 +1724,9 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - Each off by default: urgent low, low, predicted low, high, urgent high, fast rise, fast drop, no data, low device
   battery, low reservoir.
 - Site alarms are each identity's default, which it can change.
+- The condition of each alarm is a SugarQL rule (`docs/sugarql.md`, "Alarms"). An alarm is active while its rule is
+  true.
+  - A setting that is not a value its rule can have is an error of the check, not an alarm that stays quiet.
 - An active alarm shows live in a banner below the header on all pages, and can be snoozed.
 - A snoozed alarm's row in the banner says when the snooze ends, as "Snoozed: Urgent high until 14:35": in the
   settings' timezone and time format, with no seconds.

@@ -313,7 +313,7 @@ func (s *Series) value(key string, at, hold int64) (float64, bool) {
 
 // aggregate is a function of a metric's values from a time to another, and whether it has a value. The functions
 // have Prometheus's names: last_over_time, sum_over_time, count_over_time, min_over_time, max_over_time,
-// avg_over_time, delta (the newest less the oldest) and predict_linear (see Agg).
+// avg_over_time, delta (the newest less the oldest), predict_linear and extrapolate (see Agg).
 func (s *Series) aggregate(function, key string, first, last int64, ahead time.Duration) (float64, bool) {
 	entries := s.between(key, first, last)
 	n, total, low, high := float64(len(entries)), 0.0, math.Inf(1), math.Inf(-1)
@@ -337,6 +337,10 @@ func (s *Series) aggregate(function, key string, first, last int64, ahead time.D
 		return total / n, true
 	case function == "delta":
 		return entries[len(entries)-1].value - entries[0].value, n > 1
+	case function == "extrapolate" && n > 1:
+		// The newest value, going on for the time ahead as it went from the oldest
+		oldest, newest := entries[0], entries[len(entries)-1]
+		return newest.value + (newest.value-oldest.value)/float64(newest.at-oldest.at)*float64(ahead.Milliseconds()), true
 	case function == "predict_linear" && n > 1:
 		// The line of least squares through the values, as Prometheus draws it, from the newest value
 		newest, meanAt, mean, over, under := entries[len(entries)-1].at, 0.0, total/n, 0.0, 0.0

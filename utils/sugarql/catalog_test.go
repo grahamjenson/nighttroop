@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/reasons"
 )
 
@@ -19,67 +18,56 @@ func rule(t *testing.T, rules Rules, name string) Query {
 	return nil
 }
 
-// Each alarm's rule is active when the alarm's code of today is, for the same readings each 5 minutes
+// Each alarm's rule is active when its alarm is to be, for readings each 5 minutes. The alarms are checked by these
+// rules (utils/alarms), whose tests have the rest of what an alarm does.
 func TestAlarmRulesAreTheAlarmsOfToday(t *testing.T) {
 	vars := Vars{"urgent_low": 54, "low": 70, "low_minutes": 15, "high": 180, "high_minutes": 30, "urgent_high": 250,
 		"rise": 30, "rise_minutes": 15, "drop": 30, "drop_minutes": 15, "predict_minutes": 30, "no_data_minutes": 20}
-	today := map[alarms.Type]alarms.Alarm{
-		alarms.UrgentLow: alarms.UrgentLowAlarm{Mgdl: 54}, alarms.Low: alarms.LowAlarm{Mgdl: 70, Minutes: 15},
-		alarms.PredictedLow: alarms.PredictedLowAlarm{Mgdl: 70, Minutes: 30}, alarms.UrgentHigh: alarms.UrgentHighAlarm{Mgdl: 250},
-		alarms.High: alarms.HighAlarm{Mgdl: 180, Minutes: 30}, alarms.FastRise: alarms.FastRiseAlarm{Mgdl: 30, Minutes: 15},
-		alarms.FastDrop: alarms.FastDropAlarm{Mgdl: 30, Minutes: 15}, alarms.NoData: alarms.NoDataAlarm{Minutes: 20},
-	}
+	kinds := []string{"urgent_low", "low", "predicted_low", "urgent_high", "high", "fast_rise", "fast_drop", "no_data"}
 	// The readings, the oldest first, each 5 minutes; 0 is a reading that did not come. Now is after minutes after
 	// the newest.
 	tests := []struct {
 		name     string
 		readings []float64
 		after    int
-		active   []alarms.Type
+		active   []string
 	}{
 		{"steady in range", []float64{100, 101, 100, 99, 100, 100, 101, 100}, 1, nil},
 		{"no readings", nil, 0, nil},
-		{"one reading under the urgent low", []float64{50}, 1, []alarms.Type{alarms.UrgentLow}},
-		{"just low", []float64{100, 100, 65}, 1, []alarms.Type{alarms.FastDrop, alarms.PredictedLow}},
-		{"low for 20 minutes", []float64{100, 90, 65, 64, 63, 62, 61}, 1, []alarms.Type{alarms.Low, alarms.PredictedLow}},
-		{"low for 20 minutes with a reading that did not come", []float64{100, 65, 64, 0, 63, 62}, 1, []alarms.Type{alarms.Low, alarms.PredictedLow}},
-		{"urgent low", []float64{80, 70, 60, 50}, 1, []alarms.Type{alarms.UrgentLow, alarms.FastDrop, alarms.PredictedLow}},
-		{"high for 35 minutes", []float64{190, 191, 190, 192, 190, 191, 190, 190}, 1, []alarms.Type{alarms.High}},
-		{"high for 10 minutes", []float64{150, 150, 190, 190, 190}, 1, []alarms.Type{alarms.FastRise}},
-		{"urgent high", []float64{240, 245, 250, 255, 260, 262, 263, 264}, 1, []alarms.Type{alarms.UrgentHigh, alarms.High}},
-		{"rising fast", []float64{100, 110, 125, 140}, 1, []alarms.Type{alarms.FastRise}},
-		{"falling fast to a low", []float64{140, 125, 110, 95}, 1, []alarms.Type{alarms.FastDrop, alarms.PredictedLow}},
-		{"falling slowly to a low", []float64{100, 96, 92, 88}, 1, []alarms.Type{alarms.PredictedLow}},
-		{"no reading for 30 minutes", []float64{100, 100, 100}, 30, []alarms.Type{alarms.NoData}},
+		{"one reading under the urgent low", []float64{50}, 1, []string{"urgent_low"}},
+		{"just low", []float64{100, 100, 65}, 1, []string{"fast_drop", "predicted_low"}},
+		{"low for 20 minutes", []float64{100, 90, 65, 64, 63, 62, 61}, 1, []string{"low", "predicted_low"}},
+		{"low for 20 minutes with a reading that did not come", []float64{100, 65, 64, 0, 63, 62}, 1, []string{"low", "predicted_low"}},
+		{"urgent low", []float64{80, 70, 60, 50}, 1, []string{"urgent_low", "fast_drop", "predicted_low"}},
+		{"high for 35 minutes", []float64{190, 191, 190, 192, 190, 191, 190, 190}, 1, []string{"high"}},
+		{"high for 10 minutes", []float64{150, 150, 190, 190, 190}, 1, []string{"fast_rise"}},
+		{"urgent high", []float64{240, 245, 250, 255, 260, 262, 263, 264}, 1, []string{"urgent_high", "high"}},
+		{"rising fast", []float64{100, 110, 125, 140}, 1, []string{"fast_rise"}},
+		{"falling fast to a low", []float64{140, 125, 110, 95}, 1, []string{"fast_drop", "predicted_low"}},
+		{"falling slowly to a low", []float64{100, 96, 92, 88}, 1, []string{"predicted_low"}},
+		{"no reading for 30 minutes", []float64{100, 100, 100}, 30, []string{"no_data"}},
 		{"no reading for 10 minutes", []float64{100, 100, 100}, 10, nil},
-		{"low, then no reading for 30 minutes", []float64{65, 64, 63, 62}, 30, []alarms.Type{alarms.Low, alarms.PredictedLow, alarms.NoData}},
+		{"low, then no reading for 30 minutes", []float64{65, 64, 63, 62}, 30, []string{"low", "predicted_low", "no_data"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			newest := noon
 			now := newest.Add(minutes(tt.after))
 			s := New(now.Add(-6*time.Hour), now, time.UTC)
-			var readings []alarms.Reading
 			for i, mgdl := range tt.readings {
 				if at := newest.Add(minutes(5 * (i + 1 - len(tt.readings)))); mgdl > 0 {
 					s.Add(GlucoseReading, at, mgdl)
-					readings = append(readings, alarms.Reading{At: at.UnixMilli(), Mgdl: mgdl})
 				}
 			}
-			var active []alarms.Type
-			for _, kind := range alarms.Types {
-				alarm, ok := today[kind]
-				if !ok {
-					continue
-				}
+			var active []string
+			for _, kind := range kinds {
 				// A rule of glucose is asked at the newest reading, and no data now
-				query, is := rule(t, AlarmRules, string(kind)), false
-				if at, has := s.Newest(Glucose); kind == alarms.NoData {
+				query, is := rule(t, AlarmRules, kind), false
+				if at, has := s.Newest(Glucose); kind == "no_data" {
 					is = isNow(t, s, query, vars)
 				} else if has {
 					is = isAt(t, s, query, at, vars)
 				}
-				require.Equal(t, alarm.IsActive(readings, now.UnixMilli()), is, kind)
 				if is {
 					active = append(active, kind)
 				}
@@ -92,7 +80,7 @@ func TestAlarmRulesAreTheAlarmsOfToday(t *testing.T) {
 // The device battery rule is asked of each device's statuses: a low battery that is not charging, or no status for
 // the minutes, after at least one. The alarm is active if it is of any device.
 func TestDeviceBatteryRule(t *testing.T) {
-	vars, query := Vars{"percent": 20, "battery_minutes": 30}, rule(t, AlarmRules, string(alarms.DeviceBattery))
+	vars, query := Vars{"percent": 20, "battery_minutes": 30}, rule(t, AlarmRules, "device_battery")
 	type status struct {
 		ago               int
 		battery, charging float64
@@ -112,16 +100,13 @@ func TestDeviceBatteryRule(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s, statuses := series(noon), map[string]alarms.DeviceStatus{}
+			s := series(noon)
 			for device, status := range tt.devices {
 				at := noon.Add(minutes(60 - status.ago))
 				s.Add(DeviceStatus, at, 1, "device", device)
 				s.Set(Battery, at, status.battery, "device", device)
 				s.Set(Charging, at, status.charging, "device", device)
-				statuses[device] = alarms.DeviceStatus{At: at.UnixMilli(), BatteryPercent: &status.battery, Charging: status.charging == 1}
 			}
-			today := alarms.DeviceBatteryAlarm{Percent: 20, Minutes: 30, Devices: []string{"phone", "pump"}, Statuses: statuses}
-			require.Equal(t, tt.want, today.IsActive(nil, noon.Add(time.Hour).UnixMilli()))
 			active := false
 			for _, device := range s.Values("device") {
 				active = active || isNow(t, s.With("device", device), query, vars)

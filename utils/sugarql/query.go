@@ -59,7 +59,7 @@ func Variables(q Query) []string {
 		case Is:
 			add(q.Value.Var)
 		case Agg:
-			add(q.Value.Var, q.Range.Var, q.Ahead.Var)
+			add(q.Value.Var, q.Range.Var, q.Offset.Var, q.Ahead.Var)
 		case Window:
 			add(q.Span.Var)
 		case Seq:
@@ -240,8 +240,10 @@ func (q Is) String() string {
 //	max_over_time(glucose[30m]) < 70          also min_, avg_, sum_, count_ and last_over_time
 //	count_over_time(glucose) > 0              with no range, all the values before
 //	predict_linear(glucose[15m], 30m) < 70    what the metric will be the time Ahead, on the line through the range
+//	extrapolate(glucose[15m], 30m) < 70       the same, on the line from the oldest value of the range to the newest
+//	count_over_time(glucose_reading[10m] offset 5m) > 0    the range that ended the Offset before the time
 //
-// A count and a sum of no values are 0. Another function with no values, or delta and predict_linear with one, has
+// A count and a sum of no values are 0. Another function with no values, or delta, predict_linear and extrapolate with one, has
 // no value: an event's answer is then False and a state's Unknown. Unlike Prometheus, a range has both its ends,
 // delta is not stretched to the ends of the range, and predict_linear is the time Ahead of the newest value, not of
 // the time it is asked at, so an answer changes only when a value comes into the range or goes out of it.
@@ -250,12 +252,14 @@ type Agg struct {
 	Metric string
 	Labels map[string]string
 	Range  Span
+	Offset Span
 	Ahead  Span
 	Op     string
 	Value  Number
 }
 
 func (q Agg) eval(s *Series, at int64, vars Vars) (Truth, []string) {
+	at -= q.Offset.ms(vars)
 	first := s.from
 	if q.Range != (Span{}) {
 		first = at - q.Range.ms(vars)
@@ -272,12 +276,18 @@ func (q Agg) eval(s *Series, at int64, vars Vars) (Truth, []string) {
 	return s.answer(q.Metric, any, known)
 }
 
+// ahead is whether a function takes a time ahead after its range
+func ahead(function string) bool { return function == "predict_linear" || function == "extrapolate" }
+
 func (q Agg) String() string {
 	text := q.Func + "(" + key(q.Metric, q.Labels)
 	if q.Range != (Span{}) {
 		text += "[" + q.Range.String() + "]"
 	}
-	if q.Func == "predict_linear" {
+	if q.Offset != (Span{}) {
+		text += " offset " + q.Offset.String()
+	}
+	if ahead(q.Func) {
 		text += ", " + q.Ahead.String()
 	}
 	return text + ") " + q.Op + " " + q.Value.String()
@@ -304,7 +314,8 @@ const (
 //	carbs in next 30m        Any, Next      carbs at the time or in the 30 minutes after
 //	insulin within 15m       Any, Around    insulin 15 minutes or less before or after
 //	glucose > 180 for 30m    All, Back      at every time of the last 30 minutes
-//	no glucose for 20m       None, Back     at no time of the last 20 minutes; also absent_over_time(glucose[20m])
+//	no glucose for 20m       None, Back     for 20 minutes or more: at no time after 20 minutes before; also
+//	                                        absent_over_time(glucose[20m])
 //	no insulin within 30m    None, Around   at no time 30 minutes or less before or after
 //
 // A time at which the answer is Unknown leaves the window Unknown, unless another time decides it: one that is True
@@ -327,6 +338,10 @@ func (q Window) eval(s *Series, at int64, vars Vars) (Truth, []string) {
 	}
 	if q.Dir != Back {
 		last = at + n
+	}
+	// "no ... for" is for the Span or more: a value the Span before, to the millisecond, is that long ago
+	if q.Quant == None && q.Dir == Back && n > 0 {
+		first++
 	}
 	// Whether an event is in the window is found without asking at each time, however long the window is
 	if is, ok := q.Of.(Is); ok && q.Quant != All && is.Metric != Hour && s.kind(is.Metric) == Event {
@@ -648,9 +663,10 @@ func (s *Series) marks(q Query, vars Vars) marks {
 			m[q.Metric] = []int64{0, s.hold(q.Metric)}
 		}
 	case Agg:
-		m[q.Metric] = []int64{0}
+		offset := q.Offset.ms(vars)
+		m[q.Metric] = []int64{offset}
 		if q.Range != (Span{}) {
-			m[q.Metric] = []int64{0, q.Range.ms(vars)}
+			m[q.Metric] = []int64{offset, offset + q.Range.ms(vars)}
 		}
 	case Not:
 		return s.marks(q.Of, vars)
@@ -725,7 +741,7 @@ func reach(q Query, vars Vars) (back, ahead time.Duration) {
 		if q.Range == (Span{}) {
 			return Whole, 0
 		}
-		return q.Range.of(vars), 0
+		return q.Range.of(vars) + q.Offset.of(vars), 0
 	case Not:
 		return reach(q.Of, vars)
 	case And, Or:

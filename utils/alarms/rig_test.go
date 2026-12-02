@@ -103,7 +103,10 @@ func runTimeline(t *testing.T, config []Alarm, text string) {
 			readings = append(readings, Reading{At: at, Mgdl: mgdl})
 		}
 
-		result := Check(config, state, readings, now)
+		result, err := Check(config, state, readings, now)
+		if err != nil {
+			fail("%v", err)
+		}
 		state = result.State
 		for _, notification := range result.Notifications {
 			if notification.At != now {

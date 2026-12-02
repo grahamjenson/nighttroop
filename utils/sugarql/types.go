@@ -112,6 +112,7 @@ func numbers(q Query, schema Schema) []typed {
 			}
 			all = append(all, typed{number: q.Value, typ: typ, stated: q.Value.Type})
 			span(q.Range)
+			span(q.Offset)
 			span(q.Ahead)
 		case Window:
 			span(q.Span)

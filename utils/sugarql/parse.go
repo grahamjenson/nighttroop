@@ -25,7 +25,7 @@ var tokens = regexp.MustCompile(`^\s*(\d+(?:\.\d+)?[mhd]\b|\d+(?:\.\d+)?|\$[a-z_
 // functions are the functions of Agg, and words the words of a rule, which no metric is named
 var (
 	functions = []string{"last_over_time", "sum_over_time", "count_over_time", "min_over_time", "max_over_time", "avg_over_time",
-		"delta", "predict_linear", "absent_over_time"}
+		"delta", "predict_linear", "extrapolate", "absent_over_time"}
 	words     = []string{"and", "or", "not", "no", "then", "until", "within", "for", "in", "last", "next"}
 	operators = []string{"<", "<=", ">", ">=", "=", "!="}
 )
@@ -60,7 +60,7 @@ type parser struct {
 //	step   = term { "then" term "within" span } [ "until" term ]        a sequence, see Seq
 //	term   = "not" term | ["no"] ask [window]
 //	ask    = "(" rule ")" | metric [op number] | function "(" metric ["[" span "]"] ")" op number
-//	         | "predict_linear" "(" metric "[" span "]" "," span ")" op number | "absent_over_time" "(" metric "[" span "]" ")"
+//	         | ("predict_linear" | "extrapolate") "(" metric "[" span "]" "," span ")" op number | "absent_over_time" "(" metric "[" span "]" ")"
 //	metric = name [ "{" label "=" "\"value\"" { "," ... } "}" ]
 //	window = "within" span | "in" "last" span | "in" "next" span | "for" span
 //	span   = 20m, 2h, 1d or $variable (minutes)
@@ -293,10 +293,13 @@ func (p *parser) function(name string) (Query, *SyntaxError) {
 		if agg.Range, err = p.span(); err == nil {
 			err = p.expect("]")
 		}
-	} else if name == "predict_linear" || name == "absent_over_time" {
+		if err == nil && p.take("offset") {
+			agg.Offset, err = p.span()
+		}
+	} else if ahead(name) || name == "absent_over_time" {
 		err = p.fail(0, "%s needs a range, as %s[15m]", name, agg.Metric)
 	}
-	if err == nil && name == "predict_linear" {
+	if err == nil && ahead(name) {
 		if err = p.expect(","); err == nil {
 			agg.Ahead, err = p.span()
 		}

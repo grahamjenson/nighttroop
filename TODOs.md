@@ -14,7 +14,6 @@
        as their rows are deleted: read their records and reasons from the days' cold events
 1. SugarQL: one query language for the rules of the codebase (see `docs/sugarql.md`, `utils/sugarql`).
     1. P2: Move the suggested reasons to `sugarql.SuggestionRules`, and remove `reasons.Suggest`
-    1. P2: Move each alarm's `IsActive` to `sugarql.AlarmRules`, and keep the alarm state in `utils/alarms`
     1. P3: Write the Interventions report's "intervention before" with `Series.Where`
 1. Cold days and thinning: not holding onto years of full data, keep only the necessary stuff.
     1. P3: A made treatment is not read or deleted by its `_id`: its `_id` does not say which day it is of

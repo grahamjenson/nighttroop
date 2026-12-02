@@ -41,6 +41,9 @@ func TestARuleIsAStringOrStructs(t *testing.T) {
 		// Functions over a range, as Prometheus writes them
 		{"delta(glucose[15m]) <= -15", Agg{Func: "delta", Metric: Glucose, Range: span(15), Op: "<=", Value: Number{Value: 15, Negative: true}}},
 		{"count_over_time(glucose) > 0", Agg{Func: "count_over_time", Metric: Glucose, Op: ">", Value: Number{}}},
+		{"extrapolate(glucose[15m], 30m) < 70", Agg{Func: "extrapolate", Metric: Glucose, Range: span(15), Ahead: span(30), Op: "<", Value: Number{Value: 70}}},
+		{"count_over_time(glucose_reading[10m] offset 5m) > 0", Agg{Func: "count_over_time", Metric: GlucoseReading, Range: span(10), Offset: span(5), Op: ">", Value: Number{Value: 0}}},
+		{"sum_over_time(carbs[1h] offset $ago) > 0", Agg{Func: "sum_over_time", Metric: Carbs, Range: span(60), Offset: Span{Var: "ago"}, Op: ">", Value: Number{Value: 0}}},
 		{"predict_linear(glucose[15m], $ahead) < $low", Agg{Func: "predict_linear", Metric: Glucose, Range: span(15), Ahead: Span{Var: "ahead"}, Op: "<", Value: Number{Var: "low"}}},
 		{`max_over_time(battery{device="phone", kind="pump"}[1h]) < 20`, Agg{Func: "max_over_time", Metric: Battery,
 			Labels: map[string]string{"device": "phone", "kind": "pump"}, Range: span(60), Op: "<", Value: Number{Value: 20}}},
@@ -124,6 +127,7 @@ func TestAStringThatIsNotARuleIsRefused(t *testing.T) {
 		{"lowest(glucose[15m]) < 70", `"lowest" is not a function`, 0},
 		{"sum_over_time(carbs[30m])", `an operator is expected after sum_over_time(...), not ""`, 25},
 		{"predict_linear(glucose) < 70", "predict_linear needs a range, as glucose[15m]", 22},
+		{"extrapolate(glucose) < 70", "extrapolate needs a range, as glucose[15m]", 19},
 		{"predict_linear(glucose[15m]) < 70", `"," is expected, not ")"`, 27},
 		{"absent_over_time(glucose)", "absent_over_time needs a range, as glucose[15m]", 24},
 		{"delta(glucose[15m) < 0", `"]" is expected, not ")"`, 17},

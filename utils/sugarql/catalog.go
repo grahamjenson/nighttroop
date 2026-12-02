@@ -2,8 +2,9 @@ package sugarql
 
 import "time"
 
-// This file is the proposal's catalog: every alarm and every suggested reason of today, written as a rule. Nothing
-// uses it yet. Its tests check each against the code it would take the place of (utils/alarms, utils/reasons).
+// This file is the catalog: every alarm and every suggested reason, written as a rule. The alarms are checked by
+// their rules (utils/alarms). Nothing uses the suggestion rules yet: their tests check each against the code it would
+// take the place of (utils/reasons).
 
 // The metrics of the catalog. A State has a value at every time, which stands until the next, for at most its hold:
 // a rule compares it at any minute. An Event is in the minute it happened and no other: a rule asks whether one was
@@ -45,7 +46,8 @@ var Catalog = Schema{
 var AlarmRules = MustRules(
 	"urgent_low", "last_over_time(glucose) < $urgent_low",
 	"low", "glucose < $low for $low_minutes",
-	"predicted_low", "delta(glucose[15m]) < 0 and predict_linear(glucose[15m], $predict_minutes) < $low",
+	// The readings a trend is of are 5 minutes apart or more, so two close together do not make a steep one
+	"predicted_low", "delta(glucose[15m]) < 0 and count_over_time(glucose_reading[10m] offset 5m) > 0 and extrapolate(glucose[15m], $predict_minutes) < $low",
 	"urgent_high", "last_over_time(glucose) > $urgent_high",
 	"high", "glucose > $high for $high_minutes",
 	"fast_rise", "delta(glucose[$rise_minutes]) >= $rise",

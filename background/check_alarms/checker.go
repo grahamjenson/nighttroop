@@ -136,7 +136,11 @@ func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error
 	var errs []error
 	for identityID, on := range turnedOn {
 		last := kept[identityID]
-		result := alarms.Check(on, last.state(), readings, now)
+		result, err := alarms.Check(on, last.state(), readings, now)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
 		checked := alarms.Checked{IdentityID: identityID, Notifications: result.Notifications, Alerting: types(result.Alerting), WasAlerting: last.alerting()}
 		if len(checked.Notifications) > 0 || !slices.Equal(checked.Alerting, checked.WasAlerting) {
 			c.events.Publish(siteID, events.Event{Name: events.Alarm, SiteID: siteID, Attributes: checked, StartedAt: time.UnixMilli(now)})

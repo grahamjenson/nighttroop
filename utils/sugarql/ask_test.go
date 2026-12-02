@@ -45,7 +45,9 @@ func TestWhatARuleAnswers(t *testing.T) {
 		// Whether a state has a value is never unknown: no reading for the 15 minutes one is held
 		{"rising", 0, "", "no cob for 15m", True, nil},
 		{"rising", 0, "", "no glucose_reading for 15m", False, nil},
-		{"rising", 15, "", "no glucose_reading for 15m", False, nil},
+		// "for" is for the time or more: the newest reading is 15 minutes old at 15 minutes
+		{"rising", 14, "", "no glucose_reading for 15m", False, nil},
+		{"rising", 15, "", "no glucose_reading for 15m", True, nil},
 		{"rising", 16, "", "no glucose_reading for 15m", True, nil},
 		{"rising", 15, "", "no glucose", False, nil},
 		{"rising", 16, "", "no glucose", True, nil},
@@ -69,16 +71,26 @@ func TestWhatARuleAnswers(t *testing.T) {
 		{"rising", 0, "", "hour >= 0 for 30h", Unknown, nil},
 		{"rising", 0, "", "carbs > 0 for 30h", False, nil}, // a time with no carbs decides it
 		{"rising", 20, "", "no glucose_reading for 19m", True, nil},
-		{"rising", 20, "", "no glucose_reading for 20m", False, nil},
+		{"rising", 19, "", "no glucose_reading for 20m", False, nil},
+		{"rising", 20, "", "no glucose_reading for 20m", True, nil},
 		{"rising", 20, "", "absent_over_time(glucose_reading[19m])", True, nil},
 		{"rising", 0, "", "absent_over_time(insulin[9m])", True, nil},
-		{"rising", 0, "", "absent_over_time(insulin[10m])", False, nil},
+		{"rising", -1, "", "absent_over_time(insulin[10m])", False, nil},
+		{"rising", 0, "", "absent_over_time(insulin[10m])", True, nil},
 		// Functions over a range
 		{"rising", 0, "", "delta(glucose[15m]) = 15", True, nil},
 		{"rising", 0, "", "delta(glucose[$wait]) >= 20", True, nil},
 		{"rising", 0, "", "delta(glucose[4m]) = 0", Unknown, g}, // one reading has no change
 		{"rising", 0, "", "predict_linear(glucose[15m], 30m) = 185", True, nil},
 		{"rising", 0, "", "predict_linear(insulin[1h], 30m) > 0", False, nil}, // one value has no line
+		// The line from the oldest value of the range to the newest: 140 to 155 in 15 minutes, for 30 more
+		{"rising", 0, "", "extrapolate(glucose[15m], 30m) = 185", True, nil},
+		{"rising", 0, "", "extrapolate(insulin[1h], 30m) > 0", False, nil},
+		// A range that ended a time before: the dose 10 minutes before noon is in the 5 minutes to 5 minutes before
+		{"rising", 0, "", "count_over_time(insulin[5m] offset 5m) = 1", True, nil},
+		{"rising", 0, "", "count_over_time(insulin[4m] offset 5m) = 0", True, nil},
+		{"rising", 10, "", "sum_over_time(carbs[10m] offset 5m) = 20", True, nil},
+		{"rising", 16, "", "sum_over_time(carbs[10m] offset 5m) = 0", True, nil},
 		{"rising", 0, "", "min_over_time(glucose[30m]) = 125", True, nil},
 		{"rising", 0, "", "max_over_time(glucose) = 155", True, nil},
 		{"rising", 0, "", "avg_over_time(glucose[5m]) = 152.5", True, nil},

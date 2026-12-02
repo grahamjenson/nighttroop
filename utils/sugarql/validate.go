@@ -140,11 +140,12 @@ func Validate(text string, check Check) (Query, []Issue) {
 			name(q.Metric)
 			number(q.Value)
 			span(q.Range)
+			span(q.Offset)
 			span(q.Ahead)
 			if check.MaxSpan > 0 && q.Range == (Span{}) {
 				add("no_range", q.Func, "%s needs a range, as %s(%s[1h]): a rule looks at most %s", q.Func, q.Func, q.Metric, Span{Length: check.MaxSpan})
 			}
-			if (q.Func == "delta" || q.Func == "predict_linear") && q.Range.Var == "" && q.Range != (Span{}) && q.Range.Length < time.Minute {
+			if (q.Func == "delta" || ahead(q.Func)) && q.Range.Var == "" && q.Range != (Span{}) && q.Range.Length < time.Minute {
 				add("never_known", q.Func, "%s needs 2 values, and a range of %s has 1", q.Func, q.Range)
 			}
 		case Window:

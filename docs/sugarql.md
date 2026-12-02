@@ -1,7 +1,8 @@
-# SugarQL (proposal)
+# SugarQL
 
-SugarQL is a query language for the data of a site. This document proposes it as the one format for the rules of
-Nighttroop. A rule is a SugarQL query. The code is in `utils/sugarql`. Nothing uses it yet.
+SugarQL is a query language for the data of a site. It is the one format for the rules of Nighttroop. A rule is a
+SugarQL query. The code is in `utils/sugarql`. The alarms use it (`utils/alarms`). The suggested reasons do not use
+it yet.
 
 ## Why
 
@@ -121,8 +122,8 @@ A rule is true or false at one time.
 | `carbs in next 30m` | Carbs are eaten in the next 30 minutes. |
 | `insulin within 15m` | Insulin was given 15 minutes or less before or after. |
 | `glucose > 180 for 30m` | Glucose is more than 180 for all of the last 30 minutes. |
-| `no glucose_reading for 20m` | No reading came in the last 20 minutes. |
-| `no site_change for 3d` | The newest site change is more than 3 days old, or there is none. |
+| `no glucose_reading for 20m` | No reading came for 20 minutes or more: the newest reading is 20 minutes old or older. |
+| `no site_change for 3d` | The newest site change is 3 days old or older, or there is none. |
 | `no glucose` | Glucose has no value: no reading stands. |
 | `no insulin within 30m` | No insulin was given 30 minutes or less before or after. |
 | `insulin then carbs within 20m` | Insulin was given at this time, and carbs are eaten in the next 20 minutes. |
@@ -130,6 +131,8 @@ A rule is true or false at one time.
 | `insulin then carbs within 2h until glucose < 70` | The same sequence, if glucose is not less than 70 between the insulin and the carbs. |
 | `delta(glucose[15m]) <= -15` | Glucose fell 15 or more in the last 15 minutes. |
 | `predict_linear(glucose[15m], 30m) < 70` | On the line through the last 15 minutes, glucose is less than 70 in 30 minutes. |
+| `extrapolate(glucose[15m], 30m) < 70` | The same, on the line from the oldest reading of the last 15 minutes to the newest. |
+| `count_over_time(glucose_reading[10m] offset 5m) > 0` | A reading came from 15 minutes before to 5 minutes before. |
 | `sum_over_time(carbs[2h]) > 60` | The carbs of the last 2 hours are more than 60. |
 | `absent_over_time(glucose_reading[20m])` | The same as `no glucose_reading for 20m`. |
 | `battery{device="phone"} < 20` | The battery of the phone is less than 20. |
@@ -139,10 +142,15 @@ A rule is true or false at one time.
 - The functions over a range have the names and the syntax of Prometheus (PromQL): `last_over_time`,
   `sum_over_time`, `count_over_time`, `min_over_time`, `max_over_time`, `avg_over_time`, `delta`, `predict_linear`
   and `absent_over_time`. The range is in square brackets: `glucose[15m]`.
+- `offset` after a range moves the range back, as in PromQL: `[10m] offset 5m` is the 10 minutes that ended
+  5 minutes before.
+- `extrapolate` is not a PromQL function. It is the prediction of the predicted low alarm.
 - An event is at its own time only. Two events are almost never at the same millisecond. To ask for two events
   together, say how near they are: `carbs and insulin within 1m`.
 - A window and a range have the two times at their ends. `carbs in last 30m` is true for carbs exactly 30 minutes
   before.
+- `for` is for the time or more. `glucose > 180 for 30m` is true when glucose is more than 180 for 30 minutes or
+  more. `no glucose_reading for 20m` is true when the newest reading is exactly 20 minutes old.
 - Without a range, a function uses all the values before: `count_over_time(glucose_reading) > 0`.
 - A variable starts with `$`: `glucose < $low`. The caller gives its value when it asks the rule:
   `sugarql.Vars{"low": 70}`. Where a rule has a time, a variable is in minutes: `glucose < $low for $low_minutes`.
@@ -343,8 +351,8 @@ active, err := s.Now(rule, sugarql.Vars{"low": 70})
 
 ## The catalog
 
-`utils/sugarql/catalog.go` has each alarm and each suggested reason of today as a rule. Its tests compare each rule
-with the code of today, for the same data.
+`utils/sugarql/catalog.go` has each alarm and each suggested reason as a rule. `utils/alarms` checks each alarm with
+its rule. The tests of the suggestion rules compare each rule with the code of today, for the same data.
 
 ### Alarms
 
@@ -352,7 +360,7 @@ with the code of today, for the same data.
 |---|---|
 | `urgent_low` | `last_over_time(glucose) < $urgent_low` |
 | `low` | `glucose < $low for $low_minutes` |
-| `predicted_low` | `delta(glucose[15m]) < 0 and predict_linear(glucose[15m], $predict_minutes) < $low` |
+| `predicted_low` | `delta(glucose[15m]) < 0 and count_over_time(glucose_reading[10m] offset 5m) > 0 and extrapolate(glucose[15m], $predict_minutes) < $low` |
 | `urgent_high` | `last_over_time(glucose) > $urgent_high` |
 | `high` | `glucose > $high for $high_minutes` |
 | `fast_rise` | `delta(glucose[$rise_minutes]) >= $rise` |
@@ -405,7 +413,8 @@ The first rule that is true gives the reason. `alone` rules use these parts:
 
 ## Differences from the code of today
 
-The rules give the same answer as the code of today in all the tests. These differences are known:
+The alarms did not change when they moved to their rules. The suggestion rules give the same answer as the code of
+today in all the tests. These differences are known:
 
 | Topic | Today | With SugarQL |
 |---|---|---|
@@ -413,8 +422,6 @@ The rules give the same answer as the code of today in all the tests. These diff
 | A dose and its carbs | The nearest record of the other type decides | Any record in the window decides |
 | Glucose of a record | The nearest reading, 15 minutes or less before or after | The newest reading of the 15 minutes before |
 | Trend of a record | From the reading about 15 minutes before | The newest reading less the oldest of the last 15 minutes |
-| Device battery | The battery of the newest status | The newest battery that a status had |
-| Predicted low | The line from the oldest to the newest reading of 15 minutes | The least squares line through the readings of 15 minutes, as Prometheus, from the newest reading |
 
 ## Prior work
 
@@ -506,10 +513,10 @@ Work that is necessary outside the engine:
 
 ## Next steps
 
-Each step is one PR. This PR is step 0.
+Each step is one PR.
 
 1. Move the suggested reasons to `SuggestionRules`. Remove `reasons.Suggest` and its `Record`.
-2. Move `IsActive` of each alarm to `AlarmRules`. Keep the alarm state.
+2. Done: each alarm is checked with its rule of `AlarmRules`. The alarm state stays in `utils/alarms`.
 3. Write the "intervention before" of the Interventions report with `ChainRules` and `Matches`.
 4. Use rules for new work: the summary page (stale data, a suspended pump) and reports (time above range after a meal).
 

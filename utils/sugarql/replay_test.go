@@ -29,7 +29,7 @@ func TestWhenARuleWasTrue(t *testing.T) {
 		{"low run", "glucose < $low for 20m", Vars{"low": 70}, nil},
 		{"low run", "carbs", nil, []span{{50 * time.Minute, 50*time.Minute + ms}, {65 * time.Minute, 65*time.Minute + ms}, {100 * time.Minute, 100*time.Minute + ms}}},
 		{"low run", "carbs in last 4m", nil, []span{{50 * time.Minute, 54*time.Minute + ms}, {65 * time.Minute, 69*time.Minute + ms}, {100 * time.Minute, 104*time.Minute + ms}}},
-		{"low run", "no glucose_reading for 20m", nil, []span{{-60 * time.Minute, 0}, {140*time.Minute + ms, 240 * time.Minute}}},
+		{"low run", "no glucose_reading for 20m", nil, []span{{-60 * time.Minute, 0}, {140 * time.Minute, 240 * time.Minute}}},
 		{"low run", "no glucose", nil, []span{{-60 * time.Minute, 0}, {135*time.Minute + ms, 240 * time.Minute}}},
 		{"empty", "glucose < 70", nil, nil},
 	}

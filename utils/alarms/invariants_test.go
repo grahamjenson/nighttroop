@@ -78,7 +78,10 @@ func TestInvariants(t *testing.T) {
 			}
 			lines = append(lines, line)
 
-			result := Check(config, state, readings, now)
+			result, err := Check(config, state, readings, now)
+			if err != nil {
+				t.Fatalf("seed %d: %v", seed, err)
+			}
 			state = result.State
 			fail := func(format string, args ...any) {
 				t.Helper()
