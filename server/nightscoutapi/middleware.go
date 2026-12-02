@@ -136,15 +136,16 @@ func legacyTokenIdentity(config *config.ServerConfig, ctx context.Context, token
 	}
 
 	// Each refusal below checks a password, so it takes as long as a wrong one and its time does not tell whether the
-	// name exists on the site, or is an admin or has TOTP
+	// name exists on the site, or is an admin or has TOTP. Each is checked once for the cache's time, as a token that
+	// works is: a token that stopped working, sent on every request, would else cost a bcrypt each time
 	identity, err := httputils.GetSiteIdentity(ctx, tokenParamSubdomain, tokenParamName, consts.IdentityRole(tokenRole))
 	if err != nil {
-		config.Security.VerifyNoOnesPassword(tokenParamPassword)
+		config.Security.VerifyNoOnesPasswordWithCache(tokenParamPassword)
 		return nil, fmt.Errorf("identity not found: %w", err)
 	}
 
 	if !can.IdentityUseNightscoutToken(identity.Role, identity.TotpSecretEnc != "") {
-		config.Security.VerifyNoOnesPassword(tokenParamPassword)
+		config.Security.VerifyNoOnesPasswordWithCache(tokenParamPassword)
 		return nil, fmt.Errorf("legacy token cannot be used for admin identities or identities with TOTP enabled")
 	}
 

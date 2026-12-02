@@ -125,6 +125,12 @@ func (config *SecurityConfig) VerifyPasswordWithCache(plainPassword, storedHash 
 	return config.passwordVerifier.VerifyPasswordWithCache(plainPassword, storedHash)
 }
 
+// VerifyNoOnesPasswordWithCache is VerifyNoOnesPassword for a Nightscout token, whose password VerifyPasswordWithCache
+// checks: sent again it is refused as fast as a wrong password sent again is, so the time taken still tells nothing
+func (config *SecurityConfig) VerifyNoOnesPasswordWithCache(plainPassword string) {
+	config.passwordVerifier.VerifyPasswordWithCache(plainPassword, config.noOnesPasswordHash)
+}
+
 func (config *SecurityConfig) IsDev() bool {
 	return config.Mode == consts.Development
 }

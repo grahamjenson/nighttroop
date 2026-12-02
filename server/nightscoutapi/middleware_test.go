@@ -15,7 +15,8 @@ import (
 )
 
 // A legacy token is refused as a wrong secret is, with a password checked, whether its name exists, is an admin or has
-// TOTP, so neither the answer nor how long it takes tells an identity's name or what it is
+// TOTP, so neither the answer nor how long it takes tells an identity's name or what it is. Sent again, each is refused
+// with no password checked, so a token that no longer works does not cost a bcrypt on every request.
 func TestLegacyTokenRefusalsAreLikeWrongSecret(t *testing.T) {
 	cfg := testConfig
 	controlDB, err := db.NewControlDB(t.Context(), cfg)
@@ -49,7 +50,8 @@ func TestLegacyTokenRefusalsAreLikeWrongSecret(t *testing.T) {
 	var wantBody string
 	for i, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			token, err := cfg.Security.CreateNightscoutTokenForIdentity(subdomain, tt.identity, string(tt.role), "wrong")
+			// Each has a password of its own, as each identity's token has
+			token, err := cfg.Security.CreateNightscoutTokenForIdentity(subdomain, tt.identity, string(tt.role), fmt.Sprintf("wrong%d", i))
 			require.NoError(t, err)
 			req := httptest.NewRequest(http.MethodGet, "/api/v1/entries.json?token="+token, nil)
 			// Each from its own IP, as an IP has only a few unauthenticated requests
@@ -66,6 +68,12 @@ func TestLegacyTokenRefusalsAreLikeWrongSecret(t *testing.T) {
 			}
 			require.Equal(t, wantStatus, rec.Code)
 			require.Equal(t, wantBody, rec.Body.String())
+
+			again := httptest.NewRecorder()
+			router.ServeHTTP(again, req.WithContext(ctx))
+			require.Equal(t, int64(1), cfg.Security.PasswordsVerified()-before, "passwords checked when sent again")
+			require.Equal(t, wantStatus, again.Code)
+			require.Equal(t, wantBody, again.Body.String())
 		})
 	}
 }
