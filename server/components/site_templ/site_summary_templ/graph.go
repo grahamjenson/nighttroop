@@ -14,6 +14,7 @@ import (
 	"github.com/go-echarts/go-echarts/v2/types"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/css"
+	"nighttroop.t1d.nz/server/components/site_templ"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/i18n"
@@ -375,26 +376,95 @@ func runs(s *sitemodels.Summary, now int64, values func(sitemodels.SummaryMinute
 	return all
 }
 
-// alarmPeriodClass is the colour of an alarm's bands, red for an urgent alarm and amber for the others: solid for an
-// alarm that is on, and outlined over a light fill for one that is off
-func alarmPeriodClass(alarm sitemodels.SummaryAlarmPeriods) string {
-	switch {
-	case alarm.Urgent && alarm.Enabled:
-		return "bg-red-500"
-	case alarm.Urgent:
-		return "border border-red-500 bg-red-500/15"
-	case alarm.Enabled:
-		return "bg-amber-500"
-	}
-	return "border border-amber-500 bg-amber-500/15"
+// alarmSpan is a time the alarm bar shows one alarm for, from and until, in milliseconds
+type alarmSpan struct {
+	Type     string
+	Enabled  bool
+	From, To int64
 }
 
-// alarmPeriodStyle is where a period's band is across its row, which is the graph's time axis: from the summary's
-// start to now, in the location's time as the graph draws it
-func alarmPeriodStyle(s *sitemodels.Summary, period sitemodels.SummaryAlarmPeriod, now int64, at localTime) string {
+// alarmBar is the one alarm the bar shows at each time a condition was true, the oldest first: the most important
+// whose condition was true then. An alarm that is on is before one that is off, as it was active and the other only
+// would have been, and then they are as given, which is as alarms.Types lists them, the most urgent first.
+func alarmBar(kinds []sitemodels.SummaryAlarmPeriods) []alarmSpan {
+	var ranked []sitemodels.SummaryAlarmPeriods
+	for _, on := range []bool{true, false} {
+		for _, kind := range kinds {
+			if kind.Enabled == on {
+				ranked = append(ranked, kind)
+			}
+		}
+	}
+	// Between two times next to each other at which any period starts or ends, the alarms whose condition is true
+	// are the same
+	var cuts []int64
+	for _, kind := range kinds {
+		for _, period := range kind.Periods {
+			cuts = append(cuts, period.From, period.To)
+		}
+	}
+	slices.Sort(cuts)
+	cuts = slices.Compact(cuts)
+	var bar []alarmSpan
+	for i := 1; i < len(cuts); i++ {
+		from, to := cuts[i-1], cuts[i]
+		at := slices.IndexFunc(ranked, func(kind sitemodels.SummaryAlarmPeriods) bool {
+			return slices.ContainsFunc(kind.Periods, func(p sitemodels.SummaryAlarmPeriod) bool { return p.From <= from && to <= p.To })
+		})
+		if at < 0 {
+			continue
+		}
+		if last := len(bar) - 1; last >= 0 && bar[last].Type == ranked[at].Type && bar[last].To == from {
+			bar[last].To = to
+			continue
+		}
+		bar = append(bar, alarmSpan{Type: ranked[at].Type, Enabled: ranked[at].Enabled, From: from, To: to})
+	}
+	return bar
+}
+
+// onBar is whether the bar shows an alarm at any time, so the key names it
+func onBar(bar []alarmSpan, kind string) bool {
+	return slices.ContainsFunc(bar, func(span alarmSpan) bool { return span.Type == kind })
+}
+
+// alarmColours are each alarm's colour on the bar and in the key, solid when it is on and outlined over a light fill
+// when it is off: the lows red and the highs amber, as the graph's readings are, a fast change blue, no data grey and
+// the device battery the brand's night
+var alarmColours = map[string][2]string{
+	"urgent_low":     {"bg-glucose-very-low", "border border-glucose-very-low bg-glucose-very-low/20"},
+	"low":            {"bg-glucose-low", "border border-glucose-low bg-glucose-low/20"},
+	"predicted_low":  {"bg-rose-400", "border border-rose-400 bg-rose-400/20"},
+	"urgent_high":    {"bg-glucose-very-high", "border border-glucose-very-high bg-glucose-very-high/20"},
+	"high":           {"bg-glucose-high", "border border-glucose-high bg-glucose-high/20"},
+	"fast_rise":      {"bg-blue-700", "border border-blue-700 bg-blue-700/20"},
+	"fast_drop":      {"bg-blue-500", "border border-blue-500 bg-blue-500/20"},
+	"no_data":        {"bg-gray-500", "border border-gray-500 bg-gray-500/20"},
+	"device_battery": {"bg-brand-night", "border border-brand-night bg-brand-night/20"},
+}
+
+// alarmClass is an alarm's colour, as it is on or off
+func alarmClass(kind string, enabled bool) string {
+	if enabled {
+		return alarmColours[kind][0]
+	}
+	return alarmColours[kind][1]
+}
+
+// alarmLabel is an alarm's name, as the alarm banner names it, which says so when the alarm is off
+func alarmLabel(ctx context.Context, kind string, enabled bool) string {
+	if enabled {
+		return site_templ.AlarmName(ctx, kind)
+	}
+	return i18n.T(ctx, "site.summary.alarm_bar.off", i18n.Data{"AlarmName": site_templ.AlarmName(ctx, kind)})
+}
+
+// alarmSpanStyle is where a span is across the bar, which is the graph's time axis: from the summary's start to now,
+// in the location's time as the graph draws it
+func alarmSpanStyle(s *sitemodels.Summary, span alarmSpan, now int64, at localTime) string {
 	whole := float64(at(now) - at(s.Since))
 	share := func(ms int64) float64 { return min(max(float64(at(ms)-at(s.Since))/whole, 0), 1) * 100 }
-	return fmt.Sprintf("left: %.2f%%; width: %.2f%%", share(period.From), share(period.To)-share(period.From))
+	return fmt.Sprintf("left: %.2f%%; width: %.2f%%", share(span.From), share(span.To)-share(span.From))
 }
 
 // hover is what the tooltip looks up for the time pointed at, in the location's time as the graph draws it: each

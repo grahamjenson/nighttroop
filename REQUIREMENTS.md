@@ -975,18 +975,25 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 #### Alarm periods
 
-- Under the graph, **When alarms were active** shows when the condition of each alarm was true in the graph's time.
-- Each alarm with a period has one row: its name, then its bars. An alarm with no period has no row.
-  - With no period for any alarm, the section does not show.
-  - The device battery alarm with no device has no row.
-- A bar is below its time on the graph, on a laptop and on a phone. It starts and ends with the period.
-- An alarm that is on says "on" and has solid bars. An alarm that is off says "off, would have been active" and has
-  outlined bars.
-- The bars of the urgent low and urgent high are red. The bars of the other alarms are amber.
-- Pointing at a bar shows the alarm's name, and the start and end of the period in the settings' timezone and formats.
+- One thin bar below the times of the graph's axis shows when the condition of an alarm was true in the graph's time.
+  - A part of the bar is below its time on the graph, on a laptop and on a phone.
+  - If no condition was true, the bar and its key do not show.
+  - The device battery alarm with no device is not on the bar.
+- The bar shows one alarm at each time: the most important alarm whose condition was true then.
+  - An alarm that is on is more important than an alarm that is off.
+  - Then the order is that of the alarm banner: urgent low, low, low predicted, urgent high, high, rising fast,
+    dropping fast, no data, device battery.
+- Each alarm has its colour: the lows red, the highs amber, a fast change blue, no data grey, the device battery
+  dark blue.
+- An alarm that is on is solid. An alarm that is off is outlined: this is when it would have been active.
+- Pointing at a part shows the alarm's name, and its start and end in the settings' timezone and formats. For an
+  alarm that is off, "(off)" follows the name.
+- Below the graph's legend, a key shows the colour and name of each alarm on the bar, the most important first. An
+  alarm that the bar does not show is not in the key.
+  - A click on an alarm in the key opens the Alarms page at that alarm.
 - The periods use the alarm settings in effect for the signed in identity, as they are now.
 - A period is when the alarm's rule was true. A snooze, a repeat and a louder alarm that quiets another do not
-  change it. A note below the rows says this.
+  change it.
 - `GET /summary` gives them as `alarm_periods`: for each alarm its `type`, `urgent`, `enabled`, and `periods` with
   `from` and `to` in milliseconds.
 - The summary reads the readings and device statuses for the periods one time each, and only if a rule uses them.
