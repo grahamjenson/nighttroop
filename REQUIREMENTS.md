@@ -1760,6 +1760,11 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
     `alarm_device_battery_low_device` is the name that the device gives its statuses.
     - With no device set, the alarm uses the first name of `alarm_device_battery_low_devices`. With no name there,
       it checks nothing.
+    - The alarms page has the alarm in its Device Battery section: on or off, the device, the percent and the
+      minutes with no status. An admin sets them for the site, and each identity for itself.
+    - The device is chosen from the devices that sent a status in the last week (20 at most). The device that is
+      set stays in the list after that week.
+    - With no device set for the site, the device says "No device".
     - The alarm uses the newest battery that the device said. It stops when the newest status of the device is more
       than 28 hours old.
   - The low alarm is active while glucose is under the low and no reading of the alarm's minutes was at or over

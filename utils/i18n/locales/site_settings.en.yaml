@@ -26,6 +26,7 @@ site:
       highs: "Highs"
       fast_changes: "Fast Changes"
       no_data: "No Data"
+      device_battery: "Device Battery"
     fields:
       units: "Units"
       timezone: "Timezone"
@@ -54,6 +55,10 @@ site:
       alarm_fast_drop_minutes: "Drops Within Minutes"
       alarm_no_data_enabled: "No Data Alarm"
       alarm_no_data_minutes: "No Data For Minutes"
+      alarm_device_battery_low_enabled: "Low Device Battery Alarm"
+      alarm_device_battery_low_device: "Device"
+      alarm_device_battery_low_percent: "Battery Under (%)"
+      alarm_device_battery_low_minutes: "No Status For Minutes"
     options:
       monday: "Monday"
       sunday: "Sunday"
@@ -63,6 +68,8 @@ site:
       this_browser: "This browser's timezone"
       use_browser: "Use this browser's timezone"
     language_help: "A language code, such as en or en-NZ. The pages are in English only for now."
+    device_help: "The phone of the person with diabetes. A device is listed after it sends a status, for a week. The alarm starts when its battery is under the percent and it does not charge, or when it sends no status for the minutes."
+    no_device: "No device"
     saved: "Settings Saved"
     credentials:
       title: "Your Password & TOTP"

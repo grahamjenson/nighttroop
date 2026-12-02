@@ -133,7 +133,7 @@ ASSERT_VISIBLE #toaster [data-tui-toast][data-variant="error"]:has-text("the low
 SCREENSHOT alarm_settings_low_over_high
 
 // On a phone the alarms are one column too, each alarm's site and own controls named, and the save buttons fit
-WINDOW 390x3400
+WINDOW 390x4400
 GOTO /settings/alarms
 ASSERT_STATUS 200
 ASSERT_TEXT_EQUALS #alarm_settings_page>div>div:has(#site--alarms--site--alarm_low_enabled)>span Site
@@ -144,3 +144,51 @@ ASSERT_DRAWN #site--alarms--site--save:disabled
 ASSERT_DRAWN #site--alarms--identity--save:disabled
 ASSERT_FITS
 SCREENSHOT alarm_settings_phone
+
+// The low device battery alarm is of one device, chosen from those that sent a status. A site with no status has no
+// device to choose.
+WINDOW 1280x1400
+GOTO /settings/alarms
+ASSERT_STATUS 200
+ASSERT_VISIBLE #alarm_settings_page h2:text-is("Device Battery")
+ASSERT_TEXT_EQUALS #site--alarms--site--alarm_device_battery_low_enabled>option[value=""] Default (Off)
+ASSERT_TEXT_EQUALS #site--alarms--site--alarm_device_battery_low_device>option[value=""] No device
+ASSERT_VISIBLE #site--alarms--site--alarm_device_battery_low_percent[placeholder="Default (20)"]
+ASSERT_VISIBLE #site--alarms--site--alarm_device_battery_low_percent[inputmode="numeric"]
+ASSERT_VISIBLE #site--alarms--site--alarm_device_battery_low_minutes[placeholder="Default (30)"]
+ASSERT_VISIBLE #site--alarms--site--alarm_device_battery_low_device--help >> text=The phone of the person with diabetes
+
+// The phone sends a status with its battery at 15%, and a watch sends one too
+HTTP
+NAME phone_status
+POST {{ replace ".localhost" ".ns.localhost" .site_url }}/api/v1/devicestatus?token={{ .create_new_site.pwd_nstoken }}
+B [{"device": "loop://iPhone", "created_at": "{{ time 1 }}", "uploader": {"battery": 15}}, {"device": "watch", "created_at": "{{ time 1 }}", "uploader": {"battery": 80}}]
+ASSERT_STATUS 200
+BROWSE
+
+// Both devices can be chosen. The site turns the alarm on for the phone, under 25%
+GOTO {{ .site_url }}/settings/alarms
+ASSERT_STATUS 200
+ASSERT_TEXT_EQUALS #site--alarms--site--alarm_device_battery_low_device>option[value="loop://iPhone"] loop://iPhone
+ASSERT_TEXT_EQUALS #site--alarms--site--alarm_device_battery_low_device>option[value="watch"] watch
+INPUT #site--alarms--site--alarm_device_battery_low_enabled true
+INPUT #site--alarms--site--alarm_device_battery_low_device loop://iPhone
+INPUT #site--alarms--site--alarm_device_battery_low_percent 25
+CLICK #site--alarms--site--save
+ASSERT_STATUS 200
+ASSERT_TEXT_VISIBLE Settings Saved
+
+// It is saved, and the admin's own alarm follows the site's
+GOTO {{ .site_url }}/settings/alarms
+ASSERT_STATUS 200
+ASSERT_TEXT_EQUALS #site--alarms--site--alarm_device_battery_low_enabled>option[selected] On
+ASSERT_TEXT_EQUALS #site--alarms--site--alarm_device_battery_low_device>option[selected] loop://iPhone
+ASSERT_VISIBLE #site--alarms--site--alarm_device_battery_low_percent[value="25"]
+ASSERT_TEXT_EQUALS #site--alarms--identity--alarm_device_battery_low_device>option[value=""] Site setting (loop://iPhone)
+ASSERT_VISIBLE #site--alarms--identity--alarm_device_battery_low_percent[placeholder="Site setting (25)"]
+SCREENSHOT alarm_settings_device_battery
+
+// A percent that is not one is refused
+INPUT #site--alarms--site--alarm_device_battery_low_percent 150
+CLICK #site--alarms--site--save
+ASSERT_STATUS 400

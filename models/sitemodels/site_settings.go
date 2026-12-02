@@ -35,6 +35,15 @@ type Settings struct {
 	AlarmNoDataEnabled     *string `json:"alarm_no_data_enabled"`
 	AlarmNoDataMinutes     *string `json:"alarm_no_data_minutes"`
 
+	// The low device battery alarm is of one device, the phone of the person with diabetes, by the name the device
+	// gives its statuses
+	AlarmDeviceBatteryLowEnabled *string `json:"alarm_device_battery_low_enabled"`
+	AlarmDeviceBatteryLowDevice  *string `json:"alarm_device_battery_low_device"`
+	AlarmDeviceBatteryLowPercent *string `json:"alarm_device_battery_low_percent"`
+	AlarmDeviceBatteryLowMinutes *string `json:"alarm_device_battery_low_minutes"`
+	// Devices are the names of the devices that sent a status lately, which the alarm's device is chosen from
+	Devices []string `json:"devices,omitempty"`
+
 	// The predicted low follows the current trend for its minutes to the low alarm's glucose
 	AlarmLowPredictionEnabled *string `json:"alarm_low_prediction_enabled"`
 	AlarmLowPredictionMinutes *string `json:"alarm_low_prediction_minutes"`
@@ -66,5 +75,7 @@ func (s *Settings) Fields() map[string]**string {
 		"alarm_fast_rise_enabled": &s.AlarmFastRiseEnabled, "alarm_fast_rise": &s.AlarmFastRise, "alarm_fast_rise_minutes": &s.AlarmFastRiseMinutes,
 		"alarm_fast_drop_enabled": &s.AlarmFastDropEnabled, "alarm_fast_drop": &s.AlarmFastDrop, "alarm_fast_drop_minutes": &s.AlarmFastDropMinutes,
 		"alarm_no_data_enabled": &s.AlarmNoDataEnabled, "alarm_no_data_minutes": &s.AlarmNoDataMinutes,
+		"alarm_device_battery_low_enabled": &s.AlarmDeviceBatteryLowEnabled, "alarm_device_battery_low_device": &s.AlarmDeviceBatteryLowDevice,
+		"alarm_device_battery_low_percent": &s.AlarmDeviceBatteryLowPercent, "alarm_device_battery_low_minutes": &s.AlarmDeviceBatteryLowMinutes,
 	}
 }
