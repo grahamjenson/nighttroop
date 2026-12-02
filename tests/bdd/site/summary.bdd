@@ -1,3 +1,6 @@
+// The summary is of today, which must have all of the virtual connector's last 30 minutes, and yesterday none of them,
+// so the site is in a time zone where it is midday-ish
+MIDDAY_TIMEZONE
 INCLUDE steps/new_site_admin.steps
 ASSERT_PATH /
 
