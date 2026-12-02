@@ -735,6 +735,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 - The public **recover page** takes a site ID and backup key, then gives the admin a new password and TOTP, gives the
   site a new backup key, and removes the admin's passkeys (a lost device cannot sign in).
+- The recover page ignores spaces and new lines around the site ID and the backup key, and capital letters in the
+  site ID, as a pasted value can have them.
 - A recovery disables every other admin identity of the site, so an admin that an attacker added cannot take the
   site back.
 - If the admin `admin` is deleted, a recovery makes it again. It first deletes an identity of that name that is not an

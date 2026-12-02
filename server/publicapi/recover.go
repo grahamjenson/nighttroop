@@ -3,6 +3,7 @@ package publicapi
 import (
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/models/publicmodels"
@@ -26,7 +27,9 @@ func GETRecoverSitePageHandler() http.HandlerFunc {
 func POSTRecoverSiteHandler(controlDB *db.ControlDB, config *config.ServerConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 1024)
-		siteID := r.FormValue("site_id")
+		// A site ID and key pasted from a note often have a space or a new line around them, and a phone may give the ID
+		// a capital, which a site ID never has, so neither is why they do not match
+		siteID, backupKey := strings.ToLower(strings.TrimSpace(r.FormValue("site_id"))), strings.TrimSpace(r.FormValue("backup_key"))
 		// Each attempt is a bcrypt check, so it is limited as the site's own recover is, by the site and the IP
 		if allowed, _ := httputils.SiteLoginAttemptsWithinRateLimit(config, r, siteID, ":backup_key"); !allowed {
 			w.WriteHeader(http.StatusTooManyRequests)
@@ -38,7 +41,7 @@ func POSTRecoverSiteHandler(controlDB *db.ControlDB, config *config.ServerConfig
 		siteDB, _, err := controlDB.GetSite(r.Context(), siteID)
 		var recovered *db.RecoveredAdmin
 		if err == nil {
-			recovered, err = controlDB.RecoverSiteAdmin(r.Context(), siteID, r.FormValue("backup_key"))
+			recovered, err = controlDB.RecoverSiteAdmin(r.Context(), siteID, backupKey)
 		}
 		if err != nil {
 			slog.InfoContext(r.Context(), "Site recovery failed", "error", err)
