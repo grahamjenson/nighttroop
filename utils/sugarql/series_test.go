@@ -105,3 +105,36 @@ func TestLabelValues(t *testing.T) {
 		})
 	}
 }
+
+// A series keeps its values, not its buckets, and they can be written in any order: events of one minute are added,
+// and of a state's values in one minute the last written is kept
+func TestValuesAreWrittenInAnyOrder(t *testing.T) {
+	tests := []struct {
+		name   string
+		points []point // in the order they are written
+		rule   string
+		minute int
+		want   bool
+	}{
+		{"events of a minute are added", []point{{Carbs, 0, 12, nil}, {Carbs, 0, 8, nil}}, "carbs = 20", 0, true},
+		{"written newest first", []point{{Carbs, 10, 5, nil}, {Carbs, 0, 12, nil}, {Carbs, -10, 7, nil}}, "sum_over_time(carbs[20m]) = 24", 10, true},
+		{"added after a read", []point{{Carbs, 0, 12, nil}}, "carbs = 12", 0, true},
+		{"a state's last written value of a minute", []point{{IOB, 0, 2, nil}, {IOB, 0, 3, nil}}, "iob = 3", 0, true},
+		{"a state written newest first", []point{{IOB, 0, 3, nil}, {IOB, -10, 1, nil}}, "iob = 3", 5, true},
+		{"the older value before the newer one", []point{{IOB, 0, 3, nil}, {IOB, -10, 1, nil}}, "iob = 1", -1, true},
+		{"readings written newest first", []point{{Glucose, 0, 120, nil}, {Glucose, -5, 110, nil}, {Glucose, -10, 100, nil}}, "delta(glucose[10m]) = 20", 0, true},
+		// A window 10 days long, as a reminder asks: one event in it, found without asking of each minute
+		{"an event 9 days before", []point{{SiteChange, -9 * 1440, 1, nil}}, "no site_change for 10d", 0, false},
+		{"an event 11 days before", []point{{SiteChange, -11 * 1440, 1, nil}}, "no site_change for 10d", 0, true},
+		{"an event 11 days before, in 12 days", []point{{SiteChange, -11 * 1440, 1, nil}}, "site_change in last 12d", 0, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := New(noon.AddDate(0, 0, -14), noon.Add(time.Hour), noon, time.UTC)
+			fill(s, tt.points[:1]...)
+			isAt(t, s, mustParse(t, tt.rule), noon, nil) // a read between writes
+			fill(s, tt.points[1:]...)
+			require.Equal(t, tt.want, isAt(t, s, mustParse(t, tt.rule), noon.Add(minutes(tt.minute)), nil))
+		})
+	}
+}

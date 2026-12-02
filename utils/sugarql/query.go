@@ -322,6 +322,15 @@ func (q Window) eval(s *Series, i int, vars Vars) (Truth, []string) {
 	if q.Dir != Back {
 		last = i + n
 	}
+	// Whether an event is in the window is found without asking of each bucket, however long the window is
+	if is, ok := q.Of.(Is); ok && is.Op == "" && q.Quant != All && is.Metric != Hour && s.kind(is.Metric) == Event {
+		for _, k := range s.keys(is.Metric, is.Labels) {
+			if len(s.between(k, max(first, 0), last)) > 0 {
+				return map[bool]Truth{true: True, false: False}[q.Quant == Any], nil
+			}
+		}
+		return map[bool]Truth{true: False, false: True}[q.Quant == Any], nil
+	}
 	// What one bucket's answer decides the window by, and the window's answer when none does
 	decides, decided, otherwise := True, True, False
 	switch q.Quant {
@@ -704,15 +713,13 @@ func (s *Series) Now(q Query, vars Vars) (bool, error) {
 // glucose alone is asked there, so that it is measured by readings: time that passes with no reading does not make
 // "glucose < 70 for 15m" true.
 func (s *Series) Newest(metric string) (time.Time, bool) {
-	keys := s.keys(metric, nil)
-	for i := s.Len() - 1; i >= 0; i-- {
-		for _, k := range keys {
-			if _, ok := s.own(k, i); ok {
-				return s.Time(i), true
-			}
+	newest := -1
+	for _, k := range s.keys(metric, nil) {
+		if entries := s.tracks[k].read(); len(entries) > 0 {
+			newest = max(newest, entries[len(entries)-1].at)
 		}
 	}
-	return time.Time{}, false
+	return s.Time(newest), newest >= 0
 }
 
 // Where is when each bucket a rule is True of starts, the oldest first
@@ -738,7 +745,7 @@ func (s *Series) Matches(q Query, vars Vars) ([]Match, error) {
 		return nil, err
 	}
 	var matches []Match
-	for i := range s.buckets {
+	for i := range s.length {
 		steps := []int{i}
 		if sequence, ok := q.(Seq); ok {
 			steps, _ = sequence.match(s, i, vars)

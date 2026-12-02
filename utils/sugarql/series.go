@@ -9,6 +9,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 )
@@ -46,7 +47,10 @@ type Schema map[string]Def
 // Hour is the metric every bucket has: the hour of the day its middle is in, 0 to 23, in the series' timezone
 const Hour = "hour"
 
-// Series is the buckets from a time to another, the oldest first. Each has the values of its metrics: a metric is a
+// Series is the buckets from a time to another, the oldest first: each a minute, with the values its metrics have
+// in it. The buckets are how a rule's times are counted, not how the data is kept: a series keeps each metric's
+// values only, in order, so one of 31 days with a reading each 5 minutes holds 9,000 values, not 44,640 buckets.
+// Each has the values of its metrics: a metric is a
 // name, as glucose, carbs or insulin, that its caller chooses. A metric can have labels, as a battery's device, so
 // that one name is of several things, as a Prometheus metric is: battery{device="phone"}.
 type Series struct {
@@ -83,8 +87,11 @@ type data struct {
 	Schema   Schema
 	origin   time.Time
 	location *time.Location
-	// buckets are each bucket's values, by a metric's key: its name and its labels
-	buckets []map[string]float64
+	// length is how many buckets the series has. A bucket is a minute's place in the series, not memory: only the
+	// values are kept.
+	length int
+	// tracks are each metric's values, by its key: its name and its labels
+	tracks map[string]*track
 	// held are the keys that were Set, so are states
 	held map[string]int
 	// metrics are the keys of each name, and labels each key's labels
@@ -139,14 +146,62 @@ func New(from, to, anchor time.Time, location *time.Location) *Series {
 	}
 	s := &Series{data: &data{Schema: Catalog, loaders: map[string]func(*Series) error{}, origin: origin, location: location, held: map[string]int{}, metrics: map[string][]string{},
 		labels: map[string]map[string]string{}}}
-	if count > 0 {
-		s.buckets = make([]map[string]float64, count)
-	}
+	s.tracks, s.length = map[string]*track{}, max(count, 0)
 	return s
 }
 
+// track is the values of one metric, sparse: an entry for each bucket that has one, in the buckets' order. Finding
+// the value at or before a bucket, or those between two, is a binary search, however long the series is.
+type track struct {
+	entries []entry
+	// sorted is whether the entries are in order with one to a bucket, which they are made on the first read after
+	// a write, so a loader can write in any order
+	sorted bool
+	// adds is whether values of one bucket are added, as events are, or the last written is kept, as a state's is
+	adds bool
+}
+
+type entry struct {
+	at    int
+	value float64
+}
+
+// read is the track's entries in order, one to a bucket
+func (t *track) read() []entry {
+	if t == nil {
+		return nil
+	}
+	if !t.sorted {
+		slices.SortStableFunc(t.entries, func(a, b entry) int { return a.at - b.at })
+		merged := t.entries[:0]
+		for _, e := range t.entries {
+			if n := len(merged); n > 0 && merged[n-1].at == e.at {
+				if t.adds {
+					e.value += merged[n-1].value
+				}
+				merged[n-1] = e
+			} else {
+				merged = append(merged, e)
+			}
+		}
+		t.entries, t.sorted = merged, true
+	}
+	return t.entries
+}
+
+// from is the place in the entries of the first at or after a bucket
+func from(entries []entry, i int) int {
+	return sort.Search(len(entries), func(n int) bool { return entries[n].at >= i })
+}
+
+// between are a key's entries in the buckets from first to last
+func (s *Series) between(key string, first, last int) []entry {
+	entries := s.tracks[key].read()
+	return entries[from(entries, first):from(entries, last+1)]
+}
+
 // Len is how many buckets the series has, and Time when the bucket at i starts
-func (s *Series) Len() int             { return len(s.buckets) }
+func (s *Series) Len() int             { return s.length }
 func (s *Series) Time(i int) time.Time { return s.origin.Add(time.Duration(i) * Step) }
 
 // Index is the bucket a time is in, or -1 when the series does not have it
@@ -154,7 +209,7 @@ func (s *Series) Index(at time.Time) int {
 	if at.Before(s.origin) {
 		return -1
 	}
-	if i := int(at.Sub(s.origin) / Step); i < len(s.buckets) {
+	if i := int(at.Sub(s.origin) / Step); i < s.length {
 		return i
 	}
 	return -1
@@ -186,13 +241,12 @@ func (s *Series) put(metric string, at time.Time, value float64, add bool, pairs
 	if _, known := s.labels[k]; !known {
 		s.labels[k], s.metrics[metric] = labels, append(s.metrics[metric], k)
 	}
-	if s.buckets[i] == nil {
-		s.buckets[i] = map[string]float64{}
+	t := s.tracks[k]
+	if t == nil {
+		t = &track{}
+		s.tracks[k] = t
 	}
-	if add {
-		value += s.buckets[i][k]
-	}
-	s.buckets[i][k] = value
+	t.entries, t.sorted, t.adds = append(t.entries, entry{at: i, value: value}), false, add
 	return k
 }
 
@@ -267,20 +321,18 @@ func (s *Series) keys(metric string, labels map[string]string) []string {
 }
 
 // own is the value a bucket itself has of a metric
-func (s *Series) own(metric string, i int) (float64, bool) {
-	if metric == Hour {
-		return float64(s.Time(i).Add(Step / 2).In(s.location).Hour()), true
-	}
-	value, ok := s.buckets[i][metric]
-	return value, ok
+func (s *Series) own(key string, i int) (float64, bool) {
+	return s.value(key, i, 0)
 }
 
 // value is what a state is at a bucket: the newest of its own values in the bucket and the hold buckets before it
 func (s *Series) value(key string, i, hold int) (float64, bool) {
-	for last := max(0, i-hold); i >= last; i-- {
-		if value, ok := s.own(key, i); ok {
-			return value, true
-		}
+	if key == Hour {
+		return float64(s.Time(i).Add(Step / 2).In(s.location).Hour()), true
+	}
+	entries := s.tracks[key].read()
+	if n := from(entries, i+1) - 1; n >= 0 && entries[n].at >= i-hold {
+		return entries[n].value, true
 	}
 	return 0, false
 }
@@ -290,10 +342,8 @@ func (s *Series) value(key string, i, hold int) (float64, bool) {
 // max_over_time, avg_over_time, delta (the newest less the oldest) and predict_linear (see Agg).
 func (s *Series) aggregate(function, metric string, first, last int, ahead time.Duration) (float64, bool) {
 	var values, at []float64
-	for i := max(first, 0); i <= last; i++ {
-		if value, ok := s.own(metric, i); ok {
-			values, at = append(values, value), append(at, float64(i))
-		}
+	for _, e := range s.between(metric, max(first, 0), last) {
+		values, at = append(values, e.value), append(at, float64(e.at))
 	}
 	n, total, low, high := float64(len(values)), 0.0, math.Inf(1), math.Inf(-1)
 	for _, value := range values {

@@ -40,3 +40,15 @@ func BenchmarkReplay31Days(b *testing.B) {
 		matchesOf(b, s, sequence, nil)
 	}
 }
+
+// A reminder's check: whether an event was in the last 10 days, and a state that stands a day, in a series of 14 days
+func BenchmarkLongWindowAndHold(b *testing.B) {
+	s := New(noon.AddDate(0, 0, -14), noon, noon, time.UTC)
+	s.Add(SiteChange, noon.AddDate(0, 0, -11), 1)
+	s.Set(Basal, noon.Add(-20*time.Hour), 0.8)
+	reminder, rate := mustParse(b, "no site_change for 10d"), mustParse(b, "basal < 1")
+	for b.Loop() {
+		isAt(b, s, reminder, noon, nil)
+		isAt(b, s, rate, noon, nil)
+	}
+}

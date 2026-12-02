@@ -22,6 +22,12 @@ parses to. The engine asks the query of the data.
 - A glucose reading sets the time of the buckets. The reading is in the middle of its bucket.
 - A bucket has values of metrics. A metric is a name: `glucose`, `carbs`, `insulin`.
 - The caller fills the series. The package does no I/O.
+- A bucket is how a rule counts time. It is not memory. The series keeps only the values of each metric, in the
+  order of time. A series of 31 days with a reading each 5 minutes keeps 9,000 values (about 180 KB), not 44,640
+  buckets.
+- The engine finds the newest value before a minute, or the values in a window, with a binary search. Thus
+  `no site_change for 10d`, or a basal rate that stays for a day, costs the same as a rule of 15 minutes.
+- The caller can write values in any order.
 - `hour` is a metric that each bucket has: the hour of the day, 0 to 23, in the timezone of the series.
 
 ## Metrics: events and states
@@ -97,8 +103,9 @@ A check must not read data that its rules do not use. The series helps in three 
 - `s.Loaded()` gives the metrics that were loaded, to test that a check reads no more than necessary.
 - If a loader returns an error, the rule that read its metric returns the error. So does each rule that is asked
   after it.
-- Measured on a development machine: a check of the 8 glucose alarms takes about 9 microseconds after the readings
-  are loaded. A replay of 2 rules for each minute of 31 days takes about 60 milliseconds.
+- Measured on a development machine: a check of the 8 glucose alarms takes about 16 microseconds after the readings
+  are loaded. A check of `no site_change for 10d` and of a basal rate takes about 1 microsecond. A replay of 2
+  rules for each minute of 31 days takes about 75 milliseconds.
 
 ## The language
 

@@ -18,7 +18,7 @@ func (s *Series) Periods(q Query, vars Vars) ([]Period, error) {
 		return nil, err
 	}
 	var periods []Period
-	for i := range s.buckets {
+	for i := range s.length {
 		if truth, _ := q.eval(s, i, vars); truth != True {
 			continue
 		}
@@ -49,7 +49,7 @@ func (s *Series) Compare(before Query, beforeVars Vars, after Query, afterVars V
 		return nil, err
 	}
 	var changes []Change
-	for i := range s.buckets {
+	for i := range s.length {
 		was, _ := before.eval(s, i, beforeVars)
 		is, _ := after.eval(s, i, afterVars)
 		if was == is {
