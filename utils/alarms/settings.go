@@ -6,39 +6,40 @@ import (
 	"nighttroop.t1d.nz/utils/settings"
 )
 
+// Every is each kind of alarm with the values the settings give it, turned on or not, in the order they are checked.
+// The device battery alarm has the device the settings choose, or the first of the devices it was given when it
+// checked a list of them, or none.
+func Every(v settings.SettingsValues) []Alarm {
+	on, glucose := v.Alarms, v.Range
+	battery := on.DeviceBatteryLow
+	return []Alarm{
+		UrgentLowAlarm{Mgdl: float64(glucose.UrgentLowMgdl)},
+		LowAlarm{Mgdl: float64(glucose.LowMgdl), Minutes: on.Low.Minutes},
+		PredictedLowAlarm{Mgdl: float64(glucose.LowMgdl), Minutes: on.LowPrediction.Minutes},
+		UrgentHighAlarm{Mgdl: float64(glucose.UrgentHighMgdl)},
+		HighAlarm{Mgdl: float64(glucose.HighMgdl), Minutes: on.High.Minutes},
+		FastRiseAlarm{Mgdl: float64(on.FastRise.Mgdl), Minutes: on.FastRise.Minutes},
+		FastDropAlarm{Mgdl: float64(on.FastDrop.Mgdl), Minutes: on.FastDrop.Minutes},
+		NoDataAlarm{Minutes: on.NoData.Minutes},
+		DeviceBatteryAlarm{Percent: float64(battery.Percent), Minutes: battery.Minutes, Device: cmp.Or(battery.Device, cmp.Or(battery.Devices...))},
+	}
+}
+
+// TurnedOn is whether the settings turn a kind of alarm on
+func TurnedOn(v settings.SettingsValues, kind Type) bool {
+	on := v.Alarms
+	return map[Type]bool{UrgentLow: on.UrgentLow.Enabled, Low: on.Low.Enabled, PredictedLow: on.LowPrediction.Enabled, UrgentHigh: on.UrgentHigh.Enabled,
+		High: on.High.Enabled, FastRise: on.FastRise.Enabled, FastDrop: on.FastDrop.Enabled, NoData: on.NoData.Enabled, DeviceBattery: on.DeviceBatteryLow.Enabled}[kind]
+}
+
 // FromSettings is the alarms turned on in the settings in effect for an identity, in the order they are checked
 func FromSettings(v settings.SettingsValues) []Alarm {
-	on, glucose := v.Alarms, v.Range
 	var alarms []Alarm
-	if on.UrgentLow.Enabled {
-		alarms = append(alarms, UrgentLowAlarm{Mgdl: float64(glucose.UrgentLowMgdl)})
-	}
-	if on.Low.Enabled {
-		alarms = append(alarms, LowAlarm{Mgdl: float64(glucose.LowMgdl), Minutes: on.Low.Minutes})
-	}
-	if on.LowPrediction.Enabled {
-		alarms = append(alarms, PredictedLowAlarm{Mgdl: float64(glucose.LowMgdl), Minutes: on.LowPrediction.Minutes})
-	}
-	if on.UrgentHigh.Enabled {
-		alarms = append(alarms, UrgentHighAlarm{Mgdl: float64(glucose.UrgentHighMgdl)})
-	}
-	if on.High.Enabled {
-		alarms = append(alarms, HighAlarm{Mgdl: float64(glucose.HighMgdl), Minutes: on.High.Minutes})
-	}
-	if on.FastRise.Enabled {
-		alarms = append(alarms, FastRiseAlarm{Mgdl: float64(on.FastRise.Mgdl), Minutes: on.FastRise.Minutes})
-	}
-	if on.FastDrop.Enabled {
-		alarms = append(alarms, FastDropAlarm{Mgdl: float64(on.FastDrop.Mgdl), Minutes: on.FastDrop.Minutes})
-	}
-	if on.NoData.Enabled {
-		alarms = append(alarms, NoDataAlarm{Minutes: on.NoData.Minutes})
-	}
-	// With no device chosen it checks the first of the devices it was given when it checked a list of them, and
-	// with none there is nothing for it to check
-	battery := on.DeviceBatteryLow
-	if device := cmp.Or(battery.Device, cmp.Or(battery.Devices...)); battery.Enabled && device != "" {
-		alarms = append(alarms, DeviceBatteryAlarm{Percent: float64(battery.Percent), Minutes: battery.Minutes, Device: device})
+	for _, alarm := range Every(v) {
+		// With no device chosen there is nothing for the device battery alarm to check
+		if battery, ok := alarm.(DeviceBatteryAlarm); TurnedOn(v, alarm.Type()) && !(ok && battery.Device == "") {
+			alarms = append(alarms, alarm)
+		}
 	}
 	return alarms
 }

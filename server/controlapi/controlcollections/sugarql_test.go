@@ -64,8 +64,7 @@ func TestARuleIsAskedOfASite(t *testing.T) {
 			page := SugarQLPage(t.Context(), siteDB.Queries(), site, tt.query, now)
 			require.Equal(t, site.ID, page.SiteID)
 			require.Len(t, page.Examples, len(sugarQLExamples))
-			// Every alarm but the battery's, which has no device set
-			require.Len(t, page.Alarms, 8)
+			require.Len(t, page.Alarms, 9)
 			vars := map[string]string{}
 			for _, variable := range page.Vars {
 				vars[variable.Name] = variable.Value
