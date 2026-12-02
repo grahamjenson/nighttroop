@@ -20,8 +20,7 @@ parses to. The engine asks the query of the data.
 
 - A `Series` holds the values of a site from one time to another: 31 days at most.
 - Each value is of a metric, at a time. A metric is a name: `glucose`, `carbs`, `insulin`.
-- A value keeps its own time, to the millisecond. There are no time slots: the series does not round a time, and no
-  reading sets a clock for the others.
+- A value keeps its own time, to the millisecond.
 - The caller fills the series. The package does no I/O.
 - The series keeps the values of each metric in the order of time. A series of 31 days with a reading each
   5 minutes keeps 9,000 values (about 140 KB).
