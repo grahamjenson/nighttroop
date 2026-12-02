@@ -3,8 +3,8 @@ package sitecollections
 import (
 	"cmp"
 	"context"
-	"errors"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"sort"
@@ -23,6 +23,7 @@ import (
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/i18n"
 	"nighttroop.t1d.nz/utils/reasons"
+	"nighttroop.t1d.nz/utils/sugarql"
 )
 
 const (
@@ -35,10 +36,8 @@ const (
 	// much glucose falls in 5 minutes to be falling
 	reviewNear = 15 * time.Minute
 	reviewFall = 5.0
-	// reviewTrend is how long before a reading the reading its trend is from is, and reviewPrime how long after a
-	// site change a dose is its cannula's fill
+	// reviewTrend is how long before a reading the reading its trend is from is
 	reviewTrend = 15 * time.Minute
-	reviewPrime = 15 * time.Minute
 )
 
 // nearest is the index of the time nearest to at in times, which are the newest first, or -1 when none is within
@@ -141,52 +140,66 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 	if err != nil {
 		return nil, err
 	}
-	glucoseAt, reportAt, doseAt, foodAt := make([]int64, len(glucose)), make([]int64, len(reports)), []int64{}, []int64{}
+	glucoseAt, reportAt, doseAt, given := make([]int64, len(glucose)), make([]int64, len(reports)), []int64{}, []float64{}
 	for i, reading := range glucose {
 		glucoseAt[i] = reading.OccurredAt
 	}
 	for i, report := range reports {
 		reportAt[i] = report.OccurredAt
 	}
-	// Only what a person gave pairs: a loop's own doses are not a meal's
+	// Only what a person gave is insulin to the rules: a loop's own doses are not a meal's
 	for _, dose := range doses {
 		if !byLoop(dose, smbs) {
-			doseAt = append(doseAt, dose.OccurredAt)
-		}
-	}
-	for _, intake := range food {
-		if intake.Carbs != nil && *intake.Carbs > 0 {
-			foodAt = append(foodAt, intake.OccurredAt)
+			doseAt, given = append(doseAt, dose.OccurredAt), append(given, dose.Dose)
 		}
 	}
 	low, high := siteContext.GetSiteRangeMgdl()
-	units := sitemodels.ContextUnits(siteContext)
-	item := func(kind, id string, at int64, reason *string, others []int64, options []string) (*sitemodels.ReviewItem, reasons.Record) {
+	units, location := sitemodels.ContextUnits(siteContext), siteContext.GetSettings().Location()
+	// What the rules that suggest a reason are asked of: what a person gave, the site changes, the glucose and the
+	// carbs a loop had on board, each at its own time
+	series := sugarql.New(time.UnixMilli(since), time.UnixMilli(until), location)
+	for n, at := range doseAt {
+		series.Add(sugarql.Insulin, time.UnixMilli(at), given[n])
+	}
+	for _, intake := range food {
+		if intake.Carbs != nil && *intake.Carbs > 0 {
+			series.Add(sugarql.Carbs, time.UnixMilli(intake.OccurredAt), *intake.Carbs)
+		}
+	}
+	for _, changed := range changes {
+		series.Add(sugarql.SiteChange, time.UnixMilli(changed), 1)
+	}
+	for _, reading := range glucose {
+		series.Set(sugarql.GlucoseReading, time.UnixMilli(reading.OccurredAt), reading.Mgdl)
+	}
+	for _, report := range reports {
+		if report.LoopCob != nil {
+			series.Set(sugarql.COB, time.UnixMilli(report.OccurredAt), *report.LoopCob)
+		}
+	}
+	// item is a record as the page lists it, with the reason the rules suggest for a dose or for carbs
+	item := func(kind, id string, at int64, reason *string, options []string) (*sitemodels.ReviewItem, error) {
 		item := &sitemodels.ReviewItem{Kind: kind, ID: id, OccurredAt: at, Reason: reason, Reasons: options}
-		record := reasons.Record{At: time.UnixMilli(at).In(siteContext.GetSettings().Location()), LowMgdl: float64(low), HighMgdl: float64(high)}
-		record.Night = reasons.IsNight(record.At)
-		item.Night = record.Night
+		item.Night = reasons.IsNight(time.UnixMilli(at).In(location))
 		if i := nearest(glucoseAt, at); i >= 0 {
-			record.Mgdl = &glucose[i].Mgdl
 			item.Reading = new(units.FromMGDL(glucose[i].Mgdl))
 			// Its trend, from the reading about 15 minutes before it, so one reading's noise is not a fall or a rise
 			if j := nearest(glucoseAt, glucose[i].OccurredAt-reviewTrend.Milliseconds()); j > i {
 				each5 := (glucose[i].Mgdl - glucose[j].Mgdl) * 5 * 60_000 / float64(glucose[i].OccurredAt-glucose[j].OccurredAt)
-				record.Falling, record.Rising = each5 <= -reviewFall, each5 >= reviewFall
-				item.Falling, item.Rising = record.Falling, record.Rising
+				item.Falling, item.Rising = each5 <= -reviewFall, each5 >= reviewFall
 			}
 		}
 		if i := nearest(reportAt, at); i >= 0 {
 			item.IOB, item.COB = reports[i].LoopIob, reports[i].LoopCob
-			record.COB = item.COB
 		}
-		// The nearest of the other, however far, within the days read
-		for _, other := range others {
-			if gap := time.Duration(abs(other-at)) * time.Millisecond; record.PairedWithin == nil || gap < *record.PairedWithin {
-				record.PairedWithin, record.DoseFirst = &gap, (kind == "insulin") == (other > at)
-			}
+		if kind != "insulin" && kind != "food" {
+			return item, nil
 		}
-		return item, record
+		suggested, err := reasons.Suggest(series, time.UnixMilli(at), float64(low), float64(high))
+		if suggested != "" {
+			item.Suggested = &suggested
+		}
+		return item, err
 	}
 	review := &sitemodels.Review{Items: []*sitemodels.ReviewItem{}, Units: units,
 		CanSave: can.IdentityAccessStore(siteContext.IdentityModel, reviewStore, can.ActionUpdate)}
@@ -194,17 +207,13 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 		if byLoop(dose, smbs) {
 			continue
 		}
-		reviewed, record := item("insulin", dose.ID, dose.OccurredAt, dose.Reason, foodAt, reasons.ForInsulin)
-		reviewed.Units, record.Units = &dose.Dose, dose.Dose
-		record.AfterSiteChange = slices.ContainsFunc(changes, func(changed int64) bool {
-			return dose.OccurredAt >= changed && dose.OccurredAt-changed <= reviewPrime.Milliseconds()
-		})
-		suggested := reasons.Suggest(record)
-		if dose.IsBasalInsulin != nil && *dose.IsBasalInsulin {
-			suggested = reasons.Basal
+		reviewed, err := item("insulin", dose.ID, dose.OccurredAt, dose.Reason, reasons.ForInsulin)
+		if err != nil {
+			return nil, err
 		}
-		if suggested != "" {
-			reviewed.Suggested = &suggested
+		reviewed.Units = &dose.Dose
+		if dose.IsBasalInsulin != nil && *dose.IsBasalInsulin {
+			reviewed.Suggested = new(reasons.Basal)
 		}
 		review.Items = append(review.Items, reviewed)
 	}
@@ -212,11 +221,11 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 		if intake.Carbs == nil || *intake.Carbs <= 0 {
 			continue
 		}
-		reviewed, record := item("food", intake.ID, intake.OccurredAt, intake.Reason, doseAt, reasons.ForCarbs)
-		reviewed.Carbs, reviewed.Name, record.Carbs = intake.Carbs, intake.Name, *intake.Carbs
-		if suggested := reasons.Suggest(record); suggested != "" {
-			reviewed.Suggested = &suggested
+		reviewed, err := item("food", intake.ID, intake.OccurredAt, intake.Reason, reasons.ForCarbs)
+		if err != nil {
+			return nil, err
 		}
+		reviewed.Carbs, reviewed.Name = intake.Carbs, intake.Name
 		review.Items = append(review.Items, reviewed)
 	}
 	targets, err := q.SearchTempTargets(ctx, sitedb.SearchTempTargetsParams{DateGTE: &since, DateLT: &until, IncludeDeleted: &live, Limit: reviewRows})
@@ -224,7 +233,7 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 		return nil, err
 	}
 	for _, target := range targets {
-		reviewed, _ := item("temp_target", target.ID, target.OccurredAt, target.Reason, nil, reasons.ForModes)
+		reviewed, _ := item("temp_target", target.ID, target.OccurredAt, target.Reason, reasons.ForModes)
 		reviewed.LowTarget, reviewed.HighTarget = new(units.FromMGDL(target.LowTargetMgdl)), new(units.FromMGDL(target.HighTargetMgdl))
 		reviewed.DurationMinutes, reviewed.Multiplier = &target.DurationMinutes, target.InsulinNeedsScaleFactor
 		review.Items = append(review.Items, reviewed)
@@ -238,7 +247,7 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 		if change.DurationMinutes == 0 && (change.Multiplier == nil || *change.Multiplier == 1) {
 			continue
 		}
-		reviewed, _ := item("profile_switch", change.ID, change.OccurredAt, change.Reason, nil, reasons.ForModes)
+		reviewed, _ := item("profile_switch", change.ID, change.OccurredAt, change.Reason, reasons.ForModes)
 		reviewed.Name, reviewed.DurationMinutes, reviewed.Multiplier = &change.Name, &change.DurationMinutes, change.Multiplier
 		review.Items = append(review.Items, reviewed)
 	}

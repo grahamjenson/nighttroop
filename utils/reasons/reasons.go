@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"nighttroop.t1d.nz/utils/sugarql"
 )
 
 // Kind is whether a reason is an intervention, and of which side
@@ -98,93 +100,57 @@ func FromApp(reason string) (string, bool) {
 	return "", false
 }
 
-// Record is what is known of a dose or of carbs when a reason is suggested for it
-type Record struct {
-	At time.Time
-	// Carbs in grams, for food, or Units of insulin a person gave, for a dose
-	Carbs, Units float64
-	// Mgdl is the glucose when it was given, nil with no reading, and LowMgdl and HighMgdl the range then. Falling and
-	// Rising are whether it was going down or up by 5 mg/dL or more each 5 minutes; both are false with no reading.
-	Mgdl              *float64
-	Falling, Rising   bool
-	LowMgdl, HighMgdl float64
-	// COB is the carbs on board a loop reported then, nil with no report
-	COB *float64
-	// PairedWithin is how long it is from the nearest of the other (a dose for carbs, carbs for a dose), nil with none
-	// in the days read, and DoseFirst whether the dose of the two was given before the carbs, as a pre-bolus is
-	PairedWithin *time.Duration
-	DoseFirst    bool
-	// AfterSiteChange is whether a site change or a cannula fill was in the 15 minutes before a dose
-	AfterSiteChange bool
-	// Night is whether it was given in the night, where the person is (see IsNight)
-	Night bool
-}
-
 // IsNight is whether a time is in the night, from midnight until 6 in the morning of its timezone, when a person
 // sleeps: carbs or a dose given then are most likely an intervention
 func IsNight(at time.Time) bool { return at.Hour() < 6 }
 
+// nearLowMgdl is how far above the range's low glucose is still near a low
+const nearLowMgdl = 20.0
+
+// Parts of the rules, so each rule says what it is of in the same words: a few carbs are 20 g or less, the most that
+// treat a low or are entered only so a loop doses, and alone is with none of the other kind 30 minutes or less away
 const (
-	// mealWindow is how near carbs and a dose are to be a meal. preBolusWindow is how long before its carbs a dose
-	// can be and still be the meal's, as a person doses before eating. aloneWindow is how far a record is from the
-	// other kind to be alone.
-	mealWindow     = 15 * time.Minute
-	preBolusWindow = 30 * time.Minute
-	aloneWindow    = 30 * time.Minute
-	// lowTreatmentCarbs is the most carbs that treat a low, or that are entered only so a loop doses: more is food
-	lowTreatmentCarbs = 20.0
-	// nearLowMgdl is how far above the range's low glucose is still near a low
-	nearLowMgdl = 20.0
-	// mealCOB is the carbs on board, in grams, that say a dose with no carbs entered near it is for food eaten before
-	mealCOB = 10.0
-	// primeUnits is the most insulin that fills a cannula
-	primeUnits = 2.0
+	fewCarbsAlone  = "carbs <= 20 and no insulin within 30m"
+	moreCarbsAlone = "carbs > 20 and no insulin within 30m"
+	doseAlone      = "insulin and no carbs within 30m"
+	night          = "hour < 6"
 )
 
-// Suggest is the reserved reason a record is most likely of, or "" when it cannot say. The first that fits:
+// Rules are the reason to suggest for a dose or for carbs, as SugarQL rules asked at the record's time: the first
+// that is true, each named by its reserved reason. Insulin is what a person gave, not a loop's own doses. The
+// variables are the range: low, high, and near_low, 20 mg/dL over low.
 //
 //  1. Carbs and a dose 15 minutes or less apart, or a dose up to 30 minutes before its carbs, are a meal.
-//  2. A dose of 2 U or less just after a site change is a prime.
+//  2. A dose of 2 U or less in the 15 minutes after a site change is a prime.
 //  3. A few carbs alone are low while below the range, prevent-low while near the low or falling, and high while
 //     above the range, entered so a loop gives insulin.
 //  4. More carbs alone are a meal a loop doses for, unless glucose is below the range.
-//  5. A dose alone is high while above the range, a meal while a loop has carbs on board, and prevent-high while
-//     in range and rising.
+//  5. A dose alone is high while above the range, a meal while a loop has 10 g or more of carbs on board, and
+//     prevent-high while in range and rising.
 //  6. In the night, a few carbs alone or a dose alone are an intervention whatever glucose is: low or high with no
 //     reading, and prevent-low or prevent-high with one.
-func Suggest(r Record) string {
-	paired := r.PairedWithin != nil && (*r.PairedWithin <= mealWindow || r.DoseFirst && *r.PairedWithin <= preBolusWindow)
-	alone := r.PairedWithin == nil || *r.PairedWithin > aloneWindow
-	few, more, dose := r.Carbs > 0 && r.Carbs <= lowTreatmentCarbs && alone, r.Carbs > lowTreatmentCarbs && alone, r.Units > 0 && alone
-	known := r.Mgdl != nil
-	below, above := known && *r.Mgdl < r.LowMgdl, known && *r.Mgdl > r.HighMgdl
-	switch {
-	case paired:
-		return Meal
-	case r.Units > 0 && r.Units <= primeUnits && r.AfterSiteChange:
-		return Prime
-	case few && below:
-		return TreatLow
-	case few && known && (*r.Mgdl < r.LowMgdl+nearLowMgdl || r.Falling && !above):
-		return PreventLow
-	case few && above:
-		return TreatHigh
-	case more && !below:
-		return Meal
-	case dose && above:
-		return TreatHigh
-	case dose && r.COB != nil && *r.COB >= mealCOB:
-		return Meal
-	case dose && known && !below && r.Rising:
-		return PreventHigh
-	case r.Night && few && !known:
-		return TreatLow
-	case r.Night && few:
-		return PreventLow
-	case r.Night && dose && !known:
-		return TreatHigh
-	case r.Night && dose:
-		return PreventHigh
-	}
-	return ""
+var Rules = sugarql.MustRules(
+	Meal, "insulin then carbs within 30m",
+	Meal, "carbs then insulin within 15m",
+	Meal, "carbs and insulin in last 30m",
+	Meal, "insulin and carbs in last 15m",
+	Prime, "insulin <= 2 and site_change in last 15m",
+	TreatLow, fewCarbsAlone+" and glucose < $low",
+	PreventLow, fewCarbsAlone+" and (glucose < $near_low or (delta(glucose[15m]) <= -15 and glucose <= $high))",
+	TreatHigh, fewCarbsAlone+" and glucose > $high",
+	Meal, moreCarbsAlone+" and (no glucose or glucose >= $low)",
+	TreatHigh, doseAlone+" and glucose > $high",
+	Meal, doseAlone+" and cob >= 10",
+	PreventHigh, doseAlone+" and delta(glucose[15m]) >= 15 and glucose >= $low",
+	TreatLow, night+" and "+fewCarbsAlone+" and no glucose",
+	PreventLow, night+" and "+fewCarbsAlone,
+	TreatHigh, night+" and "+doseAlone+" and no glucose",
+	PreventHigh, night+" and "+doseAlone,
+)
+
+// Suggest is the reserved reason the record at a time is most likely of, or "" when the rules cannot say: the first
+// of Rules that is true of a site's series, with the range the site has. The series has the record itself, and
+// its hours are the site's.
+func Suggest(s *sugarql.Series, at time.Time, lowMgdl, highMgdl float64) (string, error) {
+	return Rules.First(s, at, sugarql.Vars{"low": lowMgdl, "high": highMgdl, "near_low": lowMgdl + nearLowMgdl})
 }

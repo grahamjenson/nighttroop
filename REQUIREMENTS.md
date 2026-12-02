@@ -1495,8 +1495,16 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
      reading, `prevent-low` with one.
   8. In the night, a dose with no carbs in 30 minutes: `high` with no glucose reading, `prevent-high` with one.
   9. If none applies, the site suggests none.
-- Glucose is falling or rising if it changes by 5 mg/dL or more for each 5 minutes, from the reading about 15
-  minutes before.
+- The site suggests with SugarQL rules (`reasons.Rules`, `docs/sugarql.md`):
+  - A dose is one that a person gave. The doses of a loop are not in the rules.
+  - Glucose is the newest reading of the 12 minutes before the record. With no such reading, there is no glucose
+    reading.
+  - Glucose is falling or rising if the newest reading of the 15 minutes before the record is 15 mg/dL or more
+    below or above the oldest.
+  - The carbs on board are the newest that the loop reported in the 15 minutes before the record.
+  - A dose or carbs is with the other if any of the other is in the time, not only the nearest.
+- On the Review page, a record shows falling or rising if glucose changes by 5 mg/dL or more for each 5 minutes,
+  from the reading about 15 minutes before.
 
 #### Review page
 

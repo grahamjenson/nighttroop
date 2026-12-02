@@ -102,7 +102,10 @@ func TestWhatAChangeWouldHaveRenamed(t *testing.T) {
 		before, after string
 	}
 	range70, range75 := Vars{"low": 70, "high": 180, "near_low": 71}, Vars{"low": 75, "high": 180, "near_low": 76}
-	always := append(MustRules("low", "carbs and glucose < 75"), SuggestionRules...)
+	// The rules that suggest a reason for a few carbs: low under the range, and prevent-low near it or while falling
+	suggestions := MustRules("low", "carbs <= 20 and glucose < $low",
+		"prevent-low", "carbs <= 20 and (glucose < $near_low or (delta(glucose[15m]) <= -15 and glucose <= $high))")
+	always := append(MustRules("low", "carbs and glucose < 75"), suggestions...)
 	tests := []struct {
 		name       string
 		beforeVars Vars
@@ -110,10 +113,10 @@ func TestWhatAChangeWouldHaveRenamed(t *testing.T) {
 		afterVars  Vars
 		want       []renamed
 	}{
-		{"nothing changes", range70, SuggestionRules, range70, nil},
+		{"nothing changes", range70, suggestions, range70, nil},
 		// The carbs at 50 minutes, while glucose is 72 and falling, prevent a low with a low of 70 and treat one
 		// with a low of 75
-		{"a setting: a low of 75 for 70", range70, SuggestionRules, range75, []renamed{{50, "prevent-low", "low"}}},
+		{"a setting: a low of 75 for 70", range70, suggestions, range75, []renamed{{50, "prevent-low", "low"}}},
 		{"the rules: carbs under 75 are always low", range70, always, range70, []renamed{{50, "prevent-low", "low"}}},
 		{"the rules: none", range70, Rules{}, range70, []renamed{{50, "prevent-low", ""}, {65, "low", ""}}},
 	}
@@ -125,7 +128,7 @@ func TestWhatAChangeWouldHaveRenamed(t *testing.T) {
 			for _, r := range tt.want {
 				want = append(want, Renamed{At: noon.Add(minutes(r.minute)), Before: r.before, After: r.after})
 			}
-			got, err := SuggestionRules.Compare(s, records, tt.beforeVars, tt.after, tt.afterVars)
+			got, err := suggestions.Compare(s, records, tt.beforeVars, tt.after, tt.afterVars)
 			require.NoError(t, err)
 			require.Equal(t, want, got)
 		})
