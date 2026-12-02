@@ -2,7 +2,9 @@ package testutils
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/utils/config"
@@ -30,9 +32,29 @@ func GetTestServerConfig() *config.ServerConfig {
 	cfg.DisableAfterInactivityDays = 0
 	// A day's backfill is enough to test, and keeps it from slowing the browser scenarios running beside it
 	cfg.BackfillDays = 1
+	cfg.DataDir = testDataDir()
 
 	storedServerConfig = cfg
 	return storedServerConfig
+}
+
+// testDataDirs are the data folders of the test runs, in the temp folder
+const testDataDirs = "nighttroop-test-"
+
+// testDataDir is a new data folder for this run's backups, so a test leaves no .dbs folder in its package. Nothing
+// says when a test binary ends, so each run removes the folders of the runs of a day ago or more.
+func testDataDir() string {
+	stale, _ := filepath.Glob(filepath.Join(os.TempDir(), testDataDirs+"*"))
+	for _, dir := range stale {
+		if info, err := os.Stat(dir); err == nil && time.Since(info.ModTime()) > 24*time.Hour {
+			_ = os.RemoveAll(dir)
+		}
+	}
+	dir, err := os.MkdirTemp("", testDataDirs)
+	if err != nil {
+		panic(err)
+	}
+	return dir
 }
 
 // NewControlDB is the test config and a new control DB for it, failing the test if the DB cannot be made
