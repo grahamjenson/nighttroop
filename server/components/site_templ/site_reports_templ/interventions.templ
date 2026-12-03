@@ -76,6 +76,15 @@ templ interventionCards(report *sitemodels.Interventions, printed bool) {
 			@echart.Chart("site--reports--interventions--hours", hours.ChartID, hours.RenderSnippet().Script)
 		}
 	</div>
+	// Under the hours of the interventions, so an hour's sensitivity and carb ratio are read below its bars
+	@card.Card(card.Props{ID: "site--reports--interventions--ratios-card", Title: i18n.T(ctx, "site.reports.interventions.ratios"), Note: i18n.T(ctx, "site.reports.interventions.ratios_help")}) {
+		if hasRatios(report) {
+			{{ ratios := ratiosChart(ctx, report) }}
+			@echart.Sized("site--reports--interventions--ratios", "h-56", ratios.ChartID, ratios.RenderSnippet().Script)
+		} else {
+			<p id="site--reports--interventions--ratios-none" class="text-sm text-gray-500">{ i18n.T(ctx, "site.reports.interventions.ratios_none") }</p>
+		}
+	}
 	if !printed {
 		@interventionPlaces(report)
 	}
