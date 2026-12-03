@@ -11,184 +11,93 @@
 > **Warning:** Nighttroop is not production ready. It is an early alpha, and it has no production site.
 > Do not use it as your only Nightscout site. Its data can be lost, and its features can change.
 
-Nighttroop is a Nightscout server for many people. A "troop" is a group of scouts.
-
-- One server holds many sites. Each site is one person's Nightscout, and Nightscout apps can use it.
-- The mission: a free Nightscout site for everyone who manages diabetes.
+Nighttroop is a Nightscout server for many people: one server, many sites. Each site is one person's Nightscout,
+and Nightscout apps can use it. The mission is a free Nightscout site for everyone who manages diabetes.
 
 | You are | Go to |
 | ------- | ----- |
 | A person who wants a site | [Try it](#try-it), then the guide for your app in [Documents](#documents) |
-| A person who runs a server | [Run your own server](#run-your-own-server) |
+| A person who runs a server | [docs/deploy.md](docs/deploy.md), then the [Fly.io production guide](docs/deploy/prod_flyio/README.md) |
 | A developer | [DEVELOPMENT.md](DEVELOPMENT.md) |
-
-Why it exists and how it is built: [$0.10 Per-User Per-Year: Nighttroop](https://maori.geek.nz/posts/2026/nighttroop/).
+| A person who found a vulnerability | [SECURITY.md](SECURITY.md) |
 
 <p align="center">
   <img src="docs/images/summary.png" alt="The Summary page: current glucose, insulin on board, carbs on board, time in range, and a graph of glucose and treatments" width="420">
   <img src="docs/images/agp.png" alt="The AGP report: time in ranges, glucose metrics and the ambulatory glucose profile of a month" width="420">
 </p>
-
-## How the parts connect
-
-```mermaid
-flowchart LR
-    subgraph server["Nighttroop server: one Go binary"]
-        db[("Site DB: one for each site")]
-        pages["Site pages and reports"]
-        alarms["Alarm check"]
-    end
-    apps["Apps: AAPS, Loop, Trio, xDrip+"] -->|"Nightscout API"| db
-    connectors["Connectors: Dexcom Share, LibreLinkUp, Nightscout"] -->|"sync"| db
-    db --> pages
-    db --> alarms
-    db -->|"Nightscout API, Socket.IO"| followers["Follower apps"]
-    alarms -->|"push notification"| phones["Phones"]
-    db -->|"encrypted backup"| s3[("S3")]
-```
-
-S3 is optional.
-
-## Try it
-
-- Go to the staging server: <https://staging.nighttroop.nz>. It runs the newest `main`.
-- Click one button to make a site. No account or email address is necessary.
-- **Caution:** Do not keep data on it that you need. The server deletes its data from time to time.
-
-## Safety
-
-- **Warning:** Do not make treatment decisions from Nighttroop. It is not a medical device.
-  - It does not give medical advice, and it does not replace medical care.
-  - Its data and alarms can be late, missing or wrong.
-  - See the [Terms of Service](server/assets/docs/TERMS_OF_SERVICE.md).
-- **Caution:** The Dexcom Share and LibreLinkUp syncs use unofficial APIs that have no documentation.
-  - These APIs can stop at any time. Their use can be against the terms of those services.
-  - Other open-source followers use the same APIs.
-  - Code: `clients/dexcom_client` and `clients/libre_client`.
-
-## Goals
-
-- **Nightscout compatible.** The API works with the major apps: AAPS, Loop, Trio, iAPS, xDrip+ and others.
-- **Many users.** One server supports at least 10,000 sites.
-- **Low cost.** The target is $0.10 for each site for each year, so one person can pay for a free service.
-- **One click.** One button, or one API call, makes a site. No `git`, no cloud account.
-- **Open source.** Anyone can read the code and run their own server.
-- **Simple to operate.** One binary to deploy. All external services are optional.
-
-## Tradeoffs
-
-| Decision | You get | You give up |
-| -------- | ------- | ----------- |
-| One server, one Go binary | A simple and cheap deploy | The server is down on each deploy. The target is less than 30 seconds. |
-| SQLite, one database for each site | No database server. Each site's data is apart. | The server manages more than 10,000 databases and their backups. |
-| Hot and cold data | Years of history in a few megabytes | Full detail for the last 31 days only. Older days have a lower resolution ([docs/retention.md](docs/retention.md)). |
-| Strict limits | One site cannot slow or fill the server | Rate limits, size limits on each field and site, and fewer choices: the server makes the site name and the passwords. |
-| Typed data, not free JSON | Each app gets the format that it expects | A field that Nighttroop does not know can be lost. Each app needs tests. |
-| Prepared SQL queries only | Queries up to 40% faster, and no ORM | More RAM for each site: about 1 MB to 4 MB. |
-| Anonymous sites | No email address is necessary | Without your credentials or a recovery email, the site cannot be recovered. |
-
-## Features
-
-[REQUIREMENTS.md](REQUIREMENTS.md) lists every feature.
-
-### For a person with a site
-
-- **A site in one click.** The site shows its credentials one time: username, password, TOTP secret and Nightscout token.
-- **Getting started page.** The Nightscout URL to put in an app, and the steps to add each phone and person.
-- **Connectors.** Glucose from Dexcom Share, LibreLinkUp or another Nightscout site. A virtual connector makes test data.
-- **Live summary.** Glucose and trend, insulin and carbs on board, time in range, a graph, and each device's status.
-- **Reports.** Summaries, Overview, AGP, total daily dose (TDD), and a printable report for a clinic.
-- **Review and Interventions.** Give each manual dose and carb entry a reason. Then see when and why you correct glucose.
-- **Alarms.** Urgent low, low, high, urgent high and others, with push notifications to phones.
-- **People and devices.** Each has its own sign in and role: admin, user, read-only user, clinician or device.
-- **Sign in security.** Passwords with TOTP codes, and passkeys.
-- **Formats.** mmol/L or mg/dL, timezone, and date and number formats, for the site and for each person.
-- **Your data.** Download the site's database. Delete the site at any time.
-
 <p align="center">
   <img src="docs/images/review.png" alt="The Review page: recent doses and carbs, each with its glucose and a suggested reason to save" width="640">
 </p>
 
-### For a person who runs a server
+## Safety
 
-- **Control site.** Manage sites, connectors, background jobs, logs, usage, rate limits, banners and emails.
-- **Backups.** Encrypted backups of each database to S3, and a restore on startup.
-- **Limits for bad behaviour.** Rate limits for each site, identity and IP address. Size limits on each request and site.
-- **Archive and delete.** The server archives sites that are not used, and restores them on their next use.
-- **API.** An [OpenAPI description](clients/nighttroop/openapi.json) and a generated Go client.
+- **Warning:** Do not make treatment decisions from Nighttroop. It is not a medical device, and it does not give
+  medical advice. Its data and alarms can be late, missing or wrong. See the
+  [Terms of Service](server/assets/docs/TERMS_OF_SERVICE.md).
+- **Caution:** The Dexcom Share and LibreLinkUp syncs use unofficial APIs (`clients/dexcom_client`,
+  `clients/libre_client`). These APIs can stop at any time. Their use can be against the terms of those services.
 
-## Run your own server
+## Try it
 
-1. Read [docs/deploy.md](docs/deploy.md).
-1. Read [docs/disaster_recovery.md](docs/disaster_recovery.md) and [docs/maintenance.md](docs/maintenance.md).
-1. Do each step of the [Fly.io production guide](docs/deploy/prod_flyio/README.md). It makes the `KEY_SETS`, the
-   server and the control admin.
-1. For a test server, do the [Fly.io staging guide](docs/deploy/staging_flyio/README.md).
+1. Go to the staging server: <https://staging.nighttroop.nz>. It runs the newest `main`.
+1. Click one button to make a site. No account or email address is necessary.
+
+**Caution:** Do not keep data on it that you need. The server deletes its data from time to time.
+
+## What you get, and what you give up
+
+Apps and connectors (Dexcom Share, LibreLinkUp, another Nightscout site) write to a site. The site gives pages,
+reports, alarms with push notifications, and the Nightscout API for follower apps.
+[REQUIREMENTS.md](REQUIREMENTS.md) lists every feature.
+
+| Decision | You get | You give up |
+| -------- | ------- | ----------- |
+| One server, one Go binary | A cheap deploy. Targets: 10,000 sites, $0.10 for each site for each year. | The server is down on each deploy. The target is less than 30 seconds. |
+| SQLite, one database for each site | No database server. Each site's data is apart. | The server manages more than 10,000 databases and their backups. |
+| Hot and cold data | Years of history in a few megabytes | Full detail for the last 31 days only ([docs/retention.md](docs/retention.md)). |
+| Strict limits | One site cannot slow or fill the server | Rate limits, size limits, and fewer choices: the server makes the site name and the passwords. |
+| Typed data, not free JSON | Each app gets the format that it expects | A field that Nighttroop does not know can be lost. |
+| Prepared SQL queries only | Queries up to 40% faster, and no ORM | More RAM for each site: about 1 MB to 4 MB. |
+| Anonymous sites | One click makes a site. No email address is necessary. | Without your credentials or a recovery email, the site cannot be recovered. |
+
+Why it exists and how it is built: [$0.10 Per-User Per-Year: Nighttroop](https://maori.geek.nz/posts/2026/nighttroop/).
 
 ## Documents
 
 | Topic | Document |
 | ----- | -------- |
 | All features | [REQUIREMENTS.md](REQUIREMENTS.md) |
-| Configuration, all env vars | [docs/config.md](docs/config.md) |
-| Apps that use Nighttroop | [AAPS](docs/clients/aaps.md), [Loop](docs/clients/loop.md), [Trio](docs/clients/trio.md), [iAPS](docs/clients/iaps.md), [LoopFollow](docs/clients/loopfollow.md), [xDrip+](docs/clients/xdrip.md), [xDrip4iOS](docs/clients/xdrip4ios.md), [Juggluco](docs/clients/juggluco.md), [Nightguard](docs/clients/nightguard.md) |
-| Development | [DEVELOPMENT.md](DEVELOPMENT.md), [AGENTS.md](AGENTS.md), [AI_POLICY.md](AI_POLICY.md) |
-| Database migrations | [docs/migrations.md](docs/migrations.md) |
-| Operations | [docs/disaster_recovery.md](docs/disaster_recovery.md), [docs/maintenance.md](docs/maintenance.md), [docs/data_processes.md](docs/data_processes.md) |
-| Loop settings | [docs/loop_settings.md](docs/loop_settings.md) |
-| Rules of alarms and suggested reasons | [docs/sugarql.md](docs/sugarql.md) |
-| Scripts | [docs/scripts.md](docs/scripts.md) |
-| Work to do | [TODOs.md](TODOs.md) |
+| Apps | [AAPS](docs/clients/aaps.md), [Loop](docs/clients/loop.md), [Trio](docs/clients/trio.md), [iAPS](docs/clients/iaps.md), [LoopFollow](docs/clients/loopfollow.md), [xDrip+](docs/clients/xdrip.md), [xDrip4iOS](docs/clients/xdrip4ios.md), [Juggluco](docs/clients/juggluco.md), [Nightguard](docs/clients/nightguard.md) |
+| Run a server | [docs/deploy.md](docs/deploy.md), [production guide](docs/deploy/prod_flyio/README.md), [staging guide](docs/deploy/staging_flyio/README.md), [docs/config.md](docs/config.md) |
+| Operations | [docs/disaster_recovery.md](docs/disaster_recovery.md), [docs/maintenance.md](docs/maintenance.md), [docs/data_processes.md](docs/data_processes.md), [docs/migrations.md](docs/migrations.md), [docs/scripts.md](docs/scripts.md) |
+| Development | [DEVELOPMENT.md](DEVELOPMENT.md), [AGENTS.md](AGENTS.md), [AI_POLICY.md](AI_POLICY.md), [TODOs.md](TODOs.md) |
+| Rules and settings | [docs/sugarql.md](docs/sugarql.md), [docs/loop_settings.md](docs/loop_settings.md) |
+| API | [OpenAPI description](clients/nighttroop/openapi.json) |
 
 ## Technology
 
-Nighttroop uses the GoTHS stack. Generators make much of the code.
+- One Go binary: [Go](https://go.dev), [Templ](https://templ.guide), [htmx](https://htmx.org),
+  [Tailwind CSS](https://tailwindcss.com), [templUI](https://templui.io), [Apache ECharts](https://echarts.apache.org).
+- Data: [SQLite](https://sqlite.org) (one database for control, one for logs, one for each site),
+  [SQLc](https://sqlc.dev), [goverter](https://goverter.jmattheis.de),
+  [golang-migrate](https://github.com/golang-migrate/migrate), [liteq](https://github.com/khepin/liteq) (vendored).
+- Encryption, hashing and JWTs: [Tink](https://github.com/tink-crypto/tink-go).
+- Optional services: S3 for backups (recommended), [Sentry](https://sentry.io), [Prometheus](https://prometheus.io),
+  [Resend](https://resend.com) for email, [PagerDuty](https://www.pagerduty.com) for alerts to the admins.
 
-| Technology | Use |
-| ---------- | --- |
-| [Go](https://go.dev) | The server, as one binary |
-| [Templ](https://templ.guide) | HTML templates |
-| [htmx](https://htmx.org) | Pages without a front-end JavaScript framework |
-| [SQLite](https://sqlite.org) | The databases: one for control, one for logs, one for each site |
-| [SQLc](https://sqlc.dev) | Go code from SQL. No ORM, prepared queries only |
-| [Tailwind CSS](https://tailwindcss.com) | Styles |
-| [templUI](https://templui.io) | UI components |
-| [Apache ECharts](https://echarts.apache.org) | Graphs |
-| [goverter](https://goverter.jmattheis.de) | Converters between models |
-| [golang-migrate](https://github.com/golang-migrate/migrate) | Database migrations |
-| [Tink](https://github.com/tink-crypto/tink-go) | Encryption, hashing and JWTs |
-| [liteq](https://github.com/khepin/liteq) | A job queue in SQLite (vendored) |
-
-Optional external services:
-
-| Service | Use |
-| ------- | --- |
-| S3, or a service with the S3 API | Backups. Optional, but recommended. |
-| [Sentry](https://sentry.io) | Error tracking |
-| [Prometheus](https://prometheus.io) | A metrics endpoint |
-| [Resend](https://resend.com) | Email for site recovery and messages |
-| [PagerDuty](https://www.pagerduty.com) | Alerts to the server's admins |
-
-## Other projects
-
-- [Nightscout](https://github.com/nightscout/cgm-remote-monitor), the original.
-- [Nocturne](https://github.com/nightscout/nocturne).
-- [Nightscout for Cloudflare](https://github.com/sid-luo/nightscout-for-cloudflare).
-
-## Security
-
-To report a vulnerability, see [SECURITY.md](SECURITY.md).
+Similar projects: [Nightscout](https://github.com/nightscout/cgm-remote-monitor),
+[Nocturne](https://github.com/nightscout/nocturne),
+[Nightscout for Cloudflare](https://github.com/sid-luo/nightscout-for-cloudflare).
 
 ## Licence
 
 Nighttroop is free software under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
 
-- You can use, change and share it under the terms of that licence.
-- If you run a changed Nighttroop for other people over a network, offer them its source. The AGPL asks for this.
+If you run a changed Nighttroop for other people over a network, offer them its source.
 
 ### Third-party code and data
 
-This repository, or its server image, contains these items. Each has its own licence.
+Items in this repository or its server image, each with its own licence:
 
 | What | Where | Licence |
 | ---- | ----- | ------- |
@@ -207,10 +116,7 @@ This repository, or its server image, contains these items. Each has its own lic
 | [DB-IP](https://db-ip.com) IP to Country Lite | `utils/geoip/dbip-country-lite.mmdb` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [DB-IP](https://db-ip.com) IP to City Lite | The `Dockerfile` downloads it into the server image | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
-[IP Geolocation by DB-IP](https://db-ip.com):
-
-- The free DB-IP Lite databases give the location of a sign in.
-- The built-in country database is the DB-IP file, with no changes.
-- Pages that show a location link to DB-IP, as its licence asks.
+[IP Geolocation by DB-IP](https://db-ip.com): the DB-IP Lite databases give the location of a sign in. The country
+file has no changes. Pages that show a location link to DB-IP, as its licence asks.
 
 `go.mod` lists the Go modules that Nighttroop uses. Each module has its own licence.
