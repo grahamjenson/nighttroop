@@ -1837,6 +1837,9 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - Nightscout and virtual:
   - Also refetch the last 2 days, to fill gaps (as after a deploy), and the toast says so.
   - No device status older than 30 days. Other records: any age.
+  - A Nightscout backfill copies device statuses, then treatments, then glucose readings.
+  - If a Nightscout backfill fails or has no time left, the Connectors page shows the error with the last backfill.
+    The next backfill fetches again each record the failed one did not copy.
 - Dexcom and LibreLinkUp fetch all they keep: 24 hours and 12 hours.
 - A connector with a backfill queued or running does not start another: 409.
 - A site's backfills, of all its connectors together, are limited to 1 a minute, with a burst of 2
@@ -3446,6 +3449,18 @@ device statuses harder:
   not list them.
   - A connector cannot be made with another type (400).
   - If a row has a type the code does not know, its sync fails with an error, which the Connectors page shows.
+- The DBs also do not list these values, so a new one needs no migration. The server's code writes only a value it
+  knows:
+  - A set of loop settings has an app (`loop`, `trio`, `aaps`) and a source (`profile`, `devicestatus`). If a row has
+    another app, it is given with no `deviceToken`, and its changes show each number as it was sent.
+  - A device status has the loop name `openaps` or `loop`, or none. If a row has another loop name, the Nightscout API
+    gives it with no `openaps` and no `loop`.
+  - An alarm event has a kind (`alarm`, `snoozed`, `pushed`) and an alarm type the code knows. If a row has another
+    kind, a read of the alarm events does not give it.
+  - Push Credentials and Push Devices have a provider (`apns`, `fcm`). Another provider is refused (400). If a row has
+    another provider, no push is sent, and the push fails with an error.
+  - The live DB does not list the alarm types or the connection kinds. The site API snoozes only an active alarm
+    (404 for another).
 - A Caregiver device is for a carer's or follower's app, such as LoopFollow, Nightguard or T1D Carer. On the
   Nightscout API:
   - It reads everything.

@@ -25,6 +25,10 @@ const (
 	AlarmPushed  = "pushed"
 )
 
+// AlarmEventKinds are every kind of alarm event. The site DB does not list them, so the code does: an event of
+// another kind is not written (RecordAlarmEvent) and not given (AlarmEvents).
+var AlarmEventKinds = []string{AlarmActive, AlarmSnoozed, AlarmPushed}
+
 const (
 	// maxAlarmDetails is the most bytes of details an alarm event is written with: what its column takes, less room
 	// for the cleanup's mark
@@ -56,6 +60,10 @@ type AlarmPushedDetails struct {
 // RecordAlarmEvent writes one thing that happened to an identity's alarm, with a new ID and its details, when it has
 // some, as JSON. Details longer than an event keeps are left out, as that it happened matters more than why.
 func RecordAlarmEvent(ctx context.Context, q *sitedb.Queries, event sitedb.CreateAlarmEventParams, details any) error {
+	// The site DB takes any kind and alarm type, so this, the one writer of them, takes only those the code knows
+	if !slices.Contains(AlarmEventKinds, event.Kind) || !slices.Contains(alarms.Types, alarms.Type(event.AlarmType)) {
+		return fmt.Errorf("cannot record an alarm event of the unknown kind %q or alarm %q", event.Kind, event.AlarmType)
+	}
 	event.ID = utils.NextID()
 	if details != nil {
 		packed, err := json.Marshal(details)
@@ -97,10 +105,12 @@ func AlarmEvents(ctx context.Context, q *sitedb.Queries, from, to int64, identit
 	for _, event := range events {
 		rows[event.ID] = true
 	}
+	// A row of a kind the code does not know, as a later version of the server could write, is left out
+	events = slices.DeleteFunc(events, func(event *sitedb.AlarmEvent) bool { return !slices.Contains(AlarmEventKinds, event.Kind) })
 	cold, err := coldEvents(ctx, q, retention.AlarmEventsKind, from, to, limit, false, func(event map[string]any) bool {
 		// A day packaged with kinds no longer written has events that are none of these, which are left out
 		return !rows[fmt.Sprint(event["id"])] && (identityID == nil || event["identity_id"] == float64(*identityID)) &&
-			slices.Contains([]any{AlarmActive, AlarmSnoozed, AlarmPushed}, event["kind"])
+			slices.Contains(AlarmEventKinds, fmt.Sprint(event["kind"]))
 	})
 	if err != nil {
 		return nil, err

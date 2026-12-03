@@ -188,8 +188,9 @@ type Direction struct {
 
 func GetSource(dr *sitedb.DeviceReport) Source {
 	source := Source{Mills: &dr.OccurredAt, Device: dr.CreatedByDeviceName}
-	if dr.LoopName != nil {
-		source.Source = new(map[string]string{"loop": "Loop", "openaps": "OpenAPS"}[*dr.LoopName])
+	// A loop the code does not know has no name to give
+	if name, known := map[string]string{"loop": "Loop", "openaps": "OpenAPS"}[*cmp.Or(dr.LoopName, new(""))]; known {
+		source.Source = &name
 	}
 	return source
 }

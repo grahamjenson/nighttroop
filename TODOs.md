@@ -80,6 +80,11 @@
 1. Control pages:
     1. P3: Control Page to verify backup_key, and regenerate a backup_key
 
+1. Connectors:
+    1. P2: A Nightscout backfill that fails keeps nothing to start from: the next fetches the same days from their
+       start, so an old site too slow for a range in 50 seconds never backfills (a smaller `BACKFILL_DAYS` helps).
+       Backfill a day at a time, newest first with each day's entries last, so each press keeps the days it finished
+
 1. Site usability:
     1. P5: The dose and carbs boxes of the add and details forms open a phone's full keyboard, as they take a
        negative value and a phone's number keys have no minus sign: decide a way to take back a value with number keys
