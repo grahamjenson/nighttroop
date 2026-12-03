@@ -587,7 +587,8 @@ CREATE TABLE general_settings (
 CREATE TABLE alarm_events (
     id TEXT PRIMARY KEY CHECK(length(id) <= 36),
     identity_id INTEGER NOT NULL,
-    alarm_type TEXT NOT NULL CHECK(alarm_type IN ('urgent_low', 'low', 'predicted_low', 'urgent_high', 'high', 'fast_rise', 'fast_drop', 'no_data', 'device_battery')),
+    -- The alarm's type, as the code names it (utils/alarms): not a list here, so a new alarm needs no migration
+    alarm_type TEXT NOT NULL CHECK(length(alarm_type) BETWEEN 1 AND 32),
     kind TEXT NOT NULL CHECK(kind IN ('started', 'cleared', 'snoozed', 'pushed')),
     until_at INTEGER CHECK(until_at BETWEEN 0 AND 253402300799999),
     details_json TEXT CHECK(length(details_json) <= 2048 AND json_valid(details_json)),
