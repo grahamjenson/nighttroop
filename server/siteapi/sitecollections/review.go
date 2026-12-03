@@ -259,9 +259,6 @@ func ReviewReasonHandler(w http.ResponseWriter, r *http.Request) {
 	WriteResponse(w, r, siteContext, http.StatusOK, given, site_data_templ.ReviewTagged(review, given.Reason), false)
 }
 
-// interventionChain is how long after an intervention the next is said to follow it, as a low after a correction dose
-const interventionChain = 6 * time.Hour
-
 // InterventionsHandler is the Interventions report of a day, week, fortnight or month, as the AGP report is, by an id
 // as fortnight-2026-01-31, the fortnight to today when it has none: the records in it whose reason is an
 // intervention, counted by day beside the day's time in range and by hour of the day, each with what was known then
@@ -325,8 +322,9 @@ func interventionsOf(r *http.Request, siteContext *httputils.SiteContext, id str
 		at := time.Date(lastDay.Year(), lastDay.Month(), lastDay.Day(), int(hour), 0, 0, 0, location)
 		report.Hours = append(report.Hours, &sitemodels.InterventionHour{Hour: hour, Profile: profiles.At(at.UnixMilli(), records.Units)})
 	}
-	// The oldest first, so each knows the one before it and the meal before it
-	var before, meal *sitemodels.ReviewItem
+	// The oldest first, so each knows the meal before it, and follow the one before it
+	var interventions []*sitemodels.ReviewItem
+	var meal *sitemodels.ReviewItem
 	for _, item := range slices.Backward(records.Items) {
 		kind, sorted := sortedKind(item)
 		if !sorted {
@@ -339,14 +337,11 @@ func interventionsOf(r *http.Request, siteContext *httputils.SiteContext, id str
 			continue
 		}
 		item.Intervention = new(string(kind))
-		if before != nil && item.OccurredAt-before.OccurredAt <= interventionChain.Milliseconds() {
-			item.Previous, item.PreviousMinutes = before.Intervention, sitemodels.MsToMinutes(new(item.OccurredAt-before.OccurredAt))
-		}
 		if meal != nil && item.OccurredAt-meal.OccurredAt <= sitemodels.MealBefore.Milliseconds() {
 			item.MealMinutes = sitemodels.MsToMinutes(new(item.OccurredAt - meal.OccurredAt))
 		}
 		item.Profile = profiles.At(item.OccurredAt, records.Units)
-		before = item
+		interventions = append(interventions, item)
 		at := time.UnixMilli(item.OccurredAt).In(location)
 		day, hour := days[at.Format(time.DateOnly)], report.Hours[at.Hour()]
 		if day == nil {
@@ -360,8 +355,48 @@ func interventionsOf(r *http.Request, siteContext *httputils.SiteContext, id str
 		report.Items = append(report.Items, item)
 	}
 	slices.Reverse(report.Items)
+	if err := follow(interventions, time.UnixMilli(row.StartAt), time.UnixMilli(until), location); err != nil {
+		return nil, nil, apiutils.ErrorFor(err, "review")
+	}
+	// The places know the intervention before each, so are found after
 	report.Places = sitemodels.PlacesOf(report.Items, location)
 	return period, report, nil
+}
+
+// follow gives each intervention, the oldest first, the one before it when it follows that one: when the chain rule
+// of what the two were against is true at its time. The rules are asked of a series that has each intervention as an
+// intervention event of what it was against.
+func follow(interventions []*sitemodels.ReviewItem, start, end time.Time, location *time.Location) error {
+	rules, reach := map[string]sugarql.Query{}, time.Duration(0)
+	for _, rule := range sugarql.ChainRules {
+		back, _, err := sugarql.Reach(rule.Query, nil)
+		if err != nil {
+			return err
+		}
+		rules[rule.Name], reach = rule.Query, max(reach, back)
+	}
+	// A series is of 31 days at most, the newest, and a month with a clock change is longer: the series before ends
+	// where an intervention has all that the rules reach back to
+	for to := end; ; {
+		series := sugarql.New(start, to, location)
+		for _, item := range interventions {
+			series.Add(sugarql.Intervention, time.UnixMilli(item.OccurredAt), 1, "against", *item.Intervention)
+		}
+		for n, item := range interventions[min(1, len(interventions)):] {
+			before := interventions[n]
+			follows, err := series.At(rules[*item.Intervention+"_after_"+*before.Intervention], time.UnixMilli(item.OccurredAt), nil)
+			if err != nil {
+				return err
+			}
+			if follows {
+				item.Previous, item.PreviousMinutes = before.Intervention, sitemodels.MsToMinutes(new(item.OccurredAt-before.OccurredAt))
+			}
+		}
+		if !series.From().After(start) {
+			return nil
+		}
+		to = series.From().Add(reach)
+	}
 }
 
 // isMeal is whether a dose or carbs were for a meal: its reason is meal, or it has no reserved reason and the site

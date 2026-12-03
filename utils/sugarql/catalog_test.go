@@ -17,44 +17,48 @@ func rule(t *testing.T, rules Rules, name string) Query {
 	return nil
 }
 
-// The chain rules find the intervention that another followed, and say when each was
+// Each chain rule is true at an intervention that another, against what the rule names last, was 6 hours or less
+// before, and at no other time
 func TestChainRules(t *testing.T) {
-	// minutes from noon of each intervention, by what it was against
-	type steps = []int
+	// minutes from noon of each intervention, by what it was against, and of the times each rule is true at
 	tests := []struct {
-		name        string
-		high, low   []int
-		rule        string
-		want        []steps
-		firstAtNoon string
+		name      string
+		high, low []int
+		want      map[string][]int
 	}{
-		{"carbs against a low 3 hours after a dose against a high", []int{0, 600}, []int{180}, "low_after_high", []steps{{0, 180}}, "low_after_high"},
-		{"the same, asked for a high after a low: the next dose is 7 hours on", []int{0, 600}, []int{180}, "high_after_low", nil, "low_after_high"},
-		{"a dose against a high 2 hours after carbs against a low", []int{120}, []int{0}, "high_after_low", []steps{{0, 120}}, "high_after_low"},
-		{"two doses, then carbs: each dose has the carbs after it", []int{0, 60}, []int{120}, "low_after_high", []steps{{0, 120}, {60, 120}}, "low_after_high"},
-		{"carbs 7 hours after a dose", []int{0}, []int{420}, "low_after_high", nil, ""},
-		{"only doses", []int{0, 60}, nil, "low_after_high", nil, ""},
-		{"none", nil, nil, "low_after_high", nil, ""},
+		{"carbs against a low 3 hours after a dose against a high: the next dose is 7 hours on", []int{0, 600}, []int{180}, map[string][]int{"low_after_high": {180}}},
+		{"a dose against a high 2 hours after carbs against a low", []int{120}, []int{0}, map[string][]int{"high_after_low": {120}}},
+		{"two doses, then carbs", []int{0, 60}, []int{120}, map[string][]int{"low_after_high": {120}, "high_after_high": {60}}},
+		{"carbs, then carbs 6 hours after, to the minute", nil, []int{0, 360}, map[string][]int{"low_after_low": {360}}},
+		{"carbs 7 hours after a dose, and carbs 7 hours after those", []int{0}, []int{420, 840}, map[string][]int{}},
+		{"a dose and carbs at the same time: each is after the other", []int{0}, []int{0}, map[string][]int{"low_after_high": {0}, "high_after_low": {0}}},
+		{"one dose", []int{0}, nil, map[string][]int{}},
+		{"none", nil, nil, map[string][]int{}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name+"/"+tt.rule, func(t *testing.T) {
-			s := New(noon.Add(-time.Hour), noon.Add(12*time.Hour), time.UTC)
+		t.Run(tt.name, func(t *testing.T) {
+			s := New(noon.Add(-time.Hour), noon.Add(16*time.Hour), time.UTC)
 			for _, minute := range tt.high {
 				s.Add(Intervention, noon.Add(minutes(minute)), 1, "against", "high")
 			}
 			for _, minute := range tt.low {
 				s.Add(Intervention, noon.Add(minutes(minute)), 1, "against", "low")
 			}
-			var want []Match
-			for _, steps := range tt.want {
-				match := Match{At: at(s, steps[0])}
-				for _, minute := range steps {
-					match.Steps = append(match.Steps, at(s, minute))
+			got := map[string][]int{}
+			for _, rule := range ChainRules {
+				times, err := s.Where(rule.Query, nil)
+				require.NoError(t, err)
+				for _, at := range times {
+					got[rule.Name] = append(got[rule.Name], int(at.Sub(noon)/time.Minute))
 				}
-				want = append(want, match)
 			}
-			require.Equal(t, want, matchesOf(t, s, rule(t, ChainRules, tt.rule), nil))
-			require.Equal(t, tt.firstAtNoon, first(t, ChainRules, s, noon, nil))
+			require.Equal(t, tt.want, got)
 		})
 	}
+	// Two against the same in one millisecond are one event of 2: each is after the other
+	s := New(noon.Add(-time.Hour), noon.Add(time.Hour), time.UTC)
+	s.Add(Intervention, noon, 1, "against", "low")
+	s.Add(Intervention, noon, 1, "against", "low")
+	require.True(t, isAt(t, s, rule(t, ChainRules, "low_after_low"), noon, nil))
+	require.False(t, isAt(t, s, rule(t, ChainRules, "high_after_high"), noon, nil))
 }

@@ -807,14 +807,25 @@ type Summary struct {
 	AdditionalProperties map[string]interface{} `json:"-"`
 }
 
-// SummaryAlarmPeriods When the condition of one kind of alarm was true in the summary's hours, with the identity's settings as they are now, the oldest first. A snooze, a repeat and a louder alarm that quiets it do not change them
+// SummaryAlarmPeriod defines model for SummaryAlarmPeriod.
+type SummaryAlarmPeriod struct {
+	From *int64 `json:"from,omitempty"`
+
+	// Quiet The parts of the period the alarm did not sound for, as the louder alarm that quiets it was active too, the oldest first; none for an alarm that is off
+	Quiet *[]struct {
+		// By The kind of the louder alarm, as urgent_low
+		By   *string `json:"by,omitempty"`
+		From *int64  `json:"from,omitempty"`
+		To   *int64  `json:"to,omitempty"`
+	} `json:"quiet,omitempty"`
+	To *int64 `json:"to,omitempty"`
+}
+
+// SummaryAlarmPeriods When the condition of one kind of alarm was true in the summary's hours, with the identity's settings as they are now, the oldest first. A snooze and a repeat do not change them
 type SummaryAlarmPeriods struct {
 	// Enabled Whether the alarm is turned on; if not, the periods are when it would have been active
-	Enabled *bool `json:"enabled,omitempty"`
-	Periods *[]struct {
-		From *int64 `json:"from,omitempty"`
-		To   *int64 `json:"to,omitempty"`
-	} `json:"periods,omitempty"`
+	Enabled *bool                 `json:"enabled,omitempty"`
+	Periods *[]SummaryAlarmPeriod `json:"periods,omitempty"`
 
 	// Type The kind of alarm, as urgent_low
 	Type   *string `json:"type,omitempty"`
