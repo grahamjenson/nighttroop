@@ -1,0 +1,304 @@
+package api_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"nighttroop.t1d.nz/clients/nightscout_client"
+	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/server"
+	"nighttroop.t1d.nz/utils/consts"
+	"nighttroop.t1d.nz/utils/s3utils"
+	"nighttroop.t1d.nz/utils/security"
+	"nighttroop.t1d.nz/utils/testutils"
+)
+
+// rollSite is a site on a server with keys of its own, which a test rolls, and S3 in memory. The site has all that
+// KEY_SETS encrypts or signs: an admin with TOTP, a carer with a password, the Nightscout tokens of the PWD phone and of followers, a Nightscout
+// connector, a push credential and the phone's registration, and a backup in S3.
+type rollSite struct {
+	*eventsSite
+	s3           *s3utils.S3Client
+	registration int64
+	backups      map[string]string // each backup's object key, and what it holds
+}
+
+func newRollSite(t *testing.T) *rollSite {
+	fakeApplePush(t)
+	cfg := *testutils.GetTestServerConfig()
+	// Its own keys, as the config's are every test's: test mode starts with the development keys
+	cfg.Security = security.NewSecurityConfig("", consts.Test, cfg.HostName, false)
+	s3 := testutils.FakeS3(t, &cfg)
+	controlDB, err := db.NewControlDB(t.Context(), &cfg)
+	require.NoError(t, err)
+	require.NoError(t, controlDB.SeedDevAdmin(t.Context()))
+	site, err := controlDB.CreateSite(t.Context())
+	require.NoError(t, err)
+	router := server.GetMainHandler(controlDB, &cfg)
+	ts := httptest.NewServer(router)
+	t.Cleanup(ts.Close)
+	s := &rollSite{eventsSite: &eventsSite{t: t, config: &cfg, controlDB: controlDB, site: site, router: router, client: testutils.HostClient(ts)},
+		s3: s3, backups: map[string]string{}}
+
+	s.created(consts.FIRST_ADMIN_NAME, consts.IdentityRoleAdmin, "/settings/identities", `{"name": "nana", "role": "user"}`)
+	resp := s.request(consts.FIRST_ADMIN_NAME, consts.IdentityRoleAdmin, http.MethodPost, "/settings/connectors/nightscout",
+		fmt.Sprintf(`{"url_or_username": %q, "password": "a-token", "enabled": false}`, nightscout_client.TestValidURL))
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	s.created(consts.FIRST_ADMIN_NAME, consts.IdentityRoleAdmin, "/settings/push-credentials",
+		fmt.Sprintf(`{"name": "loop", "provider": "apns", "team_or_project_id": "TEAM123456", "key_id": "ABC123DEFG", "apps": ["loop"], "secret": %q}`, testAPNsKey))
+	s.registration = s.created(consts.FIRST_PWD_NAME, consts.IdentityRoleDevicePWDPhone, "/settings/push-registrations",
+		fmt.Sprintf(`{"app": "loop", "provider": "apns", "bundle_id": "com.TEAM123456.loopkit.Loop", "production": true, "token": %q}`, strings.Repeat("a1", 32)))
+	s.backup("made with the first key")
+	return s
+}
+
+// created is the ID of what the identity creates at the site's path
+func (s *rollSite) created(identity string, role consts.IdentityRole, path, body string) int64 {
+	resp := s.request(identity, role, http.MethodPost, path, body)
+	raw, err := io.ReadAll(resp.Body)
+	require.NoError(s.t, err)
+	require.Equal(s.t, http.StatusCreated, resp.StatusCode, "%s: %s", path, raw)
+	var created struct {
+		Result struct {
+			ID int64 `json:"id"`
+		} `json:"result"`
+	}
+	require.NoError(s.t, json.Unmarshal(raw, &created))
+	return created.Result.ID
+}
+
+// backup uploads a backup holding content, encrypted with the file key set's primary key, as a site's backup is
+func (s *rollSite) backup(content string) {
+	key := sitedb.GetS3SitePath(fmt.Sprintf("backup%03d", len(s.backups)), s.config)
+	path := filepath.Join(s.t.TempDir(), "site.sqlite")
+	require.NoError(s.t, os.WriteFile(path, []byte(content), 0o600))
+	require.NoError(s.t, s.s3.UploadFilesToS3(s.t.Context(), key, s3utils.SiteRetention, []string{path}))
+	s.backups[key] = content
+}
+
+// useKeySets gives the server the key sets, as a start with a new KEY_SETS does
+func (s *rollSite) useKeySets(keySets string) {
+	require.NoError(s.t, s.config.Security.ConfigCreateEncryptionKeys(keySets))
+}
+
+// status is the status of a request to the URL, with the body and headers if any
+func (s *rollSite) status(method, url, body string, headers ...string) int {
+	req, err := http.NewRequest(method, url, strings.NewReader(body))
+	require.NoError(s.t, err)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
+	for i := 0; i < len(headers); i += 2 {
+		req.Header.Set(headers[i], headers[i+1])
+	}
+	resp, err := s.client.Do(req)
+	require.NoError(s.t, err)
+	defer resp.Body.Close()
+	return resp.StatusCode
+}
+
+// signIn is the status of a sign in to the site, and the JWT it gives
+func (s *rollSite) signIn(name, password, totp string) (int, string) {
+	resp, err := s.client.Post("http://"+s.site.SiteDB.Subdomain+".localhost/login", "application/json",
+		strings.NewReader(fmt.Sprintf(`{"name": %q, "password": %q, "totp": %q}`, name, password, totp)))
+	require.NoError(s.t, err)
+	defer resp.Body.Close()
+	var signedIn struct {
+		Token string `json:"token"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&signedIn)
+	return resp.StatusCode, signedIn.Token
+}
+
+// phoneStatus is the status of the PWD phone's read of the site's Nightscout API with the token it was given when the
+// site was made, as AAPS sends it, and with the token's SHA1 as its API secret, as xDrip+ sends it
+func (s *rollSite) phoneStatus() (int, int) {
+	nightscout := "http://" + s.site.SiteDB.Subdomain + ".ns.localhost/api/v1/entries.json"
+	return s.status(http.MethodGet, nightscout+"?token="+s.site.PwdNSToken, ""),
+		s.status(http.MethodGet, nightscout, "", "api-secret", security.NightscoutTokenSHA1(s.site.PwdNSToken))
+}
+
+// followerStatus is the status of a follower's read of the site's Nightscout API with a JWT its app asks for with the
+// read only Nightscout token it was given when the site was made, as AAPSClient and Nightscout's own followers do
+func (s *rollSite) followerStatus() int {
+	nightscout := "http://" + s.site.SiteDB.Subdomain + ".ns.localhost/api/"
+	resp, err := s.client.Get(nightscout + "v2/authorization/request/" + s.site.ReadOnlyNSToken)
+	require.NoError(s.t, err)
+	defer resp.Body.Close()
+	var authorization struct {
+		Token string `json:"token"`
+	}
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&authorization) != nil {
+		return resp.StatusCode
+	}
+	return s.status(http.MethodGet, nightscout+"v1/entries.json", "", "Authorization", "Bearer "+authorization.Token)
+}
+
+// works checks all of the site that KEY_SETS encrypts or signs works, at stage
+func (s *rollSite) works(stage string) {
+	t, site := s.t, "http://"+s.site.SiteDB.Subdomain+".localhost"
+	status, _ := s.signIn(consts.FIRST_ADMIN_NAME, s.site.AdminPassword, "123123")
+	require.Equal(t, http.StatusOK, status, "%s: the admin signs in with a TOTP code", stage)
+	status, carer := s.signIn("nana", "password", "")
+	require.Equal(t, http.StatusOK, status, "%s: a carer signs in with a password", stage)
+	require.Equal(t, http.StatusOK, s.status(http.MethodGet, site+"/settings/account", "", "Authorization", "Bearer "+carer), "%s: the carer's sign in is good", stage)
+	require.Equal(t, http.StatusOK, s.status(http.MethodPost, "http://control.localhost/login",
+		fmt.Sprintf(`{"name": %q, "password": "password", "totp": "123123"}`, consts.FIRST_ADMIN_NAME)), "%s: the control admin signs in with a TOTP code", stage)
+
+	token, sha1 := s.phoneStatus()
+	require.Equal(t, http.StatusOK, token, "%s: the phone's Nightscout token", stage)
+	require.Equal(t, http.StatusOK, sha1, "%s: the SHA1 of the phone's Nightscout token", stage)
+	require.Equal(t, http.StatusOK, s.followerStatus(), "%s: a follower's app signs in with the read only Nightscout token", stage)
+
+	// The connector's URL is decrypted to show it, and its token as a sync decrypts it
+	resp := s.request(consts.FIRST_ADMIN_NAME, consts.IdentityRoleAdmin, http.MethodGet, "/settings/connectors", "")
+	connectors, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.Contains(t, string(connectors), nightscout_client.TestValidURL, "%s: the connector's URL", stage)
+	connector, err := s.controlDB.Queries.GetConnector(t.Context(), controldb.GetConnectorParams{Type: consts.ConnectorTypeNightscout, SiteID: s.site.SiteDB.Subdomain})
+	require.NoError(t, err)
+	password, err := s.config.Security.DecryptFor(security.PurposeConnector, connector.SiteID, *connector.PasswordEnc)
+	require.NoError(t, err, "%s: the connector's token", stage)
+	require.Equal(t, "a-token", password)
+
+	// A test push decrypts the push credential's key and the registration's token
+	require.Equal(t, http.StatusOK, s.request(consts.FIRST_PWD_NAME, consts.IdentityRoleDevicePWDPhone, http.MethodPost,
+		fmt.Sprintf("/settings/push-registrations/%d/test", s.registration), "").StatusCode, "%s: a push to the phone", stage)
+
+	for key, content := range s.backups {
+		out := filepath.Join(t.TempDir(), "restored")
+		_, found, err := s.s3.DownloadFilesFromS3(t.Context(), key, out)
+		require.NoError(t, err, "%s: the backup %s", stage, content)
+		require.True(t, found)
+		restored, err := os.ReadFile(filepath.Join(out, "site.sqlite"))
+		require.NoError(t, err)
+		require.Equal(t, content, string(restored))
+	}
+}
+
+// underOldKeys are the stored secrets not encrypted with the primary key
+func (s *rollSite) underOldKeys() []string {
+	rows, err := s.controlDB.Queries.GetSecretsNotUnderKey(s.t.Context(), controldb.GetSecretsNotUnderKeyParams{Prefix: s.config.Security.PrimaryKeyPrefix()})
+	require.NoError(s.t, err)
+	kinds := []string{}
+	for _, row := range rows {
+		kinds = append(kinds, row.Kind)
+	}
+	return kinds
+}
+
+// The stored secrets of the control admin and the site, by the column each is in
+var rollSiteSecrets = []string{"control_identities.totp_secret_enc", "push_credentials.secret_enc", "push_registrations.token_enc",
+	"site_connectors.password_enc", "site_connectors.url_or_username_enc", "site_identities.totp_secret_enc"}
+
+// Rolling to a new key set (docs/deploy/roll_keys.md) takes nothing away. Sign in, the Nightscout tokens of the phone and of followers, the
+// connector, pushes and backups work with the old keys, with the new key added, once the stored secrets are encrypted
+// again, and once the old keys are removed. Only a sign in from before the roll ends, when its key is removed.
+func TestRollingKeySets(t *testing.T) {
+	s := newRollSite(t)
+	s.works("the old keys")
+	status, before := s.signIn(consts.FIRST_ADMIN_NAME, s.site.AdminPassword, "123123")
+	require.Equal(t, http.StatusOK, status)
+	signedIn := func(jwt string) int {
+		return s.status(http.MethodGet, "http://"+s.site.SiteDB.Subdomain+".localhost/settings/account", "", "Authorization", "Bearer "+jwt)
+	}
+	require.Empty(t, s.underOldKeys())
+
+	// The new key is added: it encrypts and signs, and the old keys still decrypt and verify
+	both, err := security.RollKeySets(security.DevKeySets)
+	require.NoError(t, err)
+	s.useKeySets(both)
+	require.Equal(t, rollSiteSecrets, s.underOldKeys())
+	s.works("the new key added")
+	require.Equal(t, http.StatusOK, signedIn(before), "a sign in from before the roll is still good")
+	// What is saved now is encrypted with the new key, beside the rest under the old one
+	s.created(consts.FIRST_ADMIN_NAME, consts.IdentityRoleAdmin, "/settings/identities", `{"name": "papa", "role": "admin"}`)
+	s.backup("made with the new key")
+	require.Equal(t, rollSiteSecrets, s.underOldKeys())
+
+	// The stored secrets are encrypted again, as a start does: all of them, once
+	moved, unreadable, err := s.controlDB.ReEncryptSecrets(t.Context())
+	require.NoError(t, err)
+	require.Empty(t, unreadable)
+	require.Equal(t, len(rollSiteSecrets), moved)
+	require.Empty(t, s.underOldKeys())
+	moved, unreadable, err = s.controlDB.ReEncryptSecrets(t.Context())
+	require.NoError(t, err)
+	require.Empty(t, unreadable)
+	require.Zero(t, moved, "a second run has nothing to move")
+	s.works("the stored secrets encrypted again")
+	require.Equal(t, http.StatusOK, signedIn(before))
+
+	// The old encryption and JWT keys are removed. The backup made before the roll is still read, as the file key set
+	// keeps its keys, and the phone's token still works, though the server can no longer decrypt it
+	newOnly, err := security.DropOldKeySets(both)
+	require.NoError(t, err)
+	s.useKeySets(newOnly)
+	_, _, _, _, err = s.config.Security.SplitNightscoutTokenForIdentity(s.site.PwdNSToken)
+	require.Error(t, err, "the phone's token was encrypted with the removed key")
+	s.works("the old keys removed")
+	require.Equal(t, http.StatusUnauthorized, signedIn(before), "a sign in from before the roll ends with its key")
+
+	// A token an identity no longer has is still refused
+	_, err = s.controlDB.ResetSiteIdentityPassword(t.Context(), s.pwdPhone(), "test")
+	require.NoError(t, err)
+	token, sha1 := s.phoneStatus()
+	require.Equal(t, http.StatusUnauthorized, token, "the phone's old token, after its password was reset")
+	require.Equal(t, http.StatusUnauthorized, sha1)
+}
+
+// pwdPhone is the site's PWD phone identity
+func (s *rollSite) pwdPhone() *controldb.SiteIdentity {
+	identity, err := s.controlDB.Queries.GetSiteIdentity(s.t.Context(), controldb.GetSiteIdentityParams{SiteID: s.site.SiteDB.Subdomain, Name: consts.FIRST_PWD_NAME})
+	require.NoError(s.t, err)
+	return identity
+}
+
+// The old keys removed before the stored secrets were encrypted again, or KEY_SETS replaced with new keys, loses
+// nothing: each secret that cannot be read is named and left as it is, and is read again, and moved, once KEY_SETS has
+// the old keys back. The phone's Nightscout token works all the while.
+func TestOldKeysRemovedTooEarly(t *testing.T) {
+	s := newRollSite(t)
+	both, err := security.RollKeySets(security.DevKeySets)
+	require.NoError(t, err)
+	newOnly, err := security.DropOldKeySets(both)
+	require.NoError(t, err)
+
+	s.useKeySets(newOnly)
+	moved, unreadable, err := s.controlDB.ReEncryptSecrets(t.Context())
+	require.NoError(t, err)
+	require.Zero(t, moved)
+	require.Len(t, unreadable, len(rollSiteSecrets))
+	for i, kind := range rollSiteSecrets {
+		require.Contains(t, unreadable[i], kind)
+	}
+	require.Contains(t, strings.Join(unreadable, "\n"), fmt.Sprintf(`site_connectors.password_enc (site %q, row 0, connector "nightscout")`, s.site.SiteDB.Subdomain))
+	status, _ := s.signIn(consts.FIRST_ADMIN_NAME, s.site.AdminPassword, "123123")
+	require.Equal(t, http.StatusUnauthorized, status, "the admin's TOTP secret cannot be read")
+	token, sha1 := s.phoneStatus()
+	require.Equal(t, http.StatusOK, token, "the phone's Nightscout token")
+	require.Equal(t, http.StatusOK, sha1)
+	require.Equal(t, http.StatusOK, s.followerStatus(), "a follower's app")
+	for key := range s.backups {
+		_, _, err := s.s3.DownloadFilesFromS3(t.Context(), key, filepath.Join(t.TempDir(), "restored"))
+		require.NoError(t, err, "the file key set kept its old key")
+	}
+
+	s.useKeySets(both)
+	moved, unreadable, err = s.controlDB.ReEncryptSecrets(t.Context())
+	require.NoError(t, err)
+	require.Empty(t, unreadable)
+	require.Equal(t, len(rollSiteSecrets), moved)
+	s.works("the old keys put back")
+	s.useKeySets(newOnly)
+	s.works("the old keys removed after the secrets were encrypted again")
+}

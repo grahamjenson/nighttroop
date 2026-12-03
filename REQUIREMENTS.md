@@ -22,6 +22,20 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   Prints `cannot create server config` with why, and does not panic.
 - Production or staging: does not start if `KEY_SETS` holds a public key from `.env.dev` or `.env.test`. Says to make
   new keys with `cmd/keysets/create_keysets.go`.
+- Key roll (`docs/deploy/roll_keys.md`): each key set of `KEY_SETS` can hold more than one key.
+  - The primary key encrypts and signs. Each key decrypts and verifies.
+  - `cmd/keysets/roll_keysets.go` prints `KEY_SETS` with a new primary key in the encryption, file and JWT key sets.
+    The MAC key set does not change: host MACs and the control DB replica key stay the same.
+  - With `-drop-old` it prints `KEY_SETS` without the old encryption and JWT keys. The file key set keeps each key.
+  - Each start encrypts again, with the primary key, each stored secret that an older key encrypted: connector
+    credentials, Push Credentials, push tokens, TOTP secrets, and emails. It logs the count.
+    - It changes only the ciphertext. No identity is signed out. A verified email stays verified.
+    - A second start moves nothing. A start that stops part way leaves each secret readable.
+  - With both keys, and after the old keys are removed: sign in, TOTP, connectors, pushes and backups work.
+  - A sign-in from before the roll works until the old JWT key is removed. Then the person signs in again.
+  - A Nightscout token from before the roll works after the old keys are removed, as a token and as its SHA1.
+  - If no key of `KEY_SETS` decrypts a stored secret, the start pages the admin with an SMS and names each secret
+    (column, site, row, connector). The secret is not changed. When `KEY_SETS` has the key again, it works.
 - If the jobs DB or the logs DB does not open, the server removes it, makes an empty one, logs an error, and starts.
 - If the DBs' disk has less than 100 MB free at start, the server makes room from what it makes again:
   - It removes its local copies of the backups. If the disk is still short, it removes the logs DB.
@@ -81,6 +95,24 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
     is made again when its data is wiped.
 - A staging deploy wipes every DB and its backups if one DB cannot be migrated and prepared, or has a schema different
   from a new DB's (for example, after a migration's `CHECK` was edited). Otherwise it keeps them.
+
+#### Production deploy (Fly.io)
+
+- The Deploy production workflow deploys a pushed version tag (`v1.2.3`), or a tag named in a manual run from `main`.
+  - It does nothing without the repository variable `PRODUCTION_FLYIO_APP`.
+  - It uses only the secret `PRODUCTION_FLY_API_TOKEN`, never staging's `FLY_API_TOKEN`.
+  - It refuses a tag whose commit is not on `main`, or has no CI run on `main` that passed.
+  - It refuses a `fly.toml` with a `CHANGE_ME` value, and an app without the `KEY_SETS` and `S3_*` secrets.
+  - One deploy runs at a time.
+  - It builds the image with the tag as its version, and never sets `ALLOW_SETUP`.
+  - After the deploy it fails unless `/health` is ok, `/ready` says `ok` with the version of the tag, the jobs
+    running and S3 ok, the public page and control sign in page answer, the site and
+    Nightscout API wildcard certificates are valid, and Fly has exactly one machine, started.
+  - A deploy that fails says the image that ran before. It does not roll back.
+- The `flyio` image gives the volume to the server user and starts the server. It never deletes a DB, and does not
+  have `try_migrate_or_delete`.
+- The production `fly.toml` keeps one machine always running, with `DATA_DIR` on its volume, and gives the server 300
+  seconds to stop.
 
 ### Country limits
 

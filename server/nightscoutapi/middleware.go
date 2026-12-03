@@ -108,6 +108,16 @@ func jwtIdentity(config *config.ServerConfig, ctx context.Context, jwttokenStr s
 	return httputils.GetJWTSiteIdentity(ctx, config, jwttokenStr)
 }
 
+// tokenSHA1Identity is the site's identity whose Nightscout token has the SHA1, if it can use a token
+func tokenSHA1Identity(ctx context.Context, siteContext *httputils.SiteContext, tokenSHA1 string) (*controldb.SiteIdentity, error) {
+	identity, err := siteContext.ControlDB.Queries.GetSiteIdentityByTokenDigest(ctx, controldb.GetSiteIdentityByTokenDigestParams{
+		SiteID: siteContext.SiteID, Digest: new(security.NightscoutTokenDigest(tokenSHA1))})
+	if err != nil || !identity.Enabled || !can.IdentityUseNightscoutToken(identity.Role, identity.TotpSecretEnc != "") {
+		return nil, fmt.Errorf("no identity that can use a token has one with this SHA1: %v", err)
+	}
+	return identity, nil
+}
+
 // legacyTokenIdentity is the site identity a Nightscout token (or API secret) is for
 func legacyTokenIdentity(config *config.ServerConfig, ctx context.Context, tokenParam string) (*controldb.SiteIdentity, error) {
 	if tokenParam == "" {
@@ -118,17 +128,14 @@ func legacyTokenIdentity(config *config.ServerConfig, ctx context.Context, token
 
 	// xDrip+ sends the SHA1 of the token, 40 hex digits, as Nightscout clients send their API secret
 	if len(tokenParam) == 40 {
-		identity, err := siteContext.ControlDB.Queries.GetSiteIdentityByTokenDigest(ctx, controldb.GetSiteIdentityByTokenDigestParams{
-			SiteID: siteContext.SiteID, Digest: new(security.NightscoutTokenDigest(tokenParam))})
-		if err != nil || !identity.Enabled || !can.IdentityUseNightscoutToken(identity.Role, identity.TotpSecretEnc != "") {
-			return nil, fmt.Errorf("no identity that can use a token has one with this SHA1: %v", err)
-		}
-		return identity, nil
+		return tokenSHA1Identity(ctx, siteContext, tokenParam)
 	}
 
 	tokenParamSubdomain, tokenParamName, tokenRole, tokenParamPassword, err := config.Security.SplitNightscoutTokenForIdentity(tokenParam)
 	if err != nil {
-		return nil, fmt.Errorf("invalid token format: %w", err)
+		// A token an app has kept since before its key left KEY_SETS no longer decrypts, so it is found by its SHA1,
+		// as xDrip+'s is: a key roll never takes an app's token away
+		return tokenSHA1Identity(ctx, siteContext, security.NightscoutTokenSHA1(tokenParam))
 	}
 
 	if tokenParamSubdomain != siteContext.SiteID {
