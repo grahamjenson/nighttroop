@@ -55,8 +55,8 @@ type Summary struct {
 	SiteChangedAt   *int64 `json:"site_changed_at"`
 }
 
-// SummaryAlarmPeriods are the times one kind of alarm's condition was true, the oldest first. A snooze, a repeat and
-// a louder alarm that quiets it change what was heard, not these.
+// SummaryAlarmPeriods are the times one kind of alarm's condition was true, the oldest first. A snooze and a repeat
+// change what was heard, not these.
 type SummaryAlarmPeriods struct {
 	// Type is its kind, as urgent_low
 	Type   string `json:"type"`
@@ -70,4 +70,15 @@ type SummaryAlarmPeriods struct {
 type SummaryAlarmPeriod struct {
 	From int64 `json:"from"`
 	To   int64 `json:"to"`
+	// Quiet are the parts of it the alarm did not sound for, the oldest first, as a louder alarm that quiets it was
+	// active then too. An alarm that is off has none.
+	Quiet []SummaryAlarmQuiet `json:"quiet"`
+}
+
+// SummaryAlarmQuiet is a time, in milliseconds, an alarm was quiet from and until, and By the kind of the louder alarm
+// that made it quiet, as urgent_low
+type SummaryAlarmQuiet struct {
+	From int64  `json:"from"`
+	To   int64  `json:"to"`
+	By   string `json:"by"`
 }

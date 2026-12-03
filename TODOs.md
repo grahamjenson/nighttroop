@@ -15,8 +15,11 @@
 1. SugarQL: one query language for the rules of the codebase (see `docs/sugarql.md`, `utils/sugarql`).
     1. P3: Write the Interventions report's "intervention before" with `Series.Where`
     1. P2: Add the loaders of the other metrics (carbs, insulin, IOB, COB, basal, site changes) to `utils/siteseries`
-    1. P3: The summary's alarm periods are of each alarm's condition, with the settings as they are now: show the
-       snoozes, and when a louder alarm quieted one
+    1. P3: The summary's alarm periods do not show the snoozes. The `alarms` row has only the snooze in force
+       (`snoozed_until`, with no start). A past snooze is only an `alarm_snoozed` event of the logs DB, which keeps the
+       newest rows of all sites and has no query by name and time: decide where a snooze's start and end are kept
+    1. P4: The summary's alarm periods use the settings as they are now, so a quiet part is by the alarms that are on
+       now, not those on then
     1. P3: The summary's alarm periods of a week take about 90 ms, as a rule is asked again at each reading:
        make `Series.Periods` quicker over a long series
     1. P3: Control's SugarQL page reads glucose readings and device statuses only: it gets the other metrics with
