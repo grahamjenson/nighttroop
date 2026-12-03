@@ -798,7 +798,7 @@ func interventionPlace(report *sitemodels.Interventions, place *sitemodels.Inter
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var39 = []any{"rounded-md border border-l-4 border-gray-200 p-3", templ.KV("border-l-intervention-low", place.Against == "low"), templ.KV("border-l-intervention-high", place.Against == "high")}
+			var templ_7745c5c3_Var39 = []any{"rounded-md border border-l-4 border-gray-200 p-3", templ.KV("border-l-glucose-low/50", place.Against == "low"), templ.KV("border-l-glucose-high/50", place.Against == "high")}
 			templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var39...)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err

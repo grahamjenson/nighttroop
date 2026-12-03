@@ -101,8 +101,6 @@
     --color-glucose-high-text: oklch(47.3% 0.137 46.201);
     --color-glucose-in-range: #10203F;
     --color-report-in-range: oklch(62.7% 0.194 149.214);
-    --color-intervention-low: oklch(71.5% 0.143 215.221);
-    --color-intervention-high: oklch(49.1% 0.27 292.581);
     --color-green-50: oklch(98.2% 0.018 155.826);
     --color-green-500: oklch(72.3% 0.219 149.579);
     --color-green-700: oklch(52.7% 0.154 150.069);
@@ -1325,11 +1323,17 @@
   .border-t-gray-100 {
     border-top-color: var(--color-gray-100);
   }
-  .border-l-intervention-high {
-    border-left-color: var(--color-intervention-high);
+  .border-l-glucose-high\/50 {
+    border-left-color: color-mix(in srgb, oklch(76.9% 0.188 70.08) 50%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-left-color: color-mix(in oklab, var(--color-glucose-high) 50%, transparent);
+    }
   }
-  .border-l-intervention-low {
-    border-left-color: var(--color-intervention-low);
+  .border-l-glucose-low\/50 {
+    border-left-color: color-mix(in srgb, oklch(57.7% 0.245 27.325) 50%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-left-color: color-mix(in oklab, var(--color-glucose-low) 50%, transparent);
+    }
   }
   .border-l-primary {
     border-left-color: var(--primary);

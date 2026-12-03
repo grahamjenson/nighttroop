@@ -14,12 +14,13 @@ import (
 	"nighttroop.t1d.nz/utils/i18n"
 )
 
-// The Interventions report's colours: against a low and against a high their own, so not read as the glucose's
-// alarms, the time in range the brand's night, and the profile's settings each a colour of its own
+// The Interventions report's colours are the AGP graph's: against a low and against a high the tints it fills below
+// and above the range with, the time in range its in range green, and the profile's settings each a colour of its own
 var (
-	interventionLow  = css.Colour("intervention-low")
-	interventionHigh = css.Colour("intervention-high")
-	glucoseInRange   = css.Colour("glucose-in-range")
+	glucoseLow    = css.Colour("glucose-low")
+	glucoseHigh   = css.Colour("glucose-high")
+	reportInRange = css.Colour("report-in-range")
+	agpTint       = opts.Float(0.5)
 	profileColours   = []string{css.Colour("gray-700"), css.Colour("green-700"), css.Colour("amber-800"), css.Colour("gray-400")}
 )
 
@@ -44,8 +45,8 @@ func interventionsChart(ctx context.Context, labels []string, names []string, lo
 			SplitLine: &opts.SplitLine{Show: opts.Bool(true), LineStyle: &opts.LineStyle{Type: "dashed", Color: gray200}}}),
 	)
 	chart.SetXAxis(labels).
-		AddSeries(i18n.T(ctx, "site.reports.interventions.low"), bars(low), charts.WithItemStyleOpts(opts.ItemStyle{Color: interventionLow})).
-		AddSeries(i18n.T(ctx, "site.reports.interventions.high"), bars(high), charts.WithItemStyleOpts(opts.ItemStyle{Color: interventionHigh}))
+		AddSeries(i18n.T(ctx, "site.reports.interventions.low"), bars(low), charts.WithItemStyleOpts(opts.ItemStyle{Color: glucoseLow, Opacity: agpTint})).
+		AddSeries(i18n.T(ctx, "site.reports.interventions.high"), bars(high), charts.WithItemStyleOpts(opts.ItemStyle{Color: glucoseHigh, Opacity: agpTint}))
 	chart.AddJSFuncs("window.addEventListener('resize', function() { %MY_ECHARTS%.resize(); });")
 	return chart
 }
@@ -125,7 +126,7 @@ func daysChart(ctx context.Context, report *sitemodels.Interventions, links bool
 	line := charts.NewLine()
 	line.SetXAxis(labels).AddSeries(i18n.T(ctx, "site.reports.interventions.time_in_range"), inRange,
 		charts.WithLineChartOpts(opts.LineChart{YAxisIndex: 1, ConnectNulls: opts.Bool(false), ShowSymbol: opts.Bool(true)}),
-		charts.WithItemStyleOpts(opts.ItemStyle{Color: glucoseInRange}), charts.WithLineStyleOpts(opts.LineStyle{Color: glucoseInRange, Width: 2}))
+		charts.WithItemStyleOpts(opts.ItemStyle{Color: reportInRange}), charts.WithLineStyleOpts(opts.LineStyle{Color: reportInRange, Width: 2}))
 	chart.Overlap(line)
 	if !links {
 		return chart

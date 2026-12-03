@@ -1202,9 +1202,8 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   the Review page.
 - **Interventions and time in range** shows, as the AGP report's metrics: the interventions against a low for each
   day, and those against a high, each with how many in all; and the period's time in range, against its goal of >70%.
-- The charts use the theme's intervention colours: against a low in a light cyan, and against a high in a dark
-  violet. They are not the AGP report's red and orange, and they differ in lightness, so a person with colour
-  blindness can tell them apart. Time in range is in the AGP report's in range colour.
+- The charts use the AGP graph's colours: against a low in its tint below the range, against a high in its tint
+  above the range, and time in range in its in range green. A place has an edge of its side's tint.
   - Pointing at a bar or a day shows a tooltip of its numbers. Tapping an item of a chart's key hides or shows it.
 - **Time of day** is a chart of the 24 hours of the day. Each hour has a bar of the interventions against a low and a
   bar of those against a high, of all the days.

@@ -157,7 +157,7 @@ templ interventionPlaces(report *sitemodels.Interventions) {
 templ interventionPlace(report *sitemodels.Interventions, place *sitemodels.InterventionPlace) {
 	{{ units := display.Units(report.Units) }}
 	<section id={ fmt.Sprintf("site--reports--interventions--place--%s-%02d", place.Against, place.From) } data-against={ place.Against }
-		class={ "rounded-md border border-l-4 border-gray-200 p-3", templ.KV("border-l-intervention-low", place.Against == "low"), templ.KV("border-l-intervention-high", place.Against == "high") }>
+		class={ "rounded-md border border-l-4 border-gray-200 p-3", templ.KV("border-l-glucose-low/50", place.Against == "low"), templ.KV("border-l-glucose-high/50", place.Against == "high") }>
 		<h3 class="text-sm font-semibold text-gray-900">{ placeTitle(ctx, place) }</h3>
 		<p class="text-xs text-gray-500">{ i18n.T(ctx, "site.reports.interventions.place_days", i18n.Data{"Days": place.Days, "Of": len(report.Days), "Count": place.Count}) }</p>
 		<div class="mt-2 grid gap-3 sm:grid-cols-2">
