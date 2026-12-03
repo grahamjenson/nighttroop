@@ -6,7 +6,9 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/nighttroop main.go && \
+# The release the image is built from, such as its tag or commit, which the server's /ready answers
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X nighttroop.t1d.nz/utils/consts.Version=${VERSION}" -o /out/nighttroop main.go && \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/create_keysets cmd/keysets/create_keysets.go && \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/roll_keysets cmd/keysets/roll_keysets.go && \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/try_migrate_or_delete ./cmd/try_migrate_or_delete

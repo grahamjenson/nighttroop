@@ -23,6 +23,8 @@ type UserIdentity struct {
 	Password   string  `json:"password,omitempty"`
 	TotpSecret *string `json:"totp_secret,omitempty"`
 	NSToken    *string `json:"ns_token,omitempty"`
+	// ReportLink is a clinician's link that opens the printable report with no sign in (httputils.ReportLink)
+	ReportLink *string `json:"report_link,omitempty"`
 	SiteURL    string  `json:"-"`
 
 	// Client is the app a device was added for, such as aaps or nightguard, or other, kept so its credentials say how to

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -59,6 +60,7 @@ func main() {
 // then runs the background jobs and serves HTTP until it is told to stop, when it shuts down
 func run() (err error) {
 	// Make all envars and config in one struct
+	steps := &startSteps{name: "5.1 read the settings", at: time.Now()}
 	serverConfig, err := config.NewServerConfig()
 	if err != nil {
 		return fmt.Errorf("cannot create server config: %w", err)
@@ -98,6 +100,7 @@ func run() (err error) {
 	}
 
 	// S3 is off without S3_URL; with it, the server only starts once S3 works
+	steps.next("5.2 start S3 and take its lock")
 	s3Client := s3utils.NewS3Client(serverConfig)
 	restart, err := startS3(ctx, s3Client.Start, controldb.GetPath(serverConfig), s3Client.LockWhenWorking, admin)
 	if err != nil {
@@ -108,6 +111,7 @@ func run() (err error) {
 	defer s3Client.Unlock()
 
 	// Before anything is restored or opened, as none of it works on a full disk
+	steps.next("5.3 make room on the disk")
 	if err := makeRoom(serverConfig, admin, func() (float64, bool) {
 		used, total, ok := usage.Disk(serverConfig.DataDir)
 		return total - used, ok
@@ -120,6 +124,7 @@ func run() (err error) {
 		return fmt.Errorf("server validation failed: %w", err)
 	}
 
+	steps.next("5.4 restore the control DB if missing")
 	control := replica.New(serverConfig, s3Client)
 	if err := restoreFromS3(ctx, serverConfig, control, admin); err != nil {
 		return err
@@ -130,7 +135,8 @@ func run() (err error) {
 	if err := restoreUnopened(ctx, serverConfig, control, admin); err != nil {
 		return err
 	}
-	controlDB, err := openControlDB(ctx, serverConfig, s3Client, control, admin)
+	steps.next("5.5 open the control, jobs, logs and live DBs, and 5.6 every site")
+	controlDB, err := openControlDB(ctx, serverConfig, s3Client, control, admin, steps)
 	if err != nil {
 		return err
 	}
@@ -142,11 +148,9 @@ func run() (err error) {
 	}()
 
 	backgroundManager := background.NewBackGroundManager(context.Background(), controlDB, serverConfig, s3Client)
-	backgroundManager.Start()
-	defer backgroundManager.Stop()
-
 	fmt.Printf("Serving HTTP on port %d\n", serverConfig.HostPort)
-	starting.ready(server.WithCrossOriginProtection(server.GetMainHandler(controlDB, serverConfig)))
+	acceptThenStartJobs(starting, server.WithCrossOriginProtection(server.GetMainHandler(controlDB, serverConfig)), steps, backgroundManager.Start)
+	defer backgroundManager.Stop()
 	started = true
 
 	// A server that cannot serve stops as a signal stops it, with a last backup, rather than exiting at once while the
@@ -166,6 +170,52 @@ func run() (err error) {
 		shutdown(httpServer, backgroundManager, controlDB)
 		return errRestartWithS3
 	}
+}
+
+// startSteps logs each step of a start (docs/deploy.md, step 5) as it begins, with how long the step before it took,
+// so the logs of a start that hangs or is slow say where
+type startSteps struct {
+	name string
+	at   time.Time
+}
+
+// next logs that the step before took its time and that the step name begins; no name ends the start
+func (s *startSteps) next(name string) {
+	slog.Info("Start step", "done", s.name, "ms", time.Since(s.at).Milliseconds(), "next", cmp.Or(name, "started"))
+	s.name, s.at = name, time.Now()
+}
+
+// acceptThenStartJobs answers requests with handler, then starts the background jobs, the last step of a start: no
+// start that fails has run a job, which could have written to a site DB
+func acceptThenStartJobs(starting *startingHandler, handler http.Handler, steps *startSteps, startJobs func()) {
+	steps.next("5.9 accept requests")
+	starting.ready(handler)
+	steps.next("5.10 start the background jobs")
+	startJobs()
+	steps.next("")
+}
+
+// refuseSetup is why a production server with no control admin does not start: such a server is new, or it had data
+// and its data folder is now empty, as a volume that is not mounted, and it would serve its host name with no sites,
+// for whoever reads its setup code to set up. Only ALLOW_SETUP says it is new, and never with site DBs here, which
+// a new server does not have. A server with a control admin always starts.
+func refuseSetup(serverConfig *config.ServerConfig, setupDone bool) error {
+	if !serverConfig.IsProd() {
+		return nil
+	}
+	if setupDone {
+		if serverConfig.AllowSetup {
+			slog.Warn("ALLOW_SETUP is true and the server is set up: remove ALLOW_SETUP, so the server never starts new if it loses its data")
+		}
+		return nil
+	}
+	if sites, _ := filepath.Glob(filepath.Join(serverConfig.DBDir(), "site", "*", "*.sqlite")); len(sites) > 0 {
+		return fmt.Errorf("the control DB in %s is new, with no control admin, and %d site DBs are there: the server does not start, as it knows none of them. Stop it, and put back controldb.sqlite from a copy or the S3 replica (docs/deploy.md 5.4)", serverConfig.DBDir(), len(sites))
+	}
+	if !serverConfig.AllowSetup {
+		return fmt.Errorf("the control DB in %s is new, with no control admin, and ALLOW_SETUP is not true: the server does not start in setup. If the server had data, DATA_DIR is not its volume, or S3_URL, S3_BUCKET or HOST_NAME is not the one of its backups: correct that. If the server is new, set ALLOW_SETUP=true, set it up, then remove ALLOW_SETUP", serverConfig.DBDir())
+	}
+	return nil
 }
 
 // errRestartWithS3 stops a server that started without S3, for it to start again with S3: not a failure
@@ -353,7 +403,7 @@ func controlIsSetUp(ctx context.Context, serverConfig *config.ServerConfig) (boo
 // openControlDB opens the control DB and every site's, and restores, in the background, each site whose DB is missing
 // or does not open from its backup, with an admin to log in with in development and staging, and prints the setup code
 // of a server not yet set up
-func openControlDB(ctx context.Context, serverConfig *config.ServerConfig, s3Client *s3utils.S3Client, control *replica.Replica, admin page.Func) (*db.ControlDB, error) {
+func openControlDB(ctx context.Context, serverConfig *config.ServerConfig, s3Client *s3utils.S3Client, control *replica.Replica, admin page.Func, steps *startSteps) (*db.ControlDB, error) {
 	controlDB, err := db.NewControlDB(context.Background(), serverConfig)
 	if err != nil {
 		return nil, fmt.Errorf("cannot create control db: %w", err)
@@ -363,6 +413,11 @@ func openControlDB(ctx context.Context, serverConfig *config.ServerConfig, s3Cli
 	if ctx.Err() != nil {
 		return nil, errors.Join(ctx.Err(), controlDB.Close())
 	}
+	// Before it is replicated, so a control DB that is new by mistake is never a replica in S3
+	if err := refuseSetup(serverConfig, controlDB.SetupDone()); err != nil {
+		return nil, errors.Join(err, controlDB.Close())
+	}
+	steps.next("5.7 start to restore unavailable sites, and 5.8 make the admin")
 	if err := controlDB.Replicate(ctx, control); err != nil {
 		// The control DB is open, so the sites are served from it, without S3
 		turnS3Off(serverConfig, admin, config.S3OffReplication, "The control DB's replication could not start, so S3 is off: nothing is replicated or backed up", err)

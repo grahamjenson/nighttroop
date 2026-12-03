@@ -449,3 +449,74 @@ func TestNightscoutBackfillCopiesEveryDeviceStatusForItsNumbersToBePackaged(t *t
 		}
 	}
 }
+
+// A backfill that fails part-way loses nothing: the old Nightscout fails on the treatments, and the next backfill
+// still fetches every treatment and device status of those days. The old site here answers, as a Nightscout does,
+// with only the documents dated in the backfill's ranges.
+func TestNightscoutBackfillThatFailsPartWayIsFetchedAgain(t *testing.T) {
+	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
+	q, ctx, siteID, typ := controlDB.Queries, t.Context(), site.SiteDB.Subdomain, consts.ConnectorTypeNightscout
+	jobs := SetupConnectorJobManager(cfg, controlDB)
+	enc := func(s string) *string {
+		v, err := cfg.Security.EncryptFor(security.PurposeConnector, siteID, s)
+		require.NoError(t, err)
+		return &v
+	}
+	now := time.Now()
+	hoursAgo := func(hours int) float64 { return float64(now.Add(-time.Duration(hours) * time.Hour).UnixMilli()) }
+	// Readings from 5 days ago to 3, with a bolus and a device status an hour before each. They are made new for each
+	// backfill, as copying a document changes it
+	const each = 5
+	oldSite := func() map[string][]any {
+		docs := map[string][]any{}
+		for hours := 72; hours < 72+each*12; hours += 12 {
+			docs["entries"] = append(docs["entries"], map[string]any{"type": "sgv", "sgv": 140, "date": hoursAgo(hours)})
+			docs["treatments"] = append(docs["treatments"], map[string]any{"eventType": "Correction Bolus", "insulin": 2, "date": hoursAgo(hours + 1)})
+			docs["devicestatus"] = append(docs["devicestatus"], map[string]any{"device": "openaps://phone", "date": hoursAgo(hours + 1), "openaps": map[string]any{"iob": map[string]any{"iob": 1.5}}})
+		}
+		return docs
+	}
+	t.Cleanup(func() { nightscout_client.TestDocuments = map[string][]any{} })
+	require.NoError(t, q.CreateConnector(ctx, controldb.CreateConnectorParams{SiteID: siteID, Type: typ, UrlOrUsernameEnc: enc(nightscout_client.TestValidURL), PasswordEnc: enc("token"), Enabled: true}))
+
+	// Queues and runs the backfill the Backfill button would start now
+	run := func(treatmentsFail bool) *controldb.SiteConnector {
+		backfill, err := BackfillRange(ctx, site.SiteDB, typ, 7, time.UTC)
+		require.NoError(t, err)
+		nightscout_client.TestDocuments = map[string][]any{}
+		for collection, docs := range oldSite() {
+			for _, doc := range docs {
+				date := time.UnixMilli(int64(doc.(map[string]any)["date"].(float64)))
+				if slices.ContainsFunc(backfill.ranges(), func(r [2]time.Time) bool { return !date.Before(r[0]) && !date.After(r[1]) }) {
+					nightscout_client.TestDocuments[collection] = append(nightscout_client.TestDocuments[collection], doc)
+				}
+			}
+		}
+		if treatmentsFail {
+			// More documents than the client reads in one response, so the request for treatments is an error
+			nightscout_client.TestDocuments["treatments"] = make([]any, 1001)
+		}
+		require.NoError(t, QueueBackfill(ctx, controlDB, siteID, typ, backfill))
+		require.NoError(t, jobs.RunConnector(ctx, ConnectorJobParams{SiteID: siteID, Type: typ, Backfill: &backfill}))
+		s, err := q.GetConnector(ctx, controldb.GetConnectorParams{SiteID: siteID, Type: typ})
+		require.NoError(t, err)
+		return s
+	}
+
+	failed := run(true)
+	require.NotNil(t, failed.LastBackfillError, "the Connectors page shows the backfill failed")
+	treatments, err := site.SiteDB.Queries().AllInsulinDoses(ctx, sitedb.AllInsulinDosesParams{Limit: 10})
+	require.NoError(t, err)
+	require.Empty(t, treatments, "the first backfill copied no treatment")
+
+	require.Nil(t, run(false).LastBackfillError)
+	treatments, err = site.SiteDB.Queries().AllInsulinDoses(ctx, sitedb.AllInsulinDosesParams{Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, treatments, each, "the second backfill copied every treatment")
+	reports, err := site.SiteDB.Queries().AllDeviceReports(ctx, sitedb.AllDeviceReportsParams{Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, reports, each, "and every device status")
+	readings, err := site.SiteDB.Queries().AllGlucoseReadings(ctx, sitedb.AllGlucoseReadingsParams{Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, readings, each, "and every reading")
+}

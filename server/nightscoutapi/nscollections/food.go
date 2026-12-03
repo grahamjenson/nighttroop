@@ -62,8 +62,9 @@ func (c FoodCollection) Delete(q *sitedb.Queries, ctx context.Context, identifie
 	return q.HardDeleteFoodPreset(ctx, sitedb.HardDeleteFoodPresetParams{ID: identifier})
 }
 
-// DeleteType always deletes presets for good, as presets are not soft deleted
-func (c FoodCollection) DeleteType(q *sitedb.Queries, ctx context.Context, typeOF string, _ bool) (sql.Result, error) {
+// HardDeleteType deletes the presets of the type. A soft delete by type deletes each for good too, as presets are not
+// soft deleted.
+func (c FoodCollection) HardDeleteType(q *sitedb.Queries, ctx context.Context, typeOF string) (sql.Result, error) {
 	return q.HardDeleteFoodPresetsByType(ctx, sitedb.HardDeleteFoodPresetsByTypeParams{FoodType: &typeOF})
 }
 

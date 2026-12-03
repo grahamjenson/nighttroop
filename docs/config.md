@@ -21,6 +21,7 @@ The server reads environment variables in `utils/config/config.go`, from the fir
 | `HOST_PORT` | `3000` | The listen port. Links to sites (example: the create site page's login) have it with `http`, and none with `https`, as a proxy takes HTTPS on 443. |
 | `HOST_PROTOCOL` | `https` | `http` or `https`, for links and cookies. `http` only in development (which allows only `http`) and test. |
 | `DATA_DIR` | `./.dbs` | The SQLite DBs (`db/`) and backups that wait to upload (`backup/`). |
+| `ALLOW_SETUP` | Not set | Production only. `true` lets a server with no control admin start, in setup. Without it, that server does not start, because a server that lost its data looks the same as a new one. Set it for the first start of a new server. Remove it when the server is set up. With site DBs in `DATA_DIR`, a server with no control admin never starts. |
 | `DEPLOYMENT` | `development` | This server's own name (examples: `staging-nz`, `prod-voyager`): its Sentry environment, in its startup log. `MODE` sets how it operates. |
 | `OPERATOR_NAME` | `T1DNZ` in development and test. Required in production and staging, so no server names the project's operator by mistake. | Who runs this server, in the terms of service and privacy policy. |
 | `SUPPORT_EMAIL` | `nighttroop@t1d.nz` in development and test. Required in production and staging. | How users contact the operator: every page's footer, the terms of service and privacy policy. |

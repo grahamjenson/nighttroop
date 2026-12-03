@@ -1,0 +1,45 @@
+// AAPS reads a treatment's protein, fat, preBolus and percentage each as an Int (core/nssdk RemoteTreatment.kt). A
+// fraction in one fails the whole page of treatments AAPS loaded (Gson in 3.4, kotlinx in 4.0), and AAPS asks for the
+// same page again without end. The site's Food Intakes and a careportal can send fractions, so API v3, which only AAPS
+// and its followers read a page of, gives them as whole numbers. API v1 gives them as sent.
+INCLUDE steps/new_ns_site.steps
+
+NAME careportal_meal
+POST http://{{ site }}/api/v1/treatments?token={{ token }}
+B [{"eventType": "Meal Bolus", "carbs": 20.5, "protein": 12.5, "fat": 3.3, "preBolus": 7.5, "insulin": 1, "created_at": "{{ time 5 }}", "enteredBy": "careportal"},
+   {"eventType": "Profile Switch", "profile": "Day", "percentage": 110.4, "created_at": "{{ time 4 }}", "enteredBy": "careportal"}]
+ASSERT_STATUS 200
+ASSERT_EQUALS 12.5 "@0.protein"
+ASSERT_EQUALS 110.4 "@1.percentage"
+
+// The first load's page
+NAME aaps_first_load
+GET http://{{ site }}/api/v3/treatments?sort=created_at&created_at$gt={{ time 60 }}&limit=500
+H Authorization: Bearer {{ jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 2 "@result"
+ASSERT_EQUALS 20.5 "@result.0.carbs"
+ASSERT_EQUALS 13 "@result.0.protein"
+ASSERT_EQUALS 3 "@result.0.fat"
+ASSERT_EQUALS 8 "@result.0.preBolus"
+ASSERT_EQUALS 110 "@result.1.percentage"
+
+// A later load's page
+NAME aaps_history
+GET http://{{ site }}/api/v3/treatments/history/{{ itime 1 }}?limit=500
+H Authorization: Bearer {{ jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 2 "@result"
+ASSERT_EQUALS 13 "@result.0.protein"
+ASSERT_EQUALS 3 "@result.0.fat"
+ASSERT_EQUALS 8 "@result.0.preBolus"
+ASSERT_EQUALS 110 "@result.1.percentage"
+
+// API v1 gives them as sent
+NAME v1_as_sent
+GET http://{{ site }}/api/v1/treatments.json?token={{ token }}&count=10
+ASSERT_STATUS 200
+ASSERT_EQUALS 110.4 "@0.percentage"
+ASSERT_EQUALS 12.5 "@1.protein"
+ASSERT_EQUALS 3.3 "@1.fat"
+ASSERT_EQUALS 7.5 "@1.preBolus"

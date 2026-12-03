@@ -984,29 +984,6 @@ func (q *Queries) SoftDeleteGlucoseReading(ctx context.Context, arg SoftDeleteGl
 	return q.exec(ctx, q.softDeleteGlucoseReadingStmt, softDeleteGlucoseReading, arg.UpdatedByIdentityName, arg.ID)
 }
 
-const softDeleteGlucoseReadingsByType = `-- name: SoftDeleteGlucoseReadingsByType :execresult
-UPDATE glucose_readings SET 
-    deleted_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
-    updated_at = MAX(updated_at + 1, CAST(unixepoch('subsec') * 1000 AS INTEGER)),
-    updated_by_identity_name = ?1
-WHERE id IN (
-    SELECT g.id FROM glucose_readings g WHERE g.reading_type = CAST(?2 AS TEXT) AND g.deleted_at IS NULL
-    ORDER BY g.occurred_at DESC LIMIT CAST(?3 AS INTEGER)
-)
-`
-
-type SoftDeleteGlucoseReadingsByTypeParams struct {
-	UpdatedByIdentityName *string
-	ReadingType           string
-	Limit                 int64
-}
-
-// SoftDeleteGlucoseReadingsByType deletes at most Limit of the type, the newest first
-// Its type is CAST, as SQLite prepares a query again on each run when a bare parameter equals a column it plans around (data/sql/README.md)
-func (q *Queries) SoftDeleteGlucoseReadingsByType(ctx context.Context, arg SoftDeleteGlucoseReadingsByTypeParams) (sql.Result, error) {
-	return q.exec(ctx, q.softDeleteGlucoseReadingsByTypeStmt, softDeleteGlucoseReadingsByType, arg.UpdatedByIdentityName, arg.ReadingType, arg.Limit)
-}
-
 const updateGlucoseReading = `-- name: UpdateGlucoseReading :one
 UPDATE glucose_readings SET
     mgdl = COALESCE(?1, mgdl),

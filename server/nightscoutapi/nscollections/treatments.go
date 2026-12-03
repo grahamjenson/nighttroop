@@ -222,11 +222,11 @@ func (c TreatmentCollection) Delete(q *sitedb.Queries, ctx context.Context, iden
 	return softDeleteEventGroup(ctx, q, identifier)
 }
 
-// DeleteType deletes the treatments of the type, and when permanent those already soft deleted too. Each is deleted with
-// its events one at a time, so a request deletes at most a search's worth, the newest first, and says how many: the
-// rest are deleted by asking again.
-func (c TreatmentCollection) DeleteType(q *sitedb.Queries, ctx context.Context, typeString string, permanent bool) (sql.Result, error) {
-	eventGroups, err := q.GetEventGroupOfTypeWithoutJoins(ctx, sitedb.GetEventGroupOfTypeWithoutJoinsParams{GroupType: typeString, IncludeDeleted: permanent, Limit: apiquery.MaxQueryLimit})
+// HardDeleteType deletes the treatments of the type for good, soft deleted ones too. Each is deleted with its events one
+// at a time, so a request deletes at most a search's worth, the newest first, and says how many: the rest are deleted
+// by asking again.
+func (c TreatmentCollection) HardDeleteType(q *sitedb.Queries, ctx context.Context, typeString string) (sql.Result, error) {
+	eventGroups, err := q.GetEventGroupOfTypeWithoutJoins(ctx, sitedb.GetEventGroupOfTypeWithoutJoinsParams{GroupType: typeString, IncludeDeleted: true, Limit: apiquery.MaxQueryLimit})
 	if err != nil {
 		return nil, err
 	}
@@ -234,7 +234,7 @@ func (c TreatmentCollection) DeleteType(q *sitedb.Queries, ctx context.Context, 
 		if eg == nil {
 			continue
 		}
-		if _, err := c.Delete(q, ctx, eg.ID, permanent); err != nil {
+		if _, err := c.Delete(q, ctx, eg.ID, true); err != nil {
 			return nil, err
 		}
 	}

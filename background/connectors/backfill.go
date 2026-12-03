@@ -156,7 +156,9 @@ func (b *ConnectorJobManager) backfill(jobInfo *ConnectorJobInfo, backfill Backf
 }
 
 // backfillNightscout copies each collection's documents dated from from to to, newest first a page at a time, but no
-// device statuses older than deviceStatusBackfillAge. It copies each of the rest, though the site job's thinning keeps
+// device statuses older than deviceStatusBackfillAge. It copies the entries last: the next backfill starts before the
+// site's oldest reading, so one that fails before then is fetched again, and one that fails in the entries is fetched
+// again from the oldest it copied. It copies each of the statuses, though the site job's thinning keeps
 // only some: the site job packages their IOB, COB, reservoir and batteries each 5 minutes before it thins them, and a
 // backfilled status has no loop status or pump as sent, so it is small.
 func (b *ConnectorJobManager) backfillNightscout(ctx context.Context, jobInfo *ConnectorJobInfo, rangeFrom, to time.Time) (int, error) {
@@ -165,7 +167,7 @@ func (b *ConnectorJobManager) backfillNightscout(ctx context.Context, jobInfo *C
 	defer nsc.Unlock()
 
 	added, pages, statusCutoff := 0, 0, time.Now().Add(-deviceStatusBackfillAge)
-	for _, c := range nightscoutCollections {
+	for _, c := range slices.Backward(nightscoutCollections) {
 		from := rangeFrom
 		if c.collection == nsutils.Devicestatus && from.Before(statusCutoff) {
 			from = statusCutoff
