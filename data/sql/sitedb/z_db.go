@@ -36,6 +36,12 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.activityTotalsStmt, err = db.PrepareContext(ctx, activityTotals); err != nil {
 		return nil, fmt.Errorf("error preparing query ActivityTotals: %w", err)
 	}
+	if q.alarmEventDaysWrittenSinceStmt, err = db.PrepareContext(ctx, alarmEventDaysWrittenSince); err != nil {
+		return nil, fmt.Errorf("error preparing query AlarmEventDaysWrittenSince: %w", err)
+	}
+	if q.alarmEventsOfRangeStmt, err = db.PrepareContext(ctx, alarmEventsOfRange); err != nil {
+		return nil, fmt.Errorf("error preparing query AlarmEventsOfRange: %w", err)
+	}
 	if q.alarmGlucoseReadingsStmt, err = db.PrepareContext(ctx, alarmGlucoseReadings); err != nil {
 		return nil, fmt.Errorf("error preparing query AlarmGlucoseReadings: %w", err)
 	}
@@ -132,6 +138,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.createActivityStmt, err = db.PrepareContext(ctx, createActivity); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateActivity: %w", err)
 	}
+	if q.createAlarmEventStmt, err = db.PrepareContext(ctx, createAlarmEvent); err != nil {
+		return nil, fmt.Errorf("error preparing query CreateAlarmEvent: %w", err)
+	}
 	if q.createDeviceReportStmt, err = db.PrepareContext(ctx, createDeviceReport); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateDeviceReport: %w", err)
 	}
@@ -179,6 +188,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.deletePackagedActivitiesStmt, err = db.PrepareContext(ctx, deletePackagedActivities); err != nil {
 		return nil, fmt.Errorf("error preparing query DeletePackagedActivities: %w", err)
+	}
+	if q.deletePackagedAlarmEventsStmt, err = db.PrepareContext(ctx, deletePackagedAlarmEvents); err != nil {
+		return nil, fmt.Errorf("error preparing query DeletePackagedAlarmEvents: %w", err)
 	}
 	if q.deletePackagedCGMReadingsStmt, err = db.PrepareContext(ctx, deletePackagedCGMReadings); err != nil {
 		return nil, fmt.Errorf("error preparing query DeletePackagedCGMReadings: %w", err)
@@ -670,6 +682,16 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing activityTotalsStmt: %w", cerr)
 		}
 	}
+	if q.alarmEventDaysWrittenSinceStmt != nil {
+		if cerr := q.alarmEventDaysWrittenSinceStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing alarmEventDaysWrittenSinceStmt: %w", cerr)
+		}
+	}
+	if q.alarmEventsOfRangeStmt != nil {
+		if cerr := q.alarmEventsOfRangeStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing alarmEventsOfRangeStmt: %w", cerr)
+		}
+	}
 	if q.alarmGlucoseReadingsStmt != nil {
 		if cerr := q.alarmGlucoseReadingsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing alarmGlucoseReadingsStmt: %w", cerr)
@@ -830,6 +852,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing createActivityStmt: %w", cerr)
 		}
 	}
+	if q.createAlarmEventStmt != nil {
+		if cerr := q.createAlarmEventStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing createAlarmEventStmt: %w", cerr)
+		}
+	}
 	if q.createDeviceReportStmt != nil {
 		if cerr := q.createDeviceReportStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing createDeviceReportStmt: %w", cerr)
@@ -908,6 +935,11 @@ func (q *Queries) Close() error {
 	if q.deletePackagedActivitiesStmt != nil {
 		if cerr := q.deletePackagedActivitiesStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing deletePackagedActivitiesStmt: %w", cerr)
+		}
+	}
+	if q.deletePackagedAlarmEventsStmt != nil {
+		if cerr := q.deletePackagedAlarmEventsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing deletePackagedAlarmEventsStmt: %w", cerr)
 		}
 	}
 	if q.deletePackagedCGMReadingsStmt != nil {
@@ -1728,6 +1760,8 @@ type Queries struct {
 	activityHistoryIDsStmt                      *sql.Stmt
 	activitySortedIDsStmt                       *sql.Stmt
 	activityTotalsStmt                          *sql.Stmt
+	alarmEventDaysWrittenSinceStmt              *sql.Stmt
+	alarmEventsOfRangeStmt                      *sql.Stmt
 	alarmGlucoseReadingsStmt                    *sql.Stmt
 	allActivitiesStmt                           *sql.Stmt
 	allDeviceReportsStmt                        *sql.Stmt
@@ -1760,6 +1794,7 @@ type Queries struct {
 	coldDaysPageOldestStmt                      *sql.Stmt
 	countGeneralSettingsStmt                    *sql.Stmt
 	createActivityStmt                          *sql.Stmt
+	createAlarmEventStmt                        *sql.Stmt
 	createDeviceReportStmt                      *sql.Stmt
 	createEventGroupStmt                        *sql.Stmt
 	createFoodIntakeStmt                        *sql.Stmt
@@ -1776,6 +1811,7 @@ type Queries struct {
 	deleteLoopSettingsStmt                      *sql.Stmt
 	deleteOldDeviceReportsStmt                  *sql.Stmt
 	deletePackagedActivitiesStmt                *sql.Stmt
+	deletePackagedAlarmEventsStmt               *sql.Stmt
 	deletePackagedCGMReadingsStmt               *sql.Stmt
 	deletePackagedEventGroupsStmt               *sql.Stmt
 	deletePackagedFoodIntakesStmt               *sql.Stmt
@@ -1941,6 +1977,8 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		activityHistoryIDsStmt:                      q.activityHistoryIDsStmt,
 		activitySortedIDsStmt:                       q.activitySortedIDsStmt,
 		activityTotalsStmt:                          q.activityTotalsStmt,
+		alarmEventDaysWrittenSinceStmt:              q.alarmEventDaysWrittenSinceStmt,
+		alarmEventsOfRangeStmt:                      q.alarmEventsOfRangeStmt,
 		alarmGlucoseReadingsStmt:                    q.alarmGlucoseReadingsStmt,
 		allActivitiesStmt:                           q.allActivitiesStmt,
 		allDeviceReportsStmt:                        q.allDeviceReportsStmt,
@@ -1973,6 +2011,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		coldDaysPageOldestStmt:                      q.coldDaysPageOldestStmt,
 		countGeneralSettingsStmt:                    q.countGeneralSettingsStmt,
 		createActivityStmt:                          q.createActivityStmt,
+		createAlarmEventStmt:                        q.createAlarmEventStmt,
 		createDeviceReportStmt:                      q.createDeviceReportStmt,
 		createEventGroupStmt:                        q.createEventGroupStmt,
 		createFoodIntakeStmt:                        q.createFoodIntakeStmt,
@@ -1989,6 +2028,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		deleteLoopSettingsStmt:                      q.deleteLoopSettingsStmt,
 		deleteOldDeviceReportsStmt:                  q.deleteOldDeviceReportsStmt,
 		deletePackagedActivitiesStmt:                q.deletePackagedActivitiesStmt,
+		deletePackagedAlarmEventsStmt:               q.deletePackagedAlarmEventsStmt,
 		deletePackagedCGMReadingsStmt:               q.deletePackagedCGMReadingsStmt,
 		deletePackagedEventGroupsStmt:               q.deletePackagedEventGroupsStmt,
 		deletePackagedFoodIntakesStmt:               q.deletePackagedFoodIntakesStmt,

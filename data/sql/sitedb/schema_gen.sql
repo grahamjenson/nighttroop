@@ -2,6 +2,8 @@ CREATE INDEX activities_occurred_at_idx ON activities(occurred_at, deleted_at);
 
 CREATE INDEX activities_updated_at_idx ON activities(updated_at);
 
+CREATE INDEX alarm_events_occurred_at_idx ON alarm_events(occurred_at, identity_id);
+
 CREATE INDEX device_reports_device_occurred_at_idx ON device_reports(created_by_device_name, occurred_at, deleted_at);
 
 CREATE INDEX device_reports_occurred_at_idx ON device_reports(occurred_at);
@@ -102,6 +104,17 @@ CREATE TABLE activities (
     updated_by_identity_name TEXT CHECK(length(updated_by_identity_name) <= 64),
     created_by_identity_id INTEGER,
     created_by_identity_name TEXT NOT NULL CHECK(length(created_by_identity_name) <= 64)
+) STRICT;
+
+CREATE TABLE alarm_events (
+    id TEXT PRIMARY KEY CHECK(length(id) <= 36),
+    identity_id INTEGER NOT NULL,
+    alarm_type TEXT NOT NULL CHECK(alarm_type IN ('urgent_low', 'low', 'predicted_low', 'urgent_high', 'high', 'fast_rise', 'fast_drop', 'no_data', 'device_battery')),
+    kind TEXT NOT NULL CHECK(kind IN ('started', 'cleared', 'snoozed', 'pushed')),
+    until_at INTEGER CHECK(until_at BETWEEN 0 AND 253402300799999),
+    details_json TEXT CHECK(length(details_json) <= 2048 AND json_valid(details_json)),
+    occurred_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)) CHECK(occurred_at BETWEEN 0 AND 253402300799999),
+    created_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
 ) STRICT;
 
 CREATE TABLE cold_days (

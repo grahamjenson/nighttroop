@@ -117,13 +117,13 @@ func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error
 	}
 	siteDB, site, err := c.controlDB.GetSite(ctx, siteID)
 	if err != nil || site == nil || siteDB == nil {
-		return errors.Join(err, c.forget(ctx, kept, nil))
+		return errors.Join(err, c.forget(ctx, nil, kept, nil))
 	}
 	turnedOn, err := c.alarmsToCheck(ctx, siteID, site, kept)
 	if err != nil {
 		return err
 	}
-	if err := c.forget(ctx, kept, turnedOn); err != nil || len(turnedOn) == 0 {
+	if err := c.forget(ctx, siteDB.Queries(), kept, turnedOn); err != nil || len(turnedOn) == 0 {
 		return err
 	}
 	// One series for every identity's alarms, which reads from the database only what their rules ask of
@@ -141,7 +141,7 @@ func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error
 		if len(checked.Notifications) > 0 || !slices.Equal(checked.Alerting, checked.WasAlerting) {
 			c.events.Publish(siteID, events.Event{Name: events.Alarm, SiteID: siteID, Attributes: checked, StartedAt: time.UnixMilli(now)})
 		}
-		errs = append(errs, c.keep(ctx, siteID, identityID, last, result.State, checked.Alerting))
+		errs = append(errs, c.keep(ctx, siteDB.Queries(), siteID, on, last, result.State, checked))
 	}
 	return errors.Join(errs...)
 }
@@ -183,9 +183,10 @@ func (c *Checker) alarmsToCheck(ctx context.Context, siteID string, site *contro
 }
 
 // keep saves an identity's checked state in the live DB for its next check, upserting each alarm whose state is not
-// the one kept from the last check and deleting those kept from it without one, and publishes each alarm's change
-func (c *Checker) keep(ctx context.Context, siteID string, identityID int64, last keptAlarms, state alarms.State, alerting []alarms.Type) error {
-	live := c.controlDB.Live.Queries
+// the one kept from the last check and deleting those kept from it without one, and publishes and records each
+// alarm's change. on are the identity's alarms, of which one that starts is recorded with its rule.
+func (c *Checker) keep(ctx context.Context, q *sitedb.Queries, siteID string, on []alarms.Alarm, last keptAlarms, state alarms.State, checked alarms.Checked) error {
+	live, identityID, alerting := c.controlDB.Live.Queries, checked.IdentityID, checked.Alerting
 	var errs []error
 	for _, t := range alarms.Types {
 		s, keep := state[t]
@@ -197,7 +198,7 @@ func (c *Checker) keep(ctx context.Context, siteID string, identityID int64, las
 		} else if !keep && last[t] != nil {
 			errs = append(errs, live.DeleteAlarm(ctx, livedb.DeleteAlarmParams{SiteID: siteID, IdentityID: identityID, Type: t, SnoozedUntil: last[t].SnoozedUntil}))
 		}
-		c.publishChange(ctx, siteID, last[t], row)
+		errs = append(errs, c.publishChange(ctx, q, siteID, last[t], row, on))
 	}
 	return errors.Join(errs...)
 }
@@ -225,8 +226,9 @@ func (k keptAlarms) alerting() []alarms.Type {
 	return alerting
 }
 
-// forget deletes the kept alarms of a site's identities that are not to be checked
-func (c *Checker) forget(ctx context.Context, kept map[int64]keptAlarms, checked map[int64][]alarms.Alarm) error {
+// forget deletes the kept alarms of a site's identities that are not to be checked, and records in the site's DB, q,
+// nil for a site that is gone, that each active one cleared
+func (c *Checker) forget(ctx context.Context, q *sitedb.Queries, kept map[int64]keptAlarms, checked map[int64][]alarms.Alarm) error {
 	var errs []error
 	for identityID, rows := range kept {
 		if _, ok := checked[identityID]; ok {
@@ -234,7 +236,7 @@ func (c *Checker) forget(ctx context.Context, kept map[int64]keptAlarms, checked
 		}
 		for _, row := range rows {
 			errs = append(errs, c.controlDB.Live.Queries.DeleteAlarm(ctx, livedb.DeleteAlarmParams{SiteID: row.SiteID, IdentityID: identityID, Type: row.Type, SnoozedUntil: row.SnoozedUntil}))
-			c.publishChange(ctx, row.SiteID, row, &livedb.Alarm{})
+			errs = append(errs, c.publishChange(ctx, q, row.SiteID, row, &livedb.Alarm{}, nil))
 		}
 	}
 	return errors.Join(errs...)
@@ -242,19 +244,37 @@ func (c *Checker) forget(ctx context.Context, kept map[int64]keptAlarms, checked
 
 // publishChange publishes the change to an alarm as the alarms collection has it, which has only active alarms, and
 // records its creating and deleting in the logs DB's events: it is
-// created as it becomes active, updated as it starts or stops alerting, and deleted as it stops being active
-func (c *Checker) publishChange(ctx context.Context, siteID string, last, row *livedb.Alarm) {
+// created as it becomes active, updated as it starts or stops alerting, and deleted as it stops being active. Its
+// starting and clearing are also written to the site's alarm events (record), which is the error it returns.
+func (c *Checker) publishChange(ctx context.Context, q *sitedb.Queries, siteID string, last, row *livedb.Alarm, on []alarms.Alarm) error {
 	wasActive, active := last != nil && last.ActiveSince != 0, row.ActiveSince != 0
 	switch {
 	case !wasActive && active:
 		c.events.Publish(siteID, events.ModelChange(siteID, events.Created, row))
 		c.controlDB.Logs.AlarmCreatedEvent(ctx, siteID, row.IdentityID, string(row.Type))
+		return c.record(ctx, q, row, db.AlarmStarted, on)
 	case wasActive && !active:
 		c.events.Publish(siteID, events.ModelChange(siteID, events.Deleted, last))
 		c.controlDB.Logs.AlarmDeletedEvent(ctx, siteID, last.IdentityID, string(last.Type))
+		return c.record(ctx, q, last, db.AlarmCleared, nil)
 	case active && last.Alerting != row.Alerting:
 		c.events.Publish(siteID, events.ModelChange(siteID, events.Updated, row))
 	}
+	return nil
+}
+
+// record writes to the site's alarm events, once, that an identity's alarm started or cleared now. One that started
+// has why: its rule, and its settings as the values of the rule's variables, from the identity's alarms, on. A site
+// that is gone, with no q, has nowhere to write it.
+func (c *Checker) record(ctx context.Context, q *sitedb.Queries, alarm *livedb.Alarm, kind string, on []alarms.Alarm) error {
+	if q == nil {
+		return nil
+	}
+	var details any
+	if i := slices.IndexFunc(on, func(a alarms.Alarm) bool { return a.Type() == alarm.Type }); i >= 0 {
+		details = db.AlarmStartedDetails{Rule: on[i].Rule().String(), Vars: on[i].Vars()}
+	}
+	return db.RecordAlarmEvent(ctx, q, sitedb.CreateAlarmEventParams{IdentityID: alarm.IdentityID, AlarmType: string(alarm.Type), Kind: kind, OccurredAt: c.now().UnixMilli()}, details)
 }
 
 func types(of []alarms.Alarm) []alarms.Type {

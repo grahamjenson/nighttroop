@@ -1910,6 +1910,37 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - The alarms page says that every alarm is off until it is turned on, and that an alarm that goes off shows in a
   banner at the top of every page, where it can be snoozed for 30 minutes.
 
+#### Alarm events
+
+The site's DB records what happens to each alarm of each identity, in `alarm_events`. See `docs/retention.md`,
+"Alarm events".
+
+- When the alarm check finds that an alarm of an identity became active, it records one `started` event.
+  - The event has the identity, the alarm, the time of the check, the alarm's rule as text, and the value of each
+    variable of the rule. The values are the settings in effect for that identity then.
+  - Example: `last(glucose) < $urgent_low` with `urgent_low` 56.
+- When the alarm stops being active, the check records one `cleared` event. An alarm that its identity turned off
+  while it was active is cleared too.
+- A check that finds an alarm as it was records nothing. A repeat, and a change of whether the alarm alerts, record
+  nothing.
+- Each identity has its own events. Two identities with different settings can have different events for the same
+  glucose.
+- If the event cannot be written, the check gives the error, and the identity is notified as before.
+- The table also takes `snoozed` events (with the time the snooze ends) and `pushed` events. Nothing records them yet.
+- No page and no API shows the events yet, but Cold Storage, to an admin, after their day is packaged.
+- An alarm event is a row for 7 days. If `RETENTION_HOT_DAYS` is less than 7, it is a row for that number of days.
+- After each UTC day ends, the server packages the day's alarm events into one `cold_days` row of the kind
+  `alarm_events`, the oldest first. This is not the day's `events` cold day.
+- Unless `RETENTION_DELETE_ROWS` is `false`, the server then deletes the rows older than those days. It deletes
+  only a row whose cold day was written after the row.
+- If a day has more alarm events than a cold day holds (16 KB packed), the cold day keeps the most important, as
+  many as fit, and says how many it does not have (`dropped`). The server logs a warning.
+  - The order: the events of the alarms, the loudest alarm first, in the order of the alarm banner; then the
+    `pushed` events.
+  - In one group, the oldest are kept first.
+- A read of the alarm events of a time range gives the rows and the events of the cold days, each one time, the
+  newest first, for the site or for one identity. It gives at most 1000.
+
 ### Settings
 
 #### General settings

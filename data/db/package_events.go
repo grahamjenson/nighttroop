@@ -130,10 +130,14 @@ func inForce(ctx context.Context, q *sitedb.Queries, start int64) ([]map[string]
 var eventPriority = map[string]int{"food_intakes": 0, "insulin_doses": 0, "glucose_readings": 1, "profile_switches": 2, "temp_targets": 2,
 	"event_groups": 3, "activities": 4, "notification_events": 5}
 
+// tablePriority is an event's importance by its table (eventPriority)
+func tablePriority(event map[string]any) int { return eventPriority[event["k"].(string)] }
+
 // fitEvents packs a day's events with what was in force before it, and is the bytes and the events packed. When they
-// are more than a cold day holds (maxEventsBody), it keeps the most important of the events (eventPriority), the
-// oldest of each first, as many as fit, and says in the day how many it dropped. What was in force is always kept.
-func fitEvents(before, events []map[string]any) ([]byte, []map[string]any, error) {
+// are more than a cold day holds (maxEventsBody), it keeps the most important of the events, those priority gives the
+// least, the oldest of each first, as many as fit, and says in the day how many it dropped. What was in force is
+// always kept.
+func fitEvents(before, events []map[string]any, priority func(event map[string]any) int) ([]byte, []map[string]any, error) {
 	pack := func(kept []map[string]any) ([]byte, error) {
 		return retention.PackEvents(retention.EventsDay{InForce: before, Events: kept, Dropped: len(events) - len(kept)})
 	}
@@ -147,7 +151,7 @@ func fitEvents(before, events []map[string]any) ([]byte, []map[string]any, error
 		order[i] = i
 	}
 	slices.SortStableFunc(order, func(a, b int) int {
-		return eventPriority[events[a]["k"].(string)] - eventPriority[events[b]["k"].(string)]
+		return priority(events[a]) - priority(events[b])
 	})
 	first := func(n int) []map[string]any {
 		kept := make([]map[string]any, 0, n)
@@ -228,7 +232,7 @@ func packageEventsDay(ctx context.Context, q *sitedb.Queries, start int64, alway
 			return nil
 		}
 	}
-	packed, kept, err := fitEvents(before, events)
+	packed, kept, err := fitEvents(before, events, tablePriority)
 	if err != nil {
 		return err
 	}

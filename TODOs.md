@@ -14,9 +14,11 @@
        as their rows are deleted: read their records and reasons from the days' cold events
 1. SugarQL: one query language for the rules of the codebase (see `docs/sugarql.md`, `utils/sugarql`).
     1. P2: Add the loaders of the other metrics (`basal`, `temp_basal`, `intervention`) to `utils/siteseries`
-    1. P3: The summary's alarm periods do not show the snoozes. The `alarms` row has only the snooze in force
-       (`snoozed_until`, with no start). A past snooze is only an `alarm_snoozed` event of the logs DB, which keeps the
-       newest rows of all sites and has no query by name and time: decide where a snooze's start and end are kept
+    1. P3: The summary's alarm periods do not show the snoozes. A snooze's start and end are now kept in the site
+       DB's `alarm_events` (`kind` `snoozed`, `occurred_at` and `until_at`), but nothing writes them yet: write one
+       where an alarm is snoozed (`db.RecordAlarmEvent`), and read them for the summary (`db.AlarmEvents`)
+    1. P4: Nothing shows a site's `alarm_events` (when an alarm started and cleared, and the rule and settings that
+       started it) but the Cold Storage page, for an admin, once a day is packaged
     1. P4: The summary's alarm periods use the settings as they are now, so a quiet part is by the alarms that are on
        now, not those on then
     1. P3: A check of a site with the device battery alarm reads the statuses of every device of its 4 hours, about
@@ -117,7 +119,8 @@
 1. Push notifications (the control DB's `push_credentials` and `push_registrations`):
     1. P3: Add push credentials and registrations to `clients/nighttroop/openapi.json` and its client
     1. P2: Push alarms to each identity's registered apps when one goes off, through `push.Send`, within the site's
-       push limit and, as test pushes do, leaving the part of it kept for Loop remote commands
+       push limit and, as test pushes do, leaving the part of it kept for Loop remote commands. Record each push in
+       the site DB's `alarm_events` (`kind` `pushed`, with `db.RecordAlarmEvent`)
     1. P2: Before any server credential (one with no site) is added: use it only for tokens its app registered itself,
        require its bundle IDs, and limit pushes across the server, as any site could otherwise push to any token. Then
        let the control site's Push Credentials (`POST /push-credentials`) add one with no `site_id`, which it refuses

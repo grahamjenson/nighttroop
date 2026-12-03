@@ -93,9 +93,14 @@ func ColdGlucoseReadings(ctx context.Context, q *sitedb.Queries, from, to int64,
 // the oldest, at most limit of them, that keep takes: each as it is kept, the columns of its row by their names, with "k", its table
 // (see packageEventsDay). What was in force when a day started is not one of its events.
 func ColdEvents(ctx context.Context, q *sitedb.Queries, from, to int64, limit int, oldestFirst bool, keep func(event map[string]any) bool) ([]map[string]any, error) {
+	return coldEvents(ctx, q, retention.EventsKind, from, to, limit, oldestFirst, keep)
+}
+
+// coldEvents are ColdEvents of the cold days of a kind, as alarm events have their own
+func coldEvents(ctx context.Context, q *sitedb.Queries, kind string, from, to int64, limit int, oldestFirst bool, keep func(event map[string]any) bool) ([]map[string]any, error) {
 	var events []map[string]any
 	first, last := from, to
-	err := eachColdDay(ctx, q, retention.EventsKind, from, to, 10, oldestFirst, func() int { return limit - len(events) }, func(_ int64, body []byte) error {
+	err := eachColdDay(ctx, q, kind, from, to, 10, oldestFirst, func() int { return limit - len(events) }, func(_ int64, body []byte) error {
 		_, day, err := retention.ReadEvents(body)
 		if err != nil {
 			return err

@@ -60,6 +60,9 @@ func TestSiteDataLimits(t *testing.T) {
 		"profile_switches": testutils.Recipe(func(i int) sitedb.CreateProfileSwitchParams {
 			return sitedb.CreateProfileSwitchParams{ID: id(i), Name: id(i), OccurredAt: now, CreatedByIdentityName: by}
 		}, testutils.NoResult(q.CreateProfileSwitch), updatedBy),
+		"alarm_events": testutils.Recipe(func(i int) sitedb.CreateAlarmEventParams {
+			return sitedb.CreateAlarmEventParams{ID: id(i), IdentityID: 1, AlarmType: "low", Kind: "started", OccurredAt: now}
+		}, q.CreateAlarmEvent),
 		"cold_days": testutils.Recipe(func(i int) sitedb.UpsertColdDayParams {
 			return sitedb.UpsertColdDayParams{Kind: "glucose", Date: fmt.Sprintf("%010d", i), Body: []byte{1}}
 		}, q.UpsertColdDay),

@@ -35,6 +35,9 @@ const dayMs = int64(24 * time.Hour / time.Millisecond)
 // as device reports are thinned from an hour old (thinSite), so it runs before they are, and a day keeps the
 // values it has.
 //
+// Alarm events (an alarm started, cleared, was snoozed or pushed): each day that ended, as its own list, see
+// packageAlarmEvents.
+//
 // See docs/retention.md for the other tables and the summaries.
 func (db *ControlDB) packageDays(ctx context.Context, site *SiteDB, since int64, now time.Time) error {
 	q, today := site.Queries(), now.UTC().Truncate(24*time.Hour)
@@ -86,6 +89,9 @@ func (db *ControlDB) packageDays(ctx context.Context, site *SiteDB, since int64,
 	}
 	if err := db.packageTreatmentDays(ctx, site, since, now, stale); err != nil {
 		return fmt.Errorf("cannot package the treatments of site %s: %w", site.Subdomain, err)
+	}
+	if err := db.packageAlarmEvents(ctx, q, since, now); err != nil {
+		return fmt.Errorf("cannot package the alarm events of site %s: %w", site.Subdomain, err)
 	}
 	if err := q.ClearStaleColdDays(ctx, sitedb.ClearStaleColdDaysParams{FromDate: staleFrom}); err != nil {
 		return fmt.Errorf("cannot package site %s: %w", site.Subdomain, err)
