@@ -5,41 +5,22 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/server"
-	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/testutils"
 )
 
 // This file is after nightscout_test.go by name, as the test config is loaded once, with the sign in limits TestNS sets.
 //
-// A site's admin gets a clinician a report link, which opens the printable report with no sign in. It is for that
-// clinician, made only by an admin, works on its own site only, and stops working once the clinician's password is
-// reset, or they are disabled or deleted. Where the server sends email, the site emails it, one each 5 minutes.
+// A clinician's credentials, shown as it is created and as its password is reset, have a report link, which opens the
+// printable report with no sign in. It works on its own site only, and stops working once the clinician's password is
+// reset, or they are disabled or deleted. No other role has one.
 func TestReportLinkOpensTheReportWithNoSignIn(t *testing.T) {
-	type email struct {
-		Subject, Text string
-		To            []string
-	}
-	var sent []email
-	var lock sync.Mutex
-	resend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var e email
-		require.NoError(t, json.NewDecoder(r.Body).Decode(&e))
-		lock.Lock()
-		sent = append(sent, e)
-		lock.Unlock()
-	}))
-	t.Cleanup(resend.Close)
-
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
-	t.Cleanup(func() { cfg.ResendAPIKey, cfg.ResendFrom, cfg.ResendAPIURL = "", "", "" })
 	router, ctx, siteID := server.GetMainHandler(controlDB, cfg), t.Context(), site.SiteDB.Subdomain
 	other, err := controlDB.CreateSite(ctx)
 	require.NoError(t, err)
@@ -61,28 +42,31 @@ func TestReportLinkOpensTheReportWithNoSignIn(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(signedIn), &admin))
 	require.NotEmpty(t, admin.Token, signedIn)
 
-	_, err = controlDB.CreateSiteIdentity(ctx, controlDB.Queries, siteID, "doctor", consts.IdentityRoleClinician, nil)
-	require.NoError(t, err)
-	doctor, err := controlDB.Queries.GetSiteIdentity(ctx, controldb.GetSiteIdentityParams{SiteID: siteID, Name: "doctor"})
-	require.NoError(t, err)
-	linkPath := fmt.Sprintf("/settings/identities/%d/report-link", doctor.ID)
-	adminRow, err := controlDB.Queries.GetSiteIdentity(ctx, controldb.GetSiteIdentityParams{SiteID: siteID, Name: "admin"})
-	require.NoError(t, err)
-	newLink := func() string {
-		status, body := call("POST", siteID, linkPath, admin.Token, "")
-		require.Equal(t, http.StatusOK, status, body)
-		var made struct{ Result struct{ Link string } }
-		require.NoError(t, json.Unmarshal([]byte(body), &made))
-		require.Contains(t, made.Result.Link, siteID+".localhost")
-		return made.Result.Link[strings.Index(made.Result.Link, "/report?"):]
+	// linkOf is the report link of the credentials a site shows, from the site's own path
+	linkOf := func(status int, answer string) (string, int64) {
+		require.Equal(t, http.StatusOK, status/100*100, answer)
+		var credentials struct {
+			Result struct {
+				ID         int64
+				ReportLink *string `json:"report_link"`
+			}
+		}
+		require.NoError(t, json.Unmarshal([]byte(answer), &credentials))
+		if credentials.Result.ReportLink == nil {
+			return "", credentials.Result.ID
+		}
+		link := *credentials.Result.ReportLink
+		require.Contains(t, link, siteID+".localhost")
+		return link[strings.Index(link, "/report?"):], credentials.Result.ID
 	}
 
-	// A link is only of a clinician: none for an admin
-	status, _ := call("POST", siteID, fmt.Sprintf("/settings/identities/%d/report-link", adminRow.ID), admin.Token, "")
-	require.Equal(t, http.StatusNotFound, status)
+	// A user's credentials have no report link; a clinician's do
+	user, _ := linkOf(call("POST", siteID, "/settings/identities", admin.Token, `{"name": "carer", "role": "user"}`))
+	require.Empty(t, user)
+	link, doctorID := linkOf(call("POST", siteID, "/settings/identities", admin.Token, `{"name": "doctor", "role": "clinician"}`))
+	require.NotEmpty(t, link)
 
 	// The link opens the printable report, with nothing to sign out of, and is not sent on or kept
-	link := newLink()
 	req := httptest.NewRequest("GET", "http://"+siteID+".localhost"+link, nil)
 	req.Header.Set("Accept", "text/html")
 	rr := httptest.NewRecorder()
@@ -95,49 +79,30 @@ func TestReportLinkOpensTheReportWithNoSignIn(t *testing.T) {
 	require.Empty(t, rr.Header().Values("Set-Cookie"), "no sign in is kept")
 
 	// It does not work on another site, or changed
-	status, _ = call("GET", other.SiteDB.Subdomain, link, "", "")
+	status, _ := call("GET", other.SiteDB.Subdomain, link, "", "")
 	require.Equal(t, http.StatusUnauthorized, status)
 	status, _ = call("GET", siteID, link+"x", "", "")
 	require.Equal(t, http.StatusUnauthorized, status)
 
-	// Resetting the clinician's password stops its links; a new one works
-	status, _ = call("POST", siteID, fmt.Sprintf("/settings/identities/%d/password", doctor.ID), admin.Token, "")
-	require.Equal(t, http.StatusOK, status)
+	// Resetting the clinician's password stops its links; the new one its credentials show works
+	reset, _ := linkOf(call("POST", siteID, fmt.Sprintf("/settings/identities/%d/password", doctorID), admin.Token, ""))
+	require.NotEmpty(t, reset)
 	status, _ = call("GET", siteID, link, "", "")
 	require.Equal(t, http.StatusUnauthorized, status, "after its password is reset")
-	link = newLink()
+	link = reset
 	status, _ = call("GET", siteID, link, "", "")
 	require.Equal(t, http.StatusOK, status)
 
 	// Disabling the clinician stops it, and enabling it again lets it work
-	require.NoError(t, controlDB.Queries.UpdateSiteIdentityEnabled(ctx, controldb.UpdateSiteIdentityEnabledParams{SiteID: siteID, ID: doctor.ID, Enabled: false}))
+	require.NoError(t, controlDB.Queries.UpdateSiteIdentityEnabled(ctx, controldb.UpdateSiteIdentityEnabledParams{SiteID: siteID, ID: doctorID, Enabled: false}))
 	status, _ = call("GET", siteID, link, "", "")
 	require.Equal(t, http.StatusUnauthorized, status, "while it is disabled")
-	require.NoError(t, controlDB.Queries.UpdateSiteIdentityEnabled(ctx, controldb.UpdateSiteIdentityEnabledParams{SiteID: siteID, ID: doctor.ID, Enabled: true}))
+	require.NoError(t, controlDB.Queries.UpdateSiteIdentityEnabled(ctx, controldb.UpdateSiteIdentityEnabledParams{SiteID: siteID, ID: doctorID, Enabled: true}))
 	status, _ = call("GET", siteID, link, "", "")
 	require.Equal(t, http.StatusOK, status)
 
-	// The site emails a link, to one address, only where the server sends email, one each 5 minutes
-	emailPath := linkPath + "/email"
-	status, _ = call("POST", siteID, emailPath, admin.Token, `{"email": "gp@example.com"}`)
-	require.Equal(t, http.StatusBadRequest, status, "the server sends no email")
-	cfg.ResendAPIKey, cfg.ResendFrom, cfg.ResendAPIURL = "re_key", "Nighttroop <hello@nt.example.com>", resend.URL
-	status, _ = call("POST", siteID, emailPath, admin.Token, `{"email": "gp@example.com, other@example.com"}`)
-	require.Equal(t, http.StatusBadRequest, status)
-	status, body := call("POST", siteID, emailPath, admin.Token, `{"email": "gp@example.com"}`)
-	require.Equal(t, http.StatusOK, status, body)
-	require.Len(t, sent, 1)
-	require.Equal(t, []string{"gp@example.com"}, sent[0].To)
-	emailed := regexp.MustCompile(`/report\?token=\S+`).FindString(sent[0].Text)
-	require.NotEmpty(t, emailed, sent[0].Text)
-	status, _ = call("GET", siteID, emailed, "", "")
-	require.Equal(t, http.StatusOK, status, "the emailed link works")
-	status, _ = call("POST", siteID, emailPath, admin.Token, `{"email": "gp@example.com"}`)
-	require.Equal(t, http.StatusTooManyRequests, status)
-	require.Len(t, sent, 1)
-
 	// Deleting the clinician stops its links
-	require.NoError(t, controlDB.Queries.DeleteSiteIdentity(ctx, controldb.DeleteSiteIdentityParams{SiteID: siteID, ID: doctor.ID}))
+	require.NoError(t, controlDB.Queries.DeleteSiteIdentity(ctx, controldb.DeleteSiteIdentityParams{SiteID: siteID, ID: doctorID}))
 	status, _ = call("GET", siteID, link, "", "")
 	require.Equal(t, http.StatusUnauthorized, status, "once it is deleted")
 }

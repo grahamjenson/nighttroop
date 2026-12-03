@@ -124,8 +124,6 @@ func NewSiteRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Rou
 		r.Get("/settings/identities/new", sitecollections.IdentityNewHandler)
 		r.Post("/settings/identities/{id}/password", sitecollections.ResetIdentityPasswordHandler)
 		r.Post("/settings/identities/{id}/totp", sitecollections.ResetIdentityTOTPHandler)
-		r.Post("/settings/identities/{id}/report-link", sitecollections.CreateReportLinkHandler)
-		r.Post("/settings/identities/{id}/report-link/email", sitecollections.EmailReportLinkHandler)
 		r.Get("/usage", sitecollections.UsageHandler)
 		// The doses and carbs with no reason, and the reason a person gives one
 		r.Get("/data/review", sitecollections.ReviewHandler)
