@@ -312,8 +312,8 @@ A deploy is good when `status` is `ok`, `version` is the deployed version, and `
 `sites_open` of `0` with `status` `ok` is a server with no sites: for a server that had sites, that is a failure.
 
 - While the server starts, `/ready` answers 503 `starting`, as each request does.
-- After a restore from S3, `sites_unavailable` goes to 0 as the sites are restored ([5.7](#57-restore-unavailable-sites)).
-  Ask again for some minutes before the deploy fails.
+- After a restore from S3, `sites_unavailable` goes to 0 as the sites are restored
+  ([5.7](#57-restore-unavailable-sites)). Ask again for some minutes before the deploy fails.
 - `s3` is what the server last recorded. `/ready` does not send a request to S3.
 - The same limits for each IP apply as to each request.
 
