@@ -136,7 +136,7 @@ After the last try (about 1 hour), the server does not try again until the next 
 The server finds a DB that does not open only at start. If a DB is damaged while the server runs, the site's pages
 give errors. The control site's **Errors** page has them, with the site ID.
 
-1. Restart the server: `fly machine restart <machine ID> --app <app>`.
+1. Restart the server: `fly machine restart --app <app>`.
 2. Sign in to the control site. Open **Events**, and find the site's `Site db missing` event.
 3. If the event has `restored` true, the server restored the site from its latest S3 backup. Stop here.
 4. If there is no event, the DB opened. See the **Gap** below.

@@ -152,7 +152,7 @@ To restore:
 
 | Site | What deletes it |
 | --- | --- |
-| A site never used: no sign in and no write for `DELETE_AFTER_INACTIVITY_MINS` (a week) | The site job, each minute |
+| A site never used: never written to, and not seen for `DELETE_AFTER_INACTIVITY_MINS` (a week) | The site job, each minute |
 | Any other site | **Gap:** nothing. **Delete Site** archives it. |
 
 What the delete of a site never used removes (`DeleteSites`, `data/db/controldb.go`):
@@ -201,8 +201,8 @@ What a person can do for one site without a tool:
 3. Use **Backfill** again and again. Each one gets 7 more days (`BACKFILL_DAYS`).
 4. Enter the settings, alarms and identities again.
 
-This copies what the Nightscout API gives: readings and treatments. It does not copy identities, settings or
-credentials, and device statuses only of the last 30 days.
+This copies what the Nightscout API gives: readings, treatments and the current profiles. It does not copy
+identities, settings or credentials. It copies device statuses only of the last 30 days.
 
 ## Change or correct data
 
