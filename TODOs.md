@@ -17,8 +17,9 @@
     1. P2: Add the loaders of the other metrics (carbs, insulin, IOB, COB, basal, site changes) to `utils/siteseries`
     1. P3: The summary's alarm periods are of each alarm's condition, with the settings as they are now: show the
        snoozes, and when a louder alarm quieted one
-    1. P3: A check of a site with the device battery alarm reads a day of every device's statuses, about 5 times the
-       cost of a check of the glucose alarms alone: read only the alarm's device, or each device's newest status
+    1. P3: A check of a site with the device battery alarm reads the statuses of every device of its 4 hours, about
+       3 times the cost of a check of the glucose alarms alone: tell a loader the labels a rule asks of, so it reads
+       only the alarm's device
     1. P3: Control's SugarQL page reads glucose readings and device statuses only: it gets the other metrics with
        their loaders
 1. Cold days and thinning: not holding onto years of full data, keep only the necessary stuff.
