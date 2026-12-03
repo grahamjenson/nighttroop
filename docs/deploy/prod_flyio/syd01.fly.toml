@@ -1,8 +1,12 @@
-# The production Nighttroop on Fly.io: real sites, whose data is never deleted by a deploy. See README.md.
-# Give each CHANGE_ME its value before the first deploy: the Deploy production workflow refuses a file that has one.
-# The app is named when deploying (--app), so this file has no name in it.
+# The production Nighttroop on Fly.io in Sydney: real sites, whose data is never deleted by a deploy. See README.md.
+# Production is one server for each datacenter, each with its own app, host name, sites and file: <environment>.fly.toml,
+# where the environment is the Fly region and a number, as syd01. To add one, copy this file and change its app,
+# primary_region, HOST_NAME and the health check's Host (README.md, "Add an environment").
 
-# OWNER VALUE: the region nearest the people who use the server. The volume, and so the machine, stay in it.
+# The Fly app, nighttroop-<environment>. The Deploy production workflow deploys this file to it.
+app = "nighttroop-syd01"
+
+# The Fly region of this environment. The volume, and so the machine, stay in it.
 primary_region = "syd"
 
 # The server stops on SIGTERM (Fly sends SIGINT by default, which it also takes): it ends requests, stops its jobs,
@@ -28,21 +32,22 @@ swap_size_mb = 512
   MODE = "production"
   # Its name in Sentry and its startup log; a deploy names it after its Fly app (--env DEPLOYMENT=<app>)
   DEPLOYMENT = "production"
-  # OWNER VALUE: the domain. Sites are <site>.<HOST_NAME>, their Nightscout API <site>.ns.<HOST_NAME>, and the control
-  # plane control.<HOST_NAME>. The health check's Host below must be the same.
-  HOST_NAME = "CHANGE_ME.example"
+  # The domain, <environment>.nighttroop.nz. Sites are <site>.<HOST_NAME>, their Nightscout API <site>.ns.<HOST_NAME>,
+  # and the control plane control.<HOST_NAME>. The health check's Host below must be the same.
+  HOST_NAME = "syd01.nighttroop.nz"
   HOST_PROTOCOL = "https"
-  # OWNER VALUES: who runs this server and how its users contact them, named in its terms and privacy policy
-  OPERATOR_NAME = "CHANGE_ME"
-  SUPPORT_EMAIL = "CHANGE_ME@CHANGE_ME.example"
+  # Who runs this server and how its users contact them, named in its terms and privacy policy
+  OPERATOR_NAME = "T1DNZ"
+  SUPPORT_EMAIL = "nighttroop@t1d.nz"
   # Where Fly's proxy connects from, so its Fly-Client-IP header is believed for the visitor's IP; any other peer's is
   # ignored. See the staging README ("The visitors all share one IP") to check it.
   TRUSTED_PROXIES = "172.16.0.0/16"
   # On the volume mounted below, the only place the server writes
   DATA_DIR = "/data"
-  # OWNER VALUE: the most sites the public can create from the home page (a control admin can create more). Each site
-  # is up to 20 MB on the volume, and about as much again for its local backup, so 100 sites fit the 10 GB below.
-  MAX_SITES = "100"
+  # The most sites the public can create from the home page (a control admin can create more). Each site is up to
+  # 20 MB on the volume, and about as much again for its local backup, so 1000 full sites are 40 GB: the volume below
+  # starts at 10 GB and grows by itself to 50 GB.
+  MAX_SITES = "1000"
   # The metrics, which Fly.io's Prometheus reads (see [metrics] below), on a port that is not open to the internet
   METRICS_PORT = "9091"
   # Secrets are not here: KEY_SETS, S3_URL, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY, and the optional SENTRY_DSN,
@@ -66,7 +71,7 @@ swap_size_mb = 512
     method = "GET"
     path = "/health"
     [http_service.checks.headers]
-      Host = "CHANGE_ME.example"
+      Host = "syd01.nighttroop.nz"
 
 # The server exits on purpose for Fly to start it again (S3 works again, or another server took its S3
 # lock), and on a failed start, so Fly starts it again whatever its exit code
@@ -92,8 +97,8 @@ swap_size_mb = 512
   auto_extend_size_limit = "50GB"
 
 # Measured with 500 sites (staging): about 50 MB with none in use, and 1.5 MB more for each site used in the last 30
-# seconds, so 1 GB is far more than 100 sites need. Two shared CPUs, so a sign in's bcrypt or a report does not hold
-# up the uploads and alarms of the other sites.
+# seconds, so 1000 sites all in use at one time are about 1.6 GB, which 2 GB holds. Two shared CPUs, so a sign in's
+# bcrypt or a report does not hold up the uploads and alarms of the other sites.
 [[vm]]
   size = "shared-cpu-2x"
-  memory = "1024mb"
+  memory = "2048mb"

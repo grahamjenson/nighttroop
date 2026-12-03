@@ -1,10 +1,12 @@
 name: Deploy production
 
-# Deploys a version tag (v1.2.3) to the production Nighttroop on Fly.io, when the tag is pushed or when run by hand
-# with the tag's name. It deploys only a tag whose commit is on main and passed CI there, with every database kept:
-# see docs/deploy/prod_flyio/README.md. It does nothing until the repository variable PRODUCTION_FLYIO_APP names the
-# Fly app, and needs the secret PRODUCTION_FLY_API_TOKEN, a deploy token of that app only. Staging's FLY_API_TOKEN is
-# never read here, so a staging token cannot deploy production.
+# Deploys a version tag (v1.2.3) to each production Nighttroop on Fly.io, when the tag is pushed or when run by hand
+# with the tag's name. Production is one server for each datacenter, an environment such as syd01, with its own Fly
+# app and its own file, docs/deploy/prod_flyio/<environment>.fly.toml. It deploys only a tag whose commit is on main
+# and passed CI there, with every database kept: see docs/deploy/prod_flyio/README.md. It does nothing until the
+# repository variable PRODUCTION_FLYIO_ENVIRONMENTS lists the environments, as ["syd01"]. Each needs the GitHub
+# environment production-<environment> with the secret PRODUCTION_FLY_API_TOKEN, a deploy token of its app only.
+# Staging's FLY_API_TOKEN is never read here, so a staging token cannot deploy production.
 on:
   push:
     tags: ['v*']
@@ -21,18 +23,25 @@ permissions:
 jobs:
   deploy:
     # Run by hand, only from main, so the checks below are the ones on main and not a branch's copy of this file
-    if: vars.PRODUCTION_FLYIO_APP != '' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
-    # One deploy at a time, each left to finish: a second tag waits for the first to be deployed and checked
+    if: vars.PRODUCTION_FLYIO_ENVIRONMENTS != '' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
+    # One environment after another, in the variable's order: a release that fails in one is not deployed to the next
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        environment: ${{ fromJSON(vars.PRODUCTION_FLYIO_ENVIRONMENTS) }}
+    # One deploy of an environment at a time, each left to finish: a second tag waits for the first to be deployed
+    # and checked
     concurrency:
-      group: deploy-production
+      group: deploy-production-${{ matrix.environment }}
       cancel-in-progress: false
     # The GitHub environment, which can limit the token to main and v* tags and ask for a reviewer (README.md, step 9)
-    environment: production
+    environment: production-${{ matrix.environment }}
     runs-on: ubuntu-latest
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
-      APP: ${{ vars.PRODUCTION_FLYIO_APP }}
-      CONFIG: docs/deploy/prod_flyio/fly.toml
+      ENVIRONMENT: ${{ matrix.environment }}
+      CONFIG: docs/deploy/prod_flyio/${{ matrix.environment }}.fly.toml
       FLY_API_TOKEN: ${{ secrets.PRODUCTION_FLY_API_TOKEN }}
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -69,9 +78,15 @@ jobs:
           echo "::error::CI did not pass on main for $TAG ($sha): its run is '$run'. Tag a commit that CI passed."
           exit 1
 
-      - name: Refuse a config with a value not filled in
+      # The app is the one the environment's file names, so an environment never deploys to the app of another
+      - name: Refuse an environment without its config or its app
         run: |
+          [[ "$ENVIRONMENT" =~ ^[a-z]+[0-9]+$ ]] || { echo "::error::$ENVIRONMENT is not an environment such as syd01"; exit 1; }
+          [ -f "$CONFIG" ] || { echo "::error::$TAG has no $CONFIG"; exit 1; }
           ! grep -n 'CHANGE_ME' "$CONFIG" || { echo "::error::$CONFIG still has CHANGE_ME values"; exit 1; }
+          app=$(sed -n 's/^app *= *"\(.*\)"$/\1/p' "$CONFIG")
+          [ "$app" = "nighttroop-$ENVIRONMENT" ] || { echo "::error::The app of $CONFIG must be nighttroop-$ENVIRONMENT: '$app'"; exit 1; }
+          echo "APP=$app" >> "$GITHUB_ENV"
 
       - uses: superfly/flyctl-actions/setup-flyctl@98172f70657cb3e15db199af139be99bd3e61200 # master on 2026-11-11
 
@@ -126,7 +141,7 @@ jobs:
         if: failure() && env.DEPLOY_STARTED == 'true'
         run: |
           {
-            echo "## The production deploy of $TAG failed"
+            echo "## The production deploy of $TAG to $ENVIRONMENT failed"
             echo "Fly does not go back to the version before. Read \`fly logs --app $APP\`, then see"
             echo "docs/deploy/prod_flyio/README.md (Roll back). The image before was: \`${PREVIOUS_IMAGE:-not known}\`"
           } >> "$GITHUB_STEP_SUMMARY"

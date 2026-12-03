@@ -17,6 +17,10 @@ func TestNightscoutURLSavedWithoutTrailingDot(t *testing.T) {
 	_, err := nsURLNormalizeValidate(new("https://abcdefgh.ns.nighttroop.example./"), cfg)
 	require.ErrorContains(t, err, "Nightscout cannot be on this host.")
 
+	// A site of another Nighttroop server, of any datacenter, is refused as a connector is saved
+	_, err = nsURLNormalizeValidate(new("https://abcdefgh.ns.syd01.nighttroop.nz"), cfg)
+	require.ErrorContains(t, err, "Nightscout URL is blocked: Nightscout cannot be a Nighttroop site.")
+
 	normalized, err := nsURLNormalizeValidate(new("https://8.8.8.8./"), cfg)
 	require.NoError(t, err)
 	require.Equal(t, "https://8.8.8.8", *normalized)
