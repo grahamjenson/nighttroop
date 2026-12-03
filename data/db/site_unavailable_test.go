@@ -129,7 +129,8 @@ func TestDeleteSitesWithAnUnavailableSite(t *testing.T) {
 	other, err := controlDB.CreateSiteWithID(ctx, "opensite")
 	require.NoError(t, err)
 
-	require.NoError(t, controlDB.DeleteSites(ctx, []string{siteID, "opensite"}))
+	_, err = controlDB.DeleteSites(ctx, []string{siteID, "opensite"})
+	require.NoError(t, err)
 	require.Empty(t, controlDB.UnavailableSites())
 	require.NoFileExists(t, path)
 	require.NoFileExists(t, other.SiteDB.Path)

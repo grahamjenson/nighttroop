@@ -40,9 +40,9 @@ SELECT COUNT(*) FROM push_credentials WHERE site_id IS sqlc.narg('SiteID');
 -- Deletes it for good, with its secret, so adding and deleting credentials again and again cannot grow the table
 DELETE FROM push_credentials WHERE id = sqlc.arg('ID') AND site_id IS sqlc.narg('SiteID');
 
--- name: DeleteSitePushCredentials :exec
--- Deletes all a site's credentials for good, with their secrets, as when it is deleted
-DELETE FROM push_credentials WHERE site_id = sqlc.arg('SiteID');
+-- name: DeleteSitePushCredentials :many
+-- Deletes all a site's credentials for good, with their secrets, as when it is deleted, and is their IDs
+DELETE FROM push_credentials WHERE site_id = sqlc.arg('SiteID') RETURNING id;
 
 -- name: PushCredentialFor :one
 -- The credential to push to an app on a site's device with: the site's own, else the newest for every site, that

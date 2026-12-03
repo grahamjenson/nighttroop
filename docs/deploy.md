@@ -3,6 +3,9 @@
 The deploy strategy: each step, its failures and fixes. Choose new deploy tools from it. **Gap** marks a failure with
 no fix yet ([Gaps](#gaps)).
 
+After a deploy, see [disaster_recovery.md](disaster_recovery.md), [maintenance.md](maintenance.md) and
+[data_processes.md](data_processes.md).
+
 ## Deploy types
 
 | Type | Server | Deploy |

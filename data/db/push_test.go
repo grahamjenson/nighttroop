@@ -89,7 +89,9 @@ func TestPushCredentialsBySite(t *testing.T) {
 	require.EqualValues(t, 1, count)
 
 	// Deleting a site's credentials deletes them
-	require.NoError(t, q.DeleteSitePushCredentials(t.Context(), controldb.DeleteSitePushCredentialsParams{SiteID: &siteID}))
+	deletedIDs, err := q.DeleteSitePushCredentials(t.Context(), controldb.DeleteSitePushCredentialsParams{SiteID: &siteID})
+	require.NoError(t, err)
+	require.Equal(t, []int64{credential.ID}, deletedIDs)
 	_, err = q.GetPushCredential(t.Context(), controldb.GetPushCredentialParams{ID: credential.ID, SiteID: &siteID})
 	require.ErrorIs(t, err, sql.ErrNoRows)
 	found, err := q.SearchPushCredentials(t.Context(), controldb.SearchPushCredentialsParams{SiteID: &siteID, Limit: 10})
@@ -185,7 +187,7 @@ func TestDeleteSitesRemovesPushData(t *testing.T) {
 	site, err := controlDB.CreateSite(t.Context())
 	require.NoError(t, err)
 	q, siteID := controlDB.Queries, site.SiteDB.Subdomain
-	_, err = q.CreatePushCredential(t.Context(), controldb.CreatePushCredentialParams{SiteID: &siteID, Name: "mine",
+	credential, err := q.CreatePushCredential(t.Context(), controldb.CreatePushCredentialParams{SiteID: &siteID, Name: "mine",
 		Provider: consts.PushProviderAPNs, TeamOrProjectID: "TEAM", SecretEnc: new("secret"), AppsJson: `["loop"]`,
 		CreatedByIdentityName: "admin"})
 	require.NoError(t, err)
@@ -196,7 +198,9 @@ func TestDeleteSitesRemovesPushData(t *testing.T) {
 		Production: true, TokenEnc: "token", TokenHash: "c000000000000000000000000000000000000000000000000000000000000000"})
 	require.NoError(t, err)
 
-	require.NoError(t, controlDB.DeleteSites(t.Context(), []string{siteID}))
+	deleted, err := controlDB.DeleteSites(t.Context(), []string{siteID})
+	require.NoError(t, err)
+	require.Equal(t, []int64{credential.ID}, deleted, "the push credentials deleted, for their tokens to be forgotten")
 
 	credentials, err := q.SearchPushCredentials(t.Context(), controldb.SearchPushCredentialsParams{SiteID: &siteID, Limit: 10})
 	require.NoError(t, err)
