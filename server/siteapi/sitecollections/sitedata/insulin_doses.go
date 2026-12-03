@@ -8,6 +8,7 @@ import (
 
 	"github.com/a-h/templ"
 	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/models/nightscoutmodels"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/site_templ/site_data_templ"
 	"nighttroop.t1d.nz/server/siteapi/siteapiutils"
@@ -36,7 +37,11 @@ func (s *InsulinDosesCollection) CreateRow(ctx context.Context, collectionTx *si
 	if model.Dose == 0 && (model.ExtendedDose == nil || *model.ExtendedDose == 0) {
 		return nil, apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.data.dose"))
 	}
-	return siteapiutils.SiteQuery(ctx, collectionTx, (*sitedb.Queries).CreateInsulinDose, sitemodels.InsulinDoseToCreate(model, siteContext))
+	params := sitemodels.InsulinDoseToCreate(model, siteContext)
+	if model.DoseType != nil && nightscoutmodels.IsSMBType(*model.DoseType) {
+		params.Automatic = new(true)
+	}
+	return siteapiutils.SiteQuery(ctx, collectionTx, (*sitedb.Queries).CreateInsulinDose, params)
 }
 
 // NewHTMXResponse is the modal to add an insulin dose in
@@ -52,10 +57,15 @@ func (s *InsulinDosesCollection) CreateHTMXResponse(model *sitemodels.SiteInsuli
 // UPDATE
 // ////
 
-// UpdateRow changes a dose's units, type, notes or reason; anything not sent stays as it is
+// UpdateRow changes a dose's units, type, notes or reason; anything not sent stays as it is. A dose given the type SMB
+// is automatic, as one created with it is.
 func (s *InsulinDosesCollection) UpdateRow(ctx context.Context, collectionTx *siteapiutils.CollectionTx, siteContext *httputils.SiteContext, oldModel *sitemodels.SiteInsulinDose, model *sitemodels.SiteInsulinDose) (*sitedb.InsulinDose, error) {
 	model.ID = oldModel.ID
-	return siteapiutils.SiteQuery(ctx, collectionTx, (*sitedb.Queries).UpdateInsulinDose, sitemodels.InsulinDoseToUpdate(model, siteContext))
+	params := sitemodels.InsulinDoseToUpdate(model, siteContext)
+	if model.DoseType != nil && nightscoutmodels.IsSMBType(*model.DoseType) {
+		params.Automatic = new(true)
+	}
+	return siteapiutils.SiteQuery(ctx, collectionTx, (*sitedb.Queries).UpdateInsulinDose, params)
 }
 
 func (s *InsulinDosesCollection) UpdateHTMXResponse(model *sitemodels.SiteInsulinDose) templ.Component {

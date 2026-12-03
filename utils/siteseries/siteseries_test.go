@@ -138,16 +138,17 @@ func TestTheSeriesBeforeAnEarlierTime(t *testing.T) {
 	require.True(t, is)
 }
 
-// The records of a site in its series: the doses a person gave and not a loop's, the carbs, the site changes, and the
+// The records of a site in its series: the doses a person gave and not a loop's (automatic), the carbs, the site changes, and the
 // IOB and COB a loop reported. Each is read the first time a rule asks of it.
 func TestTheRecordsOfASite(t *testing.T) {
 	q := site(t, nil, nil)
 	ctx, ago := t.Context(), func(m int) int64 { return now.Add(-time.Duration(m) * time.Minute).UnixMilli() }
 	doses := []sitedb.CreateInsulinDoseParams{
 		{ID: "bolus", Dose: 4, OccurredAt: ago(30)},
-		{ID: "automatic", Dose: 0.3, Automatic: new(true), OccurredAt: ago(25)},
-		{ID: "aaps-smb", Dose: 0.2, DoseType: new("SMB"), OccurredAt: ago(20)},
-		{ID: "trio-smb", Dose: 0.1, OccurredAt: ago(15)},
+		// A loop's doses are saved as automatic, whichever app sent them: Loop's bolus, and AAPS's and Trio's SMBs
+		{ID: "loop", Dose: 0.3, Automatic: new(true), OccurredAt: ago(25)},
+		{ID: "aaps-smb", Dose: 0.2, DoseType: new("SMB"), Automatic: new(true), OccurredAt: ago(20)},
+		{ID: "trio-smb", Dose: 0.1, Automatic: new(true), OccurredAt: ago(15)},
 	}
 	for _, dose := range doses {
 		dose.CreatedByIdentityName = "test"

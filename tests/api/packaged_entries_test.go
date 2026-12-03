@@ -481,10 +481,12 @@ func TestRunningModesOfPackagedDaysAreKept(t *testing.T) {
 	require.Equal(t, before, after[1:])
 }
 
-// Loop sends each bolus it gives itself as a Correction Bolus that says it is automatic. Where the server deletes the
-// rows of old days, a packaged day keeps the insulin of each 5 minutes and each dose a person gave, so the Nightscout
-// API makes the loop's boluses from them: one for each 5 minutes the loop gave insulin in. A temp basal is not made.
-func TestLoopBolusesOfPackagedDaysAreMadeFromTheInsulinSeries(t *testing.T) {
+// Loop sends each bolus it gives itself as a Correction Bolus that says it is automatic. AAPS sends an SMB as a
+// Correction Bolus of the type SMB, and Trio as an SMB treatment: each is saved as automatic too. Where the server
+// deletes the rows of old days, a packaged day keeps the insulin of each 5 minutes and each dose a person gave, so the
+// Nightscout API makes a loop's boluses from them, whichever app sent them: one for each 5 minutes a loop gave insulin
+// in. A temp basal is not made.
+func TestAutomaticBolusesOfPackagedDaysAreMadeFromTheInsulinSeries(t *testing.T) {
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
 	settle := db.PackagedSettle
 	t.Cleanup(func() { cfg.RetentionDeleteRows, db.PackagedSettle = true, settle })
@@ -505,10 +507,13 @@ func TestLoopBolusesOfPackagedDaysAreMadeFromTheInsulinSeries(t *testing.T) {
 			"enteredBy": "loop://iPhone", "syncIdentifier": "sync%d", "created_at": %q, "timestamp": %q}`, insulin, insulin, at, iso(at), iso(at))
 	}
 	// 40 days ago: the loop's 0.3 U at 01:01 and 0.1 U at 01:03, in the same 5 minutes; its 0.2 U at 02:02, in the 5
-	// minutes of a person's 1.5 U; its 0.25 U at 03:00; and a temp basal
+	// minutes of a person's 1.5 U; its 0.25 U at 03:00; a temp basal; AAPS's SMB of 0.15 U at 05:00; and Trio's of
+	// 0.35 U at 06:00
 	do("POST", "/api/v1/treatments?token="+site.PwdNSToken, "["+loop(61*time.Minute, 0.3)+","+loop(63*time.Minute, 0.1)+","+loop(122*time.Minute, 0.2)+","+loop(3*time.Hour, 0.25)+`,
 		{"eventType": "Correction Bolus", "insulin": 1.5, "enteredBy": "xDrip", "created_at": "`+iso(121*time.Minute)+`"},
-		{"eventType": "Temp Basal", "absolute": 0.4, "rate": 0.4, "duration": 30, "automatic": true, "enteredBy": "loop://iPhone", "created_at": "`+iso(4*time.Hour)+`"}]`)
+		{"eventType": "Temp Basal", "absolute": 0.4, "rate": 0.4, "duration": 30, "automatic": true, "enteredBy": "loop://iPhone", "created_at": "`+iso(4*time.Hour)+`"},
+		{"eventType": "Correction Bolus", "insulin": 0.15, "type": "SMB", "isValid": true, "enteredBy": "openaps://AAPS", "created_at": "`+iso(5*time.Hour)+`"},
+		{"eventType": "SMB", "insulin": 0.35, "enteredBy": "Trio", "created_at": "`+iso(6*time.Hour)+`"}]`)
 
 	// boluses are the treatments of a search by API v1, the newest first, and the same search by API v3 gives the same
 	type bolus struct {
@@ -541,9 +546,12 @@ func TestLoopBolusesOfPackagedDaysAreMadeFromTheInsulinSeries(t *testing.T) {
 	}
 	all := url.Values{"count": {"100"}}
 	before := boluses(all)
-	require.Len(t, before, 6)
-	person := before[3]
+	require.Len(t, before, 8)
+	person := before[5]
 	require.Equal(t, []any{"Correction Bolus", 121 * time.Minute, 1.5, nil, "xDrip"}, []any{person.Type, person.At, person.Insulin, person.Automatic, person.EnteredBy})
+	// The SMBs of Trio and AAPS are given back as sent, and as automatic
+	require.Equal(t, []any{"SMB", 0.35, true}, []any{before[0].Type, before[0].Insulin, before[0].Automatic})
+	require.Equal(t, []any{"Correction Bolus", 0.15, true}, []any{before[1].Type, before[1].Insulin, before[1].Automatic})
 
 	// Packaged, the day's rows are still there, as the day has not settled: each treatment is given once, as its row
 	cfg.RetentionDeleteRows = true
@@ -561,17 +569,18 @@ func TestLoopBolusesOfPackagedDaysAreMadeFromTheInsulinSeries(t *testing.T) {
 
 	// The person's bolus comes back as it was. The loop's come back as one automatic Correction Bolus for each 5
 	// minutes it gave insulin in, at their start, with an ID shaped as a Nightscout one: the 0.3 U and the 0.1 U are
-	// one of 0.4 U, and the 0.2 U is what of its 5 minutes the person did not give. The temp basal does not come back.
+	// one of 0.4 U, and the 0.2 U is what of its 5 minutes the person did not give. The SMBs of AAPS and Trio come back
+	// the same way. The temp basal does not come back.
 	made := func(at time.Duration, insulin float64) bolus {
 		return bolus{fmt.Sprintf("%08xc01dc01dc01dc01d", old.Add(at).Unix()), "Correction Bolus", at, insulin, true, "nighttroop"}
 	}
-	want := []bolus{made(3*time.Hour, 0.25), person, made(2*time.Hour, 0.2), made(time.Hour, 0.4)}
+	want := []bolus{made(6*time.Hour, 0.35), made(5*time.Hour, 0.15), made(3*time.Hour, 0.25), person, made(2*time.Hour, 0.2), made(time.Hour, 0.4)}
 	found := boluses(all)
 	require.Equal(t, want, found)
 	require.Equal(t, found, boluses(all))
 
 	// By dates, by type, and a page of them
-	require.Equal(t, want[2:], boluses(url.Values{"count": {"100"}, "find[created_at][$lt]": {iso(121 * time.Minute)}}))
+	require.Equal(t, want[4:], boluses(url.Values{"count": {"100"}, "find[created_at][$lt]": {iso(121 * time.Minute)}}))
 	require.Equal(t, want, boluses(url.Values{"count": {"100"}, "find[eventType]": {"Correction Bolus"}}))
 	require.Empty(t, boluses(url.Values{"count": {"100"}, "find[eventType]": {"Temp Basal"}}))
 	require.Empty(t, boluses(url.Values{"count": {"100"}, "find[eventType]": {"Meal Bolus"}}))
