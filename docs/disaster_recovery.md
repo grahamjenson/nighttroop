@@ -35,7 +35,7 @@ page yet ([Gaps](#gaps)).
 | --- | --- | --- |
 | Control DB | Litestream sends each write to S3 within a second, and the last writes at a stop. | `data/replica/replica.go` (`Start`, `Close`) |
 | Site DB | Each minute, the site job backs up each site that was written, if its last backup is 1 hour old (`SITE_BACKUP_INTERVAL_IN_SECONDS`). | `background/backup_sites/job.go` (`checkEvery`, `BackupWrittenSites`) |
-| Site DB, at a stop | The server backs up each site that was written after its last backup. | `main.go` (`shutdown`), `BackupToS3` |
+| Site DB, at a stop | The server backs up each site that was written after its last backup. | `startup/startup.go` (`shutdown`), `BackupToS3` |
 | New site | The site job uploads it in the first minute. | `BackupSitesNotUploaded` |
 | Old versions | S3 keeps each replaced site backup 30 days (`SITE_BACKUP_RETENTION_DAYS`), and control DB files 90 days. | `utils/s3utils/s3.go` (`RetentionRules`) |
 
@@ -272,9 +272,9 @@ If `KEY_SETS` did not leak, the data in the backups did not leak. If objects wer
 
 | What is proved | Test |
 | --- | --- |
-| A server that lost its volume restores the control DB and each site from S3 with no person, and an archived site from its archive | `TestALostVolumeIsRestoredFromS3` (`restore_volume_test.go`) |
-| After every object of the bucket is deleted, a restart replicates the control DB again, and a written site is backed up again | `TestAnEmptiedBucketIsFilledAgainFromTheVolume` (`restore_volume_test.go`) |
-| A missing control DB is restored from its replica. The start logs what it does. | `TestRestoreControlDBIsLogged` (`restore_control_test.go`) |
+| A server that lost its volume restores the control DB and each site from S3 with no person, and an archived site from its archive | `TestALostVolumeIsRestoredFromS3` (`startup/restore_volume_test.go`) |
+| After every object of the bucket is deleted, a restart replicates the control DB again, and a written site is backed up again | `TestAnEmptiedBucketIsFilledAgainFromTheVolume` (`startup/restore_volume_test.go`) |
+| A missing control DB is restored from its replica. The start logs what it does. | `TestRestoreControlDBIsLogged` (`startup/restore_control_test.go`) |
 | A control DB that does not open is restored, and the admin is paged | `TestRestoreUnopenedControlDB` |
 | A missing site DB is restored from its backup. A site with no backup stays unavailable. | `TestRestoreUnavailableSites` (`data/db/controldb_test.go`) |
 | The retries, and the page after the last | `TestKeepRestoringUnavailableSites` (`data/db/site_unavailable_test.go`) |
