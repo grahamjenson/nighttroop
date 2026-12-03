@@ -57,7 +57,7 @@ An archived site is not served, synced or backed up. Its data is kept.
 | A control admin | The site's page: **Disable**, then **Archive**. |
 
 - Archive uploads a compressed copy of the site DB to `<HOST_NAME>/archive/site/<letter>/<site>.tar.enc`.
-- Then it marks the site `archived`, and deletes the site DB (`ArchiveSite`, `data/db/controldb.go`).
+- Then it marks the site `archived`, and deletes the site DB.
 - It keeps the copy as `data/backup/site/<letter>/<site>.sqlite.lz4`.
 - Archive needs S3. Without S3, it is refused.
 - The identities, credentials, connectors, push registrations, email and site ID stay in the control DB.
@@ -81,9 +81,7 @@ An archived site is not served, synced or backed up. Its data is kept.
 | A site never used: never written to, and not seen for `DELETE_AFTER_INACTIVITY_MINS` (a week) | The site job, each minute |
 | Any other site | **Gap:** nothing. **Delete Site** archives it. |
 
-### Delete a site that was used
-
-Do this for a person who asks.
+### Delete a site that was used, for a person who asks
 
 1. If the person wants their data, give it to them first ([export](#export-all-of-a-sites-data)).
 2. Tell the site's admin to delete each connector on the site's connector pages. This clears its credentials.
@@ -101,8 +99,6 @@ Do this for a person who asks.
 - **Gap:** No page deletes the file in step 7.
 
 ### What the delete of a site never used removes
-
-`DeleteSites`, `data/db/controldb.go`:
 
 | Removed | Not removed |
 | --- | --- |
@@ -133,8 +129,7 @@ The site ID is not used again.
 4. Enter the settings, alarms and identities again.
 
 - This copies what the Nightscout API gives: readings, treatments and the current profiles.
-- It copies device statuses only of the last 30 days.
-- It does not copy identities, settings or credentials.
+- It copies device statuses only of the last 30 days. It does not copy identities, settings or credentials.
 
 ## Change or correct data
 
@@ -184,7 +179,7 @@ The server needs no name and no email to make a site. It holds this personal dat
 | The IP address of each request | The server output (`stdout`) only | As Fly keeps its logs |
 
 - Each encrypted value is encrypted for its purpose and its site. It does not decrypt as a different value or for a
-  different site (`utils/security/encryption.go`).
+  different site.
 - A site ID is in object names in S3, in the logs, and in Sentry events and PagerDuty pages, if they are set up.
 - **Warning:** Do not set `CAPTURE_REQUESTS` in production. It keeps each request's body in the logs DB, and is for
   staging only.
