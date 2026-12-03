@@ -13,7 +13,6 @@
     1. P2: The Interventions report of a period older than the hot days (`RETENTION_HOT_DAYS`) has no interventions,
        as their rows are deleted: read their records and reasons from the days' cold events
 1. SugarQL: one query language for the rules of the codebase (see `docs/sugarql.md`, `utils/sugarql`).
-    1. P3: Write the Interventions report's "intervention before" with `Series.Where`
     1. P2: Add the loaders of the other metrics (carbs, insulin, IOB, COB, basal, site changes) to `utils/siteseries`
     1. P3: The summary's alarm periods are of each alarm's condition, with the settings as they are now: show the
        snoozes, and when a louder alarm quieted one
