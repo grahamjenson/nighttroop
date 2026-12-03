@@ -83,7 +83,7 @@ the server, so a stopped machine does no sync, no alarm and no backup.
 
 ### See that the jobs run
 
-1. Open **Job Stats**. Each job has a row for each day.
+1. Open **Job Stats**. Each job has a row for each day, with its runs, **Succeeded**, **Failed** and **Updated**.
 2. Make sure that **Updated** of today's rows is a few minutes ago.
 3. Open **Jobs** for the runs of the last minute.
 4. Open **Events**, and find `Sites backed up`. One is recorded for each run that backs up a site.

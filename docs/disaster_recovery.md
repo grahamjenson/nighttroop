@@ -153,7 +153,8 @@ flowchart TD
 - If a DB is damaged while the server runs, the site's pages give errors. **Errors** has them, with the site ID.
 - The server keeps the DB that did not open, as `<site>.sqlite.unopened-<time>`.
 - **Backups in S3** lists the newest 100 versions. S3 keeps each version 30 days.
-- **New Empty DB** loses the site's data.
+- If no backup opens, use **Download DB**, repair the file, and use **Upload DB**.
+- If nothing can be repaired, use **New Empty DB**. The site's data is lost, and its identities are kept.
 - These actions are only on the page of an unavailable site.
 - After the last try (about 1 hour), the server does not try again until the next start. Restart it to try again.
 - **Gap:** A damaged DB that still opens is not unavailable, so no page restores it. See
