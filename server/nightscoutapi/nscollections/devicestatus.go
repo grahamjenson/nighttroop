@@ -11,6 +11,7 @@ import (
 	"nighttroop.t1d.nz/models/nightscoutmodels"
 	"nighttroop.t1d.nz/server/nightscoutapi/nsquery"
 	"nighttroop.t1d.nz/server/nightscoutapi/nsutils"
+	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/types"
 )
@@ -179,11 +180,11 @@ func deviceStatusWith(source *sitedb.DeviceReport, siteContext *httputils.SiteCo
 	if configuration := settings.of(siteContext, source.ConfigurationID); configuration != nil {
 		nsModel.ConfigurationRaw = &configuration
 	}
-	if status := loopStatus(source); status != nil && *source.LoopName == "openaps" {
+	if status := loopStatus(source); status != nil && *source.LoopName == consts.LoopNameOpenAPS {
 		nsModel.OpenAPSRaw = &status
-	} else if status != nil && *source.LoopName == "loop" {
+	} else if status != nil && *source.LoopName == consts.LoopNameLoop {
 		nsModel.LoopRaw = &status
-	}
+	} // the status of a loop the code does not know, as a later version of the server could keep, is left out
 	return nsModel
 }
 
@@ -357,7 +358,7 @@ func pumpState(pump *nightscoutmodels.PumpStatus) *string {
 // setOpenAPSColumns keeps an OpenAPS loop's status, with its predictions, and its IOB and COB
 func setOpenAPSColumns(params *sitedb.CreateDeviceReportParams, openAPS *nightscoutmodels.OpenAPSStatus, raw json.RawMessage) {
 	params.LoopStatusJson = ptr(string(raw))
-	params.LoopName = ptr("openaps")
+	params.LoopName = ptr(consts.LoopNameOpenAPS)
 	if iob := openAPS.IOB; iob != nil {
 		params.LoopIob = iob.IOB.Float64p()
 		params.LoopIobBasal = iob.BasalIOB.Float64p()
@@ -375,7 +376,7 @@ func setOpenAPSColumns(params *sitedb.CreateDeviceReportParams, openAPS *nightsc
 // setLoopColumns keeps Loop's status, with its predictions, and its IOB and COB
 func setLoopColumns(params *sitedb.CreateDeviceReportParams, loop *nightscoutmodels.LoopStatus, raw json.RawMessage) {
 	params.LoopStatusJson = ptr(string(raw))
-	params.LoopName = ptr("loop")
+	params.LoopName = ptr(consts.LoopNameLoop)
 	if loop.IOB != nil {
 		params.LoopIob = loop.IOB.IOB.Float64p()
 	}
