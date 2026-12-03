@@ -31,10 +31,10 @@ var columnLimits = map[string]map[string]ColumnLimit{
 		"IdentityID":  {Column: "identity_id", Required: true},
 		"AlarmType":   {Column: "alarm_type", Required: true},
 		"Kind":        {Column: "kind", Required: true},
-		"UntilAt":     {Column: "until_at", Min: new(0.0), Max: new(253402300799999.0)},
 		"DetailsJson": {Column: "details_json", MaxLength: 2048},
 		"OccurredAt":  {Column: "occurred_at", Required: true, Min: new(0.0), Max: new(253402300799999.0)},
-		"CreatedAt":   {Column: "created_at", Required: true},
+		"DurationMs":  {Column: "duration_ms", Min: new(0.0), Max: new(31622400000.0)},
+		"UpdatedAt":   {Column: "updated_at", Required: true},
 	},
 	"cold_days": {
 		"Kind":      {Column: "kind", Required: true, MaxLength: 32},

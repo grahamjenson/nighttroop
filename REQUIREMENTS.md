@@ -1000,7 +1000,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - The bar does not change: the louder alarm is over the quiet part.
 - A part of a period is snoozed while the signed in identity had the alarm snoozed.
   - The snoozes are the `snoozed` events of the identity in the site's alarm events. See "Alarm events".
-  - A snoozed part starts when the identity snoozed the alarm. It ends when the snooze ends, or when the period ends.
+  - A snoozed part starts when the identity snoozed the alarm (`occurred_at`). It ends when the snooze ends
+    (`occurred_at` plus `duration_ms`), or when the period ends.
   - A snooze made during another snooze of the alarm replaces it: the two are one snoozed part.
   - The snooze of one identity does not show for another identity.
   - A snooze made before snoozes were recorded does not show.
@@ -1212,20 +1213,22 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
 - Interventions is a tab of the Reports hub (`/reports/interventions`). An identity that can read insulin doses can
   open it.
 - It is laid out as the AGP report is, in the site's timezone:
-  - **Day**, **Week**, **Fortnight** and **Month** buttons choose the period, ending on the shown period's last day.
+  - **Fortnight** and **Month** buttons choose the period, ending on the shown period's last day. It has no **Day**
+    or **Week**: they have too few interventions to show where they come back.
   - Arrows either side of its dates open the period before and after. If the period ends today, the next arrow is
     disabled.
   - With no period chosen (`/reports/interventions`), it shows the fortnight to today, so far.
-  - A period opens at `/reports/interventions/{period}-{date}`, as `week-2026-01-31`, from today back a year.
+  - A period opens at `/reports/interventions/{period}-{date}`, as `fortnight-2026-01-31`, from today back a year. A
+    `day` or `week` period is 404.
 - An intervention is a record of the Review page's kinds with the reason `low`, `prevent-low`, `high` or
   `prevent-high`. A temp target, an override or a profile switch with an app's reason of one of them, such as AAPS
   `Hypo`, is an intervention also.
 - A record with no reason is not counted. "Records with no reason" shows how many the period has, with a link to
   the Review page.
 - An alarm that started and a snooze are each counted beside the interventions. A person must act on each of them.
-  - The alarms are the `started` events, and the snoozes the `snoozed` events, of the signed in identity in the
+  - The alarms are the `alarm` events, and the snoozes the `snoozed` events, of the signed in identity in the
     site's alarm events. See "Alarm events".
-  - An alarm of each type is counted. A `cleared` event and a `pushed` event are not counted.
+  - An alarm of each type is counted, on the day and in the hour that it started. A `pushed` event is not counted.
   - The alarms and snoozes of one identity do not show for another identity.
   - They are not in **Where interventions come back** or **Each intervention**.
 - **Interventions and time in range** shows, as the AGP report's metrics:
@@ -1255,13 +1258,18 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   - The page shows these as facts. It does not recommend a change to the profile.
   - With no places, it says "No hour of the day had interventions against the same side on 2 or more days."
 - **Each day** is a chart of each day to today: a bar of its interventions against a low, one against a high, one of
-  its alarms and one of its snoozes, and its time in range as a line on a percent axis. Tapping a day opens the
+  its alarms and one of its snoozes, and its time in range as a line on a percent axis. Tapping a day opens the AGP
   report of that day.
 - **Each intervention** lists them, newest first: the time, Low or High, the record, the glucose reading, IOB and
   COB of its time, and the intervention before it if that was 6 hours or less before. Example: "High, 3 h before".
   If a meal was 4 hours or less before it, that shows also. Example: "Meal, 2 h before".
   - SugarQL rules say if an intervention is 6 hours or less after the one before it (`ChainRules`, `docs/sugarql.md`).
 - With no interventions, the page says "No interventions in this period."
+- If the server deletes rows, a period older than the hot days is made from its cold days. It shows the same
+  interventions, with the same glucose, fall and IOB, as it did while the rows were there.
+  - The records and their reasons are from the days' events. The glucose and the IOB and COB are from their series.
+  - A record that still has a row, deleted or not, is read from its row only.
+  - IOB and COB older than 7 days are always from the cold days, as device statuses are deleted after 7 days.
 - API: `GET /reports/interventions` and `GET /reports/interventions/{id}` return `period`, `start`, `end`,
   `time_in_range`, `low`, `high`, `unsorted`, `alarms`, `snoozes`, `days`, `hours`, `places` and `items`. Each day
   and each hour has its `alarms` and `snoozes`. Each hour and each item has the `profile` in force then, and each
@@ -1945,19 +1953,41 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 The site's DB records what happens to each alarm of each identity, in `alarm_events`. See `docs/retention.md`,
 "Alarm events".
 
-- When the alarm check finds that an alarm of an identity became active, it records one `started` event.
-  - The event has the identity, the alarm, the time of the check, the alarm's rule as text, and the value of each
-    variable of the rule. The values are the settings in effect for that identity then.
+- An event has when it started (`occurred_at`) and how long it lasted (`duration_ms`). There are 3 kinds:
+  - `alarm`: the alarm was active from `occurred_at` for `duration_ms`.
+  - `snoozed`: the identity had the alarm snoozed from `occurred_at` for `duration_ms`.
+  - `pushed`: the server pushed the alarm at `occurred_at`. It has no `duration_ms`.
+- When the alarm check finds that an alarm of an identity became active, it records one `alarm` event.
+  - The event has the identity, the alarm, the time the alarm became active, the alarm's rule as text, and the
+    value of each variable of the rule. The values are the settings in effect for that identity then.
   - Example: `last(glucose) < $urgent_low` with `urgent_low` 56.
-- When the alarm stops being active, the check records one `cleared` event. An alarm that its identity turned off
-  while it was active is cleared too.
-- A check that finds an alarm as it was records nothing. A repeat, and a change of whether the alarm alerts, record
-  nothing.
+  - The event has no `duration_ms` while the alarm is active: it is open.
+- When the alarm stops being active, the check closes that event: it sets `duration_ms` to the time the alarm was
+  active. It writes no second event.
+  - The close is one update. The check does not read the event.
+  - An alarm that its identity turned off while it was active is closed too, at the check that finds it.
+  - The alarm of an identity that is disabled is closed too, at the check that finds it.
+- A check that finds an alarm as it was writes nothing and reads no alarm event. A repeat, and a change of whether
+  the alarm alerts, write nothing.
+- The cleanup closes an `alarm` event that stayed open while its alarm was not active.
+  - An event stays open if the server stops while the alarm is active, or if the close fails.
+  - When an alarm starts, the check first closes each open event of that identity and that alarm. Their end is the
+    start of the new event. This is one update, with no read.
+  - At the first check of a site after the server starts, the check reads the site's open events. It closes each
+    event whose alarm is not active. Its end is the time of that check.
+  - After a check of a site fails, the next check of the site that does not fail does the same.
+  - An event that the cleanup closed has `"closed":"cleanup"` in `details_json`. Its end is not exact: it is the
+    first time the server knew that the alarm was not active.
+  - An alarm that lasts more than 366 days is recorded as 366 days.
 - Each identity has its own events. Two identities with different settings can have different events for the same
   glucose.
 - If the event cannot be written, the check gives the error, and the identity is notified as before.
 - When an identity snoozes an alarm, the site records one `snoozed` event for that identity and that alarm.
-  - The event has the time of the snooze, and the time the snooze ends (`until_at`).
+  - The event has the time of the snooze, and how long the snooze is (`duration_ms`).
+  - A snooze replaces the snooze before it of the same identity and alarm. If that snooze has not ended, the site
+    sets its `duration_ms` to end at the new snooze.
+  - No other thing ends a snooze before its time: not the alarm when it stops, and not a louder alarm. A louder
+    alarm makes the alarm quiet, which is not a snooze.
   - The Snooze button of the alarm banner (`DELETE /data/alarms/{type}`) records one event.
   - A Nightscout ack (`/api/v1/notifications/ack`, or the `ack` of the `/alarm` socket) records one event for each
     alarm that it snoozes.
@@ -1965,21 +1995,28 @@ The site's DB records what happens to each alarm of each identity, in `alarm_eve
   - The `alarm_snoozed` event of Logs & Events does not change.
 - Each alarm push records one `pushed` event. See "Alarm pushes".
 - The summary shows the snoozes of the signed in identity. See "Alarm periods".
-- The Interventions report counts the `started` and `snoozed` events of the signed in identity. See "Interventions
+- The Interventions report counts the `alarm` and `snoozed` events of the signed in identity. See "Interventions
   report".
 - No page and no API shows the other events yet, but Cold Storage, to an admin, after their day is packaged.
 - An alarm event is a row for 7 days. If `RETENTION_HOT_DAYS` is less than 7, it is a row for that number of days.
+  - An open `alarm` event is a row until it is closed, for any number of days.
+- An event is of the UTC day that it started in.
 - After each UTC day ends, the server packages the day's alarm events into one `cold_days` row of the kind
   `alarm_events`, the oldest first. This is not the day's `events` cold day.
+  - When an event of a day changes, the server packages that day again.
 - Unless `RETENTION_DELETE_ROWS` is `false`, the server then deletes the rows older than those days. It deletes
-  only a row whose cold day was written after the row.
+  only a row whose cold day was written after the row was last written, and never an open `alarm` event.
+  - When an open event older than those days is closed, its cold day keeps its other events, and has the event as
+    closed. Then the row is deleted.
 - If a day has more alarm events than a cold day holds (16 KB packed), the cold day keeps the most important, as
   many as fit, and says how many it does not have (`dropped`). The server logs a warning.
-  - The order: the events of the alarms, the loudest alarm first, in the order of the alarm banner; then the
-    `pushed` events.
+  - The order: the `alarm` and `snoozed` events, those of the loudest alarm first, in the order of the alarm
+    banner; then the `pushed` events.
   - In one group, the oldest are kept first.
 - A read of the alarm events of a time range gives the rows and the events of the cold days, each one time, the
   newest first, for the site or for one identity. It gives at most 1000.
+  - The events are those that started in the time range.
+  - A cold day written before events had `duration_ms` has events of other kinds. The read does not give them.
 
 #### Alarm pushes
 
@@ -2002,8 +2039,9 @@ registrations".
   recorded.
 - Alarm pushes use the site's push limit as test pushes do: they leave half of `SITE_PUSH_PER_MINUTE_BURST` for the
   site's Loop remote commands. If only that half is left, the alarm push is not sent.
-- Each push records one `pushed` alarm event, with `details_json`: the registration (`registration_id`, `app`, never
-  the token), `notification` (`started`, `repeated` or `cleared`), `collapse_id` and, if it was not sent, `error`.
+- Each push records one `pushed` alarm event at the time of the notification, with no `duration_ms`. Its
+  `details_json` has the registration (`registration_id`, `app`, never the token), `notification` (`started`,
+  `repeated` or `cleared`), `collapse_id` and, if it was not sent, `error`.
   - Example: `{"registration_id":1,"app":"t1dcarer","notification":"started","collapse_id":"470804ba149d6a75795ffc964143f625"}`.
   - A push that the push limit refuses has the `error` "the site's push limit is reached".
 - A push that fails is recorded with its error, logged, and not sent again. The registration also keeps the error.

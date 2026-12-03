@@ -39,6 +39,8 @@ type Checker struct {
 
 	// checkLock lets one check run at a time, as they share the identities' alarms kept in the live DB
 	checkLock sync.Mutex
+	// swept are the sites whose alarm events left open were closed since the server started (sweep)
+	swept map[string]bool
 
 	// pushing are the checks' alarm pushes still being sent, which no check waits for
 	pushing sync.WaitGroup
@@ -58,7 +60,7 @@ func SetupCron(c cron.CronScheduler, config *config.ServerConfig, controlDB *db.
 func NewChecker(config *config.ServerConfig, controlDB *db.ControlDB) *Checker {
 	checker := &Checker{
 		controlDB: controlDB, config: config, events: config.Events, now: time.Now,
-		pending: map[string]bool{},
+		pending: map[string]bool{}, swept: map[string]bool{},
 	}
 	// A handler must not block its publisher, so it only notes the site for the next check
 	config.Events.SubscribeAll(func(event events.Event) {
@@ -111,7 +113,17 @@ func (c *Checker) Check(ctx context.Context, all bool) error {
 	}
 	var errs []error
 	for siteID := range sites {
-		errs = append(errs, c.checkSite(aslog.WithSite(ctx, siteID), siteID, c.now().UnixMilli()))
+		ctx := aslog.WithSite(ctx, siteID)
+		err := c.checkSite(ctx, siteID, c.now().UnixMilli())
+		// The cleanup reads the site's open alarm events, so it is not run at each check: only at a site's first check
+		// since the server started, and at its first after one that failed, as each can leave one open
+		if err != nil {
+			delete(c.swept, siteID)
+		} else if !c.swept[siteID] {
+			err = c.sweep(ctx, siteID, c.now().UnixMilli())
+			c.swept[siteID] = err == nil
+		}
+		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }
@@ -259,36 +271,75 @@ func (c *Checker) forget(ctx context.Context, q *sitedb.Queries, kept map[int64]
 // publishChange publishes the change to an alarm as the alarms collection has it, which has only active alarms, and
 // records its creating and deleting in the logs DB's events: it is
 // created as it becomes active, updated as it starts or stops alerting, and deleted as it stops being active. Its
-// starting and clearing are also written to the site's alarm events (record), which is the error it returns.
+// time active is also written to the site's alarm events (record, and closed as it stops), which is the error it
+// returns.
 func (c *Checker) publishChange(ctx context.Context, q *sitedb.Queries, siteID string, last, row *livedb.Alarm, on []alarms.Alarm) error {
 	wasActive, active := last != nil && last.ActiveSince != 0, row.ActiveSince != 0
 	switch {
 	case !wasActive && active:
 		c.events.Publish(siteID, events.ModelChange(siteID, events.Created, row))
 		c.controlDB.Logs.AlarmCreatedEvent(ctx, siteID, row.IdentityID, string(row.Type))
-		return c.record(ctx, q, row, db.AlarmStarted, on)
+		return c.record(ctx, q, row, on)
 	case wasActive && !active:
 		c.events.Publish(siteID, events.ModelChange(siteID, events.Deleted, last))
 		c.controlDB.Logs.AlarmDeletedEvent(ctx, siteID, last.IdentityID, string(last.Type))
-		return c.record(ctx, q, last, db.AlarmCleared, nil)
+		return closeAlarmEvents(ctx, q, last.IdentityID, last.Type, &last.ActiveSince, c.now().UnixMilli(), false)
 	case active && last.Alerting != row.Alerting:
 		c.events.Publish(siteID, events.ModelChange(siteID, events.Updated, row))
 	}
 	return nil
 }
 
-// record writes to the site's alarm events, once, that an identity's alarm started or cleared now. One that started
-// has why: its rule, and its settings as the values of the rule's variables, from the identity's alarms, on. A site
-// that is gone, with no q, has nowhere to write it.
-func (c *Checker) record(ctx context.Context, q *sitedb.Queries, alarm *livedb.Alarm, kind string, on []alarms.Alarm) error {
+// record writes to the site's alarm events, once, that an identity's alarm is active from when it became so, with no
+// duration until it stops, and why: its rule, and its settings as the values of the rule's variables, from the
+// identity's alarms, on. An alarm event of its type left open, as by a restart of the server, ended no later than
+// this one starts, so the cleanup first closes it then, with no read. A site that is gone has no q to write to.
+func (c *Checker) record(ctx context.Context, q *sitedb.Queries, alarm *livedb.Alarm, on []alarms.Alarm) error {
 	if q == nil {
 		return nil
 	}
 	var details any
 	if i := slices.IndexFunc(on, func(a alarms.Alarm) bool { return a.Type() == alarm.Type }); i >= 0 {
-		details = db.AlarmStartedDetails{Rule: on[i].Rule().String(), Vars: on[i].Vars()}
+		details = db.AlarmDetails{Rule: on[i].Rule().String(), Vars: on[i].Vars()}
 	}
-	return db.RecordAlarmEvent(ctx, q, sitedb.CreateAlarmEventParams{IdentityID: alarm.IdentityID, AlarmType: string(alarm.Type), Kind: kind, OccurredAt: c.now().UnixMilli()}, details)
+	event := sitedb.CreateAlarmEventParams{IdentityID: alarm.IdentityID, AlarmType: string(alarm.Type), Kind: db.AlarmActive, OccurredAt: alarm.ActiveSince}
+	return errors.Join(closeAlarmEvents(ctx, q, alarm.IdentityID, alarm.Type, nil, alarm.ActiveSince, true), db.RecordAlarmEvent(ctx, q, event, details))
+}
+
+// closeAlarmEvents closes, at at in ms, an identity's open alarm event of a type that started at since or, with no
+// since, each of them, in one update with no read. With cleanup the event says the cleanup closed it.
+func closeAlarmEvents(ctx context.Context, q *sitedb.Queries, identityID int64, t alarms.Type, since *int64, at int64, cleanup bool) error {
+	if q == nil {
+		return nil
+	}
+	_, err := q.CloseAlarmEvents(ctx, sitedb.CloseAlarmEventsParams{IdentityID: identityID, AlarmType: string(t), OccurredAt: since, EndedAt: at, Cleanup: cleanup})
+	return err
+}
+
+// sweep is the cleanup of a site's alarm events left open: it closes, at now, each open one that is not an alarm the
+// live DB has as active since the event started, and says in it that the cleanup did. An event is left open when the
+// server stops while its alarm is active, as the live DB is then emptied, or when closing it failed. When its alarm
+// really stopped is not known, so now, when the cleanup found it, is the earliest time the server knows it was over.
+func (c *Checker) sweep(ctx context.Context, siteID string, now int64) error {
+	siteDB, _, err := c.controlDB.GetSite(ctx, siteID)
+	if err != nil {
+		return err
+	}
+	open, err := siteDB.Queries().OpenAlarmEvents(ctx)
+	if err != nil || len(open) == 0 {
+		return err
+	}
+	kept, err := c.loadKept(ctx, siteID)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, event := range open {
+		if row := kept[event.IdentityID][alarms.Type(event.AlarmType)]; row == nil || row.ActiveSince != event.OccurredAt {
+			errs = append(errs, closeAlarmEvents(ctx, siteDB.Queries(), event.IdentityID, alarms.Type(event.AlarmType), &event.OccurredAt, now, true))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func types(of []alarms.Alarm) []alarms.Type {

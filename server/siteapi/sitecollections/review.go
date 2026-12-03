@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -81,6 +82,11 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 	// before it has what it asks of
 	start, end := time.UnixMilli(since), time.UnixMilli(until)
 	series := siteseries.Before(ctx, q, end.Sub(start)+time.Hour, end, time.Now(), location)
+	// What its days older than the hot days have only in their cold days, where the server deletes their rows
+	cold, err := withColdDays(ctx, siteContext, series, time.Now())
+	if err != nil {
+		return nil, err
+	}
 	// The site's own settings, not those of the identity that reads the page, say what a record is of
 	site := *siteContext.GetOwnSettings()
 	site.Identity = settings.Settings{}
@@ -129,7 +135,7 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 	if err != nil {
 		return nil, err
 	}
-	for _, dose := range doses {
+	for _, dose := range append(doses, coldRows[sitedb.InsulinDose](cold, "insulin_doses", since, until)...) {
 		reviewed, err := item("insulin", dose.ID, dose.OccurredAt, dose.Reason, reasons.ForInsulin)
 		if err != nil {
 			return nil, err
@@ -144,7 +150,7 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 	if err != nil {
 		return nil, err
 	}
-	for _, intake := range food {
+	for _, intake := range append(food, coldRows[sitedb.FoodIntake](cold, "food_intakes", since, until)...) {
 		if intake.Carbs == nil || *intake.Carbs <= 0 {
 			continue
 		}
@@ -159,7 +165,7 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 	if err != nil {
 		return nil, err
 	}
-	for _, target := range targets {
+	for _, target := range append(targets, coldRows[sitedb.TempTarget](cold, "temp_targets", since, until)...) {
 		reviewed, _ := item("temp_target", target.ID, target.OccurredAt, target.Reason, reasons.ForModes)
 		reviewed.LowTarget, reviewed.HighTarget = new(units.FromMGDL(target.LowTargetMgdl)), new(units.FromMGDL(target.HighTargetMgdl))
 		reviewed.DurationMinutes, reviewed.Multiplier = &target.DurationMinutes, target.InsulinNeedsScaleFactor
@@ -169,7 +175,7 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 	if err != nil {
 		return nil, err
 	}
-	for _, change := range switches {
+	for _, change := range append(switches, coldRows[sitedb.ProfileSwitch](cold, "profile_switches", since, until)...) {
 		// A switch with no end and all the profile's insulin is a change of settings, not a mode for a time
 		if change.DurationMinutes == 0 && (change.Multiplier == nil || *change.Multiplier == 1) {
 			continue
@@ -282,6 +288,9 @@ func InterventionsHandler(w http.ResponseWriter, r *http.Request) {
 func interventionsOf(r *http.Request, siteContext *httputils.SiteContext, id string) (*sitemodels.SiteSummaryPeriod, *sitemodels.Interventions, *apiutils.HTTPError) {
 	now, location := time.Now(), siteContext.GetSiteTimezone()
 	id = cmp.Or(id, "fortnight-"+sitedata.LocalDate(now, location, 0))
+	if period, _, _ := strings.Cut(id, "-"); !slices.Contains(sitemodels.InterventionPeriods, period) {
+		return nil, nil, &apiutils.HTTPError{Status: http.StatusNotFound, Message: "Not found: the id is fortnight or month and a date, like fortnight-2026-01-31"}
+	}
 	row, rows, err := sitedata.SummaryReport(r.Context(), siteContext.SiteDB.Queries(), siteContext, id, now)
 	if notFound := (*apiutils.HTTPError)(nil); errors.As(err, &notFound) {
 		return nil, nil, notFound
@@ -380,7 +389,7 @@ func countAlarms(ctx context.Context, siteContext *httputils.SiteContext, report
 		for _, event := range events {
 			hour := report.Hours[time.UnixMilli(event.OccurredAt).In(location).Hour()]
 			switch event.Kind {
-			case db.AlarmStarted:
+			case db.AlarmActive:
 				report.Alarms, hour.Alarms, day.Alarms = report.Alarms+1, hour.Alarms+1, day.Alarms+1
 			case db.AlarmSnoozed:
 				report.Snoozes, hour.Snoozes, day.Snoozes = report.Snoozes+1, hour.Snoozes+1, day.Snoozes+1
