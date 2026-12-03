@@ -59,21 +59,24 @@ flowchart TD
     ready -- Yes --> good["Deploy is good"]
 ```
 
-The **Deploy production** workflow (`.github/workflows/deploy-production.yml`) deploys a version tag. `<app>` is the
-Fly app name. During an incident, start at [If a deploy fails](deploy/prod_flyio/README.md#if-a-deploy-fails).
+The **Deploy production** workflow (`.github/workflows/deploy-production.yml`) deploys a version tag to each
+[environment](deploy/prod_flyio/README.md#environments). An environment is the server of one datacenter, such as
+`syd01` at `syd01.nighttroop.nz`. `<app>` is the Fly app name of the environment. During an incident, start at
+[If a deploy fails](deploy/prod_flyio/README.md#if-a-deploy-fails).
 
 ### Step 1: The workflow checks the tag
 
-A pushed tag `v*`, or a manual run from `main` with a tag name, starts the workflow. One deploy runs at a time.
+A pushed tag `v*`, or a manual run from `main` with a tag name, starts the workflow. It deploys to one environment
+after another, and stops at the first that fails. One deploy of an environment runs at a time.
 
 | Problem | Result | Fix |
 | --- | --- | --- |
 | The name is not a version tag (`v1`, `v1.2`, `v1.2.3`; not a branch or `v1.2.3-rc1`), or its commit is not on `main` | The workflow fails. Nothing is deployed. | Tag a commit on `main`. |
 | The commit has no CI run on `main` that passed | The workflow waits up to 1 hour for a run in progress, then fails. | Fix `main`, and tag the fixed commit. CI runs for the last commit of a push, so tag a merge commit. |
-| `fly.toml` has a `CHANGE_ME` value, or the app has no `KEY_SETS` or `S3_*` secret | The workflow fails. | Do the [install steps](deploy/prod_flyio/README.md#install). |
-| `PRODUCTION_FLYIO_APP` is not set, or a manual run is not from `main` | The workflow does nothing. | None for the variable: this is correct until production exists. Run the workflow from `main`. |
+| The environment has no `<environment>.fly.toml`, its `app` is not `nighttroop-<environment>`, it has a `CHANGE_ME` value, or the app has no `KEY_SETS` or `S3_*` secret | The workflow fails. | Do the [install steps](deploy/prod_flyio/README.md#install). |
+| `PRODUCTION_FLYIO_ENVIRONMENTS` is not set, or a manual run is not from `main` | The workflow does nothing. | None for the variable: this is correct until production exists. Run the workflow from `main`. |
 | `PRODUCTION_FLY_API_TOKEN` expired or is not set | The workflow fails. Production keeps its version. | Make a new token ([guide, step 9](deploy/prod_flyio/README.md#9-turn-on-the-deploy-workflow)). |
-| A person with push access changes the workflow on a tag | The checks do not run. | Give the `production` environment a required reviewer. **Gap:** The repository does not enforce this. |
+| A person with push access changes the workflow on a tag | The checks do not run. | Give each `production-<environment>` environment a required reviewer. **Gap:** The repository does not enforce this. |
 | A person moves the tag to a different commit | The workflow deploys a different build with the same version. | Never move a pushed tag. Tag a new version. |
 
 ### Step 2: Fly builds the image
