@@ -70,6 +70,12 @@ const (
 	TempTargetId        EventKind = "temp_target_id"
 )
 
+// Defines values for InterventionPlaceAgainst.
+const (
+	High InterventionPlaceAgainst = "high"
+	Low  InterventionPlaceAgainst = "low"
+)
+
 // Defines values for InterventionsPeriod.
 const (
 	InterventionsPeriodDay       InterventionsPeriod = "day"
@@ -438,6 +444,51 @@ type InsulinDose struct {
 	UtcOffsetMinutes      *int64  `json:"utc_offset_minutes,omitempty"`
 }
 
+// InterventionPlace Hours of the day in a row where interventions against one side came back, with what was known at them and what the profiles had in force then
+type InterventionPlace struct {
+	// AfterMeal How many had a meal in the 4 hours before
+	AfterMeal int64 `json:"after_meal"`
+
+	// AfterOther How many had an intervention against the other side in the 6 hours before
+	AfterOther int64                    `json:"after_other"`
+	Against    InterventionPlaceAgainst `json:"against"`
+	Basal      *Span                    `json:"basal"`
+	CarbRatio  *Span                    `json:"carb_ratio"`
+
+	// Cob The median COB at them
+	Cob *float32 `json:"cob"`
+
+	// Count How many interventions are in it
+	Count int64 `json:"count"`
+
+	// Days On how many days of the period
+	Days int64 `json:"days"`
+
+	// Falling How many were given while glucose was falling
+	Falling int64 `json:"falling"`
+
+	// From Its first hour of the day, 0 to 23
+	From int64 `json:"from"`
+
+	// Glucose The median glucose at them, in the units
+	Glucose    *float32 `json:"glucose"`
+	HighTarget *Span    `json:"high_target"`
+
+	// Hours How many hours in a row it is; it can go past midnight
+	Hours int64 `json:"hours"`
+
+	// Iob The median IOB at them
+	Iob       *float32 `json:"iob"`
+	LowTarget *Span    `json:"low_target"`
+
+	// Rising How many were given while glucose was rising
+	Rising      int64 `json:"rising"`
+	Sensitivity *Span `json:"sensitivity"`
+}
+
+// InterventionPlaceAgainst defines model for InterventionPlace.Against.
+type InterventionPlaceAgainst string
+
 // Interventions The interventions of a day, week, fortnight or month, in the site's timezone
 type Interventions struct {
 	// Days Each day of the period to today, the oldest first
@@ -456,11 +507,12 @@ type Interventions struct {
 	// High How many were against a high
 	High int64 `json:"high"`
 
-	// Hours Each hour of the day, 0 to 23
+	// Hours Each hour of the day, 0 to 23, with what the profiles had in force at its start on the period's last day
 	Hours []struct {
-		High int64 `json:"high"`
-		Hour int64 `json:"hour"`
-		Low  int64 `json:"low"`
+		High    int64        `json:"high"`
+		Hour    int64        `json:"hour"`
+		Low     int64        `json:"low"`
+		Profile *ProfileThen `json:"profile"`
 	} `json:"hours"`
 
 	// Items The interventions, the newest first
@@ -469,6 +521,9 @@ type Interventions struct {
 	// Low How many were against a low
 	Low    int64               `json:"low"`
 	Period InterventionsPeriod `json:"period"`
+
+	// Places Hours of the day where interventions against one side came back on 2 or more days, the most days first
+	Places []InterventionPlace `json:"places"`
 
 	// Start When the period starts, in ms
 	Start int64 `json:"start"`
@@ -580,6 +635,20 @@ type NsDocument struct {
 	AdditionalProperties map[string]interface{} `json:"-"`
 }
 
+// ProfileThen What the profiles had in force at a time, in the settings' units. A switch's percent scales the basal and divides the sensitivity and carb ratio.
+type ProfileThen struct {
+	// Basal U/hr
+	Basal *float32 `json:"basal"`
+
+	// CarbRatio The grams a unit covers
+	CarbRatio  *float32 `json:"carb_ratio"`
+	HighTarget *float32 `json:"high_target"`
+	LowTarget  *float32 `json:"low_target"`
+
+	// Sensitivity The glucose a unit lowers, in the units
+	Sensitivity *float32 `json:"sensitivity"`
+}
+
 // Record What every record has. Read only fields are set by the server, which ignores them if sent.
 type Record struct {
 	CreatedAt             *int64  `json:"created_at,omitempty"`
@@ -631,6 +700,9 @@ type ReviewItem struct {
 	// LowTarget A temp target's low target, in the units
 	LowTarget *float32 `json:"low_target"`
 
+	// MealMinutes On the Interventions report: how long before it the newest meal of the 4 hours before it was
+	MealMinutes *int64 `json:"meal_minutes"`
+
 	// Multiplier How many times the profile's insulin an override or a switch gives
 	Multiplier *float32 `json:"multiplier"`
 
@@ -645,7 +717,10 @@ type ReviewItem struct {
 	Previous        *string `json:"previous"`
 	PreviousMinutes *int64  `json:"previous_minutes"`
 
-	// Reading The glucose at most 15 minutes from it, in the units
+	// Profile On the Interventions report: what the profiles had in force when it was given
+	Profile *ProfileThen `json:"profile"`
+
+	// Reading The newest glucose reading of the 12 minutes before it, in the units
 	Reading *float32 `json:"reading"`
 
 	// Reason The reason it has now, which is not reserved
@@ -704,6 +779,12 @@ type SiteUsage struct {
 
 	// Tables The DB's tables as last measured, largest first; empty when they cannot be measured
 	Tables []SiteTable `json:"tables"`
+}
+
+// Span The lowest and the highest of values
+type Span struct {
+	Max float32 `json:"max"`
+	Min float32 `json:"min"`
 }
 
 // Summary The parts of the summary described here; the rest is kept in AdditionalProperties

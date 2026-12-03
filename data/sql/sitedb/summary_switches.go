@@ -51,6 +51,7 @@ func (q *Queries) SummaryProfileSwitches(ctx context.Context, arg SearchSummaryP
 		if p := storeProfile(profiles, s); p != nil {
 			named := *s
 			named.BasalRatesJson, named.TargetsLowJson, named.TargetsHighJson = p.BasalRatesJson, p.TargetsLowJson, p.TargetsHighJson
+			named.CarbRatiosJson, named.InsulinSensitivitiesJson, named.Units = p.CarbRatiosJson, p.InsulinSensitivitiesJson, p.Units
 			if named.Timezone == nil {
 				named.Timezone = p.Timezone
 			}

@@ -9,16 +9,18 @@ import (
 	"github.com/go-echarts/go-echarts/v2/opts"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/css"
+	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/i18n"
 )
 
-// The Interventions report's charts have the AGP report's colours: against a low as its low, against a high as its
-// high, and the time in range as its in range
+// The Interventions report's colours: against a low and against a high their own, so not read as the glucose's
+// alarms, the time in range the brand's night, and the profile's settings each a colour of its own
 var (
-	glucoseLow     = css.Colour("glucose-low")
-	glucoseHigh    = css.Colour("glucose-high")
-	glucoseInRange = css.Colour("glucose-in-range")
+	interventionLow  = css.Colour("intervention-low")
+	interventionHigh = css.Colour("intervention-high")
+	glucoseInRange   = css.Colour("glucose-in-range")
+	profileColours   = []string{css.Colour("gray-700"), css.Colour("green-700"), css.Colour("amber-800"), css.Colour("gray-400")}
 )
 
 // interventionsChart is a chart of interventions against a low and a high, a pair of bars at each of labels, with a
@@ -42,22 +44,62 @@ func interventionsChart(ctx context.Context, labels []string, names []string, lo
 			SplitLine: &opts.SplitLine{Show: opts.Bool(true), LineStyle: &opts.LineStyle{Type: "dashed", Color: gray200}}}),
 	)
 	chart.SetXAxis(labels).
-		AddSeries(i18n.T(ctx, "site.reports.interventions.low"), bars(low), charts.WithItemStyleOpts(opts.ItemStyle{Color: glucoseLow})).
-		AddSeries(i18n.T(ctx, "site.reports.interventions.high"), bars(high), charts.WithItemStyleOpts(opts.ItemStyle{Color: glucoseHigh}))
+		AddSeries(i18n.T(ctx, "site.reports.interventions.low"), bars(low), charts.WithItemStyleOpts(opts.ItemStyle{Color: interventionLow})).
+		AddSeries(i18n.T(ctx, "site.reports.interventions.high"), bars(high), charts.WithItemStyleOpts(opts.ItemStyle{Color: interventionHigh}))
 	chart.AddJSFuncs("window.addEventListener('resize', function() { %MY_ECHARTS%.resize(); });")
 	return chart
 }
 
-// hoursChart is the interventions in each hour of the day, of all the report's days
+// hoursChart is the interventions in each hour of the day, of all the report's days, with what the profile had in
+// force through the period's last day as steps: the basal on an axis on the right, and the sensitivity, the carb ratio
+// and the low target, each on an axis of its own that is not drawn, shown when its key is tapped
 func hoursChart(ctx context.Context, report *sitemodels.Interventions) *charts.Bar {
 	var labels, names []string
 	var low, high []int64
+	settings := make([][]opts.LineData, len(profileSettings))
 	for _, hour := range report.Hours {
 		label := hourLabel(ctx, int(hour.Hour))
 		labels, names = append(labels, label), append(names, label)
 		low, high = append(low, hour.Low), append(high, hour.High)
+		for i, setting := range profileSettings {
+			value := opts.LineData{Name: label, Value: "-"}
+			if hour.Profile != nil && setting.of(hour.Profile) != nil {
+				value.Value = consts.Round(*setting.of(hour.Profile), 2)
+			}
+			settings[i] = append(settings[i], value)
+		}
 	}
-	return interventionsChart(ctx, labels, names, low, high)
+	chart := interventionsChart(ctx, labels, names, low, high)
+	// Room for two rows of keys below it
+	chart.GridList[0].Bottom = "80"
+	shown := map[string]bool{}
+	line := charts.NewLine()
+	line.SetXAxis(labels)
+	for i, setting := range profileSettings {
+		name := i18n.T(ctx, setting.name, i18n.Data{"Units": display.Units(report.Units)})
+		shown[name] = i == 0
+		axis := opts.YAxis{Type: "value", Show: opts.Bool(i == 0), Position: "right", Min: 0, SplitLine: &opts.SplitLine{Show: opts.Bool(false)}}
+		if i == 0 {
+			axis.AxisLabel = &opts.AxisLabel{Formatter: "{value} U/hr"}
+		}
+		chart.ExtendYAxis(axis)
+		line.AddSeries(name, settings[i], charts.WithLineChartOpts(opts.LineChart{YAxisIndex: i + 1, Step: "middle", ConnectNulls: opts.Bool(false), ShowSymbol: opts.Bool(false)}),
+			charts.WithItemStyleOpts(opts.ItemStyle{Color: profileColours[i]}), charts.WithLineStyleOpts(opts.LineStyle{Color: profileColours[i], Width: 2}))
+	}
+	chart.Overlap(line)
+	chart.SetGlobalOptions(charts.WithLegendOpts(opts.Legend{Show: opts.Bool(true), Bottom: "0", Selected: shown}))
+	return chart
+}
+
+// profileSettings are what the profile has in force that the hours chart draws, each with its key's message
+var profileSettings = []struct {
+	name string
+	of   func(*sitemodels.ProfileThen) *float64
+}{
+	{"site.reports.interventions.basal_key", func(p *sitemodels.ProfileThen) *float64 { return p.Basal }},
+	{"site.reports.interventions.sensitivity_key", func(p *sitemodels.ProfileThen) *float64 { return p.Sensitivity }},
+	{"site.reports.interventions.carb_ratio_key", func(p *sitemodels.ProfileThen) *float64 { return p.CarbRatio }},
+	{"site.reports.interventions.target_key", func(p *sitemodels.ProfileThen) *float64 { return p.LowTarget }},
 }
 
 // daysChart is the interventions of each day, with the day's time in range as a line on a percent axis on the right.
@@ -90,4 +132,60 @@ func daysChart(ctx context.Context, report *sitemodels.Interventions, links bool
 	}
 	chart.AddJSFuncs("%MY_ECHARTS%.on('click', function (p) { var paths = [" + strings.Join(paths, ",") + "]; if (paths[p.dataIndex]) { window.location.href = paths[p.dataIndex]; } });")
 	return chart
+}
+
+// spanText is the lowest and highest of a setting with its unit, one value when they are the same, or a dash
+func spanText(ctx context.Context, span *sitemodels.Span, unit string) string {
+	switch {
+	case span == nil:
+		return "–"
+	case span.Min == span.Max:
+		return display.Value(ctx, &span.Min, unit)
+	}
+	return display.Value(ctx, &span.Min, "") + "–" + display.Value(ctx, &span.Max, unit)
+}
+
+// targetText is the targets the profile had in force, as glucose is written: the low and the high target, one value
+// when they are the same, and the lowest and highest of each when they changed
+func targetText(low, high *sitemodels.Span, units *consts.Units) string {
+	text := func(span *sitemodels.Span) string {
+		if span.Min == span.Max {
+			return display.GlucoseValue(span.Min, units)
+		}
+		return display.GlucoseValue(span.Min, units) + "–" + display.GlucoseValue(span.Max, units)
+	}
+	switch {
+	case low == nil && high == nil:
+		return "–"
+	case low == nil || high == nil || *low == *high:
+		return text(cmpOr(low, high)) + " " + display.Units(units)
+	}
+	return text(low) + " – " + text(high) + " " + display.Units(units)
+}
+
+// cmpOr is the first span that is set
+func cmpOr(spans ...*sitemodels.Span) *sitemodels.Span {
+	for _, span := range spans {
+		if span != nil {
+			return span
+		}
+	}
+	return nil
+}
+
+// placeTitle is a place's hours of the day and the side its interventions were against
+func placeTitle(ctx context.Context, place *sitemodels.InterventionPlace) string {
+	return i18n.T(ctx, "site.reports.interventions.place_title", i18n.Data{"From": hourLabel(ctx, int(place.From)),
+		"To": hourLabel(ctx, int(place.From+place.Hours)), "Kind": i18n.T(ctx, sideWord[place.Against])})
+}
+
+// sideWord are the words of a side in a sentence, and other the other side
+var (
+	sideWord = map[string]string{"low": "site.reports.interventions.low_word", "high": "site.reports.interventions.high_word"}
+	other    = map[string]string{"low": "high", "high": "low"}
+)
+
+// ofCount is how many of a place's interventions had something
+func ofCount(ctx context.Context, some, count int64) string {
+	return i18n.T(ctx, "site.reports.interventions.of_count", i18n.Data{"Some": some, "Count": count})
 }

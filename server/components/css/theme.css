@@ -67,6 +67,10 @@
     --color-glucose-in-range: #10203F;
     /* The reports' in range, green as other diabetes reports draw it, where the glucose pages keep the brand's */
     --color-report-in-range: oklch(62.7% 0.194 149.214);
+    /* Interventions: against a low a light cyan, against a high a dark violet. They differ in lightness, not only in
+       hue, so they stay apart for colour blindness and in grey, and are not the alarms' red and amber. */
+    --color-intervention-low: oklch(71.5% 0.143 215.221);
+    --color-intervention-high: oklch(49.1% 0.27 292.581);
 
     /* Success */
     --color-green-50: oklch(98.2% 0.018 155.826);

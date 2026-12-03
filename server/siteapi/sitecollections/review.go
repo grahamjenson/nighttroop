@@ -305,15 +305,29 @@ func interventionsOf(r *http.Request, siteContext *httputils.SiteContext, id str
 			day.TimeInRange = summary.TimeInRange
 		}
 	}
-	for hour := range int64(24) {
-		report.Hours = append(report.Hours, &sitemodels.InterventionHour{Hour: hour})
+	// What the profiles had in force: at each intervention, and through the period's last day for its hours
+	defaults, switches, err := siteContext.SiteDB.Queries().SummaryProfiles(r.Context(), sitedb.SummaryProfilesParams{Since: row.StartAt, Until: until, Limit: reviewRows})
+	if herr := apiutils.ErrorFor(err, "review profiles"); herr != nil {
+		return nil, nil, herr
 	}
-	// The oldest first, so each knows the one before it
-	var before *sitemodels.ReviewItem
+	profiles := sitemodels.NewProfiles(location, defaults, switches)
+	lastDay := time.UnixMilli(row.StartAt).In(location)
+	if len(report.Days) > 0 {
+		lastDay, _ = time.ParseInLocation(time.DateOnly, report.Days[len(report.Days)-1].Date, location)
+	}
+	for hour := range int64(24) {
+		at := time.Date(lastDay.Year(), lastDay.Month(), lastDay.Day(), int(hour), 0, 0, 0, location)
+		report.Hours = append(report.Hours, &sitemodels.InterventionHour{Hour: hour, Profile: profiles.At(at.UnixMilli(), records.Units)})
+	}
+	// The oldest first, so each knows the one before it and the meal before it
+	var before, meal *sitemodels.ReviewItem
 	for _, item := range slices.Backward(records.Items) {
 		kind, sorted := sortedKind(item)
 		if !sorted {
 			report.Unsorted++
+		}
+		if isMeal(item) {
+			meal = item
 		}
 		if kind != reasons.Low && kind != reasons.High {
 			continue
@@ -322,6 +336,10 @@ func interventionsOf(r *http.Request, siteContext *httputils.SiteContext, id str
 		if before != nil && item.OccurredAt-before.OccurredAt <= interventionChain.Milliseconds() {
 			item.Previous, item.PreviousMinutes = before.Intervention, sitemodels.MsToMinutes(new(item.OccurredAt-before.OccurredAt))
 		}
+		if meal != nil && item.OccurredAt-meal.OccurredAt <= sitemodels.MealBefore.Milliseconds() {
+			item.MealMinutes = sitemodels.MsToMinutes(new(item.OccurredAt - meal.OccurredAt))
+		}
+		item.Profile = profiles.At(item.OccurredAt, records.Units)
 		before = item
 		at := time.UnixMilli(item.OccurredAt).In(location)
 		day, hour := days[at.Format(time.DateOnly)], report.Hours[at.Hour()]
@@ -336,5 +354,15 @@ func interventionsOf(r *http.Request, siteContext *httputils.SiteContext, id str
 		report.Items = append(report.Items, item)
 	}
 	slices.Reverse(report.Items)
+	report.Places = sitemodels.PlacesOf(report.Items, location)
 	return period, report, nil
+}
+
+// isMeal is whether a dose or carbs were for a meal: its reason is meal, or it has no reserved reason and the site
+// suggests meal for it
+func isMeal(item *sitemodels.ReviewItem) bool {
+	if item.Reason != nil && reasons.IsReserved(*item.Reason) {
+		return *item.Reason == reasons.Meal
+	}
+	return item.Suggested != nil && *item.Suggested == reasons.Meal
 }

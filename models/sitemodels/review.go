@@ -45,6 +45,10 @@ type ReviewItem struct {
 	Intervention    *string `json:"intervention"`
 	Previous        *string `json:"previous"`
 	PreviousMinutes *int64  `json:"previous_minutes"`
+	// MealMinutes is how long before it the newest meal of the MealBefore before it was, on the Interventions report,
+	// nil with none. Profile is what the profiles had in force when it was given.
+	MealMinutes *int64       `json:"meal_minutes"`
+	Profile     *ProfileThen `json:"profile"`
 	// Suggested is the reserved reason the site suggests, nil when it cannot say, and Reasons those it can be given
 	Suggested *string  `json:"suggested"`
 	Reasons   []string `json:"reasons"`
@@ -73,6 +77,9 @@ type Interventions struct {
 	// Days are each of the days to today, the oldest first, and Hours each hour of the day, in the site's timezone
 	Days  []*InterventionDay  `json:"days"`
 	Hours []*InterventionHour `json:"hours"`
+	// Places are the hours of the day where interventions against one side came back, on more than one day, the most
+	// days first (see PlacesOf)
+	Places []*InterventionPlace `json:"places"`
 	// Items are the interventions, the newest first
 	Items []*ReviewItem `json:"items"`
 }
@@ -85,9 +92,11 @@ type InterventionDay struct {
 	High        int64    `json:"high"`
 }
 
-// InterventionHour is the interventions of all the days that were in one hour of the day, 0 to 23
+// InterventionHour is the interventions of all the days that were in one hour of the day, 0 to 23, and what the
+// profiles had in force at its start on the period's last day, nil with none
 type InterventionHour struct {
-	Hour int64 `json:"hour"`
-	Low  int64 `json:"low"`
-	High int64 `json:"high"`
+	Hour    int64        `json:"hour"`
+	Low     int64        `json:"low"`
+	High    int64        `json:"high"`
+	Profile *ProfileThen `json:"profile"`
 }
