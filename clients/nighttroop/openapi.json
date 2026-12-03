@@ -1103,7 +1103,7 @@
       "ReviewItem": {
         "type": "object",
         "description": "A dose, carbs, a temp target or a profile switch with no reserved reason, with what was known then",
-        "required": ["kind", "id", "occurred_at", "falling", "rising", "reasons"],
+        "required": ["kind", "id", "occurred_at", "falling", "rising", "likely", "reasons"],
         "properties": {
           "kind": { "type": "string", "description": "insulin, food, temp_target (an override is one) or profile_switch" },
           "id": { "type": "string" },
@@ -1128,6 +1128,7 @@
           "meal_minutes": { "type": "integer", "format": "int64", "nullable": true, "description": "On the Interventions report: how long before it the newest meal of the 4 hours before it was" },
           "profile": { "allOf": [{ "$ref": "#/components/schemas/ProfileThen" }], "nullable": true, "description": "On the Interventions report: what the profiles had in force when it was given" },
           "suggested": { "type": "string", "nullable": true, "description": "The reserved reason the site suggests" },
+          "likely": { "type": "array", "items": { "type": "string" }, "description": "The reserved reasons of reasons the signals say it is likely of, the most likely first: suggested, when there is one, is the first" },
           "reasons": { "type": "array", "items": { "type": "string" }, "description": "The reserved reasons it can have" }
         }
       },

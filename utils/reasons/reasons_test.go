@@ -161,3 +161,54 @@ func TestSuggest(t *testing.T) {
 		require.NoError(t, err, signal.Query.String())
 	}
 }
+
+// The reasons the signals rank for a record, and the one they suggest: each reason with a weight, the most first,
+// and those with the same weight as Reserved has them. The first is suggested when it has at least the least weight
+// and more than the second. The record is 15 g of carbs, so a signal of carbs is true and one of insulin is not.
+func TestRank(t *testing.T) {
+	noon := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
+	is, not := func(reason string, weight float64) Signal { return signal(reason, weight, "carbs") },
+		func(reason string, weight float64) Signal { return signal(reason, weight, "insulin") }
+	v := settings.DefaultValues()
+	v.Range.LowMgdl, v.Range.HighMgdl = 70, 180
+	tests := []struct {
+		name      string
+		signals   Signals
+		glucose   []float64
+		ranked    []string
+		suggested string
+	}{
+		{"no signals", Signals{}, nil, []string{}, ""},
+		{"none true", Signals{not(Meal, strong), not(TreatLow, weak)}, nil, []string{}, ""},
+		{"one true", Signals{is(Meal, weak), not(TreatLow, sure)}, nil, []string{Meal}, Meal},
+		{"the most weight is first", Signals{is(Other, weak), is(Meal, strong), is(TreatLow, sure)}, nil, []string{TreatLow, Meal, Other}, TreatLow},
+		{"the weights of a reason are summed", Signals{is(TreatLow, strong), is(Meal, weak), is(Meal, weak), is(Meal, weak)}, nil, []string{Meal, TreatLow}, Meal},
+		{"a tie is in the order of Reserved, with none suggested", Signals{is(Meal, weak), is(PreventLow, weak), is(TreatLow, weak)}, nil,
+			[]string{TreatLow, PreventLow, Meal}, ""},
+		{"a tie of the second and third does not stop the suggestion", Signals{is(Other, weak), is(Meal, strong), is(TreatHigh, weak)}, nil,
+			[]string{Meal, TreatHigh, Other}, Meal},
+		{"less than the least weight is ranked, not suggested", Signals{is(TreatLow, weak/2)}, nil, []string{TreatLow}, ""},
+		{"less than the least weight is after the suggested", Signals{is(TreatLow, weak/2), is(Exercise, weak)}, nil, []string{Exercise, TreatLow}, Exercise},
+		// The site's signals: the low and urgent low alarms before the carbs, and glucose now in range near the low
+		{"a few carbs after an urgent low, back near the low", SignalsOf(v), []float64{45, 45, 45, 83}, []string{TreatLow, PreventLow}, TreatLow},
+		{"a few carbs after a low, back near the low", SignalsOf(v), []float64{62, 62, 62, 83}, []string{TreatLow, PreventLow}, ""},
+		{"a few carbs while steady in range", SignalsOf(v), []float64{120, 120, 120, 120}, []string{}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := sugarql.New(noon.Add(-6*time.Hour), noon.Add(2*time.Hour), time.UTC)
+			s.Add(sugarql.Carbs, noon, 15)
+			for i, value := range tt.glucose {
+				s.Set(sugarql.GlucoseReading, noon.Add(time.Duration(5*(i+1-len(tt.glucose)))*time.Minute), value)
+			}
+			ranked, suggested, err := tt.signals.Rank(s, noon)
+			require.NoError(t, err)
+			require.Equal(t, tt.ranked, ranked)
+			require.Equal(t, tt.suggested, suggested)
+			// Suggest is the same pass
+			got, err := tt.signals.Suggest(s, noon)
+			require.NoError(t, err)
+			require.Equal(t, tt.suggested, got)
+		})
+	}
+}

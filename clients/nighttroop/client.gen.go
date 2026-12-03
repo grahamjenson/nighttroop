@@ -697,6 +697,9 @@ type ReviewItem struct {
 	// Kind insulin, food, temp_target (an override is one) or profile_switch
 	Kind string `json:"kind"`
 
+	// Likely The reserved reasons of reasons the signals say it is likely of, the most likely first: suggested, when there is one, is the first
+	Likely []string `json:"likely"`
+
 	// LowTarget A temp target's low target, in the units
 	LowTarget *float32 `json:"low_target"`
 

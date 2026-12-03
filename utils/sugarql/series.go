@@ -152,18 +152,31 @@ func key(metric string, labels map[string]string) string {
 	return metric + "{" + strings.Join(parts, ", ") + "}"
 }
 
-// put gives a metric with the labels of pairs, each a name and then its value, a value at a time
-func (s *Series) put(metric string, at time.Time, value float64, add bool, pairs []string) string {
+// pairsOf are labels given as pairs, each a name and then its value
+func pairsOf(pairs []string) map[string]string {
 	labels := map[string]string{}
 	for i := 0; i+1 < len(pairs); i += 2 {
 		labels[pairs[i]] = pairs[i+1]
 	}
-	k, t := key(metric, labels), at.UnixMilli()
+	return labels
+}
+
+// put gives a metric with the labels of pairs, each a name and then its value, a value at a time
+func (s *Series) put(metric string, at time.Time, value float64, add bool, pairs []string) string {
+	// A metric with no labels, as most are, or with one, has its key with no map made: a loader puts every row
+	k := metric
+	switch {
+	case len(pairs) == 2:
+		k = metric + "{" + pairs[0] + `="` + pairs[1] + `"}`
+	case len(pairs) > 2:
+		k = key(metric, pairsOf(pairs))
+	}
+	t := at.UnixMilli()
 	if t < s.from || t > s.to {
 		return k
 	}
 	if _, known := s.labels[k]; !known {
-		s.labels[k], s.metrics[metric] = labels, append(s.metrics[metric], k)
+		s.labels[k], s.metrics[metric] = pairsOf(pairs), append(s.metrics[metric], k)
 	}
 	values := s.tracks[k]
 	if values == nil {
@@ -218,31 +231,61 @@ func (s *Series) Values(label string) []string {
 // scope where they have its labels. A rule that names no labels asks of each, and is true if it is of any, as a
 // Prometheus alert is.
 func (s *Series) keys(metric string, labels map[string]string) []string {
+	return s.selected(metric, labels, nil, nil)
+}
+
+// selected are the keys of a rule's selector: the labels it names, and those whose values are its variables'. It
+// makes nothing when every key of the metric is asked of, as a rule is asked at each value of a long series.
+func (s *Series) selected(metric string, named, variables map[string]string, vars Vars) []string {
 	if metric == Hour {
-		return []string{Hour}
+		return hourKeys
 	}
 	// A state that is of an event is asked of the event's values
 	if of := s.Schema[metric].Of; of != "" {
 		metric = of
 	}
 	s.fill(metric)
-	var keys []string
-	for _, k := range s.metrics[metric] {
-		has, ok := s.labels[k], true
-		for name, value := range labels {
-			ok = ok && has[name] == value
+	all := s.metrics[metric]
+	if len(named) == 0 && len(variables) == 0 && len(s.scope) == 0 {
+		return all
+	}
+	asked := func(k string) bool {
+		has := s.labels[k]
+		for name, value := range named {
+			if has[name] != value {
+				return false
+			}
+		}
+		for name, variable := range variables {
+			if value, _ := vars[variable].(string); has[name] != value {
+				return false
+			}
 		}
 		for name, value := range s.scope {
 			if own, labelled := has[name]; labelled && own != value {
-				ok = false
+				return false
 			}
 		}
-		if ok {
-			keys = append(keys, k)
-		}
+		return true
 	}
-	return keys
+	for n, k := range all {
+		if asked(k) {
+			continue
+		}
+		// The first that is not asked of: the rest are gone through for those that are
+		keys := slices.Clone(all[:n])
+		for _, k := range all[n+1:] {
+			if asked(k) {
+				keys = append(keys, k)
+			}
+		}
+		return keys
+	}
+	return all
 }
+
+// hourKeys is the one key of the hour of the day
+var hourKeys = []string{Hour}
 
 // track is the values of one metric: an entry for each time that has one, in the times' order. Finding the value at
 // or before a time, or those between two, is a binary search, however long the series is.
@@ -330,31 +373,36 @@ func (s *Series) Last(metric string, at time.Time) (Value, bool) {
 // are last, sum, count, min, max, avg, delta (the newest less the oldest), predict_linear and extrapolate (see Agg).
 func (s *Series) aggregate(function, key string, first, last int64, ahead time.Duration) (float64, bool) {
 	entries := s.between(key, first, last)
-	n, total, low, high := float64(len(entries)), 0.0, math.Inf(1), math.Inf(-1)
+	n := float64(len(entries))
+	// These read the ends of the values and how many there are, not each value: a rule with one of them and no
+	// range, as count(glucose_reading) > 0, is asked at every reading of a long series
+	switch {
+	case function == "count":
+		return n, true
+	case n == 0:
+		return 0, function == "sum"
+	case function == "last":
+		return entries[len(entries)-1].value, true
+	case function == "delta":
+		return entries[len(entries)-1].value - entries[0].value, n > 1
+	case function == "extrapolate":
+		// The newest value, going on for the time ahead as it went from the oldest
+		oldest, newest := entries[0], entries[len(entries)-1]
+		return newest.value + (newest.value-oldest.value)/float64(newest.at-oldest.at)*float64(ahead.Milliseconds()), n > 1
+	}
+	total, low, high := 0.0, math.Inf(1), math.Inf(-1)
 	for _, e := range entries {
 		total, low, high = total+e.value, min(low, e.value), max(high, e.value)
 	}
 	switch {
-	case function == "count":
-		return n, true
 	case function == "sum":
 		return total, true
-	case n == 0:
-		return 0, false
-	case function == "last":
-		return entries[len(entries)-1].value, true
 	case function == "min":
 		return low, true
 	case function == "max":
 		return high, true
 	case function == "avg":
 		return total / n, true
-	case function == "delta":
-		return entries[len(entries)-1].value - entries[0].value, n > 1
-	case function == "extrapolate" && n > 1:
-		// The newest value, going on for the time ahead as it went from the oldest
-		oldest, newest := entries[0], entries[len(entries)-1]
-		return newest.value + (newest.value-oldest.value)/float64(newest.at-oldest.at)*float64(ahead.Milliseconds()), true
 	case function == "predict_linear" && n > 1:
 		// The line of least squares through the values, as Prometheus draws it, from the newest value
 		newest, meanAt, mean, over, under := entries[len(entries)-1].at, 0.0, total/n, 0.0, 0.0

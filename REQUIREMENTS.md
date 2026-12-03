@@ -1550,6 +1550,8 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
     signal if it is on or off.
 - The site adds the weights of the signals that are true for each reason. It suggests the reason with the largest
   sum, if the sum is 2 or more and larger than the sum of each other reason. If not, the site suggests none.
+- The site ranks the reasons that have a sum above 0, the largest sum first. Reasons with the same sum are in the
+  order of the reserved reasons. A suggested reason is the first.
 - Glucose gives one reason of a side: `low` below the range, `prevent-low` or `prevent-high` in range, and `high`
   above the range. Thus the signals of one side do not outweigh each other.
 - The site suggests with SugarQL rules (`reasons.SignalsOf`, `docs/sugarql.md`):
@@ -1607,9 +1609,14 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
     known is a dash.
   - A button for each of the 3 reasons the record is most likely of.
   - A **More…** menu of the other reasons the record can have.
-- The first button is the suggested reason. It has a gold edge and a gold sparkle, whose title says the site
-  suggests it from the glucose, IOB and COB then.
-- The other buttons are the reasons that kind of record most often has, in this order:
+- The first buttons are the reasons the signals rank for the record, the most likely first, as "Reasons and
+  interventions" says. Example: carbs after an urgent low, with glucose back in range near the low, have `low`, then
+  `prevent-low`, then `meal`.
+- A reason that the record cannot have is not a button.
+- If there is a suggested reason, it is the first button. It has a gold edge and a gold sparkle, whose title says the
+  site suggests it from the glucose, IOB and COB then. No other button has a sparkle.
+- If the signals rank fewer than 3 reasons, the next buttons are the reasons that kind of record most often has, in
+  this order:
   - a dose: `high`, `meal`, `prevent-high`;
   - carbs: `meal`, `low`, `prevent-low`;
   - a temp target, an override or a profile switch: `exercise`, `eating-soon`, `sleep`.
@@ -1626,8 +1633,8 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
 - A dose can have `high`, `prevent-high`, `meal`, `basal`, `prime` or `other`.
 - A temp target, an override or a profile switch can have `low`, `prevent-low`, `high`, `prevent-high`, `exercise`,
   `eating-soon`, `sick`, `sleep`, `automation` or `other`. Its row shows its targets, its percent of insulin and
-  its duration. The site suggests no reason for it.
-- The site suggests `basal` for a dose of basal insulin. For all other records it suggests as "Reasons and
+  its duration. The site suggests no reason and ranks no reasons for it.
+- The site suggests `basal` for a dose of basal insulin, and `basal` is its first button. For all other records it suggests as "Reasons and
   interventions" says.
 - One click on a button saves its reason on the record. A reason selected in the menu is saved at once too.
 - A save shows the page again without the record, and shows the toast "Reason saved" with the reason.
@@ -1636,7 +1643,8 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
     so a person can sort records one after another without looking for the next.
 - If the record cannot have the reason, the save shows an error and the row stays.
 - A page with no rows says "Nothing to review."
-- API: `GET /data/review` returns `items`, `units` and `can_save`. `POST /data/review/{kind}/{id}` with `{"reason": "..."}`
+- API: `GET /data/review` returns `items`, `units` and `can_save`. Each item has `suggested`, and `likely`: the
+  ranked reasons that the record can have, the most likely first. `POST /data/review/{kind}/{id}` with `{"reason": "..."}`
   saves a reason, where `kind` is `insulin`, `food`, `temp_target` or `profile_switch`. A reason that is not permitted returns 400. A kind or an id
   that is not known returns 404.
 
