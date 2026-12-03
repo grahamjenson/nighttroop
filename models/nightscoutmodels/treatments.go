@@ -51,7 +51,8 @@ type Treatment struct {
 	ExtendedDurationMs *int64                 `json:"-"`
 	// additional: a bolus's type, e.g. SMB, or AAPS's temp basal's, e.g. PUMP_SUSPEND
 	Type *types.ShortString `json:"type,omitempty"`
-	// Automatic is a bolus a loop gave, given back as sent, as LoopFollow shows one as an SMB
+	// Automatic is a bolus a loop gave, as LoopFollow shows one as an SMB. Loop sends it, and an SMB (IsSMB) is saved
+	// with it, so a dose a loop gave is automatic whichever app sent it
 	Automatic *bool `json:"automatic,omitempty"`
 	// IsBasalInsulin is AAPS's bolus of basal insulin, and ICfg the insulin AAPS says a bolus or profile switch was
 	// given with, given back as sent, as AAPS takes a bolus without them as not basal, of the insulin in its settings
@@ -237,6 +238,17 @@ func (t *Treatment) UnmarshalJSON(data []byte) error {
 // as AAPS drops a treatment whose timestamp is not a number.
 var treatmentTimes = types.TimeAliases{{Name: "date", Millis: true}, {Name: "eventTime", Write: types.WriteNever},
 	{Name: "created_at"}, {Name: "timestamp", Write: types.WriteV1}}
+
+// IsSMB is whether it is a loop's small automatic bolus as AAPS, Trio and iAPS send one: AAPS as a bolus of the type
+// SMB, and Trio and iAPS as an SMB treatment
+func (t Treatment) IsSMB() bool {
+	return (t.EventType != nil && *t.EventType == SMB) || (t.Type != nil && IsSMBType(string(*t.Type)))
+}
+
+// IsSMBType is whether a dose's type says it is an SMB, in any case, as AAPS sends it and the site's form can save it
+func IsSMBType(doseType string) bool {
+	return strings.EqualFold(doseType, string(SMB))
+}
 
 func (t Treatment) TimeAliases() types.TimeAliases {
 	return treatmentTimes

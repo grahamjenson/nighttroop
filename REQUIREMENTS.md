@@ -931,7 +931,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   **Temp Target**, "Cancelled", not its range for 0 minutes.
 - A temp basal shows in **Other treatments** with its U/hr rate at its start. For a percent, this is the percent of
   the scheduled basal at its start.
-- SMBs (a loop's SMBs, Trio's `SMB` doses, Loop's automatic boluses) are marked SMB.
+- SMBs (the doses a loop gave, saved as `automatic`) are marked SMB.
 - A dose of basal insulin, as long acting insulin injected, says "basal" after its units ("14 U basal"), in the table
   and on the graph.
 - A combo bolus shows its dose given at once, then its extended dose and its time ("1.2 U + 1.8 U over 2 h").
@@ -1361,7 +1361,10 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
     - A dose of 0 is refused, except when it has an extended dose.
   - `automatic`: if a loop gave it.
     - `true`/`false` as Loop uploaded, `null` if the app does not tell.
-    - Site API returns it, ignores it on create or update.
+    - An SMB is saved as `true`: AAPS's bolus of the `type` `SMB` (in any case), and Trio's and iAPS's `SMB`
+      treatment. The Nightscout API then returns it with `automatic` `true`.
+    - Site API returns it, ignores it on create or update. If a dose is created or updated with the type `SMB`, it is
+      saved as `true`.
   - `is_basal_insulin`: if it is basal insulin, as long acting insulin injected.
     - `true`/`false` as AAPS uploaded, `true` for Juggluco's Long-Acting, `null` if the app does not tell.
     - Site API returns it, ignores it on create or update.
@@ -2379,7 +2382,7 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
 | Temp basal                               | `type`\* (e.g. `NORMAL`, `PUMP_SUSPEND`)                                                   | AAPS       |
 | `OpenAPS Offline` (running mode)         | `mode`\* (e.g. `DISCONNECTED_PUMP`), `autoForced`\*, `reasons`\*, `originalDuration`\* (ms) | AAPS       |
 | Profile switch, effective profile switch | `originalProfileName`\*, `originalCustomizedName`\*, `originalTimeshift`\*, `originalPercentage`\*, `originalDuration`\*, `originalEnd`\* | AAPS |
-| Bolus, temp basal                        | `automatic` (true or false)                                                                | Loop       |
+| Bolus, temp basal                        | `automatic` (true or false); an SMB is saved as `true`                                     | Loop       |
 | Treatment                                | `syncIdentifier` (up to 256 characters), `insulinType`                                     | Loop       |
 | Carb entry                               | `userEnteredAt` (UTC)                                                                      | Loop       |
 | Treatment                                | `creation_date` (UTC, `.SSS`)                                                              | iAPS       |
@@ -3100,8 +3103,8 @@ Unless `RETENTION_DELETE_ROWS` is `false`, the Nightscout API makes the `treatme
   search of deleted records; a search sorted oldest first or by `srvModified`; API v3 `history`.
 - A made treatment is not found by its `_id` (404).
 
-The API makes the automatic boluses of a loop (a dose sent with `automatic` `true`, as Loop sends) from the
-`insulin_bolus` cold day:
+The API makes the automatic boluses of a loop (a dose saved with `automatic` `true`: Loop's boluses, and the SMBs
+of AAPS, Trio and iAPS) from the `insulin_bolus` cold day:
 
 - A made automatic bolus is one treatment for each 5-minute step in which the loop gave insulin.
   - Its `insulin` is the insulin of the step, less the insulin that the doses of the cold events give in the step.
@@ -3114,7 +3117,8 @@ The API makes the automatic boluses of a loop (a dose sent with `automatic` `tru
 - No bolus is made for a day if its `events` cold day, or one of the 7 days before, has `dropped` events or is not
   there. The doses of a person are then not known.
 - A search by `eventType` gives them only if `Correction Bolus` matches.
-- A bolus that a loop sends without `automatic` `true` (example: an AAPS `SMB`) is a cold event. It is made as it was.
+- A made automatic bolus has `eventType` `Correction Bolus`, whichever app sent it. The cold day keeps the insulin, not
+  the type: an AAPS `type` `SMB` or a Trio `SMB` treatment is not kept.
 - A temp basal is not made. The `basal_rate` cold day has the rate in force, but not which part was a temp basal.
 
 #### Device status thinning

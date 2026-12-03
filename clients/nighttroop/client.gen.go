@@ -414,7 +414,7 @@ type GlucoseReading struct {
 
 // InsulinDose defines model for InsulinDose.
 type InsulinDose struct {
-	// Automatic Whether a loop gave it, as Loop uploads a bolus; set only by a loop's upload, not the site
+	// Automatic Whether a loop gave it: as Loop uploads a bolus, and true for an SMB of AAPS, Trio or iAPS. Not sent to the site: a dose created or updated with the dose_type SMB is true
 	Automatic             *bool   `json:"automatic"`
 	CreatedAt             *int64  `json:"created_at,omitempty"`
 	CreatedByAppName      *string `json:"created_by_app_name,omitempty"`

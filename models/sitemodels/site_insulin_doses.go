@@ -4,7 +4,7 @@ type SiteInsulinDose struct {
 	ID                    string  `json:"id"`
 	Dose                  float64 `json:"dose"`
 	DoseType              *string `json:"dose_type"`
-	Automatic             *bool   `json:"automatic"` // whether a loop gave it, as Loop sends, so it is an SMB
+	Automatic             *bool   `json:"automatic"` // whether a loop gave it, so it is an SMB: as Loop sends, and set on AAPS's and Trio's SMBs
 	// IsBasalInsulin is whether it is basal insulin, as long acting insulin injected, which AAPS and Juggluco send: it
 	// counts as basal in the daily dose, not as a bolus
 	IsBasalInsulin *bool `json:"is_basal_insulin"`

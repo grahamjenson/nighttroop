@@ -204,8 +204,14 @@ var (
 		of: func(b *sitedb.EventGroupsBundle) (**string, **sitedb.InsulinDose) {
 			return &b.EventGroup.InsulinDoseID, &b.InsulinDose
 		},
-		has:         func(source nightscoutmodels.Treatment) bool { return isAssigned(source.Insulin) },
-		partial:     nightscoutmodels.PartialTreatmentToInsulinDose,
+		has:     func(source nightscoutmodels.Treatment) bool { return isAssigned(source.Insulin) },
+		partial: nightscoutmodels.PartialTreatmentToInsulinDose,
+		// An SMB is a loop's dose, so it is automatic, as Loop sends its own: one column says a loop gave a dose
+		complete: func(source nightscoutmodels.Treatment, dose *sitedb.InsulinDose) {
+			if source.IsSMB() {
+				dose.Automatic = new(true)
+			}
+		},
 		toTreatment: withoutSite(nightscoutmodels.UpdateInsulinDoseToTreatment),
 		toCreate:    nightscoutmodels.InsulinDoseCreate, create: (*sitedb.Queries).CreateInsulinDose,
 		rewrite: func(q *sitedb.Queries, ctx context.Context, id string, params sitedb.CreateInsulinDoseParams) (*sitedb.InsulinDose, error) {

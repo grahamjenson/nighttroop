@@ -13,7 +13,7 @@ import (
 // extendedLookback is the longest a dose's extended part runs, as its column takes
 const extendedLookback = 7 * dayMs
 
-// ColdLoopDoses are the insulin a loop gave in the site's packaged days from from up to, not including, to, in ms, the
+// ColdAutomaticDoses are the insulin a loop gave (automatic doses) in the site's packaged days from from up to, not including, to, in ms, the
 // newest first, or the oldest, at most limit of them, that keep takes: one for each 5 minutes a loop gave insulin in,
 // at their start, with all it gave in them. A day's insulin series has the boluses of a loop and of a person, and its
 // events have each dose a person gave, so what the events do not give of a step is the loop's: within is the insulin a
@@ -21,7 +21,7 @@ const extendedLookback = 7 * dayMs
 // 0.001 U, so no less than 0.002 U is a dose. A day whose events are not all kept (dropped), or of the week before
 // it, as an extended dose runs that long, has none made: what is a person's is not known. Each has the ID of its
 // step, as a made reading has (ColdReadingID).
-func ColdLoopDoses(ctx context.Context, q *sitedb.Queries, from, to int64, limit int, oldestFirst bool, keep func(at int64) bool, within func(dose *sitedb.InsulinDose, from, to int64) float64) ([]*sitedb.InsulinDose, error) {
+func ColdAutomaticDoses(ctx context.Context, q *sitedb.Queries, from, to int64, limit int, oldestFirst bool, keep func(at int64) bool, within func(dose *sitedb.InsulinDose, from, to int64) float64) ([]*sitedb.InsulinDose, error) {
 	date := func(at int64) string { return time.UnixMilli(at).UTC().Format(time.DateOnly) }
 	// The doses a person gave in each day read, by its date, and whether they are all of them
 	type people struct {

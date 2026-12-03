@@ -324,7 +324,7 @@ API's search uses it (`SearchWithCold`):
   It has its own `_id`, its type, its time and what its events kept.
 - A search by date or by `eventType`, newest first or oldest first, has made treatments. A search by another field (carbs,
   insulin, `enteredBy`, duration) has rows only.
-- An automatic bolus of a loop is made from the insulin series (`data/db/cold_loop_doses.go`): one for each
+- An automatic bolus of a loop is made from the insulin series (`data/db/cold_automatic_doses.go`): one for each
   5-minute step, with the insulin of the step less the doses of the event list. See `REQUIREMENTS.md`,
   "Treatments of packaged days".
 - A temp basal is not made. The basal rate series does not say which part was a temp basal.

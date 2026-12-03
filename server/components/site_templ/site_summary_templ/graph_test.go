@@ -155,8 +155,9 @@ func TestGraphLabelsTheLatestTreatment(t *testing.T) {
 	// Searches give the newest first
 	summary := &sitemodels.Summary{
 		Since: now - 48*time.Hour.Milliseconds(), Units: &mgdl,
-		// Trio sends an SMB as one, Loop as a bolus that is automatic, and a bolus given by hand as not automatic
-		InsulinDoses: []*sitemodels.SiteInsulinDose{{Dose: 2.5, OccurredAt: now}, {Dose: 0.2, DoseType: new("smb"), OccurredAt: now - time.Minute.Milliseconds()}, {Dose: 0.3, DoseType: new("normal"), Automatic: new(true), OccurredAt: now - time.Minute.Milliseconds()}, {Dose: 1, Automatic: new(false), OccurredAt: now - time.Minute.Milliseconds()}},
+		// A loop's dose is saved as automatic, an SMB (saved with the type smb) or a bolus, and a bolus given by hand as not
+		// automatic
+		InsulinDoses: []*sitemodels.SiteInsulinDose{{Dose: 2.5, OccurredAt: now}, {Dose: 0.2, DoseType: new("smb"), Automatic: new(true), OccurredAt: now - time.Minute.Milliseconds()}, {Dose: 0.3, DoseType: new("normal"), Automatic: new(true), OccurredAt: now - time.Minute.Milliseconds()}, {Dose: 1, Automatic: new(false), OccurredAt: now - time.Minute.Milliseconds()}},
 		FoodIntakes:  []*sitemodels.SiteFoodIntake{{Carbs: &newer, OccurredAt: now}, {Carbs: &older, OccurredAt: now - time.Minute.Milliseconds()}},
 	}
 	option := option(t, summary, now)
@@ -265,7 +266,7 @@ func TestGraphHoverData(t *testing.T) {
 			{Basal: new(1.25)},
 			{},
 		},
-		InsulinDoses: []*sitemodels.SiteInsulinDose{{Dose: 2.5, OccurredAt: since + 2*minute}, {Dose: 0.2, DoseType: new("SMB"), OccurredAt: since}},
+		InsulinDoses: []*sitemodels.SiteInsulinDose{{Dose: 2.5, OccurredAt: since + 2*minute}, {Dose: 0.2, DoseType: new("SMB"), Automatic: new(true), OccurredAt: since}},
 		FoodIntakes:  []*sitemodels.SiteFoodIntake{{Carbs: new(15.0), OccurredAt: since + 2*minute}},
 		// The low is on and the high is off: each period says its alarm, how long it was, its colour on the bar, and
 		// the parts of it a louder alarm quieted, with that alarm's name

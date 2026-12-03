@@ -31,7 +31,7 @@
        profile's, with its switches and the temp basals), so a temp basal is not told from the profile's basal: keep
        the profile's rate each 5 minutes as a new kind of cold day (no column), then make a `Temp Basal` for each run
        of steps where `basal_rate` is not it. The days whose rows are already deleted stay without
-    1. P3: A made loop's bolus is the total of its 5 minutes, with no `enteredBy`, `syncIdentifier` or `insulinType`
+    1. P3: A made automatic bolus is the total of its 5 minutes, with no `enteredBy`, `syncIdentifier` or `insulinType`
        of its own, as the insulin series does not keep them
     1. P3: A day gets the part of an extended bolus from the day before only if the day is packaged for another
        reason (it is one of the last 2 days, or has a treatment written)

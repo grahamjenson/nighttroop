@@ -6,7 +6,7 @@ package siteseries
 import (
 	"context"
 	"math"
-	"strings"
+	"slices"
 	"time"
 
 	"nighttroop.t1d.nz/data/sql/sitedb"
@@ -161,34 +161,9 @@ func Before(ctx context.Context, q *sitedb.Queries, length time.Duration, end, n
 	return s
 }
 
-// GivenDoses are the doses from a time to another, in milliseconds, that a person gave, not a loop, the newest first,
-// at most limit of them read
+// GivenDoses are the doses from a time to another, in milliseconds, that a person gave, not a loop (automatic), the
+// newest first, at most limit of them read
 func GivenDoses(ctx context.Context, q *sitedb.Queries, from, to, limit int64) ([]*sitedb.InsulinDose, error) {
 	doses, err := q.SearchInsulinDoses(ctx, sitedb.SearchInsulinDosesParams{DateGTE: &from, DateLTE: &to, IncludeDeleted: new(false), Limit: limit})
-	if err != nil {
-		return nil, err
-	}
-	groups, err := q.GetEventGroupOfTypeWithoutJoins(ctx, sitedb.GetEventGroupOfTypeWithoutJoinsParams{GroupType: string(nightscoutmodels.SMB), Limit: limit})
-	if err != nil {
-		return nil, err
-	}
-	smbs := map[string]bool{}
-	for _, group := range groups {
-		if group.InsulinDoseID != nil {
-			smbs[*group.InsulinDoseID] = true
-		}
-	}
-	given := doses[:0]
-	for _, dose := range doses {
-		if !byLoop(dose, smbs) {
-			given = append(given, dose)
-		}
-	}
-	return given, nil
-}
-
-// byLoop is whether a loop gave a dose, not a person: Loop's are sent as automatic, AAPS's with the type SMB, and
-// Trio's and iAPS's as an SMB treatment, which smbs has the doses of
-func byLoop(dose *sitedb.InsulinDose, smbs map[string]bool) bool {
-	return smbs[dose.ID] || (dose.DoseType != nil && strings.EqualFold(*dose.DoseType, "SMB")) || (dose.Automatic != nil && *dose.Automatic)
+	return slices.DeleteFunc(doses, func(dose *sitedb.InsulinDose) bool { return dose.Automatic != nil && *dose.Automatic }), err
 }
