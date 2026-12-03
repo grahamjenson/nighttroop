@@ -21,8 +21,8 @@ var alarmNames = map[string]string{
 	"device_battery": "site.alarms.device_battery",
 }
 
-// alarmName is how the site's pages name the alarm, in the context's language, or "" for one they do not name
-func alarmName(ctx context.Context, id string) string {
+// AlarmName is how the site's pages name the alarm, in the context's language, or "" for one they do not name
+func AlarmName(ctx context.Context, id string) string {
 	if name, ok := alarmNames[id]; ok {
 		return i18n.T(ctx, name)
 	}
@@ -76,7 +76,7 @@ templ AlarmRow(alarm *sitemodels.SiteAlarm) {
 			class={ "flex items-center justify-between gap-4 px-4 py-3 text-sm font-semibold shadow-sm sm:px-6 lg:px-8",
 				templ.KV("bg-red-600 text-white", alarm.Urgent), templ.KV("bg-amber-400 text-gray-900", !alarm.Urgent) }
 		>
-			<span>{ i18n.T(ctx, "site.alarms.alarm", i18n.Data{"AlarmName": alarmName(ctx, alarm.ID)}) }</span>
+			<span>{ i18n.T(ctx, "site.alarms.alarm", i18n.Data{"AlarmName": AlarmName(ctx, alarm.ID)}) }</span>
 			@button.Button(button.Props{
 				ID:      "site--alarms--snooze-" + alarm.ID,
 				Variant: button.VariantSecondary,
@@ -99,7 +99,7 @@ templ AlarmRow(alarm *sitemodels.SiteAlarm) {
 		>
 			<span class="flex items-center gap-2 font-semibold">
 				@icon.BellOff(icon.Props{Class: "size-4 text-gray-400"})
-				<span id={ "site--alarms--name-" + alarm.ID }>{ alarmName(ctx, alarm.ID) }</span>
+				<span id={ "site--alarms--name-" + alarm.ID }>{ AlarmName(ctx, alarm.ID) }</span>
 			</span>
 			@badge.Badge(badge.Props{ID: "site--alarms--snoozed-" + alarm.ID}) {
 				{ i18n.T(ctx, "site.alarms.snoozed_until", i18n.Data{"Until": snoozeEnd(ctx, *alarm.SnoozedUntil)}) }

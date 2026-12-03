@@ -1035,7 +1035,18 @@
           "glucose_readings": { "type": "array", "items": { "$ref": "#/components/schemas/CleanGlucoseReading" } },
           "current_glucose": { "$ref": "#/components/schemas/CleanGlucoseReading" },
           "insulin_doses": { "type": "array", "items": { "$ref": "#/components/schemas/InsulinDose" } },
-          "food_intakes": { "type": "array", "items": { "$ref": "#/components/schemas/FoodIntake" } }
+          "food_intakes": { "type": "array", "items": { "$ref": "#/components/schemas/FoodIntake" } },
+          "alarm_periods": { "type": "array", "items": { "$ref": "#/components/schemas/SummaryAlarmPeriods" } }
+        }
+      },
+      "SummaryAlarmPeriods": {
+        "type": "object",
+        "description": "When the condition of one kind of alarm was true in the summary's hours, with the identity's settings as they are now, the oldest first. A snooze, a repeat and a louder alarm that quiets it do not change them",
+        "properties": {
+          "type": { "type": "string", "description": "The kind of alarm, as urgent_low" },
+          "urgent": { "type": "boolean" },
+          "enabled": { "type": "boolean", "description": "Whether the alarm is turned on; if not, the periods are when it would have been active" },
+          "periods": { "type": "array", "items": { "type": "object", "properties": { "from": { "type": "integer", "format": "int64" }, "to": { "type": "integer", "format": "int64" } } } }
         }
       },
       "NsAuthorization": {

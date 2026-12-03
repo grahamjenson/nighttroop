@@ -1,0 +1,70 @@
+INCLUDE steps/new_site_admin.steps
+
+// The admin turns on the urgent low and the low for themselves. The high and the others stay off.
+GOTO /settings/alarms
+ASSERT_STATUS 200
+CLICK #site--alarms--identity--alarm_urgent_low_enabled--switch
+CLICK #site--alarms--identity--alarm_low_enabled--switch
+CLICK #site--alarms--identity--save
+ASSERT_STATUS 200
+ASSERT_TEXT_VISIBLE Settings Saved
+
+// With no readings no alarm's condition was true, so the summary has no alarm bar and no key
+GOTO /
+ASSERT_STATUS 200
+ASSERT_NOT_VISIBLE #site--summary--alarm-bar
+ASSERT_NOT_VISIBLE #site--summary--alarm-key
+
+// A CGM's last three hours, a reading every 5 minutes: in range, 15 minutes at 65 mg/dL, under the low of 72, then
+// 15 at 50, under the urgent low of 56 too, in range again, 50 minutes at 200 mg/dL, over the high of 180 but under
+// the urgent high of 270, then in range until now
+HTTP
+NAME entries
+POST {{ replace ".localhost" ".ns.localhost" .site_url }}/api/v1/entries?token={{ .create_new_site.pwd_nstoken }}
+B [{"type": "sgv", "sgv": 100, "date": {{ itime 180 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 175 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 170 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 165 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 160 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 155 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 150 }}}, {"type": "sgv", "sgv": 65, "date": {{ itime 145 }}}, {"type": "sgv", "sgv": 65, "date": {{ itime 140 }}}, {"type": "sgv", "sgv": 65, "date": {{ itime 135 }}}, {"type": "sgv", "sgv": 50, "date": {{ itime 130 }}}, {"type": "sgv", "sgv": 50, "date": {{ itime 125 }}}, {"type": "sgv", "sgv": 50, "date": {{ itime 120 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 115 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 110 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 105 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 100 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 95 }}}, {"type": "sgv", "sgv": 100, "date": {{ itime 90 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 85 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 80 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 75 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 70 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 65 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 60 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 55 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 50 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 45 }}}, {"type": "sgv", "sgv": 200, "date": {{ itime 40 }}}, {"type": "sgv", "sgv": 110, "date": {{ itime 35 }}}, {"type": "sgv", "sgv": 110, "date": {{ itime 30 }}}, {"type": "sgv", "sgv": 110, "date": {{ itime 25 }}}, {"type": "sgv", "sgv": 110, "date": {{ itime 20 }}}, {"type": "sgv", "sgv": 110, "date": {{ itime 15 }}}, {"type": "sgv", "sgv": 110, "date": {{ itime 10 }}}, {"type": "sgv", "sgv": 110, "date": {{ itime 5 }}}, {"type": "sgv", "sgv": 110, "date": {{ itime 1 }}}]
+ASSERT_STATUS 200
+BROWSE
+
+// One bar under the graph's times shows one alarm at a time. The low is on, so it is solid, until the urgent low,
+// which is more important, takes its place; each span says its alarm and when it was
+WINDOW 1280x1400
+GOTO /
+ASSERT_STATUS 200
+ASSERT_VISIBLE #site--summary--graph
+ASSERT_COUNT #site--summary--alarm-bar 1
+ASSERT_COUNT #site--summary--alarm-bar [data-alarm="low"].bg-glucose-low 1
+ASSERT_COUNT #site--summary--alarm-bar [data-alarm="urgent_low"].bg-glucose-very-low 1
+ASSERT_DRAWN #site--summary--alarm-bar [data-alarm="urgent_low"][title^="Urgent low: "][title*=" – "]
+// The high is off, so its span is outlined, and says it is off: it is when the high would have been active
+ASSERT_COUNT #site--summary--alarm-bar [data-alarm="high"].border-glucose-high 1
+ASSERT_COUNT #site--summary--alarm-bar [data-alarm="high"].bg-glucose-high 0
+ASSERT_DRAWN #site--summary--alarm-bar [data-alarm="high"][title^="High (off): "]
+// An alarm whose condition was never true is not on it: no reading was over the urgent high, and readings never stopped
+ASSERT_COUNT #site--summary--alarm-bar [data-alarm="urgent_high"] 0
+ASSERT_COUNT #site--summary--alarm-bar [data-alarm="no_data"] 0
+
+// The key names only the alarms on the bar, the most important first, and says which are off
+ASSERT_TEXT_EQUALS #site--summary--alarm-key>li:nth-child(1) Urgent low
+ASSERT_TEXT_EQUALS #site--summary--alarm-key>li:nth-child(2) Low
+ASSERT_TEXT_EQUALS #site--summary--alarm-key--high High (off)
+ASSERT_NOT_VISIBLE #site--summary--alarm-key--urgent_high
+ASSERT_NOT_VISIBLE #site--summary--alarm-key--no_data
+ASSERT_NOT_VISIBLE #site--summary--alarm-key--device_battery
+ASSERT_FITS
+SCREENSHOT summary_alarm_periods
+
+// On a phone the bar is under the graph's times too, and the page is no wider than the window
+WINDOW 390x2600
+GOTO /
+ASSERT_STATUS 200
+ASSERT_DRAWN #site--summary--alarm-bar [data-alarm="urgent_low"]
+ASSERT_TEXT_EQUALS #site--summary--alarm-key--high High (off)
+ASSERT_FITS
+SCREENSHOT summary_alarm_periods_phone
+
+// An alarm in the key opens the alarms page at that alarm, where it is turned on and off
+WINDOW 1280x900
+CLICK #site--summary--alarm-key--high
+ASSERT_STATUS 200
+ASSERT_PATH /settings/alarms
+ASSERT_IN_VIEW #site--alarms--about--high

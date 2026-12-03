@@ -5,11 +5,48 @@ import (
 	"time"
 
 	"nighttroop.t1d.nz/models/sitemodels"
+	"nighttroop.t1d.nz/server/components/nav"
 	"nighttroop.t1d.nz/server/components/site_templ/site_data_templ"
+	"nighttroop.t1d.nz/utils/i18n"
 )
 
-// Graph draws the summary with go-echarts
+// Graph draws the summary with go-echarts. When an alarm's condition was true in its time, one thin bar under the
+// times of its axis shows the most important alarm at each time, solid for an alarm that is on and outlined for one
+// that is off, as that is when it would have been active. Under the graph a key names each alarm on the bar, and
+// opens that alarm on the alarms page.
 templ Graph(summary *sitemodels.Summary) {
-	{{ chart := graph(ctx, summary, time.Now().UnixMilli(), site_data_templ.Location(ctx)) }}
-	@echart.Chart("site--summary--graph", chart.ChartID, chart.RenderSnippet().Script)
+	{{ now := time.Now().UnixMilli() }}
+	{{ chart := graph(ctx, summary, now, site_data_templ.Location(ctx)) }}
+	{{ bar := alarmBar(summary.AlarmPeriods) }}
+	<div class="@container relative">
+		@echart.Chart("site--summary--graph", chart.ChartID, chart.RenderSnippet().Script)
+		if len(bar) > 0 {
+			// The bar is between the graph's times and its legend, with the margins of the graph's grid, which on a phone
+			// is narrower on the left and has a taller legend, so a span is under its time
+			<div id="site--summary--alarm-bar" class="absolute right-[70px] bottom-[26px] left-[60px] h-2 overflow-hidden rounded-sm bg-gray-100 @max-[500px]:bottom-[50px] @max-[500px]:left-10">
+				for _, span := range bar {
+					<div
+						data-alarm={ span.Type }
+						class={ "absolute inset-y-0 min-w-[3px]", alarmClass(span.Type, span.Enabled) }
+						style={ alarmSpanStyle(summary, span, now, inLocation(site_data_templ.Location(ctx))) }
+						title={ i18n.T(ctx, "site.summary.alarm_bar.period", i18n.Data{"AlarmName": alarmLabel(ctx, span.Type, span.Enabled), "From": site_data_templ.FormatDate(ctx, span.From), "To": site_data_templ.FormatDate(ctx, span.To)}) }
+					></div>
+				}
+			</div>
+		}
+	</div>
+	if len(bar) > 0 {
+		<ul id="site--summary--alarm-key" class="mt-1 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-gray-700">
+			for _, alarm := range summary.AlarmPeriods {
+				if onBar(bar, alarm.Type) {
+					<li>
+						@nav.Link("site--summary--alarm-key--"+alarm.Type, "/settings/alarms#site--alarms--about--"+alarm.Type, "inline-flex items-center gap-1 hover:underline") {
+							<span class={ "inline-block h-2 w-3 rounded-sm", alarmClass(alarm.Type, alarm.Enabled) }></span>
+							{ alarmLabel(ctx, alarm.Type, alarm.Enabled) }
+						}
+					</li>
+				}
+			}
+		</ul>
+	}
 }

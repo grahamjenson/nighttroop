@@ -708,6 +708,7 @@ type SiteUsage struct {
 
 // Summary The parts of the summary described here; the rest is kept in AdditionalProperties
 type Summary struct {
+	AlarmPeriods         *[]SummaryAlarmPeriods `json:"alarm_periods,omitempty"`
 	CurrentGlucose       *CleanGlucoseReading   `json:"current_glucose,omitempty"`
 	FoodIntakes          *[]FoodIntake          `json:"food_intakes,omitempty"`
 	GlucoseReadings      *[]CleanGlucoseReading `json:"glucose_readings,omitempty"`
@@ -720,6 +721,20 @@ type Summary struct {
 	Since                *int64                 `json:"since,omitempty"`
 	Units                *Units                 `json:"units,omitempty"`
 	AdditionalProperties map[string]interface{} `json:"-"`
+}
+
+// SummaryAlarmPeriods When the condition of one kind of alarm was true in the summary's hours, with the identity's settings as they are now, the oldest first. A snooze, a repeat and a louder alarm that quiets it do not change them
+type SummaryAlarmPeriods struct {
+	// Enabled Whether the alarm is turned on; if not, the periods are when it would have been active
+	Enabled *bool `json:"enabled,omitempty"`
+	Periods *[]struct {
+		From *int64 `json:"from,omitempty"`
+		To   *int64 `json:"to,omitempty"`
+	} `json:"periods,omitempty"`
+
+	// Type The kind of alarm, as urgent_low
+	Type   *string `json:"type,omitempty"`
+	Urgent *bool   `json:"urgent,omitempty"`
 }
 
 // SummaryList defines model for SummaryList.
@@ -1897,6 +1912,14 @@ func (a *Summary) UnmarshalJSON(b []byte) error {
 		return err
 	}
 
+	if raw, found := object["alarm_periods"]; found {
+		err = json.Unmarshal(raw, &a.AlarmPeriods)
+		if err != nil {
+			return fmt.Errorf("error reading 'alarm_periods': %w", err)
+		}
+		delete(object, "alarm_periods")
+	}
+
 	if raw, found := object["current_glucose"]; found {
 		err = json.Unmarshal(raw, &a.CurrentGlucose)
 		if err != nil {
@@ -2003,6 +2026,13 @@ func (a *Summary) UnmarshalJSON(b []byte) error {
 func (a Summary) MarshalJSON() ([]byte, error) {
 	var err error
 	object := make(map[string]json.RawMessage)
+
+	if a.AlarmPeriods != nil {
+		object["alarm_periods"], err = json.Marshal(a.AlarmPeriods)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'alarm_periods': %w", err)
+		}
+	}
 
 	if a.CurrentGlucose != nil {
 		object["current_glucose"], err = json.Marshal(a.CurrentGlucose)

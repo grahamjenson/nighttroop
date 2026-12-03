@@ -33,6 +33,9 @@ type Summary struct {
 
 	// Alarms are the identity's active alarms, and those it has snoozed that are not, the most urgent first
 	Alarms []*SiteAlarm `json:"alarms"`
+	// AlarmPeriods are when the condition of each kind of alarm was true from Since, with the identity's settings as
+	// they are now, turned on or not, in the order alarms are checked. A kind with no period is not in it.
+	AlarmPeriods []SummaryAlarmPeriods `json:"alarm_periods"`
 
 	// Minutes are the targets and basal in force each minute from Since, the first at Since and each a minute after
 	Minutes []SummaryMinute `json:"minutes"`
@@ -50,4 +53,21 @@ type Summary struct {
 	// last changed, in milliseconds, null when there is none
 	SensorStartedAt *int64 `json:"sensor_started_at"`
 	SiteChangedAt   *int64 `json:"site_changed_at"`
+}
+
+// SummaryAlarmPeriods are the times one kind of alarm's condition was true, the oldest first. A snooze, a repeat and
+// a louder alarm that quiets it change what was heard, not these.
+type SummaryAlarmPeriods struct {
+	// Type is its kind, as urgent_low
+	Type   string `json:"type"`
+	Urgent bool   `json:"urgent"`
+	// Enabled is whether the alarm is turned on: when it is not, the periods are when it would have been active
+	Enabled bool                 `json:"enabled"`
+	Periods []SummaryAlarmPeriod `json:"periods"`
+}
+
+// SummaryAlarmPeriod is the time, in milliseconds, an alarm's condition was true from and until
+type SummaryAlarmPeriod struct {
+	From int64 `json:"from"`
+	To   int64 `json:"to"`
 }
