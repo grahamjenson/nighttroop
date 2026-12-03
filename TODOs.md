@@ -2,30 +2,6 @@
 
 ## Before Beta Testing
 
-1. Interventions: the most time in range with the fewest interventions (see "Reasons and interventions" in `REQUIREMENTS.md`).
-    1. P3: Temp basals a person set, and pump suspends, on the Review page: an app does not say who set a temp
-       basal, so there is no way yet to list only a person's
-    1. P2: Check the suggested reasons against real records: count how often a person saves a reason that is not
-       the one suggested, by rule, and tune the rules from it
-    1. P3: The Review page looks at the last 14 days and lists at most 100 records, with no pages
-    1. P2: The Interventions report by the profile's time blocks, with the basal, ratio and sensitivity of each
-    1. P3: The Interventions report of a week beside the week before
-    1. P2: The Interventions report of a period older than the hot days (`RETENTION_HOT_DAYS`) has no interventions,
-       as their rows are deleted: read their records and reasons from the days' cold events
-1. SugarQL: one query language for the rules of the codebase (see `docs/sugarql.md`, `utils/sugarql`).
-    1. P2: Add the loaders of the other metrics (`basal`, `temp_basal`, `intervention`) to `utils/siteseries`
-    1. P4: A read of `alarm_events` (`db.AlarmEvents`) gives all kinds, and reads each cold day of its time, also of
-       the days whose rows it has: the summary, which wants only an identity's `snoozed` events, could ask for one
-       kind, and for the cold days of only the days with no rows
-    1. P4: Nothing shows a site's `alarm_events` (when an alarm started and cleared, and the rule and settings that
-       started it) but the Cold Storage page, for an admin, once a day is packaged
-    1. P4: The summary's alarm periods use the settings as they are now, so a quiet part is by the alarms that are on
-       now, not those on then: for the alarms that were on, show the `started` and `cleared` rows of `alarm_events`,
-       which are there from the day they were first recorded, and replay the rules for the time before and for the
-       alarms that are off
-    1. P3: A check of a site with the device battery alarm reads the statuses of every device of its 4 hours, about
-       3 times the cost of a check of the glucose alarms alone: tell a loader the labels a rule asks of, so it reads
-       only the alarm's device
 1. Cold days and thinning: not holding onto years of full data, keep only the necessary stuff.
     1. P3: A made treatment is not read or deleted by its `_id`: its `_id` does not say which day it is of
     1. P2: A treatment written late for a day whose rows are deleted stays a row for ever: add it to the day's
