@@ -2314,6 +2314,11 @@ registrations".
   (e.g. `find[date][$gte]=0`): 400, nothing deleted.
 - A delete's `$lte` with no `$gte`: 400, nothing deleted.
 - A delete by `find[eventType]` alone (iAPS `deleteAllNSoverrrides`): 400.
+- v1 `DELETE /api/v1/entries/<type>` or `treatments/<eventType>` (a delete by type):
+  - Soft deletes at most 1000, newest first, each on its own, as a delete by a query does. Returns the number in
+    `deletedCount`.
+  - AAPS's history (500 a page, from the `ETag`) gets each delete, then the changes after them.
+  - With `permanent=true`: deletes them for good, soft deleted ones too.
 
 ### Nightscout API: v3 changes and history
 
