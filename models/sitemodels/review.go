@@ -45,8 +45,11 @@ type ReviewItem struct {
 	Intervention    *string `json:"intervention"`
 	Previous        *string `json:"previous"`
 	PreviousMinutes *int64  `json:"previous_minutes"`
-	// Suggested is the reserved reason the site suggests, nil when it cannot say, and Reasons those it can be given
+	// Suggested is the reserved reason the site suggests, nil when it cannot say, and Reasons those it can be given.
+	// Likely are those of Reasons the signals say it is likely of, the most likely first: Suggested, when there is
+	// one, is its first. A temp target, an override and a profile switch have none.
 	Suggested *string  `json:"suggested"`
+	Likely    []string `json:"likely"`
 	Reasons   []string `json:"reasons"`
 }
 

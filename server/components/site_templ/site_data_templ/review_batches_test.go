@@ -41,17 +41,34 @@ func TestReviewStarts(t *testing.T) {
 	require.Equal(t, []string{"Wednesday 2 December 2026", "", "Tuesday 1 December 2026"}, days)
 }
 
-// A record has a button for its suggested reason first, then those its kind is most often of, three in all, and its
-// menu has the rest it can have
+// A record has a button for each reason the signals rank, the suggested one first, then those its kind is most often
+// of, three in all and only ones it can have, and its menu has the rest it can have
 func TestReviewLikely(t *testing.T) {
-	dose := &sitemodels.ReviewItem{Kind: "insulin", Reasons: []string{"high", "prevent-high", "meal", "basal", "prime", "other"}}
-	require.Equal(t, []string{"high", "meal", "prevent-high"}, reviewLikely(dose))
-	require.Equal(t, []string{"basal", "prime", "other"}, reviewOthers(dose))
-	dose.Suggested = new("prime")
-	require.Equal(t, []string{"prime", "high", "meal"}, reviewLikely(dose))
-	require.Equal(t, []string{"prevent-high", "basal", "other"}, reviewOthers(dose))
-	dose.Suggested = new("meal")
-	require.Equal(t, []string{"meal", "high", "prevent-high"}, reviewLikely(dose))
-	mode := &sitemodels.ReviewItem{Kind: "temp_target", Reasons: []string{"low", "exercise", "eating-soon", "sleep", "other"}}
-	require.Equal(t, []string{"exercise", "eating-soon", "sleep"}, reviewLikely(mode))
+	insulin := []string{"high", "prevent-high", "meal", "basal", "prime", "other"}
+	food := []string{"low", "prevent-low", "high", "prevent-high", "meal", "exercise", "other"}
+	modes := []string{"low", "exercise", "eating-soon", "sleep", "other"}
+	tests := []struct {
+		name           string
+		kind           string
+		reasons        []string
+		ranked         []string
+		likely, others []string
+	}{
+		{"a dose with none ranked has its defaults", "insulin", insulin, nil, []string{"high", "meal", "prevent-high"}, []string{"basal", "prime", "other"}},
+		{"one ranked is first", "insulin", insulin, []string{"prime"}, []string{"prime", "high", "meal"}, []string{"prevent-high", "basal", "other"}},
+		{"a default that is ranked is not twice", "insulin", insulin, []string{"meal"}, []string{"meal", "high", "prevent-high"}, []string{"basal", "prime", "other"}},
+		{"two ranked are before the defaults", "insulin", insulin, []string{"prevent-high", "meal"}, []string{"prevent-high", "meal", "high"}, []string{"basal", "prime", "other"}},
+		{"basal insulin", "insulin", insulin, []string{"basal", "high"}, []string{"basal", "high", "meal"}, []string{"prevent-high", "prime", "other"}},
+		{"carbs with two ranked", "food", food, []string{"low", "prevent-low"}, []string{"low", "prevent-low", "meal"}, []string{"high", "prevent-high", "exercise", "other"}},
+		{"at most three, all ranked", "food", food, []string{"high", "meal", "exercise", "low"}, []string{"high", "meal", "exercise"}, []string{"low", "prevent-low", "prevent-high", "other"}},
+		{"one it cannot have is no button", "insulin", insulin, []string{"low", "high"}, []string{"high", "meal", "prevent-high"}, []string{"basal", "prime", "other"}},
+		{"a mode has its defaults", "temp_target", modes, nil, []string{"exercise", "eating-soon", "sleep"}, []string{"low", "other"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			item := &sitemodels.ReviewItem{Kind: tt.kind, Reasons: tt.reasons, Likely: tt.ranked}
+			require.Equal(t, tt.likely, reviewLikely(item))
+			require.Equal(t, tt.others, reviewOthers(item))
+		})
+	}
 }
