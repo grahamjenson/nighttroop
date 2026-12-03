@@ -20,10 +20,21 @@ import (
 	"nighttroop.t1d.nz/utils/i18n"
 )
 
-// periods are what a report can be of, with the messages of their names and of a table of a month's summaries of them
-var periods = []struct{ Period, Label, Title string }{{"day", "site.reports.periods.day", "site.reports.periods.days"},
+// reportPeriod is what a report can be of, with the messages of its name and of a table of a month's summaries of it
+type reportPeriod struct{ Period, Label, Title string }
+
+// periods are what a report can be of
+var periods = []reportPeriod{{"day", "site.reports.periods.day", "site.reports.periods.days"},
 	{"week", "site.reports.periods.week", "site.reports.periods.weeks"}, {"fortnight", "site.reports.periods.fortnight", "site.reports.periods.fortnights"},
 	{"month", "site.reports.periods.month", "site.reports.periods.months_of"}}
+
+// periodsOf are the periods a report has buttons for: the Interventions report's own, and every period for the others
+func periodsOf(report string) []reportPeriod {
+	if report != "interventions" {
+		return periods
+	}
+	return slices.DeleteFunc(slices.Clone(periods), func(kind reportPeriod) bool { return !slices.Contains(sitemodels.InterventionPeriods, kind.Period) })
+}
 
 // reportLocation is the site's own timezone, whatever the viewer's: a report's days, weeks and months are built from
 // midnight in it, so its dates, days and links are the site's too
@@ -88,7 +99,7 @@ templ periodHeader(report, name string, p *sitemodels.SiteSummaryPeriod) {
 		@periodNav(name, "site--reports", "site--reports--title", title(ctx, p), link(report, p.Period, first.AddDate(0, 0, -1)),
 			next(report, p, time.UnixMilli(p.End).In(first.Location()).AddDate(0, 0, -1)), p.Period)
 		<div class="segmented">
-			for _, kind := range periods {
+			for _, kind := range periodsOf(report) {
 				@nav.Toggle("site--reports--period-"+kind.Period, link(report, kind.Period, last), button.SizeSm, kind.Period == p.Period) {
 					{ i18n.T(ctx, kind.Label) }
 				}

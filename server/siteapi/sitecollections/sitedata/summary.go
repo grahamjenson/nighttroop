@@ -242,15 +242,15 @@ func addAlarmPeriods(ctx context.Context, q *sitedb.Queries, summary *sitemodels
 }
 
 // snoozedParts are the parts of an alarm's period, from from until to in ms, that the alarm was snoozed for, the
-// oldest first, from an identity's alarm events, the newest first. A snooze is from when it was made until it ends,
-// or until the alarm is snoozed again, as that snooze takes its place; parts that meet are one.
+// oldest first, from an identity's alarm events, the newest first. A snooze is from when it was made for its
+// duration, or until the alarm is snoozed again, as that snooze takes its place; parts that meet are one.
 func snoozedParts(recorded []*sitedb.AlarmEvent, alarm string, from, to int64) []sitemodels.SummaryAlarmSnooze {
 	parts := []sitemodels.SummaryAlarmSnooze{}
 	for _, event := range slices.Backward(recorded) {
-		if event.Kind != db.AlarmSnoozed || event.AlarmType != alarm || event.UntilAt == nil {
+		if event.Kind != db.AlarmSnoozed || event.AlarmType != alarm || event.DurationMs == nil {
 			continue
 		}
-		start, end := max(event.OccurredAt, from), min(*event.UntilAt, to)
+		start, end := max(event.OccurredAt, from), min(event.OccurredAt+*event.DurationMs, to)
 		if last := len(parts) - 1; last >= 0 && parts[last].To >= start {
 			// The snooze before it ended as this one was made, so its part goes on to this one's end
 			if parts[last].To = max(start, end); parts[last].To == parts[last].From {

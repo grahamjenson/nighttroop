@@ -47,7 +47,7 @@ func TestInterventionsChartsHaveTheAGPGraphsColours(t *testing.T) {
 	require.Contains(t, days.Option, `"value":72.5`)
 	require.Contains(t, days.Option, `"value":"-"`)
 	require.Contains(t, days.Option, `"max":100`)
-	require.True(t, strings.Contains(days.Script, "'/reports/interventions/day-2026-01-30','/reports/interventions/day-2026-01-31'"))
+	require.True(t, strings.Contains(days.Script, "'/reports/agp/day-2026-01-30','/reports/agp/day-2026-01-31'"))
 	// Printed, a day opens nothing
-	require.NotContains(t, daysChart(t.Context(), report, false).RenderSnippet().Script, "/reports/interventions/day-")
+	require.NotContains(t, daysChart(t.Context(), report, false).RenderSnippet().Script, "/reports/agp/day-")
 }

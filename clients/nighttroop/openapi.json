@@ -322,9 +322,9 @@
     "/reports/interventions/{id}": {
       "get": {
         "operationId": "GetInterventionsOfPeriod", "tags": ["Site"],
-        "summary": "The Interventions report of a day, week, fortnight or month, as the AGP report's",
+        "summary": "The Interventions report of a fortnight or month, as the AGP report's",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" }, "description": "day, week, fortnight or month and a date in it, from today back a year, as week-2026-01-31; a week or fortnight ends on the date" }
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" }, "description": "fortnight or month and a date in it, from today back a year, as fortnight-2026-01-31; a fortnight ends on the date. A day or week is 404." }
         ],
         "responses": { "200": { "$ref": "#/components/responses/InterventionsResult" }, "default": { "$ref": "#/components/responses/Error" } }
       }
@@ -1156,10 +1156,10 @@
       },
       "Interventions": {
         "type": "object",
-        "description": "The interventions of a day, week, fortnight or month, in the site's timezone",
+        "description": "The interventions of a fortnight or month, in the site's timezone",
         "required": ["period", "start", "end", "units", "time_in_range", "low", "high", "unsorted", "days", "hours", "places", "items"],
         "properties": {
-          "period": { "type": "string", "enum": ["day", "week", "fortnight", "month"] },
+          "period": { "type": "string", "enum": ["fortnight", "month"] },
           "start": { "type": "integer", "format": "int64", "description": "When the period starts, in ms" },
           "end": { "type": "integer", "format": "int64", "description": "When the period ends, in ms" },
           "units": { "type": "string" },
