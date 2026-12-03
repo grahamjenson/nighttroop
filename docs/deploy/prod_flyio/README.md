@@ -21,7 +21,7 @@ Secrets that you make, and where you keep them:
 
 | Secret | Keep in a password manager | Without it |
 | --- | --- | --- |
-| `KEY_SETS` | **Yes, before the first deploy.** Fly does not show a secret again. | No S3 backup can be read. No stored connector login can be read. Every sign-in ends. |
+| `KEY_SETS` | **Yes, before the first deploy.** Fly does not show a secret again. | No S3 backup can be read. No stored connector login can be read. Every sign in ends. |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Yes | No backups and no restore, until you make a new key at the S3 store |
 | The control admin username, password and TOTP secret | Yes. The setup page shows them one time. | No access to the control plane |
 | `PRODUCTION_FLY_API_TOKEN` | No. Make a new one. | The workflow cannot deploy |
