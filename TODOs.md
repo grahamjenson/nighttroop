@@ -75,6 +75,11 @@
 1. P3: Define maintenance tasks.
 1. P3: Define data processes
 1. P2: Define DR recovery processes
+1. P1: Do the Fly.io production install (`docs/deploy/prod_flyio`) one time on a second app before the release: the
+       `flyio` image, `fly.toml` and the Deploy production workflow are not yet run on Fly. Include a deploy that
+       fails its health check, a rollback, and a restore from S3 to an empty volume, and record how long each takes
+1. P2: Make a volume snapshot in the Deploy production workflow before each deploy, and wait until it is created
+1. P3: Test Tigris as the S3 store of a Fly.io server (SSE-C, conditional writes, versioning, lifecycle rules)
 1. P1: Test rolling a new keyset, moving to a new encrypted keyset.
 1. Operations (the gaps of `docs/disaster_recovery.md`, `docs/maintenance.md` and `docs/data_processes.md`):
     1. P0: Set up paging: `PAGERDUTY_ROUTING_KEY`, a person on call, and a test page (docs/maintenance.md, Paging)
