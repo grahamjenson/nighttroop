@@ -35,10 +35,29 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - The server listens when it has read its settings. If the port is in use, it does not start, and uses no S3 or DB.
 - Until every DB is open, each request, `/health` too, gets 503 with `Retry-After: 5` and `{"status":"starting"}`. A button or form on a page (an htmx request) gets an error toast instead: "The server is starting. Try again in a few seconds."
 
+- The server logs `Start step` as each step of a start begins: the step done, its time in ms, and the next step.
+- The background jobs start last, after the server answers requests. A start that fails ran no job.
+
+#### Readiness check
+
+- `GET /ready` on the main host answers 200 with `status`, `version`, `control_db`, `sites_open`,
+  `sites_unavailable`, `background_jobs` and `s3`. It has counts only: no site ID or name.
+  - `status` is `ok` only if the control DB answers, the server is set up, no site is unavailable, the background
+    jobs run, and S3 works when `S3_URL` is set (`s3` is `off` without `S3_URL`, which is `ok`).
+  - `status` is `setup` on a server with no control admin, and `degraded` if a check fails. Both are 200.
+  - `version` is the image's `VERSION` build argument, or `dev`.
+  - While the server starts, it answers 503 `starting`.
+
 #### First control admin
 
+- Production with no control admin does not start, and says what to do, unless `ALLOW_SETUP=true`. Test: start
+  production with an empty `DATA_DIR`. It exits with `ALLOW_SETUP is not true`. A second start exits the same.
+  - With `ALLOW_SETUP=true` it starts in setup. After setup, a start logs a warning to remove `ALLOW_SETUP`.
+  - With S3 and a replica of the control DB, an empty `DATA_DIR` is restored, and the server starts set up.
+  - With a site DB in `DATA_DIR` and no control admin, it does not start, with `ALLOW_SETUP=true` too.
+  - A server with a control admin always starts. Development, test and staging are never refused.
 - With no control admin, every page goes to `control.<host>/setup`, the APIs reply "not set up", and only the health
-  check works.
+  and readiness checks work.
 - Any Admin, of any name, keeps the server set up. Test: add an Admin, delete `admin`, restart. Sites stay online.
 - The server writes a one-time setup code to its logs. The setup page asks for it.
   - Wrong codes are rate limited for each IP, and for all IPs at a much higher rate.

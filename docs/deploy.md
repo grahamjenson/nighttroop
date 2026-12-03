@@ -17,7 +17,7 @@ the same.
 
 | Data | On the server | Backed up to S3 | If missing |
 | --- | --- | --- | --- |
-| Control DB: sites, identities, the admin, settings | `data/db/controldb.sqlite` | Replicated by Litestream as it is written, within a second, and on stop, to `<host>/litestream/control`, encrypted by S3 (SSE-C) | Every site: the server starts new, in setup |
+| Control DB: sites, identities, the admin, settings | `data/db/controldb.sqlite` | Replicated by Litestream as it is written, within a second, and on stop, to `<host>/litestream/control`, encrypted by S3 (SSE-C) | Every site. The server restores it from S3, or does not start ([5.4](#54-restore-the-control-db-if-missing)) |
 | Site DBs: readings, treatments and settings of each site | `data/db/site/<letter>/<site>.sqlite`, a folder for each first letter of the site ID | Each site written to, an hour after its last backup (`SITE_BACKUP_INTERVAL_IN_SECONDS`), by itself, and on stop | The start stops until restored ([5.7](#57-restore-unavailable-sites)) |
 | Jobs DB: queued and past background jobs | `data/db/jobsdb.sqlite` | No | Queued jobs (they start again) and history. If it does not open, the start makes an empty one. |
 | Logs DB: events, errors, logs | `data/db/logsdb.sqlite` | No | The control plane history. If it does not open, the start makes an empty one. |
@@ -99,8 +99,11 @@ With nothing writing, the script copies `./data` to `./backups/data-<time>.tar.g
 
 The script writes the new image into `.env` and runs `docker compose up -d`. The server does 5.1 to 5.10 in order.
 
-After 5.1 the server listens on port 3000. Until 5.10 it answers each request, `/health` too, with 503, `Retry-After: 5`
+After 5.1 the server listens on port 3000. Until 5.9 it answers each request, `/health` too, with 503, `Retry-After: 5`
 and `{"status":"starting"}`.
+
+When a step begins, the server logs `Start step`, with the step that is `done`, its time in `ms`, and the `next`
+step. Thus the last `Start step` line of a start that does not finish has the step it is at, as `next`.
 
 - A failed step ends the process with its error. Docker starts it again (`restart: unless-stopped`).
 - A failed step after 5.1 pages the admin with a Call, `The server did not start, so its sites are down`, with the
@@ -186,16 +189,27 @@ Only if `data/db/controldb.sqlite` is not there, the server restores it from its
     checked against its replica in S3`. Fix S3, and start the server again.
   - For each of these, the control plane's banner shows `S3 is off`, in red, with why, and the admin is paged with an
     SMS.
-- **Warning:** Stop a server that starts in setup with site files on disk. It knows none of its sites.
-  - Cause: the file is missing, and **there is no replica, or S3 is off**.
-  - It starts as a **new server, in setup**, with the site files still in `data/db`.
-  - Its health check passes, so `update.sh` keeps it.
-- **Fix:**
-  1. Before anyone sets it up, run `docker compose stop nighttroop`.
-  2. Get `data/db/controldb.sqlite` from the newest `backups/data-*.tar.gz`:
-     `tar -xzf <copy> data/db/controldb.sqlite`.
-  3. Start it again. Do not run setup.
-- **Gap:** Nothing stops a start with site DBs and an empty control DB.
+- If the file is missing, and there is no replica or S3 is off, the control DB is new: it has no control admin.
+
+A production server (`MODE=production`) with no control admin does not start in setup, unless it is a new server.
+A server that lost its data, such as a Fly.io machine with no volume at `DATA_DIR`, looks the same as a new server.
+The server does this check after it opens the control DB (5.5), before it replicates it. A server with a control
+admin always starts.
+
+- **Failure:** `the control DB in <folder> is new, with no control admin, and ALLOW_SETUP is not true`. The start
+  stops.
+  - **Fix, for a server that had data:** Mount its volume at `DATA_DIR`. Or get `data/db/controldb.sqlite` from the
+    newest `backups/data-*.tar.gz`. Or set `S3_URL`, `S3_BUCKET` and `HOST_NAME` to those of its backups, to restore it.
+  - **Fix, for a new server:** Set `ALLOW_SETUP=true` ([docs/config.md](config.md)) and start it. Set it up. Then
+    remove `ALLOW_SETUP` and start it again.
+- **Failure:** `the control DB in <folder> is new, with no control admin, and <n> site DBs are there`. The start
+  stops, with `ALLOW_SETUP=true` too, because a new server has no site DBs.
+  - **Fix:** Put back `data/db/controldb.sqlite` from a copy, or set S3 to restore it. To start new, move `data/db/site`
+    away first.
+- **Warning:** Remove `ALLOW_SETUP` after setup. While it is `true`, a server that loses its data and has no replica
+  in S3 starts new. The server logs a warning at each start while it is set on a server that is set up.
+- A start that is refused leaves the new, empty `controldb.sqlite` in `data/db`. The next start refuses it too, or
+  replaces it with the replica when S3 has one.
 
 #### 5.5 Open the control, jobs, logs and live DBs
 
@@ -242,19 +256,19 @@ restored one does not open either.
 
 #### 5.8 Make the admin
 
-Development and staging make their admin. A server with no admin prints a setup code and serves only the setup page.
+Development and staging make their admin. A server with no admin prints a setup code and serves only the setup page,
+`/health` and `/ready` ([5.4](#54-restore-the-control-db-if-missing) says when production permits this).
 
-#### 5.9 Start the background jobs
-
-Syncs, backups, alarms and other jobs start before requests. From here, a sync can write to a site DB.
-
-#### 5.10 Accept requests
+#### 5.9 Accept requests
 
 The server answers requests. `/health` answers `ok` when the control DB answers.
 
 - **Failure:** The port is not available. The process exits after 5.1, before S3 or a DB is used.
-- **Gap:** Background jobs can write before this, and the rollback copy loses those writes. They are only syncs, which
-  fetch the data again.
+
+#### 5.10 Start the background jobs
+
+Syncs, backups, alarms and other jobs start last, when the server answers requests. Thus a start that fails ran no
+job, and wrote to no site DB. The restore of unavailable sites (5.7) is the only work that starts earlier.
 
 ### Step 6: Wait for a healthy server
 
@@ -271,10 +285,37 @@ The server answers requests. `/health` answers `ok` when the control DB answers.
 | The start fails ([step 5](#step-5-start-the-new-version)) | Never healthy. Rollback ([step 7](#step-7-roll-back-if-not-healthy)). | Read the printed logs. Fix the cause. |
 | A good version starts slowly: big restore, many sites | The script waits up to 1800 seconds. Clients get 503 `starting`. | If the start needs more, `sudo HEALTH_TIMEOUT=3600 ./update.sh ...`. |
 | S3 comes back, or the lock is lost, during the wait | The server exits on purpose and starts again. Each counts to `MAX_RESTARTS` (default 3). | None, unless it occurs 3 times in one deploy. Then run `update.sh` again. |
-| A start stops without an error and never finishes | Not healthy in 1800 seconds. Rollback. | Read the printed logs. **Gap:** The server does not say which step it is at. |
-| Healthy but broken: a page errors, syncs fail, a query is wrong | The script keeps it | [Fix forward](#after-a-version-serves-fix-forward). **Gap:** `/health` checks only the control DB, not a page, site or sync. |
+| A start stops without an error and never finishes | Not healthy in 1800 seconds. Rollback. | Read the printed logs. The last `Start step` line has the step ([step 5](#step-5-start-the-new-version)). |
+| Healthy but broken: a page errors, syncs fail, a query is wrong | The script keeps it | Ask [`/ready`](#check-what-a-server-serves). [Fix forward](#after-a-version-serves-fix-forward). **Gap:** `update.sh` does not ask `/ready`, and nothing checks a page or a sync. |
 
 If healthy, the script deletes all but the newest 5 `./data` copies and previous images, and exits with 0.
+
+#### Check what a server serves
+
+`/health` is for the frequent check: it only asks the control DB. After a deploy, ask `/ready` one time, on the main
+host: `curl -fsS https://<host>/ready`. It is always 200 when the server answers, with counts only:
+
+```json
+{"status":"ok","version":"v1.2.3","control_db":"ok","sites_open":120,"sites_unavailable":0,"background_jobs":"running","s3":"ok"}
+```
+
+| Field | Values | Meaning |
+| --- | --- | --- |
+| `status` | `ok`, `setup`, `degraded` | `ok`: every check below passes. `setup`: the server has no control admin, and serves no site. `degraded`: a check fails. |
+| `version` | Example: `v1.2.3` | The `VERSION` build argument of the image (`docker build --build-arg VERSION=...`). `dev` if not set. |
+| `control_db` | `ok`, `unavailable` | The control DB answers. It is open and migrated, or the start fails. |
+| `sites_open`, `sites_unavailable` | Numbers | Live and disabled sites with an open DB, and without one ([5.6](#56-open-every-site)). |
+| `background_jobs` | `running`, `stopped` | The jobs are started, and not stopped. |
+| `s3` | `ok`, `off`, `down` | `off`: no `S3_URL`. `down`: `S3_URL` is set, and the server runs without S3. |
+
+A deploy is good when `status` is `ok`, `version` is the deployed version, and `s3` is `ok` if the server has S3.
+`sites_open` of `0` with `status` `ok` is a server with no sites: for a server that had sites, that is a failure.
+
+- While the server starts, `/ready` answers 503 `starting`, as each request does.
+- After a restore from S3, `sites_unavailable` goes to 0 as the sites are restored ([5.7](#57-restore-unavailable-sites)).
+  Ask again for some minutes before the deploy fails.
+- `s3` is what the server last recorded. `/ready` does not send a request to S3.
+- The same limits for each IP apply as to each request.
 
 ### Step 7: Roll back if not healthy
 
@@ -342,9 +383,8 @@ Failures with no fix except a shell on the server, or none. Choose the tools fro
 1. **An unavailable site is not tried again after about an hour**, until the next start, and its page is only a logged
    error. Its control page can download, upload or empty its DB, but not remove it
    ([5.6](#56-open-every-site), [5.7](#57-restore-unavailable-sites)).
-2. **A missing control DB starts a new server** that passes its health check
-   ([5.4](#54-restore-the-control-db-if-missing)).
-3. **No check after a deploy except `/health`** ([step 6](#step-6-wait-for-a-healthy-server)).
+3. **`update.sh` checks only `/health`**, not [`/ready`](#check-what-a-server-serves), and nothing checks a page or
+   a sync ([step 6](#step-6-wait-for-a-healthy-server)).
 4. **A failed copy leaves Nighttroop stopped**, with no space check first ([step 4](#step-4-copy-data)).
 5. **Client behaviour during the stop**: which apps send again, how far back syncs fetch
    ([step 3](#step-3-stop-the-old-version)).
@@ -353,6 +393,4 @@ Failures with no fix except a shell on the server, or none. Choose the tools fro
 7. **The migrations are not frozen**, because there is no production deploy yet.
 8. **No way to move to a new `KEY_SETS`.**
 9. **A slow start rolls back**: the Docker start period is fixed ([step 6](#step-6-wait-for-a-healthy-server)).
-10. **Background jobs start before requests**, so a failed start can have written data
-    ([5.9](#59-start-the-background-jobs)).
 11. **Fly behaviour when a staging deploy fails its health check** ([staging](#staging-deploy)).

@@ -7,6 +7,9 @@ import (
 	"strings"
 )
 
+// Version is the release the server was built from, which the image's build sets (the Dockerfile's VERSION)
+var Version = "dev"
+
 type ServerMode string
 
 const (

@@ -25,12 +25,12 @@ func NewSetupRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Ro
 	return r
 }
 
-// serveSetup sends a server that is not set up to its setup page, leaving only the health check, and apps an error
+// serveSetup sends a server that is not set up to its setup page, leaving only the health and readiness checks, and apps an error
 func serveSetup(w http.ResponseWriter, r *http.Request, config *config.ServerConfig, routeTarget RouteTarget, setup, public http.Handler) {
 	switch {
 	case routeTarget == RouteTargetControl:
 		setup.ServeHTTP(w, r)
-	case routeTarget == RouteTargetPublic && r.URL.Path == "/health":
+	case routeTarget == RouteTargetPublic && (r.URL.Path == "/health" || r.URL.Path == "/ready"):
 		public.ServeHTTP(w, r)
 	case httputils.GetAcceptType(r) == httputils.AcceptTypeJSON:
 		http.Error(w, "Nighttroop is not set up yet", http.StatusServiceUnavailable)
