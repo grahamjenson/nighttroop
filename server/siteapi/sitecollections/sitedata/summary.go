@@ -20,6 +20,7 @@ import (
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/limits"
 	"nighttroop.t1d.nz/utils/siteseries"
+	"nighttroop.t1d.nz/utils/sugarql"
 )
 
 type SummaryCollection struct{}
@@ -198,6 +199,8 @@ func addAlarmPeriods(ctx context.Context, q *sitedb.Queries, summary *sitemodels
 	now, values := time.Now(), siteContext.GetSettings().Values()
 	series := siteseries.Last(ctx, q, now.Sub(time.UnixMilli(summary.Since)), now, siteContext.GetSiteTimezone())
 	summary.AlarmPeriods = []sitemodels.SummaryAlarmPeriods{}
+	// The periods of the alarms turned on: a louder alarm is before the one it quiets, so its periods are here first
+	active := map[alarms.Type][]sugarql.Period{}
 	for _, alarm := range alarms.Every(values) {
 		// With no device chosen there is nothing for the device battery alarm to check
 		if battery, ok := alarm.(alarms.DeviceBatteryAlarm); ok && battery.Device == "" {
@@ -212,8 +215,17 @@ func addAlarmPeriods(ctx context.Context, q *sitedb.Queries, summary *sitemodels
 			continue
 		}
 		kind := sitemodels.SummaryAlarmPeriods{Type: string(alarm.Type()), Urgent: alarm.Type().Level() == alarms.Urgent, Enabled: alarms.TurnedOn(values, alarm.Type())}
-		for _, period := range periods {
-			kind.Periods = append(kind.Periods, sitemodels.SummaryAlarmPeriod{From: period.From.UnixMilli(), To: period.To.UnixMilli()})
+		quiet := make([][]sugarql.Period, len(periods))
+		if kind.Enabled {
+			active[alarm.Type()] = periods
+			quiet = alarms.QuietPeriods(alarm, active)
+		}
+		for n, period := range periods {
+			parts := []sitemodels.SummaryAlarmQuiet{}
+			for _, part := range quiet[n] {
+				parts = append(parts, sitemodels.SummaryAlarmQuiet{From: part.From.UnixMilli(), To: part.To.UnixMilli(), By: string(alarm.QuietedBy())})
+			}
+			kind.Periods = append(kind.Periods, sitemodels.SummaryAlarmPeriod{From: period.From.UnixMilli(), To: period.To.UnixMilli(), Quiet: parts})
 		}
 		summary.AlarmPeriods = append(summary.AlarmPeriods, kind)
 	}

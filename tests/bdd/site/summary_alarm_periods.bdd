@@ -48,9 +48,17 @@ ASSERT_NOT_VISIBLE #site--summary--alarm-key
 HOVER #site--summary--alarm-bar [data-alarm="urgent_low"]
 ASSERT_DRAWN #site--summary--graph >> text=/Glucose: [\d.]+ mmol\/L at \d\d:\d\d/
 ASSERT_DRAWN #site--summary--graph >> text=/Urgent low alarm: 15 min, \d\d:\d\d–\d\d:\d\d/
-// The low is under the urgent low on the bar, and its condition was true then too, so the tooltip says both
-ASSERT_DRAWN #site--summary--graph >> text=/Low alarm: \d+ min, \d\d:\d\d–\d\d:\d\d/
+// The low is under the urgent low on the bar, and its condition was true then too, so the tooltip says both. The
+// urgent low quiets the low while it is active: the low's line says from when until when, and its colour is lighter
+ASSERT_DRAWN #site--summary--graph >> text=/Low alarm: \d+ min, \d\d:\d\d–\d\d:\d\d, quiet \d\d:\d\d–\d\d:\d\d \(Urgent low\)/
+ASSERT_COUNT #site--summary--graph .bg-glucose-low.opacity-50 1
+ASSERT_COUNT #site--summary--graph .bg-glucose-very-low.opacity-50 0
 SCREENSHOT summary_alarm_periods_hover
+// Before the urgent low started, the low was not quiet
+HOVER #site--summary--alarm-bar [data-alarm="low"]
+ASSERT_DRAWN #site--summary--graph >> text=/Low alarm: \d+ min, \d\d:\d\d–\d\d:\d\d/
+ASSERT_NOT_VISIBLE #site--summary--graph >> text=/quiet/
+ASSERT_COUNT #site--summary--graph .opacity-50 0
 // An alarm that is off says so, and how long it would have been active
 HOVER #site--summary--alarm-bar [data-alarm="high"]
 ASSERT_DRAWN #site--summary--graph >> text=/High \(off\) alarm: \d+ min, \d\d:\d\d–\d\d:\d\d/
