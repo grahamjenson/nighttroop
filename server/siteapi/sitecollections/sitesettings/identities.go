@@ -107,8 +107,13 @@ func (s *IdentitiesCollection) CreateRow(ctx context.Context, collectionTx *site
 			return nil, err
 		}
 	}
-	// Shown this once
+	// Shown this once, and a clinician's report link
 	created.Password, created.TotpSecret, created.NSToken = values.Password, values.TotpSecret, values.NSToken
+	row, err := q.GetSiteIdentity(ctx, controldb.GetSiteIdentityParams{SiteID: siteContext.SiteID, Name: model.Name})
+	if err != nil {
+		return nil, err
+	}
+	created.ReportLink = httputils.ReportLink(siteContext, row)
 	created.SiteURL, created.NSURL = siteContext.SiteDB.URL(), siteContext.SiteDB.NSURL()
 	return created, nil
 }

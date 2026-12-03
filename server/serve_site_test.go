@@ -42,7 +42,8 @@ func TestServeSite(t *testing.T) {
 		require.NoError(t, err)
 	}
 	require.NoError(t, controlDB.ArchiveSite(ctx, archived, func(context.Context, string, s3utils.Retention, []string) error { return nil }))
-	require.NoError(t, controlDB.DeleteSites(ctx, []string{deleted}))
+	_, err := controlDB.DeleteSites(ctx, []string{deleted})
+	require.NoError(t, err)
 
 	notFound := "{\"message\":\"site does not exist\",\"status\":404}\n"
 	gone := "{\"message\":\"site does not exist\",\"status\":410}\n"

@@ -1,0 +1,96 @@
+package db_test
+
+import (
+	"os"
+	"regexp"
+	"slices"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/utils/consts"
+	"nighttroop.t1d.nz/utils/security"
+	"nighttroop.t1d.nz/utils/testutils"
+)
+
+// Every column of the control DB that holds a ciphertext, named with _enc, is one a key roll moves to the new key: a
+// new one not added to ReEncryptSecrets would be lost when the old key is removed
+func TestEveryEncryptedColumnIsMovedByAKeyRoll(t *testing.T) {
+	schema, err := os.ReadFile("../sql/controldb/schema_gen.sql")
+	require.NoError(t, err)
+	columns := []string{}
+	table := ""
+	for _, line := range regexp.MustCompile(`(?m)^CREATE TABLE (\w+)|^\s+(\w+_enc) `).FindAllStringSubmatch(string(schema), -1) {
+		if line[1] != "" {
+			table = line[1]
+		} else {
+			columns = append(columns, table+"."+line[2])
+		}
+	}
+	slices.Sort(columns)
+	require.Len(t, columns, 8)
+	require.Equal(t, columns, db.StoredSecretKinds())
+}
+
+// A key roll moves the emails of a site and of a control admin to the new key, and changes nothing else of a row: a
+// verified email stays verified, and no identity is signed out, as one whose credentials changed is
+func TestReEncryptSecretsChangesOnlyTheCiphertext(t *testing.T) {
+	cfg := *testutils.GetTestServerConfig()
+	cfg.Security = security.NewSecurityConfig("", consts.Test, cfg.HostName, false)
+	controlDB, err := db.NewControlDB(t.Context(), &cfg)
+	require.NoError(t, err)
+	require.NoError(t, controlDB.SeedDevAdmin(t.Context()))
+	site, err := controlDB.CreateSite(t.Context())
+	require.NoError(t, err)
+	q, sec, siteID := controlDB.Queries, cfg.Security, site.SiteDB.Subdomain
+	admin, err := q.GetControlIdentity(t.Context(), controldb.GetControlIdentityParams{Name: consts.FIRST_ADMIN_NAME})
+	require.NoError(t, err)
+
+	siteEmail, err := sec.EncryptFor(security.PurposeSiteEmail, siteID, "owner@example.com")
+	require.NoError(t, err)
+	require.NoError(t, q.UpdateSiteEmail(t.Context(), controldb.UpdateSiteEmailParams{ID: siteID, EmailEnc: &siteEmail}))
+	verified, err := q.VerifySiteEmail(t.Context(), controldb.VerifySiteEmailParams{ID: siteID, EmailEnc: &siteEmail})
+	require.NoError(t, err)
+	require.EqualValues(t, 1, verified)
+	adminEmail, err := sec.EncryptFor(security.PurposeControlEmail, "", "admin@example.com")
+	require.NoError(t, err)
+	require.NoError(t, q.UpdateControlIdentityEmail(t.Context(), controldb.UpdateControlIdentityEmailParams{ID: admin.ID, EmailEnc: &adminEmail}))
+	identity, err := q.GetSiteIdentity(t.Context(), controldb.GetSiteIdentityParams{SiteID: siteID, Name: consts.FIRST_ADMIN_NAME})
+	require.NoError(t, err)
+
+	// A secret saved since it was read is kept: the row takes the new ciphertext only while it holds the one read
+	kept, err := q.MoveSiteIdentityTOTP(t.Context(), controldb.MoveSiteIdentityTOTPParams{New: "new", ID: identity.ID, Old: "not what it holds"})
+	require.NoError(t, err)
+	require.Zero(t, kept)
+
+	both, err := security.RollKeySets(security.DevKeySets)
+	require.NoError(t, err)
+	require.NoError(t, sec.ConfigCreateEncryptionKeys(both))
+	moved, unreadable, err := controlDB.ReEncryptSecrets(t.Context())
+	require.NoError(t, err)
+	require.Empty(t, unreadable)
+	require.Equal(t, 4, moved, "the emails of the site and the control admin, and the TOTP secrets of both admins")
+	newOnly, err := security.DropOldKeySets(both)
+	require.NoError(t, err)
+	require.NoError(t, sec.ConfigCreateEncryptionKeys(newOnly))
+
+	row, err := q.GetSite(t.Context(), controldb.GetSiteParams{ID: siteID})
+	require.NoError(t, err)
+	require.NotEqual(t, siteEmail, *row.EmailEnc)
+	email, err := sec.DecryptFor(security.PurposeSiteEmail, siteID, *row.EmailEnc)
+	require.NoError(t, err)
+	require.Equal(t, "owner@example.com", email)
+	require.NotNil(t, row.EmailVerifiedAt, "the site's email is still verified")
+
+	adminNow, err := q.GetControlIdentity(t.Context(), controldb.GetControlIdentityParams{Name: consts.FIRST_ADMIN_NAME})
+	require.NoError(t, err)
+	email, err = sec.DecryptFor(security.PurposeControlEmail, "", *adminNow.EmailEnc)
+	require.NoError(t, err)
+	require.Equal(t, "admin@example.com", email)
+	require.Equal(t, admin.CredentialsChangedAt, adminNow.CredentialsChangedAt, "the control admin is not signed out")
+	identityNow, err := q.GetSiteIdentity(t.Context(), controldb.GetSiteIdentityParams{SiteID: siteID, Name: consts.FIRST_ADMIN_NAME})
+	require.NoError(t, err)
+	require.NotEqual(t, identity.TotpSecretEnc, identityNow.TotpSecretEnc)
+	require.Equal(t, identity.CredentialsChangedAt, identityNow.CredentialsChangedAt, "the site's admin is not signed out")
+}

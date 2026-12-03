@@ -93,9 +93,9 @@ One **Backfill** copies 7 days (`BACKFILL_DAYS`) before the oldest reading the s
 | Device statuses | Only those of the last 30 days, with IOB, COB, battery and reservoir. Not the loop's status and predictions |
 | Days older than 31 days (`RETENTION_HOT_DAYS`) | Packaged by the hourly job. Reports and the Nightscout API read them. The data pages do not list them |
 
-**Warning:** Do not continue after a backfill with an error. A backfill that stops at 50 seconds has copied the
-readings of its 7 days, but possibly not all their treatments, and the next backfill starts before those days.
-Report it. The missing treatments cannot be copied with the Backfill button.
+**Warning:** If a backfill shows an error, select **Backfill** again after one minute. A backfill copies the
+readings of its days last, so a backfill that fails copies the same days again and no record is lost. If a backfill
+stops at 50 seconds each time, the old site is too slow for 7 days: set a smaller `BACKFILL_DAYS` on the server.
 
 **Warning:** Do all backfills before Day 3. A backfill reads the last 2 days of the old site again, and the old site
 no longer has the truth after AAPS moves.

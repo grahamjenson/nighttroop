@@ -66,7 +66,7 @@ func (config *SecurityConfig) createJWTPrimitives() error {
 }
 
 // signJWT is a JWT of subject from issuer for audience, with claims and when it was issued in milliseconds, and when
-// it expires, after lifetime. A JWT issued in the millisecond its identity's credentials changed (credentialsChangedAt)
+// it expires, after lifetime, or never with a lifetime of 0. A JWT issued in the millisecond its identity's credentials changed (credentialsChangedAt)
 // is refused, as it can be from before the change, so it is issued in the next millisecond: a new device's token gets
 // a JWT sooner than that, with no password to check first.
 func (config *SecurityConfig) signJWT(subject, issuer, audience string, lifetime time.Duration, credentialsChangedAt int64, claims map[string]any) (string, time.Time, error) {
@@ -76,9 +76,13 @@ func (config *SecurityConfig) signJWT(subject, issuer, audience string, lifetime
 		now = time.Now()
 	}
 	expiresAt := now.Add(lifetime)
+	var expires *time.Time
+	if lifetime > 0 {
+		expires = &expiresAt
+	}
 	claims[IssuedAtMsClaim] = now.UnixMilli()
 	rawJWT, err := jwt.NewRawJWT(&jwt.RawJWTOptions{Subject: &subject, Issuer: &issuer, Audience: &audience,
-		ExpiresAt: &expiresAt, IssuedAt: &now, CustomClaims: claims})
+		ExpiresAt: expires, WithoutExpiration: expires == nil, IssuedAt: &now, CustomClaims: claims})
 	if err != nil {
 		return "", time.Time{}, err
 	}

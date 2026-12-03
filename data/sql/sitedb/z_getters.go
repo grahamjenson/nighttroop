@@ -3591,16 +3591,6 @@ func (m *SoftDeleteGlucoseReadingParams) SetID(v string) {
 	m.ID = v
 }
 
-// SetReadingType sets the ReadingType value and returns the updated SoftDeleteGlucoseReadingsByTypeParams.
-func (m *SoftDeleteGlucoseReadingsByTypeParams) SetReadingType(v string) {
-	m.ReadingType = v
-}
-
-// SetLimit sets the Limit value and returns the updated SoftDeleteGlucoseReadingsByTypeParams.
-func (m *SoftDeleteGlucoseReadingsByTypeParams) SetLimit(v int64) {
-	m.Limit = v
-}
-
 // GetDelta returns the Delta value.
 func (m UpdateGlucoseReadingParams) GetDelta() *float64 {
 	return m.Delta

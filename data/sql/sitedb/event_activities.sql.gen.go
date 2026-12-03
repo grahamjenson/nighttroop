@@ -648,23 +648,6 @@ func (q *Queries) SearchActivities(ctx context.Context, arg SearchActivitiesPara
 	return items, nil
 }
 
-const softDeleteActivitiesByType = `-- name: SoftDeleteActivitiesByType :execresult
-UPDATE activities SET 
-    deleted_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
-    updated_at = MAX(updated_at + 1, CAST(unixepoch('subsec') * 1000 AS INTEGER)),
-    updated_by_identity_name = ?
-WHERE activity_type = ? AND deleted_at IS NULL
-`
-
-type SoftDeleteActivitiesByTypeParams struct {
-	UpdatedByIdentityName *string
-	ActivityType          string
-}
-
-func (q *Queries) SoftDeleteActivitiesByType(ctx context.Context, arg SoftDeleteActivitiesByTypeParams) (sql.Result, error) {
-	return q.exec(ctx, q.softDeleteActivitiesByTypeStmt, softDeleteActivitiesByType, arg.UpdatedByIdentityName, arg.ActivityType)
-}
-
 const softDeleteActivity = `-- name: SoftDeleteActivity :execresult
 
 UPDATE activities SET

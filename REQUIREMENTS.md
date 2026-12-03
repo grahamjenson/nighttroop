@@ -22,6 +22,20 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   Prints `cannot create server config` with why, and does not panic.
 - Production or staging: does not start if `KEY_SETS` holds a public key from `.env.dev` or `.env.test`. Says to make
   new keys with `cmd/keysets/create_keysets.go`.
+- Key roll (`docs/deploy/roll_keys.md`): each key set of `KEY_SETS` can hold more than one key.
+  - The primary key encrypts and signs. Each key decrypts and verifies.
+  - `cmd/keysets/roll_keysets.go` prints `KEY_SETS` with a new primary key in the encryption, file and JWT key sets.
+    The MAC key set does not change: host MACs and the control DB replica key stay the same.
+  - With `-drop-old` it prints `KEY_SETS` without the old encryption and JWT keys. The file key set keeps each key.
+  - Each start encrypts again, with the primary key, each stored secret that an older key encrypted: connector
+    credentials, Push Credentials, push tokens, TOTP secrets, and emails. It logs the count.
+    - It changes only the ciphertext. No identity is signed out. A verified email stays verified.
+    - A second start moves nothing. A start that stops part way leaves each secret readable.
+  - With both keys, and after the old keys are removed: sign in, TOTP, connectors, pushes and backups work.
+  - A sign-in from before the roll works until the old JWT key is removed. Then the person signs in again.
+  - A Nightscout token from before the roll works after the old keys are removed, as a token and as its SHA1.
+  - If no key of `KEY_SETS` decrypts a stored secret, the start pages the admin with an SMS and names each secret
+    (column, site, row, connector). The secret is not changed. When `KEY_SETS` has the key again, it works.
 - If the jobs DB or the logs DB does not open, the server removes it, makes an empty one, logs an error, and starts.
 - If the DBs' disk has less than 100 MB free at start, the server makes room from what it makes again:
   - It removes its local copies of the backups. If the disk is still short, it removes the logs DB.
@@ -342,6 +356,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - If an unavailable site has no DB here, or its DB is being restored at that moment, the download is 404.
 - Permanent delete (for example, of a site never used) deletes its identities (with passwords, TOTP secrets and push
   tokens) and push credentials. Archive keeps them for restore.
+  - The server also forgets the tokens that it keeps in memory for each deleted push credential.
 - Permanent delete of an unavailable site also stops its restore and deletes its DB files.
 
 ### A site's identities
@@ -2397,6 +2412,11 @@ registrations".
   (e.g. `find[date][$gte]=0`): 400, nothing deleted.
 - A delete's `$lte` with no `$gte`: 400, nothing deleted.
 - A delete by `find[eventType]` alone (iAPS `deleteAllNSoverrrides`): 400.
+- v1 `DELETE /api/v1/entries/<type>` or `treatments/<eventType>` (a delete by type):
+  - Soft deletes at most 1000, newest first, each on its own, as a delete by a query does. Returns the number in
+    `deletedCount`.
+  - AAPS's history (500 a page, from the `ETag`) gets each delete, then the changes after them.
+  - With `permanent=true`: deletes them for good, soft deleted ones too.
 
 ### Nightscout API: v3 changes and history
 
@@ -3543,6 +3563,14 @@ device statuses harder:
   - A password, but no TOTP or Nightscout token.
   - Any page opens the printable report, with Print and Sign out, and no header, menus or tabs.
   - All else is refused (site data, own settings, password, Nightscout API).
+- A clinician's credentials have a **Report link** to copy, `<site>/report?token=…`. They show it when the clinician is
+  added, and when its password is reset. Other roles have no report link. There is no other way to get one.
+  - The link opens the printable report with no sign in.
+  - The link has all it needs: the site and the clinician, signed by the server. Nothing is kept for it.
+  - It has no expiry. If the clinician's password is reset, or they are disabled or deleted, it is refused (401).
+  - A link of one site does not work on another site. A changed link is refused.
+  - The report has Print, and no Sign out. The page sets no cookie, is not cached, and sends no referrer.
+  - Each opening is a "Signed in" event of the clinician. The link's token is redacted from the logs.
 
 ### Signing in
 

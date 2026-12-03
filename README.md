@@ -109,6 +109,7 @@ Nighttroop gets a low cost from these decisions. Each has a cost of its own.
 ## Run your own server
 
 1. Read [docs/deploy.md](docs/deploy.md).
+1. Read [docs/disaster_recovery.md](docs/disaster_recovery.md) and [docs/maintenance.md](docs/maintenance.md).
 1. Pick a host guide in [docs/deploy](docs/deploy): [Voyager](docs/deploy/voyager/voyager.md),
    [Hostinger](docs/deploy/hostinger/hostinger.md) or [Fly.io staging](docs/deploy/staging_flyio/README.md).
 1. Make the keysets for encryption, hashing and JWTs with `go run cmd/keysets/create_keysets.go`.
@@ -130,6 +131,7 @@ See [docs/config.md](docs/config.md) for all the env vars.
 | Apps that use Nighttroop | [docs/clients](docs/clients): [AAPS](docs/clients/aaps.md), [Loop](docs/clients/loop.md), [Trio](docs/clients/trio.md), [iAPS](docs/clients/iaps.md), [LoopFollow](docs/clients/loopfollow.md), [xDrip+](docs/clients/xdrip.md), [xDrip4iOS](docs/clients/xdrip4ios.md), [Juggluco](docs/clients/juggluco.md), [Nightguard](docs/clients/nightguard.md) |
 | Development | [DEVELOPMENT.md](DEVELOPMENT.md), [AGENTS.md](AGENTS.md), [AI_POLICY.md](AI_POLICY.md) |
 | Database migrations | [docs/migrations.md](docs/migrations.md) |
+| Operations | [docs/disaster_recovery.md](docs/disaster_recovery.md), [docs/maintenance.md](docs/maintenance.md), [docs/data_processes.md](docs/data_processes.md) |
 | Loop settings | [docs/loop_settings.md](docs/loop_settings.md) |
 | Scripts | [docs/scripts.md](docs/scripts.md) |
 | Work to do | [TODOs.md](TODOs.md) |

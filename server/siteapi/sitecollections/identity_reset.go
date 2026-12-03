@@ -92,6 +92,10 @@ func resetIdentity(w http.ResponseWriter, r *http.Request, credential string) {
 	}
 	model := sitemodels.IdentityFromDB(identity, siteContext)
 	model.Password, model.TotpSecret, model.NSToken = values.Password, values.TotpSecret, values.NSToken
+	// A clinician's new report link, as its links before stop working with its old password
+	if changed, err := siteContext.ControlDB.Queries.GetSiteIdentityByID(r.Context(), controldb.GetSiteIdentityByIDParams{SiteID: siteContext.SiteID, ID: identity.ID}); err == nil {
+		model.ReportLink = httputils.ReportLink(siteContext, changed)
+	}
 	// For a device's setup steps, which have the Nightscout URL with the new token
 	model.NSURL = siteContext.SiteDB.NSURL()
 	url := siteContext.SiteDB.URL()
