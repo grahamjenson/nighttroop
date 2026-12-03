@@ -18,6 +18,8 @@ import (
 const (
 	// statusLookback is how long before a series a device's newest status is looked for
 	statusLookback = 24 * time.Hour
+	// maxDevices is how many devices' newest statuses before a series are looked for at most, the first by name
+	maxDevices = 100
 	// each is the least time between the values a metric is read with, only to cap how many are read
 	each = 4 * time.Second
 )
@@ -79,17 +81,14 @@ func Before(ctx context.Context, q *sitedb.Queries, length time.Duration, end, n
 			return nil
 		}
 		read = true
-		rows, err := q.DeviceStatusesSince(ctx, sitedb.DeviceStatusesSinceParams{Since: s.From().Add(-statusLookback).UnixMilli(), Limit: limit})
-		seen := map[string]bool{}
+		// The statuses of the series and, of a device with none in it, its newest of the day before, which is at its start
+		rows, err := q.DeviceStatusesSince(ctx, sitedb.DeviceStatusesSinceParams{Since: s.From().UnixMilli(), Until: last,
+			Earliest: s.From().Add(-statusLookback).UnixMilli(), Devices: maxDevices, Limit: limit})
 		for _, row := range rows {
 			device, at := *row.CreatedByDeviceName, past(row.OccurredAt)
 			if at.Before(s.From()) {
-				if seen[device] {
-					continue
-				}
 				at = s.From()
 			}
-			seen[device] = true
 			s.Add(sugarql.DeviceStatus, at, 1, "device", device)
 			if row.DeviceBatteryPercent != nil {
 				s.Set(sugarql.Battery, at, *row.DeviceBatteryPercent, "device", device)

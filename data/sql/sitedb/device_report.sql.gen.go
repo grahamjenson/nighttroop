@@ -548,15 +548,35 @@ func (q *Queries) DeviceReportsLoopBetween(ctx context.Context, arg DeviceReport
 }
 
 const deviceStatusesSince = `-- name: DeviceStatusesSince :many
-SELECT occurred_at, created_by_device_name, device_battery_percent, is_device_charging FROM device_reports
-WHERE deleted_at IS NULL AND occurred_at >= ?1 AND created_by_device_name IS NOT NULL
-ORDER BY occurred_at DESC
-LIMIT CAST(?2 AS INTEGER)
+WITH RECURSIVE devices(name) AS (
+    SELECT MIN(created_by_device_name) FROM device_reports
+    UNION ALL
+    SELECT (SELECT MIN(next.created_by_device_name) FROM device_reports next WHERE next.created_by_device_name > devices.name)
+    FROM devices WHERE devices.name IS NOT NULL
+    LIMIT CAST(?1 AS INTEGER)
+)
+SELECT recent.occurred_at, recent.created_by_device_name, recent.device_battery_percent, recent.is_device_charging FROM (
+    SELECT of.occurred_at, of.created_by_device_name, of.device_battery_percent, of.is_device_charging FROM device_reports of
+    WHERE of.deleted_at IS NULL AND of.occurred_at >= ?2 AND of.occurred_at <= ?3 AND of.created_by_device_name IS NOT NULL
+    ORDER BY of.occurred_at DESC
+    LIMIT CAST(?4 AS INTEGER)) recent
+UNION ALL
+SELECT report.occurred_at, report.created_by_device_name, report.device_battery_percent, report.is_device_charging
+FROM devices JOIN device_reports report ON report.rowid = (
+    SELECT last.rowid FROM device_reports last
+    WHERE last.created_by_device_name = devices.name AND last.deleted_at IS NULL
+        AND last.occurred_at >= ?5 AND last.occurred_at < ?2
+    ORDER BY last.occurred_at DESC LIMIT 1)
+WHERE NOT EXISTS (SELECT 1 FROM device_reports later WHERE later.created_by_device_name = devices.name AND later.deleted_at IS NULL
+    AND later.occurred_at >= ?2 AND later.occurred_at <= ?3)
 `
 
 type DeviceStatusesSinceParams struct {
-	Since int64
-	Limit int64
+	Devices  int64
+	Since    int64
+	Until    int64
+	Limit    int64
+	Earliest int64
 }
 
 type DeviceStatusesSinceRow struct {
@@ -566,10 +586,18 @@ type DeviceStatusesSinceRow struct {
 	IsDeviceCharging     *bool
 }
 
-// What each device said of itself since Since, newest first, without the JSON, which is most of a report: the device
-// statuses a rule is asked of
+// What each device said of itself from Since until Until, without the JSON, which is most of a report: the device
+// statuses a rule is asked of. With them is the newest status, from Earliest on, of each device that has none from
+// Since until Until, of the first Devices devices by name. It finds that one by stepping from each device's name to
+// the next in the index of a device's reports, which reads one report of a device and not every report of the time.
 func (q *Queries) DeviceStatusesSince(ctx context.Context, arg DeviceStatusesSinceParams) ([]*DeviceStatusesSinceRow, error) {
-	rows, err := q.query(ctx, q.deviceStatusesSinceStmt, deviceStatusesSince, arg.Since, arg.Limit)
+	rows, err := q.query(ctx, q.deviceStatusesSinceStmt, deviceStatusesSince,
+		arg.Devices,
+		arg.Since,
+		arg.Until,
+		arg.Limit,
+		arg.Earliest,
+	)
 	if err != nil {
 		return nil, err
 	}

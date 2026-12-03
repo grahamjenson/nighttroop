@@ -19,8 +19,9 @@
        newest rows of all sites and has no query by name and time: decide where a snooze's start and end are kept
     1. P4: The summary's alarm periods use the settings as they are now, so a quiet part is by the alarms that are on
        now, not those on then
-    1. P3: A check of a site with the device battery alarm reads a day of every device's statuses, about 5 times the
-       cost of a check of the glucose alarms alone: read only the alarm's device, or each device's newest status
+    1. P3: A check of a site with the device battery alarm reads the statuses of every device of its 4 hours, about
+       3 times the cost of a check of the glucose alarms alone: tell a loader the labels a rule asks of, so it reads
+       only the alarm's device
 1. Cold days and thinning: not holding onto years of full data, keep only the necessary stuff.
     1. P3: A made treatment is not read or deleted by its `_id`: its `_id` does not say which day it is of
     1. P2: A treatment written late for a day whose rows are deleted stays a row for ever: add it to the day's
