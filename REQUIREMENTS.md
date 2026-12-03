@@ -3098,7 +3098,24 @@ Unless `RETENTION_DELETE_ROWS` is `false`, the Nightscout API makes the `treatme
 - Searches that have made treatments: by date (`created_at`, `date`), by `eventType`.
 - Searches that have rows only: by another field (example: `carbs`, `insulin`, `enteredBy`, `duration`); a
   search of deleted records; a search sorted oldest first or by `srvModified`; API v3 `history`.
-- A loop's insulin doses and temp basals are not made. A made treatment is not found by its `_id` (404).
+- A made treatment is not found by its `_id` (404).
+
+The API makes the automatic boluses of a loop (a dose sent with `automatic` `true`, as Loop sends) from the
+`insulin_bolus` cold day:
+
+- A made automatic bolus is one treatment for each 5-minute step in which the loop gave insulin.
+  - Its `insulin` is the insulin of the step, less the insulin that the doses of the cold events give in the step.
+  - If the loop gave two boluses in one step, they are one made bolus with their total.
+  - If the result is less than 0.002 U, no bolus is made.
+- It has `eventType` `Correction Bolus`, `automatic` `true`, `enteredBy` `nighttroop`, and the start of the step as
+  its `created_at`.
+- Its `_id` is 24 hex digits: 8 of its time in seconds, then `c01dc01dc01dc01d`. It is the same in each search.
+- If a step has an automatic bolus that is a row, no bolus is made for that step.
+- No bolus is made for a day if its `events` cold day, or one of the 7 days before, has `dropped` events or is not
+  there. The doses of a person are then not known.
+- A search by `eventType` gives them only if `Correction Bolus` matches.
+- A bolus that a loop sends without `automatic` `true` (example: an AAPS `SMB`) is a cold event. It is made as it was.
+- A temp basal is not made. The `basal_rate` cold day has the rate in force, but not which part was a temp basal.
 
 #### Device status thinning
 

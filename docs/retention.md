@@ -296,7 +296,8 @@ Apps read through the Nightscout API. Most read the last hours or days, which ar
 | --- | --- | --- |
 | `entries` (CGM) | The rows | **Made from the glucose series:** one entry for each 5-minute step, with an ID made from its time |
 | `treatments`: meals, manual boluses, notes, changes | The rows | Made from the day's event list, with their own IDs |
-| `treatments`: temp basals, automatic boluses | The rows | One for each hour from the totals, or none (to decide) |
+| `treatments`: automatic boluses | The rows | **Made from the insulin series:** one for each 5-minute step, less the doses of the event list |
+| `treatments`: temp basals | The rows | None: the basal rate series does not say which part was a temp basal |
 | `devicestatus` | The rows | None |
 | API v3 `history` (changes since a time) | As today | Packaging is not a change, so nothing is sent again |
 | A write or a delete by ID | As today | An event: found in its day's list. A CGM entry: by its time. |
@@ -323,8 +324,10 @@ API's search uses it (`SearchWithCold`):
   It has its own `_id`, its type, its time and what its events kept.
 - A search by date or by `eventType`, newest first or oldest first, has made treatments. A search by another field (carbs,
   insulin, `enteredBy`, duration) has rows only.
-- A loop's boluses and temp basals are not made: they are series, not events. To decide: make them from the
-  series, one for each run of the same rate.
+- An automatic bolus of a loop is made from the insulin series (`data/db/cold_loop_doses.go`): one for each
+  5-minute step, with the insulin of the step less the doses of the event list. See `REQUIREMENTS.md`,
+  "Treatments of packaged days".
+- A temp basal is not made. The basal rate series does not say which part was a temp basal.
 
 `devicestatus` of packaged days is not made.
 

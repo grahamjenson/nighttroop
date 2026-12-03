@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/retention"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/server"
@@ -478,4 +479,105 @@ func TestRunningModesOfPackagedDaysAreKept(t *testing.T) {
 	after := kept()
 	require.Len(t, after, 4)
 	require.Equal(t, before, after[1:])
+}
+
+// Loop sends each bolus it gives itself as a Correction Bolus that says it is automatic. Where the server deletes the
+// rows of old days, a packaged day keeps the insulin of each 5 minutes and each dose a person gave, so the Nightscout
+// API makes the loop's boluses from them: one for each 5 minutes the loop gave insulin in. A temp basal is not made.
+func TestLoopBolusesOfPackagedDaysAreMadeFromTheInsulinSeries(t *testing.T) {
+	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
+	settle := db.PackagedSettle
+	t.Cleanup(func() { cfg.RetentionDeleteRows, db.PackagedSettle = true, settle })
+	cfg.RetentionDeleteRows = false
+	router, q, ctx := server.GetMainHandler(controlDB, cfg), site.SiteDB.Queries(), t.Context()
+	old := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -40)
+	iso := func(at time.Duration) string { return old.Add(at).Format(time.RFC3339) }
+	do := func(method, path, body string) []byte {
+		req := httptest.NewRequest(method, "http://"+site.SiteDB.Subdomain+".ns.localhost"+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rr := httptest.NewRecorder()
+		router.ServeHTTP(rr, req)
+		require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+		return rr.Body.Bytes()
+	}
+	loop := func(at time.Duration, insulin float64) string {
+		return fmt.Sprintf(`{"eventType": "Correction Bolus", "insulin": %v, "programmed": %v, "automatic": true, "type": "normal", "duration": 0.1,
+			"enteredBy": "loop://iPhone", "syncIdentifier": "sync%d", "created_at": %q, "timestamp": %q}`, insulin, insulin, at, iso(at), iso(at))
+	}
+	// 40 days ago: the loop's 0.3 U at 01:01 and 0.1 U at 01:03, in the same 5 minutes; its 0.2 U at 02:02, in the 5
+	// minutes of a person's 1.5 U; its 0.25 U at 03:00; and a temp basal
+	do("POST", "/api/v1/treatments?token="+site.PwdNSToken, "["+loop(61*time.Minute, 0.3)+","+loop(63*time.Minute, 0.1)+","+loop(122*time.Minute, 0.2)+","+loop(3*time.Hour, 0.25)+`,
+		{"eventType": "Correction Bolus", "insulin": 1.5, "enteredBy": "xDrip", "created_at": "`+iso(121*time.Minute)+`"},
+		{"eventType": "Temp Basal", "absolute": 0.4, "rate": 0.4, "duration": 30, "automatic": true, "enteredBy": "loop://iPhone", "created_at": "`+iso(4*time.Hour)+`"}]`)
+
+	// boluses are the treatments of a search by API v1, the newest first, and the same search by API v3 gives the same
+	type bolus struct {
+		ID        string
+		Type      string
+		At        time.Duration
+		Insulin   float64
+		Automatic any
+		EnteredBy any
+	}
+	boluses := func(params url.Values) []bolus {
+		params.Set("token", site.PwdNSToken)
+		var v1 []map[string]any
+		require.NoError(t, json.Unmarshal(do("GET", "/api/v1/treatments.json?"+params.Encode(), ""), &v1))
+		var v3 struct {
+			Result []map[string]any `json:"result"`
+		}
+		require.NoError(t, json.Unmarshal(do("GET", "/api/v3/treatments?sort$desc=date&limit="+params.Get("count")+"&token="+site.PwdNSToken, ""), &v3))
+		found := []bolus{}
+		for i, treatment := range v1 {
+			if len(params) == 2 {
+				require.Equal(t, []any{treatment["_id"], treatment["insulin"], treatment["automatic"]}, []any{v3.Result[i]["identifier"], v3.Result[i]["insulin"], v3.Result[i]["automatic"]})
+			}
+			at, err := time.Parse(time.RFC3339, treatment["created_at"].(string))
+			require.NoError(t, err)
+			insulin, _ := treatment["insulin"].(float64)
+			found = append(found, bolus{treatment["_id"].(string), treatment["eventType"].(string), at.Sub(old), insulin, treatment["automatic"], treatment["enteredBy"]})
+		}
+		return found
+	}
+	all := url.Values{"count": {"100"}}
+	before := boluses(all)
+	require.Len(t, before, 6)
+	person := before[3]
+	require.Equal(t, []any{"Correction Bolus", 121 * time.Minute, 1.5, nil, "xDrip"}, []any{person.Type, person.At, person.Insulin, person.Automatic, person.EnteredBy})
+
+	// Packaged, the day's rows are still there, as the day has not settled: each treatment is given once, as its row
+	cfg.RetentionDeleteRows = true
+	_, err := controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
+	require.NoError(t, err)
+	require.Equal(t, before, boluses(all))
+
+	// Once the day has settled its rows are deleted
+	db.PackagedSettle = 0
+	_, err = controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
+	require.NoError(t, err)
+	groups, err := q.AllEventGroups(ctx, sitedb.AllEventGroupsParams{Limit: 100})
+	require.NoError(t, err)
+	require.Empty(t, groups)
+
+	// The person's bolus comes back as it was. The loop's come back as one automatic Correction Bolus for each 5
+	// minutes it gave insulin in, at their start, with an ID shaped as a Nightscout one: the 0.3 U and the 0.1 U are
+	// one of 0.4 U, and the 0.2 U is what of its 5 minutes the person did not give. The temp basal does not come back.
+	made := func(at time.Duration, insulin float64) bolus {
+		return bolus{fmt.Sprintf("%08xc01dc01dc01dc01d", old.Add(at).Unix()), "Correction Bolus", at, insulin, true, "nighttroop"}
+	}
+	want := []bolus{made(3*time.Hour, 0.25), person, made(2*time.Hour, 0.2), made(time.Hour, 0.4)}
+	found := boluses(all)
+	require.Equal(t, want, found)
+	require.Equal(t, found, boluses(all))
+
+	// By dates, by type, and a page of them
+	require.Equal(t, want[2:], boluses(url.Values{"count": {"100"}, "find[created_at][$lt]": {iso(121 * time.Minute)}}))
+	require.Equal(t, want, boluses(url.Values{"count": {"100"}, "find[eventType]": {"Correction Bolus"}}))
+	require.Empty(t, boluses(url.Values{"count": {"100"}, "find[eventType]": {"Temp Basal"}}))
+	require.Empty(t, boluses(url.Values{"count": {"100"}, "find[eventType]": {"Meal Bolus"}}))
+	require.Equal(t, want[1:3], boluses(url.Values{"count": {"2"}, "skip": {"1"}}))
+	// A search by another field is of rows only, and so is a server's that does not delete rows
+	require.Empty(t, boluses(url.Values{"count": {"100"}, "find[insulin][$gte]": {"0.1"}}))
+	cfg.RetentionDeleteRows = false
+	require.Empty(t, boluses(all))
 }
