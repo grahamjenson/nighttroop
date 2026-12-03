@@ -3416,6 +3416,13 @@ device statuses harder:
 
 - An identity has one of these roles, and a control identity is an admin or a reader. The server stores no other role,
   however the identity is made (the site pages, AAPS pairing, setup or recovery).
+  - The control DB does not list the roles of a site's identities, so a new role needs no migration. The server's
+    code refuses a role it does not know.
+  - If a row has a role the code does not know, the identity can do nothing: each request it makes gets 401 or 403.
+- A connector has one of the types the code knows (`nightscout`, `dexcom`, `libre`, `virtual`). The control DB does
+  not list them.
+  - A connector cannot be made with another type (400).
+  - If a row has a type the code does not know, its sync fails with an error, which the Connectors page shows.
 - A Caregiver device is for a carer's or follower's app, such as LoopFollow, Nightguard or T1D Carer. On the
   Nightscout API:
   - It reads everything.
