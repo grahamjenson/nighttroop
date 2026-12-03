@@ -1157,7 +1157,7 @@
       "Interventions": {
         "type": "object",
         "description": "The interventions of a day, week, fortnight or month, in the site's timezone",
-        "required": ["period", "start", "end", "units", "time_in_range", "low", "high", "unsorted", "days", "hours", "places", "items"],
+        "required": ["period", "start", "end", "units", "time_in_range", "low", "high", "unsorted", "alarms", "snoozes", "days", "hours", "places", "items"],
         "properties": {
           "period": { "type": "string", "enum": ["day", "week", "fortnight", "month"] },
           "start": { "type": "integer", "format": "int64", "description": "When the period starts, in ms" },
@@ -1167,8 +1167,10 @@
           "low": { "type": "integer", "format": "int64", "description": "How many were against a low" },
           "high": { "type": "integer", "format": "int64", "description": "How many were against a high" },
           "unsorted": { "type": "integer", "format": "int64", "description": "How many records have no reason yet, so are not counted" },
-          "days": { "type": "array", "description": "Each day of the period to today, the oldest first", "items": { "type": "object", "required": ["date", "low", "high"], "properties": { "date": { "type": "string", "format": "date" }, "time_in_range": { "type": "number", "nullable": true, "description": "A percent" }, "low": { "type": "integer", "format": "int64" }, "high": { "type": "integer", "format": "int64" } } } },
-          "hours": { "type": "array", "description": "Each hour of the day, 0 to 23, with what the profiles had in force at its start on the period's last day", "items": { "type": "object", "required": ["hour", "low", "high"], "properties": { "hour": { "type": "integer", "format": "int64" }, "low": { "type": "integer", "format": "int64" }, "high": { "type": "integer", "format": "int64" }, "profile": { "allOf": [{ "$ref": "#/components/schemas/ProfileThen" }], "nullable": true } } } },
+          "alarms": { "type": "integer", "format": "int64", "description": "How many alarms of the identity that reads it started" },
+          "snoozes": { "type": "integer", "format": "int64", "description": "How many times the identity that reads it snoozed an alarm" },
+          "days": { "type": "array", "description": "Each day of the period to today, the oldest first", "items": { "type": "object", "required": ["date", "low", "high", "alarms", "snoozes"], "properties": { "date": { "type": "string", "format": "date" }, "time_in_range": { "type": "number", "nullable": true, "description": "A percent" }, "low": { "type": "integer", "format": "int64" }, "high": { "type": "integer", "format": "int64" }, "alarms": { "type": "integer", "format": "int64" }, "snoozes": { "type": "integer", "format": "int64" } } } },
+          "hours": { "type": "array", "description": "Each hour of the day, 0 to 23, with what the profiles had in force at its start on the period's last day", "items": { "type": "object", "required": ["hour", "low", "high", "alarms", "snoozes"], "properties": { "hour": { "type": "integer", "format": "int64" }, "low": { "type": "integer", "format": "int64" }, "high": { "type": "integer", "format": "int64" }, "alarms": { "type": "integer", "format": "int64" }, "snoozes": { "type": "integer", "format": "int64" }, "profile": { "allOf": [{ "$ref": "#/components/schemas/ProfileThen" }], "nullable": true } } } },
           "places": { "type": "array", "description": "Hours of the day where interventions against one side came back on 2 or more days, the most days first", "items": { "$ref": "#/components/schemas/InterventionPlace" } },
           "items": { "type": "array", "description": "The interventions, the newest first", "items": { "$ref": "#/components/schemas/ReviewItem" } }
         }

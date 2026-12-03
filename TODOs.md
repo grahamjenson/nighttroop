@@ -12,6 +12,12 @@
     1. P3: The Interventions report of a week beside the week before
     1. P2: The Interventions report of a period older than the hot days (`RETENTION_HOT_DAYS`) has no interventions,
        as their rows are deleted: read their records and reasons from the days' cold events
+    1. P3: The Interventions report counts the alarms and snoozes of the identity that reads it only: a carer does
+       not see those of the person with diabetes. Choose whose to count, or count the site's alarms one time each
+    1. P3: The Interventions report does not say which alarm started (low, high, no data), or how long each was
+       active (`started` to `cleared`): sort the alarms by side, and show the time under alarm as part of how hard
+       the period was
+    1. P4: The Interventions report reads the alarm events one day at a time, each read with all kinds of event
 1. SugarQL: one query language for the rules of the codebase (see `docs/sugarql.md`, `utils/sugarql`).
     1. P2: Add the loaders of the other metrics (`basal`, `temp_basal`, `intervention`) to `utils/siteseries`
     1. P4: A read of `alarm_events` (`db.AlarmEvents`) gives all kinds, and reads each cold day of its time, also of

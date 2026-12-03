@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/site_templ/site_data_templ"
@@ -355,12 +356,38 @@ func interventionsOf(r *http.Request, siteContext *httputils.SiteContext, id str
 		report.Items = append(report.Items, item)
 	}
 	slices.Reverse(report.Items)
+	if err := countAlarms(r.Context(), siteContext, report, location); err != nil {
+		return nil, nil, apiutils.ErrorFor(err, "alarm events")
+	}
 	if err := follow(interventions, time.UnixMilli(row.StartAt), time.UnixMilli(until), location); err != nil {
 		return nil, nil, apiutils.ErrorFor(err, "review")
 	}
 	// The places know the intervention before each, so are found after
 	report.Places = sitemodels.PlacesOf(report.Items, location)
 	return period, report, nil
+}
+
+// countAlarms counts, in the report and in its days and hours, the alarms of the identity that started and the
+// snoozes it made. Each day is its own read, as one read gives only the newest events (db.AlarmEvents) and a day's
+// pushes are many.
+func countAlarms(ctx context.Context, siteContext *httputils.SiteContext, report *sitemodels.Interventions, location *time.Location) error {
+	for _, day := range report.Days {
+		start, _ := time.ParseInLocation(time.DateOnly, day.Date, location)
+		events, err := db.AlarmEvents(ctx, siteContext.SiteDB.Queries(), start.UnixMilli(), start.AddDate(0, 0, 1).UnixMilli(), &siteContext.IdentityModel.ID, reviewRows)
+		if err != nil {
+			return err
+		}
+		for _, event := range events {
+			hour := report.Hours[time.UnixMilli(event.OccurredAt).In(location).Hour()]
+			switch event.Kind {
+			case db.AlarmStarted:
+				report.Alarms, hour.Alarms, day.Alarms = report.Alarms+1, hour.Alarms+1, day.Alarms+1
+			case db.AlarmSnoozed:
+				report.Snoozes, hour.Snoozes, day.Snoozes = report.Snoozes+1, hour.Snoozes+1, day.Snoozes+1
+			}
+		}
+	}
+	return nil
 }
 
 // follow gives each intervention, the oldest first, the one before it when it follows that one: when the chain rule

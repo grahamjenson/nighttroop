@@ -491,11 +491,16 @@ type InterventionPlaceAgainst string
 
 // Interventions The interventions of a day, week, fortnight or month, in the site's timezone
 type Interventions struct {
+	// Alarms How many alarms of the identity that reads it started
+	Alarms int64 `json:"alarms"`
+
 	// Days Each day of the period to today, the oldest first
 	Days []struct {
-		Date openapi_types.Date `json:"date"`
-		High int64              `json:"high"`
-		Low  int64              `json:"low"`
+		Alarms  int64              `json:"alarms"`
+		Date    openapi_types.Date `json:"date"`
+		High    int64              `json:"high"`
+		Low     int64              `json:"low"`
+		Snoozes int64              `json:"snoozes"`
 
 		// TimeInRange A percent
 		TimeInRange *float32 `json:"time_in_range"`
@@ -509,10 +514,12 @@ type Interventions struct {
 
 	// Hours Each hour of the day, 0 to 23, with what the profiles had in force at its start on the period's last day
 	Hours []struct {
+		Alarms  int64        `json:"alarms"`
 		High    int64        `json:"high"`
 		Hour    int64        `json:"hour"`
 		Low     int64        `json:"low"`
 		Profile *ProfileThen `json:"profile"`
+		Snoozes int64        `json:"snoozes"`
 	} `json:"hours"`
 
 	// Items The interventions, the newest first
@@ -524,6 +531,9 @@ type Interventions struct {
 
 	// Places Hours of the day where interventions against one side came back on 2 or more days, the most days first
 	Places []InterventionPlace `json:"places"`
+
+	// Snoozes How many times the identity that reads it snoozed an alarm
+	Snoozes int64 `json:"snoozes"`
 
 	// Start When the period starts, in ms
 	Start int64 `json:"start"`
