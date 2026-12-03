@@ -81,11 +81,6 @@ func NewSecurityConfig(keysRaw string, mode consts.ServerMode, hostname string, 
 		panic(fmt.Sprintf("Failed to create encryption keys: %v", err))
 	}
 
-	err = cfg.createJWTPrimitives()
-	if err != nil {
-		panic(fmt.Sprintf("Failed to create JWT primitives: %v", err))
-	}
-
 	// A random password, at the cost of the passwords the server makes, so checking it takes as long as theirs
 	cost := bcrypt.DefaultCost
 	if cfg.IsDevOrTest() {

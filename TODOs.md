@@ -70,7 +70,10 @@
 ## Before Prod Deployment
 
 1. P4: Refresh the built in DB-IP country database
-1. P1: Test rolling a new keyset, moving to a new encrypted keyset.
+1. P3: Roll the MAC key set of `KEY_SETS`: copy the control DB replica in S3 to the new SSE-C key, and make the
+       Nightscout host MACs again (docs/deploy/roll_keys.md, Limits)
+1. P4: Make every site backup and archive in S3 again after a key roll, so an old file key of `KEY_SETS` can be removed
+1. P3: Roll the keys of the staging server one time with docs/deploy/roll_keys.md, as only tests have rolled keys
 1. P3: Define maintenance tasks.
 1. P3: Define data processes
 1. P2: Define DR recovery processes
