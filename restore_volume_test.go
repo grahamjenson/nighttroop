@@ -35,7 +35,7 @@ func TestALostVolumeIsRestoredFromS3(t *testing.T) {
 		control := replica.New(cfg, s3)
 		require.NoError(t, restoreFromS3(ctx, cfg, control, noPage))
 		require.NoError(t, restoreUnopened(ctx, cfg, control, noPage))
-		controlDB, err := openControlDB(ctx, cfg, s3, control, noPage)
+		controlDB, err := openControlDB(ctx, cfg, s3, control, noPage, &startSteps{})
 		require.NoError(t, err)
 		require.True(t, cfg.Status.S3Working, "S3 stays on")
 		return controlDB
@@ -129,7 +129,7 @@ func TestAnEmptiedBucketIsFilledAgainFromTheVolume(t *testing.T) {
 	start := func() *db.ControlDB {
 		control := replica.New(&cfg, s3)
 		require.NoError(t, restoreFromS3(ctx, &cfg, control, noPage))
-		controlDB, err := openControlDB(ctx, &cfg, s3, control, noPage)
+		controlDB, err := openControlDB(ctx, &cfg, s3, control, noPage, &startSteps{})
 		require.NoError(t, err)
 		require.True(t, cfg.Status.S3Working, "S3 stays on")
 		return controlDB
