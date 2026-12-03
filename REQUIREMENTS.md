@@ -1229,10 +1229,15 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   - Pointing at a bar or a day shows a tooltip of its numbers. Tapping an item of a chart's key hides or shows it.
 - **Time of day** is a chart of the 24 hours of the day. Each hour has a bar of the interventions against a low and a
   bar of those against a high, of all the days.
-  - Lines show what the profiles had in force at the start of each hour on the period's last day: the basal (U/hr),
-    the sensitivity, the carb ratio and the low target. A profile switch's percent scales the basal and divides the
-    sensitivity and the carb ratio.
-  - Each line has its own axis. Only the basal line shows at first; tapping its key shows the others.
+  - Lines show what the profiles had in force at the start of each hour on the period's last day: the basal (U/hr)
+    and the low target. A profile switch's percent scales the basal.
+  - Each line has its own axis. Only the basal line shows at first; tapping its key shows the low target.
+- **Sensitivity and carb ratio** is a chart under **Time of day**, of the same 24 hours on the period's last day:
+  - The sensitivity is a line on the left axis, in the settings' glucose units for each U.
+  - The carb ratio is a line on the right axis, in g for each U.
+  - Both lines show at first. Each axis has the colour of its line. A profile switch's percent divides both.
+  - Pointing at an hour shows a tooltip of both. An hour with no profile in force has a gap.
+  - With no sensitivity and no carb ratio, it says "No profile had a sensitivity or a carb ratio in force."
 - **Where interventions come back** shows the places of the day where interventions came back, before **Each day**:
   - A place is hours in a row where interventions against one side were on 2 or more days. It can go past midnight.
   - Places against a low come first, then against a high. Each side has at most 4 places, the most days first.
@@ -1260,7 +1265,7 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   - A month with no data has no sheets. The page numbers count only the sheets shown.
   - If no month has data, the page says there is nothing to print.
 - If a month has data, the last sheet is the Interventions report of the fortnight to today: its figures, and the
-  **Time of day** and **Each day** charts. It does not have **Where interventions come back**, **Each intervention**
+  **Time of day**, **Sensitivity and carb ratio** and **Each day** charts. It does not have **Where interventions come back**, **Each intervention**
   or the link to the Review page, and a day of its chart opens nothing.
 - A clinician sees interventions only on this sheet.
 - No site header, links or period buttons.

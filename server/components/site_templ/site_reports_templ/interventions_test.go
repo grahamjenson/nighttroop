@@ -12,8 +12,9 @@ import (
 
 // The Interventions report's charts are drawn in the AGP graph's colours: its tints below and above the range, and
 // its in range green for the time in range. A day with no glucose has no point of time in range, and
-// tapping a day opens its report. The hours chart has the profile's basal at each hour, and its sensitivity, carb
-// ratio and low target hidden until their key is tapped.
+// tapping a day opens its report. The hours chart has the profile's basal at each hour, and its low target
+// hidden until its key is tapped. The sensitivity and the carb ratio are a chart of their own, both shown, each on
+// its own axis, with a gap at an hour no profile has one.
 func TestInterventionsChartsHaveTheAGPGraphsColours(t *testing.T) {
 	report := &sitemodels.Interventions{
 		Days: []*sitemodels.InterventionDay{{Date: "2026-01-30", TimeInRange: new(72.5), Low: 1}, {Date: "2026-01-31", High: 2}},
@@ -30,7 +31,17 @@ func TestInterventionsChartsHaveTheAGPGraphsColours(t *testing.T) {
 	require.Contains(t, hours, `"value":3`)
 	require.Contains(t, hours, `"value":0.8`)
 	require.Contains(t, hours, `"step":"middle"`)
-	require.Contains(t, hours, `"selected":{"Basal (U/hr)":true,"Carb ratio (g/U)":false,"Low target ()":false,"Sensitivity (/U)":false}`)
+	require.Contains(t, hours, `"selected":{"Basal (U/hr)":true,"Low target ()":false}`)
+	require.NotContains(t, hours, "Carb ratio")
+	require.True(t, hasRatios(report))
+	ratios := ratiosChart(t.Context(), report).RenderSnippet().Option
+	require.Contains(t, ratios, `"name":"Sensitivity (/U)"`)
+	require.Contains(t, ratios, `"name":"Carb ratio (g/U)"`)
+	require.Contains(t, ratios, `"value":10`)
+	require.Contains(t, ratios, `"value":"-"`)
+	require.Contains(t, ratios, `"formatter":"{value} g"`)
+	require.NotContains(t, ratios, `"selected"`)
+	require.False(t, hasRatios(&sitemodels.Interventions{Hours: []*sitemodels.InterventionHour{{Profile: &sitemodels.ProfileThen{Basal: new(0.8)}}}}))
 	days := daysChart(t.Context(), report, true).RenderSnippet()
 	require.Contains(t, days.Option, `"color":"`+css.Colour("report-in-range")+`"`)
 	require.Contains(t, days.Option, `"value":72.5`)

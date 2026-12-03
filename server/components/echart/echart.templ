@@ -28,7 +28,12 @@ templ Loader() {
 // Chart is a chart filling a box with id: the chart's own element, chartID, then go-echarts' script, which draws it
 // when the page or an htmx swap loads, run once ECharts has loaded
 templ Chart(id, chartID, script string) {
-	<div id={ id } class="h-90 w-full text-xs">
+	@Sized(id, "h-90", chartID, script)
+}
+
+// Sized is a Chart as tall as height, a class, for a chart with less to show
+templ Sized(id, height, chartID, script string) {
+	<div id={ id } class={ height, "w-full text-xs" }>
 		<div id={ chartID } class="h-full w-full"></div>
 		@templ.Raw(whenLoaded(script))
 	</div>
