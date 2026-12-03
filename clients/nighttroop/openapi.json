@@ -329,6 +329,15 @@
         "responses": { "200": { "$ref": "#/components/responses/InterventionsResult" }, "default": { "$ref": "#/components/responses/Error" } }
       }
     },
+    "/data/alarm-events": {
+      "get": {
+        "operationId": "ListAlarmEvents", "tags": ["Site"],
+        "summary": "Alarm Events, what happened to the alarms of each identity of the site, the newest first; admins only. Read only.",
+        "description": "It pages through the newest 1000 events: after them, a page is empty.",
+        "parameters": [{ "$ref": "#/components/parameters/Limit" }, { "$ref": "#/components/parameters/Skip" }],
+        "responses": { "200": { "$ref": "#/components/responses/AlarmEventList" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
     "/cold-storage": {
       "get": {
         "operationId": "ListColdDays", "tags": ["Site"],
@@ -714,6 +723,7 @@
       "ReviewResult": { "description": "The records to give a reason", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/Review" } } } } } },
       "ReviewReasonResult": { "description": "The reason given", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/ReviewReason" } } } } } },
       "InterventionsResult": { "description": "The interventions of the last days", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/Interventions" } } } } } },
+      "AlarmEventList": { "description": "A page of the site's alarm events", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "type": "array", "items": { "$ref": "#/components/schemas/AlarmEvent" } } } } } } },
       "ColdDaysResult": { "description": "A page of the site's cold days", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/ColdDays" } } } } } },
       "ColdDayResult": { "description": "One cold day, with its points", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/ColdDay" } } } } } },
       "SiteUsageResult": { "description": "The site's storage", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/SiteUsage" } } } } } },
@@ -1212,6 +1222,21 @@
           "carb_ratio": { "allOf": [{ "$ref": "#/components/schemas/Span" }], "nullable": true },
           "low_target": { "allOf": [{ "$ref": "#/components/schemas/Span" }], "nullable": true },
           "high_target": { "allOf": [{ "$ref": "#/components/schemas/Span" }], "nullable": true }
+        }
+      },
+      "AlarmEvent": {
+        "type": "object",
+        "description": "One thing that happened to an alarm of an identity",
+        "required": ["id", "identity_id", "identity_name", "alarm_type", "kind", "until_at", "details", "occurred_at"],
+        "properties": {
+          "id": { "type": "string" },
+          "identity_id": { "type": "integer", "format": "int64" },
+          "identity_name": { "type": "string", "nullable": true, "description": "The name of the identity, null if the site no longer has it" },
+          "alarm_type": { "type": "string", "description": "The alarm, e.g. urgent_low" },
+          "kind": { "type": "string", "enum": ["started", "cleared", "snoozed", "pushed"] },
+          "until_at": { "type": "integer", "format": "int64", "nullable": true, "description": "When a snooze ends, in ms" },
+          "details": { "type": "object", "nullable": true, "additionalProperties": true, "description": "Of started: the rule and the value of each of its variables. Of pushed: the registration, its app, the notification, and the error if it was not sent." },
+          "occurred_at": { "type": "integer", "format": "int64", "description": "When it happened, in ms" }
         }
       },
       "ColdDays": {

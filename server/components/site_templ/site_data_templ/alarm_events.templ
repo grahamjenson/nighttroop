@@ -1,0 +1,70 @@
+package site_data_templ
+
+import (
+	"fmt"
+	"strings"
+
+	"nighttroop.t1d.nz/models/sitemodels"
+	"nighttroop.t1d.nz/server/components/listpage"
+	"nighttroop.t1d.nz/server/components/pager"
+	"nighttroop.t1d.nz/server/components/ui/table"
+	"nighttroop.t1d.nz/utils/i18n"
+)
+
+// alarmEventIdentity is the name of an alarm event's identity, or its ID when the site no longer has it
+func alarmEventIdentity(event *sitemodels.AlarmEvent) string {
+	if event.IdentityName == nil {
+		return fmt.Sprint(event.IdentityID)
+	}
+	return *event.IdentityName
+}
+
+// alarmDetails shows the <, > and & of an event's details, as its rule has, which JSON writes as codes
+var alarmDetails = strings.NewReplacer(`\u003c`, "<", `\u003e`, ">", `\u0026`, "&")
+
+// AlarmEvents is one page of what happened to the alarms of the site's identities, the newest first, for its admins
+// to look at: each event as it was recorded, its alarm and kind as the code names them and its details as JSON
+templ AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) {
+	@listpage.Page(listpage.Props{
+		ID:          "site--alarm-events",
+		Title:       i18n.T(ctx, "site.nav.pages.alarm_events"),
+		Description: i18n.T(ctx, "site.data.alarm_events.about"),
+		Table: listpage.TableProps{
+			ID:      "site--alarm-events--table",
+			Static:  true,
+			Rows:    len(events),
+			EmptyID: "site--alarm-events--none",
+			Empty:   i18n.T(ctx, "site.data.alarm_events.empty"),
+			Columns: []table.Column{
+				{Label: i18n.T(ctx, "site.data.common.time")}, {Label: i18n.T(ctx, "site.data.alarm_events.identity")}, {Label: i18n.T(ctx, "site.data.alarm_events.alarm")},
+				{Label: i18n.T(ctx, "site.data.alarm_events.kind")}, {Label: i18n.T(ctx, "site.data.alarm_events.until")}, {Label: i18n.T(ctx, "site.data.alarm_events.details")},
+			},
+		},
+		Pager: &pager.Props{ID: "site--alarm-events", Path: "/data/alarm-events", Count: len(events), Skip: skip, Limit: limit},
+	}) {
+		for _, event := range events {
+			@table.Row(table.RowProps{ID: "site--alarm-event--" + event.ID, Attributes: templ.Attributes{"data-kind": event.Kind, "data-alarm": event.AlarmType}}) {
+				@table.Cell() {
+					{ formatReadingDate(ctx, event.OccurredAt) }
+				}
+				@table.Cell() {
+					{ alarmEventIdentity(event) }
+				}
+				@table.Cell() {
+					{ event.AlarmType }
+				}
+				@table.Cell() {
+					{ event.Kind }
+				}
+				@table.Cell() {
+					if event.UntilAt != nil {
+						{ formatReadingDate(ctx, *event.UntilAt) }
+					}
+				}
+				@table.Cell(table.CellProps{Class: "min-w-64 whitespace-normal break-all font-mono text-xs"}) {
+					{ alarmDetails.Replace(string(event.Details)) }
+				}
+			}
+		}
+	}
+}

@@ -125,7 +125,10 @@
     1. P3: Urgent alarms as time-sensitive or critical alerts (APNs `interruption-level`, which needs the app's
        entitlement; FCM `priority` and a channel), and a sound for each alarm
     1. P3: Alarm pushes in the identity's language (`settings.Language`), and with the reading that set the alarm off
-    1. P3: Show an identity its alarm events, with the pushes and why one was not sent
+    1. P3: Show an identity its own alarm events, with the pushes and why one was not sent: the Alarm Events page
+       (`/data/alarm-events`) shows them only to an admin
+    1. P4: Alarm Events page: filter by identity, alarm and kind, page past the newest 1000 by date, and show the
+       alarm's name in the identity's language
     1. P4: Alarm pushes share the half of the push limit that test pushes use, so many test pushes can stop an alarm
        push: give alarms their own part of the limit
     1. P4: When the apps support it, clear an alarm's notification with a silent push, not a "cleared" one
