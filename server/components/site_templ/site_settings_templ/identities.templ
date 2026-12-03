@@ -41,9 +41,10 @@ var roleLabels = map[consts.IdentityRole]string{
 }
 
 // deviceClient is a Nightscout client a device can be added for, with how to set it up. In a step, *Name* is a menu
-// or field in the client, shown in bold, and {url}, {token}, {xdrip} and {nightguard} are values to enter, shown with
-// a button to copy them: the site's Nightscout URL, the device's Nightscout token, and the URL with the token in it
-// that xDrip+ and Nightguard take. Its Steps are message ids, and its Label its name, which Other's is not.
+// or field in the client, shown in bold, and {url}, {token}, {xdrip}, {nightguard} and {link} are values to enter,
+// shown with a button to copy them: the site's Nightscout URL, the device's Nightscout token, and the URL with the
+// token in it that xDrip+, Nightguard and T1D Carer take. Its Steps are message ids, and its Label its name, which
+// Other's is not.
 type deviceClient struct {
 	Value, Label string
 	Steps        []string
@@ -78,7 +79,7 @@ func clientLabel(ctx context.Context, client deviceClient) string {
 
 // valueNames are the messages naming the values in the steps, for their copy buttons
 var valueNames = map[string]string{"url": "site.settings.identities.values.url", "token": "site.settings.identities.values.token", "xdrip": "site.settings.identities.values.xdrip",
-	"nightguard": "site.settings.identities.values.nightguard"}
+	"nightguard": "site.settings.identities.values.nightguard", "link": "site.settings.identities.values.link"}
 
 // stepPart is a piece of a step: text, in bold when it names a menu or field, or a value to copy, with its name
 type stepPart struct {
@@ -124,7 +125,7 @@ func clientSteps(ctx context.Context, identity *sitemodels.UserIdentity) (device
 	if _, after, ok := strings.Cut(host, "://"); ok {
 		host = after
 	}
-	values := map[string]string{"url": url, "token": token, "xdrip": "https://" + token + "@" + host + "/api/v1/", "nightguard": url + "/?token=" + token}
+	values := map[string]string{"url": url, "token": token, "xdrip": "https://" + token + "@" + host + "/api/v1/", "nightguard": url + "/?token=" + token, "link": url + "?token=" + token}
 	steps := [][]stepPart{}
 	for _, step := range deviceClients[index].Steps {
 		steps = append(steps, stepParts(ctx, i18n.T(ctx, step), values))
@@ -482,6 +483,7 @@ templ CreateIdentityResponse(url string, identity *sitemodels.UserIdentity, pass
 	<div id="modal-container" class="w-full" hx-swap-oob="innerHTML">
 		@CredentialsModal(url, identity.Name, password, totpSecret, nsToken, false) {
 			@clientGuide(identity)
+			@reportLink(identity)
 			if nsToken != nil && consts.IdentityRole(identity.Role).GetType() == consts.IdentityTypeDevice {
 				@waitingToConnect(identity.Name)
 			}
@@ -558,6 +560,7 @@ templ IdentityReset(url string, identity *sitemodels.UserIdentity, signedOut boo
 	// A device added for an app has that app's setup steps again, with its new token, as the app needs it entered
 	@CredentialsModal(url, identity.Name, identity.Password, identity.TotpSecret, identity.NSToken, signedOut) {
 		@clientGuide(identity)
+		@reportLink(identity)
 	}
 }
 
@@ -712,4 +715,15 @@ templ IdentityUpdated(identity *sitemodels.UserIdentity) {
 
 templ IdentityDeleted() {
 	@successtoast.Toast(i18n.T(ctx, "site.settings.identities.deleted"))
+}
+
+// reportLink is a clinician's link that opens the printable report with no sign in, to copy with its credentials
+templ reportLink(identity *sitemodels.UserIdentity) {
+	if identity.ReportLink != nil {
+		<div id="site--identities--created--report" class="mt-4 w-full space-y-1 text-left text-sm">
+			<p class="font-semibold">{ i18n.T(ctx, "site.settings.identities.report_link") }</p>
+			<p class="text-xs text-gray-500">{ i18n.T(ctx, "site.settings.identities.report_link_note") }</p>
+			@copyValue("site--identities--created--report-link", i18n.T(ctx, "site.settings.identities.report_link"), *identity.ReportLink)
+		</div>
+	}
 }

@@ -1,0 +1,54 @@
+INCLUDE steps/new_site_admin.steps
+
+// The virtual connector fills its last 30 minutes, so the report has glucose
+CLICK #site--settings-menu
+CLICK #site--nav--menu--connectors
+ASSERT_STATUS 200
+CLICK #site--settings--virtual-connector--add
+CLICK #site--settings--virtual-connector--submit
+ASSERT_TEXT_VISIBLE Connector Updated
+RUN_BACKGROUND_JOBS
+
+// An admin adds a clinician as a user. Its credentials have a report link to copy, which says it works with no sign
+// in until the clinician's password is reset, or they are disabled or deleted.
+CLICK #site--settings-menu
+CLICK #site--nav--menu--settings
+CLICK #site--settings--identities-button
+CLICK #site--identities--add-user-button
+CLICK #site--identities--add-user--form label:has(#site--identities--add-user--role-clinician)
+INPUT #site--identities--add-user--name doctor
+CLICK #site--identities--add-user--submit
+ASSERT_STATUS 201
+ASSERT_VISIBLE #site--identities--created--report >> text=Report link
+ASSERT_VISIBLE #site--identities--created--report >> text=Opens the printable report with no sign in
+ASSERT_VISIBLE #site--identities--created--report-link >> text=/\/report\?token=/
+ASSERT_VISIBLE #site--identities--created--report-link + [data-copy-button]
+SCREENSHOT report_link
+SAVE_TEXT #site--identities--created--report-link report_link
+CLICK "I Have Saved These"
+CLICK #site--identities--close
+
+// Resetting the clinician's password shows a new report link with its new password, and the link before stops working
+CLICK #site--identities--doctor--manage
+CLICK #site--identities--doctor--reset-password
+ASSERT_STATUS 200
+ASSERT_VISIBLE #site--identities--created--password
+ASSERT_VISIBLE #site--identities--created--report-link >> text=/\/report\?token=/
+SAVE_TEXT #site--identities--created--report-link new_report_link
+CLICK "I Have Saved These"
+CLICK #site--identities--close
+
+// Signed out, the link before is refused
+CLEAR_COOKIE user_token
+GOTO {{ .report_link }}
+ASSERT_TEXT_VISIBLE This link to the report does not work
+
+// The new link opens the printable report, with no sign in and nothing to sign out of
+GOTO {{ .new_report_link }}
+ASSERT_PATH /report
+ASSERT_VISIBLE #site--print>section:last-of-type>footer
+ASSERT_VISIBLE #site--print--overview-{{ month 0 }}
+ASSERT_VISIBLE #site--print--print
+ASSERT_NOT_VISIBLE #site--print--logout
+ASSERT_NOT_VISIBLE #site--settings-menu
+SCREENSHOT report_by_link

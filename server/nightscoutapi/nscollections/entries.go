@@ -128,13 +128,10 @@ func (c EntriesCollection) Delete(q *sitedb.Queries, ctx context.Context, identi
 	return q.SoftDeleteGlucoseReading(ctx, sitedb.SoftDeleteGlucoseReadingParams{ID: identifier})
 }
 
-// DeleteType deletes the entries of the type, and when permanent those already soft deleted too. A request deletes at
-// most a search's worth, the newest first, and says how many: the rest are deleted by asking again.
-func (c EntriesCollection) DeleteType(q *sitedb.Queries, ctx context.Context, typeString string, permanent bool) (sql.Result, error) {
-	if permanent {
-		return q.HardDeleteGlucoseReadingsByType(ctx, sitedb.HardDeleteGlucoseReadingsByTypeParams{ReadingType: typeString, Limit: apiquery.MaxQueryLimit})
-	}
-	return q.SoftDeleteGlucoseReadingsByType(ctx, sitedb.SoftDeleteGlucoseReadingsByTypeParams{ReadingType: typeString, Limit: apiquery.MaxQueryLimit})
+// HardDeleteType deletes the entries of the type for good, soft deleted ones too. A request deletes at most a search's
+// worth, the newest first, and says how many: the rest are deleted by asking again.
+func (c EntriesCollection) HardDeleteType(q *sitedb.Queries, ctx context.Context, typeString string) (sql.Result, error) {
+	return q.HardDeleteGlucoseReadingsByType(ctx, sitedb.HardDeleteGlucoseReadingsByTypeParams{ReadingType: typeString, Limit: apiquery.MaxQueryLimit})
 }
 
 // RewriteModel keeps the reading's notes and reason, from the site, and how it was measured, which an entry does not have

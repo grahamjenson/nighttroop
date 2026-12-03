@@ -117,6 +117,9 @@ func (s stored[NS]) AppendJSON(dst []byte, v3 bool, only []string) []byte {
 					value = quote(label)
 				}
 			}
+			if name == "store" && len(s.unitsLabels) > 0 {
+				value = storeUnits(value, s.unitsLabels)
+			}
 			if !slices.ContainsFunc(server, func(f field) bool { return f.name == name }) {
 				add(name, value)
 			}
@@ -237,6 +240,27 @@ func quote(s string) []byte {
 // knows only mg/dl and mmol, and xDrip4iOS reads a BG check's glucose as mg/dL only when its units are exactly mg/dl, so
 // it saw 110 come back as 1982 and uploaded it again every 15 seconds
 var nightscoutUnits = map[string]string{string(consts.UnitsMGDL): "mg/dl", string(consts.UnitsMMOLL): "mmol"}
+
+// storeUnits is a profile store with the units of each of its profiles spelt by labels, as the document's own units
+// are: AAPS and T1D Carer read a profile's own units, and read every spelling but mmol as mg/dL, so a profile in mmol/L
+// had targets of 5 mg/dL. A store that is not profiles by name is as it was.
+func storeUnits(store []byte, labels map[string]string) []byte {
+	var profiles map[string]map[string]json.RawMessage
+	if json.Unmarshal(store, &profiles) != nil {
+		return store
+	}
+	changed := false
+	for _, profile := range profiles {
+		units := ""
+		if json.Unmarshal(profile["units"], &units) == nil && labels[units] != "" {
+			profile["units"], changed = quote(labels[units]), true
+		}
+	}
+	if spelt, err := json.Marshal(profiles); changed && err == nil {
+		return spelt
+	}
+	return store
+}
 
 // unitsLabels are how the Nightscout API writes each units for the identity's device, where it is not as Nighttroop
 // writes them: Nightscout's spelling for every device but Loop, which reads only Nighttroop's, mg/dL and mmol/L

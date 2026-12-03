@@ -304,6 +304,33 @@ func TestDeleteUnusedSitesRecordsEvent(t *testing.T) {
 	require.Equal(t, `{"reason":"unused"}`, *events[0].Attributes)
 }
 
+// A site deleted as never used has the tokens of its push credentials forgotten: the FCM one holds the credential's
+// key in memory, which would otherwise stay until 4096 other credentials are used
+func TestDeleteUnusedSitesForgetsThePushCredentialsTokens(t *testing.T) {
+	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
+	ctx, siteID := t.Context(), site.SiteDB.Subdomain
+	kept, err := controlDB.CreateSite(ctx)
+	require.NoError(t, err)
+	credentials := map[string]int64{}
+	for _, id := range []string{siteID, kept.SiteDB.Subdomain} {
+		credential, err := controlDB.Queries.CreatePushCredential(ctx, controldb.CreatePushCredentialParams{SiteID: &id, Name: "mine",
+			Provider: consts.PushProviderFCM, TeamOrProjectID: "project", SecretEnc: new("secret"), AppsJson: `["t1dcarer"]`,
+			CreatedByIdentityName: "admin"})
+		require.NoError(t, err)
+		credentials[id] = credential.ID
+	}
+	// The other site was written to, so it is in use and is kept
+	require.NoError(t, controlDB.Queries.UpdateSiteDateFlags(ctx, controldb.UpdateSiteDateFlagsParams{LastWriteAt: new(time.Now().UnixMilli()), ID: kept.SiteDB.Subdomain}))
+	jobs := backup_sites.SetupBackupSiteJob(controlDB, cfg, &s3utils.S3Client{ServerConfig: cfg})
+	jobs.DeleteAfterInactivity = -time.Minute
+	forgotten := []int64{}
+	jobs.Forget = func(credentialID int64) { forgotten = append(forgotten, credentialID) }
+
+	require.NoError(t, jobs.DeleteUnusedSites(ctx))
+
+	require.Equal(t, []int64{credentials[siteID]}, forgotten, "only the deleted site's push credential")
+}
+
 // A copy that fails leaves the site's last backup: a site archived after the round listed it has its DB closed, and
 // its backup is then its archive, the only one with S3 off
 func TestBackupWrittenSitesKeepsTheLastBackupWhenACopyFails(t *testing.T) {
