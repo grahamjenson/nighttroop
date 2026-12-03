@@ -1250,6 +1250,11 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   If a meal was 4 hours or less before it, that shows also. Example: "Meal, 2 h before".
   - SugarQL rules say if an intervention is 6 hours or less after the one before it (`ChainRules`, `docs/sugarql.md`).
 - With no interventions, the page says "No interventions in this period."
+- If the server deletes rows, a period older than the hot days is made from its cold days. It shows the same
+  interventions, with the same glucose, fall and IOB, as it did while the rows were there.
+  - The records and their reasons are from the days' events. The glucose and the IOB and COB are from their series.
+  - A record that still has a row, deleted or not, is read from its row only.
+  - IOB and COB older than 7 days are always from the cold days, as device statuses are deleted after 7 days.
 - API: `GET /reports/interventions` and `GET /reports/interventions/{id}` return `period`, `start`, `end`,
   `time_in_range`, `low`, `high`, `unsorted`, `days`, `hours`, `places` and `items`. Each hour and each item has the
   `profile` in force then, and each item has `meal_minutes`. A period id that is not one is 404.

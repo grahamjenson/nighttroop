@@ -10,8 +10,9 @@
     1. P3: The Review page looks at the last 14 days and lists at most 100 records, with no pages
     1. P2: The Interventions report by the profile's time blocks, with the basal, ratio and sensitivity of each
     1. P3: The Interventions report of a week beside the week before
-    1. P2: The Interventions report of a period older than the hot days (`RETENTION_HOT_DAYS`) has no interventions,
-       as their rows are deleted: read their records and reasons from the days' cold events
+    1. P3: The Interventions report of a period older than the hot days reads the profiles in force from rows, and
+       the profile switches of those days are deleted, except those that may still be in force: read them from the
+       days' cold events
 1. SugarQL: one query language for the rules of the codebase (see `docs/sugarql.md`, `utils/sugarql`).
     1. P2: Add the loaders of the other metrics (`basal`, `temp_basal`, `intervention`) to `utils/siteseries`
     1. P4: A read of `alarm_events` (`db.AlarmEvents`) gives all kinds, and reads each cold day of its time, also of
