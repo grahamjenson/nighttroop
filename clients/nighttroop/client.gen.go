@@ -26,10 +26,9 @@ const (
 
 // Defines values for AlarmEventKind.
 const (
-	Cleared AlarmEventKind = "cleared"
+	Alarm   AlarmEventKind = "alarm"
 	Pushed  AlarmEventKind = "pushed"
 	Snoozed AlarmEventKind = "snoozed"
-	Started AlarmEventKind = "started"
 )
 
 // Defines values for EventGroupType.
@@ -126,23 +125,25 @@ type AlarmEvent struct {
 	// AlarmType The alarm, e.g. urgent_low
 	AlarmType string `json:"alarm_type"`
 
-	// Details Of started: the rule and the value of each of its variables. Of pushed: the registration, its app, the notification, and the error if it was not sent.
-	Details    *map[string]interface{} `json:"details"`
-	Id         string                  `json:"id"`
-	IdentityId int64                   `json:"identity_id"`
+	// Details Of alarm: the rule and the value of each of its variables, and closed, cleanup when its end is not exact. Of pushed: the registration, its app, the notification, and the error if it was not sent.
+	Details *map[string]interface{} `json:"details"`
+
+	// DurationMs How long the alarm was active, or the snooze lasts, in ms. Null for an alarm that is still active, and for a push.
+	DurationMs *int64 `json:"duration_ms"`
+	Id         string `json:"id"`
+	IdentityId int64  `json:"identity_id"`
 
 	// IdentityName The name of the identity, null if the site no longer has it
-	IdentityName *string        `json:"identity_name"`
-	Kind         AlarmEventKind `json:"kind"`
+	IdentityName *string `json:"identity_name"`
 
-	// OccurredAt When it happened, in ms
+	// Kind alarm: the alarm was active. snoozed: it was snoozed. pushed: it was pushed to a device.
+	Kind AlarmEventKind `json:"kind"`
+
+	// OccurredAt When it started, or happened, in ms
 	OccurredAt int64 `json:"occurred_at"`
-
-	// UntilAt When a snooze ends, in ms
-	UntilAt *int64 `json:"until_at"`
 }
 
-// AlarmEventKind defines model for AlarmEvent.Kind.
+// AlarmEventKind alarm: the alarm was active. snoozed: it was snoozed. pushed: it was pushed to a device.
 type AlarmEventKind string
 
 // CleanGlucoseReading defines model for CleanGlucoseReading.

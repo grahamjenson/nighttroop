@@ -8,6 +8,7 @@ import (
 	"nighttroop.t1d.nz/server/components/listpage"
 	"nighttroop.t1d.nz/server/components/pager"
 	"nighttroop.t1d.nz/server/components/ui/table"
+	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/i18n"
 )
 
@@ -37,7 +38,7 @@ templ AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) {
 			Empty:   i18n.T(ctx, "site.data.alarm_events.empty"),
 			Columns: []table.Column{
 				{Label: i18n.T(ctx, "site.data.common.time")}, {Label: i18n.T(ctx, "site.data.alarm_events.identity")}, {Label: i18n.T(ctx, "site.data.alarm_events.alarm")},
-				{Label: i18n.T(ctx, "site.data.alarm_events.kind")}, {Label: i18n.T(ctx, "site.data.alarm_events.until")}, {Label: i18n.T(ctx, "site.data.alarm_events.details")},
+				{Label: i18n.T(ctx, "site.data.alarm_events.kind")}, {Label: i18n.T(ctx, "site.data.alarm_events.duration")}, {Label: i18n.T(ctx, "site.data.alarm_events.details")},
 			},
 		},
 		Pager: &pager.Props{ID: "site--alarm-events", Path: "/data/alarm-events", Count: len(events), Skip: skip, Limit: limit},
@@ -57,8 +58,8 @@ templ AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) {
 					{ event.Kind }
 				}
 				@table.Cell() {
-					if event.UntilAt != nil {
-						{ formatReadingDate(ctx, *event.UntilAt) }
+					if event.DurationMs != nil {
+						{ display.Duration(ctx, *event.DurationMs) }
 					}
 				}
 				@table.Cell(table.CellProps{Class: "min-w-64 whitespace-normal break-all font-mono text-xs"}) {

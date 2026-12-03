@@ -18,25 +18,25 @@ ASSERT_TEXT_VISIBLE Settings Saved
 POST /data/glucose {"reading": 25, "reading_type": "sgv"}
 RUN_BACKGROUND_JOBS
 
-// The page lists that the alarm started: whose it is, the alarm, and why, its rule and the settings that made it true
+// The page lists the alarm, which is still active, so it has no duration yet: whose it is, the alarm, and why, its rule and the settings that made it true
 GOTO /data/alarm-events
 ASSERT_STATUS 200
 ASSERT_VISIBLE #site--alarm-events section.panel #site--alarm-events--table
-ASSERT_COUNT #site--alarm-events--table tbody tr[data-kind="started"] 1
-ASSERT_VISIBLE #site--alarm-events--table tr[data-kind="started"] >> text="admin"
-ASSERT_VISIBLE #site--alarm-events--table tr[data-kind="started"] >> text="urgent_high"
-ASSERT_VISIBLE #site--alarm-events--table tr[data-kind="started"] >> text=/"rule":"last\(glucose\) > \$urgent_high"/
-ASSERT_VISIBLE #site--alarm-events--table tr[data-kind="started"] >> text=/"urgent_high":/
+ASSERT_COUNT #site--alarm-events--table tbody tr[data-kind="alarm"] 1
+ASSERT_VISIBLE #site--alarm-events--table tr[data-kind="alarm"] >> text="admin"
+ASSERT_VISIBLE #site--alarm-events--table tr[data-kind="alarm"] >> text="urgent_high"
+ASSERT_VISIBLE #site--alarm-events--table tr[data-kind="alarm"] >> text=/"rule":"last\(glucose\) > \$urgent_high"/
+ASSERT_VISIBLE #site--alarm-events--table tr[data-kind="alarm"] >> text=/"urgent_high":/
 // It is only looked at: its rows have no button
 ASSERT_NOT_VISIBLE #site--alarm-events--table button
 
-// The admin snoozes the alarm in the banner. The snooze is the newest event, first, with when it ends.
+// The admin snoozes the alarm in the banner. The snooze is the newest event, first, with how long it is for.
 CLICK #site--alarms--snooze-urgent_high
 ASSERT_STATUS 200
 GOTO /data/alarm-events
 ASSERT_COUNT #site--alarm-events--table tbody tr[data-kind="snoozed"] 1
 ASSERT_VISIBLE #site--alarm-events--table tbody tr >> nth=0 >> text="snoozed"
-ASSERT_VISIBLE #site--alarm-events--table tbody tr >> nth=0 >> text=/\d\d:\d\d.*\d\d:\d\d/
+ASSERT_VISIBLE #site--alarm-events--table tbody tr >> nth=0 >> text=/\b(30 min|29 min \d+ s)\b/
 ASSERT_VISIBLE #site--alarm-events--showing >> text=/1.*2/
 SCREENSHOT alarm_events
 
@@ -46,7 +46,7 @@ ASSERT_COUNT #site--alarm-events--table tbody tr[data-kind] 1
 ASSERT_COUNT #site--alarm-events--table tbody tr[data-kind="snoozed"] 1
 CLICK #site--alarm-events--next
 ASSERT_COUNT #site--alarm-events--table tbody tr[data-kind] 1
-ASSERT_COUNT #site--alarm-events--table tbody tr[data-kind="started"] 1
+ASSERT_COUNT #site--alarm-events--table tbody tr[data-kind="alarm"] 1
 
 HTTP
 // As JSON, it is the same events, the newest first, each with its identity's name and its details
@@ -59,7 +59,8 @@ ASSERT_LENGTH 2 "@result"
 ASSERT_EQUALS "snoozed" "@result.0.kind"
 ASSERT_EQUALS "urgent_high" "@result.1.alarm_type"
 ASSERT_EQUALS "admin" "@result.1.identity_name"
-ASSERT_EQUALS "started" "@result.1.kind"
+ASSERT_EQUALS "alarm" "@result.1.kind"
+ASSERT_EQUALS null "@result.1.duration_ms"
 
 // An identity that is not an admin is refused
 NAME read_only_jwt
