@@ -1225,13 +1225,24 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   `Hypo`, is an intervention also.
 - A record with no reason is not counted. "Records with no reason" shows how many the period has, with a link to
   the Review page.
-- **Interventions and time in range** shows, as the AGP report's metrics: the interventions against a low for each
-  day, and those against a high, each with how many in all; and the period's time in range, against its goal of >70%.
+- An alarm that started and a snooze are each counted beside the interventions. A person must act on each of them.
+  - The alarms are the `alarm` events, and the snoozes the `snoozed` events, of the signed in identity in the
+    site's alarm events. See "Alarm events".
+  - An alarm of each type is counted, on the day and in the hour that it started. A `pushed` event is not counted.
+  - The alarms and snoozes of one identity do not show for another identity.
+  - They are not in **Where interventions come back** or **Each intervention**.
+- **Interventions and time in range** shows, as the AGP report's metrics:
+  - First, how hard the period was: the interventions, alarms and snoozes for each day. Below it is the day with the
+    most of them. Example: "The most in a day: 4, on Thu 3 Dec". If no day has one, it shows no day.
+  - The interventions against a low for each day, and those against a high, each with how many in all.
+  - "Your alarms, a day" and "Your snoozes, a day", each with how many in all.
+  - The period's time in range, against its goal of >70%.
 - The charts use the AGP graph's colours: against a low in its tint below the range, against a high in its tint
-  above the range, and time in range in its in range green. A place has an edge of its side's tint.
+  above the range, and time in range in its in range green. A place has an edge of its side's tint. The alarms are
+  indigo and the snoozes are grey.
   - Pointing at a bar or a day shows a tooltip of its numbers. Tapping an item of a chart's key hides or shows it.
-- **Time of day** is a chart of the 24 hours of the day. Each hour has a bar of the interventions against a low and a
-  bar of those against a high, of all the days.
+- **Time of day** is a chart of the 24 hours of the day. Each hour has a bar of the interventions against a low, a
+  bar of those against a high, a bar of the alarms and a bar of the snoozes, of all the days.
   - Lines show what the profiles had in force at the start of each hour on the period's last day: the basal (U/hr)
     and the low target. A profile switch's percent scales the basal.
   - Each line has its own axis. Only the basal line shows at first; tapping its key shows the low target.
@@ -1251,8 +1262,9 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
       force at its interventions.
   - The page shows these as facts. It does not recommend a change to the profile.
   - With no places, it says "No hour of the day had interventions against the same side on 2 or more days."
-- **Each day** is a chart of each day to today: a bar of its interventions against a low and one against a high, and
-  its time in range as a line on a percent axis. Tapping a day opens the AGP report of that day.
+- **Each day** is a chart of each day to today: a bar of its interventions against a low, one against a high, one of
+  its alarms and one of its snoozes, and its time in range as a line on a percent axis. Tapping a day opens the AGP
+  report of that day.
 - **Each intervention** lists them, newest first: the time, Low or High, the record, the glucose reading, IOB and
   COB of its time, and the intervention before it if that was 6 hours or less before. Example: "High, 3 h before".
   If a meal was 4 hours or less before it, that shows also. Example: "Meal, 2 h before".
@@ -1264,8 +1276,9 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   - A record that still has a row, deleted or not, is read from its row only.
   - IOB and COB older than 7 days are always from the cold days, as device statuses are deleted after 7 days.
 - API: `GET /reports/interventions` and `GET /reports/interventions/{id}` return `period`, `start`, `end`,
-  `time_in_range`, `low`, `high`, `unsorted`, `days`, `hours`, `places` and `items`. Each hour and each item has the
-  `profile` in force then, and each item has `meal_minutes`. A period id that is not one is 404.
+  `time_in_range`, `low`, `high`, `unsorted`, `alarms`, `snoozes`, `days`, `hours`, `places` and `items`. Each day
+  and each hour has its `alarms` and `snoozes`. Each hour and each item has the `profile` in force then, and each
+  item has `meal_minutes`. A period id that is not one is 404.
 
 #### Printable report
 
@@ -1987,6 +2000,8 @@ The site's DB records what happens to each alarm of each identity, in `alarm_eve
   - The `alarm_snoozed` event of Logs & Events does not change.
 - Each alarm push records one `pushed` event. See "Alarm pushes".
 - The summary shows the snoozes of the signed in identity. See "Alarm periods".
+- The Interventions report counts the `alarm` and `snoozed` events of the signed in identity. See "Interventions
+  report".
 - No page and no API shows the other events yet, but Cold Storage, to an admin, after their day is packaged.
 - An alarm event is a row for 7 days. If `RETENTION_HOT_DAYS` is less than 7, it is a row for that number of days.
   - An open `alarm` event is a row until it is closed, for any number of days.
@@ -3406,6 +3421,13 @@ device statuses harder:
 
 - An identity has one of these roles, and a control identity is an admin or a reader. The server stores no other role,
   however the identity is made (the site pages, AAPS pairing, setup or recovery).
+  - The control DB does not list the roles of a site's identities, so a new role needs no migration. The server's
+    code refuses a role it does not know.
+  - If a row has a role the code does not know, the identity can do nothing: each request it makes gets 401 or 403.
+- A connector has one of the types the code knows (`nightscout`, `dexcom`, `libre`, `virtual`). The control DB does
+  not list them.
+  - A connector cannot be made with another type (400).
+  - If a row has a type the code does not know, its sync fails with an error, which the Connectors page shows.
 - A Caregiver device is for a carer's or follower's app, such as LoopFollow, Nightguard or T1D Carer. On the
   Nightscout API:
   - It reads everything.

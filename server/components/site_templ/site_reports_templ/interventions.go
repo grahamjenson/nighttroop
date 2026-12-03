@@ -17,17 +17,20 @@ import (
 )
 
 // The Interventions report's colours are the AGP graph's: against a low and against a high the tints it fills below
-// and above the range with, the time in range its in range green, and the profile's settings each a colour of its own (see hourSettings)
+// and above the range with, the time in range its in range green, and the profile's settings each a colour of its own
+// (see hourSettings). The alarms and the snoozes are not of a side, so have colours that are not glucose's.
 var (
 	glucoseLow    = css.Colour("glucose-low")
 	glucoseHigh   = css.Colour("glucose-high")
 	reportInRange = css.Colour("report-in-range")
 	agpTint       = opts.Float(0.5)
+	countSeries   = []string{"site.reports.interventions.low", "site.reports.interventions.high", "site.reports.interventions.alarms", "site.reports.interventions.snoozes"}
+	countColours  = []string{glucoseLow, glucoseHigh, css.Colour("indigo-500"), css.Colour("slate-400")}
 )
 
-// interventionsChart is a chart of interventions against a low and a high, a pair of bars at each of labels, with a
-// tooltip of both at the one pointed at, and a key that hides either when tapped
-func interventionsChart(ctx context.Context, labels []string, names []string, low, high []int64) *charts.Bar {
+// interventionsChart is a chart of interventions against a low and a high, of alarms and of snoozes (countSeries), a
+// bar of each at each of labels, with a tooltip of them all at the one pointed at, and a key that hides any when tapped
+func interventionsChart(ctx context.Context, labels []string, names []string, counts ...[]int64) *charts.Bar {
 	bars := func(counts []int64) []opts.BarData {
 		data := make([]opts.BarData, len(counts))
 		for i, count := range counts {
@@ -45,9 +48,10 @@ func interventionsChart(ctx context.Context, labels []string, names []string, lo
 		charts.WithYAxisOpts(opts.YAxis{Type: "value", Min: 0, MinInterval: 1,
 			SplitLine: &opts.SplitLine{Show: opts.Bool(true), LineStyle: &opts.LineStyle{Type: "dashed", Color: gray200}}}),
 	)
-	chart.SetXAxis(labels).
-		AddSeries(i18n.T(ctx, "site.reports.interventions.low"), bars(low), charts.WithItemStyleOpts(opts.ItemStyle{Color: glucoseLow, Opacity: agpTint})).
-		AddSeries(i18n.T(ctx, "site.reports.interventions.high"), bars(high), charts.WithItemStyleOpts(opts.ItemStyle{Color: glucoseHigh, Opacity: agpTint}))
+	chart.SetXAxis(labels)
+	for i, series := range countSeries {
+		chart.AddSeries(i18n.T(ctx, series), bars(counts[i]), charts.WithItemStyleOpts(opts.ItemStyle{Color: countColours[i], Opacity: agpTint}))
+	}
 	chart.AddJSFuncs("window.addEventListener('resize', function() { %MY_ECHARTS%.resize(); });")
 	return chart
 }
@@ -57,15 +61,16 @@ func interventionsChart(ctx context.Context, labels []string, names []string, lo
 // its own that is not drawn, shown when its key is tapped. The sensitivity and the carb ratio are in ratiosChart.
 func hoursChart(ctx context.Context, report *sitemodels.Interventions) *charts.Bar {
 	var labels, names []string
-	var low, high []int64
+	var low, high, alarms, snoozes []int64
 	for _, hour := range report.Hours {
 		label := hourLabel(ctx, int(hour.Hour))
 		labels, names = append(labels, label), append(names, label)
 		low, high = append(low, hour.Low), append(high, hour.High)
+		alarms, snoozes = append(alarms, hour.Alarms), append(snoozes, hour.Snoozes)
 	}
-	chart := interventionsChart(ctx, labels, names, low, high)
-	// Room for two rows of keys below it
-	chart.GridList[0].Bottom = "80"
+	chart := interventionsChart(ctx, labels, names, low, high, alarms, snoozes)
+	// Room for three rows of keys below it, as a printed sheet is narrow
+	chart.GridList[0].Bottom = "104"
 	shown := map[string]bool{}
 	line := charts.NewLine()
 	line.SetXAxis(labels)
@@ -165,20 +170,21 @@ var (
 // With links, tapping a day opens the AGP report of that day, its glucose, as the Interventions report is not of a day.
 func daysChart(ctx context.Context, report *sitemodels.Interventions, links bool) *charts.Bar {
 	var labels, names, paths []string
-	var low, high []int64
+	var low, high, alarms, snoozes []int64
 	inRange := []opts.LineData{}
 	for _, day := range report.Days {
 		date, _ := time.Parse(time.DateOnly, day.Date)
 		labels, names = append(labels, date.Format("2 Jan")), append(names, date.Format(display.DayLayout))
 		paths = append(paths, "'/reports/agp/day-"+day.Date+"'")
 		low, high = append(low, day.Low), append(high, day.High)
+		alarms, snoozes = append(alarms, day.Alarms), append(snoozes, day.Snoozes)
 		percent := opts.LineData{Name: date.Format(display.DayLayout), Value: "-"}
 		if day.TimeInRange != nil {
 			percent.Value = *day.TimeInRange
 		}
 		inRange = append(inRange, percent)
 	}
-	chart := interventionsChart(ctx, labels, names, low, high)
+	chart := interventionsChart(ctx, labels, names, low, high, alarms, snoozes)
 	chart.ExtendYAxis(opts.YAxis{Type: "value", Min: 0, Max: 100, Position: "right", AxisLabel: &opts.AxisLabel{Formatter: "{value}%"},
 		SplitLine: &opts.SplitLine{Show: opts.Bool(false)}})
 	line := charts.NewLine()
@@ -247,4 +253,19 @@ var (
 // ofCount is how many of a place's interventions had something
 func ofCount(ctx context.Context, some, count int64) string {
 	return i18n.T(ctx, "site.reports.interventions.of_count", i18n.Data{"Some": some, "Count": count})
+}
+
+// burden is how hard the period was: its interventions, alarms and snoozes in all, and a note of the day that had the
+// most of them, "" when no day had one
+func burden(ctx context.Context, report *sitemodels.Interventions) (int64, string) {
+	var all, most int64
+	note := ""
+	for _, day := range report.Days {
+		count := day.Low + day.High + day.Alarms + day.Snoozes
+		if all += count; count > most {
+			date, _ := time.Parse(time.DateOnly, day.Date)
+			most, note = count, i18n.T(ctx, "site.reports.interventions.most_day", i18n.Data{"Count": count, "Day": date.Format(display.ShortDayLayout)})
+		}
+	}
+	return all, note
 }
