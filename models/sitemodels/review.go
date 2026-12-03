@@ -77,6 +77,10 @@ type Interventions struct {
 	Low      int64 `json:"low"`
 	High     int64 `json:"high"`
 	Unsorted int64 `json:"unsorted"`
+	// Alarms are how many alarms of the identity that reads it started, and Snoozes how many times it snoozed one
+	// (db.AlarmEvents): each is one more thing to do, so they are counted beside the interventions
+	Alarms  int64 `json:"alarms"`
+	Snoozes int64 `json:"snoozes"`
 	// Days are each of the days to today, the oldest first, and Hours each hour of the day, in the site's timezone
 	Days  []*InterventionDay  `json:"days"`
 	Hours []*InterventionHour `json:"hours"`
@@ -87,19 +91,24 @@ type Interventions struct {
 	Items []*ReviewItem `json:"items"`
 }
 
-// InterventionDay is a day's time in range, a percent, nil with no readings, beside its interventions
+// InterventionDay is a day's time in range, a percent, nil with no readings, beside its interventions, alarms and
+// snoozes
 type InterventionDay struct {
 	Date        string   `json:"date"`
 	TimeInRange *float64 `json:"time_in_range"`
 	Low         int64    `json:"low"`
 	High        int64    `json:"high"`
+	Alarms      int64    `json:"alarms"`
+	Snoozes     int64    `json:"snoozes"`
 }
 
-// InterventionHour is the interventions of all the days that were in one hour of the day, 0 to 23, and what the
-// profiles had in force at its start on the period's last day, nil with none
+// InterventionHour is the interventions, alarms and snoozes of all the days that were in one hour of the day, 0 to
+// 23, and what the profiles had in force at its start on the period's last day, nil with none
 type InterventionHour struct {
 	Hour    int64        `json:"hour"`
 	Low     int64        `json:"low"`
 	High    int64        `json:"high"`
+	Alarms  int64        `json:"alarms"`
+	Snoozes int64        `json:"snoozes"`
 	Profile *ProfileThen `json:"profile"`
 }

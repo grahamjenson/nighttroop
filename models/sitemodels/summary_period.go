@@ -56,6 +56,10 @@ type SiteSummaryPeriod struct {
 // rather than the calendar week or fortnight a summary period is, which may have only begun
 var ReportDays = map[string]int{"week": 7, "fortnight": 14}
 
+// InterventionPeriods are the periods the Interventions report is of: a day or a week has too few interventions to
+// show where they come back
+var InterventionPeriods = []string{"fortnight", "month"}
+
 // SummaryPeriodFromDB is the site model of a summary period, with its glucose and AGP in the site context's units
 func SummaryPeriodFromDB(row *SummaryRow, siteContext *httputils.SiteContext) *SiteSummaryPeriod {
 	day := SummaryDailyFromDB(row, siteContext)

@@ -25,11 +25,6 @@ import (
 
 type IdentitiesCollection struct{}
 
-var identityRoles = []consts.IdentityRole{
-	consts.IdentityRoleAdmin, consts.IdentityRoleUser, consts.IdentityRoleUserReadOnly, consts.IdentityRoleClinician,
-	consts.IdentityRoleDevicePWDPhone, consts.IdentityRoleDeviceRead, consts.IdentityRoleDeviceReadWrite,
-}
-
 // mgdlClients are the Nightscout clients a device can be added for that need glucose in mg/dL, so a device added for one
 // has its own units set to mg/dL whatever the site's. Any other device, "other", follows the site.
 var mgdlClients = []string{"aaps", consts.AAPSClient, "trio", "loop", "xdrip", "xdrip4ios", "sugarpixel", "t1dcarer"}
@@ -67,7 +62,7 @@ func (s *IdentitiesCollection) CreateRow(ctx context.Context, collectionTx *site
 		return nil, apiutils.ErrMissingRequiredFieldWithHint("errors.missing_field.name_and_role")
 	}
 	role := consts.IdentityRole(model.Role)
-	if !slices.Contains(identityRoles, role) {
+	if !role.Known() {
 		return nil, apiutils.ErrBadBodyWithHint(i18n.NewError("errors.identities.unknown_role", i18n.Data{"Role": model.Role}))
 	}
 	if model.Client != "" && model.Client != "other" && !slices.Contains(mgdlClients, model.Client) && !slices.Contains(followClients, model.Client) {

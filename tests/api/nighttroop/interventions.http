@@ -77,23 +77,65 @@ ASSERT_EQUALS "insulin" "@result.items.2.kind"
 ASSERT_EQUALS "high" "@result.items.2.intervention"
 ASSERT_EQUALS null "@result.items.2.previous"
 
-// A report of another period, as the AGP report's: the day today has them all, and the week before today has none
-NAME interventions_today
+// A report of another fortnight, or of a month, as the AGP report's: the fortnight before today has none
+NAME interventions_fortnight_before
+GET http://{{ site }}/reports/interventions/fortnight-{{ date -14 }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_EQUALS "fortnight" "@result.period"
+ASSERT_LENGTH 14 "@result.days"
+ASSERT_LENGTH 0 "@result.items"
+
+NAME interventions_month
+GET http://{{ site }}/reports/interventions/month-{{ date 0 }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_EQUALS "month" "@result.period"
+
+// The report is not of a day or a week: each has too few interventions to show where they come back
+NAME interventions_day
 GET http://{{ site }}/reports/interventions/day-{{ date 0 }}
 H Authorization: Bearer {{ jwt }}
 H Accept: application/json
-ASSERT_STATUS 200
-ASSERT_EQUALS "day" "@result.period"
-ASSERT_LENGTH 1 "@result.days"
+ASSERT_STATUS 404
 
-NAME interventions_week_before
-GET http://{{ site }}/reports/interventions/week-{{ date -7 }}
+NAME interventions_week
+GET http://{{ site }}/reports/interventions/week-{{ date 0 }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 404
+
+// An alarm of the identity that starts, and its snooze, are counted in the report, its day and its hour
+NAME urgent_low_on
+PATCH http://{{ .ns_site }}/api/v3/settings/alarm_urgent_low_enabled
+H Authorization: Bearer {{ jwt }}
+B { "value": true }
+ASSERT_STATUS 200
+
+NAME post_urgent_low
+POST http://{{ .ns_site }}/api/v1/entries?token={{ token }}
+B [{"type":"sgv","sgv":50,"date":{{ itime 0 }}}]
+ASSERT_STATUS 200
+
+RUN_BACKGROUND_JOBS
+
+NAME snooze
+DELETE http://{{ site }}/data/alarms/urgent_low
 H Authorization: Bearer {{ jwt }}
 H Accept: application/json
 ASSERT_STATUS 200
-ASSERT_EQUALS "week" "@result.period"
-ASSERT_LENGTH 7 "@result.days"
-ASSERT_LENGTH 0 "@result.items"
+
+NAME interventions_alarms
+GET http://{{ site }}/reports/interventions
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_EQUALS 1 "@result.alarms"
+ASSERT_EQUALS 1 "@result.snoozes"
+ASSERT_EQUALS 1 "@result.days.13.alarms"
+ASSERT_EQUALS 1 "@result.days.13.snoozes"
 
 // A period that is not one is not found
 NAME interventions_not_a_period
@@ -114,6 +156,9 @@ H Authorization: Bearer {{ .ro_jwt }}
 H Accept: application/json
 ASSERT_STATUS 200
 ASSERT_LENGTH 3 "@result.items"
+// The alarms are those of the identity that reads the report, and this one has none
+ASSERT_EQUALS 0 "@result.alarms"
+ASSERT_EQUALS 0 "@result.snoozes"
 
 NAME interventions_signed_out
 GET http://{{ site }}/reports/interventions

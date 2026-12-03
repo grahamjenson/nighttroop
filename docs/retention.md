@@ -187,30 +187,52 @@ A treatment and its `event_groups` row become one entry.
 
 ### Alarm events
 
-`alarm_events` has one row for each thing that happens to an alarm of an identity. A row is written one time and
-does not change.
+`alarm_events` has one row for each thing that happens to an alarm of an identity. A row has when the thing
+started (`occurred_at`) and how long it lasted (`duration_ms`). `updated_at` is when the row was last written.
 
-| `kind` | When | `details_json` | Written by |
-| --- | --- | --- | --- |
-| `started` | The alarm becomes active | The rule (`rule`) and the settings that made it true (`vars`) | The alarm check |
-| `cleared` | The alarm stops | None | The alarm check |
-| `snoozed` | The identity snoozes the alarm until `until_at` | None | The alarm banner, and a Nightscout ack |
-| `pushed` | The server sends, or cannot send, a push notification of the alarm | The registration (`registration_id`, `app`), `notification` (`started`, `repeated`, `cleared`), `collapse_id`, and `error` if not sent | The alarm check, after it |
+| `kind` | What | `duration_ms` | `details_json` | Written by |
+| --- | --- | --- | --- | --- |
+| `alarm` | The alarm was active from `occurred_at` | Not set while the alarm is active (the row is open). Set when the alarm stops. | The rule (`rule`) and the settings that made it true (`vars`). `closed` is `cleanup` if the cleanup closed the row. | The alarm check |
+| `snoozed` | The identity had the alarm snoozed from `occurred_at` | How long the snooze is. Made shorter if a new snooze replaces it. | None | The alarm banner, and a Nightscout ack |
+| `pushed` | The server sends, or cannot send, a push notification of the alarm | Never set | The registration (`registration_id`, `app`), `notification` (`started`, `repeated`, `cleared`), `collapse_id`, and `error` if not sent | The alarm check, after it |
+
+- **The close.** When an alarm stops, the alarm check sets the `duration_ms` of its open row in one update, with no
+  read: the open `alarm` row of that identity and type that started when the alarm became active. The index
+  `alarm_events_open_idx` has only the open rows.
+- **The cleanup** closes an open row whose alarm is not active. The live DB has the active alarms only while the
+  server runs, so a row stays open if the server stops while its alarm is active. A row also stays open if its close
+  fails. The cleanup writes `"closed":"cleanup"` into `details_json`, because the end is not exact.
+
+  | When | What the cleanup closes | The end it writes |
+  | --- | --- | --- |
+  | An alarm starts | Each open row of that identity and type, in one update with no read | The start of the new row |
+  | The first check of a site after the server starts | Each open row of the site that is not an active alarm of the live DB | The time of that check |
+  | The first check of a site that does not fail, after a check of the site that failed | The same | The time of that check |
+
+- **A snooze ends early only when a new snooze of the same identity and alarm replaces it.** The alarm check does
+  not end a snooze when the alarm stops, or when a louder alarm starts.
 
 - **Hot for 7 days** (`retention.AlarmEventsHotDays`), as a device status is. If `RETENTION_HOT_DAYS` is less than
   7, the rows are hot for that number of days.
 - **Its own cold day:** `kind = 'alarm_events'`. The body has shape `2`, as the day's events have, with the events
   the oldest first and nothing in force. Thus the alarms of a day take no space from the meals and doses of that day.
 - **Built** (`packageAlarmEvents`, `data/db/alarm_events.go`). A day is packaged after it ends, when a row of it was
-  written since the last run.
+  written since the last run (`updated_at`). A row is of the UTC day it started in, for any duration.
 - Unless `RETENTION_DELETE_ROWS` is `false`, a row older than its hot days is deleted when its day's `alarm_events`
-  cold day was written after the row. There is no 24-hour wait: nothing is made from these rows.
-- A day older than its hot days that has a cold day is not packaged again. Its rows are not all there.
-- An event keeps its `id`, `occurred_at`, `identity_id`, `alarm_type`, `kind`, `until_at` and `details_json`.
+  cold day was written after the row was last written. There is no 24-hour wait: nothing is made from these rows.
+- **An open `alarm` row is never deleted.** It stays a row until it is closed, and its day's cold day has it as
+  open. There is at most one for each identity and type.
+- A day older than its hot days that has a cold day does not have all its rows. When it is packaged again, it
+  keeps the events of its cold day, and each row replaces the event with its `id`. Thus a row that was open and is
+  now closed is written closed, and is then deleted.
+- An event keeps its `id`, `occurred_at`, `duration_ms`, `identity_id`, `alarm_type`, `kind` and `details_json`.
+- A cold day written before `duration_ms` has events of the kinds `started` and `cleared`, and `snoozed` events
+  with `until_at`. There is no converter, because no server in production has such a day. The reader does not give
+  the events of a kind it does not know.
 - If a day has more than 16 KB packed, the most important are kept, and the body says how many are not (`dropped`).
   The server logs a warning. The rows of all of them are deleted.
-  - The order: the events of the alarms, the loudest alarm first (urgent low, low, low predicted, urgent high, high,
-    rising fast, falling fast, no data, device battery); then each push.
+  - The order: the `alarm` and `snoozed` events, those of the loudest alarm first (urgent low, low, low predicted,
+    urgent high, high, rising fast, falling fast, no data, device battery); then each push.
   - In one group, the oldest are kept first.
 - **The reader** is `db.AlarmEvents`: the alarm events of a time range, of one identity or of the site, the newest
   first. It reads the rows and the cold days, and gives each event one time.
@@ -445,7 +467,7 @@ Each step is one PR, and the site works after each one.
 | 5c | **Remove the summaries:** the `summary_period` table, the freeze, the builds, **Regenerate summaries**. The stale marks are of cold days | Reports | **Built** |
 | 6 | The delete of packaged rows is for all sites, with one number of hot days. The size limit's thinning changes only device reports. The site has no button to package it. | Usage page | **Built** |
 | 7 | The Storage page; Download Data as CSV; cheaper hot rows | | |
-| 8 | Alarm events: the `alarm_events` table, its own cold day, 7 hot days. The alarm check writes `started` and `cleared` | None yet | **Built** |
+| 8 | Alarm events: the `alarm_events` table, its own cold day, 7 hot days. The alarm check writes each alarm with its start and duration | None yet | **Built** |
 
 `RETENTION_DELETE_ROWS` is `true` by default: the server deletes the packaged rows older than the hot days. Apps get
 the glucose and the treatments of those days from the Nightscout API, the reports read them, and the site's data

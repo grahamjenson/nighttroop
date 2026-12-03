@@ -2,8 +2,8 @@ INCLUDE steps/new_site_admin.steps
 ASSERT_VISIBLE "Nighttroop"
 
 // A new site has no interventions. The report is laid out as the AGP report is: the fortnight to today, with the
-// fortnights before and after and the other periods, then its numbers, and charts of the hours of the day and of
-// each day
+// fortnights before and after and a month, then its numbers, and charts of the hours of the day and of each day. It is
+// not of a day or a week.
 CLICK #site--nav--reports
 CLICK #site--reports--interventions-button
 ASSERT_STATUS 200
@@ -11,8 +11,10 @@ ASSERT_PATH /reports/interventions
 ASSERT_TITLE Interventions · Nighttroop
 ASSERT_VISIBLE #site--reports--previous
 ASSERT_DRAWN #site--reports--next[disabled]
-ASSERT_VISIBLE #site--reports--period-day
+ASSERT_VISIBLE #site--reports--period-fortnight
 ASSERT_VISIBLE #site--reports--period-month
+ASSERT_NOT_VISIBLE #site--reports--period-day
+ASSERT_NOT_VISIBLE #site--reports--period-week
 ASSERT_VISIBLE #site--reports--interventions--none
 ASSERT_DRAWN #site--reports--interventions--hours svg
 ASSERT_DRAWN #site--reports--interventions--days svg
@@ -45,16 +47,17 @@ ASSERT_DRAWN #site--reports--interventions--days >> text=Time in range
 ASSERT_TEXT_EQUALS #site--reports--interventions--unsorted 1
 SCREENSHOT interventions
 
-// A week to today has them too, and the week before it has none
-CLICK #site--reports--period-week
+// The month to today opens, and the fortnight before this one has none
+CLICK #site--reports--period-month
 ASSERT_STATUS 200
 ASSERT_NEW_URL
-ASSERT_COUNT #site--reports--interventions--table tbody tr 2
+ASSERT_NOT_VISIBLE #site--reports--period-week
+CLICK_BACK
 CLICK #site--reports--previous
 ASSERT_STATUS 200
 ASSERT_VISIBLE #site--reports--interventions--none
 ASSERT_NOT_VISIBLE #site--reports--next[disabled]
-SCREENSHOT interventions_week_before
+SCREENSHOT interventions_fortnight_before
 CLICK_BACK
 
 CLICK #site--reports--interventions-button
@@ -90,3 +93,28 @@ ASSERT_TEXT_EQUALS #site--reports--interventions--place--high-10>>[data-place="t
 ASSERT_TEXT_VISIBLE Meal, 2 h before
 ASSERT_IN_VIEW #site--reports--interventions--places
 SCREENSHOT interventions_places
+
+// An alarm that starts and a snooze are each one more thing to do. The admin turns on their urgent low, a reading
+// under it starts it, and they snooze it.
+GOTO /settings/alarms
+ASSERT_STATUS 200
+CLICK #site--alarms--identity--alarm_urgent_low_enabled--switch
+CLICK #site--alarms--identity--save
+ASSERT_STATUS 200
+ASSERT_TEXT_VISIBLE Settings Saved
+POST /data/glucose {"reading": 2.5, "reading_type": "sgv"}
+RUN_BACKGROUND_JOBS
+CLICK #site--alarms--snooze-urgent_low
+ASSERT_STATUS 200
+
+// The report counts the alarm and the snooze beside the 4 interventions, 6 in the 14 days, says which day had the
+// most, and its charts have a bar of each
+CLICK #site--nav--reports
+CLICK #site--reports--interventions-button
+ASSERT_TEXT_EQUALS #site--reports--interventions--alarms 0.07
+ASSERT_TEXT_EQUALS #site--reports--interventions--snoozes 0.07
+ASSERT_TEXT_EQUALS #site--reports--interventions--burden 0.43
+ASSERT_VISIBLE #site--reports--interventions--summary >> text=/The most in a day: \d, on \w+ \d+ \w+/
+ASSERT_DRAWN #site--reports--interventions--hours >> text="Alarms"
+ASSERT_DRAWN #site--reports--interventions--days >> text="Snoozes"
+SCREENSHOT interventions_alarms
