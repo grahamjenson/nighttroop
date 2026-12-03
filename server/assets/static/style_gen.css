@@ -753,9 +753,6 @@
   .w-72 {
     width: calc(var(--spacing) * 72);
   }
-  .w-\[6\.5rem\] {
-    width: 6.5rem;
-  }
   .w-\[calc\(100\%-2rem\)\] {
     width: calc(100% - 2rem);
   }
@@ -1185,6 +1182,10 @@
     border-top-style: var(--tw-border-style);
     border-top-width: 2px;
   }
+  .border-t-4 {
+    border-top-style: var(--tw-border-style);
+    border-top-width: 4px;
+  }
   .border-r {
     border-right-style: var(--tw-border-style);
     border-right-width: 1px;
@@ -1313,6 +1314,9 @@
   }
   .border-t-amber-500 {
     border-top-color: var(--color-amber-500);
+  }
+  .border-t-gray-100 {
+    border-top-color: var(--color-gray-100);
   }
   .border-l-primary {
     border-left-color: var(--primary);
@@ -1825,6 +1829,9 @@
   }
   .pr-8 {
     padding-right: calc(var(--spacing) * 8);
+  }
+  .pb-0\.5 {
+    padding-bottom: calc(var(--spacing) * 0.5);
   }
   .pb-1 {
     padding-bottom: calc(var(--spacing) * 1);
@@ -3166,16 +3173,6 @@
       display: flex;
     }
   }
-  .max-xl\:w-0 {
-    @media (width < 80rem) {
-      width: calc(var(--spacing) * 0);
-    }
-  }
-  .max-xl\:max-w-xs {
-    @media (width < 80rem) {
-      max-width: var(--container-xs);
-    }
-  }
   .max-xl\:min-w-0 {
     @media (width < 80rem) {
       min-width: calc(var(--spacing) * 0);
@@ -3204,17 +3201,6 @@
   .max-xl\:items-center {
     @media (width < 80rem) {
       align-items: center;
-    }
-  }
-  .max-xl\:border-t-8 {
-    @media (width < 80rem) {
-      border-top-style: var(--tw-border-style);
-      border-top-width: 8px;
-    }
-  }
-  .max-xl\:border-t-gray-100 {
-    @media (width < 80rem) {
-      border-top-color: var(--color-gray-100);
     }
   }
   .max-xl\:pt-0 {
@@ -4269,21 +4255,6 @@
       color: inherit;
     }
   }
-  .xl\:\[\&\>td\]\:border-t-8 {
-    @media (width >= 80rem) {
-      &>td {
-        border-top-style: var(--tw-border-style);
-        border-top-width: 8px;
-      }
-    }
-  }
-  .xl\:\[\&\>td\]\:border-t-gray-100 {
-    @media (width >= 80rem) {
-      &>td {
-        border-top-color: var(--color-gray-100);
-      }
-    }
-  }
   .\[\&\>tr\]\:last\:border-b-0 {
     &>tr {
       &:last-child {
@@ -4392,25 +4363,6 @@
   grid-template-rows: minmax(0, 0fr);
   padding-block: 0;
   transition: grid-template-rows 300ms ease-in, padding 300ms ease-in, opacity 300ms, transform 300ms !important;
-}
-[data-review-form] [data-review-suggested] {
-  visibility: hidden;
-}
-[data-review-form] [data-review-accept], [data-review-form]:has(option[data-suggested]:checked) [data-review-save] {
-  display: none;
-}
-[data-review-form]:has(option[data-suggested]:checked) [data-review-suggested] {
-  visibility: visible;
-}
-[data-review-form]:has(option[data-suggested]:checked) [data-review-accept] {
-  display: inline;
-}
-[data-review-form]:has(option[data-suggested]:checked) select {
-  border-color: var(--color-brand-gold);
-  background-color: color-mix(in srgb, #F2B53A 10%, white);
-  @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-brand-gold) 10%, white);
-  }
 }
 .htmx-swapping [data-review-leaving] {
   opacity: 0;

@@ -4,7 +4,7 @@ ASSERT_VISIBLE "Nighttroop"
 
 // Bulk sorting: a person scrolls down a long Review page and saves one record after another. Each saved record
 // fades and goes, and the records around it stay where they are, so the next one's Save is under the pointer.
-// 24 doses, 15 minutes apart this morning, none with a reason: under the day's heading, row n+1 is the dose of n U
+// 24 doses, 15 minutes apart this morning, none with a reason: each is found by its dose
 POST /data/insulin {"dose": 1, "occurred_at": {{ itime 15 }}}
 POST /data/insulin {"dose": 2, "occurred_at": {{ itime 30 }}}
 POST /data/insulin {"dose": 3, "occurred_at": {{ itime 45 }}}
@@ -35,32 +35,31 @@ GOTO /data/review
 ASSERT_STATUS 200
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 24
 
-// Scrolled down, with the dose of 12 U in the middle of the window and the rows either side of it in view, it is
-// given a reason and saved
-SCROLL 1200
-ASSERT_IN_VIEW #site--data--review--table>tbody>tr:nth-child(11)
-ASSERT_IN_VIEW #site--data--review--table>tbody>tr:nth-child(15)
-INPUT #site--data--review--table>tbody>tr:nth-child(13)>td>form>select other
+// Scrolled down, with the dose of 12 U in the middle of the window and the rows either side of it in view, one click
+// on a reason's button saves it
+SCROLL 1690
+ASSERT_IN_VIEW #site--data--review--table tr:has-text("10U")
+ASSERT_IN_VIEW #site--data--review--table tr:has-text("14U")
 // While it is saved, its row is the one marked as leaving, which fades as the page is changed
 HOLD /data/review/insulin/*
-CLICK #site--data--review--table>tbody>tr:nth-child(13)>td>form>button
+CLICK #site--data--review--table tr:has-text("12U") button[value="meal"]
 ASSERT_HELD /data/review/insulin/*
 ASSERT_COUNT #site--data--review--table tr[data-review-leaving] 1
-ASSERT_COUNT #site--data--review--table>tbody>tr:nth-child(13)[data-review-leaving] 1
+ASSERT_COUNT #site--data--review--table tr:has-text("12U")[data-review-leaving] 1
 RELEASE /data/review/insulin/*
 // It goes, and the dose of 13 U takes its place: the rows either side are still in view, the page not scrolled away
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 23
-ASSERT_IN_VIEW #site--data--review--table>tbody>tr:nth-child(11)
-ASSERT_IN_VIEW #site--data--review--table>tbody>tr:nth-child(15)
-ASSERT_VISIBLE #site--data--review--table>tbody>tr:nth-child(13)>td:nth-child(2)>>text=13U
-ASSERT_TEXT_VISIBLE Reason saved: Other
+ASSERT_COUNT #site--data--review--table tr:has-text("12U") 0
+ASSERT_IN_VIEW #site--data--review--table tr:has-text("10U")
+ASSERT_IN_VIEW #site--data--review--table tr:has-text("13U")
+ASSERT_IN_VIEW #site--data--review--table tr:has-text("15U")
+ASSERT_TEXT_VISIBLE Reason saved: Meal
 SCREENSHOT review_bulk_saved
 
 // and saving it and the next in a row keeps them in view too
-INPUT #site--data--review--table>tbody>tr:nth-child(13)>td>form>select other
-CLICK #site--data--review--table>tbody>tr:nth-child(13)>td>form>button
+CLICK #site--data--review--table tr:has-text("13U") button[value="meal"]
 ASSERT_STATUS 200
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 22
-ASSERT_IN_VIEW #site--data--review--table>tbody>tr:nth-child(11)
-ASSERT_IN_VIEW #site--data--review--table>tbody>tr:nth-child(15)
-ASSERT_VISIBLE #site--data--review--table>tbody>tr:nth-child(13)>td:nth-child(2)>>text=14U
+ASSERT_IN_VIEW #site--data--review--table tr:has-text("10U")
+ASSERT_IN_VIEW #site--data--review--table tr:has-text("14U")
+ASSERT_IN_VIEW #site--data--review--table tr:has-text("16U")

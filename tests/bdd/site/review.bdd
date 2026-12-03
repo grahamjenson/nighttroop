@@ -26,65 +26,59 @@ POST /data/glucose {"reading": 20, "reading_type": "sgv", "occurred_at": {{ daym
 // A dose that has a reserved reason is not listed
 POST /data/insulin {"dose": 1, "reason": "high", "occurred_at": {{ dayms -1 480 }}}
 
-// Each is a row, the newest first, with the reason suggested for it chosen in its menu
+// Each is a row, the newest first. Under the day's heading they are in batches of the day: the carbs at 20:00 and
+// the dose at 17:00 under Dinner, the carbs and the dose at noon under Lunch, and the carbs at 2 under Night
 CLICK #site--data--review-button
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 5
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--food--"] 3
 ASSERT_TEXT_VISIBLE Pasta
 ASSERT_TEXT_VISIBLE “felt high”
-ASSERT_VISIBLE #site--data--review--table tbody tr:nth-child(2) [id$="--falling"]
-ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(2)>td>form>select>option:checked Low
-ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(3)>td>form>select>option:checked High
-ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(4)>td>form>select>option:checked Meal
-// The menu does not say which is suggested: a sparkle beside it does, while the suggested reason is chosen, and its
-// button accepts it
-ASSERT_COUNT #site--data--review--table option:text-matches("suggested") 0
-ASSERT_VISIBLE #site--data--review--table>tbody>tr:nth-child(2) [id$="--suggested"]
-ASSERT_VISIBLE #site--data--review--table>tbody>tr:nth-child(2)>td>form>button>[data-review-accept]
-ASSERT_NOT_VISIBLE #site--data--review--table>tbody>tr:nth-child(2)>td>form>button>[data-review-save]
-// Every row's menu, and its button, are the same width, in line down the table
-ASSERT_RIGHT_ALIGNED #site--data--review--table>tbody>tr:nth-child(2)>td>form>button #site--data--review--table>tbody>tr:nth-child(4)>td>form>button
-ASSERT_RIGHT_ALIGNED #site--data--review--table>tbody>tr:nth-child(2)>td>form>select #site--data--review--table>tbody>tr:nth-child(6)>td>form>select
-// Each row has its time large
-ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(2)>td>div>span[id$="--time"] 20:00
-// The day heads its records, and records more than 30 minutes apart are set apart: the carbs and the dose at noon
-// are one group, so three of the five rows start a group after the first
 ASSERT_COUNT #site--data--review--table tbody th[scope="colgroup"] 1
 ASSERT_COUNT #site--data--review--table tbody th[scope="colgroup"]:text-matches("^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day ") 1
-ASSERT_COUNT #site--data--review--table tbody tr.review-apart 3
+ASSERT_COUNT #site--data--review--table tbody tr[data-review-batch] 3
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(2)[data-review-batch="dinner"] Dinner
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(5)[data-review-batch="lunch"] Lunch
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(8)[data-review-batch="night"] Night
+ASSERT_VISIBLE #site--data--review--table tbody tr:nth-child(3) [id$="--falling"]
+// Each row has a button for each of the three reasons it is most likely of. The first is the one suggested, which a
+// sparkle marks: low for the carbs while low, high for the dose while high, and a meal for the carbs with a dose
+ASSERT_COUNT #site--data--review--table>tbody>tr:nth-child(3)>td>form>button[name="reason"] 3
+ASSERT_VISIBLE #site--data--review--table>tbody>tr:nth-child(3)>td>form>button:nth-child(1)[value="low"] >> text=Low
+ASSERT_VISIBLE #site--data--review--table>tbody>tr:nth-child(3)>td>form>button:nth-child(1) [id$="--suggested"]
+ASSERT_COUNT #site--data--review--table>tbody>tr:nth-child(3) [id$="--suggested"] 1
+ASSERT_VISIBLE #site--data--review--table>tbody>tr:nth-child(4)>td>form>button:nth-child(1)[value="high"] >> text=High
+ASSERT_VISIBLE #site--data--review--table>tbody>tr:nth-child(6)>td>form>button:nth-child(1)[value="meal"] >> text=Meal
+// The other reasons it can have, as exercise, have no button: they are in its menu
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(3)>td>form>select>option:checked More…
+ASSERT_COUNT #site--data--review--table>tbody>tr:nth-child(3)>td>form>button[value="exercise"] 0
+// Each row has its time large
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(3)>td>div>span[id$="--time"] 20:00
 // The carbs at 2 in the morning are marked Night, and so are most likely an intervention: low is suggested
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--food--"] [id$="--night"] 1
-ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(6)>td>div>span[id$="--time"] 02:00
-ASSERT_VISIBLE #site--data--review--table tbody tr:nth-child(6) [id$="--night"]
-ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(6)>td>form>select>option:checked Low
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(9)>td>div>span[id$="--time"] 02:00
+ASSERT_VISIBLE #site--data--review--table tbody tr:nth-child(9) [id$="--night"]
+ASSERT_VISIBLE #site--data--review--table>tbody>tr:nth-child(9)>td>form>button:nth-child(1)[value="low"] >> text=Low
 // Each reading out of range is coloured and named: urgent low, low, high and urgent high
 ASSERT_COUNT #site--data--review--table tbody [data-range="site.alarms.urgent_low"] 1
 ASSERT_COUNT #site--data--review--table tbody [data-range="site.alarms.low"] 1
 ASSERT_COUNT #site--data--review--table tbody [data-range="site.alarms.high"] 1
 ASSERT_COUNT #site--data--review--table tbody [data-range="site.alarms.urgent_high"] 2
-ASSERT_VISIBLE #site--data--review--table tbody tr:nth-child(6) [id$="--glucose"][title="Urgent low"]
+ASSERT_VISIBLE #site--data--review--table tbody tr:nth-child(9) [id$="--glucose"][title="Urgent low"]
 SCREENSHOT review
 
-// A reason chosen for another record and not saved stays chosen when a record is saved: the dose at noon, the
-// fourth row, is given Other, and is still Other, then the third row, once the first row is saved
-INPUT #site--data--review--table>tbody>tr:nth-child(5)>td>form>select other
-// Saving the suggested reason takes the row off the page and says so
-CLICK #site--data--review--table tbody tr:nth-child(2) button[type="submit"]
+// One click on a button saves its reason, takes the row off the page and says so
+CLICK #site--data--review--table>tbody>tr:nth-child(3)>td>form>button:nth-child(1)
 ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE Reason saved: Low
-ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(4)>td>form>select>option:checked Other
-// Another reason than the one suggested has no sparkle, and its button saves it
-ASSERT_NOT_VISIBLE #site--data--review--table>tbody>tr:nth-child(4) [id$="--suggested"]
-ASSERT_VISIBLE #site--data--review--table>tbody>tr:nth-child(4)>td>form>button>[data-review-save]
-ASSERT_NOT_VISIBLE #site--data--review--table>tbody>tr:nth-child(4)>td>form>button>[data-review-accept]
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 4
 
-// Another reason can be chosen
-INPUT #site--data--review--table>tbody>tr:nth-child(2)>td>form>select prevent-high
-CLICK #site--data--review--table tbody tr:nth-child(2) button[type="submit"]
+// A button that is not the suggested one saves its reason too: the dose at 17:00 is now the first row
+CLICK #site--data--review--table tbody tr:nth-child(3) [id$="--pick-prevent-high"]
 ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE Reason saved: Prevent a high
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 3
+// Dinner has no record left, so its heading is gone
+ASSERT_COUNT #site--data--review--table tbody tr[data-review-batch] 2
 SCREENSHOT review_saved
 
 // A temp target and a profile switch for a time, with words only a person can sort, are rows too, with no reason
@@ -98,18 +92,16 @@ ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--temp_t
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--profile_switch--"] 1
 ASSERT_TEXT_VISIBLE “Custom”
 ASSERT_TEXT_VISIBLE Holiday
-ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:nth-child(2)>td>form>select>option:checked Choose a reason
+// Neither has a suggested reason: their buttons are the reasons a mode is most often of
+ASSERT_COUNT #site--data--review--table tr[id^="site--data--review--temp_target--"] [id$="--suggested"] 0
+ASSERT_VISIBLE #site--data--review--table tr[id^="site--data--review--temp_target--"] [id$="--pick-exercise"]
+ASSERT_VISIBLE #site--data--review--table tr[id^="site--data--review--temp_target--"] [id$="--pick-eating-soon"]
+ASSERT_VISIBLE #site--data--review--table tr[id^="site--data--review--profile_switch--"] [id$="--pick-sleep"]
 SCREENSHOT review_modes
 
-// With no reason chosen, Save says so and the row stays
-CLICK #site--data--review--table tbody tr:nth-child(2) button[type="submit"]
-ASSERT_STATUS 400
-ASSERT_TEXT_VISIBLE reason must be one this record can have
-ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 5
-INPUT #site--data--review--table>tbody>tr:nth-child(2)>td>form>select prevent-low
-CLICK #site--data--review--table tbody tr:nth-child(2) button[type="submit"]
-ASSERT_STATUS 200
-ASSERT_TEXT_VISIBLE Reason saved: Prevent a low
+// A reason chosen in the menu is saved at once, with no other click
+INPUT #site--data--review--table>tbody>tr[id^="site--data--review--temp_target--"]>td>form>select prevent-low
+WAIT_VISIBLE 10 #toaster >> text=Reason saved: Prevent a low
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 4
 
 // The dose has its reason on its own page

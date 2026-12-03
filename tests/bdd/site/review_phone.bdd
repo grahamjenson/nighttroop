@@ -22,52 +22,51 @@ POST /data/insulin {"dose": 5, "occurred_at": {{ dayms -1 720 }}}
 POST /data/food {"carbs": 10, "occurred_at": {{ dayms -1 120 }}}
 
 // On a phone the table has no header, and each record is a block: its time and what it is, then its glucose, IOB and
-// COB, each named, then its reasons and Save. The reasons and Save are in the window with no scroll sideways.
-WINDOW 390x1200
+// COB, each named, then its reasons. The reasons' buttons and menu are in the window with no scroll sideways.
+WINDOW 390x1500
 GOTO /data/review
 ASSERT_STATUS 200
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 5
 ASSERT_FITS
-ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(2) select
-ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(2) button[type="submit"]
+ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(3) [id$="--more"]
+ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(3) button[type="submit"] >> nth=0
 ASSERT_NOT_VISIBLE #site--data--review--table thead
-ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(2) td[data-label="Glucose"] >> text=3.3
-ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(2) td[data-label="IOB"] >> text=1.25U
-ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(2) td[data-label="COB"] >> text=20g
-// A long name is on more than one line, and the row at night has its mark and its Save in the window too
+ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(3) td[data-label="Glucose"] >> text=3.3
+ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(3) td[data-label="IOB"] >> text=1.25U
+ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(3) td[data-label="COB"] >> text=20g
+// A long name is on more than one line, and the row at night has its mark and its reasons in the window too
 ASSERT_TEXT_VISIBLE Pasta with tomato sauce and cheese
-ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(4) button[type="submit"]
-ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(6) [id$="--night"]
-ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(6) button[type="submit"]
+ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(6) button[type="submit"] >> nth=0
+ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(9) [id$="--night"]
+ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(9) button[type="submit"] >> nth=0
 SCREENSHOT review_phone
 
 // A reason is chosen and saved there: the dose at 17:00
-INPUT #site--data--review--table>tbody>tr:nth-child(3)>td>form>select prevent-high
-CLICK #site--data--review--table tbody tr:nth-child(3) button[type="submit"]
+CLICK #site--data--review--table tbody tr:nth-child(4) [id$="--pick-prevent-high"]
 ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE Reason saved: Prevent a high
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 4
 
-// On the narrowest phone a block's lines wrap, so its COB and its Save are still in its card
+// On the narrowest phone a block's lines wrap, so its COB and its reasons are still in its card
 WINDOW 320x1200
 GOTO /data/review
 ASSERT_STATUS 200
-ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(2) td[data-label="COB"] >> text=20g
-ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(2) button[type="submit"]
+ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(3) td[data-label="COB"] >> text=20g
+ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(3) button[type="submit"] >> nth=0
 
 // So it is in a window narrower than the table's columns, as a tablet's or half a laptop's screen
 WINDOW 1030x1000
 GOTO /data/review
 ASSERT_STATUS 200
 ASSERT_FITS
-ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(2) select
-ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(2) button[type="submit"]
+ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(3) [id$="--more"]
+ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(3) button[type="submit"] >> nth=0
 ASSERT_NOT_VISIBLE #site--data--review--table thead
 SCREENSHOT review_tablet
 
-// A wide window has the table, with its header and each record's Save in it
+// A wide window has the table, with its header and each record's reasons in it
 WINDOW 1280x800
 GOTO /data/review
 ASSERT_STATUS 200
 ASSERT_VISIBLE #site--data--review--table thead th >> text=Reason
-ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(2) button[type="submit"]
+ASSERT_CONTAINED #site--data--review--table tbody tr:nth-child(3) button[type="submit"] >> nth=0
