@@ -70,6 +70,28 @@ ASSERT_STATUS 200
 ASSERT_EQUALS "mg/dL" "@0.units"
 ASSERT_EQUALS "mg/dL" "@1.units"
 
+// A profile store's own units and those of each profile in it are spelt the same way: as Nighttroop does for Loop, and
+// as Nightscout does for every other identity, as AAPS and T1D Carer read only "mmol" as mmol/L
+NAME loop_uploads_profile
+POST http://{{ .ns_site }}/api/v1/profile?token={{ .loop_token }}
+H Accept: application/json
+B [{"defaultProfile": "Default", "startDate": "{{ time 4 }}", "units": "mmol/L", "enteredBy": "Loop", "store": {"Default": {"dia": 6, "timezone": "UTC", "units": "mmol/L", "target_low": [{"time": "00:00", "value": 5.6, "timeAsSeconds": 0}], "target_high": [{"time": "00:00", "value": 6.7, "timeAsSeconds": 0}], "sens": [{"time": "00:00", "value": 2.8, "timeAsSeconds": 0}], "basal": [{"time": "00:00", "value": 0.8, "timeAsSeconds": 0}], "carbratio": [{"time": "00:00", "value": 10, "timeAsSeconds": 0}]}}}]
+ASSERT_STATUS 200
+
+NAME loop_reads_profile
+GET http://{{ .ns_site }}/api/v1/profile/current?token={{ .loop_token }}
+ASSERT_STATUS 200
+ASSERT_EQUALS "mmol/L" "@units"
+ASSERT_EQUALS "mmol/L" "@store.Default.units"
+ASSERT_EQUALS 5.6 "@store.Default.target_low.0.value"
+
+NAME phone_reads_profile
+GET http://{{ .ns_site }}/api/v1/profile/current?token={{ token }}
+ASSERT_STATUS 200
+ASSERT_EQUALS "mmol" "@units"
+ASSERT_EQUALS "mmol" "@store.Default.units"
+ASSERT_EQUALS 5.6 "@store.Default.target_low.0.value"
+
 // The other device's spelling is its device's, not learned from what it uploads
 NAME other_uploads_mg_dL
 POST http://{{ site }}/settings/identities

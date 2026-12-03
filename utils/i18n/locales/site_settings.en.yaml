@@ -307,6 +307,7 @@ site:
         token: "Nightscout token"
         xdrip: "xDrip+ URL"
         nightguard: "Nightguard URL"
+        link: "Nightscout URL with token"
       clients:
         other_client:
           label: "Other"
@@ -339,9 +340,9 @@ site:
           step_2: "Set *Nightscout URL* to {url}"
           step_3: "Set its *token* to {token}"
         t1dcarer:
-          step_1: "In T1D Carer, add a *Nightscout* site."
-          step_2: "Set *Nightscout URL* to {url}"
-          step_3: "Set its *token* to {token}"
+          step_1: "Open *Settings*, then *Services*, then *Nightscout*."
+          step_2: "Paste {link} in the box *Set NightScout URL with Token*."
+          step_3: "Tap *Save*."
     push_credentials:
       title: "Push Credentials"
       about: "Keys for sending pushes to apps you build yourself, such as an Apple push key (.p8) for your own build of Loop. Only your site uses them, and a key is never shown again once added."

@@ -68,11 +68,12 @@ func WithoutDeviceToken(settings json.RawMessage) json.RawMessage {
 // and Trio's in mg/dL; AAPS's configuration has none
 var loopGlucoseSettings = map[string]bool{"minimumBGGuard": true, "preMealTargetRange": true, "targetRange": true, "target": true}
 
-// LoopSettingsChanges are the settings that differ between two of an app's sets, by field, with glucose in units
+// LoopSettingsChanges are the settings that differ between two of an app's sets, by field, with glucose in units,
+// for Loop and Trio: a setting of AAPS, or of an app the code does not know, is shown as it was sent
 func LoopSettingsChanges(app string, before, after json.RawMessage, units *consts.Units) []*LoopSettingsChange {
-	old, changed := map[string]string{}, map[string]string{}
-	flattenLoopSettings(app != "aaps", "", decodeLoopSettings(before), units, old)
-	flattenLoopSettings(app != "aaps", "", decodeLoopSettings(after), units, changed)
+	old, changed, glucose := map[string]string{}, map[string]string{}, app == consts.LoopAppLoop || app == consts.LoopAppTrio
+	flattenLoopSettings(glucose, "", decodeLoopSettings(before), units, old)
+	flattenLoopSettings(glucose, "", decodeLoopSettings(after), units, changed)
 	fields := maps.Clone(old)
 	maps.Copy(fields, changed)
 	changes := []*LoopSettingsChange{}

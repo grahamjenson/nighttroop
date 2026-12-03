@@ -102,12 +102,15 @@ func EventsHandler[R, M any](collection CollectionBase[R, M]) http.HandlerFunc {
 	}
 }
 
+// eventStreamKind is the kind of connection an event stream is. The live DB does not list the kinds.
+const eventStreamKind = "event_stream"
+
 // openEventStreamConnection records the stream as a connection in the live DB, so a site can hold only so many open,
 // and returns the function that closes it
 func openEventStreamConnection(ctx context.Context, siteContext *httputils.SiteContext, collection string) (func(), *apiutils.HTTPError) {
 	live := siteContext.ControlDB.Live.Queries
 	connection, err := live.OpenConnection(ctx, livedb.OpenConnectionParams{SiteID: siteContext.SiteID,
-		IdentityID: siteContext.IdentityModel.ID, Kind: "event_stream", Collection: collection, Max: maxEventStreamsPerSite,
+		IdentityID: siteContext.IdentityModel.ID, Kind: eventStreamKind, Collection: collection, Max: maxEventStreamsPerSite,
 		IdentityMax: maxEventStreamsPerIdentity})
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, apiutils.ErrRateLimitExceeded(60)

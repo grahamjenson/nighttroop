@@ -1,0 +1,99 @@
+# The household that goes live: an AAPS 3.4 phone (NSClient v3 with "Use websockets", NSClientV3Service) is subscribed
+# to /storage, and a T1D Carer follower writes carbs, a temp target and a profile switch through API v3
+# (carer lib/nsclient/nsclient.dart). AAPS gets each as a create it can read: colName, and doc with a numeric date and
+# srvModified (a frame without srvModified throws in onDataCreateUpdate), no timestamp, and glucose in mg/dL.
+
+NAME create_new_site
+POST http://localhost/site
+ASSERT_STATUS 200
+SET token {{ .create_new_site.pwd_nstoken }}
+SET site {{ .create_new_site.site_subdomain }}.localhost
+SET ns_site {{ .create_new_site.site_subdomain }}.ns.localhost
+
+NAME login_admin
+POST http://{{ site }}/login
+H Accept: application/json
+B {"name": "admin", "password": "{{ .create_new_site.api_key }}", "totp": "123123"}
+ASSERT_STATUS 200
+
+NAME create_carer
+POST http://{{ site }}/settings/identities
+H Authorization: Bearer {{ .login_admin.token }}
+H Accept: application/json
+B {"name": "mum_phone", "role": "device_read_write", "client": "t1dcarer"}
+ASSERT_STATUS 201
+
+NAME carer_jwt
+GET http://{{ .ns_site }}/api/v2/authorization/request/token={{ .create_carer.result.ns_token }}
+ASSERT_STATUS 200
+SET carer_jwt {{ .carer_jwt.token }}
+
+NAME connect
+CONNECT http://{{ .ns_site }}/socket.io/?EIO=4
+NS /storage
+T 5s
+
+NAME subscribe
+EMIT subscribe
+B {"accessToken":"{{ token }}","collections":["devicestatus","entries","profile","treatments","foods","settings"]}
+ACK
+ASSERT_EQUALS true "@success"
+
+NAME carer_adds_carbs
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: bearer {{ .carer_jwt }}
+B {"eventType": "Carb Correction", "carbs": 15, "date": {{ itime 0 }}, "mills": {{ itime 0 }}, "app": "carer"}
+ASSERT_STATUS 201
+
+NAME carbs_created
+WAIT create
+T 5s
+ASSERT_EQUALS "treatments" "@colName"
+ASSERT_EQUALS ".carer_adds_carbs.identifier" "@doc.identifier"
+ASSERT_EQUALS "Carb Correction" "@doc.eventType"
+ASSERT_EQUALS 15 "@doc.carbs"
+ASSERT_EQUALS ".carer_adds_carbs.result.date" "@doc.date"
+ASSERT_EXISTS "@doc.srvModified"
+ASSERT_EQUALS true "@doc.isValid"
+ASSERT_EQUALS null "@doc.timestamp"
+
+NAME carer_adds_temp_target
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: bearer {{ .carer_jwt }}
+B {"eventType": "Temporary Target", "reason": "Eating Soon", "targetBottom": 81, "targetTop": 81, "units": "mg/dl", "duration": 45, "durationInMilliseconds": 2700000, "date": {{ itime 0 }}, "mills": {{ itime 0 }}, "app": "carer"}
+ASSERT_STATUS 201
+
+NAME temp_target_created
+WAIT create
+T 5s
+ASSERT_EQUALS "treatments" "@colName"
+ASSERT_EQUALS "Temporary Target" "@doc.eventType"
+ASSERT_EQUALS 81 "@doc.targetBottom"
+ASSERT_EQUALS 81 "@doc.targetTop"
+ASSERT_EQUALS "mg/dl" "@doc.units"
+ASSERT_EQUALS 45 "@doc.duration"
+ASSERT_EQUALS 2700000 "@doc.durationInMilliseconds"
+ASSERT_EQUALS "Eating Soon" "@doc.reason"
+ASSERT_EXISTS "@doc.srvModified"
+
+# A switch by name, with no profileJson: AAPS switches to its own profile of that name
+NAME carer_switches_profile
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: bearer {{ .carer_jwt }}
+B {"eventType": "Profile Switch", "profile": "Sick", "percentage": 120, "timeshift": 0, "date": {{ itime 0 }}, "mills": {{ itime 0 }}, "app": "carer", "duration": 60, "durationInMilliseconds": 3600000}
+ASSERT_STATUS 201
+
+NAME profile_switch_created
+WAIT create
+T 5s
+ASSERT_EQUALS "treatments" "@colName"
+ASSERT_EQUALS "Profile Switch" "@doc.eventType"
+ASSERT_EQUALS "Sick" "@doc.profile"
+ASSERT_EQUALS 120 "@doc.percentage"
+ASSERT_EQUALS 60 "@doc.duration"
+ASSERT_EQUALS 0 "@doc.timeshift"
+ASSERT_EQUALS null "@doc.profileJson"
+ASSERT_EXISTS "@doc.srvModified"
+
+NAME disconnect
+DISCONNECT

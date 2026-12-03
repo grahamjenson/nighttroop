@@ -366,8 +366,8 @@ B {
   }
 ASSERT_STATUS 200
 ASSERT_EQUALS "TestDash-2025" "@0.defaultProfile"
-// AAPS uploaded it in mmol, so it comes back in mmol/L
-ASSERT_EQUALS "mmol/L" "@0.store.TestDash-2025.units"
+// AAPS uploaded it in mmol, so it comes back in mmol, spelt as AAPS reads it
+ASSERT_EQUALS "mmol" "@0.store.TestDash-2025.units"
 ASSERT_EQUALS "Pacific/Auckland" "@0.store.TestDash-2025.timezone"
 
 

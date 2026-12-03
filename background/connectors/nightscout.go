@@ -12,7 +12,10 @@ import (
 	"nighttroop.t1d.nz/clients/nightscout_client"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/server/nightscoutapi/nscollections"
+	"nighttroop.t1d.nz/server/nightscoutapi/nsquery"
 	"nighttroop.t1d.nz/server/nightscoutapi/nsutils"
+	"nighttroop.t1d.nz/utils/httputils"
 )
 
 // nightscoutClient is a site's Nightscout client, kept between syncs so its JWT is reused
@@ -145,7 +148,9 @@ const (
 func (b *ConnectorJobManager) createNightscoutDocuments(ctx context.Context, jobInfo *ConnectorJobInfo, collection nsutils.Collection, docs []map[string]any, save saveDocuments) (int, error) {
 	// REMOVE WRITE ONLY COLUMNS, which that Nightscout set. Its subject is who saved the document there, not the sync
 	// that copies it here, so a replace would be refused as changing it.
-	for _, doc := range docs {
+	modified := make([]any, len(docs))
+	for i, doc := range docs {
+		modified[i] = doc["srvModified"]
 		delete(doc, "srvCreated")
 		delete(doc, "srvModified")
 		delete(doc, "modifiedBy")
@@ -158,7 +163,7 @@ func (b *ConnectorJobManager) createNightscoutDocuments(ctx context.Context, job
 	}
 	siteContext := jobInfo.Site.siteContext("nightscout_connector")
 	added, skipped, reason := 0, 0, ""
-	for _, doc := range docs {
+	for i, doc := range docs {
 		var duplicateFound bool
 		var herr *nsutils.HTTPError
 		if identifier, _ := doc["_id"].(string); save == replaceDocuments && identifier != "" {
@@ -168,6 +173,8 @@ func (b *ConnectorJobManager) createNightscoutDocuments(ctx context.Context, job
 			var created bool
 			_, created, herr = collectionStore.Replace(ctx, siteContext, identifier, doc, true)
 			duplicateFound = !created
+		} else if changedOnSite(ctx, collectionStore, siteContext, doc, modified[i]) {
+			continue
 		} else {
 			var stored nsutils.Document
 			stored, duplicateFound, herr = collectionStore.Create(ctx, siteContext, doc)
@@ -199,6 +206,27 @@ func (b *ConnectorJobManager) createNightscoutDocuments(ctx context.Context, job
 		slog.InfoContext(ctx, "Added new Nightscout documents for site", "collection", collection, "added", added)
 	}
 	return added, nil
+}
+
+// changedOnSite is whether the site's copy of the document was changed or deleted after the document last changed on
+// the Nightscout it was copied from. A create would put the copy back as that Nightscout has it, as a client that
+// sends a document again means to. A sync does not: after AAPS's URL is changed to the site's, AAPS ends a temp basal
+// or deletes carbs on the site, and the Nightscout still has them as they were. modified is the document's srvModified
+// there; without one, only a copy deleted on the site is kept.
+func changedOnSite(ctx context.Context, store nscollections.CollectionStore, siteContext *httputils.SiteContext, doc map[string]any, modified any) bool {
+	for _, key := range []string{"identifier", "_id"} {
+		if identifier, _ := doc[key].(string); identifier != "" {
+			stored, herr := store.Get(ctx, siteContext, identifier, nsquery.Query{IncludeDeleted: true})
+			if herr != nil || stored == nil {
+				return false
+			}
+			if at, ok := modified.(float64); ok {
+				return float64(stored.Modified()) > at
+			}
+			return stored.Fields(true)["isValid"] == false
+		}
+	}
+	return false
 }
 
 // changedSince is whether a collection may have changed since it was last read (0 when it never was).
