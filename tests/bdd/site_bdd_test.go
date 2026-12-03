@@ -99,7 +99,7 @@ func runScenarios(t *testing.T, browser playwright.Browser, config *config.Serve
 	siteInformation, err := controlDB.CreateSite(t.Context())
 	require.NoError(t, err)
 
-	defaultJwt, _, err := config.Security.GenerateUserJWTToken(siteInformation.SiteDB.Subdomain, consts.FIRST_PWD_NAME, string(consts.IdentityRoleDevicePWDPhone))
+	defaultJwt, _, err := config.Security.GenerateUserJWTToken(siteInformation.SiteDB.Subdomain, consts.FIRST_PWD_NAME, string(consts.IdentityRoleDevicePWDPhone), 0)
 	if err != nil {
 		t.Fatalf("failed to generate JWT token: %v", err)
 	}

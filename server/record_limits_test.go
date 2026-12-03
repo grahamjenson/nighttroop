@@ -22,7 +22,7 @@ func TestNoEndpointReturnsMoreThanASearch(t *testing.T) {
 	config, controlDB, site := testutils.NewControlDBWithSite(t)
 	handler := GetMainHandler(controlDB, config)
 	subdomain := site.SiteDB.Subdomain
-	jwt, _, err := config.Security.GenerateUserJWTToken(subdomain, consts.FIRST_PWD_NAME, string(consts.IdentityRoleDevicePWDPhone))
+	jwt, _, err := config.Security.GenerateUserJWTToken(subdomain, consts.FIRST_PWD_NAME, string(consts.IdentityRoleDevicePWDPhone), 0)
 	require.NoError(t, err)
 
 	send := func(method, url, body string) any {

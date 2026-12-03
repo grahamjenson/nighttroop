@@ -22,7 +22,7 @@ func TestGlobalRateLimitLeavesTheControlSite(t *testing.T) {
 	limiters.ControlRateLimiter = rate.NewLimiter(0, 1)
 	config.RateLimiters = &limiters
 	handler := GetMainHandler(controlDB, &config)
-	token, _, err := config.Security.GenerateControlJWTToken(consts.FIRST_ADMIN_NAME, string(consts.ControlRoleAdmin))
+	token, _, err := config.Security.GenerateControlJWTToken(consts.FIRST_ADMIN_NAME, string(consts.ControlRoleAdmin), 0)
 	require.NoError(t, err)
 
 	send := func(url string, token string) int {

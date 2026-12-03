@@ -49,7 +49,7 @@ func TestJWTTokensRoundTrip(t *testing.T) {
 	cfg := security.NewSecurityConfig("", consts.Test, "localhost", false)
 	before := time.Now().UnixMilli()
 
-	control, expires, err := cfg.GenerateControlJWTToken("ctl-admin", "admin")
+	control, expires, err := cfg.GenerateControlJWTToken("ctl-admin", "admin", 0)
 	if err != nil || time.Until(expires) < 59*time.Minute {
 		t.Fatalf("control token: %v, expires %v", err, expires)
 	}
@@ -58,7 +58,7 @@ func TestJWTTokensRoundTrip(t *testing.T) {
 		t.Fatalf("control token verified as %q %q %d: %v", name, role, issuedAtMs, err)
 	}
 
-	user, _, err := cfg.GenerateUserJWTToken("abcdefgh", "admin", "device-read")
+	user, _, err := cfg.GenerateUserJWTToken("abcdefgh", "admin", "device-read", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,5 +90,29 @@ func TestJWTTokensRoundTrip(t *testing.T) {
 	}
 	if _, _, _, _, err := cfg.VerifyUserJWTToken(preAuth); err == nil {
 		t.Fatal("a pre-auth token verified as a user token")
+	}
+}
+
+// A JWT for an identity whose credentials changed in this millisecond is issued after it, as one issued in it is
+// refused: a new device's token gets a JWT sooner than a millisecond
+func TestJWTIsIssuedAfterTheMillisecondCredentialsChangedIn(t *testing.T) {
+	cfg := security.NewSecurityConfig("", consts.Test, "localhost", false)
+	for range 20 {
+		changedAt := time.Now().UnixMilli()
+		user, _, err := cfg.GenerateUserJWTToken("abcdefgh", "kitchen", "device-read", changedAt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, _, issuedAtMs, err := cfg.VerifyUserJWTToken(user); err != nil || issuedAtMs <= changedAt {
+			t.Fatalf("user token issued at %d, credentials changed at %d: %v", issuedAtMs, changedAt, err)
+		}
+		changedAt = time.Now().UnixMilli()
+		control, _, err := cfg.GenerateControlJWTToken("ctl-admin", "admin", changedAt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, issuedAtMs, err := cfg.VerifyControlJWTToken(control); err != nil || issuedAtMs <= changedAt {
+			t.Fatalf("control token issued at %d, credentials changed at %d: %v", issuedAtMs, changedAt, err)
+		}
 	}
 }

@@ -113,7 +113,7 @@ func POSTLogin(controlDB *db.ControlDB, config *config.ServerConfig) http.Handle
 		aslog.AddAttrs(r.Context(), slog.Int64("control_identity_id", admin.ID), slog.String("identity_name", admin.Name))
 		controlDB.Logs.SignedInEvent(r.Context(), "", admin.Name, from)
 
-		tokenString, expiresAt, err := config.Security.GenerateControlJWTToken(admin.Name, string(admin.Role))
+		tokenString, expiresAt, err := config.Security.GenerateControlJWTToken(admin.Name, string(admin.Role), admin.CredentialsChangedAt)
 		if err != nil {
 			loginFailed(w, r, http.StatusUnauthorized, wrongLogin, fmt.Errorf("failed to generate JWT token: %w", err))
 			return

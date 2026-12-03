@@ -75,7 +75,7 @@ func newEndpointFuzzer(tb testing.TB) *endpointFuzzer {
 	subdomain := site.SiteDB.Subdomain
 	router := server.GetMainHandler(controlDB, config)
 
-	siteJWT, _, err := config.Security.GenerateUserJWTToken(subdomain, consts.FIRST_ADMIN_NAME, string(consts.IdentityRoleAdmin))
+	siteJWT, _, err := config.Security.GenerateUserJWTToken(subdomain, consts.FIRST_ADMIN_NAME, string(consts.IdentityRoleAdmin), 0)
 	if err != nil {
 		tb.Fatalf("failed to make the site's JWT: %v", err)
 	}
