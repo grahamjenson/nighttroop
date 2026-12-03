@@ -3,17 +3,34 @@
 A production Nighttroop on [Fly.io](https://fly.io): real sites, whose data a deploy never deletes. It runs as
 [staging](../staging_flyio/README.md) does, with the differences below. Read the staging guide first.
 
+## Environments
+
+Production is one server for each datacenter, so that a site is near the people who use it. Each server is an
+environment. An environment has its own Fly app, host name, volume, S3 bucket, keys, control admin and sites. The
+environments share nothing, and a site is on one of them.
+
+| Environment | Fly region | Fly app | Host | Site limit | Config |
+| --- | --- | --- | --- | --- | --- |
+| `syd01` | `syd` (Sydney) | `nighttroop-syd01` | `syd01.nighttroop.nz` | 1000 | [`syd01.fly.toml`](syd01.fly.toml) |
+
+- The name of an environment is its Fly region and a number, such as `syd01`.
+- Its app is `nighttroop-<environment>`, and its host is `<environment>.nighttroop.nz`. A test fails if they are not.
+- A site of one Nighttroop server cannot sync from a site of another: the Nightscout connector refuses each URL
+  under `nighttroop.nz`.
+- To make an environment, do [Install](#install) for it. To make one more, see [Add an environment](#add-an-environment).
+
 ## Values to choose
 
 Choose each value before you start. This guide uses the name in the first column for it.
 
 | Name | Value to choose | Where it goes |
 | --- | --- | --- |
-| `<app>` | The Fly app name (Fly app names are global), such as `nighttroop-prod` | Each `fly` command, the `PRODUCTION_FLYIO_APP` variable |
-| `<region>` | The Fly [region](https://fly.io/docs/reference/regions/) nearest the users. `fly.toml` has `syd`. | `primary_region` in [`fly.toml`](fly.toml), the volume |
-| `<host>` | The domain, such as `nighttroop.example`. You must control its DNS. | `HOST_NAME` and the health check `Host` in `fly.toml`, DNS |
-| Operator | Who runs the server, and the support email address | `OPERATOR_NAME`, `SUPPORT_EMAIL` in `fly.toml` |
-| Site limit | The most sites the public can create. `fly.toml` has `100`. | `MAX_SITES` in `fly.toml` |
+| `<environment>` | The name of the environment, such as `syd01` | The name of its config, the `PRODUCTION_FLYIO_ENVIRONMENTS` variable |
+| `<app>` | The Fly app name: `nighttroop-<environment>` | `app` in the config, each `fly` command |
+| `<region>` | The Fly [region](https://fly.io/docs/reference/regions/) of the environment, such as `syd` | `primary_region` in the config, the volume |
+| `<host>` | The domain: `<environment>.nighttroop.nz` | `HOST_NAME` and the health check `Host` in the config, DNS |
+| Operator | Who runs the server, and the support email address | `OPERATOR_NAME`, `SUPPORT_EMAIL` in the config |
+| Site limit | The most sites the public can create. `syd01` has `1000`. | `MAX_SITES` in the config |
 | `<bucket>` | The S3 store, its bucket and its access key ([step 3](#3-make-the-s3-bucket)) | The `S3_*` secrets |
 | Optional | Sentry, PagerDuty and Resend accounts ([step 4](#4-set-the-secrets)) | Secrets |
 
@@ -41,8 +58,8 @@ Files:
 
 | File | What it is |
 | --- | --- |
-| [`fly.toml`](fly.toml) | The Fly.io config. Its comments give the reason for each setting. |
-| [`.github/workflows/deploy-production.yml`](../../../.github/workflows/deploy-production.yml) | The workflow that deploys a version tag |
+| [`syd01.fly.toml`](syd01.fly.toml) | The Fly.io config of the environment `syd01`. Its comments give the reason for each setting. Each environment has one: `<environment>.fly.toml`. |
+| [`.github/workflows/deploy-production.yml`](../../../.github/workflows/deploy-production.yml) | The workflow that deploys a version tag to each environment |
 | [`Dockerfile`](../../../Dockerfile) | The `flyio` target gives the volume to the server user, then starts the server |
 
 ### Host names
@@ -76,7 +93,8 @@ The volume holds every database. Fly makes a snapshot of it each day.
 fly volumes create nighttroop_data --app <app> --region <region> --size 10 --snapshot-retention 60
 ```
 
-- 10 GB is sufficient for 100 sites. The volume becomes larger automatically at 80% full, to a maximum of 50 GB.
+- A full site is 40 MB with its local backup, so 1000 full sites are 40 GB. The volume starts at 10 GB.
+- The volume becomes larger automatically at 80% full, to a maximum of 50 GB.
 - 60 days is the longest that Fly keeps a snapshot.
 - Fly warns that one volume is not redundant. This is expected ([Risks](#risks-of-one-machine)).
 
@@ -126,13 +144,12 @@ the SSE-C headers and does not apply them. The control DB replica would then not
 
 **Warning:** Never change `KEY_SETS` after the first deploy. The backups and stored logins cannot be read with new keys.
 
-### 5. Fill in `fly.toml`
+### 5. Check the config
 
-1. In [`fly.toml`](fly.toml), replace each `CHANGE_ME` value: `HOST_NAME`, the check `Host`, `OPERATOR_NAME`,
-   `SUPPORT_EMAIL`.
-2. Make sure that `HOST_NAME` and the check `Host` are the same.
-3. Change `primary_region` and `MAX_SITES` if necessary.
-4. Merge the change to `main`. Wait for CI to pass.
+1. Open the config of the environment, `<environment>.fly.toml`. [`syd01.fly.toml`](syd01.fly.toml) is complete.
+2. Make sure that `app` is `<app>`, `primary_region` is `<region>`, and `HOST_NAME` and the check `Host` are `<host>`.
+3. Change `MAX_SITES` if necessary.
+4. If you changed the config, merge the change to `main`. Wait for CI to pass.
 
 ### 6. Deploy the first time
 
@@ -145,7 +162,7 @@ the SSE-C headers and does not apply them. The control DB replica would then not
 2. Deploy:
 
    ```sh
-   fly deploy . --app <app> --config docs/deploy/prod_flyio/fly.toml --dockerfile Dockerfile \
+   fly deploy . --app <app> --config docs/deploy/prod_flyio/<environment>.fly.toml --dockerfile Dockerfile \
      --build-target flyio --ha=false --strategy rolling --image-label v1.0.0 --build-arg VERSION=v1.0.0 \
      --env DEPLOYMENT=<app> --env ALLOW_SETUP=true
    ```
@@ -194,11 +211,13 @@ empty. [Remove it](#10-remove-allow_setup) after step 9.
    fly tokens create deploy --app <app>
    ```
 
-2. In the repository **Settings → Environments**, make the environment `production`.
+2. In the repository **Settings → Environments**, make the environment `production-<environment>`, such as
+   `production-syd01`.
 3. Add the environment secret **`PRODUCTION_FLY_API_TOKEN`**: the full token, with its `FlyV1 ` prefix.
 4. In **Deployment branches and tags** of the environment, permit only the branch `main` and the tags `v*`.
 5. Optional: add yourself as a required reviewer. Each deploy then waits for your approval.
-6. In **Settings → Secrets and variables → Actions**, add the variable **`PRODUCTION_FLYIO_APP`**: `<app>`.
+6. In **Settings → Secrets and variables → Actions**, add `<environment>` to the variable
+   **`PRODUCTION_FLYIO_ENVIRONMENTS`**. It is a JSON list, such as `["syd01"]`.
 
 **Warning:** Do not put the production token in `FLY_API_TOKEN`, and do not use an organisation token. The staging
 workflow reads `FLY_API_TOKEN`.
@@ -240,7 +259,8 @@ The workflow refuses to deploy:
 - a tag whose commit is not on `main`;
 - a tag whose commit has no CI run on `main` that passed. It waits up to 1 hour for a CI run in progress. CI runs for
   the last commit of each push, so tag a merge commit;
-- a `fly.toml` with a `CHANGE_ME` value;
+- an environment with no `<environment>.fly.toml`, or whose `app` is not `nighttroop-<environment>`;
+- a config with a `CHANGE_ME` value;
 - an app without the `KEY_SETS` and `S3_*` secrets;
 - a manual run that is not from `main`.
 
@@ -283,7 +303,7 @@ older version cannot open those: [fix forward](../../deploy.md#after-a-version-s
 2. Deploy that image. Each release image is also `registry.fly.io/<app>:<tag>`.
 
    ```sh
-   fly deploy --app <app> --config docs/deploy/prod_flyio/fly.toml --image registry.fly.io/<app>:v1.2.2 \
+   fly deploy --app <app> --config docs/deploy/prod_flyio/<environment>.fly.toml --image registry.fly.io/<app>:v1.2.2 \
      --ha=false --strategy rolling --env DEPLOYMENT=<app>
    ```
 
@@ -362,12 +382,30 @@ keeps the newer backups for 30 days (sites) or 90 days (control DB).
 ### Other tasks
 
 - **See what runs:** `fly releases --app <app> --image`.
-- **More memory or CPU:** change `[[vm]]` in `fly.toml`, and deploy. The control plane usage page shows the use.
-- **Stop deploys:** delete the `PRODUCTION_FLYIO_APP` variable.
+- **More memory or CPU:** change `[[vm]]` in the config, and deploy. The control plane usage page shows the use.
+- **Stop deploys:** delete the `PRODUCTION_FLYIO_ENVIRONMENTS` variable. To stop the deploys of one environment,
+  remove it from the list.
+
+### Add an environment
+
+Each environment is a new server in another datacenter, with no site of the others.
+
+1. Choose its name: the Fly region and a number, such as `lhr01`.
+2. Copy [`syd01.fly.toml`](syd01.fly.toml) to `<environment>.fly.toml`.
+3. In the copy, change `app`, `primary_region`, `HOST_NAME`, the check `Host` and `MAX_SITES`.
+4. Add the environment to the table in [Environments](#environments).
+5. Merge the change to `main`. Wait for CI to pass.
+6. Do [Install](#install) for the environment, with its own values.
+
+**Warning:** Give each environment its own S3 bucket and its own `KEY_SETS`. Two servers on one bucket take the
+S3 lock from each other, and each replaces the backups of the other.
+
+The workflow deploys a tag to one environment after another, in the order of the variable. If a deploy fails, the
+workflow does not deploy the tag to the environments after it.
 
 ## Risks of one machine
 
-Each machine has its own databases, so production is one machine with one volume, on one host.
+Each machine has its own databases, so each environment is one machine with one volume, on one host.
 
 | Risk | Result | What protects the data |
 | --- | --- | --- |
@@ -390,7 +428,7 @@ certificates, two machines, and one IP for all visitors.
 
 `fly logs --app <app>` shows the error of each start.
 
-- `cannot create server config`: a secret is missing or wrong, or `fly.toml` has a bad value.
+- `cannot create server config`: a secret is missing or wrong, or the config has a bad value.
 - `S3_URL is set but S3 is not working`: the volume has no control DB and S3 does not answer. Fix the `S3_*` secrets.
 - `chown: /data: ...`: the machine has no volume. Check `fly volumes list --app <app>`.
 
@@ -401,6 +439,6 @@ of a killed server. If it waits longer, find the other server (`fly machine list
 
 ### The Deploy production workflow does not run
 
-- The `PRODUCTION_FLYIO_APP` variable is not set, or a manual run was not from `main`.
+- The `PRODUCTION_FLYIO_ENVIRONMENTS` variable is not set, or a manual run was not from `main`.
 - A run that waits for approval has a required reviewer ([step 9](#9-turn-on-the-deploy-workflow)).
 - A run that fails with `unauthorized` needs a new `PRODUCTION_FLY_API_TOKEN`.

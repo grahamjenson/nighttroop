@@ -99,12 +99,22 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 #### Production deploy (Fly.io)
 
+- Production is one server for each datacenter. Each server is an environment, with its own Fly app, host, DBs and
+  sites.
+  - The name of an environment is its Fly region and a number. Its config is
+    `docs/deploy/prod_flyio/<environment>.fly.toml`.
+  - Its Fly app is `nighttroop-<environment>`, and its host is `<environment>.nighttroop.nz`. A test fails if not.
+  - `syd01` is in Sydney, at `syd01.nighttroop.nz`. The public can create 1000 sites on it (`MAX_SITES`).
 - The Deploy production workflow deploys a pushed version tag (`v1.2.3`), or a tag named in a manual run from `main`.
-  - It does nothing without the repository variable `PRODUCTION_FLYIO_APP`.
-  - It uses only the secret `PRODUCTION_FLY_API_TOKEN`, never staging's `FLY_API_TOKEN`.
+  - It does nothing without the repository variable `PRODUCTION_FLYIO_ENVIRONMENTS`, a JSON list such as `["syd01"]`.
+  - It deploys to one environment after another, in the order of the list. If a deploy fails, it does not deploy
+    to the environments after it.
+  - It refuses an environment with no config, or whose config has another app.
+  - It uses only the secret `PRODUCTION_FLY_API_TOKEN` of the GitHub environment `production-<environment>`, never
+    staging's `FLY_API_TOKEN`.
   - It refuses a tag whose commit is not on `main`, or has no CI run on `main` that passed.
   - It refuses a `fly.toml` with a `CHANGE_ME` value, and an app without the `KEY_SETS` and `S3_*` secrets.
-  - One deploy runs at a time.
+  - One deploy of an environment runs at a time.
   - It builds the image with the tag as its version, and never sets `ALLOW_SETUP`.
   - After the deploy it fails unless `/health` is ok, `/ready` says `ok` with the version of the tag, the jobs
     running and S3 ok, the public page and control sign in page answer, the site and
@@ -1939,6 +1949,9 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - Copies the current profile store when Nightscout profiles change, however long ago it started. An edit in the
   Nightscout profile editor replaces the copy, whoever saved it, whatever its uploader's identifier (for example
   AAPS). A new one is added beside it.
+- URL refused on save, on a host that is `nighttroop.nz` or ends in `.nighttroop.nz`, with capitals or a trailing
+  dot too. Each Nighttroop server is under that domain, and two sites that sync from each other copy each record
+  in a circle.
 - URL refused on save and on connect, on:
   - This server's host.
   - Private, local or shared (carrier-grade NAT, Tailscale) addresses.
