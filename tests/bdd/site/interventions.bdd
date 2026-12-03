@@ -26,15 +26,20 @@ POST /data/insulin {"dose": 5, "reason": "meal", "occurred_at": {{ itime 200 }}}
 POST /data/insulin {"dose": 1, "occurred_at": {{ itime 900 }}}
 
 // The two interventions are counted and listed, the newest first: the carbs with the glucose then and the dose
-// before them. The charts have a bar of each, in the AGP report's low and high colours, and their keys.
+// before them. The charts have a bar of each, in the interventions' own colours, and their keys. The hours chart has
+// the profile's basal, and keys for its sensitivity, carb ratio and target.
 CLICK #site--reports--interventions-button
 ASSERT_COUNT #site--reports--interventions--table tbody tr 2
 ASSERT_COUNT #site--reports--interventions--table tbody tr[id^="site--reports--interventions--food--"] 1
 ASSERT_COUNT #site--reports--interventions--summary >> text="1 in all" 2
 ASSERT_TEXT_VISIBLE High, 3 h before
 ASSERT_TEXT_VISIBLE 3.3
-ASSERT_DRAWN #site--reports--interventions--hours >> text=Low
-ASSERT_DRAWN #site--reports--interventions--hours >> text=High
+ASSERT_DRAWN #site--reports--interventions--hours >> text="Low"
+ASSERT_DRAWN #site--reports--interventions--hours >> text="High"
+ASSERT_DRAWN #site--reports--interventions--hours >> text=Basal (U/hr)
+ASSERT_DRAWN #site--reports--interventions--hours >> text=Carb ratio (g/U)
+// Two interventions on one day only are not a place
+ASSERT_VISIBLE #site--reports--interventions--places-none
 ASSERT_DRAWN #site--reports--interventions--days >> text=Time in range
 // The dose with no reason is not counted, and a link opens the Review page to give it one
 ASSERT_TEXT_EQUALS #site--reports--interventions--unsorted 1
@@ -56,3 +61,32 @@ CLICK #site--reports--interventions-button
 CLICK #site--reports--interventions--review
 ASSERT_PATH /data/review
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--insulin--"] 1
+
+// The profile, from 3 days ago, and a dose against a high at 10:00 on each of the 2 days before today, the first 2
+// hours after a meal: they came back, so the hour from 10:00 is a place
+HTTP
+NAME profile
+POST {{ replace ".localhost" ".ns.localhost" .site_url }}/api/v1/profile?token={{ .create_new_site.pwd_nstoken }}
+B {"defaultProfile": "Default", "startDate": "{{ time 4320 }}", "units": "mg/dL", "enteredBy": "Loop", "device": "phone", "store": {"Default": {"dia": 6, "units": "mg/dL", "timezone": "{{ site_timezone }}", "basal": [{"time": "00:00", "timeAsSeconds": 0, "value": 0.8}], "sens": [{"time": "00:00", "timeAsSeconds": 0, "value": 45}], "carbratio": [{"time": "00:00", "timeAsSeconds": 0, "value": 10}], "target_low": [{"time": "00:00", "timeAsSeconds": 0, "value": 100}], "target_high": [{"time": "00:00", "timeAsSeconds": 0, "value": 110}]}}}
+ASSERT_STATUS 200
+BROWSE
+POST /data/glucose {"reading": 13.9, "reading_type": "sgv", "occurred_at": {{ dayms -1 600 }}}
+POST /data/glucose {"reading": 13.9, "reading_type": "sgv", "occurred_at": {{ dayms -2 610 }}}
+POST /data/food {"carbs": 50, "reason": "meal", "occurred_at": {{ dayms -1 480 }}}
+POST /data/insulin {"dose": 2, "reason": "high", "occurred_at": {{ dayms -1 600 }}}
+POST /data/insulin {"dose": 1.5, "reason": "high", "occurred_at": {{ dayms -2 610 }}}
+
+// The place has what was known at its doses, and what the profile had in force then, in the site's mmol/L. It says
+// nothing of what to change.
+CLICK #site--nav--reports
+CLICK #site--reports--interventions-button
+ASSERT_VISIBLE #site--reports--interventions--place--high-10
+ASSERT_TEXT_VISIBLE 10:00 to 11:00, against a high
+ASSERT_TEXT_EQUALS #site--reports--interventions--place--high-10>>[data-place="glucose"] 13.9
+ASSERT_TEXT_EQUALS #site--reports--interventions--place--high-10>>[data-place="basal"] 0.8 U/hr
+ASSERT_TEXT_EQUALS #site--reports--interventions--place--high-10>>[data-place="sensitivity"] 2.5 mmol/L/U
+ASSERT_TEXT_EQUALS #site--reports--interventions--place--high-10>>[data-place="carb-ratio"] 10 g/U
+ASSERT_TEXT_EQUALS #site--reports--interventions--place--high-10>>[data-place="target"] 5.5 – 6.1 mmol/L
+ASSERT_TEXT_VISIBLE Meal, 2 h before
+ASSERT_IN_VIEW #site--reports--interventions--places
+SCREENSHOT interventions_places

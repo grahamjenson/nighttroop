@@ -1129,7 +1129,7 @@
           "duration_minutes": { "type": "integer", "format": "int64", "nullable": true, "description": "How long a temp target or a profile switch is for" },
           "multiplier": { "type": "number", "nullable": true, "description": "How many times the profile's insulin an override or a switch gives" },
           "reason": { "type": "string", "nullable": true, "description": "The reason it has now, which is not reserved" },
-          "reading": { "type": "number", "nullable": true, "description": "The glucose at most 15 minutes from it, in the units" },
+          "reading": { "type": "number", "nullable": true, "description": "The newest glucose reading of the 12 minutes before it, in the units" },
           "falling": { "type": "boolean", "description": "Glucose fell 5 mg/dL or more each 5 minutes, from the reading about 15 minutes before" },
           "rising": { "type": "boolean", "description": "Glucose rose 5 mg/dL or more each 5 minutes, from the reading about 15 minutes before" },
           "iob": { "type": "number", "nullable": true },
@@ -1137,6 +1137,8 @@
           "intervention": { "type": "string", "nullable": true, "description": "low or high, on the Interventions report: which it was against" },
           "previous": { "type": "string", "nullable": true, "description": "low or high: the intervention before it, when 6 hours or less before" },
           "previous_minutes": { "type": "integer", "format": "int64", "nullable": true },
+          "meal_minutes": { "type": "integer", "format": "int64", "nullable": true, "description": "On the Interventions report: how long before it the newest meal of the 4 hours before it was" },
+          "profile": { "allOf": [{ "$ref": "#/components/schemas/ProfileThen" }], "nullable": true, "description": "On the Interventions report: what the profiles had in force when it was given" },
           "suggested": { "type": "string", "nullable": true, "description": "The reserved reason the site suggests" },
           "likely": { "type": "array", "items": { "type": "string" }, "description": "The reserved reasons of reasons the signals say it is likely of, the most likely first: suggested, when there is one, is the first" },
           "reasons": { "type": "array", "items": { "type": "string" }, "description": "The reserved reasons it can have" }
@@ -1150,7 +1152,7 @@
       "Interventions": {
         "type": "object",
         "description": "The interventions of a day, week, fortnight or month, in the site's timezone",
-        "required": ["period", "start", "end", "units", "time_in_range", "low", "high", "unsorted", "days", "hours", "items"],
+        "required": ["period", "start", "end", "units", "time_in_range", "low", "high", "unsorted", "days", "hours", "places", "items"],
         "properties": {
           "period": { "type": "string", "enum": ["day", "week", "fortnight", "month"] },
           "start": { "type": "integer", "format": "int64", "description": "When the period starts, in ms" },
@@ -1161,8 +1163,50 @@
           "high": { "type": "integer", "format": "int64", "description": "How many were against a high" },
           "unsorted": { "type": "integer", "format": "int64", "description": "How many records have no reason yet, so are not counted" },
           "days": { "type": "array", "description": "Each day of the period to today, the oldest first", "items": { "type": "object", "required": ["date", "low", "high"], "properties": { "date": { "type": "string", "format": "date" }, "time_in_range": { "type": "number", "nullable": true, "description": "A percent" }, "low": { "type": "integer", "format": "int64" }, "high": { "type": "integer", "format": "int64" } } } },
-          "hours": { "type": "array", "description": "Each hour of the day, 0 to 23", "items": { "type": "object", "required": ["hour", "low", "high"], "properties": { "hour": { "type": "integer", "format": "int64" }, "low": { "type": "integer", "format": "int64" }, "high": { "type": "integer", "format": "int64" } } } },
+          "hours": { "type": "array", "description": "Each hour of the day, 0 to 23, with what the profiles had in force at its start on the period's last day", "items": { "type": "object", "required": ["hour", "low", "high"], "properties": { "hour": { "type": "integer", "format": "int64" }, "low": { "type": "integer", "format": "int64" }, "high": { "type": "integer", "format": "int64" }, "profile": { "allOf": [{ "$ref": "#/components/schemas/ProfileThen" }], "nullable": true } } } },
+          "places": { "type": "array", "description": "Hours of the day where interventions against one side came back on 2 or more days, the most days first", "items": { "$ref": "#/components/schemas/InterventionPlace" } },
           "items": { "type": "array", "description": "The interventions, the newest first", "items": { "$ref": "#/components/schemas/ReviewItem" } }
+        }
+      },
+      "ProfileThen": {
+        "type": "object",
+        "description": "What the profiles had in force at a time, in the settings' units. A switch's percent scales the basal and divides the sensitivity and carb ratio.",
+        "properties": {
+          "basal": { "type": "number", "nullable": true, "description": "U/hr" },
+          "sensitivity": { "type": "number", "nullable": true, "description": "The glucose a unit lowers, in the units" },
+          "carb_ratio": { "type": "number", "nullable": true, "description": "The grams a unit covers" },
+          "low_target": { "type": "number", "nullable": true },
+          "high_target": { "type": "number", "nullable": true }
+        }
+      },
+      "Span": {
+        "type": "object",
+        "description": "The lowest and the highest of values",
+        "required": ["min", "max"],
+        "properties": { "min": { "type": "number" }, "max": { "type": "number" } }
+      },
+      "InterventionPlace": {
+        "type": "object",
+        "description": "Hours of the day in a row where interventions against one side came back, with what was known at them and what the profiles had in force then",
+        "required": ["against", "from", "hours", "count", "days", "falling", "rising", "after_meal", "after_other"],
+        "properties": {
+          "against": { "type": "string", "enum": ["low", "high"] },
+          "from": { "type": "integer", "format": "int64", "description": "Its first hour of the day, 0 to 23" },
+          "hours": { "type": "integer", "format": "int64", "description": "How many hours in a row it is; it can go past midnight" },
+          "count": { "type": "integer", "format": "int64", "description": "How many interventions are in it" },
+          "days": { "type": "integer", "format": "int64", "description": "On how many days of the period" },
+          "glucose": { "type": "number", "nullable": true, "description": "The median glucose at them, in the units" },
+          "iob": { "type": "number", "nullable": true, "description": "The median IOB at them" },
+          "cob": { "type": "number", "nullable": true, "description": "The median COB at them" },
+          "falling": { "type": "integer", "format": "int64", "description": "How many were given while glucose was falling" },
+          "rising": { "type": "integer", "format": "int64", "description": "How many were given while glucose was rising" },
+          "after_meal": { "type": "integer", "format": "int64", "description": "How many had a meal in the 4 hours before" },
+          "after_other": { "type": "integer", "format": "int64", "description": "How many had an intervention against the other side in the 6 hours before" },
+          "basal": { "allOf": [{ "$ref": "#/components/schemas/Span" }], "nullable": true },
+          "sensitivity": { "allOf": [{ "$ref": "#/components/schemas/Span" }], "nullable": true },
+          "carb_ratio": { "allOf": [{ "$ref": "#/components/schemas/Span" }], "nullable": true },
+          "low_target": { "allOf": [{ "$ref": "#/components/schemas/Span" }], "nullable": true },
+          "high_target": { "allOf": [{ "$ref": "#/components/schemas/Span" }], "nullable": true }
         }
       },
       "ColdDays": {

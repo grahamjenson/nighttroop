@@ -1,6 +1,7 @@
 package sitemodels
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -314,6 +315,56 @@ func TestTempBasalRateAt(t *testing.T) {
 			test.basal.ScheduledBasal = test.scheduled
 			require.Equal(t, test.rate, test.basal.StartRate())
 			require.Equal(t, test.multiplier, test.basal.StartMultiplier())
+		})
+	}
+}
+
+// What the profiles had in force at a time: each of a profile's schedules, the sensitivity in its own units read as the
+// settings', a switch's percent scaling the basal and dividing the sensitivity and carb ratio, and a switch without a
+// schedule keeping the default's
+func TestProfilesAt(t *testing.T) {
+	day := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	at := func(hour int) int64 { return day.Add(time.Duration(hour) * time.Hour).UnixMilli() }
+	schedule := func(first, from2 float64) *string {
+		return new(fmt.Sprintf(`[{"time":"00:00","value":%v,"timeAsSeconds":0},{"time":"02:00","value":%v,"timeAsSeconds":7200}]`, first, from2))
+	}
+	mgdl, mmol := new(consts.UnitsMGDL), new(consts.UnitsMMOLL)
+	profile := &sitedb.ProfilePreset{OccurredAt: at(0) - 1000, BasalRatesJson: schedule(0.5, 0.8), InsulinSensitivitiesJson: schedule(2.5, 3),
+		CarbRatiosJson: schedule(10, 12), TargetsLowJson: schedule(90, 100), TargetsHighJson: schedule(110, 120), Units: mmol}
+	tests := []struct {
+		name     string
+		ms       int64
+		switches []*sitedb.ProfileSwitch
+		units    *consts.Units
+		want     *ProfileThen
+	}{
+		{name: "before the profile nothing is in force", ms: at(0) - 2000, units: mgdl},
+		{name: "before 02:00, in mg/dL", ms: at(1), units: mgdl, want: &ProfileThen{Basal: new(0.5), Sensitivity: new(45.0), CarbRatio: new(10.0), LowTarget: new(90.0), HighTarget: new(110.0)}},
+		{name: "from 02:00, in mmol/L", ms: at(3), units: mmol, want: &ProfileThen{Basal: new(0.8), Sensitivity: new(3.0), CarbRatio: new(12.0), LowTarget: new(5.5), HighTarget: new(6.7)}},
+		{
+			name: "a switch of 200% and no schedules of its own", ms: at(1), units: mgdl,
+			switches: []*sitedb.ProfileSwitch{{OccurredAt: at(0), Multiplier: new(2.0)}},
+			want:     &ProfileThen{Basal: new(1.0), Sensitivity: new(22.5), CarbRatio: new(5.0), LowTarget: new(90.0), HighTarget: new(110.0)},
+		},
+		{
+			name: "a switch with its own carb ratios, in mg/dL", ms: at(1), units: mgdl,
+			switches: []*sitedb.ProfileSwitch{{OccurredAt: at(0), CarbRatiosJson: schedule(8, 8), InsulinSensitivitiesJson: schedule(40, 40), Units: mgdl}},
+			want:     &ProfileThen{Basal: new(0.5), Sensitivity: new(40.0), CarbRatio: new(8.0), LowTarget: new(90.0), HighTarget: new(110.0)},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := NewProfiles(time.UTC, []*sitedb.ProfilePreset{profile}, test.switches).At(test.ms, test.units)
+			if test.want == nil {
+				require.Nil(t, got)
+				return
+			}
+			require.NotNil(t, got)
+			for name, pair := range map[string][2]*float64{"basal": {test.want.Basal, got.Basal}, "sensitivity": {test.want.Sensitivity, got.Sensitivity},
+				"carb ratio": {test.want.CarbRatio, got.CarbRatio}, "low": {test.want.LowTarget, got.LowTarget}, "high": {test.want.HighTarget, got.HighTarget}} {
+				require.NotNil(t, pair[1], name)
+				require.InDelta(t, *pair[0], *pair[1], 0.05, name)
+			}
 		})
 	}
 }

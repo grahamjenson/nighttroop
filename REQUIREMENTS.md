@@ -1210,19 +1210,35 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   the Review page.
 - **Interventions and time in range** shows, as the AGP report's metrics: the interventions against a low for each
   day, and those against a high, each with how many in all; and the period's time in range, against its goal of >70%.
-- The charts use the AGP report's colours: against a low in its low colour, against a high in its high colour, and
-  time in range in its in range colour.
+- The charts use the AGP graph's colours: against a low in its tint below the range, against a high in its tint
+  above the range, and time in range in its in range green. A place has an edge of its side's tint.
   - Pointing at a bar or a day shows a tooltip of its numbers. Tapping an item of a chart's key hides or shows it.
 - **Time of day** is a chart of the 24 hours of the day. Each hour has a bar of the interventions against a low and a
   bar of those against a high, of all the days.
+  - Lines show what the profiles had in force at the start of each hour on the period's last day: the basal (U/hr),
+    the sensitivity, the carb ratio and the low target. A profile switch's percent scales the basal and divides the
+    sensitivity and the carb ratio.
+  - Each line has its own axis. Only the basal line shows at first; tapping its key shows the others.
+- **Where interventions come back** shows the places of the day where interventions came back, before **Each day**:
+  - A place is hours in a row where interventions against one side were on 2 or more days. It can go past midnight.
+  - Places against a low come first, then against a high. Each side has at most 4 places, the most days first.
+  - Each place shows its hours and side, how many interventions on how many days, and:
+    - **At them**: the median glucose, IOB and COB; how many were while glucose fell or rose; how many had a meal
+      in the 4 hours before; and how many had an intervention against the other side in the 6 hours before.
+    - **Profile then**: the lowest to the highest basal, sensitivity, carb ratio and target that the profiles had in
+      force at its interventions.
+  - The page shows these as facts. It does not recommend a change to the profile.
+  - With no places, it says "No hour of the day had interventions against the same side on 2 or more days."
 - **Each day** is a chart of each day to today: a bar of its interventions against a low and one against a high, and
   its time in range as a line on a percent axis. Tapping a day opens the report of that day.
 - **Each intervention** lists them, newest first: the time, Low or High, the record, the glucose reading, IOB and
   COB of its time, and the intervention before it if that was 6 hours or less before. Example: "High, 3 h before".
+  If a meal was 4 hours or less before it, that shows also. Example: "Meal, 2 h before".
   - SugarQL rules say if an intervention is 6 hours or less after the one before it (`ChainRules`, `docs/sugarql.md`).
 - With no interventions, the page says "No interventions in this period."
 - API: `GET /reports/interventions` and `GET /reports/interventions/{id}` return `period`, `start`, `end`,
-  `time_in_range`, `low`, `high`, `unsorted`, `days`, `hours` and `items`. A period id that is not one is 404.
+  `time_in_range`, `low`, `high`, `unsorted`, `days`, `hours`, `places` and `items`. Each hour and each item has the
+  `profile` in force then, and each item has `meal_minutes`. A period id that is not one is 404.
 
 #### Printable report
 
@@ -1230,8 +1246,8 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   - A month with no data has no sheets. The page numbers count only the sheets shown.
   - If no month has data, the page says there is nothing to print.
 - If a month has data, the last sheet is the Interventions report of the fortnight to today: its figures, and the
-  **Time of day** and **Each day** charts. It does not have **Each intervention** or the link to the Review page, and
-  a day of its chart opens nothing.
+  **Time of day** and **Each day** charts. It does not have **Where interventions come back**, **Each intervention**
+  or the link to the Review page, and a day of its chart opens nothing.
 - A clinician sees interventions only on this sheet.
 - No site header, links or period buttons.
 - Each page, laid out as Dexcom Clarity's:

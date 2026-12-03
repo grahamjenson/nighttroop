@@ -70,6 +70,9 @@ templ interventionCards(report *sitemodels.Interventions, printed bool) {
 			@echart.Chart("site--reports--interventions--hours", hours.ChartID, hours.RenderSnippet().Script)
 		}
 	</div>
+	if !printed {
+		@interventionPlaces(report)
+	}
 	@card.Card(card.Props{ID: "site--reports--interventions--each-day", Title: i18n.T(ctx, "site.reports.interventions.each_day"), Note: eachDayNote(ctx, printed)}) {
 		{{ days := daysChart(ctx, report, !printed) }}
 		@echart.Chart("site--reports--interventions--days", days.ChartID, days.RenderSnippet().Script)
@@ -119,7 +122,10 @@ templ interventionCards(report *sitemodels.Interventions, printed bool) {
 								}
 								@table.Cell() {
 									if item.Previous != nil {
-										{ i18n.T(ctx, "site.reports.interventions.before_text", i18n.Data{"Kind": i18n.T(ctx, against[*item.Previous]), "Ago": display.Duration(ctx, *item.PreviousMinutes*60_000)}) }
+										<span class="block">{ i18n.T(ctx, "site.reports.interventions.before_text", i18n.Data{"Kind": i18n.T(ctx, against[*item.Previous]), "Ago": display.Duration(ctx, *item.PreviousMinutes*60_000)}) }</span>
+									}
+									if item.MealMinutes != nil {
+										<span class="block">{ i18n.T(ctx, "site.reports.interventions.meal_text", i18n.Data{"Ago": display.Duration(ctx, *item.MealMinutes*60_000)}) }</span>
 									}
 								}
 							}
@@ -129,4 +135,60 @@ templ interventionCards(report *sitemodels.Interventions, printed bool) {
 			}
 		}
 	}
+}
+
+// interventionPlaces are the hours of the day where interventions against one side came back, each with what was
+// known at them and what the profile had in force then. It says where to look, and nothing of what to change.
+templ interventionPlaces(report *sitemodels.Interventions) {
+	@card.Card(card.Props{ID: "site--reports--interventions--places", Title: i18n.T(ctx, "site.reports.interventions.places"), Note: i18n.T(ctx, "site.reports.interventions.places_help")}) {
+		if len(report.Places) == 0 {
+			<p id="site--reports--interventions--places-none" class="text-sm text-gray-500">{ i18n.T(ctx, "site.reports.interventions.places_none") }</p>
+		} else {
+			<div class="grid gap-3 lg:grid-cols-2">
+				for _, place := range report.Places {
+					@interventionPlace(report, place)
+				}
+			</div>
+		}
+	}
+}
+
+// interventionPlace is a place, edged in the colour of its side
+templ interventionPlace(report *sitemodels.Interventions, place *sitemodels.InterventionPlace) {
+	{{ units := display.Units(report.Units) }}
+	<section id={ fmt.Sprintf("site--reports--interventions--place--%s-%02d", place.Against, place.From) } data-against={ place.Against }
+		class={ "rounded-md border border-l-4 border-gray-200 p-3", templ.KV("border-l-glucose-low/50", place.Against == "low"), templ.KV("border-l-glucose-high/50", place.Against == "high") }>
+		<h3 class="text-sm font-semibold text-gray-900">{ placeTitle(ctx, place) }</h3>
+		<p class="text-xs text-gray-500">{ i18n.T(ctx, "site.reports.interventions.place_days", i18n.Data{"Days": place.Days, "Of": len(report.Days), "Count": place.Count}) }</p>
+		<div class="mt-2 grid gap-3 sm:grid-cols-2">
+			<div>
+				<h4 class="text-xs font-medium uppercase tracking-wide text-gray-500">{ i18n.T(ctx, "site.reports.interventions.at_them") }</h4>
+				<dl class="divide-y divide-gray-100 text-sm">
+					@placeRow("glucose", i18n.T(ctx, "site.reports.interventions.median_glucose"), display.GlucoseOr(ctx, place.Glucose, report.Units))
+					@placeRow("trend", i18n.T(ctx, "site.reports.interventions.trend"), i18n.T(ctx, "site.reports.interventions.trend_text", i18n.Data{"Rising": place.Rising, "Falling": place.Falling}))
+					@placeRow("iob", i18n.T(ctx, "site.reports.interventions.median_iob"), display.Value(ctx, place.IOB, " U"))
+					@placeRow("cob", i18n.T(ctx, "site.reports.interventions.median_cob"), display.Value(ctx, place.COB, " g"))
+					@placeRow("meal", i18n.T(ctx, "site.reports.interventions.after_meal"), ofCount(ctx, place.AfterMeal, place.Count))
+					@placeRow("other", i18n.T(ctx, "site.reports.interventions.after_other", i18n.Data{"Kind": i18n.T(ctx, sideWord[other[place.Against]])}), ofCount(ctx, place.AfterOther, place.Count))
+				</dl>
+			</div>
+			<div>
+				<h4 class="text-xs font-medium uppercase tracking-wide text-gray-500">{ i18n.T(ctx, "site.reports.interventions.profile_then") }</h4>
+				<dl class="divide-y divide-gray-100 text-sm">
+					@placeRow("basal", i18n.T(ctx, "site.reports.interventions.basal"), spanText(ctx, place.Basal, " U/hr"))
+					@placeRow("sensitivity", i18n.T(ctx, "site.reports.interventions.sensitivity"), spanText(ctx, place.Sensitivity, " "+units+"/U"))
+					@placeRow("carb-ratio", i18n.T(ctx, "site.reports.interventions.carb_ratio"), spanText(ctx, place.CarbRatio, " g/U"))
+					@placeRow("target", i18n.T(ctx, "site.reports.interventions.target"), targetText(place.LowTarget, place.HighTarget, report.Units))
+				</dl>
+			</div>
+		</div>
+	</section>
+}
+
+// placeRow is a name and its value in a place
+templ placeRow(id, name, value string) {
+	<div class="flex justify-between gap-3 py-1">
+		<dt class="text-gray-600">{ name }</dt>
+		<dd data-place={ id } class="whitespace-nowrap text-right font-medium tabular-nums text-gray-900">{ value }</dd>
+	</div>
 }
