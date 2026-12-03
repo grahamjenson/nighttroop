@@ -105,7 +105,7 @@ Fly sends `SIGTERM`, and kills the server after `kill_timeout` (300 seconds, the
 
 | Problem | Result | Fix |
 | --- | --- | --- |
-| S3 is unreachable | The last uploads fail (logged). The DBs on the volume are complete. | None. The next start uploads them. Do not destroy the volume before then. |
+| S3 is unreachable | The last uploads fail (logged). The DBs on the volume are complete. | None. The next start uploads them. Do not destroy the volume before then. A machine with an empty volume restores only what S3 has: the control DB to about a second, each site to an hour. |
 | A job or the uploads take more than 300 seconds | Fly kills the server. The SQLite write-ahead log keeps the DBs complete. S3 does not have the last changes. | None. The next start uploads them, after it waits 60 seconds for the S3 lock. **Gap:** No record of a last backup that did not finish. |
 | A phone or app uploads during the stop | The upload fails. | Loop, AAPS, Trio and xDrip+ send it again later. **Gap:** Not documented or tested: which apps send again, how far back Dexcom, Libre and Nightscout syncs fetch. |
 
@@ -186,7 +186,7 @@ Then the server takes the lock `<host>/server.lock` in the bucket, so no other s
 
 | Condition | Result |
 | --- | --- |
-| Another server holds the lock | The start waits. It continues when that server stops, or 60 seconds after that server last wrote the lock. Thus a start after a crash or a kill waits those 60 seconds. |
+| Another server holds the lock (such as a second machine, or a new app while the old one runs) | The start waits at "Another server holds the S3 lock", and is not healthy. It continues when that server stops, or 60 seconds after that server last wrote the lock. Thus a start after a crash or a kill waits those 60 seconds. Fix: stop the old server. It does its last uploads. |
 | S3 does not refuse a conditional write (`If-None-Match`) | There is no lock. The server logs an error and starts. |
 | Another server takes the lock of a running server | The running server logs `Another server took this server's S3 lock`, stops its replication and backups, and exits. Fly starts it again. It waits for the lock, and answers 503 `starting` while the other server runs. |
 
@@ -402,8 +402,6 @@ Destroy the old machine and volume.
 | `KEY_SETS` is replaced or lost, or its old keys are removed too early | The server starts and pages the admin with an SMS: `KEY_SETS cannot decrypt stored secrets`, with each secret named. Connectors, pushes and TOTP sign-ins stop. Nightscout tokens of apps work. S3 backups of a lost file key, and the control DB replica of a lost MAC key, cannot be read. | Put back the old value from the password manager. Nothing is lost. To move to new keys, [roll `KEY_SETS`](deploy/roll_keys.md). |
 | A migration on `main` was edited, not added, after the first production deploy | DBs past it never get the change. Old and new DBs differ. | CI refuses it when `data/sql/MIGRATIONS_FROZEN` exists. **Gap:** It does not exist yet (TODOs P0). |
 | A migration is slow on big tables | The start takes more than `wait_timeout` (10 minutes), and the workflow fails. The sites are down until the start finishes. | Before the release, measure it on a large site DB ([docs/migrations.md](migrations.md#measure-a-migration-on-a-large-site-db)). Make the migration cheaper, or increase `wait_timeout` in `fly.toml`. |
-| Two servers use one bucket (such as a second machine, or a new app while the old one runs) | The second one waits at "Another server holds the S3 lock", and is not healthy. | Stop the old server. It does its last uploads. The new one then starts. |
-| A machine with an empty volume restores from S3 | If the old server stopped before its last backup: the control DB is up to about a second old, the sites up to an hour. The jobs, logs and live DBs start empty. | None. A new or restored site uploads in about 3 minutes. A site that is in the control DB but has no backup stays unavailable ([5.7](#57-restore-unavailable-sites)). |
 
 ## Staging deploy
 

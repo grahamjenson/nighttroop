@@ -247,11 +247,12 @@ workflow reads `FLY_API_TOKEN`.
 flowchart TD
     failed["The workflow failed"] --> started{"Did its Deploy step start?"}
     started -- No --> prev["Old version serves. Fix, tag again."]
-    started -- Yes --> health{"What does /health answer?"}
-    health -- ok --> ready["Read /ready and fly logs. Fix forward."]
-    health -- "503 starting" --> wait["Wait. Read the Start step lines."]
-    health -- "No answer" --> logs["Sites are down. Read fly logs."]
-    logs --> cause{"What is the cause?"}
+    started -- Yes --> health{"Does /health answer ok?"}
+    health -- Yes --> ready["New version serves. Fix forward."]
+    health -- No --> logs["Sites are down. Read fly logs."]
+    logs --> err{"Does each start show an error?"}
+    err -- No --> wait["Start in progress. Wait."]
+    err -- Yes --> cause{"What is the cause?"}
     cause -- "A secret or S3" --> fix["Fix it. Fly starts the server again."]
     cause -- "The release" --> back["Roll back"]
     back --> opens{"Is the old version healthy?"}
@@ -259,12 +260,18 @@ flowchart TD
     opens -- No --> snap["Restore the snapshot, or release a fix"]
 ```
 
-Fly does not go back to the previous version. Until a person fixes an unhealthy version, the sites are down.
+Fly does not go back to the previous version. If the new version is not healthy, the sites are down until a person
+fixes it.
 
-1. Run `fly logs --app <app>` to find the cause ([start failures](../../deploy.md#step-5-start-the-new-version)).
-2. If the server answers 503 `starting`, wait. The last `Start step` line in the logs has the step it is at.
-3. If the cause is a secret or S3, fix it. Fly starts the server again.
-4. If the cause is the release, [roll back](#roll-back).
+1. If a check or the build failed before the **Deploy** step, fix the cause and tag a new version. Nothing changed.
+2. Run `curl https://<host>/health`.
+3. If it prints `{"status":"ok"}`, read `curl https://<host>/ready` and
+   [fix forward](../../deploy.md#after-a-version-serves-fix-forward).
+4. If it does not, run `fly logs --app <app>` to find the cause
+   ([start failures](../../deploy.md#step-5-start-the-new-version)).
+5. If the logs show a start in progress with no error, wait. The last `Start step` line has the step it is at.
+6. If the cause is a secret or S3, fix it. Fly starts the server again.
+7. If the cause is the release, [roll back](#roll-back).
 
 ### Roll back
 
@@ -330,7 +337,7 @@ loss, each site to its last upload (1 hour at most).
 4. Create an empty volume ([step 2](#2-create-the-volume)).
 5. Deploy the image that ran ([Roll back](#roll-back), step 2).
 6. Wait. The server restores the control DB, then each site in the background. A site answers 503 until it is
-   restored.
+   restored. The jobs, logs and live DBs start empty. A restored site uploads again in about 3 minutes.
 7. Do [Check that it works](#check-that-it-works). The control plane shows each site that is not restored as
    **Unavailable**.
 
