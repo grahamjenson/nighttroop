@@ -192,6 +192,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getPushRegistrationStmt, err = db.PrepareContext(ctx, getPushRegistration); err != nil {
 		return nil, fmt.Errorf("error preparing query GetPushRegistration: %w", err)
 	}
+	if q.getSecretsNotUnderKeyStmt, err = db.PrepareContext(ctx, getSecretsNotUnderKey); err != nil {
+		return nil, fmt.Errorf("error preparing query GetSecretsNotUnderKey: %w", err)
+	}
 	if q.getServerSettingsStmt, err = db.PrepareContext(ctx, getServerSettings); err != nil {
 		return nil, fmt.Errorf("error preparing query GetServerSettings: %w", err)
 	}
@@ -242,6 +245,30 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.listSiteIdentityPasskeysStmt, err = db.PrepareContext(ctx, listSiteIdentityPasskeys); err != nil {
 		return nil, fmt.Errorf("error preparing query ListSiteIdentityPasskeys: %w", err)
+	}
+	if q.moveConnectorPasswordStmt, err = db.PrepareContext(ctx, moveConnectorPassword); err != nil {
+		return nil, fmt.Errorf("error preparing query MoveConnectorPassword: %w", err)
+	}
+	if q.moveConnectorURLOrUsernameStmt, err = db.PrepareContext(ctx, moveConnectorURLOrUsername); err != nil {
+		return nil, fmt.Errorf("error preparing query MoveConnectorURLOrUsername: %w", err)
+	}
+	if q.moveControlIdentityEmailStmt, err = db.PrepareContext(ctx, moveControlIdentityEmail); err != nil {
+		return nil, fmt.Errorf("error preparing query MoveControlIdentityEmail: %w", err)
+	}
+	if q.moveControlIdentityTOTPStmt, err = db.PrepareContext(ctx, moveControlIdentityTOTP); err != nil {
+		return nil, fmt.Errorf("error preparing query MoveControlIdentityTOTP: %w", err)
+	}
+	if q.movePushCredentialSecretStmt, err = db.PrepareContext(ctx, movePushCredentialSecret); err != nil {
+		return nil, fmt.Errorf("error preparing query MovePushCredentialSecret: %w", err)
+	}
+	if q.movePushRegistrationTokenStmt, err = db.PrepareContext(ctx, movePushRegistrationToken); err != nil {
+		return nil, fmt.Errorf("error preparing query MovePushRegistrationToken: %w", err)
+	}
+	if q.moveSiteEmailStmt, err = db.PrepareContext(ctx, moveSiteEmail); err != nil {
+		return nil, fmt.Errorf("error preparing query MoveSiteEmail: %w", err)
+	}
+	if q.moveSiteIdentityTOTPStmt, err = db.PrepareContext(ctx, moveSiteIdentityTOTP); err != nil {
+		return nil, fmt.Errorf("error preparing query MoveSiteIdentityTOTP: %w", err)
 	}
 	if q.newestPushRegistrationForAppStmt, err = db.PrepareContext(ctx, newestPushRegistrationForApp); err != nil {
 		return nil, fmt.Errorf("error preparing query NewestPushRegistrationForApp: %w", err)
@@ -666,6 +693,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing getPushRegistrationStmt: %w", cerr)
 		}
 	}
+	if q.getSecretsNotUnderKeyStmt != nil {
+		if cerr := q.getSecretsNotUnderKeyStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getSecretsNotUnderKeyStmt: %w", cerr)
+		}
+	}
 	if q.getServerSettingsStmt != nil {
 		if cerr := q.getServerSettingsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getServerSettingsStmt: %w", cerr)
@@ -749,6 +781,46 @@ func (q *Queries) Close() error {
 	if q.listSiteIdentityPasskeysStmt != nil {
 		if cerr := q.listSiteIdentityPasskeysStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing listSiteIdentityPasskeysStmt: %w", cerr)
+		}
+	}
+	if q.moveConnectorPasswordStmt != nil {
+		if cerr := q.moveConnectorPasswordStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing moveConnectorPasswordStmt: %w", cerr)
+		}
+	}
+	if q.moveConnectorURLOrUsernameStmt != nil {
+		if cerr := q.moveConnectorURLOrUsernameStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing moveConnectorURLOrUsernameStmt: %w", cerr)
+		}
+	}
+	if q.moveControlIdentityEmailStmt != nil {
+		if cerr := q.moveControlIdentityEmailStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing moveControlIdentityEmailStmt: %w", cerr)
+		}
+	}
+	if q.moveControlIdentityTOTPStmt != nil {
+		if cerr := q.moveControlIdentityTOTPStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing moveControlIdentityTOTPStmt: %w", cerr)
+		}
+	}
+	if q.movePushCredentialSecretStmt != nil {
+		if cerr := q.movePushCredentialSecretStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing movePushCredentialSecretStmt: %w", cerr)
+		}
+	}
+	if q.movePushRegistrationTokenStmt != nil {
+		if cerr := q.movePushRegistrationTokenStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing movePushRegistrationTokenStmt: %w", cerr)
+		}
+	}
+	if q.moveSiteEmailStmt != nil {
+		if cerr := q.moveSiteEmailStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing moveSiteEmailStmt: %w", cerr)
+		}
+	}
+	if q.moveSiteIdentityTOTPStmt != nil {
+		if cerr := q.moveSiteIdentityTOTPStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing moveSiteIdentityTOTPStmt: %w", cerr)
 		}
 	}
 	if q.newestPushRegistrationForAppStmt != nil {
@@ -1076,6 +1148,7 @@ type Queries struct {
 	getLiveAndDisabledSitesStmt             *sql.Stmt
 	getPushCredentialStmt                   *sql.Stmt
 	getPushRegistrationStmt                 *sql.Stmt
+	getSecretsNotUnderKeyStmt               *sql.Stmt
 	getServerSettingsStmt                   *sql.Stmt
 	getSiteStmt                             *sql.Stmt
 	getSiteConnectorFailuresStmt            *sql.Stmt
@@ -1093,6 +1166,14 @@ type Queries struct {
 	hydrateSiteStmt                         *sql.Stmt
 	listControlPasskeysStmt                 *sql.Stmt
 	listSiteIdentityPasskeysStmt            *sql.Stmt
+	moveConnectorPasswordStmt               *sql.Stmt
+	moveConnectorURLOrUsernameStmt          *sql.Stmt
+	moveControlIdentityEmailStmt            *sql.Stmt
+	moveControlIdentityTOTPStmt             *sql.Stmt
+	movePushCredentialSecretStmt            *sql.Stmt
+	movePushRegistrationTokenStmt           *sql.Stmt
+	moveSiteEmailStmt                       *sql.Stmt
+	moveSiteIdentityTOTPStmt                *sql.Stmt
 	newestPushRegistrationForAppStmt        *sql.Stmt
 	pushCredentialForStmt                   *sql.Stmt
 	recordPushStmt                          *sql.Stmt
@@ -1201,6 +1282,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getLiveAndDisabledSitesStmt:             q.getLiveAndDisabledSitesStmt,
 		getPushCredentialStmt:                   q.getPushCredentialStmt,
 		getPushRegistrationStmt:                 q.getPushRegistrationStmt,
+		getSecretsNotUnderKeyStmt:               q.getSecretsNotUnderKeyStmt,
 		getServerSettingsStmt:                   q.getServerSettingsStmt,
 		getSiteStmt:                             q.getSiteStmt,
 		getSiteConnectorFailuresStmt:            q.getSiteConnectorFailuresStmt,
@@ -1218,6 +1300,14 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		hydrateSiteStmt:                         q.hydrateSiteStmt,
 		listControlPasskeysStmt:                 q.listControlPasskeysStmt,
 		listSiteIdentityPasskeysStmt:            q.listSiteIdentityPasskeysStmt,
+		moveConnectorPasswordStmt:               q.moveConnectorPasswordStmt,
+		moveConnectorURLOrUsernameStmt:          q.moveConnectorURLOrUsernameStmt,
+		moveControlIdentityEmailStmt:            q.moveControlIdentityEmailStmt,
+		moveControlIdentityTOTPStmt:             q.moveControlIdentityTOTPStmt,
+		movePushCredentialSecretStmt:            q.movePushCredentialSecretStmt,
+		movePushRegistrationTokenStmt:           q.movePushRegistrationTokenStmt,
+		moveSiteEmailStmt:                       q.moveSiteEmailStmt,
+		moveSiteIdentityTOTPStmt:                q.moveSiteIdentityTOTPStmt,
 		newestPushRegistrationForAppStmt:        q.newestPushRegistrationForAppStmt,
 		pushCredentialForStmt:                   q.pushCredentialForStmt,
 		recordPushStmt:                          q.recordPushStmt,

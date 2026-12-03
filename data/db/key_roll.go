@@ -1,0 +1,83 @@
+package db
+
+import (
+	"context"
+	"fmt"
+
+	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/utils/consts"
+	"nighttroop.t1d.nz/utils/security"
+)
+
+type secretRow = controldb.GetSecretsNotUnderKeyRow
+
+// storedSecrets are the columns that hold a secret encrypted with KEY_SETS, as GetSecretsNotUnderKey names them: what
+// each is encrypted for, and the query that gives its row the secret encrypted again. A new encrypted column is added
+// here and to that query, or a key roll leaves it under the old key.
+var storedSecrets = map[string]struct {
+	purpose security.Purpose
+	move    func(ctx context.Context, q *controldb.Queries, row *secretRow, enc string) (int64, error)
+}{
+	"control_identities.totp_secret_enc": {security.PurposeTOTP, func(ctx context.Context, q *controldb.Queries, row *secretRow, enc string) (int64, error) {
+		return q.MoveControlIdentityTOTP(ctx, controldb.MoveControlIdentityTOTPParams{New: enc, ID: row.RowID, Old: row.Enc})
+	}},
+	"control_identities.email_enc": {security.PurposeControlEmail, func(ctx context.Context, q *controldb.Queries, row *secretRow, enc string) (int64, error) {
+		return q.MoveControlIdentityEmail(ctx, controldb.MoveControlIdentityEmailParams{New: &enc, ID: row.RowID, Old: &row.Enc})
+	}},
+	"sites.email_enc": {security.PurposeSiteEmail, func(ctx context.Context, q *controldb.Queries, row *secretRow, enc string) (int64, error) {
+		return q.MoveSiteEmail(ctx, controldb.MoveSiteEmailParams{New: &enc, SiteID: row.SiteID, Old: &row.Enc})
+	}},
+	"site_identities.totp_secret_enc": {security.PurposeTOTP, func(ctx context.Context, q *controldb.Queries, row *secretRow, enc string) (int64, error) {
+		return q.MoveSiteIdentityTOTP(ctx, controldb.MoveSiteIdentityTOTPParams{New: enc, ID: row.RowID, Old: row.Enc})
+	}},
+	"push_credentials.secret_enc": {security.PurposePushSecret, func(ctx context.Context, q *controldb.Queries, row *secretRow, enc string) (int64, error) {
+		return q.MovePushCredentialSecret(ctx, controldb.MovePushCredentialSecretParams{New: &enc, ID: row.RowID, Old: &row.Enc})
+	}},
+	"push_registrations.token_enc": {security.PurposePushToken, func(ctx context.Context, q *controldb.Queries, row *secretRow, enc string) (int64, error) {
+		return q.MovePushRegistrationToken(ctx, controldb.MovePushRegistrationTokenParams{New: enc, ID: row.RowID, Old: row.Enc})
+	}},
+	"site_connectors.url_or_username_enc": {security.PurposeConnector, func(ctx context.Context, q *controldb.Queries, row *secretRow, enc string) (int64, error) {
+		return q.MoveConnectorURLOrUsername(ctx, controldb.MoveConnectorURLOrUsernameParams{New: &enc, SiteID: row.SiteID, Type: consts.ConnectorType(row.Type), Old: &row.Enc})
+	}},
+	"site_connectors.password_enc": {security.PurposeConnector, func(ctx context.Context, q *controldb.Queries, row *secretRow, enc string) (int64, error) {
+		return q.MoveConnectorPassword(ctx, controldb.MoveConnectorPasswordParams{New: &enc, SiteID: row.SiteID, Type: consts.ConnectorType(row.Type), Old: &row.Enc})
+	}},
+}
+
+// ReEncryptSecrets encrypts again, with the primary key of KEY_SETS, each stored secret an older key of KEY_SETS
+// encrypted, and is how many it moved. Each row is moved by itself and stays readable, so it can stop part way and run
+// again, and with nothing to move it changes nothing. unreadable names each secret no key of KEY_SETS decrypts, as
+// after a key was removed too early: it is left as it is, for the key to be put back. It names at most 1000.
+func (db *ControlDB) ReEncryptSecrets(ctx context.Context) (moved int, unreadable []string, err error) {
+	sec := db.ServerConfig.Security
+	for {
+		rows, err := db.Queries.GetSecretsNotUnderKey(ctx, controldb.GetSecretsNotUnderKeyParams{Prefix: sec.PrimaryKeyPrefix()})
+		if err != nil {
+			return moved, nil, err
+		}
+		movedNow := 0
+		unreadable = nil
+		for _, row := range rows {
+			secret := storedSecrets[row.Kind]
+			plaintext, err := sec.DecryptFor(secret.purpose, row.SiteID, row.Enc)
+			if err != nil {
+				unreadable = append(unreadable, fmt.Sprintf("%s (site %q, row %d, connector %q)", row.Kind, row.SiteID, row.RowID, row.Type))
+				continue
+			}
+			enc, err := sec.EncryptFor(secret.purpose, row.SiteID, plaintext)
+			if err != nil {
+				return moved, unreadable, err
+			}
+			n, err := secret.move(ctx, db.Queries, row, enc)
+			if err != nil {
+				return moved, unreadable, fmt.Errorf("cannot keep %s encrypted again: %w", row.Kind, err)
+			}
+			movedNow += int(n)
+		}
+		moved += movedNow
+		// A full page has more after it, unless nothing in it moved: then what is left cannot be read, or has changed
+		if movedNow == 0 || len(rows) < 1000 {
+			return moved, unreadable, nil
+		}
+	}
+}

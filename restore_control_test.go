@@ -116,7 +116,7 @@ func TestOpenControlDBStopsWhenToldToStop(t *testing.T) {
 	stop()
 	noPage := func(_ context.Context, _ page.Level, message string, _ ...any) { t.Fatalf("paged: %s", message) }
 
-	_, err := openControlDB(ctx, cfg, s3, replica.New(cfg, s3), noPage)
+	_, err := openControlDB(ctx, cfg, s3, replica.New(cfg, s3), noPage, &startSteps{})
 	require.ErrorIs(t, err, context.Canceled)
 	require.True(t, cfg.Status.S3Working)
 	require.Empty(t, cfg.Status.S3Off)

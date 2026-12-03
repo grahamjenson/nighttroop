@@ -1,0 +1,456 @@
+# T1D Carer (github.com/grahamjenson/carer, main at 748d239, lib/nsclient/nsclient.dart) from its first sign in to an
+# alarm push, against a new site that an AAPS phone uploads to. Each request is as Carer sends it: the path, the query
+# and the lowercase "bearer". Each assert is a field Carer reads (lib/nsclient/*.dart).
+#
+# Carer has no push code yet: the push steps at the end are what Nighttroop gives the app once it registers.
+
+INCLUDE steps/new_site_admin.steps
+
+// The admin adds a Caregiver device for T1D Carer, as Users & Devices does
+NAME create_carer
+POST http://{{ site }}/settings/identities
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"name": "mum_phone", "role": "device_read_write", "client": "t1dcarer"}
+ASSERT_STATUS 201
+ASSERT_EQUALS "t1dcarer" "@result.client"
+SET carer_token {{ .create_carer.result.ns_token }}
+
+######
+# The AAPS phone uploads a profile, readings, a device status and treatments (NSClient v3, as flow_v3.http)
+######
+
+NAME aaps_jwt
+GET http://{{ .ns_site }}/api/v2/authorization/request/{{ token }}
+ASSERT_STATUS 200
+SET aaps_jwt {{ .aaps_jwt.token }}
+
+NAME aaps_profile
+POST http://{{ .ns_site }}/api/v3/profile
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 600 }}, "created_at": "{{ time 600 }}", "startDate": "{{ time 600 }}", "defaultProfile": "Day", "units": "mmol",
+    "store": {
+      "Day": {"dia": 6, "units": "mmol", "timezone": "Pacific/Auckland",
+        "carbratio": [{"time": "00:00", "timeAsSeconds": 0, "value": 12}],
+        "sens": [{"time": "00:00", "timeAsSeconds": 0, "value": 3}],
+        "basal": [{"time": "00:00", "timeAsSeconds": 0, "value": 0.5}, {"time": "06:00", "timeAsSeconds": 21600, "value": 0.7}],
+        "target_low": [{"time": "00:00", "timeAsSeconds": 0, "value": 5}],
+        "target_high": [{"time": "00:00", "timeAsSeconds": 0, "value": 6}]},
+      "Sick": {"dia": 6, "units": "mmol", "timezone": "Pacific/Auckland",
+        "carbratio": [{"time": "00:00", "timeAsSeconds": 0, "value": 10}],
+        "sens": [{"time": "00:00", "timeAsSeconds": 0, "value": 2.5}],
+        "basal": [{"time": "00:00", "timeAsSeconds": 0, "value": 0.6}],
+        "target_low": [{"time": "00:00", "timeAsSeconds": 0, "value": 5}],
+        "target_high": [{"time": "00:00", "timeAsSeconds": 0, "value": 6}]}}}
+ASSERT_STATUS 201
+
+NAME aaps_entry_old
+POST http://{{ .ns_site }}/api/v3/entries
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 10 }}, "device": "AndroidAPS-DexcomG6", "direction": "Flat", "filtered": 0.0, "unfiltered": 0.0, "isReadOnly": false, "isValid": true, "sgv": 110, "type": "sgv", "units": "mg/dl", "utcOffset": 780}
+ASSERT_STATUS 201
+
+NAME aaps_entry
+POST http://{{ .ns_site }}/api/v3/entries
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 5 }}, "device": "AndroidAPS-DexcomG6", "direction": "FortyFiveUp", "filtered": 0.0, "unfiltered": 0.0, "isReadOnly": false, "isValid": true, "sgv": 126, "type": "sgv", "units": "mg/dl", "utcOffset": 780}
+ASSERT_STATUS 201
+
+NAME aaps_devicestatus
+POST http://{{ .ns_site }}/api/v3/devicestatus
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 4 }}, "device": "openaps://samsung SM-A546E", "isCharging": true, "uploaderBattery": 87, "uploader": {},
+    "configuration": {},
+    "pump": {"clock": "{{ time 4 }}", "reservoir": 46.5, "battery": {"percent": 75}, "status": {"status": "normal", "timestamp": "{{ time 4 }}"}, "extended": {"ActiveProfile": "Day", "BaseBasalRate": 0.5}},
+    "openaps": {
+      "iob": {"iob": 1.127, "basaliob": -0.444, "activity": 0.0109, "time": "{{ time 4 }}"},
+      "suggested": {"temp": "absolute", "bg": 126, "tick": "+16", "eventualBG": 128, "targetBG": 99, "insulinReq": 0.2, "COB": 4.2, "IOB": 1.127, "duration": 30, "rate": 0.2, "reason": "COB: 4.2", "timestamp": "{{ time 4 }}", "predBGs": {"IOB": [126, 128, 129]}},
+      "enacted": {"temp": "absolute", "bg": 126, "tick": "+16", "eventualBG": 128, "targetBG": 99, "COB": 4.2, "IOB": 1.127, "duration": 30, "rate": 0.2, "received": true, "reason": "COB: 4.2", "timestamp": "{{ time 4 }}", "predBGs": {"IOB": [126, 128, 129]}}},
+    "utcOffset": 780}
+ASSERT_STATUS 201
+
+NAME aaps_bolus
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 30 }}, "eventType": "Meal Bolus", "insulin": 2.5, "type": "NORMAL", "isBasalInsulin": false, "isReadOnly": false, "isValid": true, "pumpId": 4102, "pumpSerial": "33013206", "pumpType": "ACCU_CHEK_INSIGHT_BLUETOOTH", "utcOffset": 780}
+ASSERT_STATUS 201
+
+NAME aaps_smb
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 8 }}, "eventType": "Correction Bolus", "insulin": 0.1, "type": "SMB", "isBasalInsulin": false, "isReadOnly": false, "isValid": true, "pumpId": 4103, "pumpSerial": "33013206", "pumpType": "ACCU_CHEK_INSIGHT_BLUETOOTH", "utcOffset": 780}
+ASSERT_STATUS 201
+
+NAME aaps_carbs
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 29 }}, "eventType": "Carb Correction", "carbs": 30, "isReadOnly": false, "isValid": true, "utcOffset": 780}
+ASSERT_STATUS 201
+
+NAME aaps_temp_basal
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 7 }}, "eventType": "Temp Basal", "absolute": 0.2, "rate": 0.2, "duration": 30, "durationInMilliseconds": 1800000, "type": "NORMAL", "isReadOnly": false, "isValid": true, "pumpId": 4104, "pumpSerial": "33013206", "pumpType": "ACCU_CHEK_INSIGHT_BLUETOOTH", "utcOffset": 780}
+ASSERT_STATUS 201
+
+// The last profile switch, sensor change and insulin change are older than the day Carer loads
+NAME aaps_profile_switch
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 3000 }}, "eventType": "Profile Switch", "duration": 0, "isReadOnly": false, "isValid": true, "originalDuration": 0, "originalProfileName": "Day", "percentage": 100, "profile": "Day", "timeshift": 0, "utcOffset": 780,
+    "profileJson": "{\"units\":\"mmol\",\"dia\":6,\"timezone\":\"Pacific\\/Auckland\",\"sens\":[{\"time\":\"00:00\",\"timeAsSeconds\":0,\"value\":3}],\"carbratio\":[{\"time\":\"00:00\",\"timeAsSeconds\":0,\"value\":12}],\"basal\":[{\"time\":\"00:00\",\"timeAsSeconds\":0,\"value\":0.5},{\"time\":\"06:00\",\"timeAsSeconds\":21600,\"value\":0.7}],\"target_low\":[{\"time\":\"00:00\",\"timeAsSeconds\":0,\"value\":5}],\"target_high\":[{\"time\":\"00:00\",\"timeAsSeconds\":0,\"value\":6}]}"}
+ASSERT_STATUS 201
+
+NAME aaps_sensor_change
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 4000 }}, "eventType": "Sensor Change", "duration": 0, "durationInMilliseconds": 0, "glucoseType": "Sensor", "units": "mmol", "enteredBy": "AAPS", "isReadOnly": false, "isValid": true, "utcOffset": 780}
+ASSERT_STATUS 201
+
+NAME aaps_insulin_change
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 2000 }}, "eventType": "Insulin Change", "duration": 0, "durationInMilliseconds": 0, "units": "mmol", "enteredBy": "AAPS", "isReadOnly": false, "isValid": true, "utcOffset": 780}
+ASSERT_STATUS 201
+
+######
+# Carer signs in: testNSUrlAndToken and refreshJWT send the token after "token="
+######
+
+NAME carer_bad_token
+GET http://{{ .ns_site }}/api/v2/authorization/request/token=mum_phone-0000000000000000
+ASSERT_STATUS 401
+
+NAME carer_jwt
+GET http://{{ .ns_site }}/api/v2/authorization/request/token={{ .carer_token }}
+ASSERT_STATUS 200
+ASSERT_EXISTS "@token"
+ASSERT_EXISTS "@exp"
+SET carer_jwt {{ .carer_jwt.token }}
+
+######
+# Each 5 seconds: lastModified, then the collections that changed
+######
+
+NAME carer_last_modified
+GET http://{{ .ns_site }}/api/v3/lastModified
+H Content-Type: application/json; charset=UTF-8
+H Accept:  application/json
+H Authorization: bearer {{ .carer_jwt }}
+ASSERT_STATUS 200
+ASSERT_EXISTS "@result.collections.entries"
+ASSERT_EXISTS "@result.collections.treatments"
+ASSERT_EXISTS "@result.collections.devicestatus"
+ASSERT_EXISTS "@result.collections.profile"
+
+// The last day of readings, the newest first: Carer keeps one with an identifier and an sgv that is not 0
+NAME carer_entries
+GET http://{{ .ns_site }}/api/v3/entries?sort$desc=date&date$gte={{ itime 1440 }}&limit=576
+H Authorization: bearer {{ .carer_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 2 "@result"
+ASSERT_EQUALS 126 "@result.0.sgv"
+ASSERT_EQUALS ".aaps_entry.result.date" "@result.0.date"
+ASSERT_EQUALS ".aaps_entry.result.identifier" "@result.0.identifier"
+ASSERT_EQUALS "sgv" "@result.0.type"
+ASSERT_EQUALS 110 "@result.1.sgv"
+
+// An update asks from 10 minutes before the entries last changed
+NAME carer_entries_update
+GET http://{{ .ns_site }}/api/v3/entries?sort$desc=date&date$gte={{ addms (dig "carer_last_modified.result.collections.entries") -600000 }}&limit=576
+H Authorization: bearer {{ .carer_jwt }}
+ASSERT_STATUS 200
+ASSERT_EQUALS 126 "@result.0.sgv"
+
+// The newest device status: the phone's battery, the reservoir, IOB and COB
+NAME carer_devicestatus
+GET http://{{ .ns_site }}/api/v3/devicestatus?sort$desc=date&limit=1
+H Authorization: bearer {{ .carer_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 1 "@result"
+ASSERT_EQUALS 87 "@result.0.uploaderBattery"
+ASSERT_EQUALS true "@result.0.isCharging"
+ASSERT_EQUALS 46.5 "@result.0.pump.reservoir"
+ASSERT_EQUALS 1.127 "@result.0.openaps.iob.iob"
+ASSERT_EQUALS -0.444 "@result.0.openaps.iob.basaliob"
+ASSERT_EQUALS 4.2 "@result.0.openaps.suggested.COB"
+
+// The profile store: its default profile is the current one, and the others are what a switch can name
+NAME carer_profile
+GET http://{{ .ns_site }}/api/v3/profile?sort$desc=date&limit=1
+H Authorization: bearer {{ .carer_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 1 "@result"
+ASSERT_EXISTS "@result.0.identifier"
+ASSERT_EXISTS "@result.0.date"
+ASSERT_EQUALS "Day" "@result.0.defaultProfile"
+ASSERT_EQUALS 6 "@result.0.store.Day.dia"
+ASSERT_EQUALS "00:00" "@result.0.store.Day.basal.0.time"
+ASSERT_EQUALS 0.5 "@result.0.store.Day.basal.0.value"
+ASSERT_EQUALS "06:00" "@result.0.store.Day.basal.1.time"
+ASSERT_EQUALS 0.7 "@result.0.store.Day.basal.1.value"
+ASSERT_EQUALS 12 "@result.0.store.Day.carbratio.0.value"
+ASSERT_EQUALS "Pacific/Auckland" "@result.0.store.Day.timezone"
+// The profile is in the units AAPS uploaded it in. Carer reads only "mmol" as mmol/L, and any other spelling as mg/dL
+ASSERT_EQUALS "mmol" "@result.0.units"
+ASSERT_EQUALS "mmol" "@result.0.store.Day.units"
+ASSERT_EQUALS 5 "@result.0.store.Day.target_low.0.value"
+ASSERT_EQUALS 6 "@result.0.store.Day.target_high.0.value"
+ASSERT_EQUALS 3 "@result.0.store.Day.sens.0.value"
+ASSERT_EQUALS "mmol" "@result.0.store.Sick.units"
+ASSERT_EXISTS "@result.0.store.Sick.basal.0.value"
+
+// The bootstrap's three lookups of the newest of one eventType, however old
+NAME carer_profile_switch
+GET http://{{ .ns_site }}/api/v3/treatments?sort$desc=date&eventType$eq=Profile%20Switch&limit=1
+H Authorization: bearer {{ .carer_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 1 "@result"
+ASSERT_EQUALS "Profile Switch" "@result.0.eventType"
+ASSERT_EQUALS ".aaps_profile_switch.result.identifier" "@result.0.identifier"
+ASSERT_EQUALS 0 "@result.0.originalDuration"
+ASSERT_EQUALS "Day" "@result.0.originalProfileName"
+ASSERT_EQUALS 100 "@result.0.percentage"
+ASSERT_CONTAINS "\"basal\":[{" "@result.0.profileJson"
+
+NAME carer_sensor_change
+GET http://{{ .ns_site }}/api/v3/treatments?sort$desc=date&eventType$eq=Sensor%20Change&limit=1
+H Authorization: bearer {{ .carer_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 1 "@result"
+ASSERT_EQUALS "Sensor Change" "@result.0.eventType"
+ASSERT_EQUALS ".aaps_sensor_change.result.date" "@result.0.date"
+
+NAME carer_insulin_change
+GET http://{{ .ns_site }}/api/v3/treatments?sort$desc=date&eventType$eq=Insulin%20Change&limit=1
+H Authorization: bearer {{ .carer_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 1 "@result"
+ASSERT_EQUALS "Insulin Change" "@result.0.eventType"
+ASSERT_EQUALS ".aaps_insulin_change.result.date" "@result.0.date"
+
+// The last day of treatments, the newest first, from Dart's toIso8601String
+NAME carer_treatments
+GET http://{{ .ns_site }}/api/v3/treatments?sort$desc=created_at&created_at$gte={{ time 1440 }}&limit=500
+H Authorization: bearer {{ .carer_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 4 "@result"
+ASSERT_EQUALS "Temp Basal" "@result.0.eventType"
+ASSERT_EQUALS 0.2 "@result.0.absolute"
+ASSERT_EQUALS 0.2 "@result.0.rate"
+ASSERT_EQUALS 30 "@result.0.duration"
+ASSERT_EQUALS 1800000 "@result.0.durationInMilliseconds"
+ASSERT_EXISTS "@result.0.identifier"
+ASSERT_EXISTS "@result.0.date"
+ASSERT_EQUALS "Correction Bolus" "@result.1.eventType"
+ASSERT_EQUALS "SMB" "@result.1.type"
+ASSERT_EQUALS 0.1 "@result.1.insulin"
+ASSERT_EQUALS "Carb Correction" "@result.2.eventType"
+ASSERT_EQUALS 30 "@result.2.carbs"
+ASSERT_EQUALS null "@result.2.insulin"
+ASSERT_EQUALS "Meal Bolus" "@result.3.eventType"
+ASSERT_EQUALS "NORMAL" "@result.3.type"
+ASSERT_EQUALS 2.5 "@result.3.insulin"
+
+######
+# Carer's three writes (addCarbs, addTempTarget, switchProfile), which a Caregiver device may send
+######
+
+NAME carer_adds_carbs
+POST http://{{ .ns_site }}/api/v3/treatments
+H Content-Type: application/json; charset=UTF-8
+H Accept:  application/json
+H Authorization: bearer {{ .carer_jwt }}
+B {"eventType": "Carb Correction", "carbs": 15, "date": {{ itime 0 }}, "mills": {{ itime 0 }}, "app": "carer"}
+ASSERT_STATUS 201
+
+NAME carer_adds_temp_target
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: bearer {{ .carer_jwt }}
+B {"eventType": "Temporary Target", "reason": "Eating Soon", "targetBottom": 81, "targetTop": 81, "units": "mg/dl", "duration": 45, "durationInMilliseconds": 2700000, "date": {{ itime 0 }}, "mills": {{ itime 0 }}, "app": "carer"}
+ASSERT_STATUS 201
+
+NAME carer_switches_profile
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: bearer {{ .carer_jwt }}
+B {"eventType": "Profile Switch", "profile": "Sick", "percentage": 120, "timeshift": 0, "date": {{ itime 0 }}, "mills": {{ itime 0 }}, "app": "carer", "duration": 60, "durationInMilliseconds": 3600000}
+ASSERT_STATUS 201
+
+// A Caregiver device cannot add a reading or a device status's pump, or change what the AAPS phone uploaded
+NAME carer_cannot_add_entry
+POST http://{{ .ns_site }}/api/v3/entries
+H Authorization: bearer {{ .carer_jwt }}
+B {"type": "sgv", "sgv": 40, "date": {{ itime 1 }}}
+ASSERT_STATUS 403
+
+NAME carer_cannot_delete_entry
+DELETE http://{{ .ns_site }}/api/v3/entries/{{ dig "aaps_entry.result.identifier" }}
+H Authorization: bearer {{ .carer_jwt }}
+ASSERT_STATUS 403
+
+// AAPS gets the three in its treatments history, as it reads them: each with a date and an identifier, the temp
+// target in mg/dL, and the switch with no profileJson, so AAPS switches to its own profile of that name
+NAME aaps_reads_carers_writes
+GET http://{{ .ns_site }}/api/v3/treatments/history/{{ addms (dig "carer_last_modified.result.collections.treatments") 1 }}?limit=500
+H Authorization: Bearer {{ .aaps_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 3 "@result"
+ASSERT_EQUALS "Carb Correction" "@result.0.eventType"
+ASSERT_EQUALS 15 "@result.0.carbs"
+ASSERT_EQUALS true "@result.0.isValid"
+ASSERT_EXISTS "@result.0.srvModified"
+ASSERT_EQUALS "Temporary Target" "@result.1.eventType"
+ASSERT_EQUALS 81 "@result.1.targetBottom"
+ASSERT_EQUALS 81 "@result.1.targetTop"
+ASSERT_EQUALS "mg/dl" "@result.1.units"
+ASSERT_EQUALS 45 "@result.1.duration"
+ASSERT_EQUALS 2700000 "@result.1.durationInMilliseconds"
+ASSERT_EQUALS "Eating Soon" "@result.1.reason"
+ASSERT_EQUALS "Profile Switch" "@result.2.eventType"
+ASSERT_EQUALS "Sick" "@result.2.profile"
+ASSERT_EQUALS 120 "@result.2.percentage"
+ASSERT_EQUALS 60 "@result.2.duration"
+ASSERT_EQUALS null "@result.2.profileJson"
+
+// Carer's next update, from 10 minutes before the treatments last changed, has its own writes and the loop's
+NAME carer_last_modified_after
+GET http://{{ .ns_site }}/api/v3/lastModified
+H Authorization: bearer {{ .carer_jwt }}
+ASSERT_STATUS 200
+ASSERT_EXISTS "@result.collections.treatments"
+
+NAME carer_treatments_update
+GET http://{{ .ns_site }}/api/v3/treatments?sort$desc=created_at&created_at$gte={{ time 10 }}&limit=500
+H Authorization: bearer {{ .carer_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 5 "@result"
+
+// A JWT that is not valid is a 401, on which Carer asks for a new JWT before its next request
+NAME carer_expired_jwt
+GET http://{{ .ns_site }}/api/v3/lastModified
+H Authorization: bearer {{ .carer_jwt }}x
+ASSERT_STATUS 401
+
+######
+# What changed since a srvModified, deletions too, as Carer's open pull requests 7 and 9 read (limit 1000)
+######
+
+NAME aaps_deletes_carbs
+DELETE http://{{ .ns_site }}/api/v3/treatments/{{ dig "aaps_carbs.result.identifier" }}
+H Authorization: Bearer {{ .aaps_jwt }}
+ASSERT_STATUS 200
+
+NAME carer_treatments_history
+GET http://{{ .ns_site }}/api/v3/treatments/history/{{ addms (dig "carer_last_modified_after.result.collections.treatments") 1 }}?limit=1000
+H Authorization: bearer {{ .carer_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 1 "@result"
+ASSERT_EQUALS ".aaps_carbs.result.identifier" "@result.0.identifier"
+ASSERT_EQUALS false "@result.0.isValid"
+ASSERT_EXISTS "@result.0.srvModified"
+
+NAME carer_entries_history
+GET http://{{ .ns_site }}/api/v3/entries/history/{{ itime 60 }}?limit=1000
+H Authorization: bearer {{ .carer_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 2 "@result"
+ASSERT_EXISTS "@result.0.srvModified"
+
+######
+# Push: the app registers its device token with the same JWT, on the site's host, and gets a test push and an alarm
+######
+
+NAME carer_registers
+POST http://{{ site }}/settings/push-registrations
+H Authorization: Bearer {{ .carer_jwt }}
+H Accept: application/json
+B {"app": "t1dcarer", "provider": "apns", "bundle_id": "nz.t1d.carer", "production": true, "token": "d1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"}
+ASSERT_STATUS 201
+ASSERT_EQUALS "t1dcarer" "@result.app"
+ASSERT_EQUALS null "@result.token"
+SET registration_id {{ .carer_registers.result.id }}
+
+// With no push credential for the app, on the site or the server, a test push says so
+NAME carer_test_push_no_credential
+POST http://{{ site }}/settings/push-registrations/{{ .registration_id }}/test
+H Authorization: Bearer {{ .carer_jwt }}
+H Accept: application/json
+ASSERT_STATUS 400
+ASSERT_CONTAINS "no push credential for the app t1dcarer" "@message"
+
+NAME admin_adds_push_credential
+POST http://{{ site }}/settings/push-credentials
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"name": "T1D Carer", "provider": "apns", "team_or_project_id": "TEAM123456", "key_id": "ABC123DEFG", "apps": ["t1dcarer"], "bundle_ids": ["nz.t1d.carer"], "secret": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgofoAD0qFTDB8eVl2\nLKYt19HfOaUvrvTYGMMR98DDoDihRANCAAROFNjYuI2rlnHoAy4UP4PVhQiFxz1L\nSaETlxByVnuzazzPdJ6qtAO+GOvUV5lPZn62Rv3vFb9ozLi/OFfob09a\n-----END PRIVATE KEY-----\n"}
+ASSERT_STATUS 201
+
+NAME carer_test_push
+POST http://{{ site }}/settings/push-registrations/{{ .registration_id }}/test
+H Authorization: Bearer {{ .carer_jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+
+// The follower turns its own urgent low on, the AAPS phone uploads a low, and the alarm check pushes it to the app
+NAME carer_urgent_low_on
+PATCH http://{{ .ns_site }}/api/v3/settings/alarm_urgent_low_enabled
+H Authorization: bearer {{ .carer_jwt }}
+B { "value": true }
+ASSERT_STATUS 200
+
+NAME aaps_low
+POST http://{{ .ns_site }}/api/v3/entries
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 0 }}, "device": "AndroidAPS-DexcomG6", "direction": "SingleDown", "isReadOnly": false, "isValid": true, "sgv": 50, "type": "sgv", "units": "mg/dl", "utcOffset": 780}
+ASSERT_STATUS 201
+
+RUN_BACKGROUND_JOBS
+
+NAME carer_alarm_alerting
+GET http://{{ site }}/data/alarms
+H Authorization: Bearer {{ .carer_jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_LENGTH 1 "@result.items"
+ASSERT_EQUALS "urgent_low" "@result.items.0.id"
+ASSERT_EQUALS true "@result.items.0.alerting"
+
+NAME alarm_pushed
+GET http://{{ site }}/data/alarm-events
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_LENGTH 2 "@result"
+ASSERT_EQUALS "mum_phone" "@result.0.identity_name"
+ASSERT_EQUALS "urgent_low" "@result.0.alarm_type"
+ASSERT_EQUALS "mum_phone" "@result.1.identity_name"
+
+// A reading back in range clears the alarm, and the app is pushed that too: the newest alarm event is that push
+NAME aaps_in_range
+POST http://{{ .ns_site }}/api/v3/entries
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 0 }}, "device": "AndroidAPS-DexcomG6", "direction": "FortyFiveUp", "isReadOnly": false, "isValid": true, "sgv": 95, "type": "sgv", "units": "mg/dl", "utcOffset": 780}
+ASSERT_STATUS 201
+
+RUN_BACKGROUND_JOBS
+
+NAME alarm_cleared_pushed
+GET http://{{ site }}/data/alarm-events
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_LENGTH 3 "@result"
+ASSERT_EQUALS "pushed" "@result.0.kind"
+ASSERT_EQUALS "urgent_low" "@result.0.alarm_type"
+ASSERT_EQUALS "t1dcarer" "@result.0.details.app"
+ASSERT_EQUALS "cleared" "@result.0.details.notification"
+ASSERT_EQUALS null "@result.0.details.error"
+
+// The registration keeps when it was last pushed to, and no error
+NAME carer_registration_pushed
+GET http://{{ site }}/settings/push-registrations/{{ .registration_id }}
+H Authorization: Bearer {{ .carer_jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_EXISTS "@result.last_pushed_at"
+ASSERT_EQUALS null "@result.last_error"

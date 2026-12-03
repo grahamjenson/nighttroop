@@ -84,6 +84,7 @@ func (b *BackGroundManager) Start() {
 	}
 
 	b.cron.Start()
+	b.db.JobsRunning.Store(true)
 }
 
 // RunAllNow runs every cron job once, then every queued job, and returns when they are done.
@@ -105,6 +106,7 @@ const stopCronTimeout = time.Minute
 // Stop stops the cron and the consumers, waiting for their running jobs, so a backup running now does not overlap
 // the final one or the DBs closing
 func (b *BackGroundManager) Stop() {
+	b.db.JobsRunning.Store(false)
 	select {
 	case <-b.cron.Stop().Done():
 	case <-time.After(stopCronTimeout):

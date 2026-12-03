@@ -21,6 +21,7 @@ The server reads environment variables in `utils/config/config.go`, from the fir
 | `HOST_PORT` | `3000` | The listen port. Links to sites (example: the create site page's login) have it with `http`, and none with `https`, as a proxy takes HTTPS on 443. |
 | `HOST_PROTOCOL` | `https` | `http` or `https`, for links and cookies. `http` only in development (which allows only `http`) and test. |
 | `DATA_DIR` | `./.dbs` | The SQLite DBs (`db/`) and backups that wait to upload (`backup/`). |
+| `ALLOW_SETUP` | Not set | Production only. `true` lets a server with no control admin start, in setup. Without it, that server does not start, because a server that lost its data looks the same as a new one. Set it for the first start of a new server. Remove it when the server is set up. With site DBs in `DATA_DIR`, a server with no control admin never starts. |
 | `DEPLOYMENT` | `development` | This server's own name (examples: `staging-nz`, `prod-voyager`): its Sentry environment, in its startup log. `MODE` sets how it operates. |
 | `OPERATOR_NAME` | `T1DNZ` in development and test. Required in production and staging, so no server names the project's operator by mistake. | Who runs this server, in the terms of service and privacy policy. |
 | `SUPPORT_EMAIL` | `nighttroop@t1d.nz` in development and test. Required in production and staging. | How users contact the operator: every page's footer, the terms of service and privacy policy. |
@@ -80,10 +81,12 @@ AAPS, Trio) send.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `KEY_SETS` | Empty | Required, except in test mode (fixed keys). The four keys that encrypt secrets in the DBs and backups, and sign logins. |
+| `KEY_SETS` | Empty | Required, except in test mode (fixed keys). The four key sets that encrypt secrets in the DBs and backups, and sign logins. |
 
 - The keys in `.env.dev` and `.env.test` are public. Production and staging do not start with them.
 - Make them with `cmd/keysets/create_keysets.go`.
+- Each key set can hold more than one key. Its primary key encrypts and signs. Each of its keys decrypts and verifies.
+- To move to new keys, see [Roll `KEY_SETS`](deploy/roll_keys.md). Do not replace the value with new keys.
 - **Caution:** Keep a copy somewhere safe. Backups cannot be read without them.
 
 ## Request load
@@ -232,4 +235,4 @@ Only the scripts in `cmd/keysets` read these, not the server.
 
 | Variable | Meaning |
 | --- | --- |
-| `KEY_SETS` | The keys to decrypt with |
+| `KEY_SETS` | The keys to decrypt with, or for `roll_keysets.go` the keys to change |

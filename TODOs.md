@@ -47,8 +47,6 @@
     1. P4: Sent Emails should be able to identify the site by the subject line referencing it in
 
 1. Security
-    1. P5: The FCM and APNs token caches (`utils/push`) keep the tokens of a deleted site's push credentials until
-       4096 others are used, as `DeleteSites` deletes them without their IDs: forget them with `push.Forget`
     1. P2: Add a `script-src` Content-Security-Policy with nonces, as only `frame-ancestors` is set now: the templ and
        htmx pages use inline scripts and handlers (`onclick`, `hx-on`) that would need auditing
     1. Abuse levels: the score and level (`controldb.AbuseLevel`) are shown to control admins only. Check the levels
@@ -70,7 +68,10 @@
 ## Before Prod Deployment
 
 1. P4: Refresh the built in DB-IP country database
-1. P1: Test rolling a new keyset, moving to a new encrypted keyset.
+1. P3: Roll the MAC key set of `KEY_SETS`: copy the control DB replica in S3 to the new SSE-C key, and make the
+       Nightscout host MACs again (docs/deploy/roll_keys.md, Limits)
+1. P4: Make every site backup and archive in S3 again after a key roll, so an old file key of `KEY_SETS` can be removed
+1. P3: Roll the keys of the staging server one time with docs/deploy/roll_keys.md, as only tests have rolled keys
 1. P3: Define maintenance tasks.
 1. P3: Define data processes
 1. P2: Define DR recovery processes
@@ -78,11 +79,58 @@
        #1570, which adds `data/sql/MIGRATIONS_FROZEN` and the first release's snapshots (first run
        `go run ./cmd/release_snapshot` again), so CI refuses a change to a migration on main, and add numbered
        migrations from then on (docs/migrations.md)
+1. P1: Do the Fly.io production install (`docs/deploy/prod_flyio`) one time on a second app before the release: the
+       `flyio` image, `fly.toml` and the Deploy production workflow are not yet run on Fly. Include a deploy that
+       fails its health check, a rollback, and a restore from S3 to an empty volume, and record how long each takes
+1. P2: Make a volume snapshot in the Deploy production workflow before each deploy, and wait until it is created
+1. P3: Test Tigris as the S3 store of a Fly.io server (SSE-C, conditional writes, versioning, lifecycle rules)
+1. P1: Test rolling a new keyset, moving to a new encrypted keyset.
+1. Operations (the gaps of `docs/disaster_recovery.md`, `docs/maintenance.md` and `docs/data_processes.md`):
+    1. P0: Set up paging: `PAGERDUTY_ROUTING_KEY`, a person on call, and a test page (docs/maintenance.md, Paging)
+    1. P0: An outside monitor of `/health`, as a stopped machine or a server that does not answer pages nobody
+    1. P1: Restore a site that is not unavailable from an older version of its backup (the control site's Backups in
+       S3 is only on an unavailable site's page): the only way back from a bad deploy, a damaged DB that opens, or a
+       delete by mistake
+    1. P1: Show and page S3 that stops working while the server runs, and site backups that fail: the S3 banners show
+       the start only, so the backups can be old with no warning
+    1. P1: A command that resets a control admin: the only admin, with no passkey, cannot recover a lost TOTP
+    1. P2: Delete a used site for good, for a person who asks: its row, identities, connectors and email in the
+       control DB, its backup and archive in S3, and its copy in `data/backup`. Delete Site only archives
+    1. P2: Restore the control DB to an earlier time: `cmd/keysets/restore_replica.go` and the start restore only its
+       newest state
+    1. P2: Upload every site and archive again, as to a new bucket: a site not written, and an archive, are not
+       uploaded again
+    1. P2: Page when a background job stops or fails again and again: only Job Stats shows it
+    1. P3: Restore a record a person deleted by mistake, while its row is kept
+    1. P3: A page to change a site's DB size limit (`max_db_size_kb_limit`), which nothing sets
+    1. P3: Run `govulncheck` in CI, and propose dependency and base image updates
+    1. P3: Measure a restore of many large sites from a real S3 store
+    1. P3: A deleted site keeps its connectors, with their encrypted credentials, and its email in the control DB
+    1. P4: Move one site to a different server, and export what the control DB holds of a site
+    1. P4: Delete the DBs moved away before a restore (`*.unopened-<time>`, `*.replaced-<time>`), which stay for ever
+    1. P4: A time limit for the logs DB, which has only a row limit
+    1. P5: Download Data has the cold days as packed bytes only: add them as CSV
+1. P1: Freeze the migrations: add `data/sql/MIGRATIONS_FROZEN`, so CI refuses a
+       change to a migration on main, and add numbered migrations from then on (docs/migrations.md). Then add a test
+       that the last release's DBs migrate to the current schema, comparing each DB's `Schema` with a new one's as
+       `cmd/try_migrate_or_delete` does
+
+1. P1: T1D Carer (`main`) has no push code, so an alarm push to `t1dcarer` reaches no phone: its alarms sound only
+       while the app is open. Add the registration to T1D Carer (`docs/clients/t1dcarer.md`, `docs/go_live.md`)
+1. P2: A temp target, carbs or insulin added on a data page is not a Nightscout treatment until it is in an event
+       group, so AAPS does not get it (`tests/api/nightscout/aaps/go_live_34.http`)
+1. P3: The Nightscout API refuses the `eventType` `Mbg`, `Temporary Target Cancel`, `Temp Basal Start` and
+       `Temp Basal End` (400), which AAPS reads and Nightscout keeps
 
 ## Build these things
 
 1. Control pages:
     1. P3: Control Page to verify backup_key, and regenerate a backup_key
+
+1. Connectors:
+    1. P2: A Nightscout backfill that fails keeps nothing to start from: the next fetches the same days from their
+       start, so an old site too slow for a range in 50 seconds never backfills (a smaller `BACKFILL_DAYS` helps).
+       Backfill a day at a time, newest first with each day's entries last, so each press keeps the days it finished
 
 1. Site usability:
     1. P5: The dose and carbs boxes of the add and details forms open a phone's full keyboard, as they take a
@@ -91,7 +139,9 @@
 1. Migrations (from the audit of what happens when one fails):
     1. P1: Decide the deploy tools from the gaps in `docs/deploy.md`, which lists each way a deploy can fail and what
        fixes it, starting with an unavailable site (seeing why, trying a fix on a copy, and restoring, forcing back,
-       disabling or deleting it) and a missing control DB starting a new server in setup
+       disabling or deleting it)
+    1. P2: `update.sh` asks `/ready` after the health check passes, and rolls back a server that is in setup or whose
+       version is not the deployed one
 
 
 1. Tests:

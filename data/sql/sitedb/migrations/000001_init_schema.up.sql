@@ -418,8 +418,10 @@ CREATE TABLE device_reports (
     -- The loop's status as sent, its openaps or loop object (which loop_name says), with its IOB, COB, reason and
     -- predicted glucoses, most of a looping site's DB. Its predictions are cleared once it is a day old.
     loop_status_json TEXT CHECK(length(loop_status_json) <= 8192 AND json_valid(loop_status_json)),
-    -- Which loop it is, whose status loop_status_json is
-    loop_name TEXT CHECK(loop_name IN ('openaps', 'loop')),
+    -- Which loop it is, whose status loop_status_json is: one of consts.LoopNames (openaps, loop). They are not listed
+    -- here, so a new loop needs no migration: the code sets only one of them, from a device status's openaps or loop
+    -- object (nscollections setOpenAPSColumns, setLoopColumns), and gives back no status of a loop it does not know
+    loop_name TEXT CHECK(length(loop_name) BETWEEN 1 AND 32),
 
     -- What only some apps send, NULL for most reports: the pump's time when it reported, its manufacturer, model and
     -- ID, whether it was suspended or bolusing, which followers show, and Loop's override in force
@@ -459,10 +461,13 @@ CREATE TABLE device_reports (
 -- statuses. id is the SHA-256 of the app and the settings, in hex, so the same settings are always the same row, and a
 -- profile or device report refers to the row it was sent with by it. That reference is not a foreign key: a row can be
 -- deleted and the records sent with it are kept, read back without them. See docs/loop_settings.md.
+-- app is one of consts.LoopApps (loop, trio, aaps) and source of consts.LoopSettingsSources (profile, devicestatus).
+-- They are not listed here, so a new loop app needs no migration: only recordLoopSettings (nscollections) writes a
+-- row, and refuses an app or source the code does not know.
 CREATE TABLE loop_settings (
     id TEXT PRIMARY KEY CHECK(length(id) = 64),
-    app TEXT NOT NULL CHECK(app IN ('loop', 'trio', 'aaps')),
-    source TEXT NOT NULL CHECK(source IN ('profile', 'devicestatus')),
+    app TEXT NOT NULL CHECK(length(app) BETWEEN 1 AND 32),
+    source TEXT NOT NULL CHECK(length(source) BETWEEN 1 AND 32),
     settings_json TEXT NOT NULL CHECK(length(settings_json) <= 8192 AND json_valid(settings_json)),
     first_seen_at INTEGER NOT NULL CHECK(first_seen_at BETWEEN 0 AND 253402300799999),
     last_seen_at INTEGER NOT NULL CHECK(last_seen_at BETWEEN 0 AND 253402300799999),
@@ -591,7 +596,9 @@ CREATE TABLE alarm_events (
     identity_id INTEGER NOT NULL,
     -- The alarm's type, as the code names it (utils/alarms): not a list here, so a new alarm needs no migration
     alarm_type TEXT NOT NULL CHECK(length(alarm_type) BETWEEN 1 AND 32),
-    kind TEXT NOT NULL CHECK(kind IN ('alarm', 'snoozed', 'pushed')),
+    -- One of db.AlarmEventKinds (alarm, snoozed, pushed): not a list here, so a new kind needs no migration. Only
+    -- RecordAlarmEvent (data/db) writes one, and refuses a kind the code does not know; AlarmEvents gives none of one
+    kind TEXT NOT NULL CHECK(length(kind) BETWEEN 1 AND 32),
     details_json TEXT CHECK(length(details_json) <= 2048 AND json_valid(details_json)),
     occurred_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)) CHECK(occurred_at BETWEEN 0 AND 253402300799999),
     -- At most a year (366 days). A push has none.

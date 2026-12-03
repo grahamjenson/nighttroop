@@ -156,18 +156,36 @@ func (q *Queries) DeletePushRegistrationByTokenHash(ctx context.Context, arg Del
 	return err
 }
 
-const deleteSitePushCredentials = `-- name: DeleteSitePushCredentials :exec
-DELETE FROM push_credentials WHERE site_id = ?1
+const deleteSitePushCredentials = `-- name: DeleteSitePushCredentials :many
+DELETE FROM push_credentials WHERE site_id = ?1 RETURNING id
 `
 
 type DeleteSitePushCredentialsParams struct {
 	SiteID *string
 }
 
-// Deletes all a site's credentials for good, with their secrets, as when it is deleted
-func (q *Queries) DeleteSitePushCredentials(ctx context.Context, arg DeleteSitePushCredentialsParams) error {
-	_, err := q.exec(ctx, q.deleteSitePushCredentialsStmt, deleteSitePushCredentials, arg.SiteID)
-	return err
+// Deletes all a site's credentials for good, with their secrets, as when it is deleted, and is their IDs
+func (q *Queries) DeleteSitePushCredentials(ctx context.Context, arg DeleteSitePushCredentialsParams) ([]int64, error) {
+	rows, err := q.query(ctx, q.deleteSitePushCredentialsStmt, deleteSitePushCredentials, arg.SiteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getAnyPushCredential = `-- name: GetAnyPushCredential :one

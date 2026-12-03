@@ -26,7 +26,7 @@ B {
 }
 ASSERT_STATUS 200
 ASSERT_EQUALS "mmol" "@0.units"
-ASSERT_EQUALS "mmol/L" "@0.store.default.units"
+ASSERT_EQUALS "mmol" "@0.store.default.units"
 ASSERT_EQUALS 5.5 "@0.store.default.target_low.0.value"
 ASSERT_EQUALS 5.6 "@0.store.default.target_high.0.value"
 ASSERT_EQUALS 2.8 "@0.store.default.sens.0.value"
@@ -43,7 +43,7 @@ ASSERT_STATUS 200
 ASSERT_LENGTH 1 "@"
 ASSERT_EQUALS ".trio_upload_profile_mmol.0._id" "@0._id"
 ASSERT_EQUALS "mmol" "@0.units"
-ASSERT_EQUALS "mmol/L" "@0.store.default.units"
+ASSERT_EQUALS "mmol" "@0.store.default.units"
 ASSERT_EQUALS 5.5 "@0.store.default.target_low.0.value"
 ASSERT_EQUALS 5.6 "@0.store.default.target_high.0.value"
 ASSERT_EQUALS 2.8 "@0.store.default.sens.0.value"
@@ -57,7 +57,7 @@ H api-secret: {{ sha1 token }}
 ASSERT_STATUS 200
 ASSERT_EQUALS ".trio_upload_profile_mmol.0._id" "@_id"
 ASSERT_EQUALS "mmol" "@units"
-ASSERT_EQUALS "mmol/L" "@store.default.units"
+ASSERT_EQUALS "mmol" "@store.default.units"
 ASSERT_EQUALS 5.5 "@store.default.target_low.0.value"
 ASSERT_EQUALS 5.6 "@store.default.target_high.0.value"
 ASSERT_EQUALS 2.8 "@store.default.sens.0.value"
@@ -69,7 +69,7 @@ GET http://{{ site }}/api/v3/profile/{{ dig "trio_upload_profile_mmol.0._id" }}
 H Authorization: Bearer {{ jwt }}
 ASSERT_STATUS 200
 ASSERT_EQUALS "mmol" "@result.units"
-ASSERT_EQUALS "mmol/L" "@result.store.default.units"
+ASSERT_EQUALS "mmol" "@result.store.default.units"
 ASSERT_EQUALS 5.5 "@result.store.default.target_low.0.value"
 ASSERT_EQUALS 5.6 "@result.store.default.target_high.0.value"
 ASSERT_EQUALS 2.8 "@result.store.default.sens.0.value"
@@ -83,7 +83,7 @@ GET http://{{ site }}/api/v1/profile/current
 H api-secret: {{ sha1 token }}
 ASSERT_STATUS 200
 ASSERT_EQUALS "mmol" "@units"
-ASSERT_EQUALS "mmol/L" "@store.default.units"
+ASSERT_EQUALS "mmol" "@store.default.units"
 ASSERT_EQUALS 5.5 "@store.default.target_low.0.value"
 ASSERT_EQUALS 2.8 "@store.default.sens.0.value"
 ASSERT_EQUALS 2.2 "@store.default.sens.1.value"

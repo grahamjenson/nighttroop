@@ -59,16 +59,17 @@ SAVE_TEXT #site--identities--created--ns-token iphone_token
 CLICK "I Have Saved These"
 CLICK #site--identities--close
 
-// A device for T1D Carer is told where its URL and token go, each with its own copy button, and that it gets mg/dL
+// A device for T1D Carer is given one link to paste, its Nightscout URL with its token, as the app's one box takes,
+// with a copy button, and is told that it gets mg/dL
 CLICK #site--identities--add-device-button
 CLICK #site--identities--add-device--form label:has(#site--identities--add-device--client-t1dcarer)
 INPUT #site--identities--add-device--name carer_phone
 CLICK #site--identities--add-device--submit
 ASSERT_STATUS 201
 ASSERT_TEXT_VISIBLE Setting up T1D Carer
-ASSERT_VISIBLE #site--identities--created--guide .font-semibold >> text=Nightscout URL
-ASSERT_VISIBLE #site--identities--created--guide-1-3 + [data-copy-button]
-ASSERT_VISIBLE #site--identities--created--guide-2-3 + [data-copy-button]
+ASSERT_VISIBLE #site--identities--created--guide .font-semibold >> text=Set NightScout URL with Token
+ASSERT_VISIBLE #site--identities--created--guide-1-1 >> text=/\.ns\..*\?token=/
+ASSERT_VISIBLE #site--identities--created--guide-1-1 + [data-copy-button]
 ASSERT_TEXT_VISIBLE T1D Carer needs mg/dL
 SCREENSHOT device_client_guide_t1dcarer
 CLICK "I Have Saved These"
