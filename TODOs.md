@@ -2,6 +2,11 @@
 
 ## Before Beta Testing
 
+1. Interventions report: the alarms and snoozes
+    1. P3: It counts the alarms and snoozes of the identity that reads it only: a carer does not see those of the
+       person with diabetes. Choose whose to count, or count the site's alarms one time each
+    1. P3: It does not say which alarm was active (low, high, no data), or for how long (`duration_ms`): sort the
+       alarms by side, and show the time under alarm as part of how hard the period was
 1. Cold days and thinning: not holding onto years of full data, keep only the necessary stuff.
     1. P3: A made treatment is not read or deleted by its `_id`: its `_id` does not say which day it is of
     1. P2: A treatment written late for a day whose rows are deleted stays a row for ever: add it to the day's
@@ -101,7 +106,10 @@
     1. P3: Urgent alarms as time-sensitive or critical alerts (APNs `interruption-level`, which needs the app's
        entitlement; FCM `priority` and a channel), and a sound for each alarm
     1. P3: Alarm pushes in the identity's language (`settings.Language`), and with the reading that set the alarm off
-    1. P3: Show an identity its alarm events, with the pushes and why one was not sent
+    1. P3: Show an identity its own alarm events, with the pushes and why one was not sent: the Alarm Events page
+       (`/data/alarm-events`) shows them only to an admin
+    1. P4: Alarm Events page: filter by identity, alarm and kind, page past the newest 1000 by date, and show the
+       alarm's name in the identity's language
     1. P4: Alarm pushes share the half of the push limit that test pushes use, so many test pushes can stop an alarm
        push: give alarms their own part of the limit
     1. P4: When the apps support it, clear an alarm's notification with a silent push, not a "cleared" one

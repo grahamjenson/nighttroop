@@ -850,7 +850,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 | Hub | From | Tabs |
 |---|---|---|
-| Data | Header | Side groups: **Readings & treatments** (Review, Glucose Readings, Insulin Doses, Food Intakes, Temp Targets, Temp Basals, Profile Switches), **Events** (Activities, Notifications, Event Groups), **Devices** (Device Status), **Presets** (Food Presets, Profiles, Loop Settings), **Storage** (Cold Storage, admins) |
+| Data | Header | Side groups: **Readings & treatments** (Review, Glucose Readings, Insulin Doses, Food Intakes, Temp Targets, Temp Basals, Profile Switches), **Events** (Activities, Notifications, Event Groups), **Devices** (Device Status), **Presets** (Food Presets, Profiles, Loop Settings), **Storage** (Cold Storage, Alarm Events, admins) |
 | Reports | Header | Summaries (first), Overview, AGP, TDD, Interventions |
 | Settings | User menu | Side groups: **This site** (General, Connectors, Alarms, Usage), **People & devices** (Users & Devices, also another identity's settings), **Push** (Push Devices, Push Credentials) |
 | Connectors | User menu | The Settings side groups (`/settings/connectors`) |
@@ -867,7 +867,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - User menu, with no scroll on a computer: who is signed in, My Account, Getting Started, Settings, Connectors
   (admins), Alarms, Logs & Events, Usage (admins), Sign out. Each has its icon and is marked when its page shows.
 - Only tabs and items the identity can open show. A non-admin has no Users & Devices or Push Credentials tab, and no
-  Connectors, Logs & Events or Usage item, and no Cold Storage tab.
+  Connectors, Logs & Events or Usage item, and no Cold Storage or Alarm Events tab.
 
 #### Not found page
 
@@ -1225,17 +1225,33 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   `Hypo`, is an intervention also.
 - A record with no reason is not counted. "Records with no reason" shows how many the period has, with a link to
   the Review page.
-- **Interventions and time in range** shows, as the AGP report's metrics: the interventions against a low for each
-  day, and those against a high, each with how many in all; and the period's time in range, against its goal of >70%.
+- An alarm that started and a snooze are each counted beside the interventions. A person must act on each of them.
+  - The alarms are the `alarm` events, and the snoozes the `snoozed` events, of the signed in identity in the
+    site's alarm events. See "Alarm events".
+  - An alarm of each type is counted, on the day and in the hour that it started. A `pushed` event is not counted.
+  - The alarms and snoozes of one identity do not show for another identity.
+  - They are not in **Where interventions come back** or **Each intervention**.
+- **Interventions and time in range** shows, as the AGP report's metrics:
+  - First, how hard the period was: the interventions, alarms and snoozes for each day. Below it is the day with the
+    most of them. Example: "The most in a day: 4, on Thu 3 Dec". If no day has one, it shows no day.
+  - The interventions against a low for each day, and those against a high, each with how many in all.
+  - "Your alarms, a day" and "Your snoozes, a day", each with how many in all.
+  - The period's time in range, against its goal of >70%.
 - The charts use the AGP graph's colours: against a low in its tint below the range, against a high in its tint
-  above the range, and time in range in its in range green. A place has an edge of its side's tint.
+  above the range, and time in range in its in range green. A place has an edge of its side's tint. The alarms are
+  indigo and the snoozes are grey.
   - Pointing at a bar or a day shows a tooltip of its numbers. Tapping an item of a chart's key hides or shows it.
-- **Time of day** is a chart of the 24 hours of the day. Each hour has a bar of the interventions against a low and a
-  bar of those against a high, of all the days.
-  - Lines show what the profiles had in force at the start of each hour on the period's last day: the basal (U/hr),
-    the sensitivity, the carb ratio and the low target. A profile switch's percent scales the basal and divides the
-    sensitivity and the carb ratio.
-  - Each line has its own axis. Only the basal line shows at first; tapping its key shows the others.
+- **Time of day** is a chart of the 24 hours of the day. Each hour has a bar of the interventions against a low, a
+  bar of those against a high, a bar of the alarms and a bar of the snoozes, of all the days.
+  - Lines show what the profiles had in force at the start of each hour on the period's last day: the basal (U/hr)
+    and the low target. A profile switch's percent scales the basal.
+  - Each line has its own axis. Only the basal line shows at first; tapping its key shows the low target.
+- **Sensitivity and carb ratio** is a chart under **Time of day**, of the same 24 hours on the period's last day:
+  - The sensitivity is a line on the left axis, in the settings' glucose units for each U.
+  - The carb ratio is a line on the right axis, in g for each U.
+  - Both lines show at first. Each axis has the colour of its line. A profile switch's percent divides both.
+  - Pointing at an hour shows a tooltip of both. An hour with no profile in force has a gap.
+  - With no sensitivity and no carb ratio, it says "No profile had a sensitivity or a carb ratio in force."
 - **Where interventions come back** shows the places of the day where interventions came back, before **Each day**:
   - A place is hours in a row where interventions against one side were on 2 or more days. It can go past midnight.
   - Places against a low come first, then against a high. Each side has at most 4 places, the most days first.
@@ -1246,8 +1262,9 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
       force at its interventions.
   - The page shows these as facts. It does not recommend a change to the profile.
   - With no places, it says "No hour of the day had interventions against the same side on 2 or more days."
-- **Each day** is a chart of each day to today: a bar of its interventions against a low and one against a high, and
-  its time in range as a line on a percent axis. Tapping a day opens the AGP report of that day.
+- **Each day** is a chart of each day to today: a bar of its interventions against a low, one against a high, one of
+  its alarms and one of its snoozes, and its time in range as a line on a percent axis. Tapping a day opens the AGP
+  report of that day.
 - **Each intervention** lists them, newest first: the time, Low or High, the record, the glucose reading, IOB and
   COB of its time, and the intervention before it if that was 6 hours or less before. Example: "High, 3 h before".
   If a meal was 4 hours or less before it, that shows also. Example: "Meal, 2 h before".
@@ -1259,8 +1276,9 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   - A record that still has a row, deleted or not, is read from its row only.
   - IOB and COB older than 7 days are always from the cold days, as device statuses are deleted after 7 days.
 - API: `GET /reports/interventions` and `GET /reports/interventions/{id}` return `period`, `start`, `end`,
-  `time_in_range`, `low`, `high`, `unsorted`, `days`, `hours`, `places` and `items`. Each hour and each item has the
-  `profile` in force then, and each item has `meal_minutes`. A period id that is not one is 404.
+  `time_in_range`, `low`, `high`, `unsorted`, `alarms`, `snoozes`, `days`, `hours`, `places` and `items`. Each day
+  and each hour has its `alarms` and `snoozes`. Each hour and each item has the `profile` in force then, and each
+  item has `meal_minutes`. A period id that is not one is 404.
 
 #### Printable report
 
@@ -1268,7 +1286,7 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   - A month with no data has no sheets. The page numbers count only the sheets shown.
   - If no month has data, the page says there is nothing to print.
 - If a month has data, the last sheet is the Interventions report of the fortnight to today: its figures, and the
-  **Time of day** and **Each day** charts. It does not have **Where interventions come back**, **Each intervention**
+  **Time of day**, **Sensitivity and carb ratio** and **Each day** charts. It does not have **Where interventions come back**, **Each intervention**
   or the link to the Review page, and a day of its chart opens nothing.
 - A clinician sees interventions only on this sheet.
 - No site header, links or period buttons.
@@ -1982,6 +2000,9 @@ The site's DB records what happens to each alarm of each identity, in `alarm_eve
   - The `alarm_snoozed` event of Logs & Events does not change.
 - Each alarm push records one `pushed` event. See "Alarm pushes".
 - The summary shows the snoozes of the signed in identity. See "Alarm periods".
+- The Alarm Events page shows the events of every identity to an admin. See "Alarm Events page".
+- The Interventions report counts the `alarm` and `snoozed` events of the signed in identity. See "Interventions
+  report".
 - No page and no API shows the other events yet, but Cold Storage, to an admin, after their day is packaged.
 - An alarm event is a row for 7 days. If `RETENTION_HOT_DAYS` is less than 7, it is a row for that number of days.
   - An open `alarm` event is a row until it is closed, for any number of days.
@@ -2002,6 +2023,23 @@ The site's DB records what happens to each alarm of each identity, in `alarm_eve
   newest first, for the site or for one identity. It gives at most 1000.
   - The events are those that started in the time range.
   - A cold day written before events had `duration_ms` has events of other kinds. The read does not give them.
+
+#### Alarm Events page
+
+- Alarm Events is a Data page: a side tab under **Storage**, after Cold Storage. The page search also finds it.
+- It is for a site's admins. Other identities do not see its tab (403 from the API).
+- It is at `/data/alarm-events`.
+- It lists the alarm events of every identity of the site in a table, the newest first.
+- Each row shows the time it started, the name of the identity, the alarm (example: `urgent_high`), the kind
+  (`alarm`, `snoozed` or `pushed`), its duration, and the details as JSON.
+  - An alarm that is still active, and a push, show no duration.
+  - If the site no longer has the identity, the row shows the ID of the identity.
+- It shows the rows and the events of the cold days, each one time.
+- It shows 50 events. The pager moves through them (`limit`, at most 1000, and `skip`).
+- It pages through the newest 1000 events. After them, a page is empty.
+- If the site has no alarm event, the page says so.
+- As JSON, it gives the same events, each with `identity_name`, `duration_ms` and `details`.
+- The page is read only. There is no API to create, change or delete an alarm event.
 
 #### Alarm pushes
 
@@ -3406,6 +3444,13 @@ device statuses harder:
 
 - An identity has one of these roles, and a control identity is an admin or a reader. The server stores no other role,
   however the identity is made (the site pages, AAPS pairing, setup or recovery).
+  - The control DB does not list the roles of a site's identities, so a new role needs no migration. The server's
+    code refuses a role it does not know.
+  - If a row has a role the code does not know, the identity can do nothing: each request it makes gets 401 or 403.
+- A connector has one of the types the code knows (`nightscout`, `dexcom`, `libre`, `virtual`). The control DB does
+  not list them.
+  - A connector cannot be made with another type (400).
+  - If a row has a type the code does not know, its sync fails with an error, which the Connectors page shows.
 - A Caregiver device is for a carer's or follower's app, such as LoopFollow, Nightguard or T1D Carer. On the
   Nightscout API:
   - It reads everything.

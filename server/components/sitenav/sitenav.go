@@ -75,6 +75,8 @@ var Pages = []Page{
 	{Hub: Data, Group: "site.nav.groups.presets", Label: "site.nav.pages.loop_settings", Path: "/presets/loop-settings", ID: "site--presets--loop-settings-button", Icon: icon.Settings2, Store: "loop_settings"},
 	// Cold Storage is what the site keeps of its old days, for its admins to look at
 	{Hub: Data, Group: "site.nav.groups.storage", Label: "site.nav.pages.cold_storage", Path: "/cold-storage", ID: "site--cold-storage-button", Icon: icon.Archive, Store: "site_settings"},
+	// Alarm Events are what happened to each identity's alarms, for the site's admins to look at
+	{Hub: Data, Group: "site.nav.groups.storage", Label: "site.nav.pages.alarm_events", Path: "/data/alarm-events", ID: "site--data--alarm-events-button", Icon: icon.BellRing, Store: "site_settings"},
 
 	// Summaries are first, so the Reports hub opens them
 	{Hub: Reports, Label: "site.nav.pages.summaries", Path: "/reports", ID: "site--reports--summaries-button", Icon: icon.Table, Store: "summary_periods",

@@ -24,6 +24,13 @@ const (
 	NsTokenScopes     = "nsToken.Scopes"
 )
 
+// Defines values for AlarmEventKind.
+const (
+	Alarm   AlarmEventKind = "alarm"
+	Pushed  AlarmEventKind = "pushed"
+	Snoozed AlarmEventKind = "snoozed"
+)
+
 // Defines values for EventGroupType.
 const (
 	GroupAnnouncement      EventGroupType = "Announcement"
@@ -112,6 +119,32 @@ const (
 	Newest ListColdDaysParamsOrder = "newest"
 	Oldest ListColdDaysParamsOrder = "oldest"
 )
+
+// AlarmEvent One thing that happened to an alarm of an identity
+type AlarmEvent struct {
+	// AlarmType The alarm, e.g. urgent_low
+	AlarmType string `json:"alarm_type"`
+
+	// Details Of alarm: the rule and the value of each of its variables, and closed, cleanup when its end is not exact. Of pushed: the registration, its app, the notification, and the error if it was not sent.
+	Details *map[string]interface{} `json:"details"`
+
+	// DurationMs How long the alarm was active, or the snooze lasts, in ms. Null for an alarm that is still active, and for a push.
+	DurationMs *int64 `json:"duration_ms"`
+	Id         string `json:"id"`
+	IdentityId int64  `json:"identity_id"`
+
+	// IdentityName The name of the identity, null if the site no longer has it
+	IdentityName *string `json:"identity_name"`
+
+	// Kind alarm: the alarm was active. snoozed: it was snoozed. pushed: it was pushed to a device.
+	Kind AlarmEventKind `json:"kind"`
+
+	// OccurredAt When it started, or happened, in ms
+	OccurredAt int64 `json:"occurred_at"`
+}
+
+// AlarmEventKind alarm: the alarm was active. snoozed: it was snoozed. pushed: it was pushed to a device.
+type AlarmEventKind string
 
 // CleanGlucoseReading defines model for CleanGlucoseReading.
 type CleanGlucoseReading struct {
@@ -489,11 +522,16 @@ type InterventionPlaceAgainst string
 
 // Interventions The interventions of a fortnight or month, in the site's timezone
 type Interventions struct {
+	// Alarms How many alarms of the identity that reads it started
+	Alarms int64 `json:"alarms"`
+
 	// Days Each day of the period to today, the oldest first
 	Days []struct {
-		Date openapi_types.Date `json:"date"`
-		High int64              `json:"high"`
-		Low  int64              `json:"low"`
+		Alarms  int64              `json:"alarms"`
+		Date    openapi_types.Date `json:"date"`
+		High    int64              `json:"high"`
+		Low     int64              `json:"low"`
+		Snoozes int64              `json:"snoozes"`
 
 		// TimeInRange A percent
 		TimeInRange *float32 `json:"time_in_range"`
@@ -507,10 +545,12 @@ type Interventions struct {
 
 	// Hours Each hour of the day, 0 to 23, with what the profiles had in force at its start on the period's last day
 	Hours []struct {
+		Alarms  int64        `json:"alarms"`
 		High    int64        `json:"high"`
 		Hour    int64        `json:"hour"`
 		Low     int64        `json:"low"`
 		Profile *ProfileThen `json:"profile"`
+		Snoozes int64        `json:"snoozes"`
 	} `json:"hours"`
 
 	// Items The interventions, the newest first
@@ -522,6 +562,9 @@ type Interventions struct {
 
 	// Places Hours of the day where interventions against one side came back on 2 or more days, the most days first
 	Places []InterventionPlace `json:"places"`
+
+	// Snoozes How many times the identity that reads it snoozed an alarm
+	Snoozes int64 `json:"snoozes"`
 
 	// Start When the period starts, in ms
 	Start int64 `json:"start"`
@@ -1039,6 +1082,12 @@ type NsSortDesc = string
 // Skip defines model for Skip.
 type Skip = int64
 
+// AlarmEventList defines model for AlarmEventList.
+type AlarmEventList struct {
+	Result *[]AlarmEvent `json:"result,omitempty"`
+	Status *int          `json:"status,omitempty"`
+}
+
 // ColdDayResult defines model for ColdDayResult.
 type ColdDayResult struct {
 	// Result One kind of data of one UTC day as the site keeps it once its rows are old: what its packed bytes say they are, and what is in them
@@ -1432,6 +1481,15 @@ type ListColdDaysParams struct {
 
 // ListColdDaysParamsOrder defines parameters for ListColdDays.
 type ListColdDaysParamsOrder string
+
+// ListAlarmEventsParams defines parameters for ListAlarmEvents.
+type ListAlarmEventsParams struct {
+	// Limit At most 1000
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Skip How many to skip, at most 32000
+	Skip *Skip `form:"skip,omitempty" json:"skip,omitempty"`
+}
 
 // ListEventGroupsParams defines parameters for ListEventGroups.
 type ListEventGroupsParams struct {
@@ -2449,6 +2507,9 @@ type ClientInterface interface {
 	// GetColdDay request
 	GetColdDay(ctx context.Context, kind string, date openapi_types.Date, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListAlarmEvents request
+	ListAlarmEvents(ctx context.Context, params *ListAlarmEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListEventGroups request
 	ListEventGroups(ctx context.Context, params *ListEventGroupsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -3272,6 +3333,18 @@ func (c *Client) ListColdDays(ctx context.Context, params *ListColdDaysParams, r
 
 func (c *Client) GetColdDay(ctx context.Context, kind string, date openapi_types.Date, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetColdDayRequest(c.Server, kind, date)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListAlarmEvents(ctx context.Context, params *ListAlarmEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAlarmEventsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -6265,6 +6338,71 @@ func NewGetColdDayRequest(server string, kind string, date openapi_types.Date) (
 	return req, nil
 }
 
+// NewListAlarmEventsRequest generates requests for ListAlarmEvents
+func NewListAlarmEventsRequest(server string, params *ListAlarmEventsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/data/alarm-events")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "limit", runtime.ParamLocationQuery, *params.Limit); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Skip != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "skip", runtime.ParamLocationQuery, *params.Skip); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListEventGroupsRequest generates requests for ListEventGroups
 func NewListEventGroupsRequest(server string, params *ListEventGroupsParams) (*http.Request, error) {
 	var err error
@@ -8471,6 +8609,9 @@ type ClientWithResponsesInterface interface {
 	// GetColdDayWithResponse request
 	GetColdDayWithResponse(ctx context.Context, kind string, date openapi_types.Date, reqEditors ...RequestEditorFn) (*GetColdDayResponse, error)
 
+	// ListAlarmEventsWithResponse request
+	ListAlarmEventsWithResponse(ctx context.Context, params *ListAlarmEventsParams, reqEditors ...RequestEditorFn) (*ListAlarmEventsResponse, error)
+
 	// ListEventGroupsWithResponse request
 	ListEventGroupsWithResponse(ctx context.Context, params *ListEventGroupsParams, reqEditors ...RequestEditorFn) (*ListEventGroupsResponse, error)
 
@@ -9656,6 +9797,29 @@ func (r GetColdDayResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r GetColdDayResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListAlarmEventsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *AlarmEventList
+	JSONDefault  *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAlarmEventsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAlarmEventsResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -11170,6 +11334,15 @@ func (c *ClientWithResponses) GetColdDayWithResponse(ctx context.Context, kind s
 		return nil, err
 	}
 	return ParseGetColdDayResponse(rsp)
+}
+
+// ListAlarmEventsWithResponse request returning *ListAlarmEventsResponse
+func (c *ClientWithResponses) ListAlarmEventsWithResponse(ctx context.Context, params *ListAlarmEventsParams, reqEditors ...RequestEditorFn) (*ListAlarmEventsResponse, error) {
+	rsp, err := c.ListAlarmEvents(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAlarmEventsResponse(rsp)
 }
 
 // ListEventGroupsWithResponse request returning *ListEventGroupsResponse
@@ -13113,6 +13286,39 @@ func ParseGetColdDayResponse(rsp *http.Response) (*GetColdDayResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ColdDayResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListAlarmEventsResponse parses an HTTP response from a ListAlarmEventsWithResponse call
+func ParseListAlarmEventsResponse(rsp *http.Response) (*ListAlarmEventsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAlarmEventsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AlarmEventList
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

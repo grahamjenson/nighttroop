@@ -49,11 +49,17 @@ templ Interventions(p *sitemodels.SiteSummaryPeriod, report *sitemodels.Interven
 templ interventionCards(report *sitemodels.Interventions, printed bool) {
 	<div class="grid gap-4 lg:grid-cols-2 print:grid-cols-2">
 		@card.Card(card.Props{ID: "site--reports--interventions--summary", Title: i18n.T(ctx, "site.reports.interventions.summary")}) {
+			{{ all, most := burden(ctx, report) }}
 			<dl class="divide-y divide-gray-200">
+				@metric("site--reports--interventions--burden", i18n.T(ctx, "site.reports.interventions.burden_a_day"), most, display.Value(ctx, aDay(all, len(report.Days)), ""), "")
 				@metric("site--reports--interventions--low", i18n.T(ctx, "site.reports.interventions.low_a_day"), i18n.T(ctx, "site.reports.interventions.in_all", i18n.Data{"Count": report.Low}),
 					display.Value(ctx, aDay(report.Low, len(report.Days)), ""), "")
 				@metric("site--reports--interventions--high", i18n.T(ctx, "site.reports.interventions.high_a_day"), i18n.T(ctx, "site.reports.interventions.in_all", i18n.Data{"Count": report.High}),
 					display.Value(ctx, aDay(report.High, len(report.Days)), ""), "")
+				@metric("site--reports--interventions--alarms", i18n.T(ctx, "site.reports.interventions.alarms_a_day"), i18n.T(ctx, "site.reports.interventions.in_all", i18n.Data{"Count": report.Alarms}),
+					display.Value(ctx, aDay(report.Alarms, len(report.Days)), ""), "")
+				@metric("site--reports--interventions--snoozes", i18n.T(ctx, "site.reports.interventions.snoozes_a_day"), i18n.T(ctx, "site.reports.interventions.in_all", i18n.Data{"Count": report.Snoozes}),
+					display.Value(ctx, aDay(report.Snoozes, len(report.Days)), ""), "")
 				@metric("site--reports--interventions--tir", i18n.T(ctx, "site.reports.interventions.time_in_range"), i18n.T(ctx, "site.reports.agp.goal", i18n.Data{"Goal": ">70%"}),
 					display.Percent(report.TimeInRange), "")
 				@metric("site--reports--interventions--unsorted", i18n.T(ctx, "site.reports.interventions.unsorted"), "", fmt.Sprint(report.Unsorted), "") {
@@ -70,6 +76,15 @@ templ interventionCards(report *sitemodels.Interventions, printed bool) {
 			@echart.Chart("site--reports--interventions--hours", hours.ChartID, hours.RenderSnippet().Script)
 		}
 	</div>
+	// Under the hours of the interventions, so an hour's sensitivity and carb ratio are read below its bars
+	@card.Card(card.Props{ID: "site--reports--interventions--ratios-card", Title: i18n.T(ctx, "site.reports.interventions.ratios"), Note: i18n.T(ctx, "site.reports.interventions.ratios_help")}) {
+		if hasRatios(report) {
+			{{ ratios := ratiosChart(ctx, report) }}
+			@echart.Sized("site--reports--interventions--ratios", "h-56", ratios.ChartID, ratios.RenderSnippet().Script)
+		} else {
+			<p id="site--reports--interventions--ratios-none" class="text-sm text-gray-500">{ i18n.T(ctx, "site.reports.interventions.ratios_none") }</p>
+		}
+	}
 	if !printed {
 		@interventionPlaces(report)
 	}

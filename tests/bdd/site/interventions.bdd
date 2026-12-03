@@ -18,6 +18,8 @@ ASSERT_NOT_VISIBLE #site--reports--period-week
 ASSERT_VISIBLE #site--reports--interventions--none
 ASSERT_DRAWN #site--reports--interventions--hours svg
 ASSERT_DRAWN #site--reports--interventions--days svg
+// With no profile, there is no sensitivity or carb ratio to show under the hours
+ASSERT_VISIBLE #site--reports--interventions--ratios-none
 SCREENSHOT interventions_empty
 
 // A dose against a high, carbs against a low 3 hours after it, a meal's dose, and a dose with no reason
@@ -29,7 +31,7 @@ POST /data/insulin {"dose": 1, "occurred_at": {{ itime 900 }}}
 
 // The two interventions are counted and listed, the newest first: the carbs with the glucose then and the dose
 // before them. The charts have a bar of each, in the interventions' own colours, and their keys. The hours chart has
-// the profile's basal, and keys for its sensitivity, carb ratio and target.
+// the profile's basal, and a key for its low target.
 CLICK #site--reports--interventions-button
 ASSERT_COUNT #site--reports--interventions--table tbody tr 2
 ASSERT_COUNT #site--reports--interventions--table tbody tr[id^="site--reports--interventions--food--"] 1
@@ -39,7 +41,7 @@ ASSERT_TEXT_VISIBLE 3.3
 ASSERT_DRAWN #site--reports--interventions--hours >> text="Low"
 ASSERT_DRAWN #site--reports--interventions--hours >> text="High"
 ASSERT_DRAWN #site--reports--interventions--hours >> text=Basal (U/hr)
-ASSERT_DRAWN #site--reports--interventions--hours >> text=Carb ratio (g/U)
+ASSERT_DRAWN #site--reports--interventions--hours >> text=Low target (mmol/L)
 // Two interventions on one day only are not a place
 ASSERT_VISIBLE #site--reports--interventions--places-none
 ASSERT_DRAWN #site--reports--interventions--days >> text=Time in range
@@ -91,5 +93,37 @@ ASSERT_TEXT_EQUALS #site--reports--interventions--place--high-10>>[data-place="s
 ASSERT_TEXT_EQUALS #site--reports--interventions--place--high-10>>[data-place="carb-ratio"] 10 g/U
 ASSERT_TEXT_EQUALS #site--reports--interventions--place--high-10>>[data-place="target"] 5.5 – 6.1 mmol/L
 ASSERT_TEXT_VISIBLE Meal, 2 h before
+// The profile's sensitivity and carb ratio at each hour are a chart of their own under the hours of the interventions,
+// both lines shown, each with its axis
+ASSERT_NOT_VISIBLE #site--reports--interventions--ratios-none
+ASSERT_DRAWN #site--reports--interventions--ratios svg
+ASSERT_DRAWN #site--reports--interventions--ratios >> text=Sensitivity (mmol/L/U)
+ASSERT_DRAWN #site--reports--interventions--ratios >> text=Carb ratio (g/U)
+ASSERT_DRAWN #site--reports--interventions--ratios >> text="10 g"
 ASSERT_IN_VIEW #site--reports--interventions--places
 SCREENSHOT interventions_places
+
+// An alarm that starts and a snooze are each one more thing to do. The admin turns on their urgent low, a reading
+// under it starts it, and they snooze it.
+GOTO /settings/alarms
+ASSERT_STATUS 200
+CLICK #site--alarms--identity--alarm_urgent_low_enabled--switch
+CLICK #site--alarms--identity--save
+ASSERT_STATUS 200
+ASSERT_TEXT_VISIBLE Settings Saved
+POST /data/glucose {"reading": 2.5, "reading_type": "sgv"}
+RUN_BACKGROUND_JOBS
+CLICK #site--alarms--snooze-urgent_low
+ASSERT_STATUS 200
+
+// The report counts the alarm and the snooze beside the 4 interventions, 6 in the 14 days, says which day had the
+// most, and its charts have a bar of each
+CLICK #site--nav--reports
+CLICK #site--reports--interventions-button
+ASSERT_TEXT_EQUALS #site--reports--interventions--alarms 0.07
+ASSERT_TEXT_EQUALS #site--reports--interventions--snoozes 0.07
+ASSERT_TEXT_EQUALS #site--reports--interventions--burden 0.43
+ASSERT_VISIBLE #site--reports--interventions--summary >> text=/The most in a day: \d, on \w+ \d+ \w+/
+ASSERT_DRAWN #site--reports--interventions--hours >> text="Alarms"
+ASSERT_DRAWN #site--reports--interventions--days >> text="Snoozes"
+SCREENSHOT interventions_alarms
