@@ -68,12 +68,12 @@ func TestSummaryAlarmPeriods(t *testing.T) {
 	for _, none := range []string{"urgent_high", "high", "no_data", "device_battery"} {
 		require.NotContains(t, sixHours, none)
 	}
-	require.Len(t, regexp.MustCompile(`query=AlarmGlucoseReadings `).FindAllString(logged, -1), 1, logged)
+	require.Len(t, regexp.MustCompile(`query=CGMReadingsBefore `).FindAllString(logged, -1), 1, logged)
 	require.NotContains(t, logged, "query=DeviceStatusesSince")
 
 	// Of a week, the low of a day ago is a period too, and the readings are still read once
 	week, logged := periods(7 * 24)
 	require.Len(t, week["low"].Periods, 2)
 	require.Len(t, week["urgent_low"].Periods, 1)
-	require.Len(t, regexp.MustCompile(`query=AlarmGlucoseReadings `).FindAllString(logged, -1), 1, logged)
+	require.Len(t, regexp.MustCompile(`query=CGMReadingsBefore `).FindAllString(logged, -1), 1, logged)
 }
