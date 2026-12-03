@@ -14,14 +14,12 @@
        as their rows are deleted: read their records and reasons from the days' cold events
 1. SugarQL: one query language for the rules of the codebase (see `docs/sugarql.md`, `utils/sugarql`).
     1. P3: Write the Interventions report's "intervention before" with `Series.Where`
-    1. P2: Add the loaders of the other metrics (carbs, insulin, IOB, COB, basal, site changes) to `utils/siteseries`
+    1. P2: Add the loaders of the other metrics (`basal`, `temp_basal`, `intervention`) to `utils/siteseries`
     1. P3: The summary's alarm periods are of each alarm's condition, with the settings as they are now: show the
        snoozes, and when a louder alarm quieted one
     1. P3: A check of a site with the device battery alarm reads the statuses of every device of its 4 hours, about
        3 times the cost of a check of the glucose alarms alone: tell a loader the labels a rule asks of, so it reads
        only the alarm's device
-    1. P3: Control's SugarQL page reads glucose readings and device statuses only: it gets the other metrics with
-       their loaders
 1. Cold days and thinning: not holding onto years of full data, keep only the necessary stuff.
     1. P3: A made treatment is not read or deleted by its `_id`: its `_id` does not say which day it is of
     1. P2: A treatment written late for a day whose rows are deleted stays a row for ever: add it to the day's
