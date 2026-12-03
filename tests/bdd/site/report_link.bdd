@@ -16,7 +16,7 @@ CLICK #site--nav--menu--settings
 CLICK #site--settings--identities-button
 CLICK #site--identities--add-user-button
 CLICK #site--identities--add-user--form label:has(#site--identities--add-user--role-clinician)
-INPUT #site--identities--add-user--name doctor
+INPUT #site--identities--add-user--name clinician
 CLICK #site--identities--add-user--submit
 ASSERT_STATUS 201
 ASSERT_VISIBLE #site--identities--created--report >> text=Report link
@@ -29,8 +29,8 @@ CLICK "I Have Saved These"
 CLICK #site--identities--close
 
 // Resetting the clinician's password shows a new report link with its new password, and the link before stops working
-CLICK #site--identities--doctor--manage
-CLICK #site--identities--doctor--reset-password
+CLICK #site--identities--clinician--manage
+CLICK #site--identities--clinician--reset-password
 ASSERT_STATUS 200
 ASSERT_VISIBLE #site--identities--created--password
 ASSERT_VISIBLE #site--identities--created--report-link >> text=/\/report\?token=/

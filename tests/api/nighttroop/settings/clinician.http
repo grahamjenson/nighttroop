@@ -5,7 +5,7 @@ NAME create_clinician
 POST http://{{ site }}/settings/identities
 H Authorization: Bearer {{ jwt }}
 H Accept: application/json
-B {"name": "doctor", "role": "clinician"}
+B {"name": "clinician", "role": "clinician"}
 ASSERT_STATUS 201
 ASSERT_EQUALS "clinician" "@result.role"
 ASSERT_EXISTS "@result.password"
@@ -13,7 +13,7 @@ ASSERT_EXISTS "@result.password"
 NAME login_clinician
 POST http://{{ site }}/login
 H Accept: application/json
-B {"name": "doctor", "password": "{{ .create_clinician.result.password }}"}
+B {"name": "clinician", "password": "{{ .create_clinician.result.password }}"}
 ASSERT_STATUS 200
 
 // Its home page is the printable report
