@@ -84,3 +84,42 @@ CLICK #site--summary--alarm-bar [data-alarm="high"]
 ASSERT_STATUS 200
 ASSERT_PATH /settings/alarms
 ASSERT_IN_VIEW #site--alarms--about--high
+
+// A reading under the urgent low starts it now, and the banner shows it. No part of the bar is snoozed.
+HTTP
+NAME low_now
+POST {{ replace ".localhost" ".ns.localhost" .site_url }}/api/v1/entries?token={{ .create_new_site.pwd_nstoken }}
+B [{"type": "sgv", "sgv": 50, "date": {{ itime 0 }}}]
+ASSERT_STATUS 200
+BROWSE
+RUN_BACKGROUND_JOBS
+WINDOW 1280x1400
+GOTO /
+ASSERT_STATUS 200
+ASSERT_VISIBLE #site--alarms--snooze-urgent_low
+ASSERT_COUNT #site--summary--alarm-bar [data-snoozed] 0
+// The admin snoozes it from the banner, which is recorded. From then the urgent low's part of the bar is lighter, and
+// pointing at it shows the urgent low's line with a lighter colour and from when until when it was snoozed: until
+// now, as the alarm's period is until now and its snooze ends after it. The low started 5 minutes after the
+// reading, so is not there yet.
+CLICK #site--alarms--snooze-urgent_low
+ASSERT_STATUS 200
+ASSERT_VISIBLE #site--alarms--snoozed-urgent_low
+HTTP
+NAME low_snoozed
+POST {{ replace ".localhost" ".ns.localhost" .site_url }}/api/v1/entries?token={{ .create_new_site.pwd_nstoken }}
+B [{"type": "sgv", "sgv": 30, "date": {{ itime 0 }}}]
+ASSERT_STATUS 200
+BROWSE
+GOTO /
+ASSERT_STATUS 200
+ASSERT_COUNT #site--summary--alarm-bar [data-alarm="urgent_low"][data-snoozed].bg-glucose-very-low.opacity-50 1
+ASSERT_COUNT #site--summary--alarm-bar [data-alarm="high"][data-snoozed] 0
+HOVER #site--summary--alarm-bar [data-snoozed]
+ASSERT_DRAWN #site--summary--graph >> text=/Urgent low alarm: .+, \d\d:\d\d–\d\d:\d\d, snoozed \d\d:\d\d–\d\d:\d\d/
+ASSERT_COUNT #site--summary--graph .bg-glucose-very-low.opacity-50 1
+SCREENSHOT summary_alarm_periods_snoozed
+// The period before it, which no snooze was made in, is not snoozed
+HOVER #site--summary--alarm-bar [data-alarm="low"]
+ASSERT_NOT_VISIBLE #site--summary--graph >> text=/snoozed/
+ASSERT_COUNT #site--summary--graph .opacity-50 0

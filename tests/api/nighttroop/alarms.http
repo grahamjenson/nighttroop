@@ -43,6 +43,10 @@ ASSERT_EQUALS "urgent_low" "@result.items.0.alarms.0.id"
 ASSERT_EQUALS true "@result.items.0.alarms.0.active"
 ASSERT_EQUALS true "@result.items.0.alarms.0.alerting"
 ASSERT_EQUALS null "@result.items.0.alarms.0.snoozed_until"
+// No part of the urgent low's period is snoozed yet
+ASSERT_EQUALS "urgent_low" "@result.items.0.alarm_periods.0.type"
+ASSERT_LENGTH 1 "@result.items.0.alarm_periods.0.periods"
+ASSERT_LENGTH 0 "@result.items.0.alarm_periods.0.periods.0.snoozed"
 
 // Another identity has its own alarms, and so none
 NAME read_only_jwt
@@ -110,6 +114,21 @@ ASSERT_LENGTH 1 "@result.items.0.alarms"
 ASSERT_EQUALS true "@result.items.0.alarms.0.active"
 ASSERT_EQUALS false "@result.items.0.alarms.0.alerting"
 ASSERT_EXISTS "@result.items.0.alarms.0.snoozed_until"
+// The snooze is recorded once, in the site's alarm events, so the urgent low's period has one snoozed part, from the
+// snooze
+ASSERT_EQUALS "urgent_low" "@result.items.0.alarm_periods.0.type"
+ASSERT_LENGTH 1 "@result.items.0.alarm_periods.0.periods.0.snoozed"
+ASSERT_EXISTS "@result.items.0.alarm_periods.0.periods.0.snoozed.0.from"
+ASSERT_EXISTS "@result.items.0.alarm_periods.0.periods.0.snoozed.0.to"
+
+// The snooze is the identity's own: another identity's summary has the period, with no snoozed part
+NAME summary_read_only_not_snoozed
+GET http://{{ site }}/summary?hours=6
+H Authorization: Bearer {{ .ro_jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_EQUALS "urgent_low" "@result.items.0.alarm_periods.0.type"
+ASSERT_LENGTH 0 "@result.items.0.alarm_periods.0.periods.0.snoozed"
 
 // A reading over it clears it, so it is no longer one of the identity's active alarms, but the summary still has it
 // while it is snoozed, as it would not alert if it started again

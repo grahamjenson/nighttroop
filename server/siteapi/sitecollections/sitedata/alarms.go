@@ -2,9 +2,11 @@ package sitedata
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/a-h/templ"
+	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/livedb"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/site_templ"
@@ -54,13 +56,18 @@ func (s *AlarmsCollection) SearchHTMXResponse(models []*sitemodels.SiteAlarm, qu
 }
 
 // DeleteRow snoozes the alarm for 30 minutes, as a soft delete: it stops alerting at once, and the checker stops it
-// alerting to the identity's other clients on its next check
+// alerting to the identity's other clients on its next check. The snooze is recorded in the site's alarm events.
 func (s *AlarmsCollection) DeleteRow(ctx context.Context, collectionTx *siteapiutils.CollectionTx, id string, siteContext *httputils.SiteContext) error {
 	snooze := livedb.SnoozeAlarmParams{SiteID: siteContext.SiteID, IdentityID: siteContext.IdentityModel.ID, Type: alarms.Type(id), Until: time.Now().Add(snoozeFor).UnixMilli()}
 	if err := collectionTx.Live().SnoozeAlarm(ctx, snooze); err != nil {
 		return err
 	}
 	siteContext.ControlDB.Logs.AlarmSnoozedEvent(ctx, snooze.SiteID, snooze.IdentityID, []string{id}, snooze.Until, "site")
+	if q, err := collectionTx.Site(); err != nil {
+		slog.ErrorContext(ctx, "cannot record alarm snooze", "error", err)
+	} else {
+		db.RecordAlarmSnoozes(ctx, q, snooze.IdentityID, []string{id}, snooze.Until)
+	}
 	return nil
 }
 

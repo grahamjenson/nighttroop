@@ -136,9 +136,14 @@ func graph(ctx context.Context, s *sitemodels.Summary, now int64, location *time
 	chart.Overlap(lines)
 	chart.AddJSFuncs("window.addEventListener('resize', function() { %MY_ECHARTS%.resize(); });")
 	// Pointing at the alarm bar, which is under the grid, shows the graph's tooltip of that time, as pointing at the
-	// graph above it does
+	// graph above it does. A span is drawn at least 3 pixels wide, so the pointer is taken to be within the span's own
+	// time, at its middle when that is narrower than a pixel: the tooltip is of a time in the span, as of a snooze
+	// made just now.
 	chart.AddJSFuncStrs("(function () { var bar = document.getElementById('site--summary--alarm-bar'); if (!bar) return; " +
-		"bar.addEventListener('mousemove', function (e) { var box = %MY_ECHARTS%.getDom().getBoundingClientRect(); %MY_ECHARTS%.dispatchAction({type: 'showTip', x: e.clientX - box.left, y: box.height / 2}); }); " +
+		"function px(t) { return %MY_ECHARTS%.convertToPixel({xAxisIndex: 0}, +t); } " +
+		"bar.addEventListener('mousemove', function (e) { var box = %MY_ECHARTS%.getDom().getBoundingClientRect(), x = e.clientX - box.left, span = e.target.dataset; " +
+		"if (span.from) { var from = px(span.from), to = px(span.to); x = to - from < 1 ? (from + to) / 2 : Math.min(Math.max(x, from), to); } " +
+		"%MY_ECHARTS%.dispatchAction({type: 'showTip', x: x, y: box.height / 2}); }); " +
 		"bar.addEventListener('mouseleave', function () { %MY_ECHARTS%.dispatchAction({type: 'hideTip'}); }); })();")
 	return chart
 }
@@ -387,12 +392,15 @@ type alarmSpan struct {
 	Type     string
 	Enabled  bool
 	From, To int64
+	// Snoozed is whether the identity had the alarm snoozed then
+	Snoozed bool
 }
 
 // alarmBar is the one alarm the bar shows at each time a condition was true, the oldest first: the most important
 // whose condition was true then. An alarm that is on is before one that is off, as it was active and the other only
 // would have been, and then they are as given, which is as alarms.Types lists them, the most urgent first. So a part
-// an alarm was quiet for is never on the bar: the louder alarm that quieted it is on and before it.
+// an alarm was quiet for is never on the bar: the louder alarm that quieted it is on and before it. A part an alarm
+// was snoozed for is on the bar, as a span of its own that says so.
 func alarmBar(kinds []sitemodels.SummaryAlarmPeriods) []alarmSpan {
 	var ranked []sitemodels.SummaryAlarmPeriods
 	for _, on := range []bool{true, false} {
@@ -408,6 +416,9 @@ func alarmBar(kinds []sitemodels.SummaryAlarmPeriods) []alarmSpan {
 	for _, kind := range kinds {
 		for _, period := range kind.Periods {
 			cuts = append(cuts, period.From, period.To)
+			for _, part := range period.Snoozed {
+				cuts = append(cuts, part.From, part.To)
+			}
 		}
 	}
 	slices.Sort(cuts)
@@ -415,17 +426,22 @@ func alarmBar(kinds []sitemodels.SummaryAlarmPeriods) []alarmSpan {
 	var bar []alarmSpan
 	for i := 1; i < len(cuts); i++ {
 		from, to := cuts[i-1], cuts[i]
+		// snoozed is last set of the period found, which is the alarm's then
+		snoozed := false
 		at := slices.IndexFunc(ranked, func(kind sitemodels.SummaryAlarmPeriods) bool {
-			return slices.ContainsFunc(kind.Periods, func(p sitemodels.SummaryAlarmPeriod) bool { return p.From <= from && to <= p.To })
+			return slices.ContainsFunc(kind.Periods, func(p sitemodels.SummaryAlarmPeriod) bool {
+				snoozed = slices.ContainsFunc(p.Snoozed, func(s sitemodels.SummaryAlarmSnooze) bool { return s.From <= from && to <= s.To })
+				return p.From <= from && to <= p.To
+			})
 		})
 		if at < 0 {
 			continue
 		}
-		if last := len(bar) - 1; last >= 0 && bar[last].Type == ranked[at].Type && bar[last].To == from {
+		if last := len(bar) - 1; last >= 0 && bar[last].Type == ranked[at].Type && bar[last].To == from && bar[last].Snoozed == snoozed {
 			bar[last].To = to
 			continue
 		}
-		bar = append(bar, alarmSpan{Type: ranked[at].Type, Enabled: ranked[at].Enabled, From: from, To: to})
+		bar = append(bar, alarmSpan{Type: ranked[at].Type, Enabled: ranked[at].Enabled, From: from, To: to, Snoozed: snoozed})
 	}
 	return bar
 }
@@ -453,6 +469,14 @@ func alarmClass(kind string, enabled bool) string {
 	return alarmColours[kind][1]
 }
 
+// snoozedClass makes an alarm's colour lighter where it was snoozed, on the bar as in the tooltip
+func snoozedClass(snoozed bool) string {
+	if snoozed {
+		return "opacity-50"
+	}
+	return ""
+}
+
 // alarmLabel is an alarm's name, as the alarm banner names it, which says so when the alarm is off
 func alarmLabel(ctx context.Context, kind string, enabled bool) string {
 	if enabled {
@@ -462,11 +486,11 @@ func alarmLabel(ctx context.Context, kind string, enabled bool) string {
 }
 
 // alarmSpanStyle is where a span is across the bar, which is the graph's time axis: from the summary's start to now,
-// in the location's time as the graph draws it
+// in the location's time as the graph draws it. One that starts at the bar's end is moved into it, so it shows.
 func alarmSpanStyle(s *sitemodels.Summary, span alarmSpan, now int64, at localTime) string {
 	whole := float64(at(now) - at(s.Since))
 	share := func(ms int64) float64 { return min(max(float64(at(ms)-at(s.Since))/whole, 0), 1) * 100 }
-	return fmt.Sprintf("left: %.2f%%; width: %.2f%%", share(span.From), share(span.To)-share(span.From))
+	return fmt.Sprintf("left: min(%.2f%%, calc(100%% - 3px)); width: %.2f%%", share(span.From), share(span.To)-share(span.From))
 }
 
 // hover is what the tooltip looks up for the time pointed at, in the location's time as the graph draws it: each
@@ -479,8 +503,8 @@ type hover struct {
 	Target     [][]any           `json:"target"`
 	Treatments [][]any           `json:"treatments"`
 	// Alarms are each period of each alarm, the most important alarm first: its start and end, its name, how long it
-	// was, the classes of its colour on the bar, and the parts of it the alarm was quiet for, each its start, its end
-	// and the name of the louder alarm that was active then
+	// was, the classes of its colour on the bar, the parts of it the alarm was quiet for, each its start, its end
+	// and the name of the louder alarm that was active then, and the parts it was snoozed for, each its start and end
 	Alarms [][]any           `json:"alarms"`
 	Text       map[string]string `json:"text"`
 }
@@ -497,6 +521,7 @@ func hoverTooltip(ctx context.Context, s *sitemodels.Summary, now int64, at loca
 		"treatment": i18n.T(ctx, "site.summary.graph.tooltip.treatment", i18n.Data{"Treatment": "{treatment}", "Time": "{time}"}),
 		"alarm":     i18n.T(ctx, "site.summary.graph.tooltip.alarm", i18n.Data{"AlarmName": "{alarm}", "Duration": "{duration}", "From": "{from}", "To": "{to}"}),
 		"quiet":     i18n.T(ctx, "site.summary.graph.tooltip.alarm_quiet", i18n.Data{"From": "{quietFrom}", "To": "{quietTo}", "Louder": "{louder}"}),
+		"snoozed":   i18n.T(ctx, "site.summary.graph.tooltip.alarm_snoozed", i18n.Data{"From": "{snoozedFrom}", "To": "{snoozedTo}"}),
 	}}
 	for _, r := range s.GlucoseReadings {
 		h.Readings = append(h.Readings, []any{at(r.OccurredAt), display.Glucose(ctx, r.Reading, s.Units)})
@@ -530,7 +555,11 @@ func hoverTooltip(ctx context.Context, s *sitemodels.Summary, now int64, at loca
 			for _, part := range p.Quiet {
 				quiet = append(quiet, []any{at(part.From), at(part.To), site_templ.AlarmName(ctx, part.By)})
 			}
-			h.Alarms = append(h.Alarms, []any{at(p.From), at(p.To), alarmLabel(ctx, alarm.Type, alarm.Enabled), display.Duration(ctx, p.To-p.From), alarmClass(alarm.Type, alarm.Enabled), quiet})
+			snoozed := [][]any{}
+			for _, part := range p.Snoozed {
+				snoozed = append(snoozed, []any{at(part.From), at(part.To)})
+			}
+			h.Alarms = append(h.Alarms, []any{at(p.From), at(p.To), alarmLabel(ctx, alarm.Type, alarm.Enabled), display.Duration(ctx, p.To-p.From), alarmClass(alarm.Type, alarm.Enabled), quiet, snoozed})
 		}
 	}
 	data, _ := json.Marshal(h)
@@ -541,8 +570,8 @@ func hoverTooltip(ctx context.Context, s *sitemodels.Summary, now int64, at loca
 }
 
 // hoverScript makes the tooltip's formatter, with the data it looks up made once, not on each move of the pointer. At a
-// time a louder alarm quieted an alarm, the alarm's colour is lighter and its line says from when until when. It has
-// no comment of its own, as go-echarts writes it on one line.
+// time a louder alarm quieted an alarm, or the alarm was snoozed, the alarm's colour is lighter and its line says from
+// when until when. It has no comment of its own, as go-echarts writes it on one line.
 const hoverScript = `(function () {
 	var d = %s, near = 5 * 60000, quote = String.fromCharCode(34);
 	function time(t) { return new Date(t).toISOString().slice(11, 16); }
@@ -572,10 +601,12 @@ const hoverScript = `(function () {
 		});
 		d.alarms.forEach(function (a) {
 			if (t < a[0] || a[1] < t) return;
-			var quiet = a[5].filter(function (q) { return q[0] <= t && t <= q[1]; })[0];
-			lines.push('<span class=' + quote + 'mr-1 inline-block h-2 w-3 rounded-sm ' + a[4] + (quiet ? ' opacity-50' : '') + quote + '></span>' +
+			function part(q) { return q[0] <= t && t <= q[1]; }
+			var quiet = a[5].filter(part)[0], snoozed = a[6].filter(part)[0];
+			lines.push('<span class=' + quote + 'mr-1 inline-block h-2 w-3 rounded-sm ' + a[4] + (quiet || snoozed ? ' opacity-50' : '') + quote + '></span>' +
 				fill(d.text.alarm, {alarm: a[2], duration: a[3], from: time(a[0]), to: time(a[1])}) +
-				(quiet ? fill(d.text.quiet, {quietFrom: time(quiet[0]), quietTo: time(quiet[1]), louder: quiet[2]}) : ''));
+				(quiet ? fill(d.text.quiet, {quietFrom: time(quiet[0]), quietTo: time(quiet[1]), louder: quiet[2]}) : '') +
+				(snoozed ? fill(d.text.snoozed, {snoozedFrom: time(snoozed[0]), snoozedTo: time(snoozed[1])}) : ''));
 		});
 		return lines.join('<br/>');
 	};

@@ -998,14 +998,28 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - At a time in a quiet part, the alarm's line in the tooltip has a lighter colour, and ends with the start and end
     of that part and the louder alarm's name, as ", quiet 14:05–14:20 (Urgent low)".
   - The bar does not change: the louder alarm is over the quiet part.
+- A part of a period is snoozed while the signed in identity had the alarm snoozed.
+  - The snoozes are the `snoozed` events of the identity in the site's alarm events. See "Alarm events".
+  - A snoozed part starts when the identity snoozed the alarm. It ends when the snooze ends, or when the period ends.
+  - A snooze made during another snooze of the alarm replaces it: the two are one snoozed part.
+  - The snooze of one identity does not show for another identity.
+  - A snooze made before snoozes were recorded does not show.
+  - On the bar, a snoozed part is a part of its own, in the alarm's colour made lighter.
+  - At a time in a snoozed part, the alarm's line in the tooltip has a lighter colour, and ends with the start and end
+    of that part, as ", snoozed 23:52–00:22".
+- A part of the bar is at least 3 pixels wide. A part that starts at the end of the bar shows at its end.
+- Pointing at a part of the bar shows the tooltip of a time in that part.
 - The bar has no key. A click on a part of the bar opens the Alarms page at that alarm.
 - There is a space between the bar and the graph's legend, and between the items of the legend.
 - The periods use the alarm settings in effect for the signed in identity, as they are now.
-- A period is when the alarm's rule was true. A snooze and a repeat do not change it, and the summary does not show
-  them.
+- A period is when the alarm's rule was true. A snooze and a repeat do not change it. The summary does not show the
+  repeats.
 - `GET /summary` gives them as `alarm_periods`: for each alarm its `type`, `urgent`, `enabled`, and `periods` with
   `from` and `to` in milliseconds.
   - Each period has `quiet`: its quiet parts, each with `from`, `to`, and `by`, the `type` of the louder alarm.
+  - Each period has `snoozed`: its snoozed parts, each with `from` and `to`.
+- The summary reads the alarm events one time for all the alarms: those of the identity, from 24 hours, the longest
+  snooze, before its start.
 - The summary reads the readings and device statuses for the periods one time each, and only if a rule uses them.
 
 #### Periods and time in range
@@ -1926,8 +1940,16 @@ The site's DB records what happens to each alarm of each identity, in `alarm_eve
 - Each identity has its own events. Two identities with different settings can have different events for the same
   glucose.
 - If the event cannot be written, the check gives the error, and the identity is notified as before.
-- The table also takes `snoozed` events (with the time the snooze ends) and `pushed` events. Nothing records them yet.
-- No page and no API shows the events yet, but Cold Storage, to an admin, after their day is packaged.
+- When an identity snoozes an alarm, the site records one `snoozed` event for that identity and that alarm.
+  - The event has the time of the snooze, and the time the snooze ends (`until_at`).
+  - The Snooze button of the alarm banner (`DELETE /data/alarms/{type}`) records one event.
+  - A Nightscout ack (`/api/v1/notifications/ack`, or the `ack` of the `/alarm` socket) records one event for each
+    alarm that it snoozes.
+  - If the event cannot be written, the alarm is snoozed all the same, and the server logs an error.
+  - The `alarm_snoozed` event of Logs & Events does not change.
+- The table also takes `pushed` events. Nothing records them yet.
+- The summary shows the snoozes of the signed in identity. See "Alarm periods".
+- No page and no API shows the other events yet, but Cold Storage, to an admin, after their day is packaged.
 - An alarm event is a row for 7 days. If `RETENTION_HOT_DAYS` is less than 7, it is a row for that number of days.
 - After each UTC day ends, the server packages the day's alarm events into one `cold_days` row of the kind
   `alarm_events`, the oldest first. This is not the day's `events` cold day.

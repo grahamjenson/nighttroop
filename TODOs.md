@@ -14,13 +14,15 @@
        as their rows are deleted: read their records and reasons from the days' cold events
 1. SugarQL: one query language for the rules of the codebase (see `docs/sugarql.md`, `utils/sugarql`).
     1. P2: Add the loaders of the other metrics (`basal`, `temp_basal`, `intervention`) to `utils/siteseries`
-    1. P3: The summary's alarm periods do not show the snoozes. A snooze's start and end are now kept in the site
-       DB's `alarm_events` (`kind` `snoozed`, `occurred_at` and `until_at`), but nothing writes them yet: write one
-       where an alarm is snoozed (`db.RecordAlarmEvent`), and read them for the summary (`db.AlarmEvents`)
+    1. P4: A read of `alarm_events` (`db.AlarmEvents`) gives all kinds, and reads each cold day of its time, also of
+       the days whose rows it has: the summary, which wants only an identity's `snoozed` events, could ask for one
+       kind, and for the cold days of only the days with no rows
     1. P4: Nothing shows a site's `alarm_events` (when an alarm started and cleared, and the rule and settings that
        started it) but the Cold Storage page, for an admin, once a day is packaged
     1. P4: The summary's alarm periods use the settings as they are now, so a quiet part is by the alarms that are on
-       now, not those on then
+       now, not those on then: for the alarms that were on, show the `started` and `cleared` rows of `alarm_events`,
+       which are there from the day they were first recorded, and replay the rules for the time before and for the
+       alarms that are off
     1. P3: A check of a site with the device battery alarm reads the statuses of every device of its 4 hours, about
        3 times the cost of a check of the glucose alarms alone: tell a loader the labels a rule asks of, so it reads
        only the alarm's device

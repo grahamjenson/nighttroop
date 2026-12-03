@@ -1058,6 +1058,11 @@
             "type": "array",
             "description": "The parts of the period the alarm did not sound for, as the louder alarm that quiets it was active too, the oldest first; none for an alarm that is off",
             "items": { "type": "object", "properties": { "from": { "type": "integer", "format": "int64" }, "to": { "type": "integer", "format": "int64" }, "by": { "type": "string", "description": "The kind of the louder alarm, as urgent_low" } } }
+          },
+          "snoozed": {
+            "type": "array",
+            "description": "The parts of the period the signed in identity had the alarm snoozed for, the oldest first, from the snoozes recorded in the site's alarm events",
+            "items": { "type": "object", "properties": { "from": { "type": "integer", "format": "int64" }, "to": { "type": "integer", "format": "int64" } } }
           }
         }
       },

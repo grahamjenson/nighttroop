@@ -220,6 +220,9 @@ func IsActive(alarm Alarm, s *sugarql.Series, now int64) (bool, error) {
 	return s.At(alarm.Rule(), time.UnixMilli(now), alarm.Vars())
 }
 
+// MaxSnooze is the longest an alarm is snoozed for, so one cannot silence an alarm for good
+const MaxSnooze = 24 * time.Hour
+
 // AlarmState is one kind of alarm's state between checks, all times in milliseconds
 type AlarmState struct {
 	// ActiveSince is when the alarm became active, or 0 while it is not

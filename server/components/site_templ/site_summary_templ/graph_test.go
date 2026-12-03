@@ -268,10 +268,10 @@ func TestGraphHoverData(t *testing.T) {
 		InsulinDoses: []*sitemodels.SiteInsulinDose{{Dose: 2.5, OccurredAt: since + 2*minute}, {Dose: 0.2, DoseType: new("SMB"), OccurredAt: since}},
 		FoodIntakes:  []*sitemodels.SiteFoodIntake{{Carbs: new(15.0), OccurredAt: since + 2*minute}},
 		// The low is on and the high is off: each period says its alarm, how long it was, its colour on the bar, and
-		// the parts of it a louder alarm quieted, with that alarm's name
+		// the parts of it a louder alarm quieted, with that alarm's name, and the parts it was snoozed for
 		AlarmPeriods: []sitemodels.SummaryAlarmPeriods{
 			{Type: "low", Enabled: true, Periods: []sitemodels.SummaryAlarmPeriod{{From: since, To: since + 2*minute, Quiet: []sitemodels.SummaryAlarmQuiet{{From: since + minute, To: since + 2*minute, By: "urgent_low"}}}}},
-			{Type: "high", Periods: []sitemodels.SummaryAlarmPeriod{{From: since + minute, To: since + 76*minute}}},
+			{Type: "high", Periods: []sitemodels.SummaryAlarmPeriod{{From: since + minute, To: since + 76*minute, Snoozed: []sitemodels.SummaryAlarmSnooze{{From: since + 2*minute, To: since + 32*minute}}}}},
 		},
 	}
 	script := hoverTooltip(context.Background(), s, now, at)
@@ -287,10 +287,10 @@ func TestGraphHoverData(t *testing.T) {
 			{float64(at(since + 2*minute)), "Insulin: 2.5U"}, {float64(at(since)), "SMB: 0.2U"}, {float64(at(since + 2*minute)), "Carbs: 15g"},
 		},
 		Alarms: [][]any{
-			{float64(at(since)), float64(at(since + 2*minute)), "Low", "2 min", alarmClass("low", true), []any{[]any{float64(at(since + minute)), float64(at(since + 2*minute)), "Urgent low"}}},
-			{float64(at(since + minute)), float64(at(since + 76*minute)), "High (off)", "1 h 15 min", alarmClass("high", false), []any{}},
+			{float64(at(since)), float64(at(since + 2*minute)), "Low", "2 min", alarmClass("low", true), []any{[]any{float64(at(since + minute)), float64(at(since + 2*minute)), "Urgent low"}}, []any{}},
+			{float64(at(since + minute)), float64(at(since + 76*minute)), "High (off)", "1 h 15 min", alarmClass("high", false), []any{}, []any{[]any{float64(at(since + 2*minute)), float64(at(since + 32*minute))}}},
 		},
-		Text: map[string]string{"alarm": "{alarm} alarm: {duration}, {from}–{to}", "quiet": ", quiet {quietFrom}–{quietTo} ({louder})", "noReading": "Glucose: no reading", "reading": "Glucose: {reading} {units} at {time}", "basal": "Basal: {basal} U/hr",
+		Text: map[string]string{"alarm": "{alarm} alarm: {duration}, {from}–{to}", "quiet": ", quiet {quietFrom}–{quietTo} ({louder})", "snoozed": ", snoozed {snoozedFrom}–{snoozedTo}", "noReading": "Glucose: no reading", "reading": "Glucose: {reading} {units} at {time}", "basal": "Basal: {basal} U/hr",
 			"target": "Target: {target} {units}", "treatment": "{treatment} at {time}"},
 	}, got)
 	// The formatter is made once with its data, and reads the time pointed at from the axis
