@@ -9,11 +9,10 @@ CLICK #site--alarms--identity--save
 ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE Settings Saved
 
-// With no readings no alarm's condition was true, so the summary has no alarm bar and no key
+// With no readings no alarm's condition was true, so the summary has no alarm bar
 GOTO /
 ASSERT_STATUS 200
 ASSERT_NOT_VISIBLE #site--summary--alarm-bar
-ASSERT_NOT_VISIBLE #site--summary--alarm-key
 
 // A CGM's last three hours, a reading every 5 minutes: in range, 15 minutes at 65 mg/dL, under the low of 72, then
 // 15 at 50, under the urgent low of 56 too, in range again, 50 minutes at 200 mg/dL, over the high of 180 but under
@@ -26,7 +25,7 @@ ASSERT_STATUS 200
 BROWSE
 
 // One bar under the graph's times shows one alarm at a time. The low is on, so it is solid, until the urgent low,
-// which is more important, takes its place; each span says its alarm and when it was
+// which is more important, takes its place
 WINDOW 1280x1400
 GOTO /
 ASSERT_STATUS 200
@@ -34,22 +33,30 @@ ASSERT_VISIBLE #site--summary--graph
 ASSERT_COUNT #site--summary--alarm-bar 1
 ASSERT_COUNT #site--summary--alarm-bar [data-alarm="low"].bg-glucose-low 1
 ASSERT_COUNT #site--summary--alarm-bar [data-alarm="urgent_low"].bg-glucose-very-low 1
-ASSERT_DRAWN #site--summary--alarm-bar [data-alarm="urgent_low"][title^="Urgent low: "][title*=" – "]
-// The high is off, so its span is outlined, and says it is off: it is when the high would have been active
+ASSERT_DRAWN #site--summary--alarm-bar [data-alarm="urgent_low"][aria-label="Urgent low"]
+// The high is off, so its span is outlined: it is when the high would have been active
 ASSERT_COUNT #site--summary--alarm-bar [data-alarm="high"].border-glucose-high 1
 ASSERT_COUNT #site--summary--alarm-bar [data-alarm="high"].bg-glucose-high 0
-ASSERT_DRAWN #site--summary--alarm-bar [data-alarm="high"][title^="High (off): "]
+ASSERT_DRAWN #site--summary--alarm-bar [data-alarm="high"][aria-label="High (off)"]
 // An alarm whose condition was never true is not on it: no reading was over the urgent high, and readings never stopped
 ASSERT_COUNT #site--summary--alarm-bar [data-alarm="urgent_high"] 0
 ASSERT_COUNT #site--summary--alarm-bar [data-alarm="no_data"] 0
 
-// The key names only the alarms on the bar, the most important first, and says which are off
-ASSERT_TEXT_EQUALS #site--summary--alarm-key>li:nth-child(1) Urgent low
-ASSERT_TEXT_EQUALS #site--summary--alarm-key>li:nth-child(2) Low
-ASSERT_TEXT_EQUALS #site--summary--alarm-key--high High (off)
-ASSERT_NOT_VISIBLE #site--summary--alarm-key--urgent_high
-ASSERT_NOT_VISIBLE #site--summary--alarm-key--no_data
-ASSERT_NOT_VISIBLE #site--summary--alarm-key--device_battery
+// The bar has no key of its own. Pointing at a part of it shows the graph's tooltip of that time: with the glucose,
+// each alarm whose condition was true then, how long it was, and from when until when
+ASSERT_NOT_VISIBLE #site--summary--alarm-key
+HOVER #site--summary--alarm-bar [data-alarm="urgent_low"]
+ASSERT_DRAWN #site--summary--graph >> text=/Glucose: [\d.]+ mmol\/L at \d\d:\d\d/
+ASSERT_DRAWN #site--summary--graph >> text=/Urgent low alarm: 15 min, \d\d:\d\d–\d\d:\d\d/
+// The low is under the urgent low on the bar, and its condition was true then too, so the tooltip says both
+ASSERT_DRAWN #site--summary--graph >> text=/Low alarm: \d+ min, \d\d:\d\d–\d\d:\d\d/
+SCREENSHOT summary_alarm_periods_hover
+// An alarm that is off says so, and how long it would have been active
+HOVER #site--summary--alarm-bar [data-alarm="high"]
+ASSERT_DRAWN #site--summary--graph >> text=/High \(off\) alarm: \d+ min, \d\d:\d\d–\d\d:\d\d/
+// Pointing at the graph above the bar shows the same
+HOVER 80% #site--summary--graph svg
+ASSERT_DRAWN #site--summary--graph >> text=/alarm: \d+ min/
 ASSERT_FITS
 SCREENSHOT summary_alarm_periods
 
@@ -58,13 +65,14 @@ WINDOW 390x2600
 GOTO /
 ASSERT_STATUS 200
 ASSERT_DRAWN #site--summary--alarm-bar [data-alarm="urgent_low"]
-ASSERT_TEXT_EQUALS #site--summary--alarm-key--high High (off)
 ASSERT_FITS
 SCREENSHOT summary_alarm_periods_phone
 
-// An alarm in the key opens the alarms page at that alarm, where it is turned on and off
+// A part of the bar opens the alarms page at its alarm, where it is turned on and off
 WINDOW 1280x900
-CLICK #site--summary--alarm-key--high
+GOTO /
+ASSERT_STATUS 200
+CLICK #site--summary--alarm-bar [data-alarm="high"]
 ASSERT_STATUS 200
 ASSERT_PATH /settings/alarms
 ASSERT_IN_VIEW #site--alarms--about--high

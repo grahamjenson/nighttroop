@@ -267,6 +267,11 @@ func TestGraphHoverData(t *testing.T) {
 		},
 		InsulinDoses: []*sitemodels.SiteInsulinDose{{Dose: 2.5, OccurredAt: since + 2*minute}, {Dose: 0.2, DoseType: new("SMB"), OccurredAt: since}},
 		FoodIntakes:  []*sitemodels.SiteFoodIntake{{Carbs: new(15.0), OccurredAt: since + 2*minute}},
+		// The low is on and the high is off: each period says its alarm, how long it was, and its colour on the bar
+		AlarmPeriods: []sitemodels.SummaryAlarmPeriods{
+			{Type: "low", Enabled: true, Periods: []sitemodels.SummaryAlarmPeriod{{From: since, To: since + 2*minute}}},
+			{Type: "high", Periods: []sitemodels.SummaryAlarmPeriod{{From: since + minute, To: since + 76*minute}}},
+		},
 	}
 	script := hoverTooltip(context.Background(), s, now, at)
 	data := strings.SplitN(strings.SplitN(script, "var d = ", 2)[1], ", near", 2)[0]
@@ -280,7 +285,11 @@ func TestGraphHoverData(t *testing.T) {
 		Treatments: [][]any{
 			{float64(at(since + 2*minute)), "Insulin: 2.5U"}, {float64(at(since)), "SMB: 0.2U"}, {float64(at(since + 2*minute)), "Carbs: 15g"},
 		},
-		Text: map[string]string{"noReading": "Glucose: no reading", "reading": "Glucose: {reading} {units} at {time}", "basal": "Basal: {basal} U/hr",
+		Alarms: [][]any{
+			{float64(at(since)), float64(at(since + 2*minute)), "Low", "2 min", alarmClass("low", true)},
+			{float64(at(since + minute)), float64(at(since + 76*minute)), "High (off)", "1 h 15 min", alarmClass("high", false)},
+		},
+		Text: map[string]string{"alarm": "{alarm} alarm: {duration}, {from}–{to}", "noReading": "Glucose: no reading", "reading": "Glucose: {reading} {units} at {time}", "basal": "Basal: {basal} U/hr",
 			"target": "Target: {target} {units}", "treatment": "{treatment} at {time}"},
 	}, got)
 	// The formatter is made once with its data, and reads the time pointed at from the axis
