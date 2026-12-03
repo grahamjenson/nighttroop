@@ -247,6 +247,7 @@ Unless a row says otherwise, Nighttroop keeps each field and returns it as sent.
 | First loads over 500 documents | Works: sorted by date, the oldest first | `first_load_paging.http` |
 | A treatment's `glucose` (a Bolus Wizard or Carb Correction with no `glucoseType`, a Question with `Sensor`, a BG Check) | Fixed: kept as the treatment's glucose (`reading_type` `treatment`), not an entry, as on Nightscout. It was an `sgv` or `mbg` entry at the treatment's time, which AAPS with NSClient as its BG source looped on, and stored an `mbg` of as a calibration. The treatment keeps its `glucose` | `treatment_glucose.http`, `aaps_storage_treatment_glucose.sio` |
 | History over 500 documents, and profile history's newest | Works: the oldest `srvModified` first | `history_paging.http` |
+| History after a v1 delete by type (`DELETE /api/v1/entries/sgv`) of more than 500 entries | Fixed: each entry is deleted on its own, as a delete by a query is, so a page of 500 is not all one `srvModified`. Was: all in one millisecond, so each page and each later sync got the same 500, and AAPS got no new reading | `delete_type_history_test.go` |
 | **Treatments** | | |
 | Bolus and SMB `type`, carbs, temp target, profile switch, BG check, delete in history | Works | `sync_v3.http`, `flow_v3.http` |
 | A treatment with both insulin and carbs, such as a Meal Bolus from xDrip+ or the careportal (`RemoteTreatment.toTreatment` makes one record, insulin first) | As Nightscout: one document. AAPS reads only its insulin, as it does on Nightscout | `careportal_download.http` |

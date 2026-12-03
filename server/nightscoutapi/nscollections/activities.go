@@ -57,11 +57,8 @@ func (c ActivityCollection) Delete(q *sitedb.Queries, ctx context.Context, ident
 	return q.SoftDeleteActivity(ctx, sitedb.SoftDeleteActivityParams{ID: identifier})
 }
 
-func (c ActivityCollection) DeleteType(q *sitedb.Queries, ctx context.Context, typeString string, permanent bool) (sql.Result, error) {
-	if permanent {
-		return q.HardDeleteActivitiesByType(ctx, sitedb.HardDeleteActivitiesByTypeParams{ActivityType: typeString})
-	}
-	return q.SoftDeleteActivitiesByType(ctx, sitedb.SoftDeleteActivitiesByTypeParams{ActivityType: typeString})
+func (c ActivityCollection) HardDeleteType(q *sitedb.Queries, ctx context.Context, typeString string) (sql.Result, error) {
+	return q.HardDeleteActivitiesByType(ctx, sitedb.HardDeleteActivitiesByTypeParams{ActivityType: typeString})
 }
 
 func (c ActivityCollection) RewriteModel(q *sitedb.Queries, ctx context.Context, nsModel nightscoutmodels.Activity, _ map[string]any, stored *sitedb.Activity, cc nightscoutmodels.ConverterContext) (*sitedb.Activity, error) {
