@@ -17,12 +17,18 @@
     1. P4: A read of `alarm_events` (`db.AlarmEvents`) gives all kinds, and reads each cold day of its time, also of
        the days whose rows it has: the summary, which wants only an identity's `snoozed` events, could ask for one
        kind, and for the cold days of only the days with no rows
-    1. P4: Nothing shows a site's `alarm_events` (when an alarm started and cleared, and the rule and settings that
-       started it) but the Cold Storage page, for an admin, once a day is packaged
-    1. P4: The summary's alarm periods use the settings as they are now, so a quiet part is by the alarms that are on
-       now, not those on then: for the alarms that were on, show the `started` and `cleared` rows of `alarm_events`,
-       which are there from the day they were first recorded, and replay the rules for the time before and for the
-       alarms that are off
+    1. P4: Nothing shows a site's `alarm_events` (when an alarm was active and for how long, and the rule and
+       settings that started it) but the Cold Storage page, for an admin, once a day is packaged
+    1. P3: The summary's alarm periods use the settings as they are now, so a quiet part is by the alarms that are on
+       now, not those on then: for the alarms that were on, show the `alarm` rows of `alarm_events` (`occurred_at`
+       and `duration_ms`, an open row until now, a row the cleanup closed as not exact), and use the rules only for
+       the time before the rows were recorded and for the alarms that are off. `db.AlarmEvents` gives the events
+       that started in a time range, so it must also give those that started before it and were still active in it
+    1. P4: A restart of the server ends every snooze, as the live DB has them, but each `snoozed` row of
+       `alarm_events` keeps its full `duration_ms`: keep the snoozes over a restart, or end the rows
+    1. P4: The cleanup of open `alarm_events` rows runs at a site's alarm check. A site that has every alarm off
+       when the server starts is not checked, so a row a restart left open stays open until an alarm is on again:
+       close these rows too, for example when the site is packaged
     1. P3: A check of a site with the device battery alarm reads the statuses of every device of its 4 hours, about
        3 times the cost of a check of the glucose alarms alone: tell a loader the labels a rule asks of, so it reads
        only the alarm's device

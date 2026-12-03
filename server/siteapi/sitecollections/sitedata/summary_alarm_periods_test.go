@@ -44,16 +44,18 @@ func TestSummaryAlarmPeriods(t *testing.T) {
 		Alarms: settings.Alarms{Low: settings.TimedAlarm{Enabled: new(true), Minutes: new(int64(10))}}})
 
 	// The identity snoozed its low 100 minutes ago for 30 minutes, and another identity its own from 110 minutes ago.
-	// Each has other events, which are not snoozes.
-	snooze := func(identity int64, alarm, kind string, from int, until *int64) {
-		event := sitedb.CreateAlarmEventParams{IdentityID: identity, AlarmType: alarm, Kind: kind, UntilAt: until, OccurredAt: at(from)}
+	// Each has other events, which are not snoozes: the alarm, closed and still open, and a push.
+	minutes := func(n int64) *int64 { return new(n * 60000) }
+	snooze := func(identity int64, alarm, kind string, from int, duration *int64) {
+		event := sitedb.CreateAlarmEventParams{IdentityID: identity, AlarmType: alarm, Kind: kind, OccurredAt: at(from), DurationMs: duration}
 		require.NoError(t, db.RecordAlarmEvent(ctx, q, event, nil))
 	}
 	me := siteContext.IdentityModel.ID
-	snooze(me, "low", db.AlarmStarted, 115, nil)
-	snooze(me, "low", db.AlarmSnoozed, 100, new(at(70)))
-	snooze(me, "low", db.AlarmCleared, 90, nil)
-	snooze(me+1, "low", db.AlarmSnoozed, 110, new(at(80)))
+	snooze(me, "low", db.AlarmActive, 115, minutes(25))
+	snooze(me, "low", db.AlarmSnoozed, 100, minutes(30))
+	snooze(me, "low", db.AlarmPushed, 115, nil)
+	snooze(me, "low", db.AlarmActive, 60, nil)
+	snooze(me+1, "low", db.AlarmSnoozed, 110, minutes(30))
 
 	periods := func(hours int) (map[string]sitemodels.SummaryAlarmPeriods, string) {
 		var logged bytes.Buffer
@@ -101,13 +103,14 @@ func TestSummaryAlarmPeriods(t *testing.T) {
 	require.Empty(t, week["low"].Periods[0].Snoozed)
 }
 
-// The snoozed parts of a period, from 100 until 200, are each of its alarm's snoozes from when it was made until it
-// ended or the period did. A snooze made during another takes its place.
+// The snoozed parts of a period, from 100 until 200, are each of its alarm's snoozes from when it was made for its
+// duration, or until the period ended. A snooze made during another takes its place, whether the one before was
+// recorded as cut short, as it is when the second is made, or not.
 func TestSnoozedParts(t *testing.T) {
-	event := func(alarm, kind string, at int64, until *int64) *sitedb.AlarmEvent {
-		return &sitedb.AlarmEvent{AlarmType: alarm, Kind: kind, OccurredAt: at, UntilAt: until}
+	event := func(alarm, kind string, at int64, duration *int64) *sitedb.AlarmEvent {
+		return &sitedb.AlarmEvent{AlarmType: alarm, Kind: kind, OccurredAt: at, DurationMs: duration}
 	}
-	snooze := func(at, until int64) *sitedb.AlarmEvent { return event("low", db.AlarmSnoozed, at, &until) }
+	snooze := func(at, until int64) *sitedb.AlarmEvent { return event("low", db.AlarmSnoozed, at, new(until-at)) }
 	part := func(from, to int64) sitemodels.SummaryAlarmSnooze { return sitemodels.SummaryAlarmSnooze{From: from, To: to} }
 	tests := []struct {
 		name string
@@ -121,13 +124,15 @@ func TestSnoozedParts(t *testing.T) {
 		{"a snooze that ends after the period", []*sitedb.AlarmEvent{snooze(180, 230)}, []sitemodels.SummaryAlarmSnooze{part(180, 200)}},
 		{"a snooze over all of the period", []*sitedb.AlarmEvent{snooze(50, 250)}, []sitemodels.SummaryAlarmSnooze{part(100, 200)}},
 		{"a snooze that ended before the period, and one made after it", []*sitedb.AlarmEvent{snooze(50, 100), snooze(200, 230)}, []sitemodels.SummaryAlarmSnooze{}},
-		{"a snooze of another alarm", []*sitedb.AlarmEvent{event("urgent_low", db.AlarmSnoozed, 120, new(int64(150)))}, []sitemodels.SummaryAlarmSnooze{}},
-		{"an event that is not a snooze", []*sitedb.AlarmEvent{event("low", db.AlarmStarted, 100, nil), event("low", db.AlarmCleared, 200, nil), event("low", db.AlarmPushed, 120, new(int64(150)))},
+		{"a snooze of another alarm", []*sitedb.AlarmEvent{event("urgent_low", db.AlarmSnoozed, 120, new(int64(30)))}, []sitemodels.SummaryAlarmSnooze{}},
+		{"an event that is not a snooze", []*sitedb.AlarmEvent{event("low", db.AlarmActive, 100, new(int64(50))), event("low", db.AlarmActive, 160, nil), event("low", db.AlarmPushed, 120, nil)},
 			[]sitemodels.SummaryAlarmSnooze{}},
 		{"two snoozes", []*sitedb.AlarmEvent{snooze(110, 130), snooze(150, 170)}, []sitemodels.SummaryAlarmSnooze{part(110, 130), part(150, 170)}},
 		{"a second snooze as the first ends is one part", []*sitedb.AlarmEvent{snooze(110, 130), snooze(130, 160)}, []sitemodels.SummaryAlarmSnooze{part(110, 160)}},
 		{"a second snooze during the first makes it longer", []*sitedb.AlarmEvent{snooze(110, 140), snooze(120, 150)}, []sitemodels.SummaryAlarmSnooze{part(110, 150)}},
 		{"a second snooze during the first makes it shorter", []*sitedb.AlarmEvent{snooze(110, 190), snooze(120, 150)}, []sitemodels.SummaryAlarmSnooze{part(110, 150)}},
+		{"a first snooze recorded as cut short by the second", []*sitedb.AlarmEvent{snooze(110, 120), snooze(120, 150)}, []sitemodels.SummaryAlarmSnooze{part(110, 150)}},
+		{"a snooze with no duration", []*sitedb.AlarmEvent{event("low", db.AlarmSnoozed, 120, nil)}, []sitemodels.SummaryAlarmSnooze{}},
 		{"a second snooze before the period ends the first before it", []*sitedb.AlarmEvent{snooze(50, 150), snooze(60, 90)}, []sitemodels.SummaryAlarmSnooze{}},
 		{"a second snooze after the period, during the first", []*sitedb.AlarmEvent{snooze(150, 300), snooze(250, 400)}, []sitemodels.SummaryAlarmSnooze{part(150, 200)}},
 	}
