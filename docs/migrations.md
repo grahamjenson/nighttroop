@@ -4,32 +4,31 @@
 - [golang-migrate](https://github.com/golang-migrate/migrate) runs them in order each time the server opens the DB.
 - A DB keeps its version in `schema_migrations`, and runs only the files after it.
 
-## Until the first production deploy: `000001` can change
+## The migrations are frozen: never change a migration that is on main
 
-- Each DB's whole schema is its `000001_init_schema.up.sql`. Edit it to change the schema.
-- Staging, the only server with data, deletes its DBs (`cmd/try_migrate_or_delete`) and starts from the new `000001`
-  when a DB:
-  - cannot be migrated and prepared, or
-  - has a schema (each table, index, trigger and view's SQL in `sqlite_master`) unlike the one the migrations make on
-    a new DB. Thus even a changed `CHECK` or `CREATE TABLE` comment resets staging.
-
-## From the first production deploy: never change a migration that is on main
-
-- A DB at version 1 never runs `000001` again. Older DBs keep the old schema: an older control DB cannot start ("no
-  such column"), and an older site DB fails some queries or keeps old rules (example: a `CHECK`).
-- The first production deploy adds `data/sql/MIGRATIONS_FROZEN`. Once it is on a pull request's base branch, CI fails
-  a pull request that changes, deletes or renames a base branch migration (`cmd/check_migrations.sh`, also runs
-  locally).
+- `data/sql/MIGRATIONS_FROZEN` is on `main` from the first production deploy. CI fails a pull request that changes,
+  deletes or renames a migration that is on its base branch (`cmd/check_migrations.sh`, also runs locally).
 - `MIGRATIONS_FROZEN` is a marker. The checks read only that it is there, not its text.
-- The pull request that adds `MIGRATIONS_FROZEN` also adds the snapshots of the first release (see
+- A DB at version 1 never runs `000001` again. If a migration changed, older DBs would keep the old schema: an older
+  control DB could not start ("no such column"), and an older site DB would fail some queries or keep old rules
+  (example: a `CHECK`).
+- `data/sql/release` has the snapshots of the first release (see
   [The DBs of the last release must migrate](#the-dbs-of-the-last-release-must-migrate)).
 
-### To change a schema
+## Staging: a DB that does not match is deleted
+
+Staging deletes its DBs (`cmd/try_migrate_or_delete`) and starts from new DBs when a DB:
+
+- cannot be migrated and prepared, or
+- has a schema (each table, index, trigger and view's SQL in `sqlite_master`) unlike the one the migrations make on
+  a new DB.
+
+## To change a schema
 
 1. Add `data/sql/<db>/migrations/00000N_<what>.up.sql`, numbered after the last on the base branch.
    - A DB runs only migrations after its version. A lower number (example: another pull request's merged first)
-     never runs on DBs past it. CI fails it (`cmd/check_migrations.sh`, frozen or not): renumber it.
-   - Once the migrations are frozen, CI also fails a second migration of a number the base branch has.
+     never runs on DBs past it. CI fails it (`cmd/check_migrations.sh`): renumber it.
+   - CI also fails a second migration of a number the base branch has.
    - CI runs only on a push. If another migration merged meanwhile, bring the base branch in, or run the check again,
      before you merge.
 2. Add `00000N_<what>.down.sql`, empty if the change cannot be undone. `go generate` migrates down as a check.
@@ -38,7 +37,7 @@
    fix forward from, as a build cannot open a DB a newer build migrated (see
    [When a migration fails on a deploy](#when-a-migration-fails-on-a-deploy)).
 
-### What `go generate` checks
+## What `go generate` checks
 
 - It applies every migration in order to make `schema_gen.sql` for sqlc.
 - It tests them on a DB on disk with foreign keys on (`data/sql/gen/migration_check.go`):
@@ -55,7 +54,7 @@
 - Each text column's rows use their own letter, so swapped text columns differ. Numbers do not, as CHECKs compare them
   across columns: if any columns are swapped, name the columns copied.
 
-### The DBs of the last release must migrate
+## The DBs of the last release must migrate
 
 - `data/sql/release/<db>.sql` is the snapshot of a DB kept on disk (control, site, jobs, logs): its schema as of the
   last production release, and the number of its last migration.
@@ -68,8 +67,7 @@
   the line `-- changes rows of <table>`.
 - The test also makes a new DB with the migrations up to the snapshot's number, and compares it with the snapshot.
   Thus an edit to a migration that a release ran fails here too.
-- If there is no snapshot and no `MIGRATIONS_FROZEN`, the tests are skipped and say so. If there is
-  `MIGRATIONS_FROZEN`, a missing snapshot fails.
+- A missing snapshot fails the tests.
 
 To write the snapshots:
 
@@ -77,12 +75,10 @@ To write the snapshots:
 2. From the repository root, run `go run ./cmd/release_snapshot`.
 3. Commit the files in `data/sql/release`.
 
-- Write them for the first release, in the pull request that adds `MIGRATIONS_FROZEN`. If a migration changes before
-  that pull request merges, write them again.
 - Write them again after a later release to make the test shorter. A snapshot of an older release stays correct: the
   test runs each migration since.
 
-### Measure a migration on a large site DB
+## Measure a migration on a large site DB
 
 A migration runs on each site DB at the start, before the server is healthy. Before you release a migration of a
 site table, measure it:
@@ -163,5 +159,5 @@ CREATE INDEX temp_basals_occurred_at_idx ON temp_basals(occurred_at);  -- droppi
 - **A fix forward** opens the kept DBs. A DB left dirty is forced back a version and migrated again, with nothing to do
   by hand.
 - **Staging** deletes every DB in the cases in
-  [Until the first production deploy](#until-the-first-production-deploy-000001-can-change), so it starts empty, not
+  [Staging](#staging-a-db-that-does-not-match-is-deleted), so it starts empty, not
   with only some DBs or old rules.
