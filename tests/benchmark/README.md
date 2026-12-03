@@ -2,8 +2,8 @@
 
 `nightscout.lua` is a [wrk](https://github.com/wg/wrk) script that puts load on the Nightscout API of a server.
 
-- Each wrk thread makes many sites. Each site sends one request each 2 seconds, as a person's phone and followers do.
-- The requests use API v1, v2 and v3 with the site's token. Most are writes, so the site's pages have data to show.
+- Each site sends one request each 2 seconds, as a person's phone and followers do.
+- The requests use API v1, v2 and v3 with the site's token. Most are writes, so the site's pages have data.
 - At the end, it prints the sites made, the records sent of each kind, and the responses by status: look for rate
   limits (429) and errors (5xx).
 
@@ -31,15 +31,15 @@ It sends:
 - Each site sends from its own `X-Forwarded-For` address, which the server trusts from localhost. Thus the limits
   for each IP address do not apply.
 - For more load, increase `NS_SITES` or `-t`. Do not decrease `NS_INTERVAL`.
-- Without the high limits of `.env.dev`, a server makes 20 sites immediately and then 7 each minute. When the
-  server refuses a site, the script waits 10 seconds and tries again.
+- Without the high limits of `.env.dev`, a server makes 20 sites immediately and then 7 each minute. After each
+  refusal, the script waits 10 seconds and tries again.
 
 ## Deployed
 
 A deployed server lets one IP address make only one site each 10 minutes.
 
 1. Make a site in the browser.
-2. Run the script on that site, with its phone token:
+2. Run the script with that site and its phone token:
 
    ```bash
    NS_SUBDOMAIN=<subdomain> NS_TOKEN=<phone token> wrk -t1 -c4 -d60s --latency -s tests/benchmark/nightscout.lua https://<host>
