@@ -28,8 +28,6 @@ that cycle: IOB, COB, predictions, what it enacted, and the effective ISF, CR an
 
 ## The table
 
-`loop_settings` has a row for each different set of an app's settings:
-
 | Column | Meaning |
 | --- | --- |
 | `id` | SHA-256, in hex, of the app and settings. The same settings from the same app are always one row. |
@@ -53,7 +51,7 @@ created, in the same transaction:
 3. The record keeps the ID: `profile_presets.loop_settings_id` and `remote_settings_id`, and
    `device_reports.configuration_id`.
 
-- Repeat uploads, retries, backfills and out of order records go to one row. A, then B, then A again is two rows.
+- Repeats, retries, backfills and out of order records go to one row. A, then B, then A again is two rows.
 - Empty (`{}`, as in most AAPS statuses) or missing settings refer to no row.
 - Settings over 8 KB are not kept, but the record is.
 
@@ -98,11 +96,10 @@ the value: a value over 30 is mg/dL.
 - It keeps each app's last seen set: its current settings, which AAPS sends only now and then.
 - The site job runs before each backup of a site written to, at most every hour, or from the control site's
   **Package**.
-- When a site is deleted, its whole DB is deleted, with `loop_settings`.
 
 ## History and limits
 
 - The records that refer to a set show, in time order, when it was in force, while they are kept. After they are
   deleted, `first_seen_at` and `last_seen_at` keep the outline.
-- A client that sends different settings on every upload adds a row each time. Uploads are rate limited, and a row is
-  at most 8 KB. There is no limit on rows a day: it can be worth adding.
+- **Gap:** a client that sends different settings on every upload adds a row each time. Uploads are rate limited,
+  and a row is at most 8 KB, but there is no limit on rows a day.

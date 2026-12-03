@@ -42,7 +42,7 @@ The server reads each variable in `utils/config/config.go`, from the first of:
 | `development` | `.env.dev` | Local use only. `air` passes `-MODE=development`. |
 | `test` | `.env.test` | Only under `go test`. |
 | `production` | `.env` | |
-| `staging` | `.env` | As `production`, but: the control admin comes from `STAGING_ADMIN_PASSWORD` and `STAGING_ADMIN_TOTP_SECRET`, with no setup; every page shows a large banner (a test site whose data is frequently wiped). |
+| `staging` | `.env` | As `production`, but with no setup (see [Staging](#staging)), and a large banner on every page: a test site whose data is frequently wiped. |
 
 - `development` and `test`: cheap bcrypt, fixed site names and keys, every initial password `password` and TOTP `123123`.
 - Only `development`, `test` and `staging` offer the virtual connector, which makes up glucose.
@@ -53,7 +53,7 @@ The server reads each variable in `utils/config/config.go`, from the first of:
 | --- | --- | --- |
 | `TRUSTED_PROXIES` | `127.0.0.1,::1` | Comma-separated IPs or CIDR ranges of the reverse proxies whose `X-Forwarded-For` the server believes. The client is the last hop before them. |
 | `FLY_APP_NAME` | Unset | Fly.io sets it. Then the client IP is the `Fly-Client-IP` header, if the TCP peer is in `TRUSTED_PROXIES` and the header is an IP. |
-| `GEOIP_DB_PATH` | Empty. The server image sets its DB-IP IP to City Lite database. | A DB-IP IP to City Lite `.mmdb` file, for the city of a sign in. If it is missing or not readable, the built-in IP to Country Lite gives only the country. |
+| `GEOIP_DB_PATH` | Empty. The server image sets its DB-IP IP to City Lite database. | A DB-IP IP to City Lite `.mmdb` file, for the city of a sign in. Without it, the built-in IP to Country Lite gives only the country. |
 | `ALLOWED_COUNTRIES` | Empty: all | Comma-separated ISO 3166-1 alpha-2 codes (example: `NZ,AU`) of the only countries that can create sites, sign in and recover. |
 
 On Fly.io, the peers in `TRUSTED_PROXIES` are also the only peers whose `Fly-Client-IP` the server believes:
@@ -77,7 +77,7 @@ The server uses these only in staging.
 | `STAGING_ADMIN_TOTP_SECRET` | Empty | Required. The control admin TOTP secret, minimum 16 base32 characters, also in your authenticator app. |
 | `CAPTURE_REQUESTS` | Empty | `true` in staging. See [Request capture](#request-capture). |
 
-The server makes the admin only when it starts without one. A later change to these values does not change the admin.
+The server makes the control admin from them only when it starts without one. A later change does not change the admin.
 
 ### Request capture
 
@@ -189,7 +189,7 @@ flowchart TD
 | `CPU_PEGGED_ALERT_SECONDS` | `20` | How long the CPU is at 100% of every core before the server warns the control site. |
 
 - **A `Slow query` log** has its DB, sqlc name, duration and rows, never its values.
-- **The sampled query times** are for the slowest queries on the control usage page (longest in total since start).
+- **The sampled query times** give the slowest queries on the control usage page (longest in total since start).
 - **The metrics** are: requests, refusals, rate limits, background jobs, sites, disk and Go.
 - **Warning:** Let only your private network reach `METRICS_PORT`. The port has no sign in. On Fly.io, set
   `[metrics]` in `fly.toml` (see `docs/deploy/staging_flyio`).
@@ -223,8 +223,6 @@ PagerDuty selects who to page and how, not Nighttroop. To set it up:
 
 ## Email
 
-A site needs no email. If the server can send email, a site's admin can give the site an email and verify it.
-
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `RESEND_API_KEY` | Empty | The API key of the Resend account that sends email. Empty turns email off. |
@@ -247,14 +245,14 @@ A site needs no email. If the server can send email, a site's admin can give the
 | `SITE_CREATE_IP_PER_MINUTE_LIMIT` / `_BURST` | `0.1` / `1` | Sites created from one IP: one each 10 minutes. |
 | `SITE_GET_PER_MINUTE_LIMIT` / `_BURST` | `180` / `360` | An identity's authenticated reads. Its site's total can be 4 times this. |
 | `SITE_POST_PER_MINUTE_LIMIT` / `_BURST` | `60` / `720` | An identity's authenticated writes. Its site's total can be 4 times this. |
-| `SITE_POST_FLAGGED_PER_MINUTE_LIMIT` / `_BURST` | `12` / `36` | Writes of a site flagged for abuse (its DB is over 3 times its size limit), spent as well as its other write limits. A v1 or live update upload costs one for each record. |
+| `SITE_POST_FLAGGED_PER_MINUTE_LIMIT` / `_BURST` | `12` / `36` | Writes of a site whose DB is over 3 times its size limit, as well as its other write limits. A v1 or live update upload costs one for each record. |
 | `SITE_UPDATE_CONNECTORS_PER_MINUTE_LIMIT` / `_BURST` | `1` / `4` | A site's saves of connector settings, to add or change one. |
-| `SITE_IDENTITY_CREATE_PER_MINUTE_LIMIT` / `_BURST` | `1` / `5` | A site's new identities and credential resets. Each hashes a password with bcrypt or makes a TOTP secret. |
+| `SITE_IDENTITY_CREATE_PER_MINUTE_LIMIT` / `_BURST` | `1` / `5` | A site's new identities and credential resets. Each uses bcrypt or makes a TOTP secret. |
 | `SITE_DOWNLOAD_PER_MINUTE_LIMIT` / `_BURST` | `1` / `3` | A site's data downloads. Each reads its whole DB. |
 | `SITE_REPORT_PRINT_PER_MINUTE_LIMIT` / `_BURST` | `5` / `10` | A site's printable reports. Each builds four months of reports. |
-| `SITE_BACKFILL_PER_MINUTE_LIMIT` / `_BURST` | `1` / `2` | A site's connector backfills, all its connectors' together. Each can hold a connector worker for 50 seconds and send the connector's host 200 requests. |
+| `SITE_BACKFILL_PER_MINUTE_LIMIT` / `_BURST` | `1` / `2` | A site's connector backfills, all its connectors' together. Each can use a connector worker for 50 seconds and 200 requests to the host. |
 | `SITE_PUSH_PER_MINUTE_LIMIT` / `_BURST` | `10` / `30` | A site's pushes to its devices' apps. Test pushes and alarm pushes leave half the burst for Loop remote commands. |
-| `CONNECTOR_SYNC_PER_MINUTE_LIMIT` / `_BURST` | `6` / `1` | Syncs from one Nightscout host, for all the sites that sync from it, or of one Dexcom or LibreLinkUp connector. A sync over the limit waits for a later run. A backfill does not use this limit. |
+| `CONNECTOR_SYNC_PER_MINUTE_LIMIT` / `_BURST` | `6` / `1` | Syncs from one Nightscout host (all sites together), or of one Dexcom or LibreLinkUp connector. A sync over the limit waits. A backfill does not use it. |
 
 ## Socket.IO live updates
 
@@ -263,7 +261,7 @@ A site needs no email. If the server can send email, a site's admin can give the
 | `SOCKET_PING_INTERVAL_IN_SECONDS` | `25` | How often the server pings a client: Nightscout's interval, which v2 clients expect. |
 | `SOCKET_PING_TIMEOUT_IN_SECONDS` | `20` | How long a ping waits for its pong before the server closes the client. |
 | `SOCKET_MAX_PAYLOAD_BYTES` | `100000` | The largest POST body or websocket message. |
-| `SOCKET_MAX_SESSIONS_PER_SITE` | `300` | The most live sessions for one site. One identity can hold half of them. A full site closes its oldest session with no access to open a new one. |
+| `SOCKET_MAX_SESSIONS_PER_SITE` | `300` | The most live sessions for one site. One identity can hold half. A full site closes its oldest session with no access to open a new one. |
 | `SOCKET_MAX_UNAUTH_SESSIONS_PER_IP` | `30` | The most live sessions of a site one IP (an IPv6 /64) can hold before they get access. |
 | `SOCKET_MAX_BUFFERED_PACKETS` | `1000` | Packets that wait for a client before the server closes it as too slow. |
 | `SOCKET_MAX_BUFFERED_BYTES` | `2000000` | The same, in bytes. |

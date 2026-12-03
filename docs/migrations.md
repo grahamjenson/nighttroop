@@ -19,6 +19,8 @@ flowchart TD
     measure --> pr
 ```
 
+After the migrations are frozen, the `No` branch no longer applies.
+
 - Each DB's schema comes from the numbered SQL files in `data/sql/<db>/migrations`.
 - [golang-migrate](https://github.com/golang-migrate/migrate) runs them in order each time the server opens the DB.
 - A DB keeps its version in `schema_migrations`, and runs only the files after it.

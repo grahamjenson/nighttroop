@@ -9,9 +9,8 @@ The API, Socket.IO and browser tests are scripts, read by one parser (`tests/dsl
 | `.bdd` | `tests/bdd` | Pages in Chromium |
 | `.flow` | Example: `tests/bdd/site/live_mix.flow` | All three |
 
-- The package imports nothing from nighttroop, so it works alone.
-- A `flow.Runner` gets its HTTP client, a Socket.IO client for `CONNECT` (`NewSocket`; here nighttroop's
-  `socketio.NewClient`) and a page for browser steps.
+The package imports nothing from nighttroop. A `flow.Runner` gets its HTTP client, a Socket.IO client for `CONNECT`
+(`NewSocket`; here nighttroop's `socketio.NewClient`) and a page for browser steps.
 
 ## Writing one
 
@@ -20,7 +19,7 @@ The API, Socket.IO and browser tests are scripts, read by one parser (`tests/dsl
 
 ### HTTP steps
 
-As in a `.sio` file: `NAME`, then one of:
+`NAME`, then one of:
 
 - a request (`GET <url>`, `POST <url>`…, with `H` headers and a `B` JSON body);
 - `CONNECT <url>` (with `NS` and a `B` auth), `EMIT <event>` (with `B` or `ARGS`, and `ACK`), or `DISCONNECT`;
@@ -30,7 +29,7 @@ As in a `.sio` file: `NAME`, then one of:
 
 ### Browser steps
 
-As in a `.bdd` file: `GOTO`, `CLICK`, `INPUT`, `TYPE` and the others.
+`GOTO`, `CLICK`, `INPUT`, `TYPE` and the others.
 
 ### Asserts and `SET`
 
@@ -67,7 +66,7 @@ If the path has no value, or the value is null, the assert fails. To expect no v
 
 ## Running one against staging
 
-`cmd/nighttroop-script` runs scripts against another server, to make sites with real data and check them:
+`cmd/nighttroop-script` runs scripts against another server:
 
 ```
 go run ./cmd/nighttroop-script --host staging.nighttroop.nz --root cmd/staging -test.v new_site.flow
