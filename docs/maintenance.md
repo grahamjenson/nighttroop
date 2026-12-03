@@ -259,7 +259,7 @@ The new image has the newest base image and city database.
 | City database | `Dockerfile` | Each image build downloads the newest |
 
 - **Warning:** After an update of `github.com/benbjohnson/litestream` or `modernc.org/sqlite`, run
-  `go test . ./data/replica ./data/db ./background/backup_sites`. These modules write the DBs and the backups.
+  `go test ./startup ./data/replica ./data/db ./background/backup_sites`. These modules write the DBs and the backups.
 - **Gap:** CI does not run `govulncheck`, and nothing proposes updates.
 
 ## The DB-IP databases
@@ -285,7 +285,7 @@ The commands need no credentials.
 
 Each 3 months, prove that the backups restore. Steps 2 to 7 only read the bucket, so the server can run.
 
-1. Run `go test -run 'TestALostVolumeIsRestoredFromS3|TestRestore' . ./data/db ./data/replica`.
+1. Run `go test -run 'TestALostVolumeIsRestoredFromS3|TestRestore' ./startup ./data/db ./data/replica`.
 2. Get one production site backup from S3, and decrypt it
    ([steps](disaster_recovery.md#read-an-old-backup-of-a-site)).
 3. Make sure that `<site>.sqlite` opens.
