@@ -73,6 +73,14 @@ const (
 	IdentityRoleDeviceReadWrite IdentityRole = "device_read_write"
 )
 
+// IdentityRoles are every role an identity of a site can have. The control DB does not list them, so the code does:
+// a role that is not one of these is not stored (data/db CreateSiteIdentity) and can do nothing (utils/can).
+var IdentityRoles = []IdentityRole{IdentityRoleAdmin, IdentityRoleUser, IdentityRoleUserReadOnly, IdentityRoleClinician,
+	IdentityRoleDevicePWDPhone, IdentityRoleDeviceRead, IdentityRoleDeviceReadWrite}
+
+// Known is whether the role is one the code knows
+func (i IdentityRole) Known() bool { return slices.Contains(IdentityRoles, i) }
+
 type IdentityType string
 
 const (
@@ -164,20 +172,20 @@ const (
 	ConnectorTypeVirtual    ConnectorType = "virtual"
 )
 
+// ConnectorTypes are every type a connector can have. The control DB does not list them, so the code does.
+var ConnectorTypes = []ConnectorType{ConnectorTypeNightscout, ConnectorTypeDexcom, ConnectorTypeLibre, ConnectorTypeVirtual}
+
+// Known is whether the type is one the code knows
+func (c ConnectorType) Known() bool { return slices.Contains(ConnectorTypes, c) }
+
+// NewConnectorTypeFromString is the connector type of a name, and an error for one the code does not know: what a
+// connector is made with, so none is stored with another
 func NewConnectorTypeFromString(s string) (ConnectorType, error) {
-	switch s {
-	case "nightscout":
-		return ConnectorTypeNightscout, nil
-	case "dexcom":
-		return ConnectorTypeDexcom, nil
-	case "libre":
-		return ConnectorTypeLibre, nil
-	case "virtual":
-		return ConnectorTypeVirtual, nil
-	default:
+	if !ConnectorType(s).Known() {
 		slog.Error("Invalid connector type provided", "connector_type", s)
 		return "", fmt.Errorf("invalid connector type: %s", s)
 	}
+	return ConnectorType(s), nil
 }
 
 // PushProvider is the service a push is sent through

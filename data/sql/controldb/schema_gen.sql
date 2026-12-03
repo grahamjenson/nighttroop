@@ -115,7 +115,9 @@ CREATE TABLE site_banners (
 CREATE TABLE site_connectors (
     -- Nightscout/Dexcom
     site_id TEXT NOT NULL REFERENCES sites(id), -- only for nightscout, dexcom can leave null
-    type TEXT NOT NULL CHECK(type IN ('nightscout', 'dexcom', 'libre', 'virtual')),
+    -- consts.ConnectorType. The types are not listed here, so a new connector needs no migration: a connector is made
+    -- only with a type the code knows (consts.NewConnectorTypeFromString), and the job runs none it does not know
+    type TEXT NOT NULL CHECK(length(type) BETWEEN 1 AND 32),
     
     url_or_username_enc TEXT CHECK(length(url_or_username_enc) <= 256),
     password_enc TEXT CHECK(length(password_enc) <= 256), -- or ns token
@@ -184,9 +186,10 @@ CREATE TABLE site_identities (
 
     password_hash TEXT NOT NULL CHECK(length(password_hash) <= 128),
     totp_secret_enc TEXT NOT NULL CHECK(length(totp_secret_enc) <= 128),
-    -- consts.IdentityRole: an unknown role cannot be stored, as utils/can decides only for the roles it knows
-    role TEXT NOT NULL CHECK(role IN ('admin', 'user', 'user_readonly', 'clinician', 'device_pwd_phone', 'device_read',
-        'device_read_write')),
+    -- consts.IdentityRole. The roles are not listed here, so a new role needs no migration: only CreateSiteIdentity
+    -- (data/db) writes one, and refuses a role the code does not know, and utils/can gives a role it does not know
+    -- nothing
+    role TEXT NOT NULL CHECK(length(role) BETWEEN 1 AND 32),
     -- client is the app a device was added for, e.g. aaps or loop, or other, so its settings can be changed by app;
     -- null for a user or a site's first devices
     client TEXT CHECK(length(client) <= 32),

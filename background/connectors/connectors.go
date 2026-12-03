@@ -69,6 +69,9 @@ func (b *ConnectorJobManager) SyncUserData(jobInfo *ConnectorJobInfo) error {
 		added, err = b.syncLibre(jobInfo)
 	case consts.ConnectorTypeVirtual:
 		added, err = b.syncVirtual(jobInfo)
+	default:
+		// The control DB takes any type, so one the code does not know is an error, not a sync of nothing
+		err = fmt.Errorf("unknown connector type %q", jobInfo.Type)
 	}
 	elapsedTimeMS := time.Since(startTime).Milliseconds()
 
