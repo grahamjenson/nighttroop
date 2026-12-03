@@ -3,14 +3,17 @@ package check_alarms
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/events"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/livedb"
@@ -18,6 +21,7 @@ import (
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/data/sql/sqltiming"
 	"nighttroop.t1d.nz/utils/alarms"
+	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/testutils"
 )
@@ -32,11 +36,12 @@ type rig struct {
 	control *controldb.Queries
 	now     time.Time
 	sent    []alarms.Checked
+	cfg     *config.ServerConfig
 }
 
 func newRig(t *testing.T) *rig {
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
-	r := &rig{t: t, site: site.SiteDB.Subdomain, db: site.SiteDB.Queries(), control: controlDB.Queries, now: time.Date(2026, 10, 28, 0, 0, 0, 0, time.UTC)}
+	r := &rig{t: t, cfg: cfg, site: site.SiteDB.Subdomain, db: site.SiteDB.Queries(), control: controlDB.Queries, now: time.Date(2026, 10, 28, 0, 0, 0, 0, time.UTC)}
 	r.checker = NewChecker(cfg, controlDB)
 	r.checker.now = func() time.Time { return r.now }
 	cfg.Events.Subscribe(r.site, func(event events.Event) {
@@ -60,6 +65,7 @@ func (r *rig) reading(mgdl float64) {
 func (r *rig) check(all bool) map[int64]alarms.Checked {
 	r.sent = nil
 	require.NoError(r.t, r.checker.Check(context.Background(), all))
+	r.checker.pushing.Wait()
 	sent := map[int64]alarms.Checked{}
 	for _, checked := range r.sent {
 		sent[checked.IdentityID] = checked
@@ -400,4 +406,83 @@ func TestAnAlarmThatStaysAsItWasIsNotWrittenAgain(t *testing.T) {
 	r.now = r.now.Add(5 * time.Minute)
 	r.reading(42)
 	require.Equal(t, len(r.identities()), writes())
+}
+
+// An alarm that starts is written once to the site's alarm events, with its rule and the identity's settings that made
+// it true, and once more when it clears. While it stays active, and while nothing changes, nothing is written.
+func TestAnAlarmStartingAndClearingIsRecordedOnce(t *testing.T) {
+	r := newRig(t)
+	ctx := t.Context()
+	require.NoError(t, r.control.UpdateSiteSettings(ctx, controldb.UpdateSiteSettingsParams{ID: r.site,
+		SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
+	// One identity has its own urgent low, over the site's
+	identities := r.identities()
+	own, others := identities[0].ID, []int64{identities[1].ID, identities[2].ID}
+	require.NoError(t, r.control.UpdateSiteIdentitySettings(ctx, controldb.UpdateSiteIdentitySettingsParams{ID: own, SiteID: r.site,
+		SettingsJson: settings.StoredOf(settings.Settings{Range: settings.GlucoseRange{UrgentLowMgdl: new(int64(65))}})}))
+	// recorded are an identity's alarm events, the oldest first, as "kind type details", and writes how many a check wrote
+	recorded := func(identity int64) []string {
+		events, err := db.AlarmEvents(ctx, r.db, 0, r.now.UnixMilli()+1, &identity, 100)
+		require.NoError(t, err)
+		var all []string
+		for _, event := range slices.Backward(events) {
+			require.Equal(t, identity, event.IdentityID)
+			details := ""
+			if event.DetailsJson != nil {
+				var why db.AlarmStartedDetails
+				require.NoError(t, json.Unmarshal([]byte(*event.DetailsJson), &why))
+				details = fmt.Sprint(" ", why.Rule, " ", why.Vars, " at ", event.OccurredAt-r.now.UnixMilli())
+			}
+			all = append(all, event.Kind+" "+event.AlarmType+details)
+		}
+		return all
+	}
+	writes := func() int {
+		var logged bytes.Buffer
+		testutils.UseLogHandler(t, slog.NewTextHandler(&logged, nil))
+		sqltiming.SetSlowThreshold(time.Nanosecond)
+		defer sqltiming.SetSlowThreshold(0)
+		r.check(false)
+		return strings.Count(logged.String(), "query=CreateAlarmEvent ")
+	}
+
+	// A reading under the identity's own urgent low, and not the site's, starts only its alarm
+	r.reading(60)
+	require.Equal(t, 1, writes())
+	started := "started urgent_low last(glucose) < $urgent_low map[urgent_low:65] at 0"
+	require.Equal(t, []string{started}, recorded(own))
+	require.Empty(t, recorded(others[0]))
+
+	// One under the site's starts the others', each with the site's value, and the first stays as it was
+	r.now = r.now.Add(5 * time.Minute)
+	r.reading(50)
+	require.Equal(t, 2, writes())
+	for _, other := range others {
+		require.Equal(t, []string{"started urgent_low last(glucose) < $urgent_low map[urgent_low:56] at 0"}, recorded(other))
+	}
+	require.Len(t, recorded(own), 1)
+
+	// It stays active over more checks, with new readings, a repeat and no change: nothing is written
+	for range 3 {
+		r.now = r.now.Add(5 * time.Minute)
+		r.reading(51)
+		require.Zero(t, writes())
+		require.Zero(t, writes())
+	}
+	require.Len(t, recorded(own), 1)
+
+	// A reading over the site's and under the identity's clears the others', and one over both clears the last
+	r.now = r.now.Add(5 * time.Minute)
+	r.reading(60)
+	require.Equal(t, 2, writes())
+	require.Equal(t, []string{"started urgent_low last(glucose) < $urgent_low map[urgent_low:56] at -1200000", "cleared urgent_low"}, recorded(others[1]))
+	require.Len(t, recorded(own), 1)
+	r.now = r.now.Add(5 * time.Minute)
+	r.reading(100)
+	require.Equal(t, 1, writes())
+	require.Equal(t, "cleared urgent_low", recorded(own)[1])
+	require.Zero(t, writes())
+	for _, identity := range identities {
+		require.Len(t, recorded(identity.ID), 2)
+	}
 }

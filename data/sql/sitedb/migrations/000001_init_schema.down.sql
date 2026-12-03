@@ -1,1 +1,2 @@
 DROP TABLE IF EXISTS cold_days;
+DROP TABLE IF EXISTS alarm_events;

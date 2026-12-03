@@ -69,6 +69,7 @@ from one table of policies.
 | --- | --- | --- | --- |
 | `series` | A number on a clock: a CGM's glucose, a loop's IOB | Folds the rows into series on a grid | `glucose_readings`, `temp_basals`, `device_reports` |
 | `events` | What a person did or decided, a few each day | Puts the rows into the day's event list, with the columns the policy keeps. Folds numbers into series. | `insulin_doses`, `food_intakes`, `activities`, `temp_targets`, `profile_switches`, `notification_events`, `event_groups` |
+| `events`, in its own cold day | What happened to an alarm | Puts the rows into the day's alarm event list (see [Alarm events](#alarm-events)) | `alarm_events` |
 | `dictionary` | A value many records repeat | Kept one time, by its hash, while a record refers to it | `loop_settings` |
 | `config` | A list a person manages | Never packaged | `food_presets`, `profile_presets`, `general_settings` |
 | `derived` | Built from the other tables | A cache. Built again when needed. | `summary_period` |
@@ -85,7 +86,7 @@ One table holds all cold data:
 
 ```sql
 CREATE TABLE cold_days (
-    kind TEXT NOT NULL CHECK(length(kind) <= 32),  -- a series ('glucose'), or 'events'
+    kind TEXT NOT NULL CHECK(length(kind) <= 32),  -- a series ('glucose'), 'events', or 'alarm_events'
     date TEXT NOT NULL CHECK(length(date) = 10),   -- the UTC day
     body BLOB NOT NULL CHECK(length(body) <= 16384),
     created_at INTEGER NOT NULL,
@@ -183,6 +184,36 @@ A treatment and its `event_groups` row become one entry.
     temp target; a treatment with no event (example: a site change); an activity; a notification.
   - In one group, the oldest are kept first. What was in force when the day started is always kept.
 - A day's events are built from its rows alone. Thus a day whose rows are deleted is not packaged again.
+
+### Alarm events
+
+`alarm_events` has one row for each thing that happens to an alarm of an identity. A row is written one time and
+does not change.
+
+| `kind` | When | `details_json` | Written by |
+| --- | --- | --- | --- |
+| `started` | The alarm becomes active | The rule (`rule`) and the settings that made it true (`vars`) | The alarm check |
+| `cleared` | The alarm stops | None | The alarm check |
+| `snoozed` | The identity snoozes the alarm until `until_at` | None | Not built |
+| `pushed` | The server sends, or cannot send, a push notification of the alarm | The registration (`registration_id`, `app`), `notification` (`started`, `repeated`, `cleared`), `collapse_id`, and `error` if not sent | The alarm check, after it |
+
+- **Hot for 7 days** (`retention.AlarmEventsHotDays`), as a device status is. If `RETENTION_HOT_DAYS` is less than
+  7, the rows are hot for that number of days.
+- **Its own cold day:** `kind = 'alarm_events'`. The body has shape `2`, as the day's events have, with the events
+  the oldest first and nothing in force. Thus the alarms of a day take no space from the meals and doses of that day.
+- **Built** (`packageAlarmEvents`, `data/db/alarm_events.go`). A day is packaged after it ends, when a row of it was
+  written since the last run.
+- Unless `RETENTION_DELETE_ROWS` is `false`, a row older than its hot days is deleted when its day's `alarm_events`
+  cold day was written after the row. There is no 24-hour wait: nothing is made from these rows.
+- A day older than its hot days that has a cold day is not packaged again. Its rows are not all there.
+- An event keeps its `id`, `occurred_at`, `identity_id`, `alarm_type`, `kind`, `until_at` and `details_json`.
+- If a day has more than 16 KB packed, the most important are kept, and the body says how many are not (`dropped`).
+  The server logs a warning. The rows of all of them are deleted.
+  - The order: the events of the alarms, the loudest alarm first (urgent low, low, low predicted, urgent high, high,
+    rising fast, falling fast, no data, device battery); then each push.
+  - In one group, the oldest are kept first.
+- **The reader** is `db.AlarmEvents`: the alarm events of a time range, of one identity or of the site, the newest
+  first. It reads the rows and the cold days, and gives each event one time.
 
 ### The delete of treatments and events
 
@@ -357,6 +388,7 @@ read only. See `REQUIREMENTS.md`, "Cold Storage page".
 | Each device report | By its schedule | IOB, COB, reservoir and batteries are series |
 | The app's own IDs of a treatment | When deleted | No app we know uploads again after a month |
 | Which app and device made an event | When deleted | The identity is kept |
+| The alarm events that do not fit in 16 KB for a day: the pushes first | When packaged | A day holds some hundreds of them |
 
 Nothing a person entered is lost. See Open question 1 for a way to lose nothing at all.
 
@@ -412,6 +444,7 @@ Each step is one PR, and the site works after each one.
 | 5c | **Remove the summaries:** the `summary_period` table, the freeze, the builds, **Regenerate summaries**. The stale marks are of cold days | Reports | **Built** |
 | 6 | The delete of packaged rows is for all sites, with one number of hot days. The size limit's thinning changes only device reports. The site has no button to package it. | Usage page | **Built** |
 | 7 | The Storage page; Download Data as CSV; cheaper hot rows | | |
+| 8 | Alarm events: the `alarm_events` table, its own cold day, 7 hot days. The alarm check writes `started` and `cleared` | None yet | **Built** |
 
 `RETENTION_DELETE_ROWS` is `true` by default: the server deletes the packaged rows older than the hot days. Apps get
 the glucose and the treatments of those days from the Nightscout API, the reports read them, and the site's data

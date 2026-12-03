@@ -1913,6 +1913,69 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - The alarms page says that every alarm is off until it is turned on, and that an alarm that goes off shows in a
   banner at the top of every page, where it can be snoozed for 30 minutes.
 
+#### Alarm events
+
+The site's DB records what happens to each alarm of each identity, in `alarm_events`. See `docs/retention.md`,
+"Alarm events".
+
+- When the alarm check finds that an alarm of an identity became active, it records one `started` event.
+  - The event has the identity, the alarm, the time of the check, the alarm's rule as text, and the value of each
+    variable of the rule. The values are the settings in effect for that identity then.
+  - Example: `last(glucose) < $urgent_low` with `urgent_low` 56.
+- When the alarm stops being active, the check records one `cleared` event. An alarm that its identity turned off
+  while it was active is cleared too.
+- A check that finds an alarm as it was records nothing. A repeat, and a change of whether the alarm alerts, record
+  nothing.
+- Each identity has its own events. Two identities with different settings can have different events for the same
+  glucose.
+- If the event cannot be written, the check gives the error, and the identity is notified as before.
+- The table also takes `snoozed` events (with the time the snooze ends). Nothing records them yet.
+- Each alarm push records one `pushed` event. See "Alarm pushes".
+- No page and no API shows the events yet, but Cold Storage, to an admin, after their day is packaged.
+- An alarm event is a row for 7 days. If `RETENTION_HOT_DAYS` is less than 7, it is a row for that number of days.
+- After each UTC day ends, the server packages the day's alarm events into one `cold_days` row of the kind
+  `alarm_events`, the oldest first. This is not the day's `events` cold day.
+- Unless `RETENTION_DELETE_ROWS` is `false`, the server then deletes the rows older than those days. It deletes
+  only a row whose cold day was written after the row.
+- If a day has more alarm events than a cold day holds (16 KB packed), the cold day keeps the most important, as
+  many as fit, and says how many it does not have (`dropped`). The server logs a warning.
+  - The order: the events of the alarms, the loudest alarm first, in the order of the alarm banner; then the
+    `pushed` events.
+  - In one group, the oldest are kept first.
+- A read of the alarm events of a time range gives the rows and the events of the cold days, each one time, the
+  newest first, for the site or for one identity. It gives at most 1000.
+
+#### Alarm pushes
+
+The alarm check pushes each notification of an identity's alarm to the apps that identity registered. See "Push
+registrations".
+
+- A push is sent when the alarm starts to alert, each time it repeats, and when it clears after it notified.
+  - Urgent low and urgent high repeat every 5 minutes, device battery every 30 minutes, the others every 15 minutes.
+- Only the apps that show notifications get alarm pushes: `loopfollow` and `t1dcarer`. `loop` and `trio` get none,
+  because they read a push as a remote command.
+- Only the identity's own registrations get its alarms. An identity with the alarm off gets none.
+- A snoozed alarm, an alarm that a louder alarm quiets, and a disabled identity get no push.
+- The title is the name of the alarm, as the banner has it (for example "Urgent low"). The body says that the alarm
+  started, is still active, or cleared, and the site. A cleared alarm has the title "Urgent low cleared".
+- Each push of one alarm, from its start to its clear, has the same collapse ID. Thus the device shows a repeat, and
+  then "cleared", in the place of the notification before it. The alarm's next start has a new collapse ID.
+  - The collapse ID is 32 hex characters, made from the site, the identity, the alarm and when it became active.
+  - APNs gets it as the `apns-collapse-id` header. FCM gets it as `android.collapse_key` and the notification `tag`.
+- It uses the site's push credential for the app, else the server's. With none, nothing is sent and nothing is
+  recorded.
+- Alarm pushes use the site's push limit as test pushes do: they leave half of `SITE_PUSH_PER_MINUTE_BURST` for the
+  site's Loop remote commands. If only that half is left, the alarm push is not sent.
+- Each push records one `pushed` alarm event, with `details_json`: the registration (`registration_id`, `app`, never
+  the token), `notification` (`started`, `repeated` or `cleared`), `collapse_id` and, if it was not sent, `error`.
+  - Example: `{"registration_id":1,"app":"t1dcarer","notification":"started","collapse_id":"470804ba149d6a75795ffc964143f625"}`.
+  - A push that the push limit refuses has the `error` "the site's push limit is reached".
+- A push that fails is recorded with its error, logged, and not sent again. The registration also keeps the error.
+- Pushes are sent after the check, apart from it. A slow or failing push service does not delay or fail a check.
+  - The pushes of one check of a site stop after 20 seconds. Those not sent by then are recorded as failed.
+  - The pushes of one site are sent in the order of its checks.
+- Push text is in English.
+
 ### Settings
 
 #### General settings
@@ -3563,7 +3626,7 @@ device statuses harder:
   upload) keeps them.
 - A site sends at most `SITE_PUSH_PER_MINUTE_LIMIT` pushes a minute. More are refused (429).
 - A push with no credential to send it with does not use the limit.
-- Test pushes leave half of `SITE_PUSH_PER_MINUTE_BURST` for the site's Loop remote commands. If only that half is
+- Test pushes and alarm pushes leave half of `SITE_PUSH_PER_MINUTE_BURST` for the site's Loop remote commands. If only that half is
   left, a test push is refused (429) and a command is sent.
 
 #### Loop remote commands

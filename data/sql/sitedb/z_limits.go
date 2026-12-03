@@ -26,6 +26,16 @@ var columnLimits = map[string]map[string]ColumnLimit{
 		"CreatedByIdentityID":   {Column: "created_by_identity_id"},
 		"CreatedByIdentityName": {Column: "created_by_identity_name", Required: true, MaxLength: 64},
 	},
+	"alarm_events": {
+		"ID":          {Column: "id", Required: true, MaxLength: 36},
+		"IdentityID":  {Column: "identity_id", Required: true},
+		"AlarmType":   {Column: "alarm_type", Required: true},
+		"Kind":        {Column: "kind", Required: true},
+		"UntilAt":     {Column: "until_at", Min: new(0.0), Max: new(253402300799999.0)},
+		"DetailsJson": {Column: "details_json", MaxLength: 2048},
+		"OccurredAt":  {Column: "occurred_at", Required: true, Min: new(0.0), Max: new(253402300799999.0)},
+		"CreatedAt":   {Column: "created_at", Required: true},
+	},
 	"cold_days": {
 		"Kind":      {Column: "kind", Required: true, MaxLength: 32},
 		"Date":      {Column: "date", Required: true, MinLength: 10, MaxLength: 10},

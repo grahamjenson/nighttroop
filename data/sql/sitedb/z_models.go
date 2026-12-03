@@ -54,6 +54,17 @@ type Activity struct {
 	CreatedByIdentityName string
 }
 
+type AlarmEvent struct {
+	ID          string
+	IdentityID  int64
+	AlarmType   string
+	Kind        string
+	UntilAt     *int64
+	DetailsJson *string
+	OccurredAt  int64
+	CreatedAt   int64
+}
+
 type ColdDay struct {
 	Kind      string
 	Date      string

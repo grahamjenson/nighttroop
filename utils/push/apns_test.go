@@ -62,12 +62,13 @@ func TestAPNsSend(t *testing.T) {
 	signer := Signer{ID: 1, TeamID: "TEAM123456", KeyID: "ABC123DEFG", Key: key}
 
 	apns, got := fakeAPNs(t, http.StatusOK, "")
-	require.NoError(t, apns.Send(t.Context(), signer, "a1b2", "com.TEAM123456.loopkit.Loop", true, []byte(`{"aps":{}}`)))
+	require.NoError(t, apns.Send(t.Context(), signer, "a1b2", "com.TEAM123456.loopkit.Loop", true, []byte(`{"aps":{}}`), ""))
 	require.Len(t, *got, 1)
 	r := (*got)[0]
 	require.Equal(t, "/3/device/a1b2", r.URL.Path)
 	require.Equal(t, "com.TEAM123456.loopkit.Loop", r.Header.Get("apns-topic"))
 	require.Equal(t, "alert", r.Header.Get("apns-push-type"))
+	require.Empty(t, r.Header.Values("apns-collapse-id"))
 	jwt, found := strings.CutPrefix(r.Header.Get("authorization"), "bearer ")
 	require.True(t, found)
 	header, claims := verifyJWT(t, jwt, &key.PublicKey)
@@ -77,8 +78,9 @@ func TestAPNsSend(t *testing.T) {
 	require.JSONEq(t, `{"aps":{}}`, string(body))
 
 	// The provider token is used again until it is providerTokenAge old
-	require.NoError(t, apns.Send(t.Context(), signer, "a1b2", "com.TEAM123456.loopkit.Loop", true, []byte(`{}`)))
+	require.NoError(t, apns.Send(t.Context(), signer, "a1b2", "com.TEAM123456.loopkit.Loop", true, []byte(`{}`), "abc123"))
 	require.Equal(t, r.Header.Get("authorization"), (*got)[1].Header.Get("authorization"))
+	require.Equal(t, "abc123", (*got)[1].Header.Get("apns-collapse-id"), "the push takes the place of the one shown with the same ID")
 	again, err := apns.providerToken(signer, time.Now().Add(providerTokenAge))
 	require.NoError(t, err)
 	require.NotEqual(t, jwt, again)
@@ -105,7 +107,7 @@ func TestAPNsRefusals(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			apns, _ := fakeAPNs(t, tt.status, tt.reason)
-			err := apns.Send(t.Context(), signer, "a1b2", "com.TEAM123456.loopkit.Loop", false, []byte(`{}`))
+			err := apns.Send(t.Context(), signer, "a1b2", "com.TEAM123456.loopkit.Loop", false, []byte(`{}`), "")
 			if tt.gone {
 				require.ErrorIs(t, err, ErrTokenGone)
 				return
@@ -128,7 +130,7 @@ func TestAPNsUnreachableHidesToken(t *testing.T) {
 	apns := &APNs{Client: server.Client(), Host: server.URL}
 	token := strings.Repeat("ab", 32)
 	err = apns.Send(t.Context(), Signer{ID: 1, TeamID: "TEAM123456", KeyID: "ABC123DEFG", Key: key}, token,
-		"com.TEAM123456.loopkit.Loop", true, []byte(`{}`))
+		"com.TEAM123456.loopkit.Loop", true, []byte(`{}`), "")
 	require.ErrorContains(t, err, "cannot reach Apple's push service")
 	require.ErrorContains(t, err, "connection refused")
 	require.NotContains(t, err.Error(), token)

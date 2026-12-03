@@ -129,6 +129,7 @@ func TestSendFCM(t *testing.T) {
 	}))
 	t.Cleanup(elsewhere.Close)
 	errorCode, pushed := "", ""
+	var android any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/token" {
 			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "access", "expires_in": 3600})
@@ -138,9 +139,11 @@ func TestSendFCM(t *testing.T) {
 			Message struct {
 				Token        string     `json:"token"`
 				Notification push.Alert `json:"notification"`
+				Android      any        `json:"android"`
 			} `json:"message"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		android = body.Message.Android
 		pushed = r.URL.Path + " " + body.Message.Token + " " + body.Message.Notification.Body
 		if errorCode != "" {
 			w.WriteHeader(http.StatusNotFound)
@@ -177,6 +180,11 @@ func TestSendFCM(t *testing.T) {
 	found, err := q.SearchPushRegistrations(t.Context(), controldb.SearchPushRegistrationsParams{SiteID: siteID, Limit: 10})
 	require.NoError(t, err)
 	require.NotNil(t, found[0].LastPushedAt)
+	require.Nil(t, android, "an alert with no collapse ID")
+
+	// An alert with a collapse ID takes the place of the one the device shows with the same ID
+	require.NoError(t, sendTo(t, q, sec, registration, push.Alert{Title: "Low", CollapseID: "abc123"}))
+	require.Equal(t, map[string]any{"collapse_key": "abc123", "notification": map[string]any{"tag": "abc123"}}, android)
 
 	errorCode = "UNREGISTERED"
 	require.ErrorIs(t, sendTo(t, q, sec, registration, alert), push.ErrTokenGone)

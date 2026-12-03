@@ -580,6 +580,21 @@ CREATE TABLE general_settings (
     updated_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
 ) STRICT;
 
+-- alarm_events are what happened to each identity's alarms, one row for each: an alarm started (it became active),
+-- cleared (it stopped), was snoozed until until_at, or was pushed to a device. A row is written once and never changed.
+-- details_json is why and how: for a started alarm its rule and the settings that made it true, as the rule's
+-- variables. Its rows are kept 7 days, then are only in their day's 'alarm_events' cold day (see docs/retention.md).
+CREATE TABLE alarm_events (
+    id TEXT PRIMARY KEY CHECK(length(id) <= 36),
+    identity_id INTEGER NOT NULL,
+    alarm_type TEXT NOT NULL CHECK(alarm_type IN ('urgent_low', 'low', 'predicted_low', 'urgent_high', 'high', 'fast_rise', 'fast_drop', 'no_data', 'device_battery')),
+    kind TEXT NOT NULL CHECK(kind IN ('started', 'cleared', 'snoozed', 'pushed')),
+    until_at INTEGER CHECK(until_at BETWEEN 0 AND 253402300799999),
+    details_json TEXT CHECK(length(details_json) <= 2048 AND json_valid(details_json)),
+    occurred_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)) CHECK(occurred_at BETWEEN 0 AND 253402300799999),
+    created_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+) STRICT;
+
 -- cold_days are a site's days in their small form, each kind of data of a UTC day in one row: a series, such as
 -- 'glucose', is one number a step of the day. Its rows are packaged into it, then deleted once they are old (see
 -- docs/retention.md and data/retention). body is packed bytes, as small as they can be made, not JSON. Its first
@@ -614,6 +629,8 @@ CREATE INDEX profile_switches_occurred_at_idx ON profile_switches(occurred_at, d
 CREATE INDEX event_groups_occurred_at_idx ON event_groups(occurred_at, deleted_at);
 CREATE INDEX device_reports_occurred_at_idx ON device_reports(occurred_at);
 CREATE INDEX profile_presets_occurred_at_idx ON profile_presets(occurred_at);
+-- An identity's, or the site's, alarm events of a time range, and those old enough to delete
+CREATE INDEX alarm_events_occurred_at_idx ON alarm_events(occurred_at, identity_id);
 CREATE INDEX food_presets_created_at_idx ON food_presets(created_at);
 
 -- LastModifiedCollections takes the newest updated_at of each collection

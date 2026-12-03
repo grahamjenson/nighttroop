@@ -201,6 +201,10 @@ const (
 // PushApps are every app pushes can be sent to
 var PushApps = []PushApp{PushAppLoop, PushAppTrio, PushAppLoopFollow, PushAppT1DCarer}
 
+// AlarmPushApps are the apps an identity's alarms are pushed to: those that follow a site and show a push as a
+// notification. Loop and Trio are not, as they read a push as a remote command.
+var AlarmPushApps = []PushApp{PushAppLoopFollow, PushAppT1DCarer}
+
 const PASSWORD_GARBAGE_VALUE = "********"
 
 const DEFAULT_RATE_LIMITING_IDENTITY_NAME = "defaultIdentity"
