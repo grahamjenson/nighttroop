@@ -67,14 +67,10 @@
 
 ## Before Prod Deployment
 
-1. P4: Refresh the built in DB-IP country database
 1. P3: Roll the MAC key set of `KEY_SETS`: copy the control DB replica in S3 to the new SSE-C key, and make the
        Nightscout host MACs again (docs/deploy/roll_keys.md, Limits)
 1. P4: Make every site backup and archive in S3 again after a key roll, so an old file key of `KEY_SETS` can be removed
 1. P3: Roll the keys of the staging server one time with docs/deploy/roll_keys.md, as only tests have rolled keys
-1. P3: Define maintenance tasks.
-1. P3: Define data processes
-1. P2: Define DR recovery processes
 1. P1: Freeze the migrations at the production deploy, after every schema change before it: merge pull request
        #1570, which adds `data/sql/MIGRATIONS_FROZEN` and the first release's snapshots (first run
        `go run ./cmd/release_snapshot` again), so CI refuses a change to a migration on main, and add numbered
@@ -84,7 +80,6 @@
        fails its health check, a rollback, and a restore from S3 to an empty volume, and record how long each takes
 1. P2: Make a volume snapshot in the Deploy production workflow before each deploy, and wait until it is created
 1. P3: Test Tigris as the S3 store of a Fly.io server (SSE-C, conditional writes, versioning, lifecycle rules)
-1. P1: Test rolling a new keyset, moving to a new encrypted keyset.
 1. Operations (the gaps of `docs/disaster_recovery.md`, `docs/maintenance.md` and `docs/data_processes.md`):
     1. P0: Set up paging: `PAGERDUTY_ROUTING_KEY`, a person on call, and a test page (docs/maintenance.md, Paging)
     1. P0: An outside monitor of `/health`, as a stopped machine or a server that does not answer pages nobody
@@ -110,10 +105,6 @@
     1. P4: Delete the DBs moved away before a restore (`*.unopened-<time>`, `*.replaced-<time>`), which stay for ever
     1. P4: A time limit for the logs DB, which has only a row limit
     1. P5: Download Data has the cold days as packed bytes only: add them as CSV
-1. P1: Freeze the migrations: add `data/sql/MIGRATIONS_FROZEN`, so CI refuses a
-       change to a migration on main, and add numbered migrations from then on (docs/migrations.md). Then add a test
-       that the last release's DBs migrate to the current schema, comparing each DB's `Schema` with a new one's as
-       `cmd/try_migrate_or_delete` does
 
 1. P1: T1D Carer (`main`) has no push code, so an alarm push to `t1dcarer` reaches no phone: its alarms sound only
        while the app is open. Add the registration to T1D Carer (`docs/clients/t1dcarer.md`, `docs/go_live.md`)
