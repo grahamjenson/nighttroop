@@ -268,7 +268,7 @@ version now is `2.3.2026060120` (June 2026).
 
 Each 3 months, prove that the backups restore:
 
-1. Run `go test -run 'TestALostVolumeIsRestoredFromS3|TestRestore' . ./data/db ./data/replica`.
+1. Run `go test -run 'TestALostVolumeIsRestoredFromS3|TestRestore' ./startup ./data/db ./data/replica`.
 2. Get one production site backup from S3, and decrypt it
    ([steps](disaster_recovery.md#a-bad-deploy-wrote-bad-data)).
 3. Make sure that `<site>.sqlite` opens.
