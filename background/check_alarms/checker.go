@@ -3,6 +3,7 @@
 package check_alarms
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -28,6 +29,7 @@ const seriesLength = 2 * settings.MaxAlarmMinutes * time.Minute
 
 type Checker struct {
 	controlDB *db.ControlDB
+	config    *config.ServerConfig
 	events    *events.SiteBus
 	now       func() time.Time
 
@@ -37,6 +39,11 @@ type Checker struct {
 
 	// checkLock lets one check run at a time, as they share the identities' alarms kept in the live DB
 	checkLock sync.Mutex
+
+	// pushing are the checks' alarm pushes still being sent, which no check waits for
+	pushing sync.WaitGroup
+	// pushLocks has a *sync.Mutex for each site that pushed, held while one check's pushes are sent
+	pushLocks sync.Map
 }
 
 // SetupCron checks the sites whose readings changed every 5 seconds, and every site with alarms every minute
@@ -50,7 +57,7 @@ func SetupCron(c cron.CronScheduler, config *config.ServerConfig, controlDB *db.
 // NewChecker is a checker that notes each site whose glucose readings or device statuses change, to check it next
 func NewChecker(config *config.ServerConfig, controlDB *db.ControlDB) *Checker {
 	checker := &Checker{
-		controlDB: controlDB, events: config.Events, now: time.Now,
+		controlDB: controlDB, config: config, events: config.Events, now: time.Now,
 		pending: map[string]bool{},
 	}
 	// A handler must not block its publisher, so it only notes the site for the next check
@@ -130,6 +137,7 @@ func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error
 	series := siteseries.Last(ctx, siteDB.Queries(), seriesLength, time.UnixMilli(now), time.UTC)
 
 	var errs []error
+	var pushes []alarmPush
 	for identityID, on := range turnedOn {
 		last := kept[identityID]
 		result, err := alarms.Check(on, last.state(), series, now)
@@ -142,7 +150,13 @@ func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error
 			c.events.Publish(siteID, events.Event{Name: events.Alarm, SiteID: siteID, Attributes: checked, StartedAt: time.UnixMilli(now)})
 		}
 		errs = append(errs, c.keep(ctx, siteDB.Queries(), siteID, on, last, result.State, checked))
+		for _, notification := range result.Notifications {
+			// An alarm that cleared has when it became active only as it was kept
+			since := cmp.Or(result.State[notification.Type].ActiveSince, last.state()[notification.Type].ActiveSince)
+			pushes = append(pushes, alarmPush{identityID: identityID, notification: notification, activeSince: since})
+		}
 	}
+	c.push(ctx, siteID, pushes)
 	return errors.Join(errs...)
 }
 

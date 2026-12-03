@@ -37,6 +37,17 @@ type AlarmStartedDetails struct {
 	Vars map[string]any `json:"vars"`
 }
 
+// AlarmPushedDetails are the details of a pushed alarm event: the push registration it was sent to and its app, never
+// its token, what the notification said of the alarm (started, repeated or cleared), the collapse ID that has it
+// take the place of the alarm's last one on the device, and why it was not sent, if it was not
+type AlarmPushedDetails struct {
+	RegistrationID int64  `json:"registration_id"`
+	App            string `json:"app"`
+	Notification   string `json:"notification"`
+	CollapseID     string `json:"collapse_id"`
+	Error          string `json:"error,omitempty"`
+}
+
 // RecordAlarmEvent writes one thing that happened to an identity's alarm, with a new ID and its details, when it has
 // some, as JSON. Details longer than an event keeps are left out, as that it happened matters more than why.
 func RecordAlarmEvent(ctx context.Context, q *sitedb.Queries, event sitedb.CreateAlarmEventParams, details any) error {
