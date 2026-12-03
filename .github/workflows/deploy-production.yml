@@ -94,9 +94,10 @@ jobs:
       - name: Deploy
         run: >-
           flyctl deploy . --app "$APP" --config "$CONFIG" --dockerfile Dockerfile --build-target flyio --remote-only
-          --ha=false --strategy rolling --image-label "$TAG" --env DEPLOYMENT="$APP"
+          --ha=false --strategy rolling --image-label "$TAG" --build-arg VERSION="$TAG" --env DEPLOYMENT="$APP"
 
-      # From outside, with no credentials: the server is healthy on its host name, the public page and the control
+      # From outside, with no credentials: the server is healthy on its host name, /ready says it is this version, set
+      # up, with its jobs running and S3 working, the public page and the control
       # plane answer, and the certificates of the site and Nightscout API wildcards are valid. Then Fly must have
       # exactly one machine, started: a second would have its own, empty databases.
       - name: Check the release
@@ -108,6 +109,9 @@ jobs:
             echo "https://$host/health answered '$health', waiting"; sleep 10
           done
           [ "$health" = '{"status":"ok"}' ] || { echo "::error::https://$host/health is not ok: '$health'"; exit 1; }
+          ready=$(curl -sS --max-time 10 "https://$host/ready" || true)
+          [ "$(jq -r '[.status, .version, .background_jobs, .s3] | join(" ")' <<<"$ready" 2>/dev/null)" = "ok $TAG running ok" ] ||
+            { echo "::error::https://$host/ready must be ok, version $TAG, with its jobs running and S3 ok: '$ready'"; exit 1; }
           curl -sSf --max-time 10 -o /dev/null "https://$host/" || { echo "::error::The public page fails"; exit 1; }
           curl -sSfL --max-time 10 -o /dev/null "https://control.$host/login" || { echo "::error::The control plane fails"; exit 1; }
           for name in "deploycheck.$host" "deploycheck.ns.$host"; do

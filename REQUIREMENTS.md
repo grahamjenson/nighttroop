@@ -35,10 +35,29 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - The server listens when it has read its settings. If the port is in use, it does not start, and uses no S3 or DB.
 - Until every DB is open, each request, `/health` too, gets 503 with `Retry-After: 5` and `{"status":"starting"}`. A button or form on a page (an htmx request) gets an error toast instead: "The server is starting. Try again in a few seconds."
 
+- The server logs `Start step` as each step of a start begins: the step done, its time in ms, and the next step.
+- The background jobs start last, after the server answers requests. A start that fails ran no job.
+
+#### Readiness check
+
+- `GET /ready` on the main host answers 200 with `status`, `version`, `control_db`, `sites_open`,
+  `sites_unavailable`, `background_jobs` and `s3`. It has counts only: no site ID or name.
+  - `status` is `ok` only if the control DB answers, the server is set up, no site is unavailable, the background
+    jobs run, and S3 works when `S3_URL` is set (`s3` is `off` without `S3_URL`, which is `ok`).
+  - `status` is `setup` on a server with no control admin, and `degraded` if a check fails. Both are 200.
+  - `version` is the image's `VERSION` build argument, or `dev`.
+  - While the server starts, it answers 503 `starting`.
+
 #### First control admin
 
+- Production with no control admin does not start, and says what to do, unless `ALLOW_SETUP=true`. Test: start
+  production with an empty `DATA_DIR`. It exits with `ALLOW_SETUP is not true`. A second start exits the same.
+  - With `ALLOW_SETUP=true` it starts in setup. After setup, a start logs a warning to remove `ALLOW_SETUP`.
+  - With S3 and a replica of the control DB, an empty `DATA_DIR` is restored, and the server starts set up.
+  - With a site DB in `DATA_DIR` and no control admin, it does not start, with `ALLOW_SETUP=true` too.
+  - A server with a control admin always starts. Development, test and staging are never refused.
 - With no control admin, every page goes to `control.<host>/setup`, the APIs reply "not set up", and only the health
-  check works.
+  and readiness checks work.
 - Any Admin, of any name, keeps the server set up. Test: add an Admin, delete `admin`, restart. Sites stay online.
 - The server writes a one-time setup code to its logs. The setup page asks for it.
   - Wrong codes are rate limited for each IP, and for all IPs at a much higher rate.
@@ -71,7 +90,9 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - It refuses a tag whose commit is not on `main`, or has no CI run on `main` that passed.
   - It refuses a `fly.toml` with a `CHANGE_ME` value, and an app without the `KEY_SETS` and `S3_*` secrets.
   - One deploy runs at a time.
-  - After the deploy it fails unless `/health` is ok, the public page and control sign in page answer, the site and
+  - It builds the image with the tag as its version, and never sets `ALLOW_SETUP`.
+  - After the deploy it fails unless `/health` is ok, `/ready` says `ok` with the version of the tag, the jobs
+    running and S3 ok, the public page and control sign in page answer, the site and
     Nightscout API wildcard certificates are valid, and Fly has exactly one machine, started.
   - A deploy that fails says the image that ran before. It does not roll back.
 - The `flyio` image gives the volume to the server user and starts the server. It never deletes a DB, and does not
@@ -1853,6 +1874,9 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - Nightscout and virtual:
   - Also refetch the last 2 days, to fill gaps (as after a deploy), and the toast says so.
   - No device status older than 30 days. Other records: any age.
+  - A Nightscout backfill copies device statuses, then treatments, then glucose readings.
+  - If a Nightscout backfill fails or has no time left, the Connectors page shows the error with the last backfill.
+    The next backfill fetches again each record the failed one did not copy.
 - Dexcom and LibreLinkUp fetch all they keep: 24 hours and 12 hours.
 - A connector with a backfill queued or running does not start another: 409.
 - A site's backfills, of all its connectors together, are limited to 1 a minute, with a burst of 2
@@ -1891,6 +1915,11 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
   - from 15 seconds before it is due to 90 seconds after, it syncs at most every 10 seconds, until it gets a new entry;
   - if a sync of the site is running, or its last sync took over 2 seconds, it gets none of these syncs;
   - after a restart, or when a sync fails, it syncs on its usual schedule until a usual sync works again.
+- A copy keeps the identifier of its document on that Nightscout. Thus an app that uploaded the document there, such
+  as AAPS, updates or deletes the copy by the identifier it has, after its URL is changed to the site's.
+- If the site's copy was changed or deleted after the document last changed on that Nightscout (its `srvModified`),
+  a later sync or backfill does not copy the document again. The site's copy stays as it is.
+  - A document that changes on that Nightscout after that is copied again.
 - Copies the current profile store when Nightscout profiles change, however long ago it started. An edit in the
   Nightscout profile editor replaces the copy, whoever saved it, whatever its uploader's identifier (for example
   AAPS). A new one is added beside it.
@@ -2419,7 +2448,8 @@ registrations".
   - Every other identity, a device for another app, Other, or none (the site's phone token, an admin): as Nightscout
     does, `mg/dl` and `mmol`.
   - The spelling a device sends does not change it. Units are stored Nighttroop's way, and every spelling is read.
-  - A profile's store keeps its `units` as stored.
+  - Each profile in a profile's `store` has its `units` spelt the same way. AAPS and T1D Carer read a profile's own
+    `units`, and read each spelling but `mmol` as mg/dL.
 - AAPS documents, kept as sent and shared by all identities of the site:
   - `aaps`, `aaps-state`: the running config.
   - `aaps_clientcontrol_...`: AAPS and AAPSClient pairing and control messages.
@@ -2448,6 +2478,8 @@ registrations".
   - Other glucose with no `units`: guessed from the value.
 - A profile in mmol/L comes back in mmol/L in each glucose field, with the values as sent:
   - `units`, `sens`, `target_low`, `target_high`.
+  - Its `units`, and the `units` of each profile in its `store`, are spelt for the identity's device: `mmol` for
+    every device but one added for Loop, which gets `mmol/L`.
   - Loop's `loopSettings`: `minimumBGGuard`, `preMealTargetRange`, each override preset's `targetRange`, the running
     `scheduleOverride`'s `targetRange`.
 - A profile uploaded without `units` comes back in mg/dL.
@@ -2679,6 +2711,9 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
   - A duration of under a minute is 1, not 0. Readers take 0 as a cancelled temp basal, or an indefinite
     `Temporary Override`.
   - AAPS reads `durationInMilliseconds` first.
+- API v3 and its storage socket `protein`, `fat`, `preBolus` and `percentage`: whole numbers, the nearest to the value
+  kept. AAPS reads each as a whole number, and a fraction fails the page of treatments it is in. API v1 gives them as
+  sent.
 
 #### Temp basals
 
@@ -3462,6 +3497,18 @@ device statuses harder:
   not list them.
   - A connector cannot be made with another type (400).
   - If a row has a type the code does not know, its sync fails with an error, which the Connectors page shows.
+- The DBs also do not list these values, so a new one needs no migration. The server's code writes only a value it
+  knows:
+  - A set of loop settings has an app (`loop`, `trio`, `aaps`) and a source (`profile`, `devicestatus`). If a row has
+    another app, it is given with no `deviceToken`, and its changes show each number as it was sent.
+  - A device status has the loop name `openaps` or `loop`, or none. If a row has another loop name, the Nightscout API
+    gives it with no `openaps` and no `loop`.
+  - An alarm event has a kind (`alarm`, `snoozed`, `pushed`) and an alarm type the code knows. If a row has another
+    kind, a read of the alarm events does not give it.
+  - Push Credentials and Push Devices have a provider (`apns`, `fcm`). Another provider is refused (400). If a row has
+    another provider, no push is sent, and the push fails with an error.
+  - The live DB does not list the alarm types or the connection kinds. The site API snoozes only an active alarm
+    (404 for another).
 - A Caregiver device is for a carer's or follower's app, such as LoopFollow, Nightguard or T1D Carer. On the
   Nightscout API:
   - It reads everything.
@@ -3614,6 +3661,8 @@ device statuses harder:
   Other starts as `device`. A name that is typed is kept when another app is picked.
 - Credentials show numbered setup steps for the client: menus and fields in bold, the Nightscout URL and token filled
   in, each with a copy button.
+  - T1D Carer has one box for both. Its steps give one link to paste: the Nightscout URL, then `?token=` and the
+    token.
 - Any client but Nightguard and Other sets the device's own units to mg/dL. The Nightscout API writes them `mg/dl`
   for every client but Loop, which reads `mg/dL`.
 - Nightguard and Other follow the site's units. Nightguard reads `sgv` as mg/dL and shows the status's

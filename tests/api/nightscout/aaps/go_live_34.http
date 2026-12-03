@@ -1,0 +1,365 @@
+# AAPS 3.4 (nightscout/AndroidAPS tag 3.4.2.6), NSClient v3, from its first connection to a new site: each request in
+# the order AAPS sends it (NSClientV3Plugin.executeLoop: status, lastModified, readings, treatments, foods, profile,
+# device statuses, then DataSyncSelectorV3.doUpload), with what AAPS reads from each response.
+#
+# Each kind of record is tested in depth in its own file of this directory (see docs/clients/aaps.md). This file is
+# the whole sequence one time, so a change that breaks the first day of a real AAPS phone fails here.
+
+INCLUDE steps/new_site_admin.steps
+
+// Users & Devices adds the phone's device for AAPS: a PWD Phone, whose units are mg/dL
+NAME add_device
+POST http://{{ site }}/settings/identities
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"name": "aaps_phone", "role": "device_pwd_phone", "client": "aaps"}
+ASSERT_STATUS 201
+ASSERT_EQUALS "device_pwd_phone" "@result.role"
+SET aaps_token {{ .add_device.result.ns_token }}
+
+######
+# Connect: NSAuthInterceptor sends an empty Bearer first, gets a JWT on the 401, and sends the request again
+######
+
+NAME status_no_jwt
+GET http://{{ .ns_site }}/api/v3/status
+H Date: {{ itime 0 }}
+H Authorization: Bearer
+ASSERT_STATUS 401
+
+NAME refresh
+GET http://{{ .ns_site }}/api/v2/authorization/request/{{ .aaps_token }}
+ASSERT_STATUS 200
+ASSERT_EXISTS "@token"
+ASSERT_EXISTS "@iat"
+ASSERT_EXISTS "@exp"
+SET aaps_jwt {{ .refresh.token }}
+
+// A master uploads only if every collection is "crud" (ApiPermissions.isFull)
+NAME status
+GET http://{{ .ns_site }}/api/v3/status
+H Date: {{ itime 0 }}
+H Authorization: Bearer {{ .aaps_jwt }}
+ASSERT_STATUS 200
+ASSERT_EXISTS "@result.version"
+ASSERT_EXISTS "@result.apiVersion"
+ASSERT_EXISTS "@result.srvDate"
+ASSERT_EXISTS "@result.storage.storage"
+ASSERT_EQUALS "crud" "@result.apiPermissions.devicestatus"
+ASSERT_EQUALS "crud" "@result.apiPermissions.entries"
+ASSERT_EQUALS "crud" "@result.apiPermissions.food"
+ASSERT_EQUALS "crud" "@result.apiPermissions.profile"
+ASSERT_EQUALS "crud" "@result.apiPermissions.settings"
+ASSERT_EQUALS "crud" "@result.apiPermissions.treatments"
+
+######
+# The first load of a site with no data: each is an empty result, not an error, which would stop the chain before
+# the upload
+######
+
+NAME last_modified_empty
+GET http://{{ .ns_site }}/api/v3/lastModified
+H Authorization: Bearer {{ .aaps_jwt }}
+ASSERT_STATUS 200
+ASSERT_EXISTS "@result.collections"
+
+NAME first_load_entries
+GET http://{{ .ns_site }}/api/v3/entries?sort=date&date$gt={{ itime 144000 }}&limit=500
+H Authorization: Bearer {{ .aaps_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 0 "@result"
+
+NAME first_load_treatments
+GET http://{{ .ns_site }}/api/v3/treatments?sort=created_at&created_at$gt={{ time 144000 }}&limit=500
+H Authorization: Bearer {{ .aaps_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 0 "@result"
+
+NAME first_load_foods
+GET http://{{ .ns_site }}/api/v3/food?limit=1000
+H Authorization: Bearer {{ .aaps_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 0 "@result"
+
+NAME first_load_profile
+GET http://{{ .ns_site }}/api/v3/profile?sort$desc=date&limit=1
+H Authorization: Bearer {{ .aaps_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 0 "@result"
+
+// AAPS 3.4 sends no limit here
+NAME first_load_devicestatus
+GET http://{{ .ns_site }}/api/v3/devicestatus/history/{{ itime 7 }}
+H Authorization: Bearer {{ .aaps_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 0 "@result"
+
+######
+# The upload, in DataSyncSelectorV3's order. AAPS reads identifier at the top level of each response and keeps it as
+# the record's Nightscout id. A 400 is skipped for good, so each must be a 201.
+######
+
+NAME up_entry
+POST http://{{ .ns_site }}/api/v3/entries
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 6 }}, "device": "AndroidAPS-DexcomG6", "direction": "Flat", "filtered": 0.0, "unfiltered": 0.0, "noise": 0.0, "isReadOnly": false, "isValid": true, "sgv": 117.0, "type": "sgv", "units": "mg/dl", "utcOffset": 780}
+ASSERT_STATUS 201
+ASSERT_EXISTS "@identifier"
+ASSERT_EXISTS "@lastModified"
+
+NAME up_bolus
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 40 }}, "eventType": "Meal Bolus", "insulin": 2.5, "type": "NORMAL", "isBasalInsulin": false, "isReadOnly": false, "isValid": true, "pumpId": 4102, "pumpSerial": "33013206", "pumpType": "ACCU_CHEK_INSIGHT_BLUETOOTH", "utcOffset": 780}
+ASSERT_STATUS 201
+ASSERT_EXISTS "@identifier"
+ASSERT_EQUALS null "@isDeduplication"
+
+NAME up_smb
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 12 }}, "eventType": "Correction Bolus", "insulin": 0.1, "type": "SMB", "isBasalInsulin": false, "isReadOnly": false, "isValid": true, "pumpId": 4103, "pumpSerial": "33013206", "pumpType": "ACCU_CHEK_INSIGHT_BLUETOOTH", "utcOffset": 780}
+ASSERT_STATUS 201
+ASSERT_EXISTS "@identifier"
+
+NAME up_carbs
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 39 }}, "eventType": "Carb Correction", "carbs": 30.0, "isReadOnly": false, "isValid": true, "utcOffset": 780}
+ASSERT_STATUS 201
+ASSERT_EXISTS "@identifier"
+
+NAME up_bolus_wizard
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 41 }}, "eventType": "Bolus Wizard", "glucose": 99.0, "notes": "", "units": "mg/dl", "isReadOnly": false, "isValid": true, "utcOffset": 780,
+    "bolusCalculatorResult": "{\"basalIOB\":0.0,\"bolusIOB\":1.039,\"carbs\":30.0,\"carbsInsulin\":2.5,\"cob\":0.0,\"cobInsulin\":0.0,\"glucoseValue\":99.0,\"ic\":12.0,\"isValid\":true,\"isf\":54.0,\"profileName\":\"Day\",\"totalInsulin\":2.5,\"utcOffset\":46800000,\"version\":0}"}
+ASSERT_STATUS 201
+ASSERT_EXISTS "@identifier"
+
+NAME up_temp_basal
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 11 }}, "eventType": "Temp Basal", "absolute": 0.2, "rate": 0.2, "duration": 30, "durationInMilliseconds": 1800000, "type": "NORMAL", "isReadOnly": false, "isValid": true, "pumpId": 4104, "pumpSerial": "33013206", "pumpType": "ACCU_CHEK_INSIGHT_BLUETOOTH", "utcOffset": 780}
+ASSERT_STATUS 201
+ASSERT_EXISTS "@identifier"
+
+NAME up_extended_bolus
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 38 }}, "eventType": "Combo Bolus", "duration": 30, "durationInMilliseconds": 1800000, "enteredinsulin": 0.15, "relative": 0.3, "splitNow": 0, "splitExt": 100, "isEmulatingTempBasal": false, "isReadOnly": false, "isValid": true, "pumpId": 4105, "pumpSerial": "33013206", "pumpType": "ACCU_CHEK_INSIGHT_BLUETOOTH", "utcOffset": 780}
+ASSERT_STATUS 201
+ASSERT_EXISTS "@identifier"
+
+NAME up_profile_switch
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 600 }}, "eventType": "Profile Switch", "duration": 0, "isReadOnly": false, "isValid": true, "originalDuration": 0, "originalProfileName": "Day", "percentage": 100, "profile": "Day", "timeshift": 0, "utcOffset": 780,
+    "profileJson": "{\"units\":\"mmol\",\"dia\":6,\"timezone\":\"Pacific\\/Auckland\",\"sens\":[{\"time\":\"00:00\",\"timeAsSeconds\":0,\"value\":3}],\"carbratio\":[{\"time\":\"00:00\",\"timeAsSeconds\":0,\"value\":12}],\"basal\":[{\"time\":\"00:00\",\"timeAsSeconds\":0,\"value\":0.5}],\"target_low\":[{\"time\":\"00:00\",\"timeAsSeconds\":0,\"value\":5}],\"target_high\":[{\"time\":\"00:00\",\"timeAsSeconds\":0,\"value\":6}]}"}
+ASSERT_STATUS 201
+ASSERT_EXISTS "@identifier"
+
+NAME up_effective_profile_switch
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 599 }}, "eventType": "Note", "notes": "Day", "isReadOnly": false, "isValid": true, "originalCustomizedName": "Day", "originalDuration": 0, "originalEnd": {{ itime 600 }}, "originalPercentage": 100, "originalProfileName": "Day", "originalTimeshift": 0, "utcOffset": 780,
+    "profileJson": "{\"units\":\"mmol\",\"dia\":6,\"timezone\":\"Pacific\\/Auckland\",\"sens\":[{\"time\":\"00:00\",\"timeAsSeconds\":0,\"value\":3}],\"carbratio\":[{\"time\":\"00:00\",\"timeAsSeconds\":0,\"value\":12}],\"basal\":[{\"time\":\"00:00\",\"timeAsSeconds\":0,\"value\":0.5}],\"target_low\":[{\"time\":\"00:00\",\"timeAsSeconds\":0,\"value\":5}],\"target_high\":[{\"time\":\"00:00\",\"timeAsSeconds\":0,\"value\":6}]}"}
+ASSERT_STATUS 201
+ASSERT_EXISTS "@identifier"
+
+NAME up_temp_target
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 37 }}, "eventType": "Temporary Target", "duration": 60, "durationInMilliseconds": 3600000, "reason": "Eating Soon", "targetBottom": 81.0, "targetTop": 81.0, "units": "mg/dl", "isReadOnly": false, "isValid": true, "utcOffset": 780}
+ASSERT_STATUS 201
+ASSERT_EXISTS "@identifier"
+
+NAME up_site_change
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 300 }}, "eventType": "Site Change", "duration": 0, "durationInMilliseconds": 0, "units": "mmol", "enteredBy": "AAPS", "isReadOnly": false, "isValid": true, "utcOffset": 780}
+ASSERT_STATUS 201
+ASSERT_EXISTS "@identifier"
+
+NAME up_sensor_change
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 301 }}, "eventType": "Sensor Change", "duration": 0, "durationInMilliseconds": 0, "units": "mmol", "enteredBy": "AAPS", "isReadOnly": false, "isValid": true, "utcOffset": 780}
+ASSERT_STATUS 201
+ASSERT_EXISTS "@identifier"
+
+NAME up_devicestatus
+POST http://{{ .ns_site }}/api/v3/devicestatus
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 5 }}, "device": "openaps://samsung SM-A546E", "isCharging": true, "uploaderBattery": 87, "uploader": {},
+    "configuration": {"pump": "Insight", "version": "3.4.2.6", "insulin": 5, "aps": "OpenAPSSMB", "sensitivity": 2, "smoothing": "None"},
+    "pump": {"clock": "{{ time 5 }}", "reservoir": 46.5, "battery": {"percent": 75}, "status": {"status": "normal", "timestamp": "{{ time 5 }}"}, "extended": {"ActiveProfile": "Day", "BaseBasalRate": 0.5, "Version": "3.4.2.6"}},
+    "openaps": {
+      "iob": {"iob": 1.127, "basaliob": -0.444, "activity": 0.0109, "time": "{{ time 5 }}"},
+      "suggested": {"temp": "absolute", "bg": 117, "tick": "+0", "eventualBG": 128, "targetBG": 99, "insulinReq": 0.2, "COB": 4.2, "IOB": 1.127, "duration": 30, "rate": 0.2, "reason": "COB: 4.2", "timestamp": "{{ time 5 }}", "predBGs": {"IOB": [117, 119, 120], "COB": [117, 121, 124]}},
+      "enacted": {"temp": "absolute", "bg": 117, "tick": "+0", "eventualBG": 128, "targetBG": 99, "COB": 4.2, "IOB": 1.127, "duration": 30, "rate": 0.2, "received": true, "reason": "COB: 4.2", "timestamp": "{{ time 5 }}", "predBGs": {"IOB": [117, 119, 120]}}},
+    "utcOffset": 780}
+ASSERT_STATUS 201
+ASSERT_EXISTS "@identifier"
+
+NAME up_running_mode
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ itime 200 }}, "eventType": "OpenAPS Offline", "duration": 30, "durationInMilliseconds": 1800000, "reason": "DISCONNECT_PUMP", "originalDuration": 1800000, "mode": "DISCONNECTED_PUMP", "autoForced": false, "reasons": "", "isReadOnly": false, "isValid": true, "utcOffset": 780}
+ASSERT_STATUS 201
+ASSERT_EXISTS "@identifier"
+
+// The profile store, its dates as DateUtil.toISOAsUTC writes them, with seven digits of fraction
+NAME up_profile
+POST http://{{ .ns_site }}/api/v3/profile
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": 1796255508511, "created_at": "2026-12-02T23:51:48.5110000Z", "startDate": "2026-12-02T23:51:48.5110000Z", "defaultProfile": "Day", "units": "mmol",
+    "store": {"Day": {"dia": 6, "units": "mmol", "timezone": "Pacific/Auckland",
+        "carbratio": [{"time": "00:00", "timeAsSeconds": 0, "value": 12}],
+        "sens": [{"time": "00:00", "timeAsSeconds": 0, "value": 3}],
+        "basal": [{"time": "00:00", "timeAsSeconds": 0, "value": 0.5}],
+        "target_low": [{"time": "00:00", "timeAsSeconds": 0, "value": 5}],
+        "target_high": [{"time": "00:00", "timeAsSeconds": 0, "value": 6}]}}}
+ASSERT_STATUS 201
+ASSERT_EXISTS "@identifier"
+
+######
+# What is not lost and not doubled
+######
+
+// AAPS sends a record again when it got no answer (a timeout): the site has it one time, with the same identifier
+NAME up_bolus_again
+POST http://{{ .ns_site }}/api/v3/treatments
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"app": "AAPS", "date": {{ dig "up_bolus.result.date" }}, "eventType": "Meal Bolus", "insulin": 2.5, "type": "NORMAL", "isBasalInsulin": false, "isReadOnly": false, "isValid": true, "pumpId": 4102, "pumpSerial": "33013206", "pumpType": "ACCU_CHEK_INSIGHT_BLUETOOTH", "utcOffset": 780}
+ASSERT_STATUS 200
+ASSERT_EQUALS true "@isDeduplication"
+ASSERT_EQUALS ".up_bolus.identifier" "@identifier"
+
+// The loop ends the temp basal early: updateTreatment sends no date and no utcOffset
+NAME end_temp_basal
+PATCH http://{{ .ns_site }}/api/v3/treatments/{{ .up_temp_basal.identifier }}
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"identifier": "{{ .up_temp_basal.identifier }}", "eventType": "Temp Basal", "absolute": 0.2, "rate": 0.2, "duration": 4, "durationInMilliseconds": 240000, "type": "NORMAL", "isReadOnly": false, "isValid": true, "pumpId": 4104, "endId": 4106, "pumpSerial": "33013206", "pumpType": "ACCU_CHEK_INSIGHT_BLUETOOTH"}
+ASSERT_STATUS 200
+
+// The carbs are invalidated: a DELETE, and a second one, as AAPS sends when it had no answer, is done too
+NAME invalidate_carbs
+DELETE http://{{ .ns_site }}/api/v3/treatments/{{ .up_carbs.identifier }}
+H Authorization: Bearer {{ .aaps_jwt }}
+ASSERT_STATUS 200
+
+NAME invalidate_carbs_again
+DELETE http://{{ .ns_site }}/api/v3/treatments/{{ .up_carbs.identifier }}
+H Authorization: Bearer {{ .aaps_jwt }}
+ASSERT_STATUS 200
+
+// An update of a record the site never had, as one uploaded to another Nightscout before the URL was changed and not
+// copied here: 404, which AAPS takes as done and does not send again
+NAME update_unknown
+PATCH http://{{ .ns_site }}/api/v3/treatments/0d6dfb30-1ad5-576a-8bc0-a2c1579618ca
+H Authorization: Bearer {{ .aaps_jwt }}
+B {"identifier": "0d6dfb30-1ad5-576a-8bc0-a2c1579618ca", "eventType": "Temp Basal", "absolute": 0.2, "rate": 0.2, "duration": 4, "durationInMilliseconds": 240000, "isValid": true}
+ASSERT_STATUS 404
+
+######
+# The next loads: lastModified says what changed, and each history is read from the newest srvModified AAPS has
+######
+
+NAME last_modified
+GET http://{{ .ns_site }}/api/v3/lastModified
+H Authorization: Bearer {{ .aaps_jwt }}
+ASSERT_STATUS 200
+ASSERT_EXISTS "@result.collections.entries"
+ASSERT_EXISTS "@result.collections.treatments"
+ASSERT_EXISTS "@result.collections.devicestatus"
+ASSERT_EXISTS "@result.collections.profile"
+
+// Every treatment, the carbs as deleted and the temp basal as ended, in whole minutes with the exact milliseconds. The
+// ETag is the newest srvModified, which AAPS reads between W/" and "
+NAME treatments_history
+GET http://{{ .ns_site }}/api/v3/treatments/history/{{ itime 5 }}?limit=500
+H Authorization: Bearer {{ .aaps_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 12 "@result"
+ASSERT_EQUALS ".up_temp_basal.identifier" "@result.10.identifier"
+ASSERT_EQUALS 4 "@result.10.duration"
+ASSERT_EQUALS 240000 "@result.10.durationInMilliseconds"
+ASSERT_EQUALS 0.2 "@result.10.absolute"
+ASSERT_EQUALS true "@result.10.isValid"
+ASSERT_EQUALS ".up_carbs.identifier" "@result.11.identifier"
+ASSERT_EQUALS false "@result.11.isValid"
+ASSERT_EQUALS null "@result.11.timestamp"
+SET treatments_etag W/"{{ dig "treatments_history.result.11.srvModified" }}"
+ASSERT_EQUALS ".treatments_etag" "#Etag.0"
+
+// The profile store comes back with its created_at to the millisecond, so AAPS does not take it as edited in
+// Nightscout ("whole second means edited in NS", NsIncomingDataProcessor.processProfile) and load its own upload, and
+// each profile's units as AAPS reads them: any spelling but "mmol" is mg/dL to GlucoseUnit.fromText
+NAME profile_history
+GET http://{{ .ns_site }}/api/v3/profile/history/{{ itime 5 }}?limit=10
+H Authorization: Bearer {{ .aaps_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 1 "@result"
+ASSERT_EQUALS "2026-12-02T23:51:48.511Z" "@result.0.created_at"
+ASSERT_EQUALS "Day" "@result.0.defaultProfile"
+ASSERT_EQUALS "mmol" "@result.0.units"
+ASSERT_EQUALS "mmol" "@result.0.store.Day.units"
+ASSERT_EQUALS 3 "@result.0.store.Day.sens.0.value"
+ASSERT_EQUALS 5 "@result.0.store.Day.target_low.0.value"
+ASSERT_EXISTS "@result.0.srvModified"
+
+// The newest device status, which the master reads for the pump's state
+NAME devicestatus_history
+GET http://{{ .ns_site }}/api/v3/devicestatus/history/{{ itime 7 }}
+H Authorization: Bearer {{ .aaps_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 1 "@result"
+ASSERT_EQUALS 87 "@result.0.uploaderBattery"
+ASSERT_EQUALS "normal" "@result.0.pump.status.status"
+ASSERT_EQUALS 75 "@result.0.pump.battery.percent"
+ASSERT_EQUALS 1.127 "@result.0.openaps.iob.iob"
+ASSERT_EQUALS 4.2 "@result.0.openaps.suggested.COB"
+
+######
+# A change made on the site: a temp target added on the Temp Targets page, then put in an event group, which makes it
+# a Nightscout treatment. It comes to AAPS in its next history, in mg/dL, with the fields a temp target needs
+# (TreatmentMapper.toTreatment). Over the storage socket: aaps_storage.sio. One T1D Carer adds: carer/flow.http.
+######
+
+NAME site_temp_target
+POST http://{{ site }}/data/temp-targets
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"low_target": 7, "high_target": 7, "duration_minutes": 30, "notes": "Walk"}
+ASSERT_STATUS 201
+
+// Alone, it is not a treatment
+NAME treatments_history_without_group
+GET http://{{ .ns_site }}/api/v3/treatments/history/{{ addms (dig "treatments_history.result.11.srvModified") 1 }}?limit=500
+H Authorization: Bearer {{ .aaps_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 0 "@result"
+
+NAME site_event_group
+POST http://{{ site }}/data/event-groups
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"group_type": "Temporary Target", "temp_target_id": "{{ .site_temp_target.result.id }}"}
+ASSERT_STATUS 201
+
+NAME treatments_history_next
+GET http://{{ .ns_site }}/api/v3/treatments/history/{{ addms (dig "treatments_history.result.11.srvModified") 1 }}?limit=500
+H Authorization: Bearer {{ .aaps_jwt }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 1 "@result"
+ASSERT_EQUALS "Temporary Target" "@result.0.eventType"
+ASSERT_EQUALS 30 "@result.0.duration"
+ASSERT_EQUALS 1800000 "@result.0.durationInMilliseconds"
+ASSERT_EQUALS "mg/dl" "@result.0.units"
+ASSERT_EQUALS 126.126 "@result.0.targetTop"
+ASSERT_EQUALS 126.126 "@result.0.targetBottom"
+ASSERT_EXISTS "@result.0.date"
+ASSERT_EXISTS "@result.0.identifier"
+ASSERT_EXISTS "@result.0.srvModified"
+ASSERT_EQUALS true "@result.0.isValid"

@@ -58,6 +58,8 @@ type ControlDB struct {
 	replica *replica.Replica
 	// diskFull is whether the DBs' disk had less than DiskRefuseFreeMB free at the last check of the server's resources
 	diskFull atomic.Bool
+	// JobsRunning is whether the background jobs are started and not stopped, for the readiness check
+	JobsRunning atomic.Bool
 }
 
 // DiskFull is whether the DBs' disk was nearly full at the last check, so sites are not created and their writes that
@@ -132,6 +134,7 @@ func (db *ControlDB) fillSites(ctx context.Context) error {
 		return fmt.Errorf("cannot query sites: %w", err)
 	}
 
+	slog.Info("Opening every site", "sites", len(res))
 	g, ctx := errgroup.WithContext(ctx)
 	g.SetLimit(runtime.NumCPU())
 	for _, model := range res {
@@ -653,6 +656,13 @@ func thinSite(ctx context.Context, site *SiteDB, since int64) error {
 
 func (db *ControlDB) GetNSitesDBs() int {
 	return db.sites.count()
+}
+
+// CountUnavailableSites is how many live and disabled sites have no open DB
+func (db *ControlDB) CountUnavailableSites() int {
+	db.unavailable.mu.RLock()
+	defer db.unavailable.mu.RUnlock()
+	return len(db.unavailable.reasons)
 }
 
 func (db *ControlDB) AllSites() []*SiteDB {

@@ -12,6 +12,7 @@ import (
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/server/nightscoutapi/nsquery"
 	"nighttroop.t1d.nz/server/nightscoutapi/nsutils"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/security"
@@ -263,4 +264,93 @@ func TestNightscoutConnectorCopiesTheCurrentProfile(t *testing.T) {
 	errs, err := controlDB.Logs.Queries.SearchErrors(ctx, logsdb.SearchErrorsParams{SiteID: &siteID, Limit: 10})
 	require.NoError(t, err)
 	require.Empty(t, errs)
+}
+
+// When a household moves from a Nightscout to the site, its AAPS keeps the identifier that Nightscout gave each record
+// it uploaded there, and updates or deletes the record by it after its URL is the site's. The copy the connector made
+// has that identifier, so the update finds it: a temp basal that was running at the move ends, and carbs entered by
+// mistake before the move are deleted, on the site too.
+func TestNightscoutConnectorCopiesAreUpdatedByTheIdentifierAAPSHas(t *testing.T) {
+	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
+	q, ctx, siteID, typ := controlDB.Queries, t.Context(), site.SiteDB.Subdomain, consts.ConnectorTypeNightscout
+	jobs := SetupConnectorJobManager(cfg, controlDB)
+	secret, err := cfg.Security.EncryptFor(security.PurposeConnector, siteID, "token")
+	require.NoError(t, err)
+	url, err := cfg.Security.EncryptFor(security.PurposeConnector, siteID, nightscout_client.TestValidURL)
+	require.NoError(t, err)
+	now := float64(time.Now().Add(-5 * time.Minute).UnixMilli())
+	const tempBasal, carbs = "0d6dfb30-1ad5-576a-8bc0-a2c1579618ca", "a2c15796-d970-53c2-ab2e-6fa9a85c2f1c"
+	nightscout_client.TestDocuments = map[string][]any{"treatments": {
+		map[string]any{"_id": "6553f1b2c4a1e2d3f4a5b6c7", "identifier": tempBasal, "app": "AAPS", "eventType": "Temp Basal", "date": now, "utcOffset": 780.0,
+			"absolute": 0.2, "rate": 0.2, "duration": 30.0, "durationInMilliseconds": 1800000.0, "type": "NORMAL", "isValid": true, "srvModified": now, "subject": "aaps"},
+		map[string]any{"_id": "6553f1b2c4a1e2d3f4a5b6c8", "identifier": carbs, "app": "AAPS", "eventType": "Carb Correction", "date": now + 1000, "utcOffset": 780.0,
+			"carbs": 30.0, "isValid": true, "srvModified": now, "subject": "aaps"},
+	}}
+	t.Cleanup(func() { nightscout_client.TestDocuments = map[string][]any{} })
+	require.NoError(t, q.CreateConnector(ctx, controldb.CreateConnectorParams{SiteID: siteID, Type: typ, UrlOrUsernameEnc: &url, PasswordEnc: &secret, Enabled: true}))
+	require.NoError(t, jobs.RunConnector(ctx, ConnectorJobParams{SiteID: siteID, Type: typ}))
+
+	treatments, ok := jobs.nightscoutStore.GetStore(nsutils.Treatments)
+	require.True(t, ok)
+	siteDB, siteModel, err := controlDB.GetSite(ctx, siteID)
+	require.NoError(t, err)
+	aaps := (&ConnectorSite{SiteModel: siteModel, SiteDB: siteDB, ControlDB: controlDB, Config: cfg}).siteContext("pwd_phone")
+
+	// AAPS ends the temp basal early: PATCH /api/v3/treatments/<identifier>
+	patched, herr := treatments.Patch(ctx, aaps, tempBasal, map[string]any{"identifier": tempBasal, "eventType": "Temp Basal", "duration": 2.0, "durationInMilliseconds": 120000.0, "absolute": 0.2, "rate": 0.2, "isValid": true})
+	require.Nil(t, herr)
+	require.Equal(t, tempBasal, patched.Identifier())
+	require.EqualValues(t, 120000, patched.Fields(true)["durationInMilliseconds"])
+
+	// AAPS deletes the carbs: DELETE /api/v3/treatments/<identifier>
+	require.Nil(t, treatments.Delete(ctx, aaps, carbs, false))
+	food, err := site.SiteDB.Queries().AllFoodIntakes(ctx, sitedb.AllFoodIntakesParams{Limit: 10})
+	require.NoError(t, err)
+	require.Empty(t, food)
+
+	// The connector reads the same documents again, as a later sync or a backfill does, each not changed on that
+	// Nightscout since. The site's copies stay as AAPS left them: the temp basal ended, the carbs deleted.
+	for _, doc := range nightscout_client.TestDocuments["treatments"] {
+		doc.(map[string]any)["srvModified"] = now
+	}
+	c, _ := jobs.nightscoutClients.Get(siteID)
+	c.lastModified = map[nsutils.Collection]int64{}
+	require.NoError(t, jobs.RunConnector(ctx, ConnectorJobParams{SiteID: siteID, Type: typ}))
+	basals, err := site.SiteDB.Queries().AllTempBasals(ctx, sitedb.AllTempBasalsParams{Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, basals, 1)
+	ended, herr := treatments.Get(ctx, aaps, tempBasal, nsquery.Query{})
+	require.Nil(t, herr)
+	require.EqualValues(t, 120000, ended.Fields(true)["durationInMilliseconds"])
+	food, err = site.SiteDB.Queries().AllFoodIntakes(ctx, sitedb.AllFoodIntakesParams{Limit: 10})
+	require.NoError(t, err)
+	require.Empty(t, food)
+}
+
+// A document changed on the Nightscout after the site copied it, as a temp basal AAPS ends there, is copied again
+func TestNightscoutConnectorCopiesADocumentChangedOnNightscout(t *testing.T) {
+	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
+	q, ctx, siteID, typ := controlDB.Queries, t.Context(), site.SiteDB.Subdomain, consts.ConnectorTypeNightscout
+	jobs := SetupConnectorJobManager(cfg, controlDB)
+	secret, err := cfg.Security.EncryptFor(security.PurposeConnector, siteID, "token")
+	require.NoError(t, err)
+	url, err := cfg.Security.EncryptFor(security.PurposeConnector, siteID, nightscout_client.TestValidURL)
+	require.NoError(t, err)
+	at := float64(time.Now().Add(-5 * time.Minute).UnixMilli())
+	const tempBasal = "0d6dfb30-1ad5-576a-8bc0-a2c1579618ca"
+	doc := map[string]any{"_id": "6553f1b2c4a1e2d3f4a5b6c7", "identifier": tempBasal, "app": "AAPS", "eventType": "Temp Basal", "date": at, "utcOffset": 780.0,
+		"absolute": 0.2, "rate": 0.2, "duration": 30.0, "durationInMilliseconds": 1800000.0, "type": "NORMAL", "isValid": true, "srvModified": at}
+	nightscout_client.TestDocuments = map[string][]any{"treatments": {doc}}
+	t.Cleanup(func() { nightscout_client.TestDocuments = map[string][]any{} })
+	require.NoError(t, q.CreateConnector(ctx, controldb.CreateConnectorParams{SiteID: siteID, Type: typ, UrlOrUsernameEnc: &url, PasswordEnc: &secret, Enabled: true}))
+	require.NoError(t, jobs.RunConnector(ctx, ConnectorJobParams{SiteID: siteID, Type: typ}))
+
+	doc["duration"], doc["durationInMilliseconds"], doc["srvModified"] = 2.0, 120000.0, float64(time.Now().Add(time.Minute).UnixMilli())
+	c, _ := jobs.nightscoutClients.Get(siteID)
+	c.lastModified = map[nsutils.Collection]int64{}
+	require.NoError(t, jobs.RunConnector(ctx, ConnectorJobParams{SiteID: siteID, Type: typ}))
+	basals, err := site.SiteDB.Queries().AllTempBasals(ctx, sitedb.AllTempBasalsParams{Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, basals, 1)
+	require.EqualValues(t, 2, basals[0].DurationMinutes)
 }

@@ -146,8 +146,12 @@ the SSE-C headers and does not apply them. The control DB replica would then not
 
    ```sh
    fly deploy . --app <app> --config docs/deploy/prod_flyio/fly.toml --dockerfile Dockerfile \
-     --build-target flyio --ha=false --strategy rolling --image-label v1.0.0 --env DEPLOYMENT=<app>
+     --build-target flyio --ha=false --strategy rolling --image-label v1.0.0 --build-arg VERSION=v1.0.0 \
+     --env DEPLOYMENT=<app> --env ALLOW_SETUP=true
    ```
+
+   `ALLOW_SETUP=true` is for this deploy only. Without it, a production server with no control admin does not start
+   ([config](../../config.md)).
 
 3. Check that `fly status --app <app>` shows one machine, `started`, with its check passing.
 4. Check that `fly volumes list --app <app>` shows one volume, attached to that machine.
@@ -176,6 +180,11 @@ A server with no control admin serves only the setup page.
 3. Open `https://control.<host>/setup` and enter the code.
 4. Save the username, password and TOTP secret in your password manager. The page shows them one time.
 5. Add the TOTP secret to your authenticator app, and enter a code to finish.
+6. Check that `curl https://<host>/ready` prints `"status":"ok"` and `"version":"v1.0.0"`
+   ([what `/ready` says](../../deploy.md#check-what-a-server-serves)).
+
+**Warning:** The server still has `ALLOW_SETUP=true`. While it has, a server that loses its volume starts new and
+empty. [Remove it](#10-remove-allow_setup) after step 9.
 
 ### 9. Turn on the deploy workflow
 
@@ -193,6 +202,13 @@ A server with no control admin serves only the setup page.
 
 **Warning:** Do not put the production token in `FLY_API_TOKEN`, and do not use an organisation token. The staging
 workflow reads `FLY_API_TOKEN`.
+
+### 10. Remove `ALLOW_SETUP`
+
+1. Push the next version tag, or run the **Deploy production** workflow for `v1.0.0`. The workflow does not set
+   `ALLOW_SETUP`, so the new machine does not have it.
+2. Check that the deploy passes.
+3. Check that `fly logs --app <app>` does not show `ALLOW_SETUP is true and the server is set up` after the start.
 
 ## Check that it works
 
@@ -234,6 +250,7 @@ usually less than 1 minute. AAPS sends its uploads again later.
 After the deploy, the workflow checks, with no credentials:
 
 - `https://<host>/health` answers `{"status":"ok"}`;
+- `https://<host>/ready` answers `status` `ok`, the `version` of the tag, `background_jobs` `running` and `s3` `ok`;
 - the public page and `https://control.<host>/login` answer;
 - `https://deploycheck.<host>` and `https://deploycheck.ns.<host>` have valid certificates.
 

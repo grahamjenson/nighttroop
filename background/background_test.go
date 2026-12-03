@@ -11,10 +11,12 @@ import (
 	"nighttroop.t1d.nz/utils/testutils"
 )
 
-// Stop waits for a running cron job, such as a backup, so it does not overlap the final backup or the DBs closing
+// Stop waits for a running cron job, such as a backup, so it does not overlap the final backup or the DBs closing, and
+// the jobs are known to run, for the readiness check, from their start to their stop
 func TestStopWaitsForRunningCronJob(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)
-	b := &BackGroundManager{cron: cron.NewCron(controlDB.Jobs)}
+	b := &BackGroundManager{db: controlDB, cron: cron.NewCron(controlDB.Jobs)}
+	require.False(t, controlDB.JobsRunning.Load())
 	started := make(chan struct{}, 1)
 	var finished atomic.Bool
 	b.cron.AddFunc("slow", "@every 1s", func(context.Context) error {
@@ -27,8 +29,10 @@ func TestStopWaitsForRunningCronJob(t *testing.T) {
 		return nil
 	})
 	b.Start()
+	require.True(t, controlDB.JobsRunning.Load())
 	<-started
 
 	b.Stop()
 	require.True(t, finished.Load())
+	require.False(t, controlDB.JobsRunning.Load())
 }

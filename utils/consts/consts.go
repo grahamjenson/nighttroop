@@ -7,6 +7,9 @@ import (
 	"strings"
 )
 
+// Version is the release the server was built from, which the image's build sets (the Dockerfile's VERSION)
+var Version = "dev"
+
 type ServerMode string
 
 const (
@@ -188,7 +191,28 @@ func NewConnectorTypeFromString(s string) (ConnectorType, error) {
 	return ConnectorType(s), nil
 }
 
-// PushProvider is the service a push is sent through
+// The loop apps whose settings loop_settings keeps (LoopApps), the record each sends them in (LoopSettingsSources),
+// and the loops a device status's loop status is of (LoopNames, device_reports.loop_name). The site DB lists none of
+// them, so the code does, and a new loop app needs no migration: a row is written only with one of these
+// (nscollections recordLoopSettings, setOpenAPSColumns and setLoopColumns).
+const (
+	LoopAppLoop                  = "loop"
+	LoopAppTrio                  = "trio"
+	LoopAppAAPS                  = "aaps"
+	LoopSettingsFromProfile      = "profile"
+	LoopSettingsFromDeviceStatus = "devicestatus"
+	LoopNameOpenAPS              = "openaps"
+	LoopNameLoop                 = "loop"
+)
+
+var (
+	LoopApps            = []string{LoopAppLoop, LoopAppTrio, LoopAppAAPS}
+	LoopSettingsSources = []string{LoopSettingsFromProfile, LoopSettingsFromDeviceStatus}
+	LoopNames           = []string{LoopNameOpenAPS, LoopNameLoop}
+)
+
+// PushProvider is the service a push is sent through. The control DB does not list them: push.Check and
+// push.CheckRegistration refuse one that is not one of these, and push.Send sends through no other.
 type PushProvider string
 
 const (

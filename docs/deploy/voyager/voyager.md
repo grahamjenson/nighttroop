@@ -258,6 +258,9 @@ The compose file sets the host name, HTTPS and the trusted proxy. This file hold
    S3_ACCESS_KEY=...
    S3_SECRET_KEY=...
 
+   # Only for the first start of a new server: remove it after step 9, so the server never starts new if its data is lost
+   ALLOW_SETUP=true
+
    # Optional: report errors to Sentry
    # SENTRY_DSN=...
    ```
@@ -309,6 +312,8 @@ nobody else can take the server first.
 4. Add the TOTP secret to your authenticator app (for example, scan its QR code).
 5. Enter the code from the app, then push **Finish setup**.
 6. Sign in at <https://control.example.nz>. The rest of the server, such as site creation, now works.
+7. Remove `ALLOW_SETUP=true` from `nighttroop.env`, then run `docker compose up -d`. Without it, a production server
+   with no control admin does not start, so a server that lost its data never starts new.
 
 ## Updating Nighttroop safely
 

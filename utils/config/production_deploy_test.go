@@ -194,11 +194,13 @@ func TestProductionWorkflowDeploysOnlyCheckedTags(t *testing.T) {
 	}
 	require.Contains(t, job.Steps[stepWith("actions/workflows/ci.yml")].Run, `"completed success") echo`)
 	require.Greater(t, stepWith(`/health`), deploy)
+	require.Greater(t, stepWith(`/ready`), deploy)
+	require.Contains(t, job.Steps[stepWith(`/ready`)].Run, `"ok $TAG running ok"`)
 	require.Greater(t, stepWith("flyctl machine list"), deploy)
 
 	command := strings.Join(strings.Fields(job.Steps[deploy].Run), " ")
 	for _, option := range []string{`--app "$APP"`, `--config "$CONFIG"`, "--build-target flyio", "--ha=false",
-		"--strategy rolling"} {
+		"--strategy rolling", `--build-arg VERSION="$TAG"`} {
 		require.Contains(t, command, option)
 	}
 	text := withoutComments(t, productionWorkflow)
@@ -207,5 +209,7 @@ func TestProductionWorkflowDeploysOnlyCheckedTags(t *testing.T) {
 	// Staging's token and target never deploy production, and production's token never deploys staging
 	require.NotContains(t, text, "secrets.FLY_API_TOKEN")
 	require.NotContains(t, strings.ToLower(text), "staging")
+	// The workflow never lets a server with no control admin start new
+	require.NotContains(t, text, "ALLOW_SETUP")
 	require.NotContains(t, withoutComments(t, stagingWorkflow), "PRODUCTION")
 }

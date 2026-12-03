@@ -84,10 +84,25 @@
        that the last release's DBs migrate to the current schema, comparing each DB's `Schema` with a new one's as
        `cmd/try_migrate_or_delete` does
 
+1. P1: T1D Carer (`main`) has no push code, so an alarm push to `t1dcarer` reaches no phone: its alarms sound only
+       while the app is open. Add the registration to T1D Carer (`docs/clients/t1dcarer.md`, `docs/go_live.md`)
+1. P1: A Nightscout backfill that stops at its 50 seconds leaves the treatments or device statuses of its range not
+       copied, and the next backfill starts before that range, as the readings were copied. Go on from where it
+       stopped, for each collection
+1. P2: A temp target, carbs or insulin added on a data page is not a Nightscout treatment until it is in an event
+       group, so AAPS does not get it (`tests/api/nightscout/aaps/go_live_34.http`)
+1. P3: The Nightscout API refuses the `eventType` `Mbg`, `Temporary Target Cancel`, `Temp Basal Start` and
+       `Temp Basal End` (400), which AAPS reads and Nightscout keeps
+
 ## Build these things
 
 1. Control pages:
     1. P3: Control Page to verify backup_key, and regenerate a backup_key
+
+1. Connectors:
+    1. P2: A Nightscout backfill that fails keeps nothing to start from: the next fetches the same days from their
+       start, so an old site too slow for a range in 50 seconds never backfills (a smaller `BACKFILL_DAYS` helps).
+       Backfill a day at a time, newest first with each day's entries last, so each press keeps the days it finished
 
 1. Site usability:
     1. P5: The dose and carbs boxes of the add and details forms open a phone's full keyboard, as they take a
@@ -96,7 +111,9 @@
 1. Migrations (from the audit of what happens when one fails):
     1. P1: Decide the deploy tools from the gaps in `docs/deploy.md`, which lists each way a deploy can fail and what
        fixes it, starting with an unavailable site (seeing why, trying a fix on a copy, and restoring, forcing back,
-       disabling or deleting it) and a missing control DB starting a new server in setup
+       disabling or deleting it)
+    1. P2: `update.sh` asks `/ready` after the health check passes, and rolls back a server that is in setup or whose
+       version is not the deployed one
 
 
 1. Tests:
