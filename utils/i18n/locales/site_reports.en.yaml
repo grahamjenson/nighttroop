@@ -106,7 +106,7 @@ site:
       high: "High"
       each_day: "Each day"
       each_day_help: "Each day's interventions, with its time in range as a line."
-      each_day_tap: "Point at a day to see its numbers, or tap it to open its report."
+      each_day_tap: "Point at a day to see its numbers, or tap it to open its AGP report."
       each: "Each intervention"
       none: "No interventions in this period."
       time: "Time"
