@@ -22,6 +22,20 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   Prints `cannot create server config` with why, and does not panic.
 - Production or staging: does not start if `KEY_SETS` holds a public key from `.env.dev` or `.env.test`. Says to make
   new keys with `cmd/keysets/create_keysets.go`.
+- Key roll (`docs/deploy/roll_keys.md`): each key set of `KEY_SETS` can hold more than one key.
+  - The primary key encrypts and signs. Each key decrypts and verifies.
+  - `cmd/keysets/roll_keysets.go` prints `KEY_SETS` with a new primary key in the encryption, file and JWT key sets.
+    The MAC key set does not change: host MACs and the control DB replica key stay the same.
+  - With `-drop-old` it prints `KEY_SETS` without the old encryption and JWT keys. The file key set keeps each key.
+  - Each start encrypts again, with the primary key, each stored secret that an older key encrypted: connector
+    credentials, Push Credentials, push tokens, TOTP secrets, and emails. It logs the count.
+    - It changes only the ciphertext. No identity is signed out. A verified email stays verified.
+    - A second start moves nothing. A start that stops part way leaves each secret readable.
+  - With both keys, and after the old keys are removed: sign in, TOTP, connectors, pushes and backups work.
+  - A sign-in from before the roll works until the old JWT key is removed. Then the person signs in again.
+  - A Nightscout token from before the roll works after the old keys are removed, as a token and as its SHA1.
+  - If no key of `KEY_SETS` decrypts a stored secret, the start pages the admin with an SMS and names each secret
+    (column, site, row, connector). The secret is not changed. When `KEY_SETS` has the key again, it works.
 - If the jobs DB or the logs DB does not open, the server removes it, makes an empty one, logs an error, and starts.
 - If the DBs' disk has less than 100 MB free at start, the server makes room from what it makes again:
   - It removes its local copies of the backups. If the disk is still short, it removes the logs DB.

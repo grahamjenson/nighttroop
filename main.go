@@ -422,6 +422,7 @@ func openControlDB(ctx context.Context, serverConfig *config.ServerConfig, s3Cli
 		// The control DB is open, so the sites are served from it, without S3
 		turnS3Off(serverConfig, admin, config.S3OffReplication, "The control DB's replication could not start, so S3 is off: nothing is replicated or backed up", err)
 	}
+	reEncryptSecrets(ctx, controlDB, admin)
 	// A site whose DB is missing or does not open is unavailable, so the server starts without it and serves the rest
 	// while it is restored from its backup, tried again for about an hour, then the admin is paged
 	go controlDB.KeepRestoringUnavailableSites(ctx, s3Client.DownloadFilesFromS3, db.RestoreRetries, setupPagerDuty(serverConfig).Admin)
@@ -441,6 +442,18 @@ func openControlDB(ctx context.Context, serverConfig *config.ServerConfig, s3Cli
 		fmt.Printf("######## SET UP NIGHTTROOP ########\nOpen %s and enter the setup code: %s\n###################################\n", serverConfig.SetupURL(), code)
 	}
 	return controlDB, nil
+}
+
+// reEncryptSecrets moves the stored secrets an older key of KEY_SETS encrypted to its primary key, and logs how many,
+// so a start after a key roll (docs/deploy/roll_keys.md) finishes it. Secrets no key of KEY_SETS decrypts page the
+// admin, by name: the server serves without them, and reads them again once KEY_SETS has their key back.
+func reEncryptSecrets(ctx context.Context, controlDB *db.ControlDB, admin page.Func) {
+	moved, unreadable, err := controlDB.ReEncryptSecrets(ctx)
+	if err != nil || len(unreadable) > 0 {
+		admin(ctx, page.SMS, "KEY_SETS cannot decrypt stored secrets: put back the KEY_SETS that has their key", "re-encrypted", moved, "unreadable", len(unreadable), "secrets", unreadable, "error", err)
+		return
+	}
+	slog.Info("Stored secrets are all encrypted with the primary key of KEY_SETS", "re-encrypted", moved)
 }
 
 // shutdown stops serving HTTP, within 5 seconds, then the background jobs, backs the sites up to S3 a last time, and

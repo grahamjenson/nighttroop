@@ -30,7 +30,8 @@ the same.
 | `KEY_SETS` | `nighttroop.env` | No. Keep it in a password manager. | Every encrypted credential and S3 backup |
 
 `KEY_SETS` encrypts the site backups, and its MAC key makes the SSE-C key of the control DB's replica, so a new
-primary MAC key cannot read the replica made before it. With bucket versioning, S3 keeps replaced files 90 days
+primary MAC key cannot read the replica made before it. To move to new keys, see [Roll `KEY_SETS`](deploy/roll_keys.md):
+a roll keeps the MAC key and every key that made a backup. With bucket versioning, S3 keeps replaced files 90 days
 (control) or 30 days (sites). The stores that take SSE-C include AWS S3, Cloudflare R2 and Backblaze B2.
 
 ## Production update
@@ -350,7 +351,8 @@ again.
 
 | Problem | Result | Fix |
 | --- | --- | --- |
-| `KEY_SETS` is changed, cut short or lost | Encrypted credentials (Dexcom, Nightscout) and S3 backups cannot be decrypted | Put back the old value from the password manager. **Gap:** No way to move to new keys yet (TODOs: *Test rolling a new keyset*). |
+| `KEY_SETS` is cut short | The server does not start: `KEY_SETS cannot be read` | Set the full value from the password manager. |
+| `KEY_SETS` is replaced or lost, or its old keys are removed too early | The server starts and pages the admin with an SMS: `KEY_SETS cannot decrypt stored secrets`, with each secret named. Connectors, pushes and TOTP sign-ins stop. Nightscout tokens of apps work. S3 backups of a lost file key, and the control DB replica of a lost MAC key, cannot be read. | Put back the old value from the password manager. Nothing is lost. To move to new keys, [roll `KEY_SETS`](deploy/roll_keys.md). |
 | A migration on `main` was edited, not added, after the first production deploy | DBs past it never get the change. Old and new DBs differ. | CI refuses it when `data/sql/MIGRATIONS_FROZEN` exists. **Gap:** It does not exist yet (TODOs P0). |
 | A migration is slow on big tables | The start takes more than `HEALTH_TIMEOUT` (1800 seconds) and rolls back | Increase `HEALTH_TIMEOUT`, or make the migration cheaper. **Gap:** Nothing measures a migration on a large DB before it ships. |
 | The VPS stops during a deploy | The current step is half done | Start the VPS, then `docker compose up -d`. If `./data` is damaged, put back the newest `backups/data-*.tar.gz`. |
@@ -394,6 +396,7 @@ Failures with no fix except a shell on the server, or none. Choose the tools fro
 6. **Fix forward is the only way back** ([fix forward](#after-a-version-serves-fix-forward)), and nothing measures
    migrations on large DBs first.
 7. **The migrations are not frozen**, because there is no production deploy yet.
-8. **No way to move to a new `KEY_SETS`.**
+8. **The MAC key set and old file keys of `KEY_SETS` cannot be replaced** ([Roll `KEY_SETS`](deploy/roll_keys.md#limits)).
+   The encryption and JWT keys can.
 9. **A slow start rolls back**: the Docker start period is fixed ([step 6](#step-6-wait-for-a-healthy-server)).
 11. **Fly behaviour when a staging deploy fails its health check** ([staging](#staging-deploy)).

@@ -411,6 +411,66 @@ func (m *VerifyControlIdentityEmailParams) SetID(v int64) {
 	m.ID = v
 }
 
+// GetType returns the Type value.
+func (m MoveConnectorPasswordParams) GetType() consts.ConnectorType {
+	return m.Type
+}
+
+// GetType returns the Type value.
+func (m MoveConnectorURLOrUsernameParams) GetType() consts.ConnectorType {
+	return m.Type
+}
+
+// GetID returns the ID value.
+func (m MoveControlIdentityEmailParams) GetID() int64 {
+	return m.ID
+}
+
+// SetID sets the ID value and returns the updated MoveControlIdentityEmailParams.
+func (m *MoveControlIdentityEmailParams) SetID(v int64) {
+	m.ID = v
+}
+
+// GetID returns the ID value.
+func (m MoveControlIdentityTOTPParams) GetID() int64 {
+	return m.ID
+}
+
+// SetID sets the ID value and returns the updated MoveControlIdentityTOTPParams.
+func (m *MoveControlIdentityTOTPParams) SetID(v int64) {
+	m.ID = v
+}
+
+// GetID returns the ID value.
+func (m MovePushCredentialSecretParams) GetID() int64 {
+	return m.ID
+}
+
+// SetID sets the ID value and returns the updated MovePushCredentialSecretParams.
+func (m *MovePushCredentialSecretParams) SetID(v int64) {
+	m.ID = v
+}
+
+// GetID returns the ID value.
+func (m MovePushRegistrationTokenParams) GetID() int64 {
+	return m.ID
+}
+
+// SetID sets the ID value and returns the updated MovePushRegistrationTokenParams.
+func (m *MovePushRegistrationTokenParams) SetID(v int64) {
+	m.ID = v
+}
+
+// GetID returns the ID value.
+func (m MoveSiteIdentityTOTPParams) GetID() int64 {
+	return m.ID
+}
+
+// SetID sets the ID value and returns the updated MoveSiteIdentityTOTPParams.
+func (m *MoveSiteIdentityTOTPParams) SetID(v int64) {
+	m.ID = v
+}
+
 // GetIdentityID returns the IdentityID value.
 func (m CreateSiteIdentityPasskeyParams) GetIdentityID() int64 {
 	return m.IdentityID
