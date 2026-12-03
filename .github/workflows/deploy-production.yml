@@ -1,0 +1,128 @@
+name: Deploy production
+
+# Deploys a version tag (v1.2.3) to the production Nighttroop on Fly.io, when the tag is pushed or when run by hand
+# with the tag's name. It deploys only a tag whose commit is on main and passed CI there, with every database kept:
+# see docs/deploy/prod_flyio/README.md. It does nothing until the repository variable PRODUCTION_FLYIO_APP names the
+# Fly app, and needs the secret PRODUCTION_FLY_API_TOKEN, a deploy token of that app only. Staging's FLY_API_TOKEN is
+# never read here, so a staging token cannot deploy production.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The version tag to deploy, such as v1.2.3
+        required: true
+
+permissions:
+  contents: read
+  actions: read # to read the CI run of the tag's commit
+
+jobs:
+  deploy:
+    # Run by hand, only from main, so the checks below are the ones on main and not a branch's copy of this file
+    if: vars.PRODUCTION_FLYIO_APP != '' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
+    # One deploy at a time, each left to finish: a second tag waits for the first to be deployed and checked
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    # The GitHub environment, which can limit the token to main and v* tags and ask for a reviewer (README.md, step 9)
+    environment: production
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      APP: ${{ vars.PRODUCTION_FLYIO_APP }}
+      CONFIG: docs/deploy/prod_flyio/fly.toml
+      FLY_API_TOKEN: ${{ secrets.PRODUCTION_FLY_API_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Refuse a name that is not a version tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::$TAG is not a version tag such as v1.2.3"; exit 1; }
+          [ -n "$FLY_API_TOKEN" ] || { echo "::error::The secret PRODUCTION_FLY_API_TOKEN is not set"; exit 1; }
+
+      # The tag itself, never a branch of the same name, with main's history to find the commit in
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+
+      - name: Refuse a tag that is not on main
+        run: |
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          git merge-base --is-ancestor HEAD origin/main ||
+            { echo "::error::$TAG ($(git rev-parse HEAD)) is not on main, so it is not deployed"; exit 1; }
+
+      # CI runs on each push to main, for the last commit of the push. A run still going is waited for, up to an hour.
+      - name: Refuse a tag whose commit did not pass CI on main
+        run: |
+          sha=$(git rev-parse HEAD)
+          for _ in $(seq 120); do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&branch=main&event=push&per_page=1" \
+              --jq '.workflow_runs[0] | "\(.status) \(.conclusion)"')
+            case "$run" in
+              "completed success") echo "CI passed on main for $sha"; exit 0 ;;
+              "completed "*|"null null") break ;;
+            esac
+            echo "CI is $run for $sha, waiting"; sleep 30
+          done
+          echo "::error::CI did not pass on main for $TAG ($sha): its run is '$run'. Tag a commit that CI passed."
+          exit 1
+
+      - name: Refuse a config with a value not filled in
+        run: |
+          ! grep -n 'CHANGE_ME' "$CONFIG" || { echo "::error::$CONFIG still has CHANGE_ME values"; exit 1; }
+
+      - uses: superfly/flyctl-actions/setup-flyctl@98172f70657cb3e15db199af139be99bd3e61200 # master on 2026-11-11
+
+      # Without KEY_SETS the server does not start; without the S3 secrets it starts and backs nothing up, silently
+      - name: Refuse an app without its keys or its backups
+        run: |
+          secrets=$(flyctl secrets list --app "$APP")
+          for name in KEY_SETS S3_URL S3_BUCKET S3_ACCESS_KEY S3_SECRET_KEY; do
+            grep -qw "$name" <<<"$secrets" || { echo "::error::The Fly app has no secret $name"; exit 1; }
+          done
+
+      # What runs now, to go back to. Empty on the first deploy.
+      - name: Note the running image
+        run: |
+          echo "PREVIOUS_IMAGE=$(flyctl releases --app "$APP" --json | jq -r '.[0].ImageRef // empty')" >> "$GITHUB_ENV"
+          echo "DEPLOY_STARTED=true" >> "$GITHUB_ENV"
+
+      # From the repository's root, the build context, with the production config and the flyio target, which keeps
+      # every database. One machine, as each has its own data. The image is kept as registry.fly.io/<app>:<tag>.
+      - name: Deploy
+        run: >-
+          flyctl deploy . --app "$APP" --config "$CONFIG" --dockerfile Dockerfile --build-target flyio --remote-only
+          --ha=false --strategy rolling --image-label "$TAG" --env DEPLOYMENT="$APP"
+
+      # From outside, with no credentials: the server is healthy on its host name, the public page and the control
+      # plane answer, and the certificates of the site and Nightscout API wildcards are valid. Then Fly must have
+      # exactly one machine, started: a second would have its own, empty databases.
+      - name: Check the release
+        run: |
+          host=$(sed -n 's/^ *HOST_NAME *= *"\(.*\)"$/\1/p' "$CONFIG")
+          for _ in $(seq 30); do
+            health=$(curl -sS --max-time 10 "https://$host/health" || true)
+            [ "$health" = '{"status":"ok"}' ] && break
+            echo "https://$host/health answered '$health', waiting"; sleep 10
+          done
+          [ "$health" = '{"status":"ok"}' ] || { echo "::error::https://$host/health is not ok: '$health'"; exit 1; }
+          curl -sSf --max-time 10 -o /dev/null "https://$host/" || { echo "::error::The public page fails"; exit 1; }
+          curl -sSfL --max-time 10 -o /dev/null "https://control.$host/login" || { echo "::error::The control plane fails"; exit 1; }
+          for name in "deploycheck.$host" "deploycheck.ns.$host"; do
+            curl -sS --max-time 10 -o /dev/null "https://$name/" || { echo "::error::https://$name has no valid certificate"; exit 1; }
+          done
+          machines=$(flyctl machine list --app "$APP" --json)
+          [ "$(jq -r 'map(.state) | join(",")' <<<"$machines")" = "started" ] ||
+            { echo "::error::Fly must have exactly one machine, started: $(jq -c 'map({id, state})' <<<"$machines")"; exit 1; }
+
+      # Fly does not go back by itself: the machine stays on the new version, out of the proxy, and the sites are down
+      - name: Say how to go back
+        if: failure() && env.DEPLOY_STARTED == 'true'
+        run: |
+          {
+            echo "## The production deploy of $TAG failed"
+            echo "Fly does not go back to the version before. Read \`fly logs --app $APP\`, then see"
+            echo "docs/deploy/prod_flyio/README.md (Roll back). The image before was: \`${PREVIOUS_IMAGE:-not known}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

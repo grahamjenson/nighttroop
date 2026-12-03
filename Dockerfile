@@ -46,5 +46,13 @@ RUN apk add --no-cache su-exec
 COPY cmd/try_migrate_or_delete/staging_start.sh /usr/local/bin/staging_start
 ENTRYPOINT ["staging_start"]
 
+# The production server on Fly.io (docs/deploy/prod_flyio), built with --build-target flyio. Fly mounts the volume owned
+# by root, so it starts as root only to give the volume to the server's user, then runs the server as that user. It
+# never deletes a database: it has no try_migrate_or_delete, and a database that cannot be migrated is kept as it is.
+FROM server AS flyio
+USER root
+RUN apk add --no-cache su-exec && rm /usr/local/bin/try_migrate_or_delete
+ENTRYPOINT ["/bin/sh", "-c", "chown nighttroop:nighttroop \"${DATA_DIR:-/data}\" && exec su-exec nighttroop nighttroop \"$@\"", "nighttroop"]
+
 # The server, the image built by default
 FROM server

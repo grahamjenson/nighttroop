@@ -63,6 +63,22 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - A staging deploy wipes every DB and its backups if one DB cannot be migrated and prepared, or has a schema different
   from a new DB's (for example, after a migration's `CHECK` was edited). Otherwise it keeps them.
 
+#### Production deploy (Fly.io)
+
+- The Deploy production workflow deploys a pushed version tag (`v1.2.3`), or a tag named in a manual run from `main`.
+  - It does nothing without the repository variable `PRODUCTION_FLYIO_APP`.
+  - It uses only the secret `PRODUCTION_FLY_API_TOKEN`, never staging's `FLY_API_TOKEN`.
+  - It refuses a tag whose commit is not on `main`, or has no CI run on `main` that passed.
+  - It refuses a `fly.toml` with a `CHANGE_ME` value, and an app without the `KEY_SETS` and `S3_*` secrets.
+  - One deploy runs at a time.
+  - After the deploy it fails unless `/health` is ok, the public page and control sign in page answer, the site and
+    Nightscout API wildcard certificates are valid, and Fly has exactly one machine, started.
+  - A deploy that fails says the image that ran before. It does not roll back.
+- The `flyio` image gives the volume to the server user and starts the server. It never deletes a DB, and does not
+  have `try_migrate_or_delete`.
+- The production `fly.toml` keeps one machine always running, with `DATA_DIR` on its volume, and gives the server 300
+  seconds to stop.
+
 ### Country limits
 
 - With `ALLOWED_COUNTRIES` set, only those countries can create sites, sign in (sites and control) and recover.
