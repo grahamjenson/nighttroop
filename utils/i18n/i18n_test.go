@@ -52,7 +52,7 @@ var (
 		// temp target reasons suggested, which are stored as they are
 		"Enter": true, "Escape": true, "Flat": true, "Other": true, "Activity": true, "Eating Soon": true, "Hypo": true,
 		// A command to run, as it is typed
-		"docker compose logs nighttroop": true,
+		"fly logs --app &lt;app&gt;": true,
 	}
 )
 

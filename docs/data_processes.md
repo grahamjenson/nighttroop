@@ -21,7 +21,7 @@ that has no command or page yet ([Gaps](#gaps)).
 | The site's archive | S3: `<HOST_NAME>/archive/site/<letter>/<site>.tar.enc` | Yes, with `KEY_SETS` |
 | The control DB's replica | S3: `<HOST_NAME>/litestream/control` | Yes, by S3, with a key made from `KEY_SETS` (SSE-C) |
 
-The server does not encrypt the DBs on its disk. The disk's own encryption is the host's.
+The server does not encrypt the DBs on its disk. The volume's own encryption is Fly's.
 
 ## Personal data
 
@@ -42,7 +42,7 @@ The server needs no name and no email to make a site. It holds this personal dat
 | Push keys (`.p8`, service account) | Control DB, `push_credentials.secret_enc` | Encrypted |
 | Passkeys (public keys) | Control DB, `passkeys` | Not encrypted |
 | The country and city of each sign in | Logs DB, `events` | Not encrypted. No IP address is kept. |
-| The IP address of each request | The server output (`stdout`) only | As the host keeps its logs |
+| The IP address of each request | The server output (`stdout`) only | As Fly keeps its logs |
 
 - Each encrypted value is encrypted for its purpose and its site. It does not decrypt as a different value or for a
   different site (`utils/security/encryption.go`).

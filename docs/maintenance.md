@@ -64,7 +64,8 @@ The S3 banners show the state at the start only. **Gap:** S3 that fails later sh
 
 The jobs run inside the server. If the machine stops, no job runs: no sync, no alarm, no backup.
 
-**Warning:** Do not let the host stop an idle machine in production. A stopped machine checks no alarm.
+**Warning:** Do not let Fly stop an idle machine in production (`auto_stop_machines` in `fly.toml`). A stopped
+machine checks no alarm.
 
 | Job | How often | What it does | If it does not run |
 | --- | --- | --- | --- |
@@ -151,7 +152,7 @@ What uses the disk (`DATA_DIR`):
 | Jobs | About 1 minute, then only the daily stats | Jobs DB. Not backed up. |
 | Daily job stats | No limit. One row for each job each day. | Jobs DB |
 | Resource checks | 3 days | In memory. Lost at each restart. |
-| Server output (`stdout`) | As the host keeps it | The host, such as `fly logs --app <app>` |
+| Server output (`stdout`) | As Fly keeps it | Fly: `fly logs --app <app>` |
 | Sentry events | As Sentry keeps them | Sentry |
 
 - The logs DB has no IP address. The server output has the IP address of each request.
@@ -202,7 +203,7 @@ A page with the same message as an open incident does not page again.
 | A background job stops | **Job Stats** |
 | A connector fails | **Connectors** |
 | Memory, disk or CPU is high | The banner, and `Resource high` events |
-| A certificate expires | The host |
+| A certificate expires | [Certificates](#certificates) |
 
 ### What Sentry reports
 
@@ -217,10 +218,8 @@ The Sentry environment is `DEPLOYMENT`. Sentry tells a person only if an alert r
 
 ## Certificates
 
-| Host | Who renews | Check |
-| --- | --- | --- |
-| Fly.io | Fly.io, from Let's Encrypt | `fly certs list --app <app>`: each certificate is `Ready`. |
-| A VPS with Caddy ([Hostinger](deploy/hostinger/hostinger.md), [Voyager](deploy/voyager/voyager.md)) | Caddy | `docker compose logs caddy` |
+Fly.io renews the certificates, from Let's Encrypt. Each month, run `fly certs list --app <app>`: each certificate is
+`Ready`.
 
 - The server needs 3 certificates: `<HOST_NAME>`, `*.<HOST_NAME>` and `*.ns.<HOST_NAME>`.
 - A wildcard certificate renews only while its `_acme-challenge` DNS record stays
@@ -238,7 +237,7 @@ The Sentry environment is `DEPLOYMENT`. Sentry tells a person only if an alert r
 
 1. Each month, run `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`.
 2. Update each module that it reports. Run the full tests.
-3. Release a version ([deploy.md, step 0](deploy.md#step-0-release-a-version)), also if no code changed. The new
+3. Release a version ([deploy.md, production deploy](deploy.md#production-deploy)), also if no code changed. The new
    image has the newest base image and city database.
 
 - **Warning:** After an update of `github.com/benbjohnson/litestream` or `modernc.org/sqlite`, run

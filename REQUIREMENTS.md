@@ -74,6 +74,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   and readiness checks work.
 - Any Admin, of any name, keeps the server set up. Test: add an Admin, delete `admin`, restart. Sites stay online.
 - The server writes a one-time setup code to its logs. The setup page asks for it.
+  - The setup page gives the command that shows the logs of the Fly app: `fly logs --app <app>`.
   - Wrong codes are rate limited for each IP, and for all IPs at a much higher rate.
   - An error toast shows a wrong setup code or TOTP code.
 - The setup page shows the username, password and TOTP secret (with QR code) one time, and saves the admin only after
@@ -537,7 +538,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - If sites stay unavailable after their last restore try, the admin is paged with a Call.
 - If S3 is not working after the start's tries, and the server starts without it, the admin is paged with an SMS.
 - If the server does not start, or stops with an error after it started, the admin is paged with a Call.
-  - Each has one message, so a server that fails each time Docker starts it again is one incident.
+  - Each has one message, so a server that fails each time Fly starts it again is one incident.
   - A server whose S3 lock another server took stops with an error, so it pages.
   - A server told to stop, or one that restarts to use S3 again, does not page.
   - If a server is told to stop while it opens its DBs, it stops when the DBs are open. It does not serve, turn S3
@@ -2988,7 +2989,7 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
     - the control plane's banner says, in red, that S3 is not working and the server started without it;
     - the admin is paged with an SMS;
     - it tests S3 every 20 seconds;
-    - after 3 tests in a row work, it takes the lock, then stops and exits with an error, for Docker to start it
+    - after 3 tests in a row work, it takes the lock, then stops and exits with an error, for Fly to start it
       again with S3;
     - if S3 refuses the lock, it logs a warning and tests S3 again until 3 tests in a row work.
   - Production and staging need `S3_ACCESS_KEY` and `S3_SECRET_KEY`, not `minioadmin`, to start.
@@ -2999,8 +3000,8 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
     - This is the start's test upload, the versioning setup, and each read, write and delete of the lock.
     - A start then continues as for an S3 that is not working.
   - If S3 stops answering during a restore of the control DB, the restore fails after 15 minutes.
-  - The server restarts by an exit with an error, when S3 works again and when its lock is taken. Its supervisor must
-    start it again: the compose files set `restart: unless-stopped`.
+  - The server restarts by an exit with an error, when S3 works again and when its lock is taken. Fly starts it
+    again: the production `fly.toml` sets the restart policy `always`.
 
 #### S3 lock
 
@@ -3016,7 +3017,7 @@ With `S3_URL`:
   - logs an error;
   - stops replicating the control DB immediately and sends no more of it;
   - uploads no site backups;
-  - then stops and exits with an error. Docker starts it again, and it waits for the lock.
+  - then stops and exits with an error. Fly starts it again, and it waits for the lock.
 - If S3 takes a write of the lock and does not answer, or refuses it because another write is in progress, the
   server keeps its lock: the lock holds the ID of the server that wrote it.
 - If S3 refuses a write of the lock and the server cannot read the lock, the server keeps its lock and tries again.

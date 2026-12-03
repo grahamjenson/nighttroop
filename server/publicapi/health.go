@@ -9,9 +9,9 @@ import (
 	"nighttroop.t1d.nz/utils/consts"
 )
 
-// GETHealthHandler is whether the server is up and its control DB answers, for Docker's health check and deploys. A
-// server is only up once every live site's DB is opened and migrated, so update.sh rolls back a release that cannot;
-// until then main's startingHandler answers it 503 "starting".
+// GETHealthHandler is whether the server is up and its control DB answers, for Fly's health check and the deploy
+// workflows. A server is only up once every DB is opened, so a deploy of a release that cannot start fails, and Fly
+// does not go back to the release before; until then main's startingHandler answers it 503 "starting".
 func GETHealthHandler(controlDB *db.ControlDB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if controlDB.SQLiteDB.PingContext(r.Context()) != nil {

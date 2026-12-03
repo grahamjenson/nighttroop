@@ -1,4 +1,4 @@
-// The server answers its health check on the main host, which Docker and the deploy script wait on
+// The server answers its health check on the main host, which Fly's check and the deploy workflow ask
 NAME get_health
 GET http://localhost/health
 ASSERT_STATUS 200

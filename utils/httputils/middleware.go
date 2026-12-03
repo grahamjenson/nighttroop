@@ -67,7 +67,7 @@ func AddStandardMiddleware(router chi.Router, config *config.ServerConfig, contr
 	router.Use(middleware.Recoverer)
 	router.Use(middleware.RequestSize(500 * 1024)) // 500KB max body size, should be enough for any request and prevents abuse
 	router.Use(timeoutUnlessLongLived)
-	// Responses are not compressed here: the proxy in front, Fly's or Caddy's, compresses them
+	// Responses are not compressed here: the proxy in front, Fly's, compresses them
 	if controlDB != nil {
 		router.Use(RecordClientErrors(controlDB.Logs))
 	}
