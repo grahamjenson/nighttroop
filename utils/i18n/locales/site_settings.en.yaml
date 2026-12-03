@@ -241,6 +241,8 @@ site:
       reset_token: "New token & setup steps"
       reset_password_confirm: "Reset {{.Name}}'s password? Its old password and Nightscout token stop working, and it is signed out."
       reset_totp: "Reset TOTP"
+      report_link: "Report link"
+      report_link_note: "Opens the printable report with no sign in, for anyone who has the link. It works until this clinician's password is reset, or they are disabled or deleted."
       reset_totp_confirm: "Reset {{.Name}}'s TOTP? Codes from its old secret stop working, and it is signed out."
       delete: "Delete"
       delete_confirm: "Delete {{.Name}}? Its password and tokens will stop working."

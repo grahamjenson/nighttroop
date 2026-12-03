@@ -109,8 +109,17 @@ func sheetDates(ctx context.Context, p *sitemodels.SiteSummaryPeriod) string {
 	return i18n.T(ctx, "site.reports.print.dates", i18n.Data{"Days": periodDays(p, time.Now(), first.Location()), "First": first.Format(display.DayLayout), "Last": last.Format(display.DayLayout)})
 }
 
-// clinician is whether the signed in identity is a clinician, whose only page is the printable report
+// clinician is whether the signed in identity is a clinician, whose only page is the printable report, signed in to
+// sign out, not opened by a report link
 func clinician(ctx context.Context) bool {
 	siteContext := httputils.GetSiteContext(ctx)
-	return siteContext != nil && siteContext.IdentityModel != nil && can.IdentityOnlySeeReport(siteContext.IdentityModel.Role)
+	byLink, _ := ctx.Value(byLinkKey{}).(bool)
+	return siteContext != nil && siteContext.IdentityModel != nil && can.IdentityOnlySeeReport(siteContext.IdentityModel.Role) && !byLink
+}
+
+type byLinkKey struct{}
+
+// ByLink is ctx of a report opened by a clinician's report link, with no sign in, so nothing to sign out of
+func ByLink(ctx context.Context) context.Context {
+	return context.WithValue(ctx, byLinkKey{}, true)
 }
