@@ -1837,6 +1837,9 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - Nightscout and virtual:
   - Also refetch the last 2 days, to fill gaps (as after a deploy), and the toast says so.
   - No device status older than 30 days. Other records: any age.
+  - A Nightscout backfill copies device statuses, then treatments, then glucose readings.
+  - If a Nightscout backfill fails or has no time left, the Connectors page shows the error with the last backfill.
+    The next backfill fetches again each record the failed one did not copy.
 - Dexcom and LibreLinkUp fetch all they keep: 24 hours and 12 hours.
 - A connector with a backfill queued or running does not start another: 409.
 - A site's backfills, of all its connectors together, are limited to 1 a minute, with a burst of 2
