@@ -66,9 +66,15 @@ func (config *SecurityConfig) createJWTPrimitives() error {
 }
 
 // signJWT is a JWT of subject from issuer for audience, with claims and when it was issued in milliseconds, and when
-// it expires, after lifetime
-func (config *SecurityConfig) signJWT(subject, issuer, audience string, lifetime time.Duration, claims map[string]any) (string, time.Time, error) {
+// it expires, after lifetime. A JWT issued in the millisecond its identity's credentials changed (credentialsChangedAt)
+// is refused, as it can be from before the change, so it is issued in the next millisecond: a new device's token gets
+// a JWT sooner than that, with no password to check first.
+func (config *SecurityConfig) signJWT(subject, issuer, audience string, lifetime time.Duration, credentialsChangedAt int64, claims map[string]any) (string, time.Time, error) {
 	now := time.Now()
+	if wait := time.UnixMilli(credentialsChangedAt + 1).Sub(now); wait > 0 && wait <= time.Millisecond {
+		time.Sleep(wait)
+		now = time.Now()
+	}
 	expiresAt := now.Add(lifetime)
 	claims[IssuedAtMsClaim] = now.UnixMilli()
 	rawJWT, err := jwt.NewRawJWT(&jwt.RawJWTOptions{Subject: &subject, Issuer: &issuer, Audience: &audience,
@@ -89,8 +95,9 @@ func (config *SecurityConfig) signJWT(subject, issuer, audience string, lifetime
 
 var ControlIssuer = "control"
 
-func (config *SecurityConfig) GenerateControlJWTToken(userName string, role string) (string, time.Time, error) {
-	return config.signJWT(userName, ControlIssuer, ControlAudience, time.Hour, map[string]any{"role": role})
+// GenerateControlJWTToken is a JWT for the control admin, whose credentials last changed at credentialsChangedAt
+func (config *SecurityConfig) GenerateControlJWTToken(userName string, role string, credentialsChangedAt int64) (string, time.Time, error) {
+	return config.signJWT(userName, ControlIssuer, ControlAudience, time.Hour, credentialsChangedAt, map[string]any{"role": role})
 }
 
 // VerifyControlJWTToken is the control admin name and role a control JWT is for, and when it was issued in milliseconds
@@ -131,8 +138,9 @@ func (config *SecurityConfig) VerifyControlJWTToken(tokenStr string) (string, st
 // USER JWT
 ////
 
-func (config *SecurityConfig) GenerateUserJWTToken(subdomain string, identityName string, role string) (string, time.Time, error) {
-	return config.signJWT(identityName, subdomain, UserAudience, time.Hour, map[string]any{"role": role})
+// GenerateUserJWTToken is a JWT for the site's identity, whose credentials last changed at credentialsChangedAt
+func (config *SecurityConfig) GenerateUserJWTToken(subdomain string, identityName string, role string, credentialsChangedAt int64) (string, time.Time, error) {
+	return config.signJWT(identityName, subdomain, UserAudience, time.Hour, credentialsChangedAt, map[string]any{"role": role})
 }
 
 // VerifyUserJWTToken is the site, identity name and role a user JWT is for, and when it was issued in milliseconds
@@ -173,7 +181,8 @@ func (config *SecurityConfig) VerifyUserJWTToken(tokenStr string) (string, strin
 
 func (config *SecurityConfig) GeneratePreAuthJWTToken(subdomain string, deviceName string) (string, time.Time, error) {
 	// Issued by the site, which binds the password step to it
-	return config.signJWT(deviceName, subdomain, PreAuthAudience, 5*time.Minute, map[string]any{})
+	// Its password was checked first, which takes longer than the millisecond its credentials changed in
+	return config.signJWT(deviceName, subdomain, PreAuthAudience, 5*time.Minute, 0, map[string]any{})
 }
 
 // VerifyPreAuthJWTToken is the identity name a pre-auth JWT for the site is for, and when it was issued in milliseconds

@@ -20,7 +20,7 @@ func TestControlReadOnlyIdentityCannotChangeTheServer(t *testing.T) {
 	require.NoError(t, err)
 	// A token issued in the millisecond its credentials were made is refused, as one issued before they changed is
 	time.Sleep(2 * time.Millisecond)
-	token, _, err := config.Security.GenerateControlJWTToken("reader", string(consts.ControlRoleRead))
+	token, _, err := config.Security.GenerateControlJWTToken("reader", string(consts.ControlRoleRead), 0)
 	require.NoError(t, err)
 	siteID := site.SiteDB.Subdomain
 

@@ -3321,6 +3321,7 @@ device statuses harder:
 - If a device sends a refused Nightscout token again in 5 minutes, the server refuses it with no second password check.
 - Site sign in inputs: no placeholders. Marked not valid only after a failed attempt, until the next.
 - Devices use their Nightscout token as a token, as an API secret, or for a JWT.
+- A JWT is valid from the moment the server gives it. This includes the JWT of a device that was made or reset in the same millisecond.
 
 #### End of sessions
 

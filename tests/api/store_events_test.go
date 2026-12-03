@@ -48,7 +48,12 @@ func newEventsSite(t *testing.T) *eventsSite {
 // event stream it opens is read
 func (s *eventsSite) request(identity string, role consts.IdentityRole, method, path, body string) *http.Response {
 	t := s.t
-	jwt, _, err := s.config.Security.GenerateUserJWTToken(s.site.SiteDB.Subdomain, identity, string(role))
+	// The JWT is issued as the server issues one, after the identity's credentials last changed, as when it was made
+	var credentialsChangedAt int64
+	if row, err := s.controlDB.Queries.GetSiteIdentity(t.Context(), controldb.GetSiteIdentityParams{SiteID: s.site.SiteDB.Subdomain, Name: identity}); err == nil {
+		credentialsChangedAt = row.CredentialsChangedAt
+	}
+	jwt, _, err := s.config.Security.GenerateUserJWTToken(s.site.SiteDB.Subdomain, identity, string(role), credentialsChangedAt)
 	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	t.Cleanup(cancel)

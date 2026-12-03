@@ -40,7 +40,7 @@ func TestNS(t *testing.T) {
 	fakeApplePush(t)
 	config, controlDB, siteInformation := testutils.NewControlDBWithSite(t)
 
-	defaultJwt, _, err := config.Security.GenerateUserJWTToken(siteInformation.SiteDB.Subdomain, consts.FIRST_PWD_NAME, string(consts.IdentityRoleDevicePWDPhone))
+	defaultJwt, _, err := config.Security.GenerateUserJWTToken(siteInformation.SiteDB.Subdomain, consts.FIRST_PWD_NAME, string(consts.IdentityRoleDevicePWDPhone), 0)
 	if err != nil {
 		t.Fatalf("failed to generate JWT token: %v", err)
 	}

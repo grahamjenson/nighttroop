@@ -26,7 +26,7 @@ func TestAssumeJWTToken(t *testing.T) {
 	require.ErrorContains(t, err, "has been used")
 
 	// A sign in token is not a link to sign in
-	userToken, _, err := cfg.GenerateUserJWTToken("abcdefgh", "admin", string(consts.IdentityRoleAdmin))
+	userToken, _, err := cfg.GenerateUserJWTToken("abcdefgh", "admin", string(consts.IdentityRoleAdmin), 0)
 	require.NoError(t, err)
 	_, _, err = cfg.VerifyAssumeJWTToken(userToken, "abcdefgh")
 	require.Error(t, err)

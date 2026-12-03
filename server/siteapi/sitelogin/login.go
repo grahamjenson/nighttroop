@@ -311,7 +311,7 @@ func PostLoginFromAPI(controlDB *db.ControlDB, config *config.ServerConfig, r *h
 		return
 	}
 
-	tokenString, expiresAt, err := config.Security.GenerateUserJWTToken(siteContext.SiteID, identity.Name, string(identity.Role))
+	tokenString, expiresAt, err := config.Security.GenerateUserJWTToken(siteContext.SiteID, identity.Name, string(identity.Role), identity.CredentialsChangedAt)
 	if err != nil {
 		identityLoginErrorAPI(w, r, fmt.Errorf("invalid login attempt: %w", err))
 		return
@@ -328,7 +328,7 @@ func PostLoginFromAPI(controlDB *db.ControlDB, config *config.ServerConfig, r *h
 
 // signIn gives the browser the identity's sign in cookie, and records the sign in, how it was made and the app it is from
 func signIn(w http.ResponseWriter, r *http.Request, cfg *config.ServerConfig, identity *controldb.SiteIdentity, method string) error {
-	token, expiresAt, err := cfg.Security.GenerateUserJWTToken(identity.SiteID, identity.Name, string(identity.Role))
+	token, expiresAt, err := cfg.Security.GenerateUserJWTToken(identity.SiteID, identity.Name, string(identity.Role), identity.CredentialsChangedAt)
 	if err != nil {
 		return fmt.Errorf("failed to generate JWT token: %w", err)
 	}
