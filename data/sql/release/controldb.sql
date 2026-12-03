@@ -45,7 +45,10 @@ CREATE TABLE push_credentials (
     site_id TEXT REFERENCES sites(id), -- NULL is for every site
 
     name TEXT NOT NULL CHECK(length(name) <= 64),
-    provider TEXT NOT NULL CHECK(provider IN ('apns', 'fcm')),
+    -- consts.PushProvider (apns, fcm). The providers are not listed here, so a new one needs no migration: a credential
+    -- is kept only once push.Check passes it, which refuses a provider the code does not know, and none is sent with
+    -- (push.Send) through one it does not know
+    provider TEXT NOT NULL CHECK(length(provider) BETWEEN 1 AND 32),
     team_or_project_id TEXT NOT NULL CHECK(length(team_or_project_id) <= 64), -- APNs team ID, or Firebase project ID
     key_id TEXT CHECK(length(key_id) <= 32), -- APNs key ID; FCM has none
     secret_enc TEXT CHECK(length(secret_enc) <= 8192), -- the .p8 key or service account JSON, encrypted
@@ -63,7 +66,9 @@ CREATE TABLE push_registrations (
     identity_id INTEGER NOT NULL REFERENCES site_identities(id) ON DELETE CASCADE,
 
     app TEXT NOT NULL CHECK(length(app) <= 32), -- consts.PushApp, e.g. loop
-    provider TEXT NOT NULL CHECK(provider IN ('apns', 'fcm')),
+    -- consts.PushProvider, not listed here, as a credential's is not: push.Register keeps a registration only once
+    -- push.CheckRegistration passes it, which refuses a provider the code does not know
+    provider TEXT NOT NULL CHECK(length(provider) BETWEEN 1 AND 32),
     bundle_id TEXT NOT NULL CHECK(length(bundle_id) <= 255), -- iOS bundle ID or Android package name
     production INTEGER NOT NULL DEFAULT 1 CHECK(production IN (0, 1)), -- APNs production, else sandbox (a development build)
 
