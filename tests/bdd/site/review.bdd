@@ -81,13 +81,32 @@ ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 3
 ASSERT_COUNT #site--data--review--table tbody tr[data-review-batch] 2
 SCREENSHOT review_saved
 
+// Two days ago: a few carbs at 15:00, after 10 minutes under the urgent low, with glucose back in range near the low.
+// The signals rank two reasons: low, from the alarms, which is suggested, then prevent-low. Its second button is the
+// second ranked, with no sparkle, before meal, the first of what carbs most often are.
+POST /data/glucose {"reading": 2.5, "reading_type": "sgv", "occurred_at": {{ dayms -2 885 }}}
+POST /data/glucose {"reading": 2.5, "reading_type": "sgv", "occurred_at": {{ dayms -2 890 }}}
+POST /data/glucose {"reading": 2.5, "reading_type": "sgv", "occurred_at": {{ dayms -2 895 }}}
+POST /data/glucose {"reading": 4.6, "reading_type": "sgv", "occurred_at": {{ dayms -2 900 }}}
+POST /data/food {"carbs": 15, "occurred_at": {{ dayms -2 900 }}}
+CLICK #site--data--review-button
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 4
+ASSERT_TEXT_EQUALS #site--data--review--table>tbody>tr:last-child>td>div>span[id$="--time"] 15:00
+ASSERT_COUNT #site--data--review--table>tbody>tr:last-child>td>form>button[name="reason"] 3
+ASSERT_VISIBLE #site--data--review--table>tbody>tr:last-child>td>form>button:nth-child(1)[value="low"] [id$="--suggested"]
+ASSERT_VISIBLE #site--data--review--table>tbody>tr:last-child>td>form>button:nth-child(2)[value="prevent-low"] >> text=Prevent a low
+ASSERT_VISIBLE #site--data--review--table>tbody>tr:last-child>td>form>button:nth-child(3)[value="meal"]
+ASSERT_COUNT #site--data--review--table>tbody>tr:last-child [id$="--suggested"] 1
+ASSERT_COUNT #site--data--review--table>tbody>tr:last-child>td>form>button[class*="border-brand-gold"] 1
+SCREENSHOT review_ranked
+
 // A temp target and a profile switch for a time, with words only a person can sort, are rows too, with no reason
 // suggested. One an app's map knows, as Activity, is not.
 POST /data/temp-targets {"low_target": 7, "high_target": 7, "duration_minutes": 60, "reason": "Custom", "occurred_at": {{ itime 30 }}}
 POST /data/temp-targets {"low_target": 8, "high_target": 8, "duration_minutes": 60, "reason": "Activity", "occurred_at": {{ itime 31 }}}
 POST /data/profile-switches {"name": "Holiday", "multiplier": 0.8, "duration_minutes": 120, "occurred_at": {{ itime 50 }}}
 CLICK #site--data--review-button
-ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 5
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 6
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--temp_target--"] 1
 ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--profile_switch--"] 1
 ASSERT_TEXT_VISIBLE “Custom”
@@ -102,7 +121,7 @@ SCREENSHOT review_modes
 // A reason chosen in the menu is saved at once, with no other click
 INPUT #site--data--review--table>tbody>tr[id^="site--data--review--temp_target--"]>td>form>select prevent-low
 WAIT_VISIBLE 10 #toaster >> text=Reason saved: Prevent a low
-ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 4
+ASSERT_COUNT #site--data--review--table tbody tr[id^="site--data--review--"] 5
 
 // The dose has its reason on its own page
 CLICK #site--data--insulin-button

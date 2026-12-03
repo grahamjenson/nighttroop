@@ -20,8 +20,8 @@
        newest rows of all sites and has no query by name and time: decide where a snooze's start and end are kept
     1. P4: The summary's alarm periods use the settings as they are now, so a quiet part is by the alarms that are on
        now, not those on then
-    1. P3: The summary's alarm periods of a week take about 90 ms, as a rule is asked again at each reading:
-       make `Series.Periods` quicker over a long series
+    1. P3: A check of a site with the device battery alarm reads a day of every device's statuses, about 5 times the
+       cost of a check of the glucose alarms alone: read only the alarm's device, or each device's newest status
     1. P3: Control's SugarQL page reads glucose readings and device statuses only: it gets the other metrics with
        their loaders
 1. Cold days and thinning: not holding onto years of full data, keep only the necessary stuff.

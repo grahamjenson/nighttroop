@@ -180,21 +180,6 @@ func (s Span) String() string {
 	return fmt.Sprintf("%dm", s.Length/time.Minute)
 }
 
-// labels are the labels a rule asks of: those it names, and those whose values are its variables'
-func labels(named, variables map[string]string, vars Vars) map[string]string {
-	if len(variables) == 0 {
-		return named
-	}
-	all := maps.Clone(named)
-	if all == nil {
-		all = map[string]string{}
-	}
-	for label, name := range variables {
-		all[label], _ = vars[name].(string)
-	}
-	return all
-}
-
 // selector is a metric with its labels as a rule writes them: battery{device="phone"}, battery{device=$device}
 func selector(metric string, named, variables map[string]string) string {
 	if len(variables) == 0 {
@@ -267,7 +252,7 @@ func (q Is) eval(s *Series, at int64, vars Vars) (Truth, []string) {
 	if s.kind(q.Metric) == State {
 		hold = s.hold(q.Metric)
 	}
-	for _, k := range s.keys(q.Metric, labels(q.Labels, q.LabelVars, vars)) {
+	for _, k := range s.selected(q.Metric, q.Labels, q.LabelVars, vars) {
 		if value, ok := s.value(k, at, hold); ok {
 			any, known = any || q.Op == "" || compare(value, q.Op, q.Value.of(vars)), true
 		}
@@ -315,7 +300,7 @@ func (q Agg) eval(s *Series, at int64, vars Vars) (Truth, []string) {
 	if q.Range != (Span{}) {
 		first = at - q.Range.ms(vars)
 	}
-	keys, any, known := s.keys(q.Metric, labels(q.Labels, q.LabelVars, vars)), false, false
+	keys, any, known := s.selected(q.Metric, q.Labels, q.LabelVars, vars), false, false
 	if len(keys) == 0 && (q.Func == "count" || q.Func == "sum") {
 		return s.answer(q.Metric, compare(0, q.Op, q.Value.of(vars)), true)
 	}
@@ -397,7 +382,7 @@ func (q Window) eval(s *Series, at int64, vars Vars) (Truth, []string) {
 	// Whether an event is in the window is found without asking at each time, however long the window is
 	if is, ok := q.Of.(Is); ok && q.Quant != All && is.Metric != Hour && s.kind(is.Metric) == Event {
 		found := false
-		for _, k := range s.keys(is.Metric, labels(is.Labels, is.LabelVars, vars)) {
+		for _, k := range s.selected(is.Metric, is.Labels, is.LabelVars, vars) {
 			for _, e := range s.between(k, first, last) {
 				found = found || is.Op == "" || compare(e.value, is.Op, is.Value.of(vars))
 			}
