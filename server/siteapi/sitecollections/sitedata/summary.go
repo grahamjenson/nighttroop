@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/a-h/templ"
+	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/events"
 	"nighttroop.t1d.nz/data/sql/livedb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
@@ -194,11 +195,18 @@ func getSummary(ctx context.Context, tx *siteapiutils.CollectionTx, hours int64,
 
 // addAlarmPeriods finds when each kind of alarm's rule was true from the summary's start, with the settings in effect
 // for the identity, for the alarms turned on and those that are not. All the rules are asked of one series, which
-// reads each metric once, and only if a rule asks of it.
+// reads each metric once, and only if a rule asks of it. The parts of a period the identity had its alarm snoozed for
+// are from the site's alarm events, read once for all the alarms: those of the longest snooze before the summary's
+// start too, as one of them can end in it.
 func addAlarmPeriods(ctx context.Context, q *sitedb.Queries, summary *sitemodels.Summary, siteContext *httputils.SiteContext) *apiutils.HTTPError {
 	now, values := time.Now(), siteContext.GetSettings().Values()
 	series := siteseries.Last(ctx, q, now.Sub(time.UnixMilli(summary.Since)), now, siteContext.GetSiteTimezone())
 	summary.AlarmPeriods = []sitemodels.SummaryAlarmPeriods{}
+	recorded, err := db.AlarmEvents(ctx, q, summary.Since-alarms.MaxSnooze.Milliseconds(), now.UnixMilli(), &siteContext.IdentityModel.ID, maxRows)
+	if err != nil {
+		slog.ErrorContext(ctx, "Error finding the summary's alarm snoozes", "error", err)
+		return apiutils.ErrInternalServerError
+	}
 	// The periods of the alarms turned on: a louder alarm is before the one it quiets, so its periods are here first
 	active := map[alarms.Type][]sugarql.Period{}
 	for _, alarm := range alarms.Every(values) {
@@ -225,11 +233,34 @@ func addAlarmPeriods(ctx context.Context, q *sitedb.Queries, summary *sitemodels
 			for _, part := range quiet[n] {
 				parts = append(parts, sitemodels.SummaryAlarmQuiet{From: part.From.UnixMilli(), To: part.To.UnixMilli(), By: string(alarm.QuietedBy())})
 			}
-			kind.Periods = append(kind.Periods, sitemodels.SummaryAlarmPeriod{From: period.From.UnixMilli(), To: period.To.UnixMilli(), Quiet: parts})
+			from, to := period.From.UnixMilli(), period.To.UnixMilli()
+			kind.Periods = append(kind.Periods, sitemodels.SummaryAlarmPeriod{From: from, To: to, Quiet: parts, Snoozed: snoozedParts(recorded, kind.Type, from, to)})
 		}
 		summary.AlarmPeriods = append(summary.AlarmPeriods, kind)
 	}
 	return nil
+}
+
+// snoozedParts are the parts of an alarm's period, from from until to in ms, that the alarm was snoozed for, the
+// oldest first, from an identity's alarm events, the newest first. A snooze is from when it was made until it ends,
+// or until the alarm is snoozed again, as that snooze takes its place; parts that meet are one.
+func snoozedParts(recorded []*sitedb.AlarmEvent, alarm string, from, to int64) []sitemodels.SummaryAlarmSnooze {
+	parts := []sitemodels.SummaryAlarmSnooze{}
+	for _, event := range slices.Backward(recorded) {
+		if event.Kind != db.AlarmSnoozed || event.AlarmType != alarm || event.UntilAt == nil {
+			continue
+		}
+		start, end := max(event.OccurredAt, from), min(*event.UntilAt, to)
+		if last := len(parts) - 1; last >= 0 && parts[last].To >= start {
+			// The snooze before it ended as this one was made, so its part goes on to this one's end
+			if parts[last].To = max(start, end); parts[last].To == parts[last].From {
+				parts = parts[:last]
+			}
+		} else if start < end {
+			parts = append(parts, sitemodels.SummaryAlarmSnooze{From: start, To: end})
+		}
+	}
+	return parts
 }
 
 // maxCGMRows caps the CGM readings the current glucose is cleaned from at trendLookback of them each minute from three

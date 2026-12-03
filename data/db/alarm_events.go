@@ -64,6 +64,18 @@ func RecordAlarmEvent(ctx context.Context, q *sitedb.Queries, event sitedb.Creat
 	return q.CreateAlarmEvent(ctx, event)
 }
 
+// RecordAlarmSnoozes writes that an identity snoozed each of the alarms now, until until in ms: one event an alarm. The
+// snooze is made without its event, so one that cannot be written is logged.
+func RecordAlarmSnoozes(ctx context.Context, q *sitedb.Queries, identityID int64, types []string, until int64) {
+	now := time.Now().UnixMilli()
+	for _, alarmType := range types {
+		event := sitedb.CreateAlarmEventParams{IdentityID: identityID, AlarmType: alarmType, Kind: AlarmSnoozed, UntilAt: &until, OccurredAt: now}
+		if err := RecordAlarmEvent(ctx, q, event, nil); err != nil {
+			slog.ErrorContext(ctx, "cannot record alarm snooze", "alarm", alarmType, "error", err)
+		}
+	}
+}
+
 // AlarmEvents are the alarm events that occurred from from up to, not including, to, in ms, of one identity or, with
 // none, of the site, the newest first, at most limit of them: those that are rows, and those of the days whose rows
 // are deleted, made from the days' cold days as rows are. An event that is both is given once.

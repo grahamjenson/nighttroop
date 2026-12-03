@@ -1,6 +1,7 @@
 package site_summary_templ
 
 import (
+	"fmt"
 	"nighttroop.t1d.nz/server/components/echart"
 	"time"
 
@@ -11,12 +12,13 @@ import (
 
 // Graph draws the summary with go-echarts. When an alarm's condition was true in its time, one thin bar under the
 // times of its axis shows the most important alarm at each time, solid for an alarm that is on and outlined for one
-// that is off, as that is when it would have been active. Pointing at the bar shows the graph's tooltip of that time,
-// which names each alarm then and how long it was, and a click on a part opens its alarm on the alarms page.
+// that is off, as that is when it would have been active, and lighter where the alarm was snoozed. Pointing at the
+// bar shows the graph's tooltip of that time, which names each alarm then and how long it was, and a click on a part
+// opens its alarm on the alarms page.
 templ Graph(summary *sitemodels.Summary) {
 	{{ now := time.Now().UnixMilli() }}
 	{{ chart := graph(ctx, summary, now, site_data_templ.Location(ctx)) }}
-	{{ bar := alarmBar(summary.AlarmPeriods) }}
+	{{ bar, at := alarmBar(summary.AlarmPeriods), inLocation(site_data_templ.Location(ctx)) }}
 	<div class="@container relative">
 		if len(bar) > 0 {
 			// The bar is between the graph's times and its legend, with the margins of the graph's grid, which on a phone
@@ -29,8 +31,11 @@ templ Graph(summary *sitemodels.Summary) {
 						href={ templ.SafeURL(path) }
 						data-alarm={ span.Type }
 						aria-label={ alarmLabel(ctx, span.Type, span.Enabled) }
-						class={ "absolute inset-y-0 block min-w-[3px]", alarmClass(span.Type, span.Enabled) }
-						style={ alarmSpanStyle(summary, span, now, inLocation(site_data_templ.Location(ctx))) }
+						data-snoozed?={ span.Snoozed }
+						data-from={ fmt.Sprint(at(span.From)) }
+						data-to={ fmt.Sprint(at(span.To)) }
+						class={ "absolute inset-y-0 block min-w-[3px]", alarmClass(span.Type, span.Enabled), snoozedClass(span.Snoozed) }
+						style={ alarmSpanStyle(summary, span, now, at) }
 						{ nav.Attributes(path)... }
 					></a>
 				}

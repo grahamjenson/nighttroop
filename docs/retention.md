@@ -194,7 +194,7 @@ does not change.
 | --- | --- | --- | --- |
 | `started` | The alarm becomes active | The rule (`rule`) and the settings that made it true (`vars`) | The alarm check |
 | `cleared` | The alarm stops | None | The alarm check |
-| `snoozed` | The identity snoozes the alarm until `until_at` | None | Not built |
+| `snoozed` | The identity snoozes the alarm until `until_at` | None | The alarm banner, and a Nightscout ack |
 | `pushed` | The server sends, or cannot send, a push notification of the alarm | The registration (`registration_id`, `app`), `notification` (`started`, `repeated`, `cleared`), `collapse_id`, and `error` if not sent | The alarm check, after it |
 
 - **Hot for 7 days** (`retention.AlarmEventsHotDays`), as a device status is. If `RETENTION_HOT_DAYS` is less than

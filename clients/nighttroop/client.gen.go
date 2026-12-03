@@ -818,6 +818,12 @@ type SummaryAlarmPeriod struct {
 		From *int64  `json:"from,omitempty"`
 		To   *int64  `json:"to,omitempty"`
 	} `json:"quiet,omitempty"`
+
+	// Snoozed The parts of the period the signed in identity had the alarm snoozed for, the oldest first, from the snoozes recorded in the site's alarm events
+	Snoozed *[]struct {
+		From *int64 `json:"from,omitempty"`
+		To   *int64 `json:"to,omitempty"`
+	} `json:"snoozed,omitempty"`
 	To *int64 `json:"to,omitempty"`
 }
 

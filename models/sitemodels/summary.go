@@ -56,7 +56,7 @@ type Summary struct {
 }
 
 // SummaryAlarmPeriods are the times one kind of alarm's condition was true, the oldest first. A snooze and a repeat
-// change what was heard, not these.
+// change what was heard, not these: a period says the parts of it that were snoozed.
 type SummaryAlarmPeriods struct {
 	// Type is its kind, as urgent_low
 	Type   string `json:"type"`
@@ -73,6 +73,15 @@ type SummaryAlarmPeriod struct {
 	// Quiet are the parts of it the alarm did not sound for, the oldest first, as a louder alarm that quiets it was
 	// active then too. An alarm that is off has none.
 	Quiet []SummaryAlarmQuiet `json:"quiet"`
+	// Snoozed are the parts of it the identity had the alarm snoozed for, the oldest first, from the alarm events
+	// recorded as it snoozed it: each from when it snoozed it until the snooze or the period ended
+	Snoozed []SummaryAlarmSnooze `json:"snoozed"`
+}
+
+// SummaryAlarmSnooze is a time, in milliseconds, an alarm was snoozed from and until
+type SummaryAlarmSnooze struct {
+	From int64 `json:"from"`
+	To   int64 `json:"to"`
 }
 
 // SummaryAlarmQuiet is a time, in milliseconds, an alarm was quiet from and until, and By the kind of the louder alarm

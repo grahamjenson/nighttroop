@@ -154,3 +154,26 @@ func TestADayOfTooManyAlarmEventsKeepsTheMostImportant(t *testing.T) {
 	require.Less(t, kept["device_battery started"], 12)
 	require.Equal(t, float64(day.Add(time.Duration(3*(kept["device_battery started"]-1))*time.Minute).UnixMilli()), last["device_battery started"])
 }
+
+// A snooze of some of an identity's alarms writes one snoozed event for each, now, with when the snooze ends
+func TestRecordAlarmSnoozes(t *testing.T) {
+	_, _, site := testutils.NewControlDBWithSite(t)
+	ctx, q := t.Context(), site.SiteDB.Queries()
+	before := time.Now().UnixMilli()
+	until := time.Now().Add(30 * time.Minute).UnixMilli()
+	db.RecordAlarmSnoozes(ctx, q, 7, []string{"urgent_low", "low"}, until)
+	db.RecordAlarmSnoozes(ctx, q, 8, nil, until)
+	events, err := db.AlarmEvents(ctx, q, before, time.Now().UnixMilli()+1, nil, 100)
+	require.NoError(t, err)
+	require.Len(t, events, 2)
+	snoozed := []string{}
+	for _, event := range events {
+		require.Equal(t, int64(7), event.IdentityID)
+		require.Equal(t, db.AlarmSnoozed, event.Kind)
+		require.Equal(t, until, *event.UntilAt)
+		require.Nil(t, event.DetailsJson)
+		require.GreaterOrEqual(t, event.OccurredAt, before)
+		snoozed = append(snoozed, event.AlarmType)
+	}
+	require.ElementsMatch(t, []string{"urgent_low", "low"}, snoozed)
+}
