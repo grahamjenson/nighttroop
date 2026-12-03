@@ -127,7 +127,7 @@ control:
     submit: "Sign In"
   setup:
     title: "Set up Nighttroop"
-    intro: "Nothing can be used until the control admin is made. The server printed a setup code to its logs when it started; with Docker, find it with"
+    intro: "Nothing can be used until the control admin is made. The server printed a setup code to its logs when it started; on Fly.io, find it with"
     intro_end: "."
     code: "Setup code"
     continue: "Continue"

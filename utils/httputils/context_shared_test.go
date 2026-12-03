@@ -10,7 +10,7 @@ import (
 )
 
 func TestClientIP(t *testing.T) {
-	// Loopback, as by default, and Caddy's address on its Docker network
+	// Loopback, as by default, and a proxy's address on a private network
 	trusted := []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32"), netip.MustParsePrefix("::1/128"), netip.MustParsePrefix("172.30.0.2/32")}
 	tests := []struct {
 		name       string
@@ -29,8 +29,8 @@ func TestClientIP(t *testing.T) {
 		{"fly client ip from trusted proxy ignored off fly", false, "172.30.0.2:1234", map[string]string{"Fly-Client-IP": "198.51.100.7"}, "172.30.0.2"},
 		{"forwarded from trusted proxy", false, "127.0.0.1:1234", map[string]string{"X-Forwarded-For": "6.6.6.6, 198.51.100.7"}, "198.51.100.7"},
 		{"forwarded from untrusted peer", false, "203.0.113.5:1234", map[string]string{"X-Forwarded-For": "198.51.100.7"}, "203.0.113.5"},
-		{"forwarded from trusted docker proxy", false, "172.30.0.2:1234", map[string]string{"X-Forwarded-For": "198.51.100.7"}, "198.51.100.7"},
-		{"forwarded from another container", false, "172.30.0.3:1234", map[string]string{"X-Forwarded-For": "198.51.100.7"}, "172.30.0.3"},
+		{"forwarded from trusted private network proxy", false, "172.30.0.2:1234", map[string]string{"X-Forwarded-For": "198.51.100.7"}, "198.51.100.7"},
+		{"forwarded from another private network peer", false, "172.30.0.3:1234", map[string]string{"X-Forwarded-For": "198.51.100.7"}, "172.30.0.3"},
 		{"forwarded from trusted ipv6 proxy", false, "[::1]:1234", map[string]string{"X-Forwarded-For": "2001:db8::7"}, "2001:db8::7"},
 		{"forwarded from ipv4 mapped trusted proxy", false, "[::ffff:127.0.0.1]:1234", map[string]string{"X-Forwarded-For": "198.51.100.7"}, "198.51.100.7"},
 		// chi skips each trusted hop, so a client behind two of the server's proxies is not taken for the first

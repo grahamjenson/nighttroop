@@ -1,6 +1,7 @@
-# The server is one static binary, as its SQLite is pure Go. It runs on Alpine for its CA certificates and busybox
-# wget, which the health check uses. The keyset tools are built beside it, so a server needs no Go to make or roll keys, and
-# try_migrate_or_delete, which the staging server opens its databases with before it starts.
+# The server is one static binary, as its SQLite is pure Go. It runs on Alpine for its CA certificates. The keyset
+# tools are built beside it, so a server needs no Go to make or roll keys, and try_migrate_or_delete, which the staging
+# server opens its databases with before it starts. Fly.io builds and runs the staging and flyio targets below, and
+# checks the server's health as their fly.toml says, so the image has no HEALTHCHECK of its own.
 FROM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -35,10 +36,6 @@ WORKDIR /app
 USER nighttroop
 EXPOSE 3000
 VOLUME /data
-# The server only answers its own host name, so the check sends it. A start longer than the start period, such as a big
-# restore from S3, is unhealthy until it is ready, which update.sh waits for.
-HEALTHCHECK --interval=10s --timeout=5s --start-period=120s --retries=3 \
-    CMD wget -q -O /dev/null --header "Host: ${HOST_NAME}" "http://127.0.0.1:${HOST_PORT}/health" || exit 1
 ENTRYPOINT ["nighttroop"]
 
 # The staging server on Fly.io (docs/deploy/staging_flyio), built with --build-target staging. It starts as root to take over its
@@ -57,5 +54,5 @@ USER root
 RUN apk add --no-cache su-exec && rm /usr/local/bin/try_migrate_or_delete
 ENTRYPOINT ["/bin/sh", "-c", "chown nighttroop:nighttroop \"${DATA_DIR:-/data}\" && exec su-exec nighttroop nighttroop \"$@\"", "nighttroop"]
 
-# The server, the image built by default
+# The server, the image built with no target, so that a build that names none is never staging's
 FROM server

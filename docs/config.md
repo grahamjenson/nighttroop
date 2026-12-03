@@ -22,7 +22,7 @@ The server reads environment variables in `utils/config/config.go`, from the fir
 | `HOST_PROTOCOL` | `https` | `http` or `https`, for links and cookies. `http` only in development (which allows only `http`) and test. |
 | `DATA_DIR` | `./.dbs` | The SQLite DBs (`db/`) and backups that wait to upload (`backup/`). |
 | `ALLOW_SETUP` | Not set | Production only. `true` lets a server with no control admin start, in setup. Without it, that server does not start, because a server that lost its data looks the same as a new one. Set it for the first start of a new server. Remove it when the server is set up. With site DBs in `DATA_DIR`, a server with no control admin never starts. |
-| `DEPLOYMENT` | `development` | This server's own name (examples: `staging-nz`, `prod-voyager`): its Sentry environment, in its startup log. `MODE` sets how it operates. |
+| `DEPLOYMENT` | `development` | This server's own name (examples: `staging-nz`, `prod-nz`): its Sentry environment, in its startup log. `MODE` sets how it operates. |
 | `OPERATOR_NAME` | `T1DNZ` in development and test. Required in production and staging, so no server names the project's operator by mistake. | Who runs this server, in the terms of service and privacy policy. |
 | `SUPPORT_EMAIL` | `nighttroop@t1d.nz` in development and test. Required in production and staging. | How users contact the operator: every page's footer, the terms of service and privacy policy. |
 | `FEEDBACK_URL` | Empty | Where users give feedback (examples: a Google Form, GitHub issues). If set, every page's footer and the home page link to it. |
@@ -43,9 +43,9 @@ The server reads environment variables in `utils/config/config.go`, from the fir
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `TRUSTED_PROXIES` | `127.0.0.1,::1` | Comma-separated IPs or CIDR ranges of reverse proxies (example: Caddy) whose `X-Forwarded-For` is believed: the client is the last hop before them. On Fly.io, also the only peers whose `Fly-Client-IP` is believed: set it to where Fly's proxy connects from (see the staging `fly.toml`). |
+| `TRUSTED_PROXIES` | `127.0.0.1,::1` | Comma-separated IPs or CIDR ranges of reverse proxies whose `X-Forwarded-For` is believed: the client is the last hop before them. On Fly.io, also the only peers whose `Fly-Client-IP` is believed: set it to where Fly's proxy connects from (see the staging `fly.toml`). |
 | `FLY_APP_NAME` | Unset | Set by Fly.io. Then the client IP is the `Fly-Client-IP` header, if the TCP peer is in `TRUSTED_PROXIES` and the header is an IP. Other peers (example: Fly private network machines) can set it to anything. |
-| `GEOIP_DB_PATH` | Empty. The Docker image sets its DB-IP IP to City Lite database. | A DB-IP IP to City Lite `.mmdb` file, for the city of a sign in. If missing or not readable, the built-in IP to Country Lite gives only the country. |
+| `GEOIP_DB_PATH` | Empty. The server image sets its DB-IP IP to City Lite database. | A DB-IP IP to City Lite `.mmdb` file, for the city of a sign in. If missing or not readable, the built-in IP to Country Lite gives only the country. |
 | `ALLOWED_COUNTRIES` | Empty: all | Comma-separated ISO 3166-1 alpha-2 codes (example: `NZ,AU`) of the only countries that can create sites, sign in and recover. |
 
 `ALLOWED_COUNTRIES`:
@@ -118,7 +118,7 @@ AAPS, Trio) send.
 - `S3_URL` set:
   - The server tests an upload at startup, and again over about half a minute. If it never works, a server with no
     control DB stops. A server with its control DB starts without S3, and restarts when S3 works again. It restarts by
-    an exit, so the server must run with a restart policy (see [deploy](deploy.md#step-5-start-the-new-version)).
+    an exit, and Fly starts it again (see [deploy](deploy.md#step-5-start-the-new-version)).
   - Production and staging require both keys, and do not start with `minioadmin`.
   - The server takes a lock in the bucket, so two servers do not back up to the same folder. For the lock, S3 must
     refuse a conditional write (`If-None-Match` and `If-Match`), as AWS S3 does. If it does not, the server logs an

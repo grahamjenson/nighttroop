@@ -259,7 +259,7 @@ backups: do [Check that it works](#check-that-it-works) for these.
 
 ### If a deploy fails
 
-Fly does not go back to the previous version ([deploy strategy](../../deploy.md#production-deploy-flyio)).
+Fly does not go back to the previous version ([deploy strategy](../../deploy.md#production-deploy)).
 
 - **The build fails, or a workflow check refuses the tag:** the old version continues. Nothing changed.
 - **The new version is not healthy in 10 minutes:** `fly deploy` fails. The machine stays on the new version. Fly
@@ -377,7 +377,7 @@ Each machine has its own databases, so production is one machine with one volume
 | The server is killed before its last upload (after 300 seconds) | The volume has all data. S3 misses the last hour until the next start. | The server uploads at the next start |
 | A deploy or restart | The sites are down for about 1 minute | Apps send their uploads again |
 | `KEY_SETS` is lost | No backup can be read | The password manager |
-| Fly is down, or the account is closed | The sites are down | S3 at another company. [Restore from S3](#restore-the-server-from-s3) on a new server ([Hostinger](../hostinger/hostinger.md)). |
+| Fly is down, or the account is closed | The sites are down | S3 at another company. When Fly is back, or in a new Fly account, [restore from S3](#restore-the-server-from-s3). |
 
 **Gap:** The time of a restore from S3 on Fly is not measured. Do one on a second app before you need it.
 

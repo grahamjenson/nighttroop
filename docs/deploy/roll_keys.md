@@ -112,16 +112,6 @@ Do not roll during the deploy of a new version. Do one change at a time.
 If you skip steps 7 to 13, the server works with the value of step 2 permanently. The old keys can then still read
 the stored secrets of a copy of the control DB made before the roll.
 
-## Procedure on a VPS
-
-Use the same steps, with these commands:
-
-- Steps 2 and 8, with no Go on the VPS:
-  `docker run --rm -e KEY_SETS --entrypoint roll_keysets ghcr.io/grahamjenson/nighttroop:<version>`. For step 8, add
-  `-drop-old`, and set `KEY_SETS` to the value of step 2.
-- Steps 4 and 10: change `KEY_SETS` in `/opt/nighttroop/nighttroop.env`, then run `docker compose up -d`.
-- Steps 5 and 11: `docker compose logs nighttroop | grep "Stored secrets"`.
-
 ## Checks
 
 1. The log line of step 5 is there, and there is no line `KEY_SETS cannot decrypt stored secrets`.

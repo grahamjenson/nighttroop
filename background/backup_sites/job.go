@@ -71,7 +71,7 @@ func (b *BackupSiteJobManager) SetupCron(c cron.CronScheduler) {
 }
 
 // BackupSitesNotUploaded backs up each live site not uploaded yet, such as a new or restored site, so it is in S3
-// within a tick, not once it is written to. Until then, a new VPS restored from S3 has the site in its control DB but
+// within a tick, not once it is written to. Until then, a new machine restored from S3 has the site in its control DB but
 // not its backup, and cannot start.
 func (b *BackupSiteJobManager) BackupSitesNotUploaded(ctx context.Context) {
 	if !b.ServerConfig.Status.S3Working {

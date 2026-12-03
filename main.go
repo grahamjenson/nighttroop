@@ -358,7 +358,7 @@ func restoreFromS3(ctx context.Context, serverConfig *config.ServerConfig, contr
 
 // restoreUnopened restores the control DB from its replica when the one here does not open, as a file a disk damaged,
 // and pages the admin: the one here is kept beside it. A control DB whose migration fails is left, as that is the
-// release's fault, which update.sh rolls back, and its replica has the same DB.
+// release's fault, which a fixed release mends, and its replica has the same DB.
 func restoreUnopened(ctx context.Context, serverConfig *config.ServerConfig, control *replica.Replica, admin page.Func) error {
 	path := controldb.GetPath(serverConfig)
 	if control == nil || !utils.FileExists(path) {

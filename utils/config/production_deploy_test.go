@@ -81,7 +81,7 @@ func TestProductionFlyToml(t *testing.T) {
 	// The server answers only its own host name, so a check with another is always refused
 	require.Equal(t, fly["env.HOST_NAME"], fly["http_service.checks.headers.Host"])
 
-	// The server stops on SIGTERM, and backs up before it exits: docs/deploy.md step 3 gives it 2 minutes
+	// The server stops on SIGTERM, and backs up before it exits (docs/deploy.md, step 3), so it gets 2 minutes or more
 	require.Equal(t, "SIGTERM", fly["kill_signal"])
 	killTimeout, err := strconv.Atoi(fly["kill_timeout"])
 	require.NoError(t, err)

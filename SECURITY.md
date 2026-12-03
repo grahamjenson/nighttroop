@@ -4,9 +4,8 @@ Nighttroop holds people's diabetes data, so we take security reports seriously a
 
 ## Supported versions
 
-Only the latest release and `main` get security fixes. Releases are the `v*` tags, e.g. `v1.2.3`, each published as a
-Docker image tagged with its version and `latest` (see `.github/workflows/docker.yml`). If you run your own server,
-update to the newest release to get a fix.
+Only the latest release and `main` get security fixes. Releases are the `v*` tags, e.g. `v1.2.3`. If you run your own
+server, deploy the newest release to get a fix (see [docs/deploy.md](docs/deploy.md)).
 
 ## Reporting a vulnerability
 

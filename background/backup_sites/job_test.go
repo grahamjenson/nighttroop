@@ -116,7 +116,7 @@ func TestBackupToS3BacksUpEverySitePastATicksLimit(t *testing.T) {
 	require.ElementsMatch(t, [][]string{upload(first), upload(second)}, uploads)
 }
 
-// A site made just before the server stops, not written and not uploaded by a tick yet, is uploaded as it stops: a VPS
+// A site made just before the server stops, not written and not uploaded by a tick yet, is uploaded as it stops: a machine
 // restored from S3 has the site in its control DB, so cannot start it without its backup
 func TestBackupToS3UploadsASiteNotUploadedYet(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)
@@ -153,7 +153,7 @@ func TestBackupWrittenSitesUploadsAgainAfterAFailedUpload(t *testing.T) {
 	require.GreaterOrEqual(t, *stored(t, controlDB, site).BackupUploadedAt, *stored(t, controlDB, site).BackedUpAt)
 }
 
-// A new site is uploaded on the next tick, though not written, so a VPS restored from S3 has it
+// A new site is uploaded on the next tick, though not written, so a machine restored from S3 has it
 func TestBackupSitesNotUploadedUploadsOnlyNewSites(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)
 	ctx, uploads, fail := t.Context(), [][]string{}, false
