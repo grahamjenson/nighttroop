@@ -931,7 +931,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   **Temp Target**, "Cancelled", not its range for 0 minutes.
 - A temp basal shows in **Other treatments** with its U/hr rate at its start. For a percent, this is the percent of
   the scheduled basal at its start.
-- SMBs (a loop's SMBs, Trio's `SMB` doses, Loop's automatic boluses) are marked SMB.
+- SMBs (the doses a loop gave, saved as `automatic`) are marked SMB.
 - A dose of basal insulin, as long acting insulin injected, says "basal" after its units ("14 U basal"), in the table
   and on the graph.
 - A combo bolus shows its dose given at once, then its extended dose and its time ("1.2 U + 1.8 U over 2 h").
@@ -1375,7 +1375,10 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
     - A dose of 0 is refused, except when it has an extended dose.
   - `automatic`: if a loop gave it.
     - `true`/`false` as Loop uploaded, `null` if the app does not tell.
-    - Site API returns it, ignores it on create or update.
+    - An SMB is saved as `true`: AAPS's bolus of the `type` `SMB` (in any case), and Trio's and iAPS's `SMB`
+      treatment. The Nightscout API then returns it with `automatic` `true`.
+    - Site API returns it, ignores it on create or update. If a dose is created or updated with the type `SMB`, it is
+      saved as `true`.
   - `is_basal_insulin`: if it is basal insulin, as long acting insulin injected.
     - `true`/`false` as AAPS uploaded, `true` for Juggluco's Long-Acting, `null` if the app does not tell.
     - Site API returns it, ignores it on create or update.
@@ -1947,7 +1950,7 @@ The site's DB records what happens to each alarm of each identity, in `alarm_eve
     alarm that it snoozes.
   - If the event cannot be written, the alarm is snoozed all the same, and the server logs an error.
   - The `alarm_snoozed` event of Logs & Events does not change.
-- The table also takes `pushed` events. Nothing records them yet.
+- Each alarm push records one `pushed` event. See "Alarm pushes".
 - The summary shows the snoozes of the signed in identity. See "Alarm periods".
 - No page and no API shows the other events yet, but Cold Storage, to an admin, after their day is packaged.
 - An alarm event is a row for 7 days. If `RETENTION_HOT_DAYS` is less than 7, it is a row for that number of days.
@@ -1962,6 +1965,37 @@ The site's DB records what happens to each alarm of each identity, in `alarm_eve
   - In one group, the oldest are kept first.
 - A read of the alarm events of a time range gives the rows and the events of the cold days, each one time, the
   newest first, for the site or for one identity. It gives at most 1000.
+
+#### Alarm pushes
+
+The alarm check pushes each notification of an identity's alarm to the apps that identity registered. See "Push
+registrations".
+
+- A push is sent when the alarm starts to alert, each time it repeats, and when it clears after it notified.
+  - Urgent low and urgent high repeat every 5 minutes, device battery every 30 minutes, the others every 15 minutes.
+- Only the apps that show notifications get alarm pushes: `loopfollow` and `t1dcarer`. `loop` and `trio` get none,
+  because they read a push as a remote command.
+- Only the identity's own registrations get its alarms. An identity with the alarm off gets none.
+- A snoozed alarm, an alarm that a louder alarm quiets, and a disabled identity get no push.
+- The title is the name of the alarm, as the banner has it (for example "Urgent low"). The body says that the alarm
+  started, is still active, or cleared, and the site. A cleared alarm has the title "Urgent low cleared".
+- Each push of one alarm, from its start to its clear, has the same collapse ID. Thus the device shows a repeat, and
+  then "cleared", in the place of the notification before it. The alarm's next start has a new collapse ID.
+  - The collapse ID is 32 hex characters, made from the site, the identity, the alarm and when it became active.
+  - APNs gets it as the `apns-collapse-id` header. FCM gets it as `android.collapse_key` and the notification `tag`.
+- It uses the site's push credential for the app, else the server's. With none, nothing is sent and nothing is
+  recorded.
+- Alarm pushes use the site's push limit as test pushes do: they leave half of `SITE_PUSH_PER_MINUTE_BURST` for the
+  site's Loop remote commands. If only that half is left, the alarm push is not sent.
+- Each push records one `pushed` alarm event, with `details_json`: the registration (`registration_id`, `app`, never
+  the token), `notification` (`started`, `repeated` or `cleared`), `collapse_id` and, if it was not sent, `error`.
+  - Example: `{"registration_id":1,"app":"t1dcarer","notification":"started","collapse_id":"470804ba149d6a75795ffc964143f625"}`.
+  - A push that the push limit refuses has the `error` "the site's push limit is reached".
+- A push that fails is recorded with its error, logged, and not sent again. The registration also keeps the error.
+- Pushes are sent after the check, apart from it. A slow or failing push service does not delay or fail a check.
+  - The pushes of one check of a site stop after 20 seconds. Those not sent by then are recorded as failed.
+  - The pushes of one site are sent in the order of its checks.
+- Push text is in English.
 
 ### Settings
 
@@ -2432,7 +2466,7 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
 | Temp basal                               | `type`\* (e.g. `NORMAL`, `PUMP_SUSPEND`)                                                   | AAPS       |
 | `OpenAPS Offline` (running mode)         | `mode`\* (e.g. `DISCONNECTED_PUMP`), `autoForced`\*, `reasons`\*, `originalDuration`\* (ms) | AAPS       |
 | Profile switch, effective profile switch | `originalProfileName`\*, `originalCustomizedName`\*, `originalTimeshift`\*, `originalPercentage`\*, `originalDuration`\*, `originalEnd`\* | AAPS |
-| Bolus, temp basal                        | `automatic` (true or false)                                                                | Loop       |
+| Bolus, temp basal                        | `automatic` (true or false); an SMB is saved as `true`                                     | Loop       |
 | Treatment                                | `syncIdentifier` (up to 256 characters), `insulinType`                                     | Loop       |
 | Carb entry                               | `userEnteredAt` (UTC)                                                                      | Loop       |
 | Treatment                                | `creation_date` (UTC, `.SSS`)                                                              | iAPS       |
@@ -3153,8 +3187,8 @@ Unless `RETENTION_DELETE_ROWS` is `false`, the Nightscout API makes the `treatme
   search of deleted records; a search sorted oldest first or by `srvModified`; API v3 `history`.
 - A made treatment is not found by its `_id` (404).
 
-The API makes the automatic boluses of a loop (a dose sent with `automatic` `true`, as Loop sends) from the
-`insulin_bolus` cold day:
+The API makes the automatic boluses of a loop (a dose saved with `automatic` `true`: Loop's boluses, and the SMBs
+of AAPS, Trio and iAPS) from the `insulin_bolus` cold day:
 
 - A made automatic bolus is one treatment for each 5-minute step in which the loop gave insulin.
   - Its `insulin` is the insulin of the step, less the insulin that the doses of the cold events give in the step.
@@ -3167,7 +3201,8 @@ The API makes the automatic boluses of a loop (a dose sent with `automatic` `tru
 - No bolus is made for a day if its `events` cold day, or one of the 7 days before, has `dropped` events or is not
   there. The doses of a person are then not known.
 - A search by `eventType` gives them only if `Correction Bolus` matches.
-- A bolus that a loop sends without `automatic` `true` (example: an AAPS `SMB`) is a cold event. It is made as it was.
+- A made automatic bolus has `eventType` `Correction Bolus`, whichever app sent it. The cold day keeps the insulin, not
+  the type: an AAPS `type` `SMB` or a Trio `SMB` treatment is not kept.
 - A temp basal is not made. The `basal_rate` cold day has the rate in force, but not which part was a temp basal.
 
 #### Device status thinning
@@ -3612,7 +3647,7 @@ device statuses harder:
   upload) keeps them.
 - A site sends at most `SITE_PUSH_PER_MINUTE_LIMIT` pushes a minute. More are refused (429).
 - A push with no credential to send it with does not use the limit.
-- Test pushes leave half of `SITE_PUSH_PER_MINUTE_BURST` for the site's Loop remote commands. If only that half is
+- Test pushes and alarm pushes leave half of `SITE_PUSH_PER_MINUTE_BURST` for the site's Loop remote commands. If only that half is
   left, a test push is refused (429) and a command is sent.
 
 #### Loop remote commands

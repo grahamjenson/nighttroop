@@ -35,7 +35,7 @@
        profile's, with its switches and the temp basals), so a temp basal is not told from the profile's basal: keep
        the profile's rate each 5 minutes as a new kind of cold day (no column), then make a `Temp Basal` for each run
        of steps where `basal_rate` is not it. The days whose rows are already deleted stay without
-    1. P3: A made loop's bolus is the total of its 5 minutes, with no `enteredBy`, `syncIdentifier` or `insulinType`
+    1. P3: A made automatic bolus is the total of its 5 minutes, with no `enteredBy`, `syncIdentifier` or `insulinType`
        of its own, as the insulin series does not keep them
     1. P3: A day gets the part of an extended bolus from the day before only if the day is packaged for another
        reason (it is one of the last 2 days, or has a treatment written)
@@ -120,9 +120,15 @@
 
 1. Push notifications (the control DB's `push_credentials` and `push_registrations`):
     1. P3: Add push credentials and registrations to `clients/nighttroop/openapi.json` and its client
-    1. P2: Push alarms to each identity's registered apps when one goes off, through `push.Send`, within the site's
-       push limit and, as test pushes do, leaving the part of it kept for Loop remote commands. Record each push in
-       the site DB's `alarm_events` (`kind` `pushed`, with `db.RecordAlarmEvent`)
+    1. P2: A setting for each identity, and each registration, to turn alarm pushes off: an alarm that is on is now
+       pushed to every `loopfollow` and `t1dcarer` app its identity registered
+    1. P3: Urgent alarms as time-sensitive or critical alerts (APNs `interruption-level`, which needs the app's
+       entitlement; FCM `priority` and a channel), and a sound for each alarm
+    1. P3: Alarm pushes in the identity's language (`settings.Language`), and with the reading that set the alarm off
+    1. P3: Show an identity its alarm events, with the pushes and why one was not sent
+    1. P4: Alarm pushes share the half of the push limit that test pushes use, so many test pushes can stop an alarm
+       push: give alarms their own part of the limit
+    1. P4: When the apps support it, clear an alarm's notification with a silent push, not a "cleared" one
     1. P2: Before any server credential (one with no site) is added: use it only for tokens its app registered itself,
        require its bundle IDs, and limit pushes across the server, as any site could otherwise push to any token. Then
        let the control site's Push Credentials (`POST /push-credentials`) add one with no `site_id`, which it refuses

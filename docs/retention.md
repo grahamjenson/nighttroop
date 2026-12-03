@@ -195,7 +195,7 @@ does not change.
 | `started` | The alarm becomes active | The rule (`rule`) and the settings that made it true (`vars`) | The alarm check |
 | `cleared` | The alarm stops | None | The alarm check |
 | `snoozed` | The identity snoozes the alarm until `until_at` | None | The alarm banner, and a Nightscout ack |
-| `pushed` | The server sends a push notification of the alarm | The device | Not built |
+| `pushed` | The server sends, or cannot send, a push notification of the alarm | The registration (`registration_id`, `app`), `notification` (`started`, `repeated`, `cleared`), `collapse_id`, and `error` if not sent | The alarm check, after it |
 
 - **Hot for 7 days** (`retention.AlarmEventsHotDays`), as a device status is. If `RETENTION_HOT_DAYS` is less than
   7, the rows are hot for that number of days.
@@ -355,7 +355,7 @@ API's search uses it (`SearchWithCold`):
   It has its own `_id`, its type, its time and what its events kept.
 - A search by date or by `eventType`, newest first or oldest first, has made treatments. A search by another field (carbs,
   insulin, `enteredBy`, duration) has rows only.
-- An automatic bolus of a loop is made from the insulin series (`data/db/cold_loop_doses.go`): one for each
+- An automatic bolus of a loop is made from the insulin series (`data/db/cold_automatic_doses.go`): one for each
   5-minute step, with the insulin of the step less the doses of the event list. See `REQUIREMENTS.md`,
   "Treatments of packaged days".
 - A temp basal is not made. The basal rate series does not say which part was a temp basal.

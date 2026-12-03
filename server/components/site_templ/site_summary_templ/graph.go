@@ -68,10 +68,9 @@ func legend(ctx context.Context) []map[string]any {
 	}
 }
 
-// isSMB is whether a dose is a loop's small automatic bolus, which is drawn smaller and fainter than one given by hand:
-// Trio's and iAPS's are sent as SMB, and Loop's as a bolus that is automatic
+// isSMB is whether a dose is a loop's small automatic bolus, which is drawn smaller and fainter than one given by hand
 func isSMB(d *sitemodels.SiteInsulinDose) bool {
-	return (d.DoseType != nil && strings.EqualFold(*d.DoseType, "SMB")) || (d.Automatic != nil && *d.Automatic)
+	return d.Automatic != nil && *d.Automatic
 }
 
 // extendedMinutes are the minutes a combo or extended bolus's extended dose is given over, or 0 when it has none, or

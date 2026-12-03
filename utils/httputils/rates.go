@@ -198,9 +198,9 @@ func IdentityCreateWithinRateLimit(siteContext *SiteContext) (bool, int) {
 // testPushLock is held while a test push is checked against its site's push limit and spent from it
 var testPushLock sync.Mutex
 
-// SiteTestPushWithinRateLimit spends a test push from the site's push limit, and none unless half the limit's burst is
-// left after it. That half is kept for the site's other pushes, as Loop's remote commands, so the test pushes any
-// identity with a registration sends cannot use them up. It is when to try again if refused, in seconds.
+// SiteTestPushWithinRateLimit spends a test push, or an alarm's, from the site's push limit, and none unless half the
+// burst is left after it. That half is kept for the site's other pushes, as Loop's remote commands, so the test pushes
+// any identity with a registration sends cannot use them up. It is when to try again if refused, in seconds.
 func SiteTestPushWithinRateLimit(serverConfig *config.ServerConfig, siteID string) (bool, int) {
 	limiter := serverConfig.RateLimiters.SitePushLimiter(siteID)
 	testPushLock.Lock()

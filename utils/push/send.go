@@ -24,6 +24,9 @@ type Alert struct {
 	// Data is given to the app with the alert, at the top of an APNs push, as Loop reads a remote command from it.
 	// A push with data wakes the app to act on it, and shows even in a Focus mode, as Nightscout's to Loop does.
 	Data map[string]any `json:"-"`
+	// CollapseID, when it has one, has the device show this alert in place of the one it shows with the same ID:
+	// APNs's apns-collapse-id, at most 64 bytes, and FCM's collapse key and notification tag
+	CollapseID string `json:"-"`
 }
 
 // CredentialFor is the credential a push to the registration's app is sent with, as PushCredentialFor finds it: the
@@ -78,8 +81,12 @@ func send(ctx context.Context, sec *security.SecurityConfig, credential *control
 		return fmt.Errorf("cannot decrypt the push token: %w", err)
 	}
 	if credential.Provider == consts.PushProviderFCM {
-		message, _ := json.Marshal(map[string]any{"message": map[string]any{"token": token, "notification": alert}})
-		return DefaultFCM.Send(ctx, credential.ID, secret, credential.TeamOrProjectID, message)
+		message := map[string]any{"token": token, "notification": alert}
+		if alert.CollapseID != "" {
+			message["android"] = map[string]any{"collapse_key": alert.CollapseID, "notification": map[string]any{"tag": alert.CollapseID}}
+		}
+		packed, _ := json.Marshal(map[string]any{"message": message})
+		return DefaultFCM.Send(ctx, credential.ID, secret, credential.TeamOrProjectID, packed)
 	}
 	if credential.Provider != consts.PushProviderAPNs {
 		return fmt.Errorf("pushes through %s are not sent", credential.Provider)
@@ -99,5 +106,5 @@ func send(ctx context.Context, sec *security.SecurityConfig, credential *control
 	body["aps"] = aps
 	payload, _ := json.Marshal(body)
 	signer := Signer{ID: credential.ID, TeamID: credential.TeamOrProjectID, KeyID: *credential.KeyID, Key: key}
-	return DefaultAPNs.Send(ctx, signer, token, registration.BundleID, registration.Production, payload)
+	return DefaultAPNs.Send(ctx, signer, token, registration.BundleID, registration.Production, payload, alert.CollapseID)
 }

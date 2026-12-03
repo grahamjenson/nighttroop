@@ -14,7 +14,7 @@ import (
 
 // A loop's doses are made from a packaged day's insulin series: what of each 5 minutes the doses of the day's events,
 // which a person gave, do not give. Nothing is made where that is not known.
-func TestColdLoopDoses(t *testing.T) {
+func TestColdAutomaticDoses(t *testing.T) {
 	_, _, site := testutils.NewControlDBWithSite(t)
 	ctx, q := t.Context(), site.SiteDB.Queries()
 	day := time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
@@ -59,7 +59,7 @@ func TestColdLoopDoses(t *testing.T) {
 		units float64
 	}
 	doses := func(from, to int64, limit int, oldestFirst bool, keep func(int64) bool) []made {
-		found, err := db.ColdLoopDoses(ctx, q, from, to, limit, oldestFirst, keep, sitemodels.InsulinWithin)
+		found, err := db.ColdAutomaticDoses(ctx, q, from, to, limit, oldestFirst, keep, sitemodels.InsulinWithin)
 		require.NoError(t, err)
 		list := []made{}
 		for _, dose := range found {

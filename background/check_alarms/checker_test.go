@@ -21,6 +21,7 @@ import (
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/data/sql/sqltiming"
 	"nighttroop.t1d.nz/utils/alarms"
+	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/testutils"
 )
@@ -35,11 +36,12 @@ type rig struct {
 	control *controldb.Queries
 	now     time.Time
 	sent    []alarms.Checked
+	cfg     *config.ServerConfig
 }
 
 func newRig(t *testing.T) *rig {
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
-	r := &rig{t: t, site: site.SiteDB.Subdomain, db: site.SiteDB.Queries(), control: controlDB.Queries, now: time.Date(2026, 10, 28, 0, 0, 0, 0, time.UTC)}
+	r := &rig{t: t, cfg: cfg, site: site.SiteDB.Subdomain, db: site.SiteDB.Queries(), control: controlDB.Queries, now: time.Date(2026, 10, 28, 0, 0, 0, 0, time.UTC)}
 	r.checker = NewChecker(cfg, controlDB)
 	r.checker.now = func() time.Time { return r.now }
 	cfg.Events.Subscribe(r.site, func(event events.Event) {
@@ -63,6 +65,7 @@ func (r *rig) reading(mgdl float64) {
 func (r *rig) check(all bool) map[int64]alarms.Checked {
 	r.sent = nil
 	require.NoError(r.t, r.checker.Check(context.Background(), all))
+	r.checker.pushing.Wait()
 	sent := map[int64]alarms.Checked{}
 	for _, checked := range r.sent {
 		sent[checked.IdentityID] = checked
