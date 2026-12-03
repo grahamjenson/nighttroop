@@ -58,6 +58,8 @@ type ControlDB struct {
 	replica *replica.Replica
 	// diskFull is whether the DBs' disk had less than DiskRefuseFreeMB free at the last check of the server's resources
 	diskFull atomic.Bool
+	// JobsRunning is whether the background jobs are started and not stopped, for the readiness check
+	JobsRunning atomic.Bool
 }
 
 // DiskFull is whether the DBs' disk was nearly full at the last check, so sites are not created and their writes that
@@ -132,6 +134,7 @@ func (db *ControlDB) fillSites(ctx context.Context) error {
 		return fmt.Errorf("cannot query sites: %w", err)
 	}
 
+	slog.Info("Opening every site", "sites", len(res))
 	g, ctx := errgroup.WithContext(ctx)
 	g.SetLimit(runtime.NumCPU())
 	for _, model := range res {
@@ -352,11 +355,12 @@ func (db *ControlDB) createSite(ctx context.Context, subdomain string) (*SiteCre
 ////
 
 // DeleteSites marks the sites deleted, then closes and removes each one's DB files. A file that cannot be removed is
-// only logged, so a failure part way leaves the sites marked deleted with some files left behind.
-func (db *ControlDB) DeleteSites(ctx context.Context, subdomains []string) error {
+// only logged, so a failure part way leaves the sites marked deleted with some files left behind. It is the IDs of
+// the push credentials it deleted, whose tokens the caller forgets (push.Forget, which this package cannot import).
+func (db *ControlDB) DeleteSites(ctx context.Context, subdomains []string) ([]int64, error) {
 	// Set the deleted at timestammp in the control DB
 	if len(subdomains) == 0 {
-		return nil
+		return nil, nil
 	}
 	bytes, _ := json.Marshal(subdomains)
 	deletedSubdomains, err := db.Queries.DeleteSites(ctx, controldb.DeleteSitesParams{
@@ -364,19 +368,22 @@ func (db *ControlDB) DeleteSites(ctx context.Context, subdomains []string) error
 	})
 
 	if err != nil {
-		return fmt.Errorf("cannot delete site: %w", err)
+		return nil, fmt.Errorf("cannot delete site: %w", err)
 	}
 
 	slog.Info("Deleting sites", "requested", subdomains, "deleted", deletedSubdomains)
 
 	// Its identities, with their credentials and their devices' push tokens, and its push credentials go with
 	// it; an archived site keeps them, as it can be brought back
+	var pushCredentials []int64
 	for _, subdomain := range deletedSubdomains {
-		if err := db.Queries.DeleteSitePushCredentials(ctx, controldb.DeleteSitePushCredentialsParams{SiteID: &subdomain}); err != nil {
-			return fmt.Errorf("cannot delete site %s's push credentials: %w", subdomain, err)
+		ids, err := db.Queries.DeleteSitePushCredentials(ctx, controldb.DeleteSitePushCredentialsParams{SiteID: &subdomain})
+		if err != nil {
+			return pushCredentials, fmt.Errorf("cannot delete site %s's push credentials: %w", subdomain, err)
 		}
+		pushCredentials = append(pushCredentials, ids...)
 		if err := db.Queries.DeleteAllSiteIdentities(ctx, controldb.DeleteAllSiteIdentitiesParams{SiteID: subdomain}); err != nil {
-			return fmt.Errorf("cannot delete site %s's identities: %w", subdomain, err)
+			return pushCredentials, fmt.Errorf("cannot delete site %s's identities: %w", subdomain, err)
 		}
 	}
 
@@ -397,7 +404,7 @@ func (db *ControlDB) DeleteSites(ctx context.Context, subdomains []string) error
 		}
 	}
 
-	return nil
+	return pushCredentials, nil
 }
 
 // ArchiveSite backs up a site's DB and uploads it, with upload, to its archive path, then marks the site archived and
@@ -653,6 +660,13 @@ func thinSite(ctx context.Context, site *SiteDB, since int64) error {
 
 func (db *ControlDB) GetNSitesDBs() int {
 	return db.sites.count()
+}
+
+// CountUnavailableSites is how many live and disabled sites have no open DB
+func (db *ControlDB) CountUnavailableSites() int {
+	db.unavailable.mu.RLock()
+	defer db.unavailable.mu.RUnlock()
+	return len(db.unavailable.reasons)
 }
 
 func (db *ControlDB) AllSites() []*SiteDB {

@@ -6,7 +6,9 @@
 CREATE TABLE alarms (
     site_id TEXT NOT NULL CHECK(length(site_id) <= 32),
     identity_id INTEGER NOT NULL,
-    type TEXT NOT NULL CHECK(type IN ('urgent_low', 'low', 'predicted_low', 'urgent_high', 'high', 'fast_rise', 'fast_drop', 'no_data', 'device_battery')),
+    -- The alarm's type, as the code names it (alarms.Types): not a list here, as in the site DB's alarm_events. The
+    -- checker and a Nightscout ack write only those types, and the site API snoozes only an alarm that is active
+    type TEXT NOT NULL CHECK(length(type) BETWEEN 1 AND 32),
     -- active_since is when it became active, or 0 while it is not
     active_since INTEGER NOT NULL,
     notified_at INTEGER NOT NULL,
@@ -22,7 +24,7 @@ CREATE TABLE connections (
     id INTEGER PRIMARY KEY,
     site_id TEXT NOT NULL CHECK(length(site_id) <= 32),
     identity_id INTEGER NOT NULL,
-    kind TEXT NOT NULL CHECK(kind IN ('event_stream')),
+    kind TEXT NOT NULL CHECK(length(kind) BETWEEN 1 AND 32), -- what the code opens: event_stream, the only kind so far
     collection TEXT NOT NULL CHECK(length(collection) <= 64),
     opened_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
 ) STRICT;

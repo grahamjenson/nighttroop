@@ -567,9 +567,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.searchTempTargetsStmt, err = db.PrepareContext(ctx, searchTempTargets); err != nil {
 		return nil, fmt.Errorf("error preparing query SearchTempTargets: %w", err)
 	}
-	if q.softDeleteActivitiesByTypeStmt, err = db.PrepareContext(ctx, softDeleteActivitiesByType); err != nil {
-		return nil, fmt.Errorf("error preparing query SoftDeleteActivitiesByType: %w", err)
-	}
 	if q.softDeleteActivityStmt, err = db.PrepareContext(ctx, softDeleteActivity); err != nil {
 		return nil, fmt.Errorf("error preparing query SoftDeleteActivity: %w", err)
 	}
@@ -590,9 +587,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.softDeleteGlucoseReadingStmt, err = db.PrepareContext(ctx, softDeleteGlucoseReading); err != nil {
 		return nil, fmt.Errorf("error preparing query SoftDeleteGlucoseReading: %w", err)
-	}
-	if q.softDeleteGlucoseReadingsByTypeStmt, err = db.PrepareContext(ctx, softDeleteGlucoseReadingsByType); err != nil {
-		return nil, fmt.Errorf("error preparing query SoftDeleteGlucoseReadingsByType: %w", err)
 	}
 	if q.softDeleteInsulinDoseStmt, err = db.PrepareContext(ctx, softDeleteInsulinDose); err != nil {
 		return nil, fmt.Errorf("error preparing query SoftDeleteInsulinDose: %w", err)
@@ -1576,11 +1570,6 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing searchTempTargetsStmt: %w", cerr)
 		}
 	}
-	if q.softDeleteActivitiesByTypeStmt != nil {
-		if cerr := q.softDeleteActivitiesByTypeStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing softDeleteActivitiesByTypeStmt: %w", cerr)
-		}
-	}
 	if q.softDeleteActivityStmt != nil {
 		if cerr := q.softDeleteActivityStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing softDeleteActivityStmt: %w", cerr)
@@ -1614,11 +1603,6 @@ func (q *Queries) Close() error {
 	if q.softDeleteGlucoseReadingStmt != nil {
 		if cerr := q.softDeleteGlucoseReadingStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing softDeleteGlucoseReadingStmt: %w", cerr)
-		}
-	}
-	if q.softDeleteGlucoseReadingsByTypeStmt != nil {
-		if cerr := q.softDeleteGlucoseReadingsByTypeStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing softDeleteGlucoseReadingsByTypeStmt: %w", cerr)
 		}
 	}
 	if q.softDeleteInsulinDoseStmt != nil {
@@ -1961,7 +1945,6 @@ type Queries struct {
 	searchSummaryStoreProfilesStmt              *sql.Stmt
 	searchTempBasalsStmt                        *sql.Stmt
 	searchTempTargetsStmt                       *sql.Stmt
-	softDeleteActivitiesByTypeStmt              *sql.Stmt
 	softDeleteActivityStmt                      *sql.Stmt
 	softDeleteDeviceReportStmt                  *sql.Stmt
 	softDeleteEventGroupStmt                    *sql.Stmt
@@ -1969,7 +1952,6 @@ type Queries struct {
 	softDeleteFoodIntakeStmt                    *sql.Stmt
 	softDeleteFoodIntakesByTypeStmt             *sql.Stmt
 	softDeleteGlucoseReadingStmt                *sql.Stmt
-	softDeleteGlucoseReadingsByTypeStmt         *sql.Stmt
 	softDeleteInsulinDoseStmt                   *sql.Stmt
 	softDeleteNotificationEventStmt             *sql.Stmt
 	softDeleteProfileSwitchStmt                 *sql.Stmt
@@ -2181,7 +2163,6 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		searchSummaryStoreProfilesStmt:              q.searchSummaryStoreProfilesStmt,
 		searchTempBasalsStmt:                        q.searchTempBasalsStmt,
 		searchTempTargetsStmt:                       q.searchTempTargetsStmt,
-		softDeleteActivitiesByTypeStmt:              q.softDeleteActivitiesByTypeStmt,
 		softDeleteActivityStmt:                      q.softDeleteActivityStmt,
 		softDeleteDeviceReportStmt:                  q.softDeleteDeviceReportStmt,
 		softDeleteEventGroupStmt:                    q.softDeleteEventGroupStmt,
@@ -2189,7 +2170,6 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		softDeleteFoodIntakeStmt:                    q.softDeleteFoodIntakeStmt,
 		softDeleteFoodIntakesByTypeStmt:             q.softDeleteFoodIntakesByTypeStmt,
 		softDeleteGlucoseReadingStmt:                q.softDeleteGlucoseReadingStmt,
-		softDeleteGlucoseReadingsByTypeStmt:         q.softDeleteGlucoseReadingsByTypeStmt,
 		softDeleteInsulinDoseStmt:                   q.softDeleteInsulinDoseStmt,
 		softDeleteNotificationEventStmt:             q.softDeleteNotificationEventStmt,
 		softDeleteProfileSwitchStmt:                 q.softDeleteProfileSwitchStmt,

@@ -52,6 +52,7 @@ errors:
     basal_peak: "basal insulin must peak before it stops acting"
   identities:
     totp_reset: "only an identity that signs in with TOTP can have it reset"
+    report_link: "This link to the report does not work: ask the site's admin for a new one."
     device_role: "A {{.Client}} device must have the {{.Role}} role"
     unknown_role: "Unknown role: {{.Role}}"
     unknown_client: "Unknown client: {{.Client}}"

@@ -154,9 +154,10 @@ type CollectionPatcher[NS, DM any] interface {
 	RewriteModel(q *sitedb.Queries, ctx context.Context, nsModel NS, sent map[string]any, stored *DM, cc nightscoutmodels.ConverterContext) (*DM, error)
 }
 
-// CollectionTypeDeleter is a CollectionDB that can delete everything of one type; without it that is not implemented
+// CollectionTypeDeleter is a CollectionDB that can delete everything of one type for good, soft deleted or not; without
+// it a delete by type is not implemented
 type CollectionTypeDeleter interface {
-	DeleteType(q *sitedb.Queries, ctx context.Context, typeString string, permanent bool) (sql.Result, error)
+	HardDeleteType(q *sitedb.Queries, ctx context.Context, typeString string) (sql.Result, error)
 }
 
 // named is a CollectionDB's name and how it makes its database models into Nightscout models, for it to embed
@@ -763,10 +764,17 @@ func (c Collection[NS, DM]) markStale(ctx context.Context, q *sitedb.Queries, mo
 	return nil
 }
 
+// DeleteType deletes what has the type, softly or, when permanent, for good. A soft delete is a delete by a query of the
+// type (DeleteQuery): each on its own, so it is published as deleted, and changes in a later millisecond than about 50
+// before it. One statement changed them all in one millisecond, and AAPS pages its history 500 at a time from the
+// newest srvModified it got, so 501 of them stopped its sync for good.
 func (c Collection[NS, DM]) DeleteType(ctx context.Context, siteContext *httputils.SiteContext, typeString string, permanent bool) (int, *nsutils.HTTPError) {
 	m, ok := any(c.db).(CollectionTypeDeleter)
 	if !ok {
 		return 0, nsutils.ErrNotImplemented
+	}
+	if !permanent {
+		return c.DeleteQuery(ctx, siteContext, nsquery.Query{TypeEq: &typeString})
 	}
 	tx, q, httpErr := c.begin(ctx, siteContext)
 	if httpErr != nil {
@@ -774,7 +782,7 @@ func (c Collection[NS, DM]) DeleteType(ctx context.Context, siteContext *httputi
 	}
 	defer tx.Rollback()
 
-	res, err := m.DeleteType(q, ctx, typeString, permanent)
+	res, err := m.HardDeleteType(q, ctx, typeString)
 	rowsAffected, httpErr := c.deletedRows(ctx, res, err, "by type", permanent)
 	if httpErr != nil {
 		return 0, httpErr
