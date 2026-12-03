@@ -309,8 +309,9 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 ### A site's identities
 
-- The site page lists identities: who, TOTP or not, last seen. Never secrets. Reset password, Reset TOTP and Sign in
-  as line up in columns.
+- The site page lists identities: who, TOTP or not, last seen. Never secrets.
+- Each identity's row has a Sign in as button, and a Reset menu beside it. Reset password and Reset TOTP are in the
+  menu, in red, so a reset is not beside Sign in as. Reset TOTP is only there for an identity with TOTP.
 - An admin resets an identity's password (shown one time, with a device's new Nightscout token) or TOTP secret. This
   signs out its sessions and records an event.
 - Sign in as, after a confirmation:

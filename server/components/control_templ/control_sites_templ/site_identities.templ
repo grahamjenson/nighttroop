@@ -10,14 +10,16 @@ import (
 	"nighttroop.t1d.nz/server/components/site_templ/site_settings_templ"
 	"nighttroop.t1d.nz/server/components/ui/alert"
 	"nighttroop.t1d.nz/server/components/ui/button"
+	"nighttroop.t1d.nz/server/components/ui/dropdown"
+	"nighttroop.t1d.nz/server/components/ui/icon"
 	"nighttroop.t1d.nz/server/components/ui/table"
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/i18n"
 )
 
-// SiteIdentities is a site's identities, with buttons for an admin to reset one's password, or its TOTP when it logs in
-// with one, or sign in to the site as it. The new credentials are shown above the table, once.
+// SiteIdentities is a site's identities, with a button for an admin to sign in to the site as one, and a menu to
+// reset its password, or its TOTP when it logs in with one. The new credentials are shown above the table, once.
 templ SiteIdentities(siteID string, identities []*controlmodels.SiteIdentity) {
 	<div id="control--site--identities--reset"></div>
 	@table.Table(table.Props{ID: "control--site--identities--table"}) {
@@ -40,7 +42,7 @@ templ SiteIdentities(siteID string, identities []*controlmodels.SiteIdentity) {
 					{ i18n.T(ctx, "control.site_identities.last_seen") }
 				}
 				if httputils.IsControlAdmin(ctx) {
-					@table.Head() {
+					@table.Head(table.HeadProps{Class: "text-right"}) {
 						{ i18n.T(ctx, "control.site_identities.actions") }
 					}
 				}
@@ -67,15 +69,10 @@ templ SiteIdentities(siteID string, identities []*controlmodels.SiteIdentity) {
 					}
 					if httputils.IsControlAdmin(ctx) {
 						@table.Cell() {
-							// Each action has its own column, so the same action lines up down the table; on a phone they stack
-							<div class="grid gap-1 sm:grid-cols-3">
-								@resetButton(siteID, identity, "password", i18n.T(ctx, "control.site_identities.reset_password"), i18n.T(ctx, "control.site_identities.reset_password_confirm", i18n.Data{"IdentityName": identity.Name}))
-								if identity.HasTotp {
-									@resetButton(siteID, identity, "totp", i18n.T(ctx, "control.site_identities.reset_totp"), i18n.T(ctx, "control.site_identities.reset_totp_confirm", i18n.Data{"IdentityName": identity.Name}))
-								} else {
-									<span></span>
-								}
+							// Sign in as is the one in the row. The resets, which end what the identity signs in with, are in a menu
+							<div class="flex flex-wrap items-center justify-end gap-2">
 								@assumeButton(siteID, identity)
+								@resetMenu(siteID, identity)
 							</div>
 						}
 					}
@@ -92,21 +89,42 @@ func yesNo(ctx context.Context, yes bool) string {
 	return i18n.T(ctx, "control.site_identities.answer_no")
 }
 
-// resetButton resets what of an identity, its password or totp, after asking to confirm
-templ resetButton(siteID string, identity *controlmodels.SiteIdentity, what string, label string, confirm string) {
-	<form
-		hx-post={ fmt.Sprintf("/sites/%s/identities/%d/%s", siteID, identity.ID, what) }
-		hx-target="#control--site--identities--reset"
-		hx-swap="innerHTML"
-		hx-confirm={ confirm }
-		hx-status:4xx="target:#toaster swap:beforeend"
-		hx-status:5xx="target:#toaster swap:beforeend"
-	>
-		@button.Button(button.Props{ID: fmt.Sprintf("control--site--identity--%d--reset-%s", identity.ID, what), Type: button.TypeSubmit,
-			Variant: button.VariantOutline, Size: button.SizeSm, Class: "w-full"}) {
-			{ label }
+// resetMenu is the menu of an identity's resets: its password, and its TOTP when it signs in with one. Each asks to
+// confirm, and is red as it ends what the identity signs in with.
+templ resetMenu(siteID string, identity *controlmodels.SiteIdentity) {
+	{{ id := fmt.Sprintf("control--site--identity--%d", identity.ID) }}
+	@dropdown.Dropdown(dropdown.Props{ID: id + "--reset-menu"}) {
+		@dropdown.Trigger() {
+			@button.Button(button.Props{ID: id + "--reset", Variant: button.VariantGhost, Size: button.SizeSm, Class: "text-gray-600"}) {
+				{ i18n.T(ctx, "control.site_identities.reset") }
+				@icon.ChevronDown(icon.Props{Class: "size-4"})
+			}
 		}
-	</form>
+		@dropdown.Content(dropdown.ContentProps{Placement: dropdown.PlacementBottomEnd, Class: "w-48"}) {
+			@resetItem(siteID, identity, "password", icon.KeyRound, i18n.T(ctx, "control.site_identities.reset_password"), i18n.T(ctx, "control.site_identities.reset_password_confirm", i18n.Data{"IdentityName": identity.Name}))
+			if identity.HasTotp {
+				@resetItem(siteID, identity, "totp", icon.RotateCcwKey, i18n.T(ctx, "control.site_identities.reset_totp"), i18n.T(ctx, "control.site_identities.reset_totp_confirm", i18n.Data{"IdentityName": identity.Name}))
+			}
+		}
+	}
+}
+
+// resetItem resets what of an identity, its password or totp, after asking to confirm
+templ resetItem(siteID string, identity *controlmodels.SiteIdentity, what string, ic func(...icon.Props) templ.Component, label string, confirm string) {
+	@dropdown.Item(dropdown.ItemProps{ID: fmt.Sprintf("control--site--identity--%d--reset-%s", identity.ID, what), Class: "text-red-600 hover:text-red-700",
+		Attributes: templ.Attributes{
+			"hx-post":       fmt.Sprintf("/sites/%s/identities/%d/%s", siteID, identity.ID, what),
+			"hx-target":     "#control--site--identities--reset",
+			"hx-swap":       "innerHTML",
+			"hx-confirm":    confirm,
+			"hx-status:4xx": "target:#toaster swap:beforeend",
+			"hx-status:5xx": "target:#toaster swap:beforeend",
+		}}) {
+		<span class="flex items-center gap-2">
+			@ic(icon.Props{Class: "size-4"})
+			{ label }
+		</span>
+	}
 }
 
 // SiteIdentityReset shows an identity's new credentials after a reset, which are shown only this once
@@ -138,7 +156,8 @@ templ assumeButton(siteID string, identity *controlmodels.SiteIdentity) {
 		onsubmit="return confirm(this.dataset.confirm);"
 	>
 		@button.Button(button.Props{ID: fmt.Sprintf("control--site--identity--%d--assume", identity.ID), Type: button.TypeSubmit,
-			Variant: button.VariantOutline, Size: button.SizeSm, Class: "w-full"}) {
+			Variant: button.VariantOutline, Size: button.SizeSm}) {
+			@icon.ExternalLink(icon.Props{Class: "size-4"})
 			{ i18n.T(ctx, "control.site_identities.assume") }
 		}
 	</form>
