@@ -23,6 +23,7 @@ site:
       push: "Push"
     pages:
       cold_storage: "Cold Storage"
+      alarm_events: "Alarm Events"
       review: "Review"
       glucose_readings: "Glucose Readings"
       insulin_doses: "Insulin Doses"

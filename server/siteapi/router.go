@@ -127,6 +127,8 @@ func NewSiteRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Rou
 		r.Get("/data/review", sitecollections.ReviewHandler)
 		r.Post("/data/review/{kind}/{id}", sitecollections.ReviewReasonHandler)
 		// What the site keeps of its old days, to look at only
+		// What happened to each identity's alarms, to look at only
+		r.Get("/data/alarm-events", sitecollections.AlarmEventsHandler)
 		r.Get("/cold-storage", sitecollections.ColdStorageHandler)
 		r.Get("/cold-storage/{kind}/{date}", sitecollections.ColdStorageDayHandler)
 		// Cold Storage was Cold Days, under Usage: its old addresses go to it

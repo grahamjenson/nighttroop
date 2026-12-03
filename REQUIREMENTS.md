@@ -850,7 +850,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 | Hub | From | Tabs |
 |---|---|---|
-| Data | Header | Side groups: **Readings & treatments** (Review, Glucose Readings, Insulin Doses, Food Intakes, Temp Targets, Temp Basals, Profile Switches), **Events** (Activities, Notifications, Event Groups), **Devices** (Device Status), **Presets** (Food Presets, Profiles, Loop Settings), **Storage** (Cold Storage, admins) |
+| Data | Header | Side groups: **Readings & treatments** (Review, Glucose Readings, Insulin Doses, Food Intakes, Temp Targets, Temp Basals, Profile Switches), **Events** (Activities, Notifications, Event Groups), **Devices** (Device Status), **Presets** (Food Presets, Profiles, Loop Settings), **Storage** (Cold Storage, Alarm Events, admins) |
 | Reports | Header | Summaries (first), Overview, AGP, TDD, Interventions |
 | Settings | User menu | Side groups: **This site** (General, Connectors, Alarms, Usage), **People & devices** (Users & Devices, also another identity's settings), **Push** (Push Devices, Push Credentials) |
 | Connectors | User menu | The Settings side groups (`/settings/connectors`) |
@@ -867,7 +867,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - User menu, with no scroll on a computer: who is signed in, My Account, Getting Started, Settings, Connectors
   (admins), Alarms, Logs & Events, Usage (admins), Sign out. Each has its icon and is marked when its page shows.
 - Only tabs and items the identity can open show. A non-admin has no Users & Devices or Push Credentials tab, and no
-  Connectors, Logs & Events or Usage item, and no Cold Storage tab.
+  Connectors, Logs & Events or Usage item, and no Cold Storage or Alarm Events tab.
 
 #### Not found page
 
@@ -1995,6 +1995,7 @@ The site's DB records what happens to each alarm of each identity, in `alarm_eve
   - The `alarm_snoozed` event of Logs & Events does not change.
 - Each alarm push records one `pushed` event. See "Alarm pushes".
 - The summary shows the snoozes of the signed in identity. See "Alarm periods".
+- The Alarm Events page shows the events of every identity to an admin. See "Alarm Events page".
 - The Interventions report counts the `alarm` and `snoozed` events of the signed in identity. See "Interventions
   report".
 - No page and no API shows the other events yet, but Cold Storage, to an admin, after their day is packaged.
@@ -2017,6 +2018,22 @@ The site's DB records what happens to each alarm of each identity, in `alarm_eve
   newest first, for the site or for one identity. It gives at most 1000.
   - The events are those that started in the time range.
   - A cold day written before events had `duration_ms` has events of other kinds. The read does not give them.
+
+#### Alarm Events page
+
+- Alarm Events is a Data page: a side tab under **Storage**, after Cold Storage. The page search also finds it.
+- It is for a site's admins. Other identities do not see its tab (403 from the API).
+- It is at `/data/alarm-events`.
+- It lists the alarm events of every identity of the site in a table, the newest first.
+- Each row shows the time, the name of the identity, the alarm (example: `urgent_high`), the kind (`started`,
+  `cleared`, `snoozed` or `pushed`), the time a snooze ends, and the details as JSON.
+  - If the site no longer has the identity, the row shows the ID of the identity.
+- It shows the rows and the events of the cold days, each one time.
+- It shows 50 events. The pager moves through them (`limit`, at most 1000, and `skip`).
+- It pages through the newest 1000 events. After them, a page is empty.
+- If the site has no alarm event, the page says so.
+- As JSON, it gives the same events, each with `identity_name` and `details`.
+- The page is read only. There is no API to create, change or delete an alarm event.
 
 #### Alarm pushes
 

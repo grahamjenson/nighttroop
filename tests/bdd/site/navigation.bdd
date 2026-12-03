@@ -38,7 +38,7 @@ ASSERT_COUNT #site--settings-menu [aria-current="page"] 0
 SCREENSHOT navigation_account_menu
 PRESS Escape
 
-// Data opens its first page, Review, with a tab for each of its 15 pages, the page's marked, as is Data in the header
+// Data opens its first page, Review, with a tab for each of its 16 pages, the page's marked, as is Data in the header
 CLICK #site--nav--data
 ASSERT_STATUS 200
 ASSERT_PATH /data/review
@@ -46,7 +46,7 @@ ASSERT_TITLE Review · Nighttroop
 ASSERT_VISIBLE #site--nav--data[aria-current="page"]
 ASSERT_NOT_VISIBLE #site--nav--home-icon[aria-current="page"]
 ASSERT_VISIBLE #site--data--review-button[aria-current="page"]
-ASSERT_COUNT #site--hub--data nav a 15
+ASSERT_COUNT #site--hub--data nav a 16
 // Data's tabs are on the left, in groups, like Settings'
 ASSERT_VISIBLE #site--hub--data ul[aria-label="Readings & treatments"] #site--data--glucose-button
 ASSERT_VISIBLE #site--hub--data ul[aria-label="Events"] #site--data--activities-button
@@ -57,8 +57,9 @@ ASSERT_VISIBLE #site--hub--data ul[aria-label="Devices"] #site--data--device-sta
 // Food presets and profiles are with the data they are used to enter
 ASSERT_VISIBLE #site--hub--data ul[aria-label="Presets"] #site--presets--food-button
 ASSERT_VISIBLE #site--hub--data ul[aria-label="Presets"] #site--presets--profiles-button
-// Cold Storage, what the site keeps of its old days, is last, in Storage
+// Cold Storage, what the site keeps of its old days, and Alarm Events are last, in Storage
 ASSERT_VISIBLE #site--hub--data ul[aria-label="Storage"] #site--cold-storage-button >> text=Cold Storage
+ASSERT_VISIBLE #site--hub--data ul[aria-label="Storage"] #site--data--alarm-events-button >> text=Alarm Events
 SCREENSHOT navigation_data_hub
 
 // A tab opens its page, changing the URL and the content, and moves the mark

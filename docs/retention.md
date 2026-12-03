@@ -235,8 +235,8 @@ started (`occurred_at`) and how long it lasted (`duration_ms`). `updated_at` is 
     urgent high, high, rising fast, falling fast, no data, device battery); then each push.
   - In one group, the oldest are kept first.
 - **The reader** is `db.AlarmEvents`: the alarm events of a time range, of one identity or of the site, the newest
-  first. It reads the rows and the cold days, and gives each event one time. It gives the events that started in
-  the time range.
+  first. It reads the rows and the cold days, and gives each event one time.
+- **The page** is Alarm Events (`/data/alarm-events`). It shows the events of the reader to an admin of the site.
 
 ### The delete of treatments and events
 
