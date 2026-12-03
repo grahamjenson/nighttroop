@@ -4,6 +4,8 @@ CREATE INDEX activities_updated_at_idx ON activities(updated_at);
 
 CREATE INDEX alarm_events_occurred_at_idx ON alarm_events(occurred_at, identity_id);
 
+CREATE INDEX alarm_events_open_idx ON alarm_events(identity_id, alarm_type) WHERE kind = 'alarm' AND duration_ms IS NULL;
+
 CREATE INDEX device_reports_device_occurred_at_idx ON device_reports(created_by_device_name, occurred_at, deleted_at);
 
 CREATE INDEX device_reports_occurred_at_idx ON device_reports(occurred_at);
@@ -111,11 +113,12 @@ CREATE TABLE alarm_events (
     identity_id INTEGER NOT NULL,
     -- The alarm's type, as the code names it (utils/alarms): not a list here, so a new alarm needs no migration
     alarm_type TEXT NOT NULL CHECK(length(alarm_type) BETWEEN 1 AND 32),
-    kind TEXT NOT NULL CHECK(kind IN ('started', 'cleared', 'snoozed', 'pushed')),
-    until_at INTEGER CHECK(until_at BETWEEN 0 AND 253402300799999),
+    kind TEXT NOT NULL CHECK(kind IN ('alarm', 'snoozed', 'pushed')),
     details_json TEXT CHECK(length(details_json) <= 2048 AND json_valid(details_json)),
     occurred_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)) CHECK(occurred_at BETWEEN 0 AND 253402300799999),
-    created_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+    -- At most a year (366 days). A push has none.
+    duration_ms INTEGER CHECK(duration_ms BETWEEN 0 AND 31622400000),
+    updated_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
 ) STRICT;
 
 CREATE TABLE cold_days (

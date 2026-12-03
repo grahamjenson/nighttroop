@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -286,6 +287,9 @@ func InterventionsHandler(w http.ResponseWriter, r *http.Request) {
 func interventionsOf(r *http.Request, siteContext *httputils.SiteContext, id string) (*sitemodels.SiteSummaryPeriod, *sitemodels.Interventions, *apiutils.HTTPError) {
 	now, location := time.Now(), siteContext.GetSiteTimezone()
 	id = cmp.Or(id, "fortnight-"+sitedata.LocalDate(now, location, 0))
+	if period, _, _ := strings.Cut(id, "-"); !slices.Contains(sitemodels.InterventionPeriods, period) {
+		return nil, nil, &apiutils.HTTPError{Status: http.StatusNotFound, Message: "Not found: the id is fortnight or month and a date, like fortnight-2026-01-31"}
+	}
 	row, rows, err := sitedata.SummaryReport(r.Context(), siteContext.SiteDB.Queries(), siteContext, id, now)
 	if notFound := (*apiutils.HTTPError)(nil); errors.As(err, &notFound) {
 		return nil, nil, notFound

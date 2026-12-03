@@ -105,6 +105,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.clearStaleColdDaysStmt, err = db.PrepareContext(ctx, clearStaleColdDays); err != nil {
 		return nil, fmt.Errorf("error preparing query ClearStaleColdDays: %w", err)
 	}
+	if q.closeAlarmEventsStmt, err = db.PrepareContext(ctx, closeAlarmEvents); err != nil {
+		return nil, fmt.Errorf("error preparing query CloseAlarmEvents: %w", err)
+	}
 	if q.coldDayAfterStmt, err = db.PrepareContext(ctx, coldDayAfter); err != nil {
 		return nil, fmt.Errorf("error preparing query ColdDayAfter: %w", err)
 	}
@@ -245,6 +248,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.deviceStatusesSinceStmt, err = db.PrepareContext(ctx, deviceStatusesSince); err != nil {
 		return nil, fmt.Errorf("error preparing query DeviceStatusesSince: %w", err)
+	}
+	if q.endAlarmSnoozesStmt, err = db.PrepareContext(ctx, endAlarmSnoozes); err != nil {
+		return nil, fmt.Errorf("error preparing query EndAlarmSnoozes: %w", err)
 	}
 	if q.eventDaysWrittenSinceStmt, err = db.PrepareContext(ctx, eventDaysWrittenSince); err != nil {
 		return nil, fmt.Errorf("error preparing query EventDaysWrittenSince: %w", err)
@@ -455,6 +461,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.oldestGlucoseReadingAtStmt, err = db.PrepareContext(ctx, oldestGlucoseReadingAt); err != nil {
 		return nil, fmt.Errorf("error preparing query OldestGlucoseReadingAt: %w", err)
+	}
+	if q.openAlarmEventsStmt, err = db.PrepareContext(ctx, openAlarmEvents); err != nil {
+		return nil, fmt.Errorf("error preparing query OpenAlarmEvents: %w", err)
 	}
 	if q.profileStoreAscendingIDsStmt, err = db.PrepareContext(ctx, profileStoreAscendingIDs); err != nil {
 		return nil, fmt.Errorf("error preparing query ProfileStoreAscendingIDs: %w", err)
@@ -797,6 +806,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing clearStaleColdDaysStmt: %w", cerr)
 		}
 	}
+	if q.closeAlarmEventsStmt != nil {
+		if cerr := q.closeAlarmEventsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing closeAlarmEventsStmt: %w", cerr)
+		}
+	}
 	if q.coldDayAfterStmt != nil {
 		if cerr := q.coldDayAfterStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing coldDayAfterStmt: %w", cerr)
@@ -1030,6 +1044,11 @@ func (q *Queries) Close() error {
 	if q.deviceStatusesSinceStmt != nil {
 		if cerr := q.deviceStatusesSinceStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing deviceStatusesSinceStmt: %w", cerr)
+		}
+	}
+	if q.endAlarmSnoozesStmt != nil {
+		if cerr := q.endAlarmSnoozesStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing endAlarmSnoozesStmt: %w", cerr)
 		}
 	}
 	if q.eventDaysWrittenSinceStmt != nil {
@@ -1380,6 +1399,11 @@ func (q *Queries) Close() error {
 	if q.oldestGlucoseReadingAtStmt != nil {
 		if cerr := q.oldestGlucoseReadingAtStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing oldestGlucoseReadingAtStmt: %w", cerr)
+		}
+	}
+	if q.openAlarmEventsStmt != nil {
+		if cerr := q.openAlarmEventsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing openAlarmEventsStmt: %w", cerr)
 		}
 	}
 	if q.profileStoreAscendingIDsStmt != nil {
@@ -1783,6 +1807,7 @@ type Queries struct {
 	clearOldLoopStatusesStmt                    *sql.Stmt
 	clearOldPumpsStmt                           *sql.Stmt
 	clearStaleColdDaysStmt                      *sql.Stmt
+	closeAlarmEventsStmt                        *sql.Stmt
 	coldDayAfterStmt                            *sql.Stmt
 	coldDayBeforeStmt                           *sql.Stmt
 	coldDayKindsStmt                            *sql.Stmt
@@ -1830,6 +1855,7 @@ type Queries struct {
 	deviceReportsForDeviceStmt                  *sql.Stmt
 	deviceReportsLoopBetweenStmt                *sql.Stmt
 	deviceStatusesSinceStmt                     *sql.Stmt
+	endAlarmSnoozesStmt                         *sql.Stmt
 	eventDaysWrittenSinceStmt                   *sql.Stmt
 	eventGroupAscendingIDsStmt                  *sql.Stmt
 	eventGroupHistoryIDsStmt                    *sql.Stmt
@@ -1900,6 +1926,7 @@ type Queries struct {
 	markColdDaysStaleStmt                       *sql.Stmt
 	notificationEventTotalsStmt                 *sql.Stmt
 	oldestGlucoseReadingAtStmt                  *sql.Stmt
+	openAlarmEventsStmt                         *sql.Stmt
 	profileStoreAscendingIDsStmt                *sql.Stmt
 	profileStoreHistoryIDsStmt                  *sql.Stmt
 	profileStoreSortedIDsStmt                   *sql.Stmt
@@ -2000,6 +2027,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		clearOldLoopStatusesStmt:                    q.clearOldLoopStatusesStmt,
 		clearOldPumpsStmt:                           q.clearOldPumpsStmt,
 		clearStaleColdDaysStmt:                      q.clearStaleColdDaysStmt,
+		closeAlarmEventsStmt:                        q.closeAlarmEventsStmt,
 		coldDayAfterStmt:                            q.coldDayAfterStmt,
 		coldDayBeforeStmt:                           q.coldDayBeforeStmt,
 		coldDayKindsStmt:                            q.coldDayKindsStmt,
@@ -2047,6 +2075,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		deviceReportsForDeviceStmt:                  q.deviceReportsForDeviceStmt,
 		deviceReportsLoopBetweenStmt:                q.deviceReportsLoopBetweenStmt,
 		deviceStatusesSinceStmt:                     q.deviceStatusesSinceStmt,
+		endAlarmSnoozesStmt:                         q.endAlarmSnoozesStmt,
 		eventDaysWrittenSinceStmt:                   q.eventDaysWrittenSinceStmt,
 		eventGroupAscendingIDsStmt:                  q.eventGroupAscendingIDsStmt,
 		eventGroupHistoryIDsStmt:                    q.eventGroupHistoryIDsStmt,
@@ -2117,6 +2146,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		markColdDaysStaleStmt:                       q.markColdDaysStaleStmt,
 		notificationEventTotalsStmt:                 q.notificationEventTotalsStmt,
 		oldestGlucoseReadingAtStmt:                  q.oldestGlucoseReadingAtStmt,
+		openAlarmEventsStmt:                         q.openAlarmEventsStmt,
 		profileStoreAscendingIDsStmt:                q.profileStoreAscendingIDsStmt,
 		profileStoreHistoryIDsStmt:                  q.profileStoreHistoryIDsStmt,
 		profileStoreSortedIDsStmt:                   q.profileStoreSortedIDsStmt,

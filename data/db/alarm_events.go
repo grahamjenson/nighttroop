@@ -1,8 +1,11 @@
 package db
 
 import (
+	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -14,27 +17,29 @@ import (
 	"nighttroop.t1d.nz/utils/alarms"
 )
 
-// What an alarm event says happened to its alarm: it became active, it stopped being active, its identity snoozed it
-// until a time, or it was pushed to a device
+// What an alarm event is: its alarm was active, or its identity had it snoozed, from when it occurred for its
+// duration, or it was pushed to a device. An active alarm with no duration is open: it has not stopped yet.
 const (
-	AlarmStarted = "started"
-	AlarmCleared = "cleared"
+	AlarmActive  = "alarm"
 	AlarmSnoozed = "snoozed"
 	AlarmPushed  = "pushed"
 )
 
 const (
-	// maxAlarmDetails is the most bytes of details an alarm event keeps, as its column takes
-	maxAlarmDetails = 2048
+	// maxAlarmDetails is the most bytes of details an alarm event is written with: what its column takes, less room
+	// for the cleanup's mark
+	maxAlarmDetails = 2000
 	// maxAlarmEvents is the most alarm events one read gives
 	maxAlarmEvents = 1000
 )
 
-// AlarmStartedDetails are the details of a started alarm event, why it started: its rule as text, and the settings
-// that made it true, as the values of the rule's variables
-type AlarmStartedDetails struct {
-	Rule string         `json:"rule"`
-	Vars map[string]any `json:"vars"`
+// AlarmDetails are the details of an active alarm's event, why it started: its rule as text, and the settings that
+// made it true, as the values of the rule's variables. Closed is "cleanup" if the cleanup closed it (CloseAlarmEvents),
+// as it was left open: its end is then when the cleanup closed it, not when its alarm stopped.
+type AlarmDetails struct {
+	Rule   string         `json:"rule"`
+	Vars   map[string]any `json:"vars"`
+	Closed string         `json:"closed,omitempty"`
 }
 
 // AlarmPushedDetails are the details of a pushed alarm event: the push registration it was sent to and its app, never
@@ -64,13 +69,15 @@ func RecordAlarmEvent(ctx context.Context, q *sitedb.Queries, event sitedb.Creat
 	return q.CreateAlarmEvent(ctx, event)
 }
 
-// RecordAlarmSnoozes writes that an identity snoozed each of the alarms now, until until in ms: one event an alarm. The
+// RecordAlarmSnoozes writes that an identity snoozed each of the alarms from now until until, in ms: one event an
+// alarm. A snooze takes the place of the alarm's last one, so one of them that has not ended is first ended now. The
 // snooze is made without its event, so one that cannot be written is logged.
 func RecordAlarmSnoozes(ctx context.Context, q *sitedb.Queries, identityID int64, types []string, until int64) {
 	now := time.Now().UnixMilli()
 	for _, alarmType := range types {
-		event := sitedb.CreateAlarmEventParams{IdentityID: identityID, AlarmType: alarmType, Kind: AlarmSnoozed, UntilAt: &until, OccurredAt: now}
-		if err := RecordAlarmEvent(ctx, q, event, nil); err != nil {
+		event := sitedb.CreateAlarmEventParams{IdentityID: identityID, AlarmType: alarmType, Kind: AlarmSnoozed, OccurredAt: now, DurationMs: new(max(until-now, 0))}
+		err := q.EndAlarmSnoozes(ctx, sitedb.EndAlarmSnoozesParams{At: now, IdentityID: identityID, AlarmType: alarmType})
+		if err = errors.Join(err, RecordAlarmEvent(ctx, q, event, nil)); err != nil {
 			slog.ErrorContext(ctx, "cannot record alarm snooze", "alarm", alarmType, "error", err)
 		}
 	}
@@ -78,7 +85,8 @@ func RecordAlarmSnoozes(ctx context.Context, q *sitedb.Queries, identityID int64
 
 // AlarmEvents are the alarm events that occurred from from up to, not including, to, in ms, of one identity or, with
 // none, of the site, the newest first, at most limit of them: those that are rows, and those of the days whose rows
-// are deleted, made from the days' cold days as rows are. An event that is both is given once.
+// are deleted, made from the days' cold days as rows are. An event that is both is given once, as its row has it. An
+// event belongs to when it started, so an alarm still active that started before from is not one of them.
 func AlarmEvents(ctx context.Context, q *sitedb.Queries, from, to int64, identityID *int64, limit int) ([]*sitedb.AlarmEvent, error) {
 	limit = min(limit, maxAlarmEvents)
 	events, err := q.AlarmEventsOfRange(ctx, sitedb.AlarmEventsOfRangeParams{From: from, To: to, IdentityID: identityID, Limit: int64(limit)})
@@ -90,7 +98,9 @@ func AlarmEvents(ctx context.Context, q *sitedb.Queries, from, to int64, identit
 		rows[event.ID] = true
 	}
 	cold, err := coldEvents(ctx, q, retention.AlarmEventsKind, from, to, limit, false, func(event map[string]any) bool {
-		return !rows[fmt.Sprint(event["id"])] && (identityID == nil || event["identity_id"] == float64(*identityID))
+		// A day packaged with kinds no longer written has events that are none of these, which are left out
+		return !rows[fmt.Sprint(event["id"])] && (identityID == nil || event["identity_id"] == float64(*identityID)) &&
+			slices.Contains([]any{AlarmActive, AlarmSnoozed, AlarmPushed}, event["kind"])
 	})
 	if err != nil {
 		return nil, err
@@ -105,8 +115,8 @@ func AlarmEvents(ctx context.Context, q *sitedb.Queries, from, to int64, identit
 }
 
 // alarmEventPriority is how important an alarm event is when a day has more than its cold day holds, the most first:
-// what happened to a louder alarm before that to a quieter one (alarms.Types), and a push after them all, as the
-// alarm it was for says it started
+// a louder alarm and its snoozes before those of a quieter one (alarms.Types), and a push after them all, as the
+// alarm it was for says when it was active
 func alarmEventPriority(event map[string]any) int {
 	if event["kind"] == AlarmPushed {
 		return len(alarms.Types)
@@ -118,7 +128,9 @@ func alarmEventPriority(event map[string]any) int {
 // the day's own cold day (retention.AlarmEventsKind), the oldest first, so they take no room from what a person did
 // that day. Of a day with more than a cold day holds, the most important are kept (alarmEventPriority). When the
 // server deletes rows, it then deletes those older than their hot days (retention.AlarmEventsHotDays) whose cold day
-// was written after them. A day that old with a cold day is not packaged again, as its rows are not all there.
+// was written after them, but for an open alarm, which stays a row until it is closed. A day that old with a cold day
+// does not have all its rows, so it keeps the events its cold day has, and takes its rows over them: an alarm that was
+// open in it and is now closed.
 func (db *ControlDB) packageAlarmEvents(ctx context.Context, q *sitedb.Queries, since int64, now time.Time) error {
 	hot := retention.HotSince(now, min(retention.AlarmEventsHotDays, db.ServerConfig.RetentionHotDays)).UnixMilli()
 	days, err := q.AlarmEventDaysWrittenSince(ctx, sitedb.AlarmEventDaysWrittenSinceParams{Since: since, Before: now.UTC().Truncate(24 * time.Hour).UnixMilli()})
@@ -127,11 +139,6 @@ func (db *ControlDB) packageAlarmEvents(ctx context.Context, q *sitedb.Queries, 
 	}
 	for _, day := range days {
 		date := time.UnixMilli(day * dayMs).UTC().Format(time.DateOnly)
-		if db.ServerConfig.RetentionDeleteRows && day*dayMs < hot {
-			if _, err := q.GetColdDay(ctx, sitedb.GetColdDayParams{Kind: retention.AlarmEventsKind, Date: date}); err == nil {
-				continue
-			}
-		}
 		rows, err := q.AlarmEventsOfRange(ctx, sitedb.AlarmEventsOfRangeParams{From: day * dayMs, To: (day + 1) * dayMs, Limit: eventRows})
 		if err != nil {
 			return err
@@ -139,6 +146,11 @@ func (db *ControlDB) packageAlarmEvents(ctx context.Context, q *sitedb.Queries, 
 		events := make([]map[string]any, 0, len(rows))
 		for _, row := range slices.Backward(rows) {
 			events = append(events, eventOf("alarm_events", row))
+		}
+		if db.ServerConfig.RetentionDeleteRows && day*dayMs < hot {
+			if events, err = withColdAlarmEvents(ctx, q, date, events); err != nil {
+				return fmt.Errorf("%s: %w", date, err)
+			}
 		}
 		packed, kept, err := fitEvents(nil, events, alarmEventPriority)
 		if err != nil {
@@ -159,4 +171,27 @@ func (db *ControlDB) packageAlarmEvents(ctx context.Context, q *sitedb.Queries, 
 	}
 	_, err = q.DeletePackagedAlarmEvents(ctx, sitedb.DeletePackagedAlarmEventsParams{Before: hot})
 	return err
+}
+
+// withColdAlarmEvents are a day's alarm events with those its cold day has, if it has one, the oldest first: rows are
+// its events that are still rows, each of which takes the place of the cold day's event of its ID
+func withColdAlarmEvents(ctx context.Context, q *sitedb.Queries, date string, rows []map[string]any) ([]map[string]any, error) {
+	cold, err := q.GetColdDay(ctx, sitedb.GetColdDayParams{Kind: retention.AlarmEventsKind, Date: date})
+	if errors.Is(err, sql.ErrNoRows) {
+		return rows, nil
+	} else if err != nil {
+		return nil, err
+	}
+	_, day, err := retention.ReadEvents(cold.Body)
+	if err != nil {
+		return nil, err
+	}
+	events := slices.Clone(rows)
+	for _, event := range day.Events {
+		if !slices.ContainsFunc(rows, func(row map[string]any) bool { return row["id"] == event["id"] }) {
+			events = append(events, event)
+		}
+	}
+	slices.SortStableFunc(events, func(a, b map[string]any) int { return cmp.Compare(EventAt(a), EventAt(b)) })
+	return events, nil
 }
