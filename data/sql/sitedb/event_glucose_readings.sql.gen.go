@@ -161,6 +161,73 @@ func (q *Queries) AllGlucoseReadings(ctx context.Context, arg AllGlucoseReadings
 	return items, nil
 }
 
+const cGMReadingsBefore = `-- name: CGMReadingsBefore :many
+SELECT id, mgdl, reading_type, units, measurement_method, delta, trend, noise, filtered, unfiltered, rssi, is_calibration, sensor_mgdl_at_pairing, notes, reason, deleted_at, utc_offset_minutes, occurred_at, created_at, updated_at, created_by_app_name, created_by_device_name, updated_by_identity_id, updated_by_identity_name, created_by_identity_id, created_by_identity_name FROM glucose_readings
+WHERE reading_type = 'sgv' AND deleted_at IS NULL AND occurred_at <= CAST(?1 AS INTEGER)
+AND occurred_at >= (SELECT MAX(occurred_at) FROM glucose_readings WHERE reading_type = 'sgv' AND deleted_at IS NULL
+    AND occurred_at <= CAST(?1 AS INTEGER)) - CAST(?2 AS INTEGER) * 60000
+ORDER BY occurred_at DESC
+LIMIT CAST(?3 AS INTEGER)
+`
+
+type CGMReadingsBeforeParams struct {
+	End     int64
+	Minutes int64
+	Limit   int64
+}
+
+// The CGM readings at or before End, back to Minutes before the newest of them, however old it is, newest first: what
+// AlarmGlucoseReadings is at a time before now, so a series of a time in the past reads only its own readings
+func (q *Queries) CGMReadingsBefore(ctx context.Context, arg CGMReadingsBeforeParams) ([]*GlucoseReading, error) {
+	rows, err := q.query(ctx, q.cGMReadingsBeforeStmt, cGMReadingsBefore, arg.End, arg.Minutes, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GlucoseReading
+	for rows.Next() {
+		var i GlucoseReading
+		if err := rows.Scan(
+			&i.ID,
+			&i.Mgdl,
+			&i.ReadingType,
+			&i.Units,
+			&i.MeasurementMethod,
+			&i.Delta,
+			&i.Trend,
+			&i.Noise,
+			&i.Filtered,
+			&i.Unfiltered,
+			&i.Rssi,
+			&i.IsCalibration,
+			&i.SensorMgdlAtPairing,
+			&i.Notes,
+			&i.Reason,
+			&i.DeletedAt,
+			&i.UtcOffsetMinutes,
+			&i.OccurredAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CreatedByAppName,
+			&i.CreatedByDeviceName,
+			&i.UpdatedByIdentityID,
+			&i.UpdatedByIdentityName,
+			&i.CreatedByIdentityID,
+			&i.CreatedByIdentityName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createGlucoseReading = `-- name: CreateGlucoseReading :one
 
 INSERT INTO glucose_readings (

@@ -3246,6 +3246,11 @@ func (m *AllGlucoseReadingsParams) SetLimit(v int64) {
 	m.Limit = v
 }
 
+// SetLimit sets the Limit value and returns the updated CGMReadingsBeforeParams.
+func (m *CGMReadingsBeforeParams) SetLimit(v int64) {
+	m.Limit = v
+}
+
 // GetID returns the ID value.
 func (m CreateGlucoseReadingParams) GetID() string {
 	return m.ID

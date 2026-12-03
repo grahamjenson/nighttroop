@@ -7,13 +7,10 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"sort"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"nighttroop.t1d.nz/data/sql/sitedb"
-	"nighttroop.t1d.nz/models/nightscoutmodels"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/site_templ/site_data_templ"
 	"nighttroop.t1d.nz/server/components/site_templ/site_reports_templ"
@@ -23,6 +20,8 @@ import (
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/i18n"
 	"nighttroop.t1d.nz/utils/reasons"
+	"nighttroop.t1d.nz/utils/settings"
+	"nighttroop.t1d.nz/utils/siteseries"
 	"nighttroop.t1d.nz/utils/sugarql"
 )
 
@@ -32,35 +31,11 @@ const (
 	reviewDays  = 14
 	reviewRows  = 5000
 	reviewItems = 100
-	// reviewNear is how near a glucose reading or a loop's report is to a record to be its own, and reviewFall how
-	// much glucose falls in 5 minutes to be falling
-	reviewNear = 15 * time.Minute
-	reviewFall = 5.0
-	// reviewTrend is how long before a reading the reading its trend is from is
+	// reviewFall is how much glucose falls in 5 minutes to be falling, and reviewTrend how long before a record the
+	// reading its trend is from is
+	reviewFall  = 5.0
 	reviewTrend = 15 * time.Minute
 )
-
-// nearest is the index of the time nearest to at in times, which are the newest first, or -1 when none is within
-// reviewNear
-func nearest(times []int64, at int64) int {
-	i := sort.Search(len(times), func(i int) bool { return times[i] <= at })
-	best := -1
-	for _, candidate := range []int{i - 1, i} {
-		if candidate >= 0 && candidate < len(times) && abs(times[candidate]-at) <= reviewNear.Milliseconds() &&
-			(best < 0 || abs(times[candidate]-at) < abs(times[best]-at)) {
-			best = candidate
-		}
-	}
-	return best
-}
-
-func abs(n int64) int64 { return max(n, -n) }
-
-// byLoop is whether a loop gave a dose, not a person: Loop's are sent as automatic, AAPS's with the type SMB, and
-// Trio's and iAPS's as an SMB treatment, which smbs has the doses of
-func byLoop(dose *sitedb.InsulinDose, smbs map[string]bool) bool {
-	return smbs[dose.ID] || (dose.DoseType != nil && strings.EqualFold(*dose.DoseType, "SMB")) || (dose.Automatic != nil && *dose.Automatic)
-}
 
 // sortedKind is whether a record's reason says what it is, and if so whether it is an intervention: a reserved
 // reason, or for a temp target, an override or a profile switch, a reason or a profile's name that FromApp knows.
@@ -100,102 +75,42 @@ func reviewOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels.
 // for it
 func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until int64) (*sitemodels.Review, error) {
 	q, ctx, live := siteContext.SiteDB.Queries(), r.Context(), false
-	// A glucose reading and a loop's report each 5 minutes, from two of each, for each of the days
-	near := max(reviewRows, (until-since)/(24*time.Hour).Milliseconds()*600)
-	doses, err := q.SearchInsulinDoses(ctx, sitedb.SearchInsulinDosesParams{DateGTE: &since, DateLT: &until, IncludeDeleted: &live, Limit: reviewRows})
-	if err != nil {
-		return nil, err
-	}
-	food, err := q.SearchFoodIntakes(ctx, sitedb.SearchFoodIntakesParams{DateGTE: &since, DateLT: &until, IncludeDeleted: &live, Limit: reviewRows})
-	if err != nil {
-		return nil, err
-	}
-	groups, err := q.GetEventGroupOfTypeWithoutJoins(ctx, sitedb.GetEventGroupOfTypeWithoutJoinsParams{GroupType: string(nightscoutmodels.SMB), Limit: reviewRows})
-	if err != nil {
-		return nil, err
-	}
-	smbs := map[string]bool{}
-	for _, group := range groups {
-		if group.InsulinDoseID != nil {
-			smbs[*group.InsulinDoseID] = true
-		}
-	}
-	// The site changes and cannula fills, which a small dose just after is the prime of
-	var changes []int64
-	for _, changed := range []nightscoutmodels.TreatmentEventType{nightscoutmodels.SiteChange, nightscoutmodels.CannulaFill} {
-		groups, err := q.GetEventGroupOfTypeWithoutJoins(ctx, sitedb.GetEventGroupOfTypeWithoutJoinsParams{GroupType: string(changed), Limit: reviewItems})
-		if err != nil {
-			return nil, err
-		}
-		for _, group := range groups {
-			changes = append(changes, group.OccurredAt)
-		}
-	}
-	// What was known then: the glucose and the loop's reports of the same days, the newest first
-	glucose, err := q.SearchGlucoseReadings(ctx, sitedb.SearchGlucoseReadingsParams{DateGTE: &since, DateLT: &until, Limit: near})
-	if err != nil {
-		return nil, err
-	}
-	reports, err := q.DeviceReportsLoopBetween(ctx, sitedb.DeviceReportsLoopBetweenParams{Start: since, End: until, Limit: near})
-	if err != nil {
-		return nil, err
-	}
-	glucoseAt, reportAt, doseAt, given := make([]int64, len(glucose)), make([]int64, len(reports)), []int64{}, []float64{}
-	for i, reading := range glucose {
-		glucoseAt[i] = reading.OccurredAt
-	}
-	for i, report := range reports {
-		reportAt[i] = report.OccurredAt
-	}
-	// Only what a person gave is insulin to the rules: a loop's own doses are not a meal's
-	for _, dose := range doses {
-		if !byLoop(dose, smbs) {
-			doseAt, given = append(doseAt, dose.OccurredAt), append(given, dose.Dose)
-		}
-	}
-	low, high := siteContext.GetSiteRangeMgdl()
 	units, location := sitemodels.ContextUnits(siteContext), siteContext.GetSettings().Location()
-	// What the rules that suggest a reason are asked of: what a person gave, the site changes, the glucose and the
-	// carbs a loop had on board, each at its own time
-	series := sugarql.New(time.UnixMilli(since), time.UnixMilli(until), location)
-	for n, at := range doseAt {
-		series.Add(sugarql.Insulin, time.UnixMilli(at), given[n])
-	}
-	for _, intake := range food {
-		if intake.Carbs != nil && *intake.Carbs > 0 {
-			series.Add(sugarql.Carbs, time.UnixMilli(intake.OccurredAt), *intake.Carbs)
-		}
-	}
-	for _, changed := range changes {
-		series.Add(sugarql.SiteChange, time.UnixMilli(changed), 1)
-	}
-	for _, reading := range glucose {
-		series.Set(sugarql.GlucoseReading, time.UnixMilli(reading.OccurredAt), reading.Mgdl)
-	}
-	for _, report := range reports {
-		if report.LoopCob != nil {
-			series.Set(sugarql.COB, time.UnixMilli(report.OccurredAt), *report.LoopCob)
-		}
-	}
-	// item is a record as the page lists it, with the reason the rules suggest for a dose or for carbs
-	item := func(kind, id string, at int64, reason *string, options []string) (*sitemodels.ReviewItem, error) {
-		item := &sitemodels.ReviewItem{Kind: kind, ID: id, OccurredAt: at, Reason: reason, Reasons: options}
-		item.Night = reasons.IsNight(time.UnixMilli(at).In(location))
-		if i := nearest(glucoseAt, at); i >= 0 {
-			item.Reading = new(units.FromMGDL(glucose[i].Mgdl))
-			// Its trend, from the reading about 15 minutes before it, so one reading's noise is not a fall or a rise
-			if j := nearest(glucoseAt, glucose[i].OccurredAt-reviewTrend.Milliseconds()); j > i {
-				each5 := (glucose[i].Mgdl - glucose[j].Mgdl) * 5 * 60_000 / float64(glucose[i].OccurredAt-glucose[j].OccurredAt)
+	// What was known at each record: the site's one series, from an hour before the first, so a rule of the hour
+	// before it has what it asks of
+	start, end := time.UnixMilli(since), time.UnixMilli(until)
+	series := siteseries.Before(ctx, q, end.Sub(start)+time.Hour, end, time.Now(), location)
+	// The site's own settings, not those of the identity that reads the page, say what a record is of
+	site := *siteContext.GetOwnSettings()
+	site.Identity = settings.Settings{}
+	signals := reasons.SignalsOf(site.Values())
+	// item is a record as the page lists it, with the reason the signals suggest for a dose or for carbs
+	item := func(kind, id string, ms int64, reason *string, options []string) (*sitemodels.ReviewItem, error) {
+		at := time.UnixMilli(ms)
+		item := &sitemodels.ReviewItem{Kind: kind, ID: id, OccurredAt: ms, Reason: reason, Reasons: options, Night: reasons.IsNight(at.In(location))}
+		if reading, ok := series.Last(sugarql.Glucose, at); ok {
+			item.Reading = new(units.FromMGDL(reading.Value))
+			// Its trend, from the reading about 15 minutes before, so one reading's noise is not a fall or a rise, or
+			// from the one just before when none is as old
+			before, ok := series.Last(sugarql.GlucoseReading, reading.At.Add(-reviewTrend))
+			if !ok {
+				before, ok = series.Last(sugarql.GlucoseReading, reading.At.Add(-time.Millisecond))
+			}
+			if ok {
+				each5 := (reading.Value - before.Value) * float64(5*time.Minute) / float64(reading.At.Sub(before.At))
 				item.Falling, item.Rising = each5 <= -reviewFall, each5 >= reviewFall
 			}
 		}
-		if i := nearest(reportAt, at); i >= 0 {
-			item.IOB, item.COB = reports[i].LoopIob, reports[i].LoopCob
+		if iob, ok := series.Last(sugarql.IOB, at); ok {
+			item.IOB = &iob.Value
+		}
+		if cob, ok := series.Last(sugarql.COB, at); ok {
+			item.COB = &cob.Value
 		}
 		if kind != "insulin" && kind != "food" {
 			return item, nil
 		}
-		suggested, err := reasons.Suggest(series, time.UnixMilli(at), float64(low), float64(high))
+		suggested, err := signals.Suggest(series, at)
 		if suggested != "" {
 			item.Suggested = &suggested
 		}
@@ -203,10 +118,11 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 	}
 	review := &sitemodels.Review{Items: []*sitemodels.ReviewItem{}, Units: units,
 		CanSave: can.IdentityAccessStore(siteContext.IdentityModel, reviewStore, can.ActionUpdate)}
+	doses, err := siteseries.GivenDoses(ctx, q, since, until, reviewRows)
+	if err != nil {
+		return nil, err
+	}
 	for _, dose := range doses {
-		if byLoop(dose, smbs) {
-			continue
-		}
 		reviewed, err := item("insulin", dose.ID, dose.OccurredAt, dose.Reason, reasons.ForInsulin)
 		if err != nil {
 			return nil, err
@@ -216,6 +132,10 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 			reviewed.Suggested = new(reasons.Basal)
 		}
 		review.Items = append(review.Items, reviewed)
+	}
+	food, err := q.SearchFoodIntakes(ctx, sitedb.SearchFoodIntakesParams{DateGTE: &since, DateLT: &until, IncludeDeleted: &live, Limit: reviewRows})
+	if err != nil {
+		return nil, err
 	}
 	for _, intake := range food {
 		if intake.Carbs == nil || *intake.Carbs <= 0 {

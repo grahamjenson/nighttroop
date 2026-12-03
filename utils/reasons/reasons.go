@@ -4,10 +4,13 @@
 package reasons
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
+	"nighttroop.t1d.nz/utils/alarms"
+	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/sugarql"
 )
 
@@ -107,50 +110,148 @@ func IsNight(at time.Time) bool { return at.Hour() < 6 }
 // nearLowMgdl is how far above the range's low glucose is still near a low
 const nearLowMgdl = 20.0
 
-// Parts of the rules, so each rule says what it is of in the same words: a few carbs are 20 g or less, the most that
+// Parts of the signals, so each says what it is of in the same words: a few carbs are 20 g or less, the most that
 // treat a low or are entered only so a loop doses, and alone is with none of the other kind 30 minutes or less away
 const (
 	fewCarbsAlone  = "carbs <= 20 and no insulin within 30m"
 	moreCarbsAlone = "carbs > 20 and no insulin within 30m"
 	doseAlone      = "insulin and no carbs within 30m"
 	night          = "hour < 6"
+	inRange        = "glucose >= $low and glucose <= $high"
 )
 
-// Rules are the reason to suggest for a dose or for carbs, as SugarQL rules asked at the record's time: the first
-// that is true, each named by its reserved reason. Insulin is what a person gave, not a loop's own doses. The
-// variables are the range: low, high, and near_low, 20 mg/dL over low.
+// Signal is a sign that a record is of a reason: a SugarQL rule asked at the record's time, and how much it counts
+// when it is true. Vars are the rule's variables.
+type Signal struct {
+	Reason string
+	Weight float64
+	Query  sugarql.Query
+	Vars   sugarql.Vars
+}
+
+// Signals are the signs a record is asked of
+type Signals []Signal
+
+// The weights of the signals. A prime is the surest sign, then carbs and a dose together, which are a meal. A sign
+// of glucose, or of an alarm, is the least.
+const (
+	sure   = 6.0
+	strong = 4.0
+	weak   = 2.0
+	// least is the least weight a reason must have to be suggested
+	least = weak
+)
+
+// signal is a signal of a rule written in the code
+func signal(reason string, weight float64, rule string) Signal {
+	return Signal{Reason: reason, Weight: weight, Query: sugarql.MustParse(rule)}
+}
+
+// RangeSignals are the signs of a record and of the glucose near it, with the range as the variables low, high and
+// near_low, 20 mg/dL over low. Insulin is what a person gave, not a loop's own doses.
 //
 //  1. Carbs and a dose 15 minutes or less apart, or a dose up to 30 minutes before its carbs, are a meal.
 //  2. A dose of 2 U or less in the 15 minutes after a site change is a prime.
-//  3. A few carbs alone are low while below the range, prevent-low while near the low or falling, and high while
-//     above the range, entered so a loop gives insulin.
+//  3. A few carbs alone are low while below the range, prevent-low while in range and near the low or falling, and
+//     high while above the range, entered so a loop gives insulin.
 //  4. More carbs alone are a meal a loop doses for, unless glucose is below the range.
 //  5. A dose alone is high while above the range, a meal while a loop has 10 g or more of carbs on board, and
 //     prevent-high while in range and rising.
-//  6. In the night, a few carbs alone or a dose alone are an intervention whatever glucose is: low or high with no
-//     reading, and prevent-low or prevent-high with one.
-var Rules = sugarql.MustRules(
-	Meal, "insulin then carbs within 30m",
-	Meal, "carbs then insulin within 15m",
-	Meal, "carbs and insulin in last 30m",
-	Meal, "insulin and carbs in last 15m",
-	Prime, "insulin <= 2 and site_change in last 15m",
-	TreatLow, fewCarbsAlone+" and glucose < $low",
-	PreventLow, fewCarbsAlone+" and (glucose < $near_low or (delta(glucose[15m]) <= -15 and glucose <= $high))",
-	TreatHigh, fewCarbsAlone+" and glucose > $high",
-	Meal, moreCarbsAlone+" and (no glucose or glucose >= $low)",
-	TreatHigh, doseAlone+" and glucose > $high",
-	Meal, doseAlone+" and cob >= 10",
-	PreventHigh, doseAlone+" and delta(glucose[15m]) >= 15 and glucose >= $low",
-	TreatLow, night+" and "+fewCarbsAlone+" and no glucose",
-	PreventLow, night+" and "+fewCarbsAlone,
-	TreatHigh, night+" and "+doseAlone+" and no glucose",
-	PreventHigh, night+" and "+doseAlone,
-)
+//
+// Glucose says one intervention of a side: low below the range, prevent-low or prevent-high in it, and high above
+// it, so the signs of one side do not outweigh each other.
+//  6. In the night, a few carbs alone or a dose alone are an intervention: low or high with no reading, and
+//     prevent-low or prevent-high in range.
+var RangeSignals = Signals{
+	signal(Meal, strong, "insulin then carbs within 30m"),
+	signal(Meal, strong, "carbs then insulin within 15m"),
+	signal(Meal, strong, "carbs and insulin in last 30m"),
+	signal(Meal, strong, "insulin and carbs in last 15m"),
+	signal(Prime, sure, "insulin <= 2 and site_change in last 15m"),
+	signal(TreatLow, weak, fewCarbsAlone+" and glucose < $low"),
+	signal(PreventLow, weak, fewCarbsAlone+" and "+inRange+" and (glucose < $near_low or delta(glucose[15m]) <= -15)"),
+	signal(TreatHigh, weak, fewCarbsAlone+" and glucose > $high"),
+	signal(Meal, weak, moreCarbsAlone+" and (no glucose or glucose >= $low)"),
+	signal(TreatHigh, weak, doseAlone+" and glucose > $high"),
+	signal(Meal, weak, doseAlone+" and cob >= 10"),
+	signal(PreventHigh, weak, doseAlone+" and "+inRange+" and delta(glucose[15m]) >= 15"),
+	signal(TreatLow, weak, night+" and "+fewCarbsAlone+" and no glucose"),
+	signal(PreventLow, weak, night+" and "+fewCarbsAlone+" and "+inRange),
+	signal(TreatHigh, weak, night+" and "+doseAlone+" and no glucose"),
+	signal(PreventHigh, weak, night+" and "+doseAlone+" and "+inRange),
+}
 
-// Suggest is the reserved reason the record at a time is most likely of, or "" when the rules cannot say: the first
-// of Rules that is true of a site's series, with the range the site has. The series has the record itself, and
-// its hours are the site's.
-func Suggest(s *sugarql.Series, at time.Time, lowMgdl, highMgdl float64) (string, error) {
-	return Rules.First(s, at, sugarql.Vars{"low": lowMgdl, "high": highMgdl, "near_low": lowMgdl + nearLowMgdl})
+// alarmSignals are, for each kind of alarm, the reason of a record its alarm was active near: in the 20 minutes
+// before carbs, or the 30 before a dose. Carbs while low are low, and while glucose falls in range, prevent-low. A
+// dose while high is high, and while glucose rises in range, prevent-high. An urgent alarm is
+// half a sign, as the alarm that is not urgent is almost always active with it.
+var alarmSignals = map[alarms.Type]struct {
+	record, reason, also string
+	weight               float64
+}{
+	alarms.UrgentLow:    {"carbs", TreatLow, "", weak / 2},
+	alarms.Low:          {"carbs", TreatLow, "", weak},
+	alarms.PredictedLow: {"carbs", PreventLow, inRange, weak},
+	alarms.FastDrop:     {"carbs", PreventLow, inRange, weak},
+	alarms.UrgentHigh:   {"insulin", TreatHigh, "", weak / 2},
+	alarms.High:         {"insulin", TreatHigh, "", weak},
+	alarms.FastRise:     {"insulin", PreventHigh, inRange, weak},
+}
+
+// SignalsOf are the signals of a site's settings: RangeSignals with its range, and a signal of each of its alarms
+// that says a reason, turned on or not, with the alarm's settings. An alarm's low and high are the range's.
+func SignalsOf(v settings.SettingsValues) Signals {
+	rangeVars := sugarql.Vars{"low": float64(v.Range.LowMgdl), "high": float64(v.Range.HighMgdl), "near_low": float64(v.Range.LowMgdl) + nearLowMgdl}
+	signals := Signals{}
+	for _, s := range RangeSignals {
+		signals = append(signals, Signal{Reason: s.Reason, Weight: s.Weight, Query: s.Query, Vars: rangeVars})
+	}
+	for _, alarm := range alarms.Every(v) {
+		of, ok := alarmSignals[alarm.Type()]
+		if !ok {
+			continue
+		}
+		window := "30m"
+		if of.record == "carbs" {
+			window = "20m"
+		}
+		rule := of.record + " and (" + alarm.Rule().String() + ") in last " + window
+		if of.also != "" {
+			rule += " and " + of.also
+		}
+		vars := maps.Clone(rangeVars)
+		maps.Copy(vars, alarm.Vars())
+		signals = append(signals, Signal{Reason: of.reason, Weight: of.weight, Query: sugarql.MustParse(rule), Vars: vars})
+	}
+	return signals
+}
+
+// Suggest is the reserved reason the record at a time is most likely of, or "" when the signals cannot say: the
+// weights of the signals true of a site's series are summed for each reason, and the reason with the most is
+// suggested when it has at least least, and more than any other. The series has the record itself, and its hours
+// are the site's.
+func (signals Signals) Suggest(s *sugarql.Series, at time.Time) (string, error) {
+	totals := map[string]float64{}
+	for _, signal := range signals {
+		is, err := s.At(signal.Query, at, signal.Vars)
+		if err != nil {
+			return "", err
+		}
+		if is {
+			totals[signal.Reason] += signal.Weight
+		}
+	}
+	best, most, next := "", 0.0, 0.0
+	for _, reason := range Reserved {
+		switch total := totals[reason]; {
+		case total > most:
+			best, most, next = reason, total, most
+		case total > next:
+			next = total
+		}
+	}
+	if most < least || most <= next {
+		return "", nil
+	}
+	return best, nil
 }
