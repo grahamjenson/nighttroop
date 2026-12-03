@@ -1840,6 +1840,10 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
     metrics that the rules ask of.
     - The series is of the past. A glucose reading or a device status with a time after now, from a clock that is
       ahead, is in the series at the time now.
+    - The device statuses of the series are those in its time. A device with none in its time has its newest
+      status of the 24 hours before the series, at the start of the series.
+    - The series looks for the status before it of at most 100 devices, the first by name. It reads one status of
+      each device, not each status of the 24 hours.
   - The low device battery alarm is for one device: the phone of the person with diabetes. The setting
     `alarm_device_battery_low_device` is the name that the device gives its statuses.
     - With no device set, the alarm uses the first name of `alarm_device_battery_low_devices`. With no name there,

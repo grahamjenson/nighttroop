@@ -199,3 +199,69 @@ func TestTheRecordsOfASite(t *testing.T) {
 	require.Len(t, given, 1)
 	require.Equal(t, "bolus", given[0].ID)
 }
+
+// The device statuses of a series: each status in it and, only of a device with none in it, the device's newest of
+// the day before it, at its start
+func TestTheDeviceStatusesOfASeries(t *testing.T) {
+	q := site(t, nil, []status{
+		{50, "phone", 80, false}, {20, "phone", 15, false},
+		{5 * 60, "watch", 40, true}, {10 * 60, "watch", 70, false},
+		{30, "pump", 60, false}, {3 * 60, "pump", 90, false},
+		{26*60 + 1, "old", 40, false},
+		{-3, "ahead", 30, false}, {4 * 60, "ahead", 95, false},
+		{4 * 60, "deleted", 20, false}, {6 * 60, "deleted", 55, false}, {10, "deleted", 5, false},
+	})
+	for _, id := range []string{"s9", "s11"} {
+		_, err := q.SoftDeleteDeviceReport(t.Context(), sitedb.SoftDeleteDeviceReportParams{ID: id, UpdatedByIdentityName: new("test")})
+		require.NoError(t, err)
+	}
+	tests := []struct {
+		name, rule string
+		// start is whether the rule is asked at the start of the series, not at now
+		start bool
+	}{
+		{"statuses only in the series", `count(device_status{device="phone"}) = 2 and last(battery{device="phone"}) = 15`, false},
+		{"none in the series: the newest of the day before, at its start", `count(device_status{device="watch"}) = 1 and battery{device="watch"} = 40 and charging{device="watch"} = 1`, true},
+		{"none in the series: it was there, and is silent", `count(device_status{device="watch"}) > 0 and no device_status{device="watch"} for 119m`, false},
+		{"one in the series: none from before it", `count(device_status{device="pump"}) = 1 and battery{device="pump"} = 60`, false},
+		{"one in the series: nothing at its start", `count(battery{device="pump"}) = 0`, true},
+		{"last seen more than a day before the series: not there", `count(device_status{device="old"}) = 0 and count(battery{device="old"}) = 0`, false},
+		{"from a clock that is ahead: at now, and none from before it", `count(device_status{device="ahead"}) = 1 and battery{device="ahead"} = 30`, false},
+		{"from a clock that is ahead: nothing at the start", `count(battery{device="ahead"}) = 0`, true},
+		{"a deleted status is not one, in the series or before it", `count(device_status{device="deleted"}) = 1 and battery{device="deleted"} = 55`, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := Last(t.Context(), q, 2*time.Hour, now, time.UTC)
+			at := now
+			if tt.start {
+				at = s.From()
+			}
+			is, err := s.At(sugarql.MustParse(tt.rule), at, nil)
+			require.NoError(t, err)
+			require.True(t, is)
+		})
+	}
+	// Of a time in the past, a status from after it is not in the series, and does not keep the one from before out
+	earlier := now.Add(-40 * time.Minute)
+	s := Before(t.Context(), q, 90*time.Minute, earlier, now, time.UTC)
+	is, err := s.At(sugarql.MustParse(`count(device_status{device="phone"}) = 1 and battery{device="phone"} = 80 and count(device_status{device="pump"}) = 1 and count(device_status{device="ahead"}) = 1`), earlier, nil)
+	require.NoError(t, err)
+	require.True(t, is)
+	is, err = s.At(sugarql.MustParse(`battery{device="pump"} = 90 and battery{device="ahead"} = 95`), s.From(), nil)
+	require.NoError(t, err)
+	require.True(t, is)
+}
+
+// The newest status before a series is looked for of at most maxDevices devices, the first by name, however many
+// devices a site has
+func TestTheDevicesLookedForBeforeASeries(t *testing.T) {
+	var statuses []status
+	for i := range maxDevices + 5 {
+		statuses = append(statuses, status{5 * 60, fmt.Sprintf("device%03d", i), 50, false})
+	}
+	s := Last(t.Context(), site(t, nil, statuses), 2*time.Hour, now, time.UTC)
+	is, err := s.At(sugarql.MustParse(`count(device_status{device="device000"}) = 1 and count(device_status{device="device099"}) = 1 and count(device_status{device="device100"}) = 0`), now, nil)
+	require.NoError(t, err)
+	require.True(t, is)
+}
