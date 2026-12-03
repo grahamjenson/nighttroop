@@ -2025,14 +2025,15 @@ The site's DB records what happens to each alarm of each identity, in `alarm_eve
 - It is for a site's admins. Other identities do not see its tab (403 from the API).
 - It is at `/data/alarm-events`.
 - It lists the alarm events of every identity of the site in a table, the newest first.
-- Each row shows the time, the name of the identity, the alarm (example: `urgent_high`), the kind (`started`,
-  `cleared`, `snoozed` or `pushed`), the time a snooze ends, and the details as JSON.
+- Each row shows the time it started, the name of the identity, the alarm (example: `urgent_high`), the kind
+  (`alarm`, `snoozed` or `pushed`), the time it ended, and the details as JSON.
+  - If an `alarm` event is open, the row says **Active** and has no end time.
   - If the site no longer has the identity, the row shows the ID of the identity.
 - It shows the rows and the events of the cold days, each one time.
 - It shows 50 events. The pager moves through them (`limit`, at most 1000, and `skip`).
 - It pages through the newest 1000 events. After them, a page is empty.
 - If the site has no alarm event, the page says so.
-- As JSON, it gives the same events, each with `identity_name` and `details`.
+- As JSON, it gives the same events, each with `identity_name`, `duration_ms` and `details`.
 - The page is read only. There is no API to create, change or delete an alarm event.
 
 #### Alarm pushes

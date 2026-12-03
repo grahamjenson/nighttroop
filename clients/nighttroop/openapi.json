@@ -1229,16 +1229,16 @@
       "AlarmEvent": {
         "type": "object",
         "description": "One thing that happened to an alarm of an identity",
-        "required": ["id", "identity_id", "identity_name", "alarm_type", "kind", "until_at", "details", "occurred_at"],
+        "required": ["id", "identity_id", "identity_name", "alarm_type", "kind", "details", "occurred_at", "duration_ms"],
         "properties": {
           "id": { "type": "string" },
           "identity_id": { "type": "integer", "format": "int64" },
           "identity_name": { "type": "string", "nullable": true, "description": "The name of the identity, null if the site no longer has it" },
           "alarm_type": { "type": "string", "description": "The alarm, e.g. urgent_low" },
-          "kind": { "type": "string", "enum": ["started", "cleared", "snoozed", "pushed"] },
-          "until_at": { "type": "integer", "format": "int64", "nullable": true, "description": "When a snooze ends, in ms" },
-          "details": { "type": "object", "nullable": true, "additionalProperties": true, "description": "Of started: the rule and the value of each of its variables. Of pushed: the registration, its app, the notification, and the error if it was not sent." },
-          "occurred_at": { "type": "integer", "format": "int64", "description": "When it happened, in ms" }
+          "kind": { "type": "string", "enum": ["alarm", "snoozed", "pushed"] },
+          "details": { "type": "object", "nullable": true, "additionalProperties": true, "description": "Of alarm: the rule and the value of each of its variables. Of pushed: the registration, its app, the notification, and the error if it was not sent." },
+          "occurred_at": { "type": "integer", "format": "int64", "description": "When it started, in ms" },
+          "duration_ms": { "type": "integer", "format": "int64", "nullable": true, "description": "How long the alarm was active or snoozed. Null for a push, and for an alarm that is still active." }
         }
       },
       "ColdDays": {

@@ -57,8 +57,10 @@ templ AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) {
 					{ event.Kind }
 				}
 				@table.Cell() {
-					if event.UntilAt != nil {
-						{ formatReadingDate(ctx, *event.UntilAt) }
+					if event.DurationMs != nil {
+						{ formatReadingDate(ctx, event.OccurredAt + *event.DurationMs) }
+					} else if event.Kind == "alarm" {
+						{ i18n.T(ctx, "site.data.alarm_events.active") }
 					}
 				}
 				@table.Cell(table.CellProps{Class: "min-w-64 whitespace-normal break-all font-mono text-xs"}) {

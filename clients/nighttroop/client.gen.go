@@ -26,10 +26,9 @@ const (
 
 // Defines values for AlarmEventKind.
 const (
-	Cleared AlarmEventKind = "cleared"
+	Alarm   AlarmEventKind = "alarm"
 	Pushed  AlarmEventKind = "pushed"
 	Snoozed AlarmEventKind = "snoozed"
-	Started AlarmEventKind = "started"
 )
 
 // Defines values for EventGroupType.
@@ -126,20 +125,20 @@ type AlarmEvent struct {
 	// AlarmType The alarm, e.g. urgent_low
 	AlarmType string `json:"alarm_type"`
 
-	// Details Of started: the rule and the value of each of its variables. Of pushed: the registration, its app, the notification, and the error if it was not sent.
-	Details    *map[string]interface{} `json:"details"`
-	Id         string                  `json:"id"`
-	IdentityId int64                   `json:"identity_id"`
+	// Details Of alarm: the rule and the value of each of its variables. Of pushed: the registration, its app, the notification, and the error if it was not sent.
+	Details *map[string]interface{} `json:"details"`
+
+	// DurationMs How long the alarm was active or snoozed. Null for a push, and for an alarm that is still active.
+	DurationMs *int64 `json:"duration_ms"`
+	Id         string `json:"id"`
+	IdentityId int64  `json:"identity_id"`
 
 	// IdentityName The name of the identity, null if the site no longer has it
 	IdentityName *string        `json:"identity_name"`
 	Kind         AlarmEventKind `json:"kind"`
 
-	// OccurredAt When it happened, in ms
+	// OccurredAt When it started, in ms
 	OccurredAt int64 `json:"occurred_at"`
-
-	// UntilAt When a snooze ends, in ms
-	UntilAt *int64 `json:"until_at"`
 }
 
 // AlarmEventKind defines model for AlarmEvent.Kind.

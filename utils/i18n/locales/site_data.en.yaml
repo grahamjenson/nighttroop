@@ -264,12 +264,13 @@ site:
       updated: "Activity Updated"
       deleted: "Activity Deleted"
     alarm_events:
-      about: "What happened to each identity's alarms: started, cleared, snoozed or pushed. Newest first. Nothing is made or changed here."
+      about: "What happened to each identity's alarms: active, snoozed or pushed. Newest first. Nothing is made or changed here."
       empty: "No alarm has an event yet. An alarm that is turned on records one when it starts."
       identity: "Identity"
       alarm: "Alarm"
       kind: "Event"
-      until: "Snoozed until"
+      until: "Ended"
+      active: "Active"
       details: "Details"
     notification_events:
       title: "Notifications"
