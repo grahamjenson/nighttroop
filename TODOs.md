@@ -74,9 +74,10 @@
 1. P3: Define maintenance tasks.
 1. P3: Define data processes
 1. P2: Define DR recovery processes
-1. P1: Freeze the migrations at the production deploy, after every schema change before it: merge the pull request
-       that adds `data/sql/MIGRATIONS_FROZEN` and the first release's snapshots (`go run ./cmd/release_snapshot`), so
-       CI refuses a change to a migration on main, and add numbered migrations from then on (docs/migrations.md)
+1. P1: Freeze the migrations at the production deploy, after every schema change before it: merge pull request
+       #1570, which adds `data/sql/MIGRATIONS_FROZEN` and the first release's snapshots (first run
+       `go run ./cmd/release_snapshot` again), so CI refuses a change to a migration on main, and add numbered
+       migrations from then on (docs/migrations.md)
 
 ## Build these things
 
