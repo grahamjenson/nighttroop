@@ -1551,7 +1551,7 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
 
 - Review is the first page of the Data hub (`/data/review`), so Data opens it.
 - An identity that can read insulin doses can open it.
-- An identity that cannot change insulin doses sees the suggested reason, with no menu and no **Save** button. Its
+- An identity that cannot change insulin doses sees the suggested reason, with no buttons and no menu. Its
   `POST` returns 403.
 - It lists the insulin doses and the carbs of the last 14 days that have no reserved reason, newest first, at most 100.
 - It does not list a dose that a loop gave: an automatic bolus or an SMB.
@@ -1564,8 +1564,21 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
 - A record with an app's or a person's own reason is listed, and its reason is shown in quotation marks.
 - A heading with the day of the week and the date is above the records of each day. Example: "Saturday 28 November
   2026".
-- Records that are 30 minutes or less from the record before them are a group, with no gap between their rows. A gap
-  is between two groups of the same day.
+- Below the day's heading, the records are in batches of the day, each below a heading with its name:
+
+  | Batch | From | Until |
+  |---|---|---|
+  | Night | 00:00 | 05:59 |
+  | Breakfast | 06:00 | 09:59 |
+  | Morning | 10:00 | 11:29 |
+  | Lunch | 11:30 | 13:59 |
+  | Afternoon | 14:00 | 16:59 |
+  | Dinner | 17:00 | 20:29 |
+  | Evening | 20:30 | 23:59 |
+
+  - A batch that has no record has no heading.
+  - A record that is 30 minutes or less before a record of the next batch is in that batch, so a meal's carbs,
+    dose and temp target stay together. Example: carbs at 11:20 and a dose at 11:35 are both in Lunch.
 - Each row shows:
   - The time of day in large text, in the settings' timezone.
   - A **Night** mark, and the time in the dark colour, if the time is from 00:00 to 05:59.
@@ -1576,20 +1589,21 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
     low and a high are coloured text. Its title says the range. Example: "Urgent low".
   - The loop's IOB and COB: the newest that the loop reported in the 15 minutes before it. A value that is not
     known is a dash.
-  - A menu of the reasons the record can have, with the suggested reason selected. The menu does not say which
-    reason is suggested.
-  - A **Save** button.
-- While the suggested reason is selected, a gold sparkle is before the menu, the menu has a gold edge, and the button
-  is **Accept**. Its title says the site suggests it from the glucose, IOB and COB then.
-- If another reason is selected, there is no sparkle and the button is **Save**.
-- On a computer, each menu and each button has one width, so they are in line down the table.
+  - A button for each of the 3 reasons the record is most likely of.
+  - A **More…** menu of the other reasons the record can have.
+- The first button is the suggested reason. It has a gold edge and a gold sparkle, whose title says the site
+  suggests it from the glucose, IOB and COB then.
+- The other buttons are the reasons that kind of record most often has, in this order:
+  - a dose: `high`, `meal`, `prevent-high`;
+  - carbs: `meal`, `low`, `prevent-low`;
+  - a temp target, an override or a profile switch: `exercise`, `eating-soon`, `sleep`.
 - One who can only read sees the suggested reason as text, after the sparkle.
 - If the window is narrower than 1280 px, as on a phone or a tablet, the table has no header. Each record is a block
   of three lines:
   - the time and the record;
   - the glucose, the IOB and the COB, each after its name;
-  - the menu of reasons and the **Save** button.
-- The lines of a block wrap in a narrow window. The menu and **Save** are in the card, with no sideways scroll.
+  - the buttons and the menu of reasons.
+- The lines of a block wrap in a narrow window. The buttons and the menu are in the card, with no sideways scroll.
 - Carbs can have `low`, `prevent-low`, `high`, `prevent-high`, `meal`, `exercise` or `other`. Carbs can be against a
   high: a person enters carbs so that the loop gives insulin, or does not withhold it.
 - A dose cannot have `low` or `prevent-low`. Insulin is never against a low.
@@ -1599,12 +1613,12 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
   its duration. The site suggests no reason for it.
 - The site suggests `basal` for a dose of basal insulin. For all other records it suggests as "Reasons and
   interventions" says.
-- **Save** saves the reason on the record, shows the page again without the record, and shows the toast "Reason saved" with the reason.
+- One click on a button saves its reason on the record. A reason selected in the menu is saved at once too.
+- A save shows the page again without the record, and shows the toast "Reason saved" with the reason.
   - The saved record fades, then goes, and the records after it move up into its place.
   - The page stays scrolled where it was, on a computer and on a phone. The next record is where the saved one was,
     so a person can sort records one after another without looking for the next.
-- A reason selected for one record and not saved stays selected when another record is saved.
-- If no reason is selected, or the record cannot have the reason, **Save** shows an error and the row stays.
+- If the record cannot have the reason, the save shows an error and the row stays.
 - A page with no rows says "Nothing to review."
 - API: `GET /data/review` returns `items`, `units` and `can_save`. `POST /data/review/{kind}/{id}` with `{"reason": "..."}`
   saves a reason, where `kind` is `insulin`, `food`, `temp_target` or `profile_switch`. A reason that is not permitted returns 400. A kind or an id

@@ -126,27 +126,6 @@
     transition: grid-template-rows 300ms ease-in, padding 300ms ease-in, opacity 300ms, transform 300ms !important;
 }
 
-/* A record of the Review page shows the reason the site suggests by a sparkle and the menu's colour, and the button
-   accepts it, while that reason is the one chosen in its menu; with any other chosen, the button saves it (see
-   reviewRow). The sparkle keeps its space, so every menu and button is in line. */
-[data-review-form] [data-review-suggested] {
-    visibility: hidden;
-}
-[data-review-form] [data-review-accept],
-[data-review-form]:has(option[data-suggested]:checked) [data-review-save] {
-    display: none;
-}
-[data-review-form]:has(option[data-suggested]:checked) [data-review-suggested] {
-    visibility: visible;
-}
-[data-review-form]:has(option[data-suggested]:checked) [data-review-accept] {
-    display: inline;
-}
-[data-review-form]:has(option[data-suggested]:checked) select {
-    border-color: var(--color-brand-gold);
-    background-color: color-mix(in oklab, var(--color-brand-gold) 10%, white);
-}
-
 /* A record of the Review page given a reason fades while the page waits to be morphed without it (see reviewRow) */
 .htmx-swapping [data-review-leaving] {
     opacity: 0;

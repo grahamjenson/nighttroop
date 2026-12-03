@@ -2,6 +2,7 @@ package site_data_templ
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,52 +38,109 @@ func reviewSuggested(item *sitemodels.ReviewItem, reason string) bool {
 	return item.Suggested != nil && *item.Suggested == reason
 }
 
-// ReviewPick is the name of a record's menu in a form. Each Save sends every menu of the page, so the reasons chosen
-// for other records and not yet saved are kept when the page comes back.
-func ReviewPick(item *sitemodels.ReviewItem) string {
-	return "pick." + item.Kind + "." + item.ID
+// reviewDefaults are, for each kind of record, the reasons it is most often of, the most likely first
+var reviewDefaults = map[string][]string{
+	"insulin": {reasons.TreatHigh, reasons.Meal, reasons.PreventHigh},
+	"food":    {reasons.Meal, reasons.TreatLow, reasons.PreventLow},
 }
 
-// reviewPicked is the reason a record's menu has: the one a person chose, or else the one suggested, "" with neither
-func reviewPicked(item *sitemodels.ReviewItem) string {
-	if item.Chosen == "" && item.Suggested != nil {
-		return *item.Suggested
+// reviewModes are the reasons a temp target, an override or a profile switch is most often of
+var reviewModes = []string{reasons.Exercise, reasons.EatingSoon, reasons.Sleep}
+
+// reviewLikelyCount is how many reasons a record has a button for: the rest are in its menu
+const reviewLikelyCount = 3
+
+// reviewLikely are the reasons a record has a button for, the most likely first: the one suggested, then those its
+// kind is most often of. reviewOthers are the rest it can have, for its menu.
+func reviewLikely(item *sitemodels.ReviewItem) []string {
+	likely := []string{}
+	if item.Suggested != nil {
+		likely = append(likely, *item.Suggested)
 	}
-	return item.Chosen
+	defaults, ok := reviewDefaults[item.Kind]
+	if !ok {
+		defaults = reviewModes
+	}
+	for _, reason := range defaults {
+		if len(likely) < reviewLikelyCount && !slices.Contains(likely, reason) && slices.Contains(item.Reasons, reason) {
+			likely = append(likely, reason)
+		}
+	}
+	return likely
+}
+
+// reviewPickClass marks the button of the reason the site suggests
+func reviewPickClass(item *sitemodels.ReviewItem, reason string) string {
+	if reviewSuggested(item, reason) {
+		return "border-brand-gold bg-brand-gold/10"
+	}
+	return ""
+}
+
+func reviewOthers(item *sitemodels.ReviewItem) []string {
+	likely := reviewLikely(item)
+	return slices.DeleteFunc(slices.Clone(item.Reasons), func(reason string) bool { return slices.Contains(likely, reason) })
 }
 
 // reviewLeaving marks the row of the form saved as leaving, and no other, as one whose save failed stays
 var reviewLeaving = templ.JSUnsafeFuncCall(`document.querySelectorAll("[data-review-leaving]").forEach((row) => row.removeAttribute("data-review-leaving")); this.closest("tr").setAttribute("data-review-leaving", "")`)
 
-// reviewGap is how long after a record the next is no longer of its group: records nearer than it were most likely
-// given for the same thing, as a meal's carbs and dose
+// reviewGap is how near the record listed before it a record is to be of its batch whatever its own time is: records
+// that near were most likely given for the same thing, as a meal's carbs and dose either side of a batch's start
 const reviewGap = 30 * time.Minute
 
-// reviewStart is the day to head the record at i with, when it is the first listed of its day, and whether it starts
-// a group, being more than reviewGap from the record listed before it
-func reviewStart(ctx context.Context, items []*sitemodels.ReviewItem, i int) (string, bool) {
-	at := time.UnixMilli(items[i].OccurredAt).In(Location(ctx))
-	if i == 0 {
-		return at.Format(display.LongDayLayout), true
+// reviewBatches are the batches of a day its records are listed in, each from its minute of the day to the next's:
+// the meals, when carbs, a dose and a temp target most often come together, and the times between them
+var reviewBatches = []struct {
+	from int
+	name string
+}{{0, "night"}, {6 * 60, "breakfast"}, {10 * 60, "morning"}, {11*60 + 30, "lunch"}, {14 * 60, "afternoon"}, {17 * 60, "dinner"}, {20*60 + 30, "evening"}}
+
+// reviewBatchNames are the messages that name each batch
+var reviewBatchNames = map[string]string{
+	"night": "site.data.review.batch_night", "breakfast": "site.data.review.batch_breakfast", "morning": "site.data.review.batch_morning",
+	"lunch": "site.data.review.batch_lunch", "afternoon": "site.data.review.batch_afternoon", "dinner": "site.data.review.batch_dinner",
+	"evening": "site.data.review.batch_evening",
+}
+
+// reviewBatch is the batch of the day a time is in
+func reviewBatch(at time.Time) string {
+	batch := reviewBatches[0].name
+	for _, b := range reviewBatches {
+		if at.Hour()*60+at.Minute() >= b.from {
+			batch = b.name
+		}
 	}
-	before := time.UnixMilli(items[i-1].OccurredAt).In(Location(ctx))
-	if before.Format(time.DateOnly) != at.Format(time.DateOnly) {
-		return at.Format(display.LongDayLayout), true
+	return batch
+}
+
+// reviewStarts is, for each record as listed, the newest first, the day to head it with, when it is the first listed
+// of its day, and the batch to head it with, when it is the first listed of its batch. A record reviewGap or less
+// before the one listed before it, when that one is in its batch by its own time, is of that record's batch.
+func reviewStarts(ctx context.Context, items []*sitemodels.ReviewItem) (days, batches []string) {
+	days, batches = make([]string, len(items)), make([]string, len(items))
+	var before time.Time
+	batch := ""
+	for i, item := range items {
+		at := time.UnixMilli(item.OccurredAt).In(Location(ctx))
+		sameDay := i > 0 && before.Format(time.DateOnly) == at.Format(time.DateOnly)
+		if !sameDay {
+			days[i] = at.Format(display.LongDayLayout)
+		}
+		// Only a record next to one of the batch's own time joins it, so a row of records does not all join one batch
+		joins := sameDay && before.Sub(at) <= reviewGap && reviewBatch(before) == batch
+		if of := reviewBatch(at); !sameDay || (of != batch && !joins) {
+			batch, batches[i] = of, of
+		}
+		before = at
 	}
-	return "", before.Sub(at) > reviewGap
+	return days, batches
 }
 
 // reviewRowClass makes a row a block in a window narrower than the table's columns, as a phone's or a tablet's, where
 // the table has no header: its time and what it is, then, after the line its ::after ends, its glucose, IOB and COB,
-// then its reasons and Save. Its lines wrap, so nothing is past the side of its card. It sets a row that starts a
-// group apart from the group listed before it, in the same day: by its cells in the table, and by itself as a block.
-func reviewRowClass(apart bool) string {
-	class := "max-xl:flex max-xl:flex-wrap max-xl:items-center max-xl:after:order-1 max-xl:after:basis-full"
-	if apart {
-		return class + " review-apart max-xl:border-t-8 max-xl:border-t-gray-100 xl:[&>td]:border-t-8 xl:[&>td]:border-t-gray-100"
-	}
-	return class
-}
+// then its reasons. Its lines wrap, so nothing is past the side of its card.
+const reviewRowClass = "max-xl:flex max-xl:flex-wrap max-xl:items-center max-xl:after:order-1 max-xl:after:basis-full"
 
 // reviewNumber is a cell of a record's glucose, IOB or COB, with class. In a block, it starts with its column's name.
 func reviewNumber(label string, class string) table.CellProps {
@@ -113,8 +171,8 @@ func reviewGlucose(ctx context.Context, reading *float64) (string, string) {
 }
 
 // Review is the recent doses and carbs a person gave, and temp targets, overrides and profile switches, that have no
-// reserved reason, the newest first: each with the
-// glucose, IOB and COB then, and a menu of the reasons it can have, the suggested one chosen, to save in one click
+// reserved reason, the newest first, under their day and their batch of the day: each with the glucose, IOB and COB
+// then, a button for each reason it is most likely of, which saves it in one click, and a menu of the rest
 templ Review(review *sitemodels.Review) {
 	@listpage.Page(listpage.Props{
 		ID:          "site--data--review",
@@ -134,27 +192,35 @@ templ Review(review *sitemodels.Review) {
 			},
 		},
 	}) {
+		{{ days, batches := reviewStarts(ctx, review.Items) }}
 		for i, item := range review.Items {
-			{{ day, group := reviewStart(ctx, review.Items, i) }}
-			if day != "" {
+			if days[i] != "" {
 				<tr class="bg-gray-50 max-xl:block">
-					<th colspan="6" scope="colgroup" class="px-2 pb-1 pt-4 text-left text-sm font-semibold text-gray-900 max-xl:block">{ day }</th>
+					<th colspan="6" scope="colgroup" class="px-2 pb-1 pt-4 text-left text-sm font-semibold text-gray-900 max-xl:block">{ days[i] }</th>
 				</tr>
 			}
-			@reviewRow(item, review, group && day == "")
+			if batches[i] != "" {
+				<tr class="max-xl:block" data-review-batch={ batches[i] }>
+					<th colspan="6" scope="rowgroup" class="border-t-4 border-t-gray-100 px-2 pb-0.5 pt-2 text-left text-xs font-semibold text-gray-500 max-xl:block">
+						{ i18n.T(ctx, reviewBatchNames[batches[i]]) }
+					</th>
+				</tr>
+			}
+			@reviewRow(item, review)
 		}
 	}
 }
 
-// reviewRow is one dose or carbs, and the form that gives it a reason, which takes the row off the page. One who can
-// only read sees the suggested reason and no form.
+// reviewRow is one record, and the form that gives it a reason, which takes the row off the page: a button for each
+// reason it is most likely of, the suggested one first and marked, and a menu of the rest. A click on a button, or a
+// reason chosen in the menu, saves it. One who can only read sees the suggested reason and no form.
 //
 // A Save marks its row as leaving, which fades it while the swap waits, then the page is morphed into the new one: the
 // rows that stay are kept, not made again, so the page stays scrolled where it was, and the rows after the saved one
 // move up into its place. A person can then sort the next row without looking for it.
-templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review, apart bool) {
+templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review) {
 	{{ id := "site--data--review--" + item.Kind + "--" + item.ID }}
-	@table.Row(table.RowProps{ID: id, Class: reviewRowClass(apart)}) {
+	@table.Row(table.RowProps{ID: id, Class: reviewRowClass}) {
 		{{ at := time.UnixMilli(item.OccurredAt).In(Location(ctx)) }}
 		// In a block it is at least as wide as the glucose under it, so every record, and every IOB, starts at the same place
 		@table.Cell(table.CellProps{Class: "max-xl:min-w-32 max-xl:pr-0 max-xl:pt-2.5"}) {
@@ -208,29 +274,28 @@ templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review, apart bo
 					hx-post={ ReviewPath + "/" + item.Kind + "/" + item.ID }
 					hx-target="#site--data--review"
 					hx-swap="outerMorph swap:300ms"
-					hx-include="#site--data--review--table select"
 					onsubmit={ reviewLeaving }
 					hx-status:4xx="target:#toaster swap:beforeend"
 					hx-status:5xx="target:#toaster swap:beforeend"
-					class="flex items-center gap-2"
-					data-review-form
+					class="flex flex-wrap items-center gap-1.5"
 				>
-					// While the suggested reason is the one chosen, a sparkle and the menu's colour say so, and the button
-					// accepts it (see input.css); any other reason chosen is saved
-					@reviewSparkle(id + "--suggested")
-					<select id={ id + "--reason" } name={ ReviewPick(item) } aria-label={ i18n.T(ctx, "site.data.review.reason") } class="h-9 w-36 rounded-md border border-gray-200 bg-white px-3 text-sm max-xl:w-0 max-xl:max-w-xs max-xl:flex-1">
-						if item.Suggested == nil {
-							<option value="" selected?={ item.Chosen == "" }>{ i18n.T(ctx, "site.data.review.choose") }</option>
+					for _, reason := range reviewLikely(item) {
+						@button.Button(button.Props{ID: id + "--pick-" + reason, Type: "submit", Variant: button.VariantOutline, Size: button.SizeSm,
+							Class:      reviewPickClass(item, reason),
+							Attributes: templ.Attributes{"name": "reason", "value": reason}}) {
+							if reviewSuggested(item, reason) {
+								@reviewSparkle(id + "--suggested")
+							}
+							{ i18n.T(ctx, reviewReasons[reason]) }
 						}
-						for _, reason := range item.Reasons {
-							<option value={ reason } selected?={ reviewPicked(item) == reason } data-suggested?={ reviewSuggested(item, reason) }>{ i18n.T(ctx, reviewReasons[reason]) }</option>
+					}
+					// A reason chosen in the menu is saved at once, as a button's is
+					<select id={ id + "--more" } name="more" aria-label={ i18n.T(ctx, "site.data.review.more") } onchange="if (this.value) this.form.requestSubmit()" class="h-8 w-24 rounded-md border border-gray-200 bg-white px-2 text-sm text-gray-600">
+						<option value="" selected>{ i18n.T(ctx, "site.data.review.more") }</option>
+						for _, reason := range reviewOthers(item) {
+							<option value={ reason }>{ i18n.T(ctx, reviewReasons[reason]) }</option>
 						}
 					</select>
-					@button.Button(button.Props{ID: id + "--save", Type: "submit", Variant: button.VariantOutline, Class: "w-[6.5rem] shrink-0"}) {
-						@icon.Check()
-						<span data-review-save>{ i18n.T(ctx, "site.data.review.save") }</span>
-						<span data-review-accept>{ i18n.T(ctx, "site.data.review.accept") }</span>
-					}
 				</form>
 			} else if item.Suggested != nil {
 				<span class="flex items-center gap-2">
@@ -244,7 +309,7 @@ templ reviewRow(item *sitemodels.ReviewItem, review *sitemodels.Review, apart bo
 
 // reviewSparkle marks the reason a record has as the one the site suggests, from what was known then
 templ reviewSparkle(id string) {
-	<span id={ id } class="shrink-0 text-brand-gold" title={ i18n.T(ctx, "site.data.review.suggested") } data-review-suggested>
+	<span id={ id } class="shrink-0 text-brand-gold" title={ i18n.T(ctx, "site.data.review.suggested") }>
 		@icon.Sparkles(icon.Props{Class: "size-4"})
 		<span class="sr-only">{ i18n.T(ctx, "site.data.review.suggested") }</span>
 	</span>
