@@ -1878,6 +1878,11 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
   - from 15 seconds before it is due to 90 seconds after, it syncs at most every 10 seconds, until it gets a new entry;
   - if a sync of the site is running, or its last sync took over 2 seconds, it gets none of these syncs;
   - after a restart, or when a sync fails, it syncs on its usual schedule until a usual sync works again.
+- A copy keeps the identifier of its document on that Nightscout. Thus an app that uploaded the document there, such
+  as AAPS, updates or deletes the copy by the identifier it has, after its URL is changed to the site's.
+- If the site's copy was changed or deleted after the document last changed on that Nightscout (its `srvModified`),
+  a later sync or backfill does not copy the document again. The site's copy stays as it is.
+  - A document that changes on that Nightscout after that is copied again.
 - Copies the current profile store when Nightscout profiles change, however long ago it started. An edit in the
   Nightscout profile editor replaces the copy, whoever saved it, whatever its uploader's identifier (for example
   AAPS). A new one is added beside it.
@@ -2406,7 +2411,8 @@ registrations".
   - Every other identity, a device for another app, Other, or none (the site's phone token, an admin): as Nightscout
     does, `mg/dl` and `mmol`.
   - The spelling a device sends does not change it. Units are stored Nighttroop's way, and every spelling is read.
-  - A profile's store keeps its `units` as stored.
+  - Each profile in a profile's `store` has its `units` spelt the same way. AAPS and T1D Carer read a profile's own
+    `units`, and read each spelling but `mmol` as mg/dL.
 - AAPS documents, kept as sent and shared by all identities of the site:
   - `aaps`, `aaps-state`: the running config.
   - `aaps_clientcontrol_...`: AAPS and AAPSClient pairing and control messages.
@@ -2435,6 +2441,8 @@ registrations".
   - Other glucose with no `units`: guessed from the value.
 - A profile in mmol/L comes back in mmol/L in each glucose field, with the values as sent:
   - `units`, `sens`, `target_low`, `target_high`.
+  - Its `units`, and the `units` of each profile in its `store`, are spelt for the identity's device: `mmol` for
+    every device but one added for Loop, which gets `mmol/L`.
   - Loop's `loopSettings`: `minimumBGGuard`, `preMealTargetRange`, each override preset's `targetRange`, the running
     `scheduleOverride`'s `targetRange`.
 - A profile uploaded without `units` comes back in mg/dL.
@@ -2666,6 +2674,9 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
   - A duration of under a minute is 1, not 0. Readers take 0 as a cancelled temp basal, or an indefinite
     `Temporary Override`.
   - AAPS reads `durationInMilliseconds` first.
+- API v3 and its storage socket `protein`, `fat`, `preBolus` and `percentage`: whole numbers, the nearest to the value
+  kept. AAPS reads each as a whole number, and a fraction fails the page of treatments it is in. API v1 gives them as
+  sent.
 
 #### Temp basals
 
@@ -3613,6 +3624,8 @@ device statuses harder:
   Other starts as `device`. A name that is typed is kept when another app is picked.
 - Credentials show numbered setup steps for the client: menus and fields in bold, the Nightscout URL and token filled
   in, each with a copy button.
+  - T1D Carer has one box for both. Its steps give one link to paste: the Nightscout URL, then `?token=` and the
+    token.
 - Any client but Nightguard and Other sets the device's own units to mg/dL. The Nightscout API writes them `mg/dl`
   for every client but Loop, which reads `mg/dL`.
 - Nightguard and Other follow the site's units. Nightguard reads `sgv` as mg/dL and shows the status's

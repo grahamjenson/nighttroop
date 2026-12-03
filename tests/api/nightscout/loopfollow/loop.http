@@ -280,7 +280,7 @@ ASSERT_EQUALS "mg/dl" "@0.units"
 ASSERT_EXISTS "@0.startDate"
 # Profile.swift only reads a store called Default or default
 ASSERT_EQUALS "Pacific/Auckland" "@0.store.Default.timezone"
-ASSERT_EQUALS "mg/dL" "@0.store.Default.units"
+ASSERT_EQUALS "mg/dl" "@0.store.Default.units"
 ASSERT_EQUALS 0.8 "@0.store.Default.basal.0.value"
 ASSERT_EQUALS "00:00" "@0.store.Default.basal.0.time"
 ASSERT_EQUALS 0 "@0.store.Default.basal.0.timeAsSeconds"
