@@ -978,7 +978,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 - One thin bar below the times of the graph's axis shows when the condition of an alarm was true in the graph's time.
   - A part of the bar is below its time on the graph, on a laptop and on a phone.
-  - If no condition was true, the bar and its key do not show.
+  - If no condition was true, the bar does not show.
   - The device battery alarm with no device is not on the bar.
 - The bar shows one alarm at each time: the most important alarm whose condition was true then.
   - An alarm that is on is more important than an alarm that is off.
@@ -987,11 +987,12 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - Each alarm has its colour: the lows red, the highs amber, a fast change blue, no data grey, the device battery
   dark blue.
 - An alarm that is on is solid. An alarm that is off is outlined: this is when it would have been active.
-- Pointing at a part shows the alarm's name, and its start and end in the settings' timezone and formats. For an
-  alarm that is off, "(off)" follows the name.
-- Below the graph's legend, a key shows the colour and name of each alarm on the bar, the most important first. An
-  alarm that the bar does not show is not in the key.
-  - A click on an alarm in the key opens the Alarms page at that alarm.
+- Pointing at the bar shows the graph's tooltip for that time, the same as pointing at the graph above it.
+- The tooltip of a time lists each alarm whose condition was true then, the most important first: its colour, its
+  name, how long the period was, and its start and end. For an alarm that is off, "(off)" follows the name.
+  - An alarm that the bar does not show at that time, because a more important alarm is over it, is in the tooltip.
+- The bar has no key. A click on a part of the bar opens the Alarms page at that alarm.
+- There is a space between the bar and the graph's legend, and between the items of the legend.
 - The periods use the alarm settings in effect for the signed in identity, as they are now.
 - A period is when the alarm's rule was true. A snooze, a repeat and a louder alarm that quiets another do not
   change it.

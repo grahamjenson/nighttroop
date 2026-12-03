@@ -329,8 +329,8 @@
   .right-\[70px\] {
     right: 70px;
   }
-  .bottom-\[26px\] {
-    bottom: 26px;
+  .bottom-\[36px\] {
+    bottom: 36px;
   }
   .bottom-full {
     bottom: 100%;
@@ -3897,9 +3897,9 @@
       }
     }
   }
-  .\@max-\[500px\]\:bottom-\[50px\] {
+  .\@max-\[500px\]\:bottom-\[60px\] {
     @container (width < 500px) {
-      bottom: 50px;
+      bottom: 60px;
     }
   }
   .\@max-\[500px\]\:left-10 {

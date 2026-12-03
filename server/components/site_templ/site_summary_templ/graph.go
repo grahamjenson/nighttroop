@@ -135,6 +135,11 @@ func graph(ctx context.Context, s *sitemodels.Summary, now int64, location *time
 	lines.AddSeries(i18n.T(ctx, "site.summary.graph.basal"), basals, basalOpts(ctx, basals, basalMax)...)
 	chart.Overlap(lines)
 	chart.AddJSFuncs("window.addEventListener('resize', function() { %MY_ECHARTS%.resize(); });")
+	// Pointing at the alarm bar, which is under the grid, shows the graph's tooltip of that time, as pointing at the
+	// graph above it does
+	chart.AddJSFuncStrs("(function () { var bar = document.getElementById('site--summary--alarm-bar'); if (!bar) return; " +
+		"bar.addEventListener('mousemove', function (e) { var box = %MY_ECHARTS%.getDom().getBoundingClientRect(); %MY_ECHARTS%.dispatchAction({type: 'showTip', x: e.clientX - box.left, y: box.height / 2}); }); " +
+		"bar.addEventListener('mouseleave', function () { %MY_ECHARTS%.dispatchAction({type: 'hideTip'}); }); })();")
 	return chart
 }
 
@@ -178,7 +183,7 @@ func newGraphChart(ctx context.Context, s *sitemodels.Summary, now int64, at loc
 		// Wide enough on the right for the label of a dose or meal given just now, which is drawn right of its marker,
 		// and the basal's highest rate; tall enough at the top for readings drawn past the axis, and at the bottom for
 		// the times and the legend
-		charts.WithGridOpts(opts.Grid{Left: "60", Right: "70", Top: "40", Bottom: "56"}),
+		charts.WithGridOpts(opts.Grid{Left: "60", Right: "70", Top: "40", Bottom: "66"}),
 		charts.WithXAxisOpts(opts.XAxis{
 			Type: "time", Min: since, Max: until,
 			// The first and last labels would be the exact times the summary covers, down to the millisecond
@@ -189,11 +194,12 @@ func newGraphChart(ctx context.Context, s *sitemodels.Summary, now int64, at loc
 	)
 	// go-echarts has no series' clip or axis interval, so here the glucose is let past the axis's top, and the axis is
 	// marked in quarters, 0, 4, 8, 12 and 16 mmol/L, so its top is marked and none is crowded beside it.
+	// The legend's items are apart on a wide graph, and closer on a phone, where they take two lines.
 	// On a phone the times are fewer, so they are not drawn over each other, and the bottom is taller, as the legend
 	// takes two lines there; a wider graph has the grid's margins above. A day's midnight is marked with its month, as
 	// "16 Nov", not alone as "16", which reads as the glucose axis's 16
 	chart.AddJSFuncStrs(types.FuncStr(fmt.Sprintf("%%MY_ECHARTS%%.setOption({useUTC: true, xAxis: [{axisLabel: {formatter: {day: '{d} {MMM}'}}}], yAxis: [{interval: %g}], series: [{id: 'low', clip: false}, {id: 'high', clip: false}, {id: 'in-range', clip: false}, {id: 'glucose', clip: false}], "+
-		"media: [{option: {grid: {left: 60, bottom: 56}, xAxis: [{splitNumber: 5}]}}, {query: {maxWidth: 500}, option: {grid: {left: 40, bottom: 80}, xAxis: [{splitNumber: 3}]}}]});", glucoseTop/4)))
+		"media: [{option: {legend: {itemGap: 24}, grid: {left: 60, bottom: 66}, xAxis: [{splitNumber: 5}]}}, {query: {maxWidth: 500}, option: {legend: {itemGap: 10}, grid: {left: 40, bottom: 90}, xAxis: [{splitNumber: 3}]}}]});", glucoseTop/4)))
 	chart.ExtendYAxis(
 		// The basal's highest rate reaches basalTop up the glucose axis
 		opts.YAxis{Type: "value", Min: 0, Max: basalMax * glucoseTop / basalTop, Show: opts.Bool(false)},
@@ -423,12 +429,7 @@ func alarmBar(kinds []sitemodels.SummaryAlarmPeriods) []alarmSpan {
 	return bar
 }
 
-// onBar is whether the bar shows an alarm at any time, so the key names it
-func onBar(bar []alarmSpan, kind string) bool {
-	return slices.ContainsFunc(bar, func(span alarmSpan) bool { return span.Type == kind })
-}
-
-// alarmColours are each alarm's colour on the bar and in the key, solid when it is on and outlined over a light fill
+// alarmColours are each alarm's colour on the bar and in the tooltip, solid when it is on and outlined over a light fill
 // when it is off: the lows red and the highs amber, as the graph's readings are, a fast change blue, no data grey and
 // the device battery the brand's night
 var alarmColours = map[string][2]string{
@@ -476,18 +477,23 @@ type hover struct {
 	Basal      [][]any           `json:"basal"`
 	Target     [][]any           `json:"target"`
 	Treatments [][]any           `json:"treatments"`
+	// Alarms are each period of each alarm, the most important alarm first: its start and end, its name, how long it
+	// was, and the classes of its colour on the bar
+	Alarms [][]any           `json:"alarms"`
 	Text       map[string]string `json:"text"`
 }
 
-// hoverTooltip is the tooltip shown pointing at a time: the time, the reading nearest it within 5 minutes and when it
+// hoverTooltip is the tooltip shown pointing at a time, each alarm whose condition was true then with how long it
+// was last: the time, the reading nearest it within 5 minutes and when it
 // was, the basal and the targets in force then, and any treatment within 5 minutes
 func hoverTooltip(ctx context.Context, s *sitemodels.Summary, now int64, at localTime) string {
-	h := hover{Units: display.Units(s.Units), Readings: [][]any{}, Basal: [][]any{}, Target: [][]any{}, Treatments: [][]any{}, Text: map[string]string{
+	h := hover{Units: display.Units(s.Units), Readings: [][]any{}, Basal: [][]any{}, Target: [][]any{}, Treatments: [][]any{}, Alarms: [][]any{}, Text: map[string]string{
 		"noReading": i18n.T(ctx, "site.summary.graph.tooltip.no_reading"),
 		"reading":   i18n.T(ctx, "site.summary.graph.tooltip.reading", i18n.Data{"Reading": "{reading}", "Units": "{units}", "Time": "{time}"}),
 		"basal":     i18n.T(ctx, "site.summary.graph.tooltip.basal", i18n.Data{"Basal": "{basal}"}),
 		"target":    i18n.T(ctx, "site.summary.graph.tooltip.target", i18n.Data{"Target": "{target}", "Units": "{units}"}),
 		"treatment": i18n.T(ctx, "site.summary.graph.tooltip.treatment", i18n.Data{"Treatment": "{treatment}", "Time": "{time}"}),
+		"alarm":     i18n.T(ctx, "site.summary.graph.tooltip.alarm", i18n.Data{"AlarmName": "{alarm}", "Duration": "{duration}", "From": "{from}", "To": "{to}"}),
 	}}
 	for _, r := range s.GlucoseReadings {
 		h.Readings = append(h.Readings, []any{at(r.OccurredAt), display.Glucose(ctx, r.Reading, s.Units)})
@@ -515,6 +521,11 @@ func hoverTooltip(ctx context.Context, s *sitemodels.Summary, now int64, at loca
 			h.Treatments = append(h.Treatments, []any{at(f.OccurredAt), i18n.T(ctx, "site.summary.graph.tooltip.carbs", i18n.Data{"Carbs": display.Value(ctx, f.Carbs, "g")})})
 		}
 	}
+	for _, alarm := range s.AlarmPeriods {
+		for _, p := range alarm.Periods {
+			h.Alarms = append(h.Alarms, []any{at(p.From), at(p.To), alarmLabel(ctx, alarm.Type, alarm.Enabled), display.Duration(ctx, p.To-p.From), alarmClass(alarm.Type, alarm.Enabled)})
+		}
+	}
 	data, _ := json.Marshal(h)
 	// go-echarts writes a function into the page as it is, but leaves a double quote in it escaped, so the data is
 	// written with single quotes; its strings are numbers, units and text written here, a quote in which is made
@@ -524,7 +535,7 @@ func hoverTooltip(ctx context.Context, s *sitemodels.Summary, now int64, at loca
 
 // hoverScript makes the tooltip's formatter, with the data it looks up made once, not on each move of the pointer
 const hoverScript = `(function () {
-	var d = %s, near = 5 * 60000;
+	var d = %s, near = 5 * 60000, quote = String.fromCharCode(34);
 	function time(t) { return new Date(t).toISOString().slice(11, 16); }
 	function fill(text, values) {
 		for (var name in values) text = text.split('{' + name + '}').join(values[name]);
@@ -549,6 +560,10 @@ const hoverScript = `(function () {
 		if (target !== null) lines.push(fill(d.text.target, {target: target, units: d.units}));
 		d.treatments.forEach(function (x) {
 			if (Math.abs(x[0] - t) <= near) lines.push(fill(d.text.treatment, {treatment: x[1], time: time(x[0])}));
+		});
+		d.alarms.forEach(function (a) {
+			if (a[0] <= t && t <= a[1]) lines.push('<span class=' + quote + 'mr-1 inline-block h-2 w-3 rounded-sm ' + a[4] + quote + '></span>' +
+				fill(d.text.alarm, {alarm: a[2], duration: a[3], from: time(a[0]), to: time(a[1])}));
 		});
 		return lines.join('<br/>');
 	};

@@ -204,10 +204,10 @@ site:
         insulin: "Insulin: {{.Dose}}"
         smb: "SMB: {{.Dose}}"
         carbs: "Carbs: {{.Carbs}}"
+        alarm: "{{.AlarmName}} alarm: {{.Duration}}, {{.From}}–{{.To}}"
     # The bar under the graph's times of when an alarm's condition was true, and its key
     alarm_bar:
       "off": "{{.AlarmName}} (off)"
-      period: "{{.AlarmName}}: {{.From}} – {{.To}}"
     insulin_and_carbs: "Insulin and carbs"
     intake:
       when: "When"

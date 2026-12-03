@@ -44,7 +44,4 @@ func TestAlarmBarShowsTheMostImportantAlarmAtEachTime(t *testing.T) {
 			require.Equal(t, tt.want, alarmBar(tt.kinds))
 		})
 	}
-	bar := alarmBar(tests[6].kinds)
-	require.True(t, onBar(bar, "urgent_low"))
-	require.False(t, onBar(bar, "low"), "the key does not name an alarm the bar never shows")
 }
