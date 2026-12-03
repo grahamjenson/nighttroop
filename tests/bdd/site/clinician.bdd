@@ -15,24 +15,24 @@ CLICK #site--nav--menu--settings
 CLICK #site--settings--identities-button
 CLICK #site--identities--add-user-button
 CLICK #site--identities--add-user--form label:has(#site--identities--add-user--role-clinician)
-INPUT #site--identities--add-user--name doctor
+INPUT #site--identities--add-user--name clinician
 CLICK #site--identities--add-user--submit
 ASSERT_STATUS 201
 ASSERT_VISIBLE #site--identities--created--password
 ASSERT_NOT_VISIBLE #site--identities--created--ns-token
 ASSERT_NOT_VISIBLE #qrcode
 SAVE_TEXT #site--identities--created--site site_url
-SAVE_TEXT #site--identities--created--password doctor_password
+SAVE_TEXT #site--identities--created--password clinician_password
 CLICK "I Have Saved These"
 CLICK #site--identities--close
-ASSERT_VISIBLE #identities_table tr:has-text("doctor"):has-text("Clinician")
+ASSERT_VISIBLE #identities_table tr:has(td:text-is("clinician")) >> text="Clinician"
 CLICK #site--settings-menu
 CLICK #site--settings--logout-button
 ASSERT_PATH /login
 
 // The clinician signs in with just their password, and sees only the printable report: no header, menus or tabs
-INPUT #site--login--name doctor
-INPUT #site--login--password {{ .doctor_password }}
+INPUT #site--login--name clinician
+INPUT #site--login--password {{ .clinician_password }}
 CLICK #site--login-button
 ASSERT_NEW_URL
 ASSERT_PATH /

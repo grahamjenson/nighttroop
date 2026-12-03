@@ -19,13 +19,13 @@ SCREENSHOT add_user
 
 // A clinician is added with its role and name, and its credentials show once
 CLICK #site--identities--add-user--form label:has(#site--identities--add-user--role-clinician)
-INPUT #site--identities--add-user--name doctor
+INPUT #site--identities--add-user--name clinician
 CLICK #site--identities--add-user--submit
 ASSERT_STATUS 201
 ASSERT_TEXT_VISIBLE I Have Saved These
 CLICK "I Have Saved These"
 CLICK #site--identities--close
-ASSERT_VISIBLE #usersTable tr:has(td:text-is("doctor")) >> text=Clinician
+ASSERT_VISIBLE #usersTable tr:has(td:text-is("clinician")) >> text="Clinician"
 
 // A device's modal still opens from its own button
 CLICK #site--identities--add-device-button
