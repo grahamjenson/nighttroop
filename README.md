@@ -113,10 +113,11 @@ Nighttroop gets a low cost from these decisions. Each has a cost of its own.
    [Hostinger](docs/deploy/hostinger/hostinger.md) or [Fly.io staging](docs/deploy/staging_flyio/README.md).
 1. Make the keysets for encryption, hashing and JWTs with `go run cmd/keysets/create_keysets.go`.
 1. Put the keysets in the `KEY_SETS` env var on the server.
-1. Start the server, then open `control.<host>/setup`.
+1. Start the server with `ALLOW_SETUP=true`, then open `control.<host>/setup`.
 1. Enter the one-time setup code from the server logs.
 1. Keep the control admin's username, password and TOTP secret. The page shows them one time only.
 1. Enter a code from the TOTP secret. The server then saves the control admin.
+1. Remove `ALLOW_SETUP`, so a server that loses its data does not start new.
 
 See [docs/config.md](docs/config.md) for all the env vars.
 
