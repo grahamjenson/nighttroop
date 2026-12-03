@@ -6,9 +6,12 @@ How AAPS uses the Nightscout API, and the Nighttroop status of each interaction.
 
 - Source: [nightscout/AndroidAPS](https://github.com/nightscout/AndroidAPS). NSClient v3: tag `4.0.0` (commit
   `f77abd9`, the same as `master` on 2026-11-02). NSClient v1: tag `3.4.2.6` (AAPS 4.0 removed v1).
+- AAPS 3.4 has both clients. Its NSClient v3 was read at tag `3.4.2.6` too: see
+  [NSClient v3 in AAPS 3.4](#nsclient-v3-in-aaps-34).
 - Paths start at the repository root. `core/nssdk/.../` is `core/nssdk/src/commonMain/kotlin/app/aaps/core/nssdk/`.
   `nsclientV3/` is `plugins/sync/src/commonMain/kotlin/app/aaps/plugins/sync/nsclientV3/`.
 - Tests: `tests/api/nightscout/aaps/*.http` and `tests/socket/nightscout/aaps_*.sio`.
+  `aaps/go_live_34.http` is the whole sequence of an AAPS 3.4 phone on a new site.
 
 ## Set up
 
@@ -152,6 +155,55 @@ socket.io-client-java 2.1.2 (`EIO=4`), on two namespaces of the site URL
 - AAPS ignores `programmed`, which Nighttroop adds to a bolus for Loop (`ignoreUnknownKeys`, `core/nssdk/.../NsSdkJson.kt`).
 - `created_at$gt` is the treatment time, as in Nightscout (#514). `srvCreated$gt` is when it arrived.
 
+## NSClient v3 in AAPS 3.4
+
+From tag `3.4.2.6`: `core/nssdk/src/main/kotlin/app/aaps/core/nssdk/` and
+`plugins/sync/src/main/kotlin/app/aaps/plugins/sync/nsclientV3/`. The requests and bodies are those above. These are
+the differences, and what the source says about errors and a change of URL.
+
+- JSON is read with Gson. An unknown `eventType` is null, and its treatment is skipped. A fraction in an `Int` or
+  `Long` field fails the page, as in 4.0.
+- No `GET /api/v2/authorization/debug/check/...`. A master uploads only if all six `apiPermissions` are `crud`.
+- `GET /api/v3/devicestatus/history/<now-7min>` has no `limit`.
+- The URL: AAPS makes it lowercase, removes `https://` and a `/` at the end, and calls `https://<host>/api/`
+  (`NSClientV3Plugin.setClient`). The sockets are `<url>/storage` and `<url>/alarm`.
+- The token must have 17 characters or more. **Connect to websockets** and **Receive profile store** are on by
+  default. Each other **Receive** switch is off.
+- Each therapy event is uploaded. A type that Nightscout does not have (for example `Battery Empty`) is uploaded with
+  `eventType` `<none>`, which Nighttroop keeps.
+
+### What AAPS does with each status of an upload
+
+`NSClientV3Plugin.dbOperation*` and `NSAndroidClientImpl`:
+
+| Status | AAPS |
+| --- | --- |
+| 200, 201 | Keeps `identifier` as the record's Nightscout id. Goes to the next record |
+| 400, for a reading, a treatment or a food | Logs `FAIL` and goes to the next record. **The record is not sent again** |
+| 400, for a device status or a profile store | Stops the upload of that kind. The same one is sent again at each upload, and no newer one goes |
+| 404 | For an update or delete: done. Goes to the next record |
+| 401, 403 | Gets a new JWT and sends the request again, one time. A 401 or 403 for the token stops the client |
+| Other 4xx (413, 429) | Stops the upload. The same record is sent again at the next upload |
+| 5xx, no answer | Tries 3 times, 100 ms apart. Then stops the upload, and sends the record again at the next upload |
+
+- Thus a rate limit (429) loses nothing. A 400 loses the record on the site, and the site's client errors show it.
+
+### What AAPS does when its URL or token changes
+
+`NSClientV3Plugin` (on a preference change) and `DataSyncSelectorV3`:
+
+- AAPS makes a new client and new sockets. It does not clear which records it uploaded, or their Nightscout ids.
+- A record that has a Nightscout id is not uploaded again, also after **Full synchronization**: "new record with
+  existing NS id => must be coming from NS => ignore" (`DataSyncSelectorV3.processChangedBoluses`, and the same for
+  each kind).
+- Thus AAPS does not upload its history to a new server. Only records made after the change go to it.
+- An update or delete of an older record goes to the new server with the id the old server gave. If the new server
+  does not have it: 404, and AAPS does not send it again.
+- A Nighttroop site that copied the old Nightscout with its connector has each record under that id
+  (`background/connectors` `TestNightscoutConnectorCopiesAreUpdatedByTheIdentifierAAPSHas`).
+- **Full synchronization** first offers to delete AAPS's own records older than 93 days. It then loads the last 100
+  days from the server again.
+
 ## NSClient v1 (AAPS 3.4 and older)
 
 Socket.IO only, no REST: socket.io-client-java 2.1.2 on the default namespace, only over `https`
@@ -226,6 +278,9 @@ Unless a row says otherwise, Nighttroop keeps each field and returns it as sent.
 | Temp basal or extended bolus ended by a patch with `endId` (the pump's id of the record that ended it) | Fixed: `endId` kept and returned, as `pumpId` is (was dropped) | `temp_basal_end_id.http` |
 | Treatment ended early (`duration` 0, `durationInMilliseconds` 43491); `RemoteTreatment.duration` is a Long | Fixed: API v3 and the storage socket give whole minutes (a fraction, kept for Loop, made AAPS drop it and its page) | `duration_ms.http`, `aaps_storage.sio` |
 | Temp target or temp basal ended early (`PATCH` of `duration` 2 and `durationInMilliseconds` 120750) | Fixed: API v1 gives the nearest whole minutes, 2 (was 2.0125, so a client that reads a whole number dropped the page) | `duration_v1_whole.http` |
+| A treatment's `protein`, `fat`, `preBolus` or `percentage` with a fraction, from the site or a careportal (each an `Int` in `RemoteTreatment`) | Fixed: API v3 and the storage socket give whole numbers (a fraction failed the page it was in, which AAPS asked for again without end) | `int_fields.http` |
+| A temp target, carbs or insulin added on one of the site's data pages | Not a Nightscout treatment until it is in an event group, so AAPS does not get it. One added as an event group is | `go_live_34.http` |
+| `eventType` `Mbg`, `Temporary Target Cancel`, `Temp Basal Start`, `Temp Basal End` | Refused (400). AAPS has the names, and makes no record of these types itself | None |
 | **Device status, food and profiles** | | |
 | Device status: create, history with `srvModified` | Works | `sync_v3.http`, `flow_v3.http` |
 | Device status `openaps` over 1 day old, in the client's 48 hours | Changed: as sent, without `predBGs` in `suggested` and `enacted`, and with the same `srvModified` | `loopfollow/devicestatus_day.http` |
@@ -234,6 +289,8 @@ Unless a row says otherwise, Nighttroop keeps each field and returns it as sent.
 | Food: create | Works | `sync_v3.http` |
 | Food: read | Works: `type` `food`. `portion` fixed (was returned as `portions`, so AAPS took 0). `utcOffset` fixed (was 0). `unit`, `gi`, `hidden`, `hideafteruse` and `position` fixed (were dropped, so an `ml` food showed as `g`) | `sync_v3.http`, `food_portion.http`, `utc_offset.http` |
 | Profile store: create, newest, history | Works | `sync_v3.http`, `flow_v3.http`, `history_paging.http` |
+| Profile store read back: the `units` of each profile in `store` (`pureProfileFromJson`: only `mmol` is mmol/L) | Fixed: `mmol` or `mg/dl` (were `mmol/L`, so AAPS read a profile from the site in mmol/L as mg/dL and refused it as not valid) | `go_live_34.http`, `settings/units_labels.http` |
+| Profile store read back: `created_at` | Works: to the millisecond, so AAPS does not load its own upload as "edited in NS" | `go_live_34.http` |
 | **Socket.IO and client control** | | |
 | `/storage` subscribe, `create`, `update`, `delete` | Works | `aaps_storage.sio`, `storage.sio` |
 | `/alarm` subscribe, alarms, `clear_alarm`, `ack` | Works | `alarm.sio`, `aaps_alarm.sio` |
@@ -241,5 +298,6 @@ Unless a row says otherwise, Nighttroop keeps each field and returns it as sent.
 | `/alarm` `announcement` added on the site | Fixed: its notification's notes are the message (was empty) | `aaps_alarm.sio` |
 | Client control: `settings` documents | Kept as sent, shared by the site's identities. Keys up to 128 characters for `aaps_clientcontrol_<kind>_<client UUID>` (over 36 was refused, so no client could pair) | `running_config.http` |
 | Client control: v2 roles and subjects (QR pairing) | Fixed: a subject is a device that reads everything and writes only `settings`, as the `aaps-client` role says (could write treatments). Its `accessToken` is in the subjects for 10 minutes after it is added (was 404, so QR pairing failed) | `qr_pairing.http` |
+| T1D Carer's carbs, temp target and profile switch, on `/storage` | Works | `aaps_carer.sio` |
 | v1 `authorize` with the SHA1 of the secret | Works (#512) | `aaps_v1.sio` |
 | v1 `authorize` payload, `dataUpdate`, `dbAdd`, `dbUpdate` | Works | `aaps_v1.sio`, `db_writes.sio` |

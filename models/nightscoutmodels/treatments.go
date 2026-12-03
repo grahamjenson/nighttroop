@@ -3,6 +3,7 @@ package nightscoutmodels
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 
 	"nighttroop.t1d.nz/utils/consts"
@@ -523,8 +524,16 @@ func (t Treatment) GetSubject() *string {
 //
 // A profile switch's timeshift is in milliseconds too, as AAPS reads it so: one AAPS sent, with its
 // originalProfileName, is already, and another, from the site or the careportal, is in hours.
+//
+// Its protein, fat, preBolus and percentage are whole numbers too: AAPS reads each as an Int, and one with a fraction,
+// as the site or a careportal can send, fails the page of treatments it is in, which AAPS then asks for without end.
 func (t Treatment) V3() any {
 	t.Duration = t.Duration.InWholeMinutes()
+	for _, number := range []**types.FlexibleFloat64{&t.Protein, &t.Fat, &t.PreBolus, &t.Percent} {
+		if *number != nil {
+			*number = new(types.FlexibleFloat64(math.Round(float64(**number))))
+		}
+	}
 	if t.Timeshift != nil && t.OriginalProfileName == nil {
 		t.Timeshift = new(*t.Timeshift * 3_600_000)
 	}
