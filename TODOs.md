@@ -2,6 +2,11 @@
 
 ## Before Beta Testing
 
+1. Interventions report: the alarms and snoozes
+    1. P3: It counts the alarms and snoozes of the identity that reads it only: a carer does not see those of the
+       person with diabetes. Choose whose to count, or count the site's alarms one time each
+    1. P3: It does not say which alarm was active (low, high, no data), or for how long (`duration_ms`): sort the
+       alarms by side, and show the time under alarm as part of how hard the period was
 1. Cold days and thinning: not holding onto years of full data, keep only the necessary stuff.
     1. P3: A made treatment is not read or deleted by its `_id`: its `_id` does not say which day it is of
     1. P2: A treatment written late for a day whose rows are deleted stays a row for ever: add it to the day's
