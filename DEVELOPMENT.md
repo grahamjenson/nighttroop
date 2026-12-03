@@ -1,148 +1,132 @@
 # Development
 
-This document describes the setup needed to develop Nighttroop.
+For a Mac. [AGENTS.md](AGENTS.md) has the rules for code.
 
-# Generated Code
+## Set up
 
-This project uses generated code extensively, at the root if you run `go generate  ./...` it will generate all the code.
+1. Add the Go tools to your `PATH`:
 
-If a file has a prefix `z_<file>` or suffix `.gen.go` the code is generated and should not be altered.
+   ```
+   echo 'export PATH=$PATH:$(go env GOPATH)/bin' >> ~/.zshrc
+   ```
 
-The primary generators are:
+2. Install the tools:
 
-1. SQLc which
-2. goverter
-3. go migrate
-4. custom scripts like `getters` which live in `gen` folders
+   ```
+   brew install docker colima docker-compose golang-migrate go-air sqlc
+   go install github.com/mickamy/slog-pretty/cmd/spretty@latest
+   ```
 
-`getters` writes a `Get` or `Set` method of a DB model only if the hand-written code names it. To use one that is not
-in `z_getters.go` yet, write the call, then run `go generate ./...`.
+3. Install the standalone Tailwind binary, at the version that CI uses:
 
-# Submitting changes
+   ```
+   curl -sSL -o "$(go env GOPATH)/bin/tailwindcss" \
+     https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.0/tailwindcss-macos-$(uname -m | sed 's/x86_64/x64/')
+   chmod +x "$(go env GOPATH)/bin/tailwindcss"
+   ```
 
-- Open pull requests against `main`, one per feature or fix, and keep each change small (see `AGENTS.md`).
-- Before opening one, run `go generate ./...` and commit what it changes (CI fails otherwise), then run `go test ./...`.
-- Keep `REQUIREMENTS.md`, `docs/config.md` and `clients/nighttroop/openapi.json` up to date with the change.
-- Say what changed and why, list the tests, and end the description with a `## Screenshots` section (see
-  [Screenshots](#screenshots)), saying `None` when no page changes.
-- Disclose any AI use, as [AI_POLICY.md](AI_POLICY.md) asks.
+4. Install the browser for the BDD tests (Playwright):
 
-# Testing locally
+   ```
+   go run github.com/mxschmitt/playwright-go/cmd/playwright@v0.6201.1 install chromium
+   ```
 
-Docker runs our local test s3 server `minio` (the only external dependency)
+- Do not install `templ` or `goverter`. `go generate` runs the versions that `go.mod` pins. A newer `templ` writes
+  code that the pinned library cannot build.
+- Do not use the `tailwindcss` of brew. It writes different quotes, so `go generate` changes `style_gen.css`.
 
-```
-echo 'export PATH=$PATH:$(go env GOPATH)/bin' >> ~/.zshrc
-```
+## Run the server
 
-```
-# templ and goverter are not installed: go generate runs the versions go.mod pins, as `go tool templ` and
-# `go tool goverter`, since a newer templ writes code the pinned templ library cannot build
-brew install docker colima docker-compose golang-migrate go-air sqlc
-# Tailwind's standalone binary at CI's version. Not brew's tailwindcss: it is the npm build run by Node, which writes
-# style_gen.css with double quotes where the standalone binary writes single ones, so go generate changes the file.
-curl -sSL -o "$(go env GOPATH)/bin/tailwindcss" \
-  https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.0/tailwindcss-macos-$(uname -m | sed 's/x86_64/x64/')
-chmod +x "$(go env GOPATH)/bin/tailwindcss"
-go install github.com/mickamy/slog-pretty/cmd/spretty@latest
+1. Start `minio`, the local S3 server and the only external dependency:
 
+   ```
+   colima start
+   docker-compose up -d
+   ```
 
-colima start
-docker-compose up -d
-```
+2. Start the server. `air` builds it again when a file changes:
 
-```
-air | spretty
-```
+   ```
+   air | spretty
+   ```
 
-If you want to wipe data and start again. `minio` keeps its bucket in memory, so the restart empties it too; otherwise the
-server would restore the old databases from their backups when it starts.
+3. Go to `localhost:8080` and make a site.
+4. Go to `control.localhost:8080` and sign in as control.
+
+- In development, each initial password is `password` and each TOTP code is `123123`.
+- The server does not start without a `MODE`. `air` sets it (`.air.toml`). Without `air`:
+  `go run main.go -MODE=development`.
+
+### Remove all data and start again
 
 ```
 docker-compose restart && rm -rf .dbs && go generate ./... && sleep 2 && air | spretty
 ```
 
-`air` runs the server with `-MODE=development` (see `.air.toml`): it will not start without a `MODE`. To run it without
-`air`, use `go run main.go -MODE=development`.
+The restart makes the `minio` bucket empty. If it is not empty, the server restores the old databases at its start.
 
-Then go to `localhost:8080` and create a user, `control.localhost:8080` and login as control.
-In Development all initial passwords are `password` and all TOTP is `123123`
+## Generated code
 
+- `go generate ./...` at the root makes all the generated code.
+- Do not change a generated file: a `z_` prefix or a `.gen.go` suffix. [AGENTS.md](AGENTS.md) has the full list.
+- The generators are SQLc, goverter, golang-migrate, and scripts in the `gen` folders (example: `getters`).
+- `getters` writes a `Get` or `Set` method of a DB model only if hand-written code names it. To use a method that
+  is not in `z_getters.go`, write the call, then run `go generate ./...`.
 
-# Testing
+## Submit a change
 
-# BDD
+1. Make one small pull request for each feature or fix, against `main` ([AGENTS.md](AGENTS.md)).
+2. Run `go generate ./...` and commit what it changes. If you do not, CI fails.
+3. Run `go test ./...`.
+4. Update `REQUIREMENTS.md`, `docs/config.md` and `clients/nighttroop/openapi.json` if the change touches them.
+5. In the description, say what changed and why, and list the tests.
+6. End the description with a `## Screenshots` section ([Screenshots](#screenshots)).
+7. Disclose AI use, as [AI_POLICY.md](AI_POLICY.md) asks.
 
-We are using playwright to run integration tests
+## Screenshots
 
-have to install the driver with
+- `SCREENSHOT` steps in `tests/bdd` write to `.test/savedScreenshots`, which is not committed.
+- Under `## Screenshots`, list each screenshot that the change changes, as `- site/summaries/summaries`. Write
+  `None` if no page changes.
+- After the tests pass, CI pushes the listed screenshots to the `pr-<number>` branch of
+  [nighttroop-screenshots](https://github.com/grahamjenson/nighttroop-screenshots), and shows them in a comment
+  (`cmd/pr_screenshots.sh`). For this, CI needs a `SCREENSHOTS_TOKEN` secret that can push to that repository.
+- Each CI run also has all its screenshots as the `screenshots` artifact.
+
+## Coverage and profiles
+
+`got` and `gover` are shell aliases. This repository does not define them.
 
 ```
-go run github.com/mxschmitt/playwright-go/cmd/playwright@v0.6201.1 install chromium
-```
-
-# Screenshots
-
-`SCREENSHOT` steps in `tests/bdd` write `.test/savedScreenshots`, which is not
-committed. A pull request lists the ones it changes under `## Screenshots` in
-its description, as `- site/summaries/summaries`, and once its tests pass CI
-pushes them to the `pr-<number>` branch of
-[nighttroop-screenshots](https://github.com/grahamjenson/nighttroop-screenshots)
-and shows them in a comment (`cmd/pr_screenshots.sh`). Every run's screenshots
-are also its `screenshots` artifact. CI needs a `SCREENSHOTS_TOKEN` secret that
-can push to that repo.
-
 # Coverage
-
-
-```
 got -coverpkg=./... -coverprofile=coverage.out tests && go tool cover -html=coverage.out
-```
-
-
-# Profiling
-
-```
+# CPU profile, then a page that shows it
 got -cpuprofile=cpu.pprof gover
+go tool pprof -http=:8080 cpu.pprof
 ```
 
-```
-go tool pprof -http=:8080 cpu.pprof 
-```
+## Record the calls of an app
 
+1. Install the proxy: `brew install mitmproxy`.
+2. Start the proxy:
 
-# Intercepting client Calls to add values
+   ```
+   mitmweb --listen-port 80 --mode reverse:http://localhost:8080 --set keep_host_header=true
+   ```
 
-```
-brew install mitmproxy
-```
-
-Run the mitmproxy
-
-```
-mitmweb --listen-port 80 --mode reverse:http://localhost:8080 --set keep_host_header=true
-```
-
-Then run the server 
-
-```
-air | spretty
-```
-
-Now you can catch and copy all calls to the server
+3. Start the server: `air | spretty`.
+4. Send the app's calls to port 80. The proxy shows each call, and you can copy it.
 
 ### AAPS
 
-AAPS run in a simulator through Android Studio. Setup local DNS to point to your IP address (this is handwavy will come up with a standard way later)
+These steps are not complete.
 
-create a file AAPS/extras/engineering_mode to enable RandomBG (easiest way is create a screen )
+1. Run AAPS in a simulator in Android Studio.
+2. Point local DNS to your IP address. There is no standard procedure for this.
+3. To get random glucose (RandomBG), create the file `AAPS/extras/engineering_mode`.
+4. To put a file on the simulator: `adb push init.tmp /sdcard/init.txt`.
+5. AAPS does not accept an `http` Nightscout URL. Edit its okhttp3 client code, where it adds `https://` to the URL.
 
-Can use `adb push init.tmp /sdcard/init.txt` 
+### T1D Carer, Loop, Trio
 
-AAPS doenst support `http` NS URLs out of the box so will need to edit code, mainly the okhttp3 client code that taked the baseURL and adds `https://` to it, you should be able to just replace that.
-
-### Carer TODO
-
-### Loop TODO
-
-### Trio TODO
+Not written.
