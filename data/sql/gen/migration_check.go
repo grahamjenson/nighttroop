@@ -105,8 +105,14 @@ func migrateKeepingRows(m *migrate.Migrate, migrations source.Driver, db *sql.DB
 	if err != nil {
 		return err
 	}
+	return keptRows(before, after, string(text))
+}
+
+// keptRows fails if a table in before and after lost a row or changed one, unless migration, the text of what ran
+// between them, says it changes the table's rows
+func keptRows(before, after map[string]contents, migration string) error {
 	changed := map[string]bool{}
-	for _, match := range changesRows.FindAllStringSubmatch(string(text), -1) {
+	for _, match := range changesRows.FindAllStringSubmatch(migration, -1) {
 		changed[match[1]] = true
 	}
 	for table, rows := range before {

@@ -74,10 +74,9 @@
 1. P3: Define maintenance tasks.
 1. P3: Define data processes
 1. P2: Define DR recovery processes
-1. P1: Freeze the migrations: add `data/sql/MIGRATIONS_FROZEN`, so CI refuses a
-       change to a migration on main, and add numbered migrations from then on (docs/migrations.md). Then add a test
-       that the last release's DBs migrate to the current schema, comparing each DB's `Schema` with a new one's as
-       `cmd/try_migrate_or_delete` does
+1. P1: Freeze the migrations at the production deploy, after every schema change before it: merge the pull request
+       that adds `data/sql/MIGRATIONS_FROZEN` and the first release's snapshots (`go run ./cmd/release_snapshot`), so
+       CI refuses a change to a migration on main, and add numbered migrations from then on (docs/migrations.md)
 
 ## Build these things
 
