@@ -14,6 +14,7 @@ import (
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/utils/aslog"
 	"nighttroop.t1d.nz/utils/config"
+	"nighttroop.t1d.nz/utils/push"
 	"nighttroop.t1d.nz/utils/s3utils"
 )
 
@@ -22,6 +23,8 @@ type BackupSiteJobManager struct {
 	ServerConfig *config.ServerConfig
 	// Upload uploads a site's backup, the S3 client's UploadFilesToS3, which tests can stand in for
 	Upload s3utils.UploadFunc
+	// Forget forgets the tokens of a deleted push credential, push.Forget, which tests can stand in for
+	Forget func(credentialID int64)
 
 	DeleteAfterInactivity time.Duration
 	// Interval is how old a written site's backup is before it is backed up again
@@ -38,6 +41,7 @@ func SetupBackupSiteJob(controlDB *db.ControlDB, config *config.ServerConfig, s3
 		DeleteAfterInactivity: time.Duration(config.DeleteAfterInactivityMins) * time.Minute,
 		Interval:              time.Duration(config.SiteBackupIntervalInSeconds) * time.Second,
 		Upload:                s3Client.UploadFilesToS3,
+		Forget:                push.Forget,
 		MaxSitesEachTick:      500,
 		ServerConfig:          config,
 	}
@@ -101,7 +105,12 @@ func (b *BackupSiteJobManager) DeleteUnusedSites(ctx context.Context) error {
 	slog.InfoContext(ctx, "Deleting site without archiving", "subdomains", deleteList)
 
 	// Just delete these sites without an archive, as they have not been used in so many minutes
-	if err := b.controlDB.DeleteSites(ctx, deleteList); err != nil {
+	pushCredentials, err := b.controlDB.DeleteSites(ctx, deleteList)
+	// The tokens kept in memory for the push credentials deleted, with their keys, are forgotten too
+	for _, id := range pushCredentials {
+		b.Forget(id)
+	}
+	if err != nil {
 		return err
 	}
 	for _, siteID := range deleteList {

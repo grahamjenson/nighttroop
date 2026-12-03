@@ -355,11 +355,12 @@ func (db *ControlDB) createSite(ctx context.Context, subdomain string) (*SiteCre
 ////
 
 // DeleteSites marks the sites deleted, then closes and removes each one's DB files. A file that cannot be removed is
-// only logged, so a failure part way leaves the sites marked deleted with some files left behind.
-func (db *ControlDB) DeleteSites(ctx context.Context, subdomains []string) error {
+// only logged, so a failure part way leaves the sites marked deleted with some files left behind. It is the IDs of
+// the push credentials it deleted, whose tokens the caller forgets (push.Forget, which this package cannot import).
+func (db *ControlDB) DeleteSites(ctx context.Context, subdomains []string) ([]int64, error) {
 	// Set the deleted at timestammp in the control DB
 	if len(subdomains) == 0 {
-		return nil
+		return nil, nil
 	}
 	bytes, _ := json.Marshal(subdomains)
 	deletedSubdomains, err := db.Queries.DeleteSites(ctx, controldb.DeleteSitesParams{
@@ -367,19 +368,22 @@ func (db *ControlDB) DeleteSites(ctx context.Context, subdomains []string) error
 	})
 
 	if err != nil {
-		return fmt.Errorf("cannot delete site: %w", err)
+		return nil, fmt.Errorf("cannot delete site: %w", err)
 	}
 
 	slog.Info("Deleting sites", "requested", subdomains, "deleted", deletedSubdomains)
 
 	// Its identities, with their credentials and their devices' push tokens, and its push credentials go with
 	// it; an archived site keeps them, as it can be brought back
+	var pushCredentials []int64
 	for _, subdomain := range deletedSubdomains {
-		if err := db.Queries.DeleteSitePushCredentials(ctx, controldb.DeleteSitePushCredentialsParams{SiteID: &subdomain}); err != nil {
-			return fmt.Errorf("cannot delete site %s's push credentials: %w", subdomain, err)
+		ids, err := db.Queries.DeleteSitePushCredentials(ctx, controldb.DeleteSitePushCredentialsParams{SiteID: &subdomain})
+		if err != nil {
+			return pushCredentials, fmt.Errorf("cannot delete site %s's push credentials: %w", subdomain, err)
 		}
+		pushCredentials = append(pushCredentials, ids...)
 		if err := db.Queries.DeleteAllSiteIdentities(ctx, controldb.DeleteAllSiteIdentitiesParams{SiteID: subdomain}); err != nil {
-			return fmt.Errorf("cannot delete site %s's identities: %w", subdomain, err)
+			return pushCredentials, fmt.Errorf("cannot delete site %s's identities: %w", subdomain, err)
 		}
 	}
 
@@ -400,7 +404,7 @@ func (db *ControlDB) DeleteSites(ctx context.Context, subdomains []string) error
 		}
 	}
 
-	return nil
+	return pushCredentials, nil
 }
 
 // ArchiveSite backs up a site's DB and uploads it, with upload, to its archive path, then marks the site archived and
