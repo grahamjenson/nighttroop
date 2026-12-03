@@ -63,7 +63,7 @@ func TestReportLinkOpensTheReportWithNoSignIn(t *testing.T) {
 	// A user's credentials have no report link; a clinician's do
 	user, _ := linkOf(call("POST", siteID, "/settings/identities", admin.Token, `{"name": "carer", "role": "user"}`))
 	require.Empty(t, user)
-	link, doctorID := linkOf(call("POST", siteID, "/settings/identities", admin.Token, `{"name": "doctor", "role": "clinician"}`))
+	link, clinicianID := linkOf(call("POST", siteID, "/settings/identities", admin.Token, `{"name": "clinician", "role": "clinician"}`))
 	require.NotEmpty(t, link)
 
 	// The link opens the printable report, with nothing to sign out of, and is not sent on or kept
@@ -85,7 +85,7 @@ func TestReportLinkOpensTheReportWithNoSignIn(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, status)
 
 	// Resetting the clinician's password stops its links; the new one its credentials show works
-	reset, _ := linkOf(call("POST", siteID, fmt.Sprintf("/settings/identities/%d/password", doctorID), admin.Token, ""))
+	reset, _ := linkOf(call("POST", siteID, fmt.Sprintf("/settings/identities/%d/password", clinicianID), admin.Token, ""))
 	require.NotEmpty(t, reset)
 	status, _ = call("GET", siteID, link, "", "")
 	require.Equal(t, http.StatusUnauthorized, status, "after its password is reset")
@@ -94,15 +94,15 @@ func TestReportLinkOpensTheReportWithNoSignIn(t *testing.T) {
 	require.Equal(t, http.StatusOK, status)
 
 	// Disabling the clinician stops it, and enabling it again lets it work
-	require.NoError(t, controlDB.Queries.UpdateSiteIdentityEnabled(ctx, controldb.UpdateSiteIdentityEnabledParams{SiteID: siteID, ID: doctorID, Enabled: false}))
+	require.NoError(t, controlDB.Queries.UpdateSiteIdentityEnabled(ctx, controldb.UpdateSiteIdentityEnabledParams{SiteID: siteID, ID: clinicianID, Enabled: false}))
 	status, _ = call("GET", siteID, link, "", "")
 	require.Equal(t, http.StatusUnauthorized, status, "while it is disabled")
-	require.NoError(t, controlDB.Queries.UpdateSiteIdentityEnabled(ctx, controldb.UpdateSiteIdentityEnabledParams{SiteID: siteID, ID: doctorID, Enabled: true}))
+	require.NoError(t, controlDB.Queries.UpdateSiteIdentityEnabled(ctx, controldb.UpdateSiteIdentityEnabledParams{SiteID: siteID, ID: clinicianID, Enabled: true}))
 	status, _ = call("GET", siteID, link, "", "")
 	require.Equal(t, http.StatusOK, status)
 
 	// Deleting the clinician stops its links
-	require.NoError(t, controlDB.Queries.DeleteSiteIdentity(ctx, controldb.DeleteSiteIdentityParams{SiteID: siteID, ID: doctorID}))
+	require.NoError(t, controlDB.Queries.DeleteSiteIdentity(ctx, controldb.DeleteSiteIdentityParams{SiteID: siteID, ID: clinicianID}))
 	status, _ = call("GET", siteID, link, "", "")
 	require.Equal(t, http.StatusUnauthorized, status, "once it is deleted")
 }
