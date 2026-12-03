@@ -18,12 +18,21 @@ ASSERT_VISIBLE #control--site--identities--table tr:has-text("read_only") td:tex
 ASSERT_VISIBLE #control--site--identities--table tr:has-text("pwd_phone") td:text-is("PWD Phone")
 SCREENSHOT site_identities
 
-// Each identity's actions are named and line up in columns: only an identity that logs in with TOTP can have it reset
+// Sign in as is the button of each row. The resets are not beside it: they are in the row's Reset menu
+ASSERT_VISIBLE #control--site--identities--table tr:has-text("admin") [id$="--assume"]:has-text("Sign in as")
+ASSERT_NOT_VISIBLE #control--site--identities--table tr:has-text("admin") [id$="--reset-password"]
+
+// Only an identity that logs in with TOTP can have it reset
+CLICK #control--site--identities--table tr:has-text("pwd_phone") [id$="--reset"]
+ASSERT_VISIBLE #control--site--identities--table tr:has-text("pwd_phone") [id$="--reset-password"]:has-text("Reset password")
 ASSERT_NOT_VISIBLE #control--site--identities--table tr:has-text("pwd_phone") [id$="--reset-totp"]
-ASSERT_VISIBLE #control--site--identities--table tr:has-text("admin") [id$="--reset-password"]:text-is("Reset password")
-ASSERT_VISIBLE #control--site--identities--table tr:has-text("admin") [id$="--reset-totp"]:text-is("Reset TOTP")
+PRESS Escape
 
 // Resetting the admin's password asks first (the test accepts), then shows the new one, once
+CLICK #control--site--identities--table tr:has-text("admin") [id$="--reset"]
+ASSERT_VISIBLE #control--site--identities--table tr:has-text("admin") [id$="--reset-password"]:has-text("Reset password")
+ASSERT_VISIBLE #control--site--identities--table tr:has-text("admin") [id$="--reset-totp"]:has-text("Reset TOTP")
+SCREENSHOT site_identity_reset_menu
 CLICK #control--site--identities--table tr:has-text("admin") [id$="--reset-password"]
 ASSERT_STATUS 200
 ASSERT_VISIBLE #control--site--identity-reset
@@ -32,6 +41,7 @@ ASSERT_VISIBLE #control--site--identity-reset dt >> text=Password
 SCREENSHOT site_identity_password_reset
 
 // Resetting its TOTP shows the new secret for its authenticator app
+CLICK #control--site--identities--table tr:has-text("admin") [id$="--reset"]
 CLICK #control--site--identities--table tr:has-text("admin") [id$="--reset-totp"]
 ASSERT_STATUS 200
 ASSERT_VISIBLE #control--site--identity-reset dt >> text=TOTP secret

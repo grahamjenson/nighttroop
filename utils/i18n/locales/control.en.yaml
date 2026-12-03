@@ -484,6 +484,7 @@ control:
     created_by: "Created {{.CreatedAt}} by {{.CreatorName}}"
     answer_yes: "Yes"
     answer_no: "No"
+    reset: "Reset"
     reset_password: "Reset password"
     reset_password_confirm: "Give {{.IdentityName}} a new random password? Their old one stops working."
     reset_totp: "Reset TOTP"
