@@ -82,7 +82,7 @@ func (s *Series) explain(q Query, t int64, vars Vars) *Part {
 			break
 		}
 		// A state is its newest value in its hold, and an event the value of the time itself
-		for _, k := range s.keys(q.Metric, labels(q.Labels, q.LabelVars, vars)) {
+		for _, k := range s.selected(q.Metric, q.Labels, q.LabelVars, vars) {
 			if values := s.used(k, t-hold, t); len(values) > 0 {
 				part.Used = append(part.Used, values[len(values)-1])
 			}
@@ -94,7 +94,7 @@ func (s *Series) explain(q Query, t int64, vars Vars) *Part {
 			first = last - q.Range.ms(vars)
 		}
 		look(first, last)
-		for _, k := range s.keys(q.Metric, labels(q.Labels, q.LabelVars, vars)) {
+		for _, k := range s.selected(q.Metric, q.Labels, q.LabelVars, vars) {
 			values := s.used(k, first, last)
 			// last reads the newest value only
 			if q.Func == "last" && len(values) > 0 {
@@ -133,7 +133,7 @@ func (s *Series) explain(q Query, t int64, vars Vars) *Part {
 		// A window of an event reads each of the events in it
 		if is, ok := q.Of.(Is); ok && is.Metric != Hour && s.kind(is.Metric) == Event {
 			part.Used = nil
-			for _, k := range s.keys(is.Metric, labels(is.Labels, is.LabelVars, vars)) {
+			for _, k := range s.selected(is.Metric, is.Labels, is.LabelVars, vars) {
 				part.Used = append(part.Used, s.used(k, first, last)...)
 			}
 		}

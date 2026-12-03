@@ -1,8 +1,11 @@
 package check_alarms
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +16,7 @@ import (
 	"nighttroop.t1d.nz/data/sql/livedb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/data/sql/sqltiming"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/testutils"
@@ -369,4 +373,31 @@ func TestDeviceBatteryAlarm(t *testing.T) {
 
 	r.now = r.now.Add(30 * time.Minute)
 	require.Equal(t, notified(alarms.Started, alarms.DeviceBattery, r.now), r.check(true)[identity.ID].Notifications)
+}
+
+// A check that finds an alarm as the last check left it writes nothing to the live DB: an alarm that stays active
+// between its repeats is checked at each reading, and at most of them nothing of it changes
+func TestAnAlarmThatStaysAsItWasIsNotWrittenAgain(t *testing.T) {
+	r := newRig(t)
+	require.NoError(t, r.control.UpdateSiteSettings(t.Context(), controldb.UpdateSiteSettingsParams{ID: r.site,
+		SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
+	writes := func() int {
+		var logged bytes.Buffer
+		testutils.UseLogHandler(t, slog.NewTextHandler(&logged, nil))
+		sqltiming.SetSlowThreshold(time.Nanosecond)
+		defer sqltiming.SetSlowThreshold(0)
+		r.check(false)
+		return strings.Count(logged.String(), "query=UpsertAlarm ")
+	}
+	// The urgent low starts for each identity, and is written
+	r.reading(40)
+	require.Equal(t, len(r.identities()), writes())
+	// A minute after, the next reading finds it as it was: not yet to repeat, so nothing is written
+	r.now = r.now.Add(time.Minute)
+	r.reading(41)
+	require.Zero(t, writes())
+	// At its repeat it notifies again, which is written
+	r.now = r.now.Add(5 * time.Minute)
+	r.reading(42)
+	require.Equal(t, len(r.identities()), writes())
 }

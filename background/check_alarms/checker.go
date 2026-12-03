@@ -182,8 +182,8 @@ func (c *Checker) alarmsToCheck(ctx context.Context, siteID string, site *contro
 	return turnedOn, nil
 }
 
-// keep saves an identity's checked state in the live DB for its next check, upserting each alarm with a state and
-// deleting those kept from the last check without one, and publishes each alarm's change
+// keep saves an identity's checked state in the live DB for its next check, upserting each alarm whose state is not
+// the one kept from the last check and deleting those kept from it without one, and publishes each alarm's change
 func (c *Checker) keep(ctx context.Context, siteID string, identityID int64, last keptAlarms, state alarms.State, alerting []alarms.Type) error {
 	live := c.controlDB.Live.Queries
 	var errs []error
@@ -191,9 +191,10 @@ func (c *Checker) keep(ctx context.Context, siteID string, identityID int64, las
 		s, keep := state[t]
 		row := &livedb.Alarm{SiteID: siteID, IdentityID: identityID, Type: t, ActiveSince: s.ActiveSince, NotifiedAt: s.NotifiedAt,
 			SnoozedUntil: s.SnoozedUntil, Alerting: slices.Contains(alerting, t)}
-		if keep {
+		// An alarm that stays as it was, as most do at most checks, is not written again
+		if keep && (last[t] == nil || *last[t] != *row) {
 			errs = append(errs, live.UpsertAlarm(ctx, livedb.UpsertAlarmParams(*row)))
-		} else if last[t] != nil {
+		} else if !keep && last[t] != nil {
 			errs = append(errs, live.DeleteAlarm(ctx, livedb.DeleteAlarmParams{SiteID: siteID, IdentityID: identityID, Type: t, SnoozedUntil: last[t].SnoozedUntil}))
 		}
 		c.publishChange(ctx, siteID, last[t], row)
