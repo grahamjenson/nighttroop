@@ -7,24 +7,27 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/utils/can"
+	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/security"
 )
 
 // The loop apps whose settings are kept in loop_settings, and the record each sends them in
 const (
-	loopApp           = "loop"
-	trioApp           = "trio"
-	aapsApp           = "aaps"
-	fromProfile       = "profile"
-	fromDeviceStatus  = "devicestatus"
+	loopApp           = consts.LoopAppLoop
+	trioApp           = consts.LoopAppTrio
+	aapsApp           = consts.LoopAppAAPS
+	fromProfile       = consts.LoopSettingsFromProfile
+	fromDeviceStatus  = consts.LoopSettingsFromDeviceStatus
 	loopSettingsLimit = 8192
 )
 
@@ -40,6 +43,10 @@ func loopSettingsID(app, settingsJSON string) string {
 // same text. Empty settings, as AAPS sends in most statuses, are none sent, and settings too large to keep are left
 // out; neither has an ID, and the record they came in is still kept.
 func recordLoopSettings(q *sitedb.Queries, ctx context.Context, app, source string, settings any, at int64, device *string) (*string, error) {
+	// The site DB takes any app and source, so this, the one writer of them, takes only those the code knows
+	if !slices.Contains(consts.LoopApps, app) || !slices.Contains(consts.LoopSettingsSources, source) {
+		return nil, fmt.Errorf("cannot keep loop settings of the unknown app %q or source %q", app, source)
+	}
 	settingsJSON := TryValueToJSON(settings)
 	if settingsJSON == nil || len(*settingsJSON) > loopSettingsLimit {
 		return nil, nil
@@ -134,10 +141,10 @@ func (s *settingsReads) newestAt(siteContext *httputils.SiteContext, date int64)
 // withDeviceToken are Loop's or Trio's settings with the app's deviceToken put back, for an identity that is given
 // device tokens, as LoopFollow sending remote commands must be. The token is the one of the app's newest push
 // registration, the only place it is kept, encrypted, and only when its bundle is the settings'. Any other identity,
-// and AAPS's settings, get the settings as kept, with no token.
+// and the settings of AAPS, or of an app the code does not know, get the settings as kept, with no token.
 func withDeviceToken(ctx context.Context, siteContext *httputils.SiteContext, app string, settings json.RawMessage) json.RawMessage {
 	settings = sitemodels.WithoutDeviceToken(settings)
-	if settings == nil || app == aapsApp || !can.IdentitySeeDeviceTokens(siteContext.IdentityModel) {
+	if settings == nil || (app != loopApp && app != trioApp) || !can.IdentitySeeDeviceTokens(siteContext.IdentityModel) {
 		return settings
 	}
 	registration, err := siteContext.ControlDB.Queries.NewestPushRegistrationForApp(ctx, controldb.NewestPushRegistrationForAppParams{

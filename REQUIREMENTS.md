@@ -3446,6 +3446,18 @@ device statuses harder:
   not list them.
   - A connector cannot be made with another type (400).
   - If a row has a type the code does not know, its sync fails with an error, which the Connectors page shows.
+- The DBs also do not list these values, so a new one needs no migration. The server's code writes only a value it
+  knows:
+  - A set of loop settings has an app (`loop`, `trio`, `aaps`) and a source (`profile`, `devicestatus`). If a row has
+    another app, it is given with no `deviceToken`, and its changes show each number as it was sent.
+  - A device status has the loop name `openaps` or `loop`, or none. If a row has another loop name, the Nightscout API
+    gives it with no `openaps` and no `loop`.
+  - An alarm event has a kind (`alarm`, `snoozed`, `pushed`) and an alarm type the code knows. If a row has another
+    kind, a read of the alarm events does not give it.
+  - Push Credentials and Push Devices have a provider (`apns`, `fcm`). Another provider is refused (400). If a row has
+    another provider, no push is sent, and the push fails with an error.
+  - The live DB does not list the alarm types or the connection kinds. The site API snoozes only an active alarm
+    (404 for another).
 - A Caregiver device is for a carer's or follower's app, such as LoopFollow, Nightguard or T1D Carer. On the
   Nightscout API:
   - It reads everything.
