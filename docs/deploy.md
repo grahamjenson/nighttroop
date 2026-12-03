@@ -11,9 +11,10 @@ After a deploy, see [disaster_recovery.md](disaster_recovery.md), [maintenance.m
 | Type | Server | Deploy |
 | --- | --- | --- |
 | [Production update](#production-update) | A VPS that runs `docs/deploy/hostinger` or `docs/deploy/voyager` | [`update.sh`](deploy/update.sh), to an image built from a version tag |
+| [Production deploy (Fly.io)](#production-deploy-flyio) | The Fly.io server in [`docs/deploy/prod_flyio`](deploy/prod_flyio) | A version tag on `main` that passed CI. Every DB is kept. |
 | [Staging deploy](#staging-deploy) | The Fly.io server in [`docs/deploy/staging_flyio`](deploy/staging_flyio) | Each push to `main`. Its data can be wiped, so it is less important. |
 
-Both run the same server, so the [start](#step-5-start-the-new-version) and [stop](#step-3-stop-the-old-version) are
+All run the same server, so the [start](#step-5-start-the-new-version) and [stop](#step-3-stop-the-old-version) are
 the same.
 
 ## Data and backups
@@ -30,7 +31,8 @@ the same.
 | `KEY_SETS` | `nighttroop.env` | No. Keep it in a password manager. | Every encrypted credential and S3 backup |
 
 `KEY_SETS` encrypts the site backups, and its MAC key makes the SSE-C key of the control DB's replica, so a new
-primary MAC key cannot read the replica made before it. With bucket versioning, S3 keeps replaced files 90 days
+primary MAC key cannot read the replica made before it. To move to new keys, see [Roll `KEY_SETS`](deploy/roll_keys.md):
+a roll keeps the MAC key and every key that made a backup. With bucket versioning, S3 keeps replaced files 90 days
 (control) or 30 days (sites). The stores that take SSE-C include AWS S3, Cloudflare R2 and Backblaze B2.
 
 ## Production update
@@ -46,7 +48,7 @@ The build downloads the DB-IP city database. Without it, the image knows only co
 | Problem | Result | Fix |
 | --- | --- | --- |
 | The build fails | No image. Servers keep their version. | Fix it on `main`, and tag a new version. Never move a pushed tag. |
-| The tag is on a commit that failed CI, or not on `main` | The image builds | Do not deploy it. Tag a fixed commit. **Gap:** Nothing stops the build. |
+| The tag is on a commit that failed CI, or not on `main` | The image builds | Do not deploy it. Tag a fixed commit. The [Fly.io production deploy](#production-deploy-flyio) refuses it. **Gap:** Nothing stops the image build, or `update.sh`. |
 | `:latest` moves to an untried version | `update.sh` with no image argument deploys it | Deploy a version tag, never `:latest`. |
 | The city database download fails | Sign-ins show only a country | None. The next build tries again. |
 
@@ -350,12 +352,87 @@ again.
 
 | Problem | Result | Fix |
 | --- | --- | --- |
-| `KEY_SETS` is changed, cut short or lost | Encrypted credentials (Dexcom, Nightscout) and S3 backups cannot be decrypted | Put back the old value from the password manager. **Gap:** No way to move to new keys yet (TODOs: *Test rolling a new keyset*). |
+| `KEY_SETS` is cut short | The server does not start: `KEY_SETS cannot be read` | Set the full value from the password manager. |
+| `KEY_SETS` is replaced or lost, or its old keys are removed too early | The server starts and pages the admin with an SMS: `KEY_SETS cannot decrypt stored secrets`, with each secret named. Connectors, pushes and TOTP sign-ins stop. Nightscout tokens of apps work. S3 backups of a lost file key, and the control DB replica of a lost MAC key, cannot be read. | Put back the old value from the password manager. Nothing is lost. To move to new keys, [roll `KEY_SETS`](deploy/roll_keys.md). |
 | A migration on `main` was edited, not added, after the first production deploy | DBs past it never get the change. Old and new DBs differ. | CI refuses it: `data/sql/MIGRATIONS_FROZEN` exists ([docs/migrations.md](migrations.md)). Put the migration back, and add a new one. |
 | A migration is slow on big tables | The start takes more than `HEALTH_TIMEOUT` (1800 seconds) and rolls back | Before the release, measure it on a large site DB ([docs/migrations.md](migrations.md#measure-a-migration-on-a-large-site-db)). Increase `HEALTH_TIMEOUT`, or make the migration cheaper. |
 | The VPS stops during a deploy | The current step is half done | Start the VPS, then `docker compose up -d`. If `./data` is damaged, put back the newest `backups/data-*.tar.gz`. |
 | Two servers use one bucket (such as a new VPS while the old one runs) | The second one waits at "Another server holds the S3 lock", and is not healthy | Stop the old server, with its last uploads. The new one then starts. |
 | A new VPS restores from S3 | If the old server stopped before its last backup: control DB up to about a second old, sites up to an hour. Jobs, logs and live DBs start empty. | Expected. A new or restored site uploads in about 3 minutes. If it is in the control DB but has no backup, the start stops ([5.7](#57-restore-unavailable-sites)). |
+
+## Production deploy (Fly.io)
+
+The **Deploy production** workflow (`.github/workflows/deploy-production.yml`) deploys a version tag to the server in
+[`docs/deploy/prod_flyio`](deploy/prod_flyio/README.md): one machine, with every DB on its volume. The server stops
+and starts as in the [production update](#production-update). There is no `update.sh`, so there is no copy of
+`./data` and no automatic rollback.
+
+### Step 1: The workflow checks the tag
+
+A pushed tag `v*`, or a manual run from `main` with a tag name, starts the workflow. One deploy runs at a time.
+
+| Problem | Result | Fix |
+| --- | --- | --- |
+| The name is not a version tag (`v1.2.3`), or its commit is not on `main` | The workflow fails. Nothing is deployed. | Tag a commit on `main`. |
+| The commit has no CI run on `main` that passed | The workflow waits up to 1 hour for a run in progress, then fails | Fix `main`, and tag the fixed commit. CI runs for the last commit of a push, so tag a merge commit. |
+| `fly.toml` has a `CHANGE_ME` value, or the app has no `KEY_SETS` or `S3_*` secret | The workflow fails | Do the [install steps](deploy/prod_flyio/README.md#install). |
+| `PRODUCTION_FLYIO_APP` is not set | The workflow does nothing | Expected until production exists. |
+| `PRODUCTION_FLY_API_TOKEN` expired or is not set | The workflow fails. Production keeps its version. | Make a new token ([guide, step 9](deploy/prod_flyio/README.md#9-turn-on-the-deploy-workflow)). |
+| A person with push access changes the workflow on a tag | The checks do not run | Give the `production` environment a required reviewer. **Gap:** Not enforced by the repository. |
+
+### Step 2: Fly builds the image
+
+`flyctl deploy` builds the `flyio` `Dockerfile` target, and keeps it as `registry.fly.io/<app>:<tag>`. The old version
+serves during the build.
+
+| Problem | Result | Fix |
+| --- | --- | --- |
+| The build fails | The workflow fails. The old version continues. | Fix it on `main`, and tag a new version. |
+| The deploy uses the `staging` target | Every DB can be deleted | A test (`utils/config/production_deploy_test.go`) refuses a workflow or `flyio` target that can. Deploy by hand only with `--build-target flyio`. |
+
+### Step 3: Fly stops the old version and starts the new one
+
+The volume can be on only one machine, so the `rolling` strategy updates the machine in place. `canary` and
+`bluegreen` do not work with a volume.
+
+1. Fly sends `SIGTERM`. The server stops as in [step 3](#step-3-stop-the-old-version), with up to 300 seconds
+   (`kill_timeout`, the Fly maximum).
+2. Fly starts the new image on the same volume. The `flyio` target gives `/data` to the server user, then starts the
+   server as in [step 5](#step-5-start-the-new-version).
+
+| Problem | Result | Fix |
+| --- | --- | --- |
+| The last uploads take more than 300 seconds | Fly kills the server. The DBs on the volume are whole. S3 misses the last changes. | None. The next start uploads them. The start waits 60 seconds for the S3 lock. |
+| The new version fails on a migration | The DBs are kept. Nothing is deleted. The start stops, or the site is unavailable ([5.5](#55-open-the-control-jobs-logs-and-live-dbs), [5.6](#56-open-every-site)). | Release a fix. **Gap:** There is no copy of the volume from before the deploy, unless a person made a snapshot. |
+| A deploy makes a second machine | It has an empty volume, and waits for the S3 lock | The workflow uses `--ha=false`, and fails if Fly does not have exactly one machine. Destroy the second machine and its volume. |
+
+### Step 4: Fly waits for the health check
+
+`flyctl deploy` waits up to 10 minutes (`wait_timeout`) for `/health`. Then the workflow checks `/health`, the public
+page, the control sign in page and the wildcard certificates from outside, and that Fly has one machine.
+
+| Problem | Result | Fix |
+| --- | --- | --- |
+| The new version is never healthy | The workflow fails. **Fly does not go back.** The machine stays on the new version, Fly starts it again when it exits, and the Fly proxy sends it no requests. The sites are down. | Read `fly logs`. Fix the secret or S3, or [roll back](deploy/prod_flyio/README.md#roll-back): `fly deploy --image <the image before>`. **Gap:** No automatic rollback. |
+| The older image cannot open a DB that the failed version started to migrate | The rollback is not healthy | Release a fix, or [restore the snapshot](deploy/prod_flyio/README.md#restore-the-volume-from-a-snapshot) from before the deploy. |
+| Healthy but broken | The workflow passes | [Fix forward](#after-a-version-serves-fix-forward). **Gap:** No check of a sign-in, a site or a sync. |
+| Fly no longer has the older image | The rollback fails | Run the workflow with the older tag. It builds the image again. |
+
+Fly's behaviour is from its documentation: `rolling` is the default with volumes, a failing check only stops requests
+to the machine ("your Machines won't automatically restart or stop due to failing their health checks"), and a
+rollback is a deploy of a previous image ("There's no special `rollback` command"). See
+[health checks](https://fly.io/docs/reference/health-checks/), [deploy strategy](https://fly.io/docs/reference/configuration/#picking-a-deployment-strategy)
+and [Roll back a deploy](https://fly.io/docs/blueprints/rollback-guide/).
+
+### The host or the volume fails
+
+| Problem | Result | Fix |
+| --- | --- | --- |
+| The Fly host of the volume is down | The sites are down until the host is back: an hour, a day, or longer | [Restore the server from S3](deploy/prod_flyio/README.md#restore-the-server-from-s3) to a new volume. Lost: the control DB's last second, and each site's changes since its last upload (1 hour at most). |
+| The host fails and S3 cannot be used | Only the daily volume snapshot (kept 60 days) | [Restore the snapshot](deploy/prod_flyio/README.md#restore-the-volume-from-a-snapshot). Lost: 1 day at most. |
+| The old machine comes back after a restore | Two servers use one bucket | The S3 lock stops the second one. Destroy the old machine and volume. |
+
+**Gap:** The time of a restore on Fly is not measured, and nothing tests a restore regularly.
 
 ## Staging deploy
 
@@ -376,7 +453,7 @@ push.
 | Problem | Result | Fix |
 | --- | --- | --- |
 | A migration was changed | Every DB is deleted, with the testers' sites | Expected on staging. The logs say `deleting every database, as one cannot be migrated`. |
-| The server cannot start: missing secrets, a wrong `HOST_NAME` | The health check fails. Staging is down. | See [Troubleshooting](deploy/staging_flyio/README.md#troubleshooting). Fix it on `main`, or set the secret. The next deploy fixes staging. **Gap:** Not documented if Fly goes back to the old version. |
+| The server cannot start: missing secrets, a wrong `HOST_NAME` | The health check fails. Staging is down. | See [Troubleshooting](deploy/staging_flyio/README.md#troubleshooting). Fix it on `main`, or set the secret. The next deploy fixes staging. Fly does not go back to the old version ([production step 4](#step-4-fly-waits-for-the-health-check)). |
 | `FLY_API_TOKEN` expired | The workflow fails. Staging keeps the old version. | Make a new token ([staging guide, step 5](deploy/staging_flyio/README.md#5-deploy-every-commit-on-main)). |
 
 ## Gaps
@@ -387,11 +464,18 @@ Failures with no fix except a shell on the server, or none. Choose the tools fro
    error. Its control page can download, upload or empty its DB, but not remove it
    ([5.6](#56-open-every-site), [5.7](#57-restore-unavailable-sites)).
 3. **`update.sh` checks only `/health`**, not [`/ready`](#check-what-a-server-serves), and nothing checks a page or
-   a sync ([step 6](#step-6-wait-for-a-healthy-server)).
+   a sync ([step 6](#step-6-wait-for-a-healthy-server)). The Fly.io workflow also checks the pages, the certificates
+   and the machine count.
 4. **A failed copy leaves Nighttroop stopped**, with no space check first ([step 4](#step-4-copy-data)).
 5. **Client behaviour during the stop**: which apps send again, how far back syncs fetch
    ([step 3](#step-3-stop-the-old-version)).
 6. **Fix forward is the only way back** ([fix forward](#after-a-version-serves-fix-forward)).
-8. **No way to move to a new `KEY_SETS`.**
+8. **The MAC key set and old file keys of `KEY_SETS` cannot be replaced** ([Roll `KEY_SETS`](deploy/roll_keys.md#limits)).
+   The encryption and JWT keys can.
 9. **A slow start rolls back**: the Docker start period is fixed ([step 6](#step-6-wait-for-a-healthy-server)).
-11. **Fly behaviour when a staging deploy fails its health check** ([staging](#staging-deploy)).
+11. **A Fly.io deploy that is not healthy stays down**: no automatic rollback, and no copy of the volume before the
+    deploy ([Fly.io step 4](#step-4-fly-waits-for-the-health-check)).
+12. **Nothing stops an image build or `update.sh` for a tag that failed CI** ([step 0](#step-0-release-a-version)).
+    Only the Fly.io workflow refuses it.
+13. **One Fly.io machine on one host**, with a restore that is not measured or tested
+    ([host failure](#the-host-or-the-volume-fails)).

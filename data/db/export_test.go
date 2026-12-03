@@ -3,6 +3,8 @@ package db
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"testing"
 	"time"
 
@@ -46,4 +48,9 @@ func FailSiteIdentitiesAfterAdmin(t *testing.T) {
 // PackageDays is packageDays, for a test to say since when
 func (db *ControlDB) PackageDays(ctx context.Context, site *SiteDB, since int64, now time.Time) error {
 	return db.packageDays(ctx, site, since, now)
+}
+
+// StoredSecretKinds are the columns ReEncryptSecrets moves to the primary key
+func StoredSecretKinds() []string {
+	return slices.Sorted(maps.Keys(storedSecrets))
 }

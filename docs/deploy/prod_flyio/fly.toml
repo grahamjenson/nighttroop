@@ -1,0 +1,99 @@
+# The production Nighttroop on Fly.io: real sites, whose data is never deleted by a deploy. See README.md.
+# Give each CHANGE_ME its value before the first deploy: the Deploy production workflow refuses a file that has one.
+# The app is named when deploying (--app), so this file has no name in it.
+
+# OWNER VALUE: the region nearest the people who use the server. The volume, and so the machine, stay in it.
+primary_region = "syd"
+
+# The server stops on SIGTERM (Fly sends SIGINT by default, which it also takes): it ends requests, stops its jobs,
+# backs each changed site up to S3, sends the control DB's last writes and deletes its S3 lock (docs/deploy.md, step 3).
+# Fly kills it after kill_timeout seconds, with whatever is not uploaded left only on the volume. 300 is the most Fly
+# allows, and costs nothing: the server exits as soon as it is done, usually within seconds.
+kill_signal = "SIGTERM"
+kill_timeout = 300
+
+# Swap on the machine's disk (not the volume), so a burst that outgrows the memory slows the server, not kills it
+swap_size_mb = 512
+
+[deploy]
+  # The machine is updated in place: stopped, given the new image, started on the same volume. It is the only strategy
+  # that waits for the health check with a volume, as canary and bluegreen need a second machine, which would have its
+  # own, empty volume. The sites are down from the stop until the new version is healthy, usually under a minute.
+  strategy = "rolling"
+  # How long a deploy waits for the new version to be healthy before it fails. A start waits up to 60 seconds for the
+  # S3 lock of a server that was killed, and longer to restore the control DB to an empty volume.
+  wait_timeout = "10m"
+
+[env]
+  MODE = "production"
+  # Its name in Sentry and its startup log; a deploy names it after its Fly app (--env DEPLOYMENT=<app>)
+  DEPLOYMENT = "production"
+  # OWNER VALUE: the domain. Sites are <site>.<HOST_NAME>, their Nightscout API <site>.ns.<HOST_NAME>, and the control
+  # plane control.<HOST_NAME>. The health check's Host below must be the same.
+  HOST_NAME = "CHANGE_ME.example"
+  HOST_PROTOCOL = "https"
+  # OWNER VALUES: who runs this server and how its users contact them, named in its terms and privacy policy
+  OPERATOR_NAME = "CHANGE_ME"
+  SUPPORT_EMAIL = "CHANGE_ME@CHANGE_ME.example"
+  # Where Fly's proxy connects from, so its Fly-Client-IP header is believed for the visitor's IP; any other peer's is
+  # ignored. See the staging README ("The visitors all share one IP") to check it.
+  TRUSTED_PROXIES = "172.16.0.0/16"
+  # On the volume mounted below, the only place the server writes
+  DATA_DIR = "/data"
+  # OWNER VALUE: the most sites the public can create from the home page (a control admin can create more). Each site
+  # is up to 20 MB on the volume, and about as much again for its local backup, so 100 sites fit the 10 GB below.
+  MAX_SITES = "100"
+  # The metrics, which Fly.io's Prometheus reads (see [metrics] below), on a port that is not open to the internet
+  METRICS_PORT = "9091"
+  # Secrets are not here: KEY_SETS, S3_URL, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY, and the optional SENTRY_DSN,
+  # PAGERDUTY_ROUTING_KEY, RESEND_API_KEY and RESEND_FROM are set with `fly secrets set` (README.md, step 4)
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  # One machine that always runs, as syncs, alarms, backups and the S3 lock only run while it does: Fly never stops it
+  # for being idle (staging's does), and starts it on a request if something else stopped it
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  # The server only answers its own host name, so the check sends it. A start answers 503 "starting" until every DB is
+  # open. A failing check takes the machine out of the proxy; it does not restart it or go back a version.
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "15s"
+    timeout = "5s"
+    method = "GET"
+    path = "/health"
+    [http_service.checks.headers]
+      Host = "CHANGE_ME.example"
+
+# The server exits on purpose for its supervisor to start it again (S3 works again, or another server took its S3
+# lock), and on a failed start, so Fly starts it again whatever its exit code
+[[restart]]
+  policy = "always"
+
+# Fly.io's Prometheus reads the server's metrics over its private network, to chart them in its Grafana
+# (fly-metrics.net). The port is not in [http_service], so the internet cannot reach it.
+[metrics]
+  port = 9091
+  path = "/metrics"
+
+# Every database, on one volume, which is on one host: a machine has only its own volume, so there is one machine.
+# README.md step 2 makes the volume before the first deploy; these apply if a deploy has to make it. Fly snapshots it
+# daily and keeps each snapshot 60 days, the most it allows (5 by default). It grows by itself before it is full.
+[mounts]
+  source = "nighttroop_data"
+  destination = "/data"
+  initial_size = "10gb"
+  snapshot_retention = 60
+  auto_extend_size_threshold = 80
+  auto_extend_size_increment = "1GB"
+  auto_extend_size_limit = "50GB"
+
+# Measured with 500 sites (staging): about 50 MB with none in use, and 1.5 MB more for each site used in the last 30
+# seconds, so 1 GB is far more than 100 sites need. Two shared CPUs, so a sign in's bcrypt or a report does not hold
+# up the uploads and alarms of the other sites.
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "1024mb"

@@ -1,5 +1,5 @@
 # The server is one static binary, as its SQLite is pure Go. It runs on Alpine for its CA certificates and busybox
-# wget, which the health check uses. The keyset tool is built beside it, so a server needs no Go to make keys, and
+# wget, which the health check uses. The keyset tools are built beside it, so a server needs no Go to make or roll keys, and
 # try_migrate_or_delete, which the staging server opens its databases with before it starts.
 FROM golang:1.27-alpine AS build
 WORKDIR /src
@@ -10,6 +10,7 @@ COPY . .
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X nighttroop.t1d.nz/utils/consts.Version=${VERSION}" -o /out/nighttroop main.go && \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/create_keysets cmd/keysets/create_keysets.go && \
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/roll_keysets cmd/keysets/roll_keysets.go && \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/try_migrate_or_delete ./cmd/try_migrate_or_delete
 
 # DB-IP's free IP to City Lite (CC BY 4.0), this month's or last month's, for the city each sign in is from. If it
@@ -47,6 +48,14 @@ USER root
 RUN apk add --no-cache su-exec
 COPY cmd/try_migrate_or_delete/staging_start.sh /usr/local/bin/staging_start
 ENTRYPOINT ["staging_start"]
+
+# The production server on Fly.io (docs/deploy/prod_flyio), built with --build-target flyio. Fly mounts the volume owned
+# by root, so it starts as root only to give the volume to the server's user, then runs the server as that user. It
+# never deletes a database: it has no try_migrate_or_delete, and a database that cannot be migrated is kept as it is.
+FROM server AS flyio
+USER root
+RUN apk add --no-cache su-exec && rm /usr/local/bin/try_migrate_or_delete
+ENTRYPOINT ["/bin/sh", "-c", "chown nighttroop:nighttroop \"${DATA_DIR:-/data}\" && exec su-exec nighttroop nighttroop \"$@\"", "nighttroop"]
 
 # The server, the image built by default
 FROM server

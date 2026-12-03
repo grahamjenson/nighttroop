@@ -81,10 +81,12 @@ AAPS, Trio) send.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `KEY_SETS` | Empty | Required, except in test mode (fixed keys). The four keys that encrypt secrets in the DBs and backups, and sign logins. |
+| `KEY_SETS` | Empty | Required, except in test mode (fixed keys). The four key sets that encrypt secrets in the DBs and backups, and sign logins. |
 
 - The keys in `.env.dev` and `.env.test` are public. Production and staging do not start with them.
 - Make them with `cmd/keysets/create_keysets.go`.
+- Each key set can hold more than one key. Its primary key encrypts and signs. Each of its keys decrypts and verifies.
+- To move to new keys, see [Roll `KEY_SETS`](deploy/roll_keys.md). Do not replace the value with new keys.
 - **Caution:** Keep a copy somewhere safe. Backups cannot be read without them.
 
 ## Request load
@@ -233,4 +235,4 @@ Only the scripts in `cmd/keysets` read these, not the server.
 
 | Variable | Meaning |
 | --- | --- |
-| `KEY_SETS` | The keys to decrypt with |
+| `KEY_SETS` | The keys to decrypt with, or for `roll_keysets.go` the keys to change |

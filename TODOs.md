@@ -67,7 +67,15 @@
 
 ## Before Prod Deployment
 
-1. P1: Test rolling a new keyset, moving to a new encrypted keyset.
+1. P3: Roll the MAC key set of `KEY_SETS`: copy the control DB replica in S3 to the new SSE-C key, and make the
+       Nightscout host MACs again (docs/deploy/roll_keys.md, Limits)
+1. P4: Make every site backup and archive in S3 again after a key roll, so an old file key of `KEY_SETS` can be removed
+1. P3: Roll the keys of the staging server one time with docs/deploy/roll_keys.md, as only tests have rolled keys
+1. P1: Do the Fly.io production install (`docs/deploy/prod_flyio`) one time on a second app before the release: the
+       `flyio` image, `fly.toml` and the Deploy production workflow are not yet run on Fly. Include a deploy that
+       fails its health check, a rollback, and a restore from S3 to an empty volume, and record how long each takes
+1. P2: Make a volume snapshot in the Deploy production workflow before each deploy, and wait until it is created
+1. P3: Test Tigris as the S3 store of a Fly.io server (SSE-C, conditional writes, versioning, lifecycle rules)
 1. Operations (the gaps of `docs/disaster_recovery.md`, `docs/maintenance.md` and `docs/data_processes.md`):
     1. P0: Set up paging: `PAGERDUTY_ROUTING_KEY`, a person on call, and a test page (docs/maintenance.md, Paging)
     1. P0: An outside monitor of `/health`, as a stopped machine or a server that does not answer pages nobody
@@ -96,9 +104,6 @@
 
 1. P1: T1D Carer (`main`) has no push code, so an alarm push to `t1dcarer` reaches no phone: its alarms sound only
        while the app is open. Add the registration to T1D Carer (`docs/clients/t1dcarer.md`, `docs/go_live.md`)
-1. P1: A Nightscout backfill that stops at its 50 seconds leaves the treatments or device statuses of its range not
-       copied, and the next backfill starts before that range, as the readings were copied. Go on from where it
-       stopped, for each collection
 1. P2: A temp target, carbs or insulin added on a data page is not a Nightscout treatment until it is in an event
        group, so AAPS does not get it (`tests/api/nightscout/aaps/go_live_34.http`)
 1. P3: The Nightscout API refuses the `eventType` `Mbg`, `Temporary Target Cancel`, `Temp Basal Start` and

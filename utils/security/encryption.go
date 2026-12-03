@@ -24,7 +24,8 @@ import (
 // 1. Encryption key set (AEAD) - for encrypting sensitive data in the database (e.g., user secrets)
 // 2. File encryption key set (StreamingAEAD) - for encrypting large files (e.g., backups)
 // 3. JWT key set - for signing and verifying JWT tokens
-// They are base64 encoded and comma separated in KEY_SETS env
+// They are base64 encoded and comma separated in KEY_SETS env. Each key set can hold more than one key: its primary
+// key encrypts and signs, and every key decrypts and verifies, which is how keys roll (RollKeySets).
 func (config *SecurityConfig) ConfigCreateEncryptionKeys(keySetsRaw string) error {
 	if keySetsRaw == "" {
 		return fmt.Errorf("no key sets provided") // No keys provided, we can generate them later
@@ -88,8 +89,7 @@ func (config *SecurityConfig) ConfigCreateEncryptionKeys(keySetsRaw string) erro
 	config.streamEnc = streamEnc
 	config.mac = macEnc
 
-	return nil
-
+	return config.createJWTPrimitives()
 }
 
 // CheckKeySets is why NewSecurityConfig cannot read the comma separated key sets, as none, too few or one cut short, so
