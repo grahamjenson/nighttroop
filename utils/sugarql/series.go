@@ -311,6 +311,21 @@ func (s *Series) value(key string, at, hold int64) (float64, bool) {
 	return 0, false
 }
 
+// Last is a metric's value at a time, as a rule reads it: its newest value at or before the time while that is still
+// its value, within its hold (see Def). A metric with labels is the newest of any of them in the series' scope. A
+// state that is of an event, as glucose is of glucose_reading, is its event's value. It runs the metric's loader.
+func (s *Series) Last(metric string, at time.Time) (Value, bool) {
+	t, hold := at.UnixMilli(), s.hold(metric)
+	newest, found := Value{}, false
+	for _, k := range s.keys(metric, nil) {
+		entries := s.tracks[k].read()
+		if n := from(entries, t+1) - 1; n >= 0 && entries[n].at >= t-hold && (!found || entries[n].at > newest.At.UnixMilli()) {
+			newest, found = Value{Metric: k, At: s.time(entries[n].at), Value: entries[n].value}, true
+		}
+	}
+	return newest, found
+}
+
 // aggregate is a function of a metric's values from a time to another, and whether it has a value. The functions
 // are last, sum, count, min, max, avg, delta (the newest less the oldest), predict_linear and extrapolate (see Agg).
 func (s *Series) aggregate(function, key string, first, last int64, ahead time.Duration) (float64, bool) {

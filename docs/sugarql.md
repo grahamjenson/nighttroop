@@ -376,8 +376,10 @@ active, err := s.Now(rule, sugarql.Vars{"low": 70})
 ## The catalog
 
 Each alarm has its rule on its own struct in `utils/alarms` (`Rule()`), and is checked with it. The string of the
-rule can be shown to a person. `utils/reasons` has the rules that suggest a reason for a dose or for carbs (`reasons.Rules`).
-The Review page asks them of a series of the records, the site changes, the glucose and the carbs on board.
+rule can be shown to a person. `utils/reasons` has the signals that suggest a reason for a dose or for carbs (`reasons.SignalsOf`). A signal is a
+rule with a reason and a weight. Some signals are the alarms' own rules in a window, as `carbs and (<low alarm>) in
+last 20m`. The Review page asks them of the site's series (`utils/siteseries`), and suggests the reason whose true
+signals weigh the most.
 
 ### Alarms
 
@@ -567,7 +569,7 @@ Work that is necessary outside the engine:
 
 Each step is one PR.
 
-1. Done: the suggested reasons are `reasons.Rules`.
+1. Done: the suggested reasons are weighted signals (`reasons.SignalsOf`), with the alarms' rules as signals.
 2. Done: each alarm is checked with its own rule. The alarm state stays in `utils/alarms`.
 3. Write the "intervention before" of the Interventions report with `ChainRules` and `Matches`.
 4. Use rules for new work: the summary page (stale data, a suspended pump) and reports (time above range after a meal).
