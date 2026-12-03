@@ -50,18 +50,16 @@ var reviewModes = []string{reasons.Exercise, reasons.EatingSoon, reasons.Sleep}
 // reviewLikelyCount is how many reasons a record has a button for: the rest are in its menu
 const reviewLikelyCount = 3
 
-// reviewLikely are the reasons a record has a button for, the most likely first: the one suggested, then those its
-// kind is most often of. reviewOthers are the rest it can have, for its menu.
+// reviewLikely are the reasons a record has a button for, the most likely first: those the signals rank, of which the
+// suggested one is the first, then those its kind is most often of. Each is one the record can have. reviewOthers
+// are the rest it can have, for its menu.
 func reviewLikely(item *sitemodels.ReviewItem) []string {
 	likely := []string{}
-	if item.Suggested != nil {
-		likely = append(likely, *item.Suggested)
-	}
 	defaults, ok := reviewDefaults[item.Kind]
 	if !ok {
 		defaults = reviewModes
 	}
-	for _, reason := range defaults {
+	for _, reason := range slices.Concat(item.Likely, defaults) {
 		if len(likely) < reviewLikelyCount && !slices.Contains(likely, reason) && slices.Contains(item.Reasons, reason) {
 			likely = append(likely, reason)
 		}
@@ -212,7 +210,7 @@ templ Review(review *sitemodels.Review) {
 }
 
 // reviewRow is one record, and the form that gives it a reason, which takes the row off the page: a button for each
-// reason it is most likely of, the suggested one first and marked, and a menu of the rest. A click on a button, or a
+// reason it is most likely of, the suggested one first and the only one marked, and a menu of the rest. A click on a button, or a
 // reason chosen in the menu, saves it. One who can only read sees the suggested reason and no form.
 //
 // A Save marks its row as leaving, which fades it while the swap waits, then the page is morphed into the new one: the

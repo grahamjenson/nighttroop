@@ -4,6 +4,7 @@
 package reasons
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -226,32 +227,37 @@ func SignalsOf(v settings.SettingsValues) Signals {
 	return signals
 }
 
-// Suggest is the reserved reason the record at a time is most likely of, or "" when the signals cannot say: the
-// weights of the signals true of a site's series are summed for each reason, and the reason with the most is
-// suggested when it has at least least, and more than any other. The series has the record itself, and its hours
-// are the site's.
-func (signals Signals) Suggest(s *sugarql.Series, at time.Time) (string, error) {
+// Rank is the reserved reasons the record at a time is likely of, the most likely first, and the one to suggest, ""
+// when the signals cannot say. The weights of the signals true of a site's series are summed for each reason. A
+// reason with a weight is ranked, the most weight first, and those with the same weight as Reserved has them. The
+// first is suggested when it has at least least, and more than any other. The series has the record itself, and its
+// hours are the site's.
+func (signals Signals) Rank(s *sugarql.Series, at time.Time) (ranked []string, suggested string, err error) {
 	totals := map[string]float64{}
 	for _, signal := range signals {
 		is, err := s.At(signal.Query, at, signal.Vars)
 		if err != nil {
-			return "", err
+			return nil, "", err
 		}
 		if is {
 			totals[signal.Reason] += signal.Weight
 		}
 	}
-	best, most, next := "", 0.0, 0.0
+	ranked = []string{}
 	for _, reason := range Reserved {
-		switch total := totals[reason]; {
-		case total > most:
-			best, most, next = reason, total, most
-		case total > next:
-			next = total
+		if totals[reason] > 0 {
+			ranked = append(ranked, reason)
 		}
 	}
-	if most < least || most <= next {
-		return "", nil
+	slices.SortStableFunc(ranked, func(a, b string) int { return cmp.Compare(totals[b], totals[a]) })
+	if len(ranked) == 0 || totals[ranked[0]] < least || len(ranked) > 1 && totals[ranked[1]] == totals[ranked[0]] {
+		return ranked, "", nil
 	}
-	return best, nil
+	return ranked, ranked[0], nil
+}
+
+// Suggest is the reserved reason Rank suggests for the record at a time, or "" when the signals cannot say
+func (signals Signals) Suggest(s *sugarql.Series, at time.Time) (string, error) {
+	_, suggested, err := signals.Rank(s, at)
+	return suggested, err
 }

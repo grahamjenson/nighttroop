@@ -71,8 +71,8 @@ func reviewOf(r *http.Request, siteContext *httputils.SiteContext) (*sitemodels.
 }
 
 // recordsOf is the site's doses and carbs of the last reviewDays that a person gave, and its temp targets, overrides
-// and profile switches for a time, the newest first, each with its glucose, IOB and COB then and the reason suggested
-// for it
+// and profile switches for a time, the newest first, each with its glucose, IOB and COB then, the reason suggested
+// for it and the reasons it is likely of
 func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until int64) (*sitemodels.Review, error) {
 	q, ctx, live := siteContext.SiteDB.Queries(), r.Context(), false
 	units, location := sitemodels.ContextUnits(siteContext), siteContext.GetSettings().Location()
@@ -87,7 +87,7 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 	// item is a record as the page lists it, with the reason the signals suggest for a dose or for carbs
 	item := func(kind, id string, ms int64, reason *string, options []string) (*sitemodels.ReviewItem, error) {
 		at := time.UnixMilli(ms)
-		item := &sitemodels.ReviewItem{Kind: kind, ID: id, OccurredAt: ms, Reason: reason, Reasons: options, Night: reasons.IsNight(at.In(location))}
+		item := &sitemodels.ReviewItem{Kind: kind, ID: id, OccurredAt: ms, Reason: reason, Reasons: options, Likely: []string{}, Night: reasons.IsNight(at.In(location))}
 		if reading, ok := series.Last(sugarql.Glucose, at); ok {
 			item.Reading = new(units.FromMGDL(reading.Value))
 			// Its trend, from the reading about 15 minutes before, so one reading's noise is not a fall or a rise, or
@@ -110,9 +110,15 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 		if kind != "insulin" && kind != "food" {
 			return item, nil
 		}
-		suggested, err := signals.Suggest(series, at)
+		// One pass of the signals says both the reason to suggest and the reasons it is likely of
+		ranked, suggested, err := signals.Rank(series, at)
 		if suggested != "" {
 			item.Suggested = &suggested
+		}
+		for _, likely := range ranked {
+			if slices.Contains(options, likely) {
+				item.Likely = append(item.Likely, likely)
+			}
 		}
 		return item, err
 	}
@@ -129,7 +135,7 @@ func recordsOf(r *http.Request, siteContext *httputils.SiteContext, since, until
 		}
 		reviewed.Units = &dose.Dose
 		if dose.IsBasalInsulin != nil && *dose.IsBasalInsulin {
-			reviewed.Suggested = new(reasons.Basal)
+			reviewed.Suggested, reviewed.Likely = new(reasons.Basal), append([]string{reasons.Basal}, reviewed.Likely...)
 		}
 		review.Items = append(review.Items, reviewed)
 	}
