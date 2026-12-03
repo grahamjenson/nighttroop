@@ -81,9 +81,6 @@
 
 1. P1: T1D Carer (`main`) has no push code, so an alarm push to `t1dcarer` reaches no phone: its alarms sound only
        while the app is open. Add the registration to T1D Carer (`docs/clients/t1dcarer.md`, `docs/go_live.md`)
-1. P1: A Nightscout backfill that stops at its 50 seconds leaves the treatments or device statuses of its range not
-       copied, and the next backfill starts before that range, as the readings were copied. Go on from where it
-       stopped, for each collection
 1. P2: A temp target, carbs or insulin added on a data page is not a Nightscout treatment until it is in an event
        group, so AAPS does not get it (`tests/api/nightscout/aaps/go_live_34.http`)
 1. P3: The Nightscout API refuses the `eventType` `Mbg`, `Temporary Target Cancel`, `Temp Basal Start` and
