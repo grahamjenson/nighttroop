@@ -35,7 +35,7 @@ const dayMs = int64(24 * time.Hour / time.Millisecond)
 // as device reports are thinned from an hour old (thinSite), so it runs before they are, and a day keeps the
 // values it has.
 //
-// Alarm events (an alarm started, cleared, was snoozed or pushed): each day that ended, as its own list, see
+// Alarm events (an alarm was active, snoozed or pushed): each day that ended, as its own list, see
 // packageAlarmEvents.
 //
 // See docs/retention.md for the other tables and the summaries.

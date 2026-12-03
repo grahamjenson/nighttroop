@@ -59,10 +59,10 @@ type AlarmEvent struct {
 	IdentityID  int64
 	AlarmType   string
 	Kind        string
-	UntilAt     *int64
 	DetailsJson *string
 	OccurredAt  int64
-	CreatedAt   int64
+	DurationMs  *int64
+	UpdatedAt   int64
 }
 
 type ColdDay struct {

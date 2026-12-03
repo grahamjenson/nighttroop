@@ -144,8 +144,8 @@ var Policies = map[string]Policy{
 	"event_groups": {Shape: EventsShape, Keep: keep("group_type", "entered_by", "duration_minutes", "duration_ms", "sensor_code", "transmitter_id",
 		"mode", "auto_forced", "reasons", "original_duration_ms"),
 		Lost: "The app's own IDs of a treatment (uuid, sent_hash, pump_id, sync_identifier) and its bolus calculator. A group's kept columns move onto its event; a group with no event (a site change) is an event."},
-	// An alarm event has no person's notes, so it keeps its own columns, all of them but when it was written
-	"alarm_events": {Shape: EventsShape, Keep: []string{"id", "occurred_at", "identity_id", "alarm_type", "kind", "until_at", "details_json"},
+	// An alarm event has no person's notes, so it keeps its own columns, all of them but when it was last written
+	"alarm_events": {Shape: EventsShape, Keep: []string{"id", "occurred_at", "identity_id", "alarm_type", "kind", "duration_ms", "details_json"},
 		Lost: "Nothing, unless a day has more alarm events than a cold day holds: then the pushes first, then the events of the quieter alarms."},
 	"device_reports": {Shape: SeriesShape,
 		Series: []Series{IOB, IOBBasal, COB, PumpReservoir, PumpBattery, PhoneBattery, PumpSuspended},

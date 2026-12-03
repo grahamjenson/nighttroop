@@ -261,14 +261,14 @@ func (m *AlarmEvent) SetOccurredAt(v int64) {
 	m.OccurredAt = v
 }
 
-// GetCreatedAt returns the CreatedAt value.
-func (m AlarmEvent) GetCreatedAt() int64 {
-	return m.CreatedAt
+// GetUpdatedAt returns the UpdatedAt value.
+func (m AlarmEvent) GetUpdatedAt() int64 {
+	return m.UpdatedAt
 }
 
-// SetCreatedAt sets the CreatedAt value and returns the updated AlarmEvent.
-func (m *AlarmEvent) SetCreatedAt(v int64) {
-	m.CreatedAt = v
+// SetUpdatedAt sets the UpdatedAt value and returns the updated AlarmEvent.
+func (m *AlarmEvent) SetUpdatedAt(v int64) {
+	m.UpdatedAt = v
 }
 
 // GetDate returns the Date value.
@@ -2506,6 +2506,21 @@ func (m *AlarmEventsOfRangeParams) SetLimit(v int64) {
 	m.Limit = v
 }
 
+// GetIdentityID returns the IdentityID value.
+func (m CloseAlarmEventsParams) GetIdentityID() int64 {
+	return m.IdentityID
+}
+
+// GetOccurredAt returns the OccurredAt value.
+func (m CloseAlarmEventsParams) GetOccurredAt() *int64 {
+	return m.OccurredAt
+}
+
+// SetOccurredAt sets the OccurredAt value and returns the updated CloseAlarmEventsParams.
+func (m *CloseAlarmEventsParams) SetOccurredAt(v *int64) {
+	m.OccurredAt = v
+}
+
 // GetID returns the ID value.
 func (m CreateAlarmEventParams) GetID() string {
 	return m.ID
@@ -2529,6 +2544,11 @@ func (m CreateAlarmEventParams) GetOccurredAt() int64 {
 // SetOccurredAt sets the OccurredAt value and returns the updated CreateAlarmEventParams.
 func (m *CreateAlarmEventParams) SetOccurredAt(v int64) {
 	m.OccurredAt = v
+}
+
+// GetIdentityID returns the IdentityID value.
+func (m EndAlarmSnoozesParams) GetIdentityID() int64 {
+	return m.IdentityID
 }
 
 // GetDate returns the Date value.
