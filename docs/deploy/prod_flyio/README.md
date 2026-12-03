@@ -1,27 +1,32 @@
 # Production Nighttroop on Fly.io
 
-A production Nighttroop on [Fly.io](https://fly.io): real sites, whose data a deploy never deletes. It runs as
-[staging](../staging_flyio/README.md) does, with the differences below. Read the staging guide first.
+The commands to install and operate a production Nighttroop on [Fly.io](https://fly.io). A deploy never deletes its
+data.
+
+- Read the [staging guide](../staging_flyio/README.md) first. Production has the
+  [differences below](#what-is-different-from-staging).
+- [docs/deploy.md](../../deploy.md) has each deploy step, its failures and the fixes.
+- During an incident, start at [If a deploy fails](#if-a-deploy-fails) or [Troubleshooting](#troubleshooting).
 
 ## Values to choose
 
-Choose each value before you start. This guide uses the name in the first column for it.
+Choose each value before you start. This guide uses the name in the first column.
 
 | Name | Value to choose | Where it goes |
 | --- | --- | --- |
 | `<app>` | The Fly app name (Fly app names are global), such as `nighttroop-prod` | Each `fly` command, the `PRODUCTION_FLYIO_APP` variable |
 | `<region>` | The Fly [region](https://fly.io/docs/reference/regions/) nearest the users. `fly.toml` has `syd`. | `primary_region` in [`fly.toml`](fly.toml), the volume |
 | `<host>` | The domain, such as `nighttroop.example`. You must control its DNS. | `HOST_NAME` and the health check `Host` in `fly.toml`, DNS |
-| Operator | Who runs the server, and the support email address | `OPERATOR_NAME`, `SUPPORT_EMAIL` in `fly.toml` |
-| Site limit | The most sites the public can create. `fly.toml` has `100`. | `MAX_SITES` in `fly.toml` |
+| Operator | The name of the operator, and the support email address | `OPERATOR_NAME`, `SUPPORT_EMAIL` in `fly.toml` |
+| Site limit | The maximum number of sites that the public can create. `fly.toml` has `100`. | `MAX_SITES` in `fly.toml` |
 | `<bucket>` | The S3 store, its bucket and its access key ([step 3](#3-make-the-s3-bucket)) | The `S3_*` secrets |
 | Optional | Sentry, PagerDuty and Resend accounts ([step 4](#4-set-the-secrets)) | Secrets |
 
-Secrets that you make, and where you keep them:
+The secrets that you make:
 
 | Secret | Keep in a password manager | Without it |
 | --- | --- | --- |
-| `KEY_SETS` | **Yes, before the first deploy.** Fly does not show a secret again. | No S3 backup can be read. No stored connector login can be read. Every sign in ends. |
+| `KEY_SETS` | **Yes, before the first deploy.** Fly does not show a secret again. | No S3 backup can be read. No stored connector credential can be read. Every sign in ends. |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Yes | No backups and no restore, until you make a new key at the S3 store |
 | The control admin username, password and TOTP secret | Yes. The setup page shows them one time. | No access to the control plane |
 | `PRODUCTION_FLY_API_TOKEN` | No. Make a new one. | The workflow cannot deploy |
@@ -37,13 +42,8 @@ Secrets that you make, and where you keep them:
 | Control admin | From two secrets | From the setup page, one time |
 | Mode | `staging`: banner, virtual connector, request capture | `production`: none of these |
 
-Files:
-
-| File | What it is |
-| --- | --- |
-| [`fly.toml`](fly.toml) | The Fly.io config. Its comments give the reason for each setting. |
-| [`.github/workflows/deploy-production.yml`](../../../.github/workflows/deploy-production.yml) | The workflow that deploys a version tag |
-| [`Dockerfile`](../../../Dockerfile) | The `flyio` target gives the volume to the server user, then starts the server |
+The comments in [`fly.toml`](fly.toml) give the reason for each setting. The workflow is
+[`.github/workflows/deploy-production.yml`](../../../.github/workflows/deploy-production.yml).
 
 ### Host names
 
@@ -52,7 +52,7 @@ Files:
 | `<host>` | The public page and `/health` | `<host>` |
 | `control.<host>` | The control plane | `*.<host>` |
 | `<site>.<host>` | Each site | `*.<host>` |
-| `<site>.ns.<host>` | The Nightscout API of each site, for AAPS and T1DCarer | `*.ns.<host>` |
+| `<site>.ns.<host>` | The Nightscout API of each site, for AAPS and T1D Carer | `*.ns.<host>` |
 
 ## Requirements
 
@@ -70,15 +70,15 @@ fly apps create <app>
 
 ### 2. Create the volume
 
-The volume holds every database. Fly makes a snapshot of it each day.
+The volume holds every DB. Fly makes a snapshot of it each day.
 
 ```sh
 fly volumes create nighttroop_data --app <app> --region <region> --size 10 --snapshot-retention 60
 ```
 
 - 10 GB is sufficient for 100 sites. The volume becomes larger automatically at 80% full, to a maximum of 50 GB.
-- 60 days is the longest that Fly keeps a snapshot.
-- Fly warns that one volume is not redundant. This is expected ([Risks](#risks-of-one-machine)).
+- 60 days is the longest time that Fly keeps a snapshot.
+- Ignore the Fly warning that one volume is not redundant ([Risks](#risks-of-one-machine)).
 
 ### 3. Make the S3 bucket
 
@@ -96,7 +96,7 @@ The server backs up each site to S3, and replicates the control DB to it
 4. Record the endpoint URL, bucket, access key ID and secret key.
 
 **Warning:** Do not use Tigris (`fly storage create`) until it is tested on staging. Its S3 page says that it accepts
-the SSE-C headers and does not apply them. The control DB replica would then not be encrypted with the server's key.
+the SSE-C headers and does not apply them. The control DB replica is then not encrypted with the server's key.
 
 **Note:** The backups contain health data. If the data must stay in one country, choose a store there.
 
@@ -120,11 +120,12 @@ the SSE-C headers and does not apply them. The control DB replica would then not
 
    | Secret | Without it |
    | --- | --- |
-   | `PAGERDUTY_ROUTING_KEY` | A page is only an error in the logs. Nobody is told that the server or S3 is down. |
+   | `PAGERDUTY_ROUTING_KEY` | A page is only an error in the logs. No person is told that the server or S3 is down. |
    | `SENTRY_DSN` | Errors are only in the control plane |
    | `RESEND_API_KEY`, `RESEND_FROM` | The server sends no email. A site cannot verify an email address. |
 
-**Warning:** Never change `KEY_SETS` after the first deploy. The backups and stored logins cannot be read with new keys.
+**Warning:** Never replace `KEY_SETS` with new keys after the first deploy. New keys cannot read the backups and the
+stored credentials. To move to new keys, [roll `KEY_SETS`](../roll_keys.md).
 
 ### 5. Fill in `fly.toml`
 
@@ -153,11 +154,11 @@ the SSE-C headers and does not apply them. The control DB replica would then not
    `ALLOW_SETUP=true` is for this deploy only. Without it, a production server with no control admin does not start
    ([config](../../config.md)).
 
-3. Check that `fly status --app <app>` shows one machine, `started`, with its check passing.
-4. Check that `fly volumes list --app <app>` shows one volume, attached to that machine.
+3. Make sure that `fly status --app <app>` shows one machine, `started`, with a check that passes.
+4. Make sure that `fly volumes list --app <app>` shows one volume, attached to that machine.
 
-**Warning:** Always use `--build-target flyio` and `--ha=false`. The `staging` target deletes databases. A second
-machine has its own, empty databases.
+**Warning:** Always use `--build-target flyio` and `--ha=false`. The `staging` target deletes DBs. A second machine
+has its own, empty DBs.
 
 ### 7. Connect your domain
 
@@ -169,7 +170,7 @@ Do [staging step 4](../staging_flyio/README.md#4-connect-your-domain) with `<app
 | `*.staging.nighttroop.nz` | `*.<host>` |
 | `*.ns.staging.nighttroop.nz` | `*.ns.<host>` |
 
-Check that `curl https://<host>/health` prints `{"status":"ok"}`.
+Make sure that `curl https://<host>/health` prints `{"status":"ok"}`.
 
 ### 8. Make the control admin
 
@@ -180,11 +181,11 @@ A server with no control admin serves only the setup page.
 3. Open `https://control.<host>/setup` and enter the code.
 4. Save the username, password and TOTP secret in your password manager. The page shows them one time.
 5. Add the TOTP secret to your authenticator app, and enter a code to finish.
-6. Check that `curl https://<host>/ready` prints `"status":"ok"` and `"version":"v1.0.0"`
-   ([what `/ready` says](../../deploy.md#check-what-a-server-serves)).
+6. Make sure that `curl https://<host>/ready` prints `"status":"ok"` and `"version":"v1.0.0"`
+   ([the fields of `/ready`](../../deploy.md#check-what-a-server-serves)).
 
-**Warning:** The server still has `ALLOW_SETUP=true`. While it has, a server that loses its volume starts new and
-empty. [Remove it](#10-remove-allow_setup) after step 9.
+**Warning:** [Remove `ALLOW_SETUP`](#10-remove-allow_setup) after step 9. While the server has `ALLOW_SETUP=true`, a
+server that loses its volume starts new and empty.
 
 ### 9. Turn on the deploy workflow
 
@@ -207,8 +208,8 @@ workflow reads `FLY_API_TOKEN`.
 
 1. Push the next version tag, or run the **Deploy production** workflow for `v1.0.0`. The workflow does not set
    `ALLOW_SETUP`, so the new machine does not have it.
-2. Check that the deploy passes.
-3. Check that `fly logs --app <app>` does not show `ALLOW_SETUP is true and the server is set up` after the start.
+2. Make sure that the deploy passes.
+3. Make sure that `fly logs --app <app>` does not show `ALLOW_SETUP is true and the server is set up` after the start.
 
 ## Check that it works
 
@@ -218,9 +219,9 @@ workflow reads `FLY_API_TOKEN`.
 - [ ] `fly logs --app <app>` does not show `there is no lock`. If it does, the store has no conditional writes.
 - [ ] Create a site at `https://<host>`. Its page opens at `https://<site>.<host>`.
 - [ ] Add a device for AAPS. AAPS uploads to `https://<site>.ns.<host>`, and the site shows the data.
-- [ ] A follower phone with T1DCarer shows the same data.
-- [ ] After about 3 minutes, the site's control page shows a backup in S3.
-- [ ] The bucket has `<host>/litestream/control`, and the site's backup below `<host>/`.
+- [ ] A follower phone with T1D Carer shows the same data.
+- [ ] After about 3 minutes, the control page of the site shows a backup in S3.
+- [ ] The bucket has `<host>/litestream/control`, and the backup of the site below `<host>/`.
 - [ ] `fly volumes snapshots list <volume id>` shows a snapshot after one day.
 
 ## Operate
@@ -230,51 +231,47 @@ workflow reads `FLY_API_TOKEN`.
 1. Merge the changes to `main`. Wait for CI to pass on `main`.
 2. If the release adds a migration, [make a snapshot](#make-a-backup-manually) and wait until it is `created`.
 3. Push a version tag on that commit: `git tag v1.2.3 && git push origin v1.2.3`.
-4. Watch the **Deploy production** run on the **Actions** tab.
+4. Monitor the **Deploy production** run on the **Actions** tab.
+5. Do [Check that it works](#check-that-it-works). The workflow cannot check a sign in, a site page, an upload or
+   the backups.
 
-To deploy a tag again, run **Deploy production** from `main` (**Run workflow**) with the tag name.
-
-The workflow refuses to deploy:
-
-- a name that is not a version tag (`v1`, `v1.2`, `v1.2.3`), such as a branch or `v1.2.3-rc1`;
-- a tag whose commit is not on `main`;
-- a tag whose commit has no CI run on `main` that passed. It waits up to 1 hour for a CI run in progress. CI runs for
-  the last commit of each push, so tag a merge commit;
-- a `fly.toml` with a `CHANGE_ME` value;
-- an app without the `KEY_SETS` and `S3_*` secrets;
-- a manual run that is not from `main`.
-
-One deploy runs at a time. The sites are down from the stop of the old version until the new version is healthy,
-usually less than 1 minute. AAPS sends its uploads again later.
-
-After the deploy, the workflow checks, with no credentials:
-
-- `https://<host>/health` answers `{"status":"ok"}`;
-- `https://<host>/ready` answers `status` `ok`, the `version` of the tag, `background_jobs` `running` and `s3` `ok`;
-- the public page and `https://control.<host>/login` answer;
-- `https://deploycheck.<host>` and `https://deploycheck.ns.<host>` have valid certificates.
-
-It also checks that Fly has exactly one machine, `started`. It cannot check a sign-in, a site page, an upload or the
-backups: do [Check that it works](#check-that-it-works) for these.
+- To deploy a tag again, run **Deploy production** from `main` (**Run workflow**) with the tag name.
+- The sites are down from the stop of the old version until the new version is healthy, usually less than 1 minute.
+  AAPS sends its uploads again later.
+- What the workflow checks: [before the deploy](../../deploy.md#step-1-the-workflow-checks-the-tag) and
+  [after it](../../deploy.md#step-6-wait-for-a-healthy-server).
 
 ### If a deploy fails
 
-Fly does not go back to the previous version ([deploy strategy](../../deploy.md#production-deploy)).
+```mermaid
+flowchart TD
+    failed["The workflow failed"] --> started{"Did its Deploy step start?"}
+    started -- No --> prev["Old version serves. Fix, tag again."]
+    started -- Yes --> health{"What does /health answer?"}
+    health -- ok --> ready["Read /ready and fly logs. Fix forward."]
+    health -- "503 starting" --> wait["Wait. Read the Start step lines."]
+    health -- "No answer" --> logs["Sites are down. Read fly logs."]
+    logs --> cause{"What is the cause?"}
+    cause -- "A secret or S3" --> fix["Fix it. Fly starts the server again."]
+    cause -- "The release" --> back["Roll back"]
+    back --> opens{"Is the old version healthy?"}
+    opens -- Yes --> check["Do Check that it works"]
+    opens -- No --> snap["Restore the snapshot, or release a fix"]
+```
 
-- **The build fails, or a workflow check refuses the tag:** the old version continues. Nothing changed.
-- **The new version is not healthy in 10 minutes:** `fly deploy` fails. The machine stays on the new version. Fly
-  starts it again each time it exits, and its proxy sends it no requests. **The sites are down.**
+Fly does not go back to the previous version. Until a person fixes an unhealthy version, the sites are down.
 
 1. Run `fly logs --app <app>` to find the cause ([start failures](../../deploy.md#step-5-start-the-new-version)).
-2. If the cause is a secret or S3, fix it. Fly starts the server again.
-3. If the cause is the release, [roll back](#roll-back).
+2. If the server answers 503 `starting`, wait. The last `Start step` line in the logs has the step it is at.
+3. If the cause is a secret or S3, fix it. Fly starts the server again.
+4. If the cause is the release, [roll back](#roll-back).
 
 ### Roll back
 
-Roll back only a version that was never healthy. A version that served can have migrated the databases, and an
-older version cannot open those: [fix forward](../../deploy.md#after-a-version-serves-fix-forward).
+Roll back only a version that was never healthy. A version that served can have migrated the DBs, and an older
+version cannot open those: [fix forward](../../deploy.md#after-a-version-serves-fix-forward).
 
-1. Find the image of the previous release (the workflow summary also shows it):
+1. Find the image of the previous release. The workflow summary also shows it.
 
    ```sh
    fly releases --app <app> --image
@@ -289,9 +286,8 @@ older version cannot open those: [fix forward](../../deploy.md#after-a-version-s
 
 3. If Fly no longer has the image, run **Deploy production** with the older tag. It builds the image again.
 4. Do [Check that it works](#check-that-it-works).
-
-If the older version does not open a database that the failed version started to migrate,
-[restore the snapshot](#restore-the-volume-from-a-snapshot) made before the deploy, or release a fix.
+5. If the older version does not open a DB that the failed version started to migrate, release a fix. Or
+   [restore the snapshot](#restore-the-volume-from-a-snapshot) from before the deploy.
 
 ### Make a backup manually
 
@@ -306,18 +302,18 @@ To get a copy of one site, use **Download** on the site, or **Download DB** on i
 
 ### Restore one site
 
-On the site's control page, restore a backup from **Backups in S3**
+On the control page of the site, restore a backup from **Backups in S3**
 ([unavailable sites](../../deploy.md#57-restore-unavailable-sites)).
 
-To read a backup without the server, download its `.tar.enc` object from the bucket. Give the tool the object's
-key in the bucket:
+To read a backup without the server, download its `.tar.enc` object from the bucket. Give the tool the key of the
+object in the bucket:
 
 ```sh
 KEY_SETS="<value>" go run cmd/keysets/decrypt_tar_lz4_enc.go "<object key>" < <site>.tar.enc
 ```
 
 To read the control DB replica without the server, set `MODE=production`, `HOST_NAME`, `HOST_PROTOCOL`,
-`OPERATOR_NAME`, `SUPPORT_EMAIL`, `KEY_SETS` and the `S3_*` values in the environment, then:
+`OPERATOR_NAME`, `SUPPORT_EMAIL`, `KEY_SETS` and the `S3_*` values in the environment. Then:
 
 ```sh
 go run cmd/keysets/restore_replica.go controldb.sqlite
@@ -333,11 +329,12 @@ loss, each site to its last upload (1 hour at most).
 3. If the old volume is still there, run `fly volumes destroy <volume id>`.
 4. Create an empty volume ([step 2](#2-create-the-volume)).
 5. Deploy the image that ran ([Roll back](#roll-back), step 2).
-6. The server restores the control DB, then each site in the background. Until a site is restored, it answers 503.
+6. Wait. The server restores the control DB, then each site in the background. A site answers 503 until it is
+   restored.
 7. Do [Check that it works](#check-that-it-works). The control plane shows each site that is not restored as
    **Unavailable**.
 
-**Warning:** If the server starts in setup, stop. S3 is off or has no replica. Do not make a new admin
+**Warning:** If the server starts in setup, stop. Do not make a new admin. S3 is off or has no replica
 ([missing control DB](../../deploy.md#54-restore-the-control-db-if-missing)).
 
 ### Restore the volume from a snapshot
@@ -354,10 +351,10 @@ at most for a daily snapshot).
      --snapshot-id <snapshot id>
    ```
 
-4. Deploy a version that can open those databases ([Roll back](#roll-back), step 2).
+4. Deploy a version that can open those DBs ([Roll back](#roll-back), step 2).
 
-**Warning:** The server then replicates the older control DB and uploads the older sites to S3. Bucket versioning
-keeps the newer backups for 30 days (sites) or 90 days (control DB).
+**Note:** The server then replicates the older control DB and uploads the older sites to S3. Bucket versioning keeps
+the newer backups for 30 days (sites) or 90 days (control DB).
 
 ### Other tasks
 
@@ -367,16 +364,14 @@ keeps the newer backups for 30 days (sites) or 90 days (control DB).
 
 ## Risks of one machine
 
-Each machine has its own databases, so production is one machine with one volume, on one host.
+Each machine has its own DBs, so production is one machine with one volume, on one host.
 
 | Risk | Result | What protects the data |
 | --- | --- | --- |
 | The host fails | The sites are down until the host is back (an hour, a day, or longer), or until you [restore from S3](#restore-the-server-from-s3) | S3: the control DB to about a second, each site to its last hourly upload. Data that an app sends again is not lost. |
-| The volume is lost | The same | The same. Also the daily snapshot, to 60 days. |
-| S3 is down when the host fails | Only the daily snapshot | Set `PAGERDUTY_ROUTING_KEY`: the server pages when S3 does not work. |
-| The server is killed before its last upload (after 300 seconds) | The volume has all data. S3 misses the last hour until the next start. | The server uploads at the next start |
-| A deploy or restart | The sites are down for about 1 minute | Apps send their uploads again |
-| `KEY_SETS` is lost | No backup can be read | The password manager |
+| The volume is lost | The same | The same. Also the daily snapshot, kept 60 days. |
+| S3 is down when the host fails | Only the daily snapshot stays. [Restore it](#restore-the-volume-from-a-snapshot). Lost: 1 day at most. | Set `PAGERDUTY_ROUTING_KEY`: the server pages when S3 does not work. |
+| Fly kills the server before its last upload (after 300 seconds) | The volume has all data. S3 does not have the last hour until the next start. | The server uploads at the next start |
 | Fly is down, or the account is closed | The sites are down | S3 at another company. When Fly is back, or in a new Fly account, [restore from S3](#restore-the-server-from-s3). |
 
 **Gap:** The time of a restore from S3 on Fly is not measured. Do one on a second app before you need it.
@@ -390,9 +385,13 @@ certificates, two machines, and one IP for all visitors.
 
 `fly logs --app <app>` shows the error of each start.
 
-- `cannot create server config`: a secret is missing or wrong, or `fly.toml` has a bad value.
-- `S3_URL is set but S3 is not working`: the volume has no control DB and S3 does not answer. Fix the `S3_*` secrets.
-- `chown: /data: ...`: the machine has no volume. Check `fly volumes list --app <app>`.
+| Error | Cause and fix |
+| --- | --- |
+| `cannot create server config` | A secret is missing or wrong, or `fly.toml` has a bad value. |
+| `S3_URL is set but S3 is not working` | The volume has no control DB, and S3 does not answer. Fix the `S3_*` secrets. |
+| `chown: /data: ...` | The machine has no volume. Check `fly volumes list --app <app>`. |
+
+For other errors, see [step 5](../../deploy.md#step-5-start-the-new-version).
 
 ### The server waits at "Another server holds the S3 lock"
 
