@@ -3,8 +3,8 @@ INCLUDE steps/new_site_admin.steps
 // The admin turns on the urgent low and the low for themselves. The high and the others stay off.
 GOTO /settings/alarms
 ASSERT_STATUS 200
-INPUT #site--alarms--identity--alarm_urgent_low_enabled true
-INPUT #site--alarms--identity--alarm_low_enabled true
+CLICK #site--alarms--identity--alarm_urgent_low_enabled--switch
+CLICK #site--alarms--identity--alarm_low_enabled--switch
 CLICK #site--alarms--identity--save
 ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE Settings Saved

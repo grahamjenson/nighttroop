@@ -339,7 +339,14 @@ templ settingsPageOf(page settingsPage, site *sitemodels.Settings, yours *sitemo
 					@timezoneSuggestions()
 				}
 				for _, column := range columns {
-					<div class="flex items-start gap-2">
+					// A setting of an alarm that is off in its column is dimmed: it can still be changed
+					<div
+						class={ "flex items-start gap-2 transition-opacity", templ.KV("opacity-50", alarmOff(page, column, field)) }
+						if kind := alarmFieldOf(page, field); kind != "" && alarmOf[field.Name] == "" {
+							data-alarm-of={ kind }
+							data-alarm-column={ column.IDPrefix }
+						}
+					>
 						if len(columns) == 2 {
 							<span class="w-12 shrink-0 py-2.5 text-xs font-semibold text-gray-600 sm:hidden">{ column.Title }</span>
 						}
@@ -413,7 +420,9 @@ templ settingControl(column settingsColumn, field settingField) {
 	}
 	{{ label := fieldLabel(ctx, column, field) + " (" + column.Title + ")" }}
 	{{ options := fieldOptions(column, field) }}
-	if options != nil {
+	if alarmOf[field.Name] != "" {
+		@alarmSwitch(column, field, label)
+	} else if options != nil {
 		<select id={ column.IDPrefix + field.Name } name={ field.Name } form={ column.FormID } aria-label={ label } class="h-9 w-full rounded-md border border-gray-200 bg-white px-3 text-sm">
 			<option value="" selected?={ value == nil }>{ placeholder }</option>
 			for _, option := range options {
@@ -455,6 +464,84 @@ templ settingControl(column settingsColumn, field settingField) {
 			}
 		</div>
 	}
+}
+
+// alarmSwitchChanged sets what a switch sends when it is changed, On or Off and never empty, so an alarm that was
+// changed is set and no longer follows the level above; says On or Off beside it; and dims or shows the alarm's
+// other settings in its column
+const alarmSwitchChanged = `const label = this.closest('label'), sent = label.querySelector('input[type=hidden]');
+sent.disabled = false; sent.value = String(this.checked); label.dataset.on = String(this.checked);
+label.querySelector('[data-alarm-state]').textContent = this.checked ? label.dataset.textOn : label.dataset.textOff;
+label.querySelector('[data-alarm-follows]')?.remove();
+document.querySelectorAll('[data-alarm-of="' + this.dataset.alarm + '"][data-alarm-column="' + this.dataset.column + '"]').forEach((el) => el.classList.toggle('opacity-50', !this.checked))`
+
+// alarmSwitch turns an alarm on or off in a column. It shows what is in effect: the column's own setting, or the
+// level above when it has none. It sends nothing until it is changed, so an alarm that was not touched still follows
+// the level above; once changed it sends On or Off.
+templ alarmSwitch(column settingsColumn, field settingField, label string) {
+	{{ own, on := column.value(field.Name), columnOn(column, field.Name) }}
+	<label
+		id={ column.IDPrefix + field.Name + "--switch" }
+		data-on={ strconv.FormatBool(on) }
+		data-text-on={ i18n.T(ctx, "site.settings.options.on") }
+		data-text-off={ i18n.T(ctx, "site.settings.options.off") }
+		class="inline-flex min-h-9 cursor-pointer flex-wrap items-center gap-x-2"
+	>
+		<input
+			id={ column.IDPrefix + field.Name }
+			type="checkbox"
+			role="switch"
+			form={ column.FormID }
+			aria-label={ label }
+			class="peer sr-only"
+			checked?={ on }
+			data-alarm={ string(alarmOf[field.Name]) }
+			data-column={ column.IDPrefix }
+			onchange={ templ.JSUnsafeFuncCall(alarmSwitchChanged) }
+		/>
+		<input type="hidden" name={ field.Name } form={ column.FormID } value={ settingValue(own) } disabled?={ own == nil }/>
+		<span class="relative h-5 w-9 shrink-0 rounded-full bg-gray-300 transition-colors peer-checked:bg-brand-night peer-focus-visible:ring-2 peer-focus-visible:ring-brand-gold after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-4"></span>
+		<span data-alarm-state class="text-sm">{ i18n.T(ctx, optionLabels[strconv.FormatBool(on)]) }</span>
+		if own == nil && column.Path != "/settings/site" {
+			<span data-alarm-follows class="text-xs text-gray-500">{ i18n.T(ctx, "site.settings.columns.follows_site") }</span>
+		}
+	</label>
+}
+
+// columnOn is whether an alarm is on in a column: the column's own setting, or the level above when it has none
+func columnOn(column settingsColumn, enabled string) bool {
+	if own := column.value(enabled); own != nil {
+		return *own == "true"
+	}
+	return column.Model.Inherited[enabled] == "true"
+}
+
+// alarmFieldOf is the alarm a field of a page is a setting of, or "": each alarm's settings follow the one that
+// turns it on
+func alarmFieldOf(page settingsPage, field settingField) string {
+	kind := ""
+	for _, each := range page.Fields {
+		if of, ok := alarmOf[each.Name]; ok {
+			kind = string(of)
+		}
+		if each.Name == field.Name {
+			return kind
+		}
+	}
+	return ""
+}
+
+// alarmOff is whether a field is a setting of an alarm that is off in a column, but for the setting that turns it on
+func alarmOff(page settingsPage, column settingsColumn, field settingField) bool {
+	if alarmOf[field.Name] != "" {
+		return false
+	}
+	for _, each := range page.Fields {
+		if string(alarmOf[each.Name]) == alarmFieldOf(page, field) && alarmOf[each.Name] != "" {
+			return !columnOn(column, each.Name)
+		}
+	}
+	return false
 }
 
 // fieldOptions are what a setting is chosen from, or nil for one that is typed in: its own options, or for the alarm's

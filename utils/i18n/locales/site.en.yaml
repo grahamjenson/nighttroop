@@ -173,7 +173,7 @@ site:
   alarms:
     alarm: "Alarm: {{.AlarmName}}"
     snooze: "Snooze 30 min"
-    snoozed_until: "Snoozed: {{.AlarmName}} until {{.Until}}"
+    snoozed_until: "Snoozed until {{.Until}}"
     urgent_low: "Urgent low"
     low: "Low"
     predicted_low: "Low predicted"

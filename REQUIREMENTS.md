@@ -1785,6 +1785,14 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - Each off by default: urgent low, low, predicted low, high, urgent high, fast rise, fast drop, no data, low device
   battery, low reservoir.
 - Site alarms are each identity's default, which it can change.
+- On the alarms page, a switch turns each alarm on or off, for the site and for the identity. The switch says On or
+  Off.
+  - The switch shows what is in effect: the setting of its column, or the level above if the column has none.
+  - The switch of an identity that has no setting of its own says "follows the site".
+  - A switch that is not changed sends nothing, so the alarm still follows the level above.
+  - A switch that is changed sets the alarm to On or to Off. The alarm does not follow the level above after that.
+  - While an alarm is off in a column, its other settings in that column are dimmed. They can still be changed.
+    They are not dimmed as soon as the switch is turned on.
 - The condition of each alarm is a SugarQL rule (`docs/sugarql.md`, "Alarms"). An alarm is active while its rule is
   true.
   - A setting that is not a value its rule can have is an error of the check, not an alarm that stays quiet.
@@ -1822,8 +1830,10 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
   - The low device battery alarm with no device says to choose a device.
   - Another identity's settings page does not have this.
 - An active alarm shows live in a banner below the header on all pages, and can be snoozed.
-- A snoozed alarm's row in the banner says when the snooze ends, as "Snoozed: Urgent high until 14:35": in the
-  settings' timezone and time format, with no seconds.
+- A snoozed alarm's row in the banner is quiet: white, with a bell-off icon and the alarm's name, as "Urgent high".
+- A badge in the row says when the snooze ends, as "Snoozed until 14:35": in the settings' timezone and time format,
+  with no seconds.
+- On a phone, the snoozed row fits the window.
 - The banner has no row for an alarm that a louder alarm quiets, as a high under its urgent high. This is the same
   while the louder alarm is snoozed.
 - Impossible settings are refused (for example a high below the low).
