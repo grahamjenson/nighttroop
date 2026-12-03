@@ -25,6 +25,10 @@ func TestInterventionsOfPackagedDaysAreMadeFromColdDays(t *testing.T) {
 	settle := db.PackagedSettle
 	t.Cleanup(func() { cfg.RetentionDeleteRows, db.PackagedSettle = true, settle })
 	router, q, ctx := server.GetMainHandler(controlDB, cfg), site.SiteDB.Queries(), t.Context()
+	// While the server deletes no rows, a day older than the hot days is read from its rows, as it is before it is
+	// packaged here. Where it deletes them, such a day is read only from its cold days, so it has no time in range
+	// until it is packaged.
+	cfg.RetentionDeleteRows = false
 	host, day := site.SiteDB.Subdomain+".localhost", time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -40)
 	call := func(path, token string) (int, map[string]any) {
 		req := httptest.NewRequest(http.MethodGet, "http://"+host+path, strings.NewReader(""))
@@ -65,7 +69,8 @@ func TestInterventionsOfPackagedDaysAreMadeFromColdDays(t *testing.T) {
 	require.NoError(t, err)
 
 	report := func() map[string]any {
-		status, answer := call("/reports/interventions/day-"+day.Format(time.DateOnly), signedIn.Token)
+		// The report is of a fortnight or a month: the fortnight that ends with the day has it
+		status, answer := call("/reports/interventions/fortnight-"+day.Format(time.DateOnly), signedIn.Token)
 		require.Equal(t, http.StatusOK, status, answer)
 		return answer["result"].(map[string]any)
 	}

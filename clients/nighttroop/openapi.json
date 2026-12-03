@@ -1229,16 +1229,16 @@
       "AlarmEvent": {
         "type": "object",
         "description": "One thing that happened to an alarm of an identity",
-        "required": ["id", "identity_id", "identity_name", "alarm_type", "kind", "until_at", "details", "occurred_at"],
+        "required": ["id", "identity_id", "identity_name", "alarm_type", "kind", "duration_ms", "details", "occurred_at"],
         "properties": {
           "id": { "type": "string" },
           "identity_id": { "type": "integer", "format": "int64" },
           "identity_name": { "type": "string", "nullable": true, "description": "The name of the identity, null if the site no longer has it" },
           "alarm_type": { "type": "string", "description": "The alarm, e.g. urgent_low" },
-          "kind": { "type": "string", "enum": ["started", "cleared", "snoozed", "pushed"] },
-          "until_at": { "type": "integer", "format": "int64", "nullable": true, "description": "When a snooze ends, in ms" },
-          "details": { "type": "object", "nullable": true, "additionalProperties": true, "description": "Of started: the rule and the value of each of its variables. Of pushed: the registration, its app, the notification, and the error if it was not sent." },
-          "occurred_at": { "type": "integer", "format": "int64", "description": "When it happened, in ms" }
+          "kind": { "type": "string", "enum": ["alarm", "snoozed", "pushed"], "description": "alarm: the alarm was active. snoozed: it was snoozed. pushed: it was pushed to a device." },
+          "duration_ms": { "type": "integer", "format": "int64", "nullable": true, "description": "How long the alarm was active, or the snooze lasts, in ms. Null for an alarm that is still active, and for a push." },
+          "details": { "type": "object", "nullable": true, "additionalProperties": true, "description": "Of alarm: the rule and the value of each of its variables, and closed, cleanup when its end is not exact. Of pushed: the registration, its app, the notification, and the error if it was not sent." },
+          "occurred_at": { "type": "integer", "format": "int64", "description": "When it started, or happened, in ms" }
         }
       },
       "ColdDays": {
