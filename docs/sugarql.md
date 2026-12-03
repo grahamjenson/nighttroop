@@ -2,7 +2,7 @@
 
 SugarQL is a query language for the data of a site. It is the one format for the rules of Nighttroop. A rule is a
 SugarQL query. The code is in `utils/sugarql`. The alarms use it (`utils/alarms`), and so do the reasons
-that the Review page suggests (`utils/reasons`).
+that the Review page suggests (`utils/reasons`) and the Interventions report.
 
 ## Why
 
@@ -244,8 +244,9 @@ insulin then carbs within 20m then glucose < 70 within 2h until glucose > 180
 - `Series.Matches` gives the time of each step, to show what came before what:
 
 ```go
-rule, _ := sugarql.Parse(`intervention{against="high"} then intervention{against="low"} within 6h`)
-for _, match := range s.Matches(rule, nil) {
+rule, _ := sugarql.Parse(`insulin then carbs within 20m`)
+matches, _ := s.Matches(rule, nil)
+for _, match := range matches {
 	dose, carbs := match.Steps[0], match.Steps[1]
 }
 ```
@@ -446,12 +447,21 @@ The first rule that is true gives the reason. `alone` rules use these parts:
 
 ### Interventions report
 
-`ChainRules` find an intervention that another intervention followed. `Series.Matches` gives the time of each.
+The report asks the `ChainRules` at the time of each intervention (`Series.At`). A rule is true if another
+intervention, against what the rule names last, was 6 hours or less before.
 
 | Name | Rule |
 |---|---|
-| `low_after_high` | `intervention{against="high"} then intervention{against="low"} within 6h` |
-| `high_after_low` | `intervention{against="low"} then intervention{against="high"} within 6h` |
+| `low_after_high` | `intervention{against="low"} and intervention{against="high"} in last 6h` |
+| `high_after_low` | `intervention{against="high"} and intervention{against="low"} in last 6h` |
+| `low_after_low` | `intervention{against="low"} and sum(intervention{against="low"}[6h]) >= 2` |
+| `high_after_high` | `intervention{against="high"} and sum(intervention{against="high"}[6h]) >= 2` |
+
+- The report asks the rule of an intervention and the one before it. If the rule is true, the report shows the one
+  before it.
+- A rule of the same side uses `sum`, because the intervention is in its own 6 hours. A sequence cannot be used: a
+  step can be at the time of the step before it, thus an intervention follows itself.
+- `Series.Where` is not used: it gives one time for two interventions that are 1 millisecond apart.
 
 ## Differences from the code before
 
@@ -530,6 +540,7 @@ check. PromQL is also a poor fit for events: "insulin, then carbs" has no simple
 ### Not yet in the language
 
 - A window that does not start now: "carbs 10 to 30 minutes after insulin" (STL writes `[10m,30m]`).
+- A step that must be after the step before it, not at the same time: "an intervention, then a different one".
 - `since`: "high since the last dose".
 - A comparison with the value of a step before: "more carbs than the step before".
 - More states for things that have a duration: a temp target and an override, as `temp_basal` and `basal` are.
@@ -571,7 +582,7 @@ Each step is one PR.
 
 1. Done: the suggested reasons are weighted signals (`reasons.SignalsOf`), with the alarms' rules as signals.
 2. Done: each alarm is checked with its own rule. The alarm state stays in `utils/alarms`.
-3. Write the "intervention before" of the Interventions report with `ChainRules` and `Matches`.
+3. Done: the Interventions report asks the `ChainRules` for the "intervention before".
 4. Use rules for new work: the summary page (stale data, a suspended pump) and reports (time above range after a meal).
 
 ## Open questions

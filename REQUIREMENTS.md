@@ -1211,6 +1211,7 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   its time in range as a line on a percent axis. Tapping a day opens the report of that day.
 - **Each intervention** lists them, newest first: the time, Low or High, the record, the glucose reading, IOB and
   COB of its time, and the intervention before it if that was 6 hours or less before. Example: "High, 3 h before".
+  - SugarQL rules say if an intervention is 6 hours or less after the one before it (`ChainRules`, `docs/sugarql.md`).
 - With no interventions, the page says "No interventions in this period."
 - API: `GET /reports/interventions` and `GET /reports/interventions/{id}` return `period`, `start`, `end`,
   `time_in_range`, `low`, `high`, `unsorted`, `days`, `hours` and `items`. A period id that is not one is 404.
