@@ -359,7 +359,7 @@ again.
 | --- | --- | --- |
 | `KEY_SETS` is cut short | The server does not start: `KEY_SETS cannot be read` | Set the full value from the password manager. |
 | `KEY_SETS` is replaced or lost, or its old keys are removed too early | The server starts and pages the admin with an SMS: `KEY_SETS cannot decrypt stored secrets`, with each secret named. Connectors, pushes and TOTP sign-ins stop. Nightscout tokens of apps work. S3 backups of a lost file key, and the control DB replica of a lost MAC key, cannot be read. | Put back the old value from the password manager. Nothing is lost. To move to new keys, [roll `KEY_SETS`](deploy/roll_keys.md). |
-| A migration on `main` was edited, not added, after the first production deploy | DBs past it never get the change. Old and new DBs differ. | CI refuses it when `data/sql/MIGRATIONS_FROZEN` exists. **Gap:** It does not exist yet (TODOs P0). |
+| A migration on `main` was edited, not added, after the first production deploy | DBs past it never get the change. Old and new DBs differ. | CI refuses it: `data/sql/MIGRATIONS_FROZEN` exists ([docs/migrations.md](migrations.md)). Put the migration back, and add a new one. |
 | A migration is slow on big tables | The start takes more than `wait_timeout` (10 minutes), and the workflow fails. The sites are down until the start finishes. | Before the release, measure it on a large site DB ([docs/migrations.md](migrations.md#measure-a-migration-on-a-large-site-db)). Make the migration cheaper, or increase `wait_timeout` in `fly.toml`. |
 | Two servers use one bucket (such as a second machine, or a new app while the old one runs) | The second one waits at "Another server holds the S3 lock", and is not healthy | Stop the old server, with its last uploads. The new one then starts. |
 | A machine with an empty volume restores from S3 | If the old server stopped before its last backup: control DB up to about a second old, sites up to an hour. Jobs, logs and live DBs start empty. | Expected. A new or restored site uploads in about 3 minutes. If it is in the control DB but has no backup, the start stops ([5.7](#57-restore-unavailable-sites)). |
@@ -398,7 +398,6 @@ Failures with no fix except a shell on the server, or none. Choose the tools fro
 5. **Client behaviour during the stop**: which apps send again, how far back syncs fetch
    ([step 3](#step-3-stop-the-old-version)).
 6. **Fix forward is the only way back** ([fix forward](#after-a-version-serves-fix-forward)).
-7. **The migrations are not frozen**, because there is no production deploy yet.
 8. **The MAC key set and old file keys of `KEY_SETS` cannot be replaced** ([Roll `KEY_SETS`](deploy/roll_keys.md#limits)).
    The encryption and JWT keys can.
 11. **A deploy that is not healthy stays down**: no automatic rollback, and no copy of the volume before the

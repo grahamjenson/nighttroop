@@ -71,10 +71,6 @@
        Nightscout host MACs again (docs/deploy/roll_keys.md, Limits)
 1. P4: Make every site backup and archive in S3 again after a key roll, so an old file key of `KEY_SETS` can be removed
 1. P3: Roll the keys of the staging server one time with docs/deploy/roll_keys.md, as only tests have rolled keys
-1. P1: Freeze the migrations at the production deploy, after every schema change before it: merge pull request
-       #1570, which adds `data/sql/MIGRATIONS_FROZEN` and the first release's snapshots (first run
-       `go run ./cmd/release_snapshot` again), so CI refuses a change to a migration on main, and add numbered
-       migrations from then on (docs/migrations.md)
 1. P1: Do the Fly.io production install (`docs/deploy/prod_flyio`) one time on a second app before the release: the
        `flyio` image, `fly.toml` and the Deploy production workflow are not yet run on Fly. Include a deploy that
        fails its health check, a rollback, and a restore from S3 to an empty volume, and record how long each takes
