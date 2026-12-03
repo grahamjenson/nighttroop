@@ -78,10 +78,8 @@ const (
 
 // Defines values for InterventionsPeriod.
 const (
-	InterventionsPeriodDay       InterventionsPeriod = "day"
 	InterventionsPeriodFortnight InterventionsPeriod = "fortnight"
 	InterventionsPeriodMonth     InterventionsPeriod = "month"
-	InterventionsPeriodWeek      InterventionsPeriod = "week"
 )
 
 // Defines values for SummaryPeriodPeriod.
@@ -489,7 +487,7 @@ type InterventionPlace struct {
 // InterventionPlaceAgainst defines model for InterventionPlace.Against.
 type InterventionPlaceAgainst string
 
-// Interventions The interventions of a day, week, fortnight or month, in the site's timezone
+// Interventions The interventions of a fortnight or month, in the site's timezone
 type Interventions struct {
 	// Days Each day of the period to today, the oldest first
 	Days []struct {
@@ -1153,7 +1151,7 @@ type InsulinDoseResult struct {
 
 // InterventionsResult defines model for InterventionsResult.
 type InterventionsResult struct {
-	// Result The interventions of a day, week, fortnight or month, in the site's timezone
+	// Result The interventions of a fortnight or month, in the site's timezone
 	Result *Interventions `json:"result,omitempty"`
 	Status *int           `json:"status,omitempty"`
 }

@@ -104,7 +104,7 @@ var profileSettings = []struct {
 }
 
 // daysChart is the interventions of each day, with the day's time in range as a line on a percent axis on the right.
-// With links, tapping a day opens the report of that day.
+// With links, tapping a day opens the AGP report of that day, its glucose, as the Interventions report is not of a day.
 func daysChart(ctx context.Context, report *sitemodels.Interventions, links bool) *charts.Bar {
 	var labels, names, paths []string
 	var low, high []int64
@@ -112,7 +112,7 @@ func daysChart(ctx context.Context, report *sitemodels.Interventions, links bool
 	for _, day := range report.Days {
 		date, _ := time.Parse(time.DateOnly, day.Date)
 		labels, names = append(labels, date.Format("2 Jan")), append(names, date.Format(display.DayLayout))
-		paths = append(paths, "'/reports/interventions/day-"+day.Date+"'")
+		paths = append(paths, "'/reports/agp/day-"+day.Date+"'")
 		low, high = append(low, day.Low), append(high, day.High)
 		percent := opts.LineData{Name: date.Format(display.DayLayout), Value: "-"}
 		if day.TimeInRange != nil {

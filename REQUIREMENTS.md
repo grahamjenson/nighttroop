@@ -1212,11 +1212,13 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
 - Interventions is a tab of the Reports hub (`/reports/interventions`). An identity that can read insulin doses can
   open it.
 - It is laid out as the AGP report is, in the site's timezone:
-  - **Day**, **Week**, **Fortnight** and **Month** buttons choose the period, ending on the shown period's last day.
+  - **Fortnight** and **Month** buttons choose the period, ending on the shown period's last day. It has no **Day**
+    or **Week**: they have too few interventions to show where they come back.
   - Arrows either side of its dates open the period before and after. If the period ends today, the next arrow is
     disabled.
   - With no period chosen (`/reports/interventions`), it shows the fortnight to today, so far.
-  - A period opens at `/reports/interventions/{period}-{date}`, as `week-2026-01-31`, from today back a year.
+  - A period opens at `/reports/interventions/{period}-{date}`, as `fortnight-2026-01-31`, from today back a year. A
+    `day` or `week` period is 404.
 - An intervention is a record of the Review page's kinds with the reason `low`, `prevent-low`, `high` or
   `prevent-high`. A temp target, an override or a profile switch with an app's reason of one of them, such as AAPS
   `Hypo`, is an intervention also.
@@ -1244,7 +1246,7 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   - The page shows these as facts. It does not recommend a change to the profile.
   - With no places, it says "No hour of the day had interventions against the same side on 2 or more days."
 - **Each day** is a chart of each day to today: a bar of its interventions against a low and one against a high, and
-  its time in range as a line on a percent axis. Tapping a day opens the report of that day.
+  its time in range as a line on a percent axis. Tapping a day opens the AGP report of that day.
 - **Each intervention** lists them, newest first: the time, Low or High, the record, the glucose reading, IOB and
   COB of its time, and the intervention before it if that was 6 hours or less before. Example: "High, 3 h before".
   If a meal was 4 hours or less before it, that shows also. Example: "Meal, 2 h before".
