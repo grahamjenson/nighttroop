@@ -205,6 +205,8 @@ site:
         smb: "SMB: {{.Dose}}"
         carbs: "Carbs: {{.Carbs}}"
         alarm: "{{.AlarmName}} alarm: {{.Duration}}, {{.From}}–{{.To}}"
+        # Follows the alarm's line while a louder alarm that quiets it was active too
+        alarm_quiet: ", quiet {{.From}}–{{.To}} ({{.Louder}})"
     # The bar under the graph's times of when an alarm's condition was true, and its key
     alarm_bar:
       "off": "{{.AlarmName}} (off)"

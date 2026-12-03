@@ -991,13 +991,21 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - The tooltip of a time lists each alarm whose condition was true then, the most important first: its colour, its
   name, how long the period was, and its start and end. For an alarm that is off, "(off)" follows the name.
   - An alarm that the bar does not show at that time, because a more important alarm is over it, is in the tooltip.
+- A part of a period is quiet while the louder alarm that quiets the alarm is on and its condition was true too.
+  - The rule is that of the alarm check: the urgent low quiets the low, the low quiets the low predicted, and the
+    urgent high quiets the high.
+  - An alarm that is off is not quiet, and quiets no alarm.
+  - At a time in a quiet part, the alarm's line in the tooltip has a lighter colour, and ends with the start and end
+    of that part and the louder alarm's name, as ", quiet 14:05–14:20 (Urgent low)".
+  - The bar does not change: the louder alarm is over the quiet part.
 - The bar has no key. A click on a part of the bar opens the Alarms page at that alarm.
 - There is a space between the bar and the graph's legend, and between the items of the legend.
 - The periods use the alarm settings in effect for the signed in identity, as they are now.
-- A period is when the alarm's rule was true. A snooze, a repeat and a louder alarm that quiets another do not
-  change it.
+- A period is when the alarm's rule was true. A snooze and a repeat do not change it, and the summary does not show
+  them.
 - `GET /summary` gives them as `alarm_periods`: for each alarm its `type`, `urgent`, `enabled`, and `periods` with
   `from` and `to` in milliseconds.
+  - Each period has `quiet`: its quiet parts, each with `from`, `to`, and `by`, the `type` of the louder alarm.
 - The summary reads the readings and device statuses for the periods one time each, and only if a rule uses them.
 
 #### Periods and time in range
@@ -1211,6 +1219,7 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   its time in range as a line on a percent axis. Tapping a day opens the report of that day.
 - **Each intervention** lists them, newest first: the time, Low or High, the record, the glucose reading, IOB and
   COB of its time, and the intervention before it if that was 6 hours or less before. Example: "High, 3 h before".
+  - SugarQL rules say if an intervention is 6 hours or less after the one before it (`ChainRules`, `docs/sugarql.md`).
 - With no interventions, the page says "No interventions in this period."
 - API: `GET /reports/interventions` and `GET /reports/interventions/{id}` return `period`, `start`, `end`,
   `time_in_range`, `low`, `high`, `unsorted`, `days`, `hours` and `items`. A period id that is not one is 404.

@@ -391,7 +391,8 @@ type alarmSpan struct {
 
 // alarmBar is the one alarm the bar shows at each time a condition was true, the oldest first: the most important
 // whose condition was true then. An alarm that is on is before one that is off, as it was active and the other only
-// would have been, and then they are as given, which is as alarms.Types lists them, the most urgent first.
+// would have been, and then they are as given, which is as alarms.Types lists them, the most urgent first. So a part
+// an alarm was quiet for is never on the bar: the louder alarm that quieted it is on and before it.
 func alarmBar(kinds []sitemodels.SummaryAlarmPeriods) []alarmSpan {
 	var ranked []sitemodels.SummaryAlarmPeriods
 	for _, on := range []bool{true, false} {
@@ -478,7 +479,8 @@ type hover struct {
 	Target     [][]any           `json:"target"`
 	Treatments [][]any           `json:"treatments"`
 	// Alarms are each period of each alarm, the most important alarm first: its start and end, its name, how long it
-	// was, and the classes of its colour on the bar
+	// was, the classes of its colour on the bar, and the parts of it the alarm was quiet for, each its start, its end
+	// and the name of the louder alarm that was active then
 	Alarms [][]any           `json:"alarms"`
 	Text       map[string]string `json:"text"`
 }
@@ -494,6 +496,7 @@ func hoverTooltip(ctx context.Context, s *sitemodels.Summary, now int64, at loca
 		"target":    i18n.T(ctx, "site.summary.graph.tooltip.target", i18n.Data{"Target": "{target}", "Units": "{units}"}),
 		"treatment": i18n.T(ctx, "site.summary.graph.tooltip.treatment", i18n.Data{"Treatment": "{treatment}", "Time": "{time}"}),
 		"alarm":     i18n.T(ctx, "site.summary.graph.tooltip.alarm", i18n.Data{"AlarmName": "{alarm}", "Duration": "{duration}", "From": "{from}", "To": "{to}"}),
+		"quiet":     i18n.T(ctx, "site.summary.graph.tooltip.alarm_quiet", i18n.Data{"From": "{quietFrom}", "To": "{quietTo}", "Louder": "{louder}"}),
 	}}
 	for _, r := range s.GlucoseReadings {
 		h.Readings = append(h.Readings, []any{at(r.OccurredAt), display.Glucose(ctx, r.Reading, s.Units)})
@@ -523,7 +526,11 @@ func hoverTooltip(ctx context.Context, s *sitemodels.Summary, now int64, at loca
 	}
 	for _, alarm := range s.AlarmPeriods {
 		for _, p := range alarm.Periods {
-			h.Alarms = append(h.Alarms, []any{at(p.From), at(p.To), alarmLabel(ctx, alarm.Type, alarm.Enabled), display.Duration(ctx, p.To-p.From), alarmClass(alarm.Type, alarm.Enabled)})
+			quiet := [][]any{}
+			for _, part := range p.Quiet {
+				quiet = append(quiet, []any{at(part.From), at(part.To), site_templ.AlarmName(ctx, part.By)})
+			}
+			h.Alarms = append(h.Alarms, []any{at(p.From), at(p.To), alarmLabel(ctx, alarm.Type, alarm.Enabled), display.Duration(ctx, p.To-p.From), alarmClass(alarm.Type, alarm.Enabled), quiet})
 		}
 	}
 	data, _ := json.Marshal(h)
@@ -533,7 +540,9 @@ func hoverTooltip(ctx context.Context, s *sitemodels.Summary, now int64, at loca
 	return fmt.Sprintf(hoverScript, strings.NewReplacer(`\"`, "”", `'`, "’", `"`, `'`).Replace(string(data)))
 }
 
-// hoverScript makes the tooltip's formatter, with the data it looks up made once, not on each move of the pointer
+// hoverScript makes the tooltip's formatter, with the data it looks up made once, not on each move of the pointer. At a
+// time a louder alarm quieted an alarm, the alarm's colour is lighter and its line says from when until when. It has
+// no comment of its own, as go-echarts writes it on one line.
 const hoverScript = `(function () {
 	var d = %s, near = 5 * 60000, quote = String.fromCharCode(34);
 	function time(t) { return new Date(t).toISOString().slice(11, 16); }
@@ -562,8 +571,11 @@ const hoverScript = `(function () {
 			if (Math.abs(x[0] - t) <= near) lines.push(fill(d.text.treatment, {treatment: x[1], time: time(x[0])}));
 		});
 		d.alarms.forEach(function (a) {
-			if (a[0] <= t && t <= a[1]) lines.push('<span class=' + quote + 'mr-1 inline-block h-2 w-3 rounded-sm ' + a[4] + quote + '></span>' +
-				fill(d.text.alarm, {alarm: a[2], duration: a[3], from: time(a[0]), to: time(a[1])}));
+			if (t < a[0] || a[1] < t) return;
+			var quiet = a[5].filter(function (q) { return q[0] <= t && t <= q[1]; })[0];
+			lines.push('<span class=' + quote + 'mr-1 inline-block h-2 w-3 rounded-sm ' + a[4] + (quiet ? ' opacity-50' : '') + quote + '></span>' +
+				fill(d.text.alarm, {alarm: a[2], duration: a[3], from: time(a[0]), to: time(a[1])}) +
+				(quiet ? fill(d.text.quiet, {quietFrom: time(quiet[0]), quietTo: time(quiet[1]), louder: quiet[2]}) : ''));
 		});
 		return lines.join('<br/>');
 	};
