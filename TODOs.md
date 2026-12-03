@@ -127,8 +127,6 @@
     1. P1: Decide the deploy tools from the gaps in `docs/deploy.md`, which lists each way a deploy can fail and what
        fixes it, starting with an unavailable site (seeing why, trying a fix on a copy, and restoring, forcing back,
        disabling or deleting it)
-    1. P2: `update.sh` asks `/ready` after the health check passes, and rolls back a server that is in setup or whose
-       version is not the deployed one
 
 
 1. Tests:

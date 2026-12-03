@@ -306,7 +306,7 @@ type ServerConfig struct {
 	Security   *security.SecurityConfig
 	RawKeySets string
 
-	// TrustedProxies are the reverse proxies, such as Caddy in front of the server, whose X-Forwarded-For is believed
+	// TrustedProxies are the reverse proxies, such as Fly's in front of the server, whose X-Forwarded-For is believed
 	TrustedProxies []netip.Prefix
 }
 

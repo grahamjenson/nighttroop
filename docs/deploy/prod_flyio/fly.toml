@@ -68,7 +68,7 @@ swap_size_mb = 512
     [http_service.checks.headers]
       Host = "CHANGE_ME.example"
 
-# The server exits on purpose for its supervisor to start it again (S3 works again, or another server took its S3
+# The server exits on purpose for Fly to start it again (S3 works again, or another server took its S3
 # lock), and on a failed start, so Fly starts it again whatever its exit code
 [[restart]]
   policy = "always"

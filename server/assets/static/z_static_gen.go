@@ -259,7 +259,7 @@ func AddStaticRoutes(r chi.Router) error {
 	return nil
 }
 
-// serve writes a file as it is; the proxy in front, Fly's or Caddy's, compresses it
+// serve writes a file as it is; the proxy in front, Fly's, compresses it
 func serve(w http.ResponseWriter, r *http.Request, fileName string, contentType string, etag string, body []byte) {
 	w.Header().Set("Content-Type", contentType)
 

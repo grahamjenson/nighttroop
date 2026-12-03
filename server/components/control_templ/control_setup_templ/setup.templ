@@ -17,7 +17,7 @@ templ Setup() {
 				<form hx-post="/setup" hx-target="closest .setup-target" hx-swap="outerHTML" hx-status:4xx="target:#toaster swap:beforeend" hx-status:5xx="target:#toaster swap:beforeend" class="space-y-4">
 					@authenticator.Title(i18n.T(ctx, "control.setup.title"))
 					<p class="text-sm text-slate-600">
-						{ i18n.T(ctx, "control.setup.intro") } <code class="font-mono">docker compose logs nighttroop</code>{ i18n.T(ctx, "control.setup.intro_end") }
+						{ i18n.T(ctx, "control.setup.intro") } <code id="control--setup--logs-command" class="font-mono">fly logs --app &lt;app&gt;</code>{ i18n.T(ctx, "control.setup.intro_end") }
 					</p>
 					@form.Item(form.ItemProps{}) {
 						@form.Label(form.LabelProps{For: "control--setup--code"}) {

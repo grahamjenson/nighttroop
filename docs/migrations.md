@@ -94,7 +94,8 @@ go test ./data/sql/release -run '^$' -bench MigrateLargeSite -benchtime 1x -time
 - `rebuild device_reports` and `rebuild glucose_readings` are the time to make one table again
   ([Changing a table](#changing-a-table)): about 5 to 7 seconds and about 1.5 seconds on a 4-core test machine.
 - Multiply the time by the number of sites, and divide by the number of cores: the server opens the sites on all
-  cores. Compare the result with `HEALTH_TIMEOUT` ([docs/deploy.md](deploy.md)). Most sites are smaller: rows older
+  cores. Compare the result with `wait_timeout` in `fly.toml`: 10 minutes
+  ([docs/deploy.md](deploy.md#step-6-wait-for-a-healthy-server)). Most sites are smaller: rows older
   than `RETENTION_HOT_DAYS` are deleted ([docs/retention.md](retention.md)).
 
 ## What a migration runs in
@@ -147,15 +148,17 @@ CREATE INDEX temp_basals_occurred_at_idx ON temp_basals(occurred_at);  -- droppi
 - **A DB that cannot be opened stops the start**: the control, jobs, logs or live DB. A site's DB that cannot be opened,
   or is missing, does not: the site is unavailable (503) and restored from its backup, and the rest are served. A site
   whose backup cannot be opened either keeps its DB, so a fixed release opens it. A migration that fails on every site
-  leaves every site unavailable, and `update.sh` does not roll back, as the server is healthy.
-  - The server serves nothing, so it writes nothing a rollback would lose. The files are kept.
-  - `update.sh` rolls the release back, putting `./data` back from its copy.
+  leaves every site unavailable. The server is healthy, and `/ready` shows `degraded`, so the Deploy production
+  workflow fails.
+  - A server that does not start serves nothing, so it writes nothing a rollback would lose. The files are kept.
+  - Fly does not roll back. The machine stays on the new release
+    ([docs/deploy.md, step 6](deploy.md#step-6-wait-for-a-healthy-server)).
   - The error names the DB or the sites.
-- **Roll back only before the new release has served.** `update.sh` does it automatically. The server serves only once
-  every DB is opened and migrated, so a failed release takes no data, and its rollback loses nothing.
-- **After it has served, fix forward** with a fixed or new migration, or a code fix. Do not put back `./data`: the
-  older build cannot open the DBs. Going back needs `./backups/data-*.tar.gz` from `update.sh`, or S3's backups, and
-  loses everything written since.
+- **Roll back only before the new release has served**, and by hand
+  ([Roll back](deploy/prod_flyio/README.md#roll-back)). The server serves only once the control, jobs, logs and live
+  DBs are opened and migrated, so a release that never started takes no data.
+- **After it has served, fix forward** with a fixed or new migration, or a code fix. The older build cannot open the
+  DBs. Going back needs a volume snapshot from before the release, or S3's backups, and loses everything written since.
 - **A fix forward** opens the kept DBs. A DB left dirty is forced back a version and migrated again, with nothing to do
   by hand.
 - **Staging** deletes every DB in the cases in
