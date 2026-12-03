@@ -48,6 +48,8 @@ func NewSiteRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Rou
 		r.With(httputils.AllowedCountriesMiddleware(config)).Post("/login/passkey/finish", sitelogin.POSTPasskeyLoginFinish(controlDB, config))
 		// A link from control signs a control admin in as one of the site's identities, once
 		r.Get("/login/assume", sitelogin.GETAssume(controlDB, config))
+		// A clinician's report link opens the printable report with no sign in, until the clinician's credentials change
+		r.Get("/report", sitecollections.ReportLinkHandler)
 		// The backup key proves ownership, giving the site's admin new credentials
 		r.With(httputils.AllowedCountriesMiddleware(config)).Post("/recover", sitelogin.POSTRecover(controlDB, config))
 	})
@@ -122,6 +124,8 @@ func NewSiteRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Rou
 		r.Get("/settings/identities/new", sitecollections.IdentityNewHandler)
 		r.Post("/settings/identities/{id}/password", sitecollections.ResetIdentityPasswordHandler)
 		r.Post("/settings/identities/{id}/totp", sitecollections.ResetIdentityTOTPHandler)
+		r.Post("/settings/identities/{id}/report-link", sitecollections.CreateReportLinkHandler)
+		r.Post("/settings/identities/{id}/report-link/email", sitecollections.EmailReportLinkHandler)
 		r.Get("/usage", sitecollections.UsageHandler)
 		// The doses and carbs with no reason, and the reason a person gives one
 		r.Get("/data/review", sitecollections.ReviewHandler)

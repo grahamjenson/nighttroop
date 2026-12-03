@@ -1,0 +1,50 @@
+INCLUDE steps/new_site_admin.steps
+
+// The virtual connector fills its last 30 minutes, so the report has glucose
+CLICK #site--settings-menu
+CLICK #site--nav--menu--connectors
+ASSERT_STATUS 200
+CLICK #site--settings--virtual-connector--add
+CLICK #site--settings--virtual-connector--submit
+ASSERT_TEXT_VISIBLE Connector Updated
+RUN_BACKGROUND_JOBS
+
+// An admin adds a clinician as a user
+CLICK #site--settings-menu
+CLICK #site--nav--menu--settings
+CLICK #site--settings--identities-button
+CLICK #site--identities--add-user-button
+CLICK #site--identities--add-user--form label:has(#site--identities--add-user--role-clinician)
+INPUT #site--identities--add-user--name doctor
+CLICK #site--identities--add-user--submit
+ASSERT_STATUS 201
+CLICK "I Have Saved These"
+CLICK #site--identities--close
+
+// Only a clinician has a report link, in its Manage menu. It shows the link to copy, and says it works with no sign in
+// until the clinician's password is reset, or they are disabled or deleted. This server sends no email, so the link
+// cannot be emailed from here.
+CLICK #site--identities--admin--manage
+ASSERT_VISIBLE #site--identities--admin--settings
+ASSERT_COUNT #site--identities--admin--report-link 0
+CLICK #site--identities--doctor--manage
+CLICK #site--identities--doctor--report-link
+ASSERT_VISIBLE #site--identities--report-link >> text=Report link for doctor
+ASSERT_VISIBLE #site--identities--report-link >> text=Opens the printable report with no sign in
+ASSERT_VISIBLE #site--identities--report-link--link[value*="/report?token="]
+ASSERT_VISIBLE #site--identities--report-link--copy
+ASSERT_NOT_VISIBLE #site--identities--report-link--email
+SCREENSHOT report_link
+SAVE_VALUE #site--identities--report-link--link report_link
+
+// Signed out, as a clinician who was emailed it, the link opens the printable report, with no sign in and nothing
+// to sign out of
+CLEAR_COOKIE user_token
+GOTO {{ .report_link }}
+ASSERT_PATH /report
+ASSERT_VISIBLE #site--print>section:last-of-type>footer
+ASSERT_VISIBLE #site--print--overview-{{ month 0 }}
+ASSERT_VISIBLE #site--print--print
+ASSERT_NOT_VISIBLE #site--print--logout
+ASSERT_NOT_VISIBLE #site--settings-menu
+SCREENSHOT report_by_link

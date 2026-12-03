@@ -3480,6 +3480,17 @@ device statuses harder:
   - A password, but no TOTP or Nightscout token.
   - Any page opens the printable report, with Print and Sign out, and no header, menus or tabs.
   - All else is refused (site data, own settings, password, Nightscout API).
+- A clinician's **Manage** menu has **Report link**. Only an admin can get one. Other roles have no report link.
+  - It shows a link to copy, `<site>/report?token=…`, that opens the printable report with no sign in.
+  - The link has all it needs: the site and the clinician, signed by the server. Nothing is kept for it.
+  - It has no expiry. If the clinician's password is reset, or they are disabled or deleted, it is refused (401).
+  - A link of one site does not work on another site. A changed link is refused.
+  - The report has Print, and no Sign out. The page sets no cookie, is not cached, and sends no referrer.
+  - Each opening is a "Signed in" event of the clinician. The link's token is redacted from the logs.
+- If the server sends email, the modal also has **Email it to**:
+  - The site emails a new link to the address. The address is not kept or logged.
+  - A site sends one each 5 minutes. Another in that time is refused (429).
+  - If the email cannot be sent, the page says to try again, and another can be sent at once.
 
 ### Signing in
 

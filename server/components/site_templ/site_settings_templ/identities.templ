@@ -14,6 +14,7 @@ import (
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/authenticator"
 	"nighttroop.t1d.nz/server/components/card"
+	"nighttroop.t1d.nz/server/components/field"
 	"nighttroop.t1d.nz/server/components/heading"
 	"nighttroop.t1d.nz/server/components/modal"
 	"nighttroop.t1d.nz/server/components/nav"
@@ -25,6 +26,7 @@ import (
 	"nighttroop.t1d.nz/server/components/ui/copybutton"
 	"nighttroop.t1d.nz/server/components/ui/dropdown"
 	"nighttroop.t1d.nz/server/components/ui/icon"
+	"nighttroop.t1d.nz/server/components/ui/input"
 	"nighttroop.t1d.nz/server/components/ui/table"
 	"nighttroop.t1d.nz/utils/authclients"
 	"nighttroop.t1d.nz/utils/consts"
@@ -412,6 +414,14 @@ templ identityActions(identity *sitemodels.UserIdentity) {
 						@menuLabel(icon.KeyRound, i18n.T(ctx, "site.settings.identities.reset_password"))
 					}
 				}
+				// A clinician's report link opens the printable report with no sign in, to give to them
+				if identity.Role == string(consts.IdentityRoleClinician) {
+					@dropdown.Item(dropdown.ItemProps{ID: id + "--report-link", Attributes: templ.Attributes{
+						"hx-post": "/settings/identities/" + strconv.FormatInt(identity.ID, 10) + "/report-link", "hx-target": "#modal-container",
+						"hx-swap": "innerHTML", "hx-status:4xx": "target:#toaster swap:beforeend", "hx-status:5xx": "target:#toaster swap:beforeend"}}) {
+						@menuLabel(icon.ExternalLink, i18n.T(ctx, "site.settings.identities.report_link.menu"))
+					}
+				}
 				if identity.HasTotpSecret {
 					@dropdown.Item(dropdown.ItemProps{ID: id + "--reset-totp", Disabled: identity.CurrentIdentity,
 						Attributes: resetAttributes(identity.ID, "totp", i18n.T(ctx, "site.settings.identities.reset_totp_confirm", i18n.Data{"Name": identity.Name}))}) {
@@ -712,4 +722,49 @@ templ IdentityUpdated(identity *sitemodels.UserIdentity) {
 
 templ IdentityDeleted() {
 	@successtoast.Toast(i18n.T(ctx, "site.settings.identities.deleted"))
+}
+
+// ReportLink is a link that opens the site's printable report as a clinician, with no sign in, and whether the site
+// can email it
+type ReportLink struct {
+	Identity   string `json:"identity"`
+	IdentityID int64  `json:"-"`
+	Link       string `json:"link"`
+	CanEmail   bool   `json:"-"`
+}
+
+// ReportLinkModal is a clinician's report link to copy, and, where the server sends email, to email to an address
+// that is not kept
+templ ReportLinkModal(link *ReportLink) {
+	@modal.Modal(modal.Props{ID: "site--identities--report-link", Title: i18n.T(ctx, "site.settings.identities.report_link.title", i18n.Data{"Name": link.Identity}),
+		Subtitle: i18n.T(ctx, "site.settings.identities.report_link.note")}) {
+		<div class="mt-4 flex items-center gap-2">
+			<input id="site--identities--report-link--link" readonly value={ link.Link } class="min-w-0 flex-1 rounded-md border border-gray-200 bg-gray-50 px-2 py-1 font-mono text-xs"/>
+			@copybutton.CopyButton(copybutton.Props{ID: "site--identities--report-link--copy", TargetID: "site--identities--report-link--link",
+				Label: i18n.T(ctx, "site.settings.identities.report_link.copy")})
+		</div>
+		if link.CanEmail {
+			<form
+				class="mt-4 flex flex-wrap items-end gap-2"
+				hx-post={ "/settings/identities/" + strconv.FormatInt(link.IdentityID, 10) + "/report-link/email" }
+				hx-target="#toaster"
+				hx-swap="beforeend"
+				hx-status:4xx="target:#toaster swap:beforeend"
+				hx-status:5xx="target:#toaster swap:beforeend"
+			>
+				@field.Field("site--identities--report-link--email", i18n.T(ctx, "site.settings.identities.report_link.email"), "w-64") {
+					@input.Input(input.Props{ID: "site--identities--report-link--email", Name: "email", Type: input.TypeEmail, Required: true,
+						Attributes: templ.Attributes{"maxlength": "254", "autocomplete": "off"}})
+				}
+				@button.Button(button.Props{ID: "site--identities--report-link--send", Type: button.TypeSubmit, Size: button.SizeSm}) {
+					{ i18n.T(ctx, "site.settings.identities.report_link.send") }
+				}
+			</form>
+		}
+	}
+}
+
+// ReportLinkEmailed is that a report link was emailed
+templ ReportLinkEmailed() {
+	@successtoast.Toast(i18n.T(ctx, "site.settings.identities.report_link.sent"))
 }
