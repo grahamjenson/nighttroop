@@ -55,6 +55,7 @@ func GETLoginPageHandler(cfg *config.ServerConfig) http.HandlerFunc {
 //   "totp": "123123"
 // }'
 
+// See docs/sign_in.md#control
 func POSTLogin(controlDB *db.ControlDB, config *config.ServerConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// is this HTML FORM or JSON?
@@ -120,7 +121,7 @@ func POSTLogin(controlDB *db.ControlDB, config *config.ServerConfig) http.Handle
 		}
 
 		if httputils.GetAcceptType(r).API() {
-			// Default to JSON because this is API first
+			// An API request gets the token as JSON, and no cookie
 			apiutils.WriteJSON(w, http.StatusOK, map[string]string{
 				"token":      tokenString,
 				"expires_at": expiresAt.Format(time.RFC3339),
@@ -128,7 +129,7 @@ func POSTLogin(controlDB *db.ControlDB, config *config.ServerConfig) http.Handle
 			return
 		}
 
-		// Default set the cookie
+		// A page's form gets the cookie, and htmx goes to the home page
 		config.Security.SetControlLoginCookie(w, tokenString, expiresAt)
 
 		slog.InfoContext(r.Context(), "Admin logged in", "admin", admin.Name, "role", admin.Role)

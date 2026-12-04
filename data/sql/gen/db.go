@@ -436,6 +436,7 @@ type DBConfig struct {
 	StructName string
 }
 
+// See docs/data_layer.md#the-open-path
 func BuildDB(folder string) error {
 
 	config := DBConfig{

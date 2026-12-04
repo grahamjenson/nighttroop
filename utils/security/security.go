@@ -40,7 +40,8 @@ type SecurityConfig struct {
 	// Password Verifier
 	/////
 
-	// Still not sure this is a good idea, but legacy tokens are soooo slow
+	// passwordVerifier checks passwords with bcrypt. It caches the result for a Nightscout token, which is sent with
+	// every request, see VerifyPasswordWithCache.
 	passwordVerifier *PasswordVerifier
 	// noOnesPasswordHash is checked when a login's name has no identity, so it takes as long to refuse as a wrong password
 	noOnesPasswordHash string
@@ -72,7 +73,7 @@ func NewSecurityConfig(keysRaw string, mode consts.ServerMode, hostname string, 
 	}
 
 	if cfg.IsTest() {
-		// Hard code dev and tests key sets for now
+		// A test uses the key sets in the code, so it needs none from its environment
 		keysRaw = DevKeySets
 	}
 

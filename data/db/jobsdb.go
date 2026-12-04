@@ -27,6 +27,7 @@ func NewJobsDB(ctx context.Context, cfg *config.ServerConfig) (*JobsDB, error) {
 
 // openDisposable opens a DB that is not backed up, as its rows are not worth stopping a start for: one that does not
 // open, as when its file is corrupt or its migration fails, is removed and made again, empty, and logged as an error
+// See docs/data_layer.md#databases
 func openDisposable[D any](ctx context.Context, path string, open func() (*D, error)) (*D, error) {
 	opened, err := open()
 	if err == nil {
@@ -44,7 +45,6 @@ func openDisposable[D any](ctx context.Context, path string, open func() (*D, er
 func (j *JobsDB) BuildDailyReports(ctx context.Context, secondsAgo int64) error {
 	q := j.Queries
 
-	// Get the Jobs to be summarised
 	gotJobs, err := q.GetJobsToBeSummarised(ctx, jobsdb.GetJobsToBeSummarisedParams{
 		SecondsAgo: secondsAgo,
 	})
@@ -115,9 +115,6 @@ func (j *JobsDB) BuildDailyReports(ctx context.Context, secondsAgo int64) error 
 		if err != nil {
 			return fmt.Errorf("Error updating job stats daily: %w", err)
 		}
-	}
-	if err != nil {
-		return fmt.Errorf("Error updating job stats daily: %w", err)
 	}
 
 	err = qtx.DeleteJobsByIds(ctx, jobsdb.DeleteJobsByIdsParams{

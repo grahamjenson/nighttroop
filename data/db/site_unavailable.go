@@ -41,6 +41,7 @@ const (
 var ErrSiteUnavailable = errors.New("site unavailable")
 
 // unavailableSites are the sites whose DB is not open, by site ID with why, until a restore from its backup opens it
+// See docs/data_layer.md#the-state-in-memory
 type unavailableSites struct {
 	mu      sync.RWMutex
 	reasons map[string]string

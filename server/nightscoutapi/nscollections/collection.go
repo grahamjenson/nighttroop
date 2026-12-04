@@ -23,6 +23,7 @@ import (
 )
 
 // CollectionStore is what the Nightscout API does with a collection
+// See docs/nightscout_api.md#from-a-handler-to-the-site-db
 type CollectionStore interface {
 	Create(ctx context.Context, siteContext *httputils.SiteContext, data map[string]any) (nsutils.Document, bool, *nsutils.HTTPError)
 	Get(ctx context.Context, siteContext *httputils.SiteContext, identifier string, query nsquery.Query) (nsutils.Document, *nsutils.HTTPError)
@@ -38,6 +39,7 @@ type CollectionStore interface {
 
 // CollectionDB is a collection kept in the site's tables, like a siteapi store: NS is its Nightscout model and DM
 // its database model. Collection does each Nightscout operation the same way with it.
+// See docs/nightscout_api.md#capabilities
 type CollectionDB[NS, DM any] interface {
 	Name() string
 	// ToNS is the database model as its Nightscout model
@@ -232,6 +234,7 @@ func (c Collection[NS, DM]) documentBy(dbModel *DM, siteContext *httputils.SiteC
 
 // Create stores the model sent, see createdModel, unless it has a duplicate, see duplicate. It returns the duplicate,
 // and true, in its place, refreshed when the model is the duplicate sent again, see resent.
+// See docs/nightscout_api.md#create
 func (c Collection[NS, DM]) Create(ctx context.Context, siteContext *httputils.SiteContext, data map[string]any) (_ nsutils.Document, _ bool, httpErr *nsutils.HTTPError) {
 	var left leftOut
 	defer func() { left.record(ctx, httpErr) }()
@@ -528,6 +531,7 @@ func (c Collection[NS, DM]) Get(ctx context.Context, siteContext *httputils.Site
 	return c.document(dbModel, siteContext), nil
 }
 
+// See docs/nightscout_api.md#search
 func (c Collection[NS, DM]) Search(ctx context.Context, siteContext *httputils.SiteContext, query nsquery.Query) ([]nsutils.Document, *nsutils.HTTPError) {
 	search, q := c.db.SearchModels, siteContext.SiteDB.Queries()
 	sortedIDs := c.sortedIDs(query.SortOrder)
@@ -829,6 +833,7 @@ func (c Collection[NS, DM]) DeleteQuery(ctx context.Context, siteContext *httput
 
 // Replace stores the model sent in the place of the one with the identifier, see removeReplaced and replacingModel,
 // and true when it creates it. One created repeating a duplicate, see keyDuplicate, returns the duplicate instead.
+// See docs/nightscout_api.md#replace-and-patch
 func (c Collection[NS, DM]) Replace(ctx context.Context, siteContext *httputils.SiteContext, identifier string, data map[string]any, canCreate bool) (_ nsutils.Document, _ bool, httpErr *nsutils.HTTPError) {
 	m := c.db
 	var left leftOut

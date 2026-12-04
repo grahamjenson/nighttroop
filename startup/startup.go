@@ -52,6 +52,7 @@ import (
 
 // Run starts the server: from its config, it restores the control DB from its replica in S3, opens and replicates it,
 // then runs the background jobs and serves HTTP until it is told to stop, when it shuts down
+// See docs/architecture.md#packages
 func Run() (err error) {
 	// Make all envars and config in one struct
 	steps := &startSteps{name: "5.1 read the settings", at: time.Now()}
@@ -234,6 +235,7 @@ func pageFailure(admin page.Func, started bool, err error) {
 // and this server holds its lock, for the server to restart with S3. Without its control DB the server does not
 // start, as it would start new, and later replicate that over its replica. A server that starts without S3 pages the
 // admin.
+// See docs/architecture.md#deployment
 func startS3(ctx context.Context, start func(context.Context) error, controlPath string, lockWhenWorking func(context.Context) bool, admin page.Func) (<-chan struct{}, error) {
 	err := start(ctx)
 	if err == nil || ctx.Err() != nil || !utils.FileExists(controlPath) {
