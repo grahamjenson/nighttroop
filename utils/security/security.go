@@ -126,14 +126,6 @@ func (config *SecurityConfig) VerifyNoOnesPasswordWithCache(plainPassword string
 	config.passwordVerifier.VerifyPasswordWithCache(plainPassword, config.noOnesPasswordHash)
 }
 
-func (config *SecurityConfig) IsDev() bool {
-	return config.Mode == consts.Development
-}
-
-func (config *SecurityConfig) IsProd() bool {
-	return config.Mode == consts.Production
-}
-
 func (config *SecurityConfig) IsTest() bool {
 	return config.Mode == consts.Test
 }

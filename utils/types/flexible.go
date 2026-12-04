@@ -150,8 +150,6 @@ func (b *FlexibleBool) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func (b *FlexibleBool) Boolp() *bool { return orNil(b, (*FlexibleBool).Bool) }
-
 func (b *FlexibleBool) Bool() bool {
 	if b == nil {
 		return false

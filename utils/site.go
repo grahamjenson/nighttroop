@@ -14,7 +14,6 @@ import (
 // CONSTS
 
 const SITE_CHAR_SET = "abcdefghijklmnopqrstuvwxyz"
-const SITE_BATCH_LENGTH = 26
 const SITE_ID_LENGTH = 8
 
 // Length of strings must be SITE_ID_LENGTH and chars must be in SITE_CHAR_SET

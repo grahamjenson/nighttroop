@@ -26,7 +26,7 @@ func TestSocketIO(t *testing.T) {
 	router := server.GetMainHandler(controlDB, config)
 	ts := httptest.NewServer(router)
 	t.Cleanup(ts.Close)
-	backgroundJobs := background.NewBackGroundManager(context.Background(), controlDB, config, s3utils.NewS3Client(config))
+	backgroundJobs := background.NewBackGroundManager(controlDB, config, s3utils.NewS3Client(config))
 	testutils.DumpOnFailure(t, controlDB, "test_socket")
 
 	err := fs.WalkDir(embeddedFiles, ".", func(path string, d fs.DirEntry, err error) error {

@@ -20,19 +20,15 @@ import (
 )
 
 type BackGroundManager struct {
-	db     *db.ControlDB
-	config *config.ServerConfig
-	cron   *cron.ACron
-	queue  *liteq.JobQueue
+	db   *db.ControlDB
+	cron *cron.ACron
 
 	consumers []*liteq.ConsumerSupervisor
 
 	BackupSiteJobManager *backup_sites.BackupSiteJobManager
-	SummariseJobManager  *summarise_jobs.SummariseJobManager
-	ConnectorJobManager  *connectors.ConnectorJobManager
 }
 
-func NewBackGroundManager(ctx context.Context, controlDB *db.ControlDB, config *config.ServerConfig, s3c *s3utils.S3Client) *BackGroundManager {
+func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, s3c *s3utils.S3Client) *BackGroundManager {
 	queue := liteq.New(controlDB)
 
 	cron := cron.NewCron(controlDB.Jobs)
@@ -67,13 +63,9 @@ func NewBackGroundManager(ctx context.Context, controlDB *db.ControlDB, config *
 
 	return &BackGroundManager{
 		db:                   controlDB,
-		config:               config,
 		cron:                 cron,
-		queue:                queue,
 		consumers:            consumers,
 		BackupSiteJobManager: backupSiteJobManager,
-		SummariseJobManager:  summariseManager,
-		ConnectorJobManager:  connectorJobManager,
 	}
 }
 

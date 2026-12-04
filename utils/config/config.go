@@ -101,9 +101,7 @@ type ServerConfig struct {
 	RequestsBacklogPerCPU  int
 
 	// Some common Host URLs cached here so we dont fmt.Sprintf them all the time
-	HostNameWithPort string
-	HostURL          string
-	HostURLWithPort  string
+	HostURLWithPort string
 
 	// File system
 	DataDir string
@@ -557,8 +555,6 @@ func rejectUnknownVariables(dotenv map[string]string) error {
 
 // setHostURLs precomputes the host's URLs from its protocol, name and port
 func (config *ServerConfig) setHostURLs() {
-	config.HostNameWithPort = fmt.Sprintf("%s:%d", config.HostName, config.HostPort)
-	config.HostURL = fmt.Sprintf("%s://%s", config.HostProtocol, config.HostName)
 	config.HostURLWithPort = config.LinkURL("")
 }
 

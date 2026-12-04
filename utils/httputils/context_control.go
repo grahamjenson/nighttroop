@@ -18,7 +18,6 @@ type ControlContext struct {
 
 	ControlDB *db.ControlDB
 
-	Subdomain string
 	IPAddress string
 
 	HTTPAction HTTPAction
