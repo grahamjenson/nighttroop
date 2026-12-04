@@ -12,6 +12,7 @@ import (
 	"nighttroop.t1d.nz/utils/httputils"
 )
 
+// See docs/nightscout_api.md#from-a-handler-to-the-site-db
 type NightTroopAPIStore struct {
 	controlDB *db.ControlDB
 	config    *config.ServerConfig

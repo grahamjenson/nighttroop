@@ -4,6 +4,7 @@ package sql
 // 1. generate all prepared statements
 // 2. then it will generate all migrations
 // 3. then it will extract all statments and reference in a single file for each folder
+// See docs/data_layer.md#generate
 
 //go:generate go run ./gen/gensql.go  -folder controldb -limits
 //go:generate go run ./gen/gensql.go  -folder sitedb -limits

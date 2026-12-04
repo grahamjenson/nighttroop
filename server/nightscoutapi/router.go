@@ -17,6 +17,7 @@ import (
 	"nighttroop.t1d.nz/utils/httputils"
 )
 
+// See docs/nightscout_api.md#request-path
 func NewNightscoutRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Router {
 	websocket := nswebsockets.NewWebsocket(controlDB, config, AllCollections(), jwtIdentity, legacyTokenIdentity)
 	store := NewNightTroopAPIStore(controlDB, config)

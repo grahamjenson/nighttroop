@@ -18,6 +18,7 @@ import (
 	"nighttroop.t1d.nz/utils/security"
 )
 
+// See docs/nightscout_api.md#authentication
 func NightscoutAuthMiddleware(controlDB *db.ControlDB, cfg *config.ServerConfig) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -119,6 +120,7 @@ func tokenSHA1Identity(ctx context.Context, siteContext *httputils.SiteContext, 
 }
 
 // legacyTokenIdentity is the site identity a Nightscout token (or API secret) is for
+// See docs/nightscout_api.md#the-token
 func legacyTokenIdentity(config *config.ServerConfig, ctx context.Context, tokenParam string) (*controldb.SiteIdentity, error) {
 	if tokenParam == "" {
 		return nil, fmt.Errorf("no token provided")

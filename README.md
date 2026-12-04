@@ -72,6 +72,8 @@ Why it exists and how it is built: [$0.10 Per-User Per-Year: Nighttroop](https:/
 | Operations | [docs/disaster_recovery.md](docs/disaster_recovery.md), [docs/maintenance.md](docs/maintenance.md), [docs/data_processes.md](docs/data_processes.md), [docs/migrations.md](docs/migrations.md), [docs/scripts.md](docs/scripts.md) |
 | Development | [DEVELOPMENT.md](DEVELOPMENT.md), [AGENTS.md](AGENTS.md), [AI_POLICY.md](AI_POLICY.md), [TODOs.md](TODOs.md) |
 | Rules and settings | [docs/sugarql.md](docs/sugarql.md), [docs/loop_settings.md](docs/loop_settings.md) |
+| Code diagrams: Nightscout API | [docs/nightscout_api.md](docs/nightscout_api.md) |
+| Code diagrams: data layer | [docs/data_layer.md](docs/data_layer.md) |
 | API | [OpenAPI description](clients/nighttroop/openapi.json) |
 
 ## Technology
