@@ -11,8 +11,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/feature/s3/manager"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/utils/config"
 )
@@ -79,6 +82,15 @@ func (f *lockS3) held() bool {
 	return len(f.etags) > 0
 }
 
+// inProcess sends each request to the handler with no network, so a test can run in a synctest bubble, on its clock
+type inProcess struct{ http.Handler }
+
+func (h inProcess) Do(r *http.Request) (*http.Response, error) {
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w.Result(), nil
+}
+
 // lockServers are an S3 and n servers that back up to the same host's folder of its bucket, with a lock written every
 // 20 ms, stale after 100 ms, and looked at every 5 ms
 func lockServers(t *testing.T, n int) (*lockS3, []*S3Client) {
@@ -86,12 +98,12 @@ func lockServers(t *testing.T, n int) (*lockS3, []*S3Client) {
 	lockHeartbeat, lockStaleAfter, lockPoll = 20*time.Millisecond, 100*time.Millisecond, 5*time.Millisecond
 	t.Cleanup(func() { lockHeartbeat, lockStaleAfter, lockPoll = oldHeartbeat, oldStale, oldPoll })
 	fake := &lockS3{etags: map[string]string{}, bodies: map[string]string{}}
-	server := httptest.NewServer(fake)
-	t.Cleanup(server.Close)
 	clients := make([]*S3Client, n)
 	for i := range clients {
-		clients[i] = NewS3Client(&config.ServerConfig{S3URL: server.URL, S3Bucket: "bucket", HostName: "nighttroop.test",
+		clients[i] = NewS3Client(&config.ServerConfig{S3URL: "http://s3.test", S3Bucket: "bucket", HostName: "nighttroop.test",
 			S3AccessKeyID: "key", S3AccessSecretKey: "secret"})
+		clients[i].s3 = s3.New(clients[i].s3.Options(), func(o *s3.Options) { o.HTTPClient = inProcess{fake} })
+		clients[i].uploader = manager.NewUploader(clients[i].s3)
 		clients[i].ServerConfig.Status.S3Working = true
 		t.Cleanup(clients[i].Unlock)
 	}
@@ -105,8 +117,13 @@ func locked(ctx context.Context, c *S3Client) <-chan error {
 	return done
 }
 
-// A second server waits while the first holds the lock, however long, and takes it at once when the first releases it
+// A second server waits while the first holds the lock, however long, and takes it at once when the first releases it.
+// It is on synctest's clock, so the first writes its lock on time however busy the CPU is.
 func TestLockWaitsForTheServerThatHoldsIt(t *testing.T) {
+	synctest.Test(t, testLockWaitsForTheServerThatHoldsIt)
+}
+
+func testLockWaitsForTheServerThatHoldsIt(t *testing.T) {
 	fake, servers := lockServers(t, 2)
 	require.NoError(t, servers[0].Lock(t.Context()))
 
@@ -201,8 +218,13 @@ func TestLockIsOffWithoutConditionalWritesOrS3(t *testing.T) {
 }
 
 // A server that started without S3 takes the lock only once S3 has worked three tests in a row, so one that comes and
-// goes is not taken as back, and waits for a server that holds the lock
+// goes is not taken as back, and waits for a server that holds the lock. It is on synctest's clock, as is
+// TestLockWaitsForTheServerThatHoldsIt.
 func TestLockWhenWorking(t *testing.T) {
+	synctest.Test(t, testLockWhenWorking)
+}
+
+func testLockWhenWorking(t *testing.T) {
 	_, servers := lockServers(t, 2)
 	oldEvery := workingEvery
 	workingEvery = time.Millisecond
