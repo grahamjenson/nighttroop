@@ -1,9 +1,12 @@
 package sql
 
-// gesql will
-// 1. generate all prepared statements
-// 2. then it will generate all migrations
-// 3. then it will extract all statments and reference in a single file for each folder
+// go generate, for each DB's folder:
+// 1. gensql.go writes z_db_gen.go (open, migrate, back up), schema_gen.sql from the up migrations, the sqlc code of
+//    the queries, and with -limits z_limits.go
+// 2. getters.go writes z_getters.go, the Get and Set methods of the models that hand-written code names
+// 3. goverter writes z_converter.go from converter.go
+// Then check.go runs every query, checks every table is STRICT and its JSON columns CHECK json_valid, migrates each
+// DB down, lints the migrations and runs them with rows at their limits.
 // See docs/data_layer.md#generate
 
 //go:generate go run ./gen/gensql.go  -folder controldb -limits

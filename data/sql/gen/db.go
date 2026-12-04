@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"text/template"
 )
 
@@ -432,17 +431,13 @@ func OpenInMemorySqliteDB() (*sql.DB, error) {
 `
 
 type DBConfig struct {
-	PkgName    string
-	StructName string
+	PkgName string
 }
 
 // See docs/data_layer.md#the-open-path
 func BuildDB(folder string) error {
 
-	config := DBConfig{
-		PkgName:    folder,
-		StructName: capitalize(folder) + "DB",
-	}
+	config := DBConfig{PkgName: folder}
 
 	outputPath := filepath.Join(folder, "z_db_gen.go")
 	f, _ := os.Create(outputPath)
@@ -457,12 +452,4 @@ func BuildDB(folder string) error {
 	}
 
 	return exec.Command("go", "fmt", outputPath).Run()
-}
-
-func capitalize(s string) string {
-	if s == "" {
-		return s
-	}
-
-	return strings.ToUpper(s[:1]) + s[1:]
 }

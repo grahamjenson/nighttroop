@@ -378,23 +378,3 @@ func executeQuery(ctx context.Context, fn reflect.Value) error {
 
 	return nil
 }
-
-func isQueryMethod(t reflect.Type) bool {
-	contextType := reflect.TypeOf((*context.Context)(nil)).Elem()
-
-	if t.NumIn() < 1 || t.NumIn() > 2 {
-		return false
-	}
-
-	// First argument must always be context.Context.
-	if t.In(0) != contextType {
-		return false
-	}
-
-	// Optional second argument must be a params struct.
-	if t.NumIn() == 2 && t.In(1).Kind() != reflect.Struct {
-		return false
-	}
-
-	return true
-}

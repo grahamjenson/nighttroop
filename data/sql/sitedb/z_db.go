@@ -396,14 +396,8 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.hardDeleteEventGroupStmt, err = db.PrepareContext(ctx, hardDeleteEventGroup); err != nil {
 		return nil, fmt.Errorf("error preparing query HardDeleteEventGroup: %w", err)
 	}
-	if q.hardDeleteEventGroupsByTypeStmt, err = db.PrepareContext(ctx, hardDeleteEventGroupsByType); err != nil {
-		return nil, fmt.Errorf("error preparing query HardDeleteEventGroupsByType: %w", err)
-	}
 	if q.hardDeleteFoodIntakeStmt, err = db.PrepareContext(ctx, hardDeleteFoodIntake); err != nil {
 		return nil, fmt.Errorf("error preparing query HardDeleteFoodIntake: %w", err)
-	}
-	if q.hardDeleteFoodIntakesByTypeStmt, err = db.PrepareContext(ctx, hardDeleteFoodIntakesByType); err != nil {
-		return nil, fmt.Errorf("error preparing query HardDeleteFoodIntakesByType: %w", err)
 	}
 	if q.hardDeleteFoodPresetStmt, err = db.PrepareContext(ctx, hardDeleteFoodPreset); err != nil {
 		return nil, fmt.Errorf("error preparing query HardDeleteFoodPreset: %w", err)
@@ -576,14 +570,8 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.softDeleteEventGroupStmt, err = db.PrepareContext(ctx, softDeleteEventGroup); err != nil {
 		return nil, fmt.Errorf("error preparing query SoftDeleteEventGroup: %w", err)
 	}
-	if q.softDeleteEventGroupsByTypeStmt, err = db.PrepareContext(ctx, softDeleteEventGroupsByType); err != nil {
-		return nil, fmt.Errorf("error preparing query SoftDeleteEventGroupsByType: %w", err)
-	}
 	if q.softDeleteFoodIntakeStmt, err = db.PrepareContext(ctx, softDeleteFoodIntake); err != nil {
 		return nil, fmt.Errorf("error preparing query SoftDeleteFoodIntake: %w", err)
-	}
-	if q.softDeleteFoodIntakesByTypeStmt, err = db.PrepareContext(ctx, softDeleteFoodIntakesByType); err != nil {
-		return nil, fmt.Errorf("error preparing query SoftDeleteFoodIntakesByType: %w", err)
 	}
 	if q.softDeleteGlucoseReadingStmt, err = db.PrepareContext(ctx, softDeleteGlucoseReading); err != nil {
 		return nil, fmt.Errorf("error preparing query SoftDeleteGlucoseReading: %w", err)
@@ -1285,19 +1273,9 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing hardDeleteEventGroupStmt: %w", cerr)
 		}
 	}
-	if q.hardDeleteEventGroupsByTypeStmt != nil {
-		if cerr := q.hardDeleteEventGroupsByTypeStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing hardDeleteEventGroupsByTypeStmt: %w", cerr)
-		}
-	}
 	if q.hardDeleteFoodIntakeStmt != nil {
 		if cerr := q.hardDeleteFoodIntakeStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing hardDeleteFoodIntakeStmt: %w", cerr)
-		}
-	}
-	if q.hardDeleteFoodIntakesByTypeStmt != nil {
-		if cerr := q.hardDeleteFoodIntakesByTypeStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing hardDeleteFoodIntakesByTypeStmt: %w", cerr)
 		}
 	}
 	if q.hardDeleteFoodPresetStmt != nil {
@@ -1585,19 +1563,9 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing softDeleteEventGroupStmt: %w", cerr)
 		}
 	}
-	if q.softDeleteEventGroupsByTypeStmt != nil {
-		if cerr := q.softDeleteEventGroupsByTypeStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing softDeleteEventGroupsByTypeStmt: %w", cerr)
-		}
-	}
 	if q.softDeleteFoodIntakeStmt != nil {
 		if cerr := q.softDeleteFoodIntakeStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing softDeleteFoodIntakeStmt: %w", cerr)
-		}
-	}
-	if q.softDeleteFoodIntakesByTypeStmt != nil {
-		if cerr := q.softDeleteFoodIntakesByTypeStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing softDeleteFoodIntakesByTypeStmt: %w", cerr)
 		}
 	}
 	if q.softDeleteGlucoseReadingStmt != nil {
@@ -1888,9 +1856,7 @@ type Queries struct {
 	hardDeleteActivityStmt                      *sql.Stmt
 	hardDeleteDeviceReportStmt                  *sql.Stmt
 	hardDeleteEventGroupStmt                    *sql.Stmt
-	hardDeleteEventGroupsByTypeStmt             *sql.Stmt
 	hardDeleteFoodIntakeStmt                    *sql.Stmt
-	hardDeleteFoodIntakesByTypeStmt             *sql.Stmt
 	hardDeleteFoodPresetStmt                    *sql.Stmt
 	hardDeleteFoodPresetsByTypeStmt             *sql.Stmt
 	hardDeleteGlucoseReadingStmt                *sql.Stmt
@@ -1948,9 +1914,7 @@ type Queries struct {
 	softDeleteActivityStmt                      *sql.Stmt
 	softDeleteDeviceReportStmt                  *sql.Stmt
 	softDeleteEventGroupStmt                    *sql.Stmt
-	softDeleteEventGroupsByTypeStmt             *sql.Stmt
 	softDeleteFoodIntakeStmt                    *sql.Stmt
-	softDeleteFoodIntakesByTypeStmt             *sql.Stmt
 	softDeleteGlucoseReadingStmt                *sql.Stmt
 	softDeleteInsulinDoseStmt                   *sql.Stmt
 	softDeleteNotificationEventStmt             *sql.Stmt
@@ -2106,9 +2070,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		hardDeleteActivityStmt:                      q.hardDeleteActivityStmt,
 		hardDeleteDeviceReportStmt:                  q.hardDeleteDeviceReportStmt,
 		hardDeleteEventGroupStmt:                    q.hardDeleteEventGroupStmt,
-		hardDeleteEventGroupsByTypeStmt:             q.hardDeleteEventGroupsByTypeStmt,
 		hardDeleteFoodIntakeStmt:                    q.hardDeleteFoodIntakeStmt,
-		hardDeleteFoodIntakesByTypeStmt:             q.hardDeleteFoodIntakesByTypeStmt,
 		hardDeleteFoodPresetStmt:                    q.hardDeleteFoodPresetStmt,
 		hardDeleteFoodPresetsByTypeStmt:             q.hardDeleteFoodPresetsByTypeStmt,
 		hardDeleteGlucoseReadingStmt:                q.hardDeleteGlucoseReadingStmt,
@@ -2166,9 +2128,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		softDeleteActivityStmt:                      q.softDeleteActivityStmt,
 		softDeleteDeviceReportStmt:                  q.softDeleteDeviceReportStmt,
 		softDeleteEventGroupStmt:                    q.softDeleteEventGroupStmt,
-		softDeleteEventGroupsByTypeStmt:             q.softDeleteEventGroupsByTypeStmt,
 		softDeleteFoodIntakeStmt:                    q.softDeleteFoodIntakeStmt,
-		softDeleteFoodIntakesByTypeStmt:             q.softDeleteFoodIntakesByTypeStmt,
 		softDeleteGlucoseReadingStmt:                q.softDeleteGlucoseReadingStmt,
 		softDeleteInsulinDoseStmt:                   q.softDeleteInsulinDoseStmt,
 		softDeleteNotificationEventStmt:             q.softDeleteNotificationEventStmt,

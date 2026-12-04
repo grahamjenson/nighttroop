@@ -144,7 +144,7 @@ func searchSameTimeTreatments(q *sitedb.Queries, ctx context.Context, nsModel ni
 	})
 	bundles := make([]*sitedb.EventGroupsBundle, len(eventGroups))
 	for i, eventGroup := range eventGroups {
-		bundle := sitedb.GetEventGroupToEventGroupsBundle(sitedb.SearchEventGroupToGetEventGroup(*eventGroup))
+		bundle := sitedb.GetEventGroupToEventGroupsBundle(sitedb.GetEventGroupRow(*eventGroup))
 		bundles[i] = &bundle
 	}
 	return bundles, err
@@ -182,7 +182,7 @@ func (c TreatmentCollection) GetModels(q *sitedb.Queries, ctx context.Context, i
 	rows, err := q.GetEventGroupsByIDs(ctx, sitedb.GetEventGroupsByIDsParams{IDs: new(string(idIn)), IncludeDeleted: includeDeleted})
 	bundles := make([]*sitedb.EventGroupsBundle, len(rows))
 	for i, row := range rows {
-		bundles[i] = new(sitedb.GetEventGroupToEventGroupsBundle(sitedb.EventGroupsByIDsToGetEventGroup(*row)))
+		bundles[i] = new(sitedb.GetEventGroupToEventGroupsBundle(sitedb.GetEventGroupRow(*row)))
 	}
 	return bundles, err
 }
@@ -261,7 +261,7 @@ func (c TreatmentCollection) SearchModels(q *sitedb.Queries, ctx context.Context
 	res := []*sitedb.EventGroupsBundle{}
 	for _, eg := range eventGroups {
 		if eg != nil {
-			egb := sitedb.GetEventGroupToEventGroupsBundle(sitedb.SearchEventGroupToGetEventGroup(*eg))
+			egb := sitedb.GetEventGroupToEventGroupsBundle(sitedb.GetEventGroupRow(*eg))
 			res = append(res, &egb)
 		}
 	}

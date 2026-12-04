@@ -192,6 +192,7 @@ func (q *Queries) DeleteSites(ctx context.Context, arg DeleteSitesParams) ([]str
 }
 
 const disableSite = `-- name: DisableSite :execresult
+
 UPDATE sites
 SET
     disabled_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
@@ -203,48 +204,11 @@ type DisableSiteParams struct {
 	ID string
 }
 
-func (q *Queries) DisableSite(ctx context.Context, arg DisableSiteParams) (sql.Result, error) {
-	return q.exec(ctx, q.disableSiteStmt, disableSite, arg.ID)
-}
-
-const disableSites = `-- name: DisableSites :many
-
-UPDATE sites
-SET 
-    disabled_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
-    state = 'disabled'
-WHERE id IN (SELECT value FROM json_each(?))
-RETURNING id
-`
-
-type DisableSitesParams struct {
-	JsonEach interface{}
-}
-
 // -----
 // DELETE
 // ------
-func (q *Queries) DisableSites(ctx context.Context, arg DisableSitesParams) ([]string, error) {
-	rows, err := q.query(ctx, q.disableSitesStmt, disableSites, arg.JsonEach)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+func (q *Queries) DisableSite(ctx context.Context, arg DisableSiteParams) (sql.Result, error) {
+	return q.exec(ctx, q.disableSiteStmt, disableSite, arg.ID)
 }
 
 const enableSite = `-- name: EnableSite :execresult
@@ -262,53 +226,6 @@ type EnableSiteParams struct {
 // Brings a disabled site back live; its DB is still here
 func (q *Queries) EnableSite(ctx context.Context, arg EnableSiteParams) (sql.Result, error) {
 	return q.exec(ctx, q.enableSiteStmt, enableSite, arg.ID)
-}
-
-const getAllSites = `-- name: GetAllSites :many
-SELECT id, backup_key_hash, created_at, max_db_size_kb_limit, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites
-`
-
-func (q *Queries) GetAllSites(ctx context.Context) ([]*Site, error) {
-	rows, err := q.query(ctx, q.getAllSitesStmt, getAllSites)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []*Site
-	for rows.Next() {
-		var i Site
-		if err := rows.Scan(
-			&i.ID,
-			&i.BackupKeyHash,
-			&i.CreatedAt,
-			&i.MaxDbSizeKbLimit,
-			&i.EstimatedDbSizeKb,
-			&i.AbuseScore,
-			&i.TableSizesJson,
-			&i.LastSeenAt,
-			&i.LastWriteAt,
-			&i.BackedUpAt,
-			&i.BackupSizeKb,
-			&i.BackupUploadedAt,
-			&i.State,
-			&i.DisabledAt,
-			&i.ArchivedAt,
-			&i.DeletedAt,
-			&i.SettingsJson,
-			&i.EmailEnc,
-			&i.EmailVerifiedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, &i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const getLiveAndDisabledSites = `-- name: GetLiveAndDisabledSites :many

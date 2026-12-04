@@ -14,9 +14,6 @@ VALUES (?, ?) RETURNING *;
 -- name: SiteExists :one
 SELECT CAST(COUNT(*) > 0 AS BOOLEAN) FROM sites WHERE id = ?;
 
--- name: GetAllSites :many
-SELECT * FROM sites;
-
 -- name: GetSite :one
 SELECT * FROM sites WHERE id = ? AND state = 'live';
 
@@ -120,14 +117,6 @@ WHERE id IN (sqlc.slice('IDs'));
 -------
 -- DELETE
 --------
-
--- name: DisableSites :many
-UPDATE sites
-SET 
-    disabled_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
-    state = 'disabled'
-WHERE id IN (SELECT value FROM json_each(?))
-RETURNING id;
 
 -- name: DisableSite :execresult
 UPDATE sites
