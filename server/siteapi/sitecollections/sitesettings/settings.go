@@ -29,6 +29,7 @@ import (
 // SettingsCollection is a level of settings: the site's, which only admins can change,
 // or the signed in identity's own, which override the site's. Alarms shows the identity's on the alarms page.
 // Other is another identity's own, by its ID, which an admin changes for it, such as a device's units.
+// See docs/pages.md#settings-columns
 type SettingsCollection struct {
 	Site   bool
 	Alarms bool

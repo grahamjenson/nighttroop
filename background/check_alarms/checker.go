@@ -78,6 +78,7 @@ func NewChecker(config *config.ServerConfig, controlDB *db.ControlDB) *Checker {
 
 // Check checks the sites whose readings changed or whose alerting alarms were snoozed and, with all, every site with
 // an alarm turned on or still kept
+// See docs/alarms.md#check
 func (c *Checker) Check(ctx context.Context, all bool) error {
 	c.pendingLock.Lock()
 	sites := c.pending
@@ -320,6 +321,7 @@ func closeAlarmEvents(ctx context.Context, q *sitedb.Queries, identityID int64, 
 // live DB has as active since the event started, and says in it that the cleanup did. An event is left open when the
 // server stops while its alarm is active, as the live DB is then emptied, or when closing it failed. When its alarm
 // really stopped is not known, so now, when the cleanup found it, is the earliest time the server knows it was over.
+// See docs/alarms.md#sweep
 func (c *Checker) sweep(ctx context.Context, siteID string, now int64) error {
 	siteDB, _, err := c.controlDB.GetSite(ctx, siteID)
 	if err != nil {

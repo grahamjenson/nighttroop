@@ -181,6 +181,7 @@ func DeleteAttributes(path, confirm, done string) templ.Attributes {
 
 // DataRow is a ModalRow opening path, with its children then a DeleteCell, id + "--delete", deleting path.
 // They are on one line so templ writes no space between the cells.
+// See docs/pages.md#data-page-htmx
 func DataRow(id, path, confirm string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

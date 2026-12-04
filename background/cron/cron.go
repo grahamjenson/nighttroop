@@ -69,6 +69,7 @@ func (s *soonThenEvery) Next(t time.Time) time.Time {
 
 // wrap runs cmd as the job name, with its own context, recording each run, and skipping a run while the last is still
 // running
+// See docs/background_jobs.md#runners
 func (c *ACron) wrap(name string, cmd func(ctx context.Context) error) func() {
 	// Skip if still running channel
 	var ch = make(chan struct{}, 1)

@@ -161,6 +161,7 @@ func (b *ConnectorJobManager) backfill(jobInfo *ConnectorJobInfo, backfill Backf
 // again from the oldest it copied. It copies each of the statuses, though the site job's thinning keeps
 // only some: the site job packages their IOB, COB, reservoir and batteries each 5 minutes before it thins them, and a
 // backfilled status has no loop status or pump as sent, so it is small.
+// See docs/connectors.md#backfill
 func (b *ConnectorJobManager) backfillNightscout(ctx context.Context, jobInfo *ConnectorJobInfo, rangeFrom, to time.Time) (int, error) {
 	nsc := b.nightscoutClientFor(jobInfo)
 	nsc.Lock()

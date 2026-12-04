@@ -60,6 +60,7 @@ func tick(interval time.Duration) time.Duration {
 // SetupCron runs the site job every tick. A tick deletes the sites never used, backs up the sites not uploaded yet,
 // then packages and backs up those written since their last backup an interval ago. Each runs after the one before,
 // so a site is never packaged while its backup is copied.
+// See docs/background_jobs.md#site-backup
 func (b *BackupSiteJobManager) SetupCron(c cron.CronScheduler) {
 	c.AddFunc("BackupSiteJob", fmt.Sprintf("@every %ds", int(tick(b.Interval).Seconds())), func(ctx context.Context) error {
 		if err := b.DeleteUnusedSites(ctx); err != nil {
@@ -143,6 +144,7 @@ func (b *BackupSiteJobManager) findSitesToDelete(ctx context.Context) ([]string,
 
 // BackupToS3 backs up every site not uploaded yet or written since its last backup, as the server stops: all of them,
 // not a tick's MaxSitesEachTick, as no later tick backs up the rest
+// See docs/background_jobs.md#when-the-server-stops
 func (b *BackupSiteJobManager) BackupToS3(ctx context.Context) {
 	if err := b.backupWrittenSites(ctx, time.Now(), -1); err != nil {
 		slog.ErrorContext(ctx, "Error backing up the sites", "error", err)

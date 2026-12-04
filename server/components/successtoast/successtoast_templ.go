@@ -74,6 +74,7 @@ func Titled(title string, description string, durationMs int) templ.Component {
 }
 
 // OOB is a Toast swapped into the page's #toaster out of band, beside the rest of a response
+// See docs/pages.md#swap-targets
 func OOB(description string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
