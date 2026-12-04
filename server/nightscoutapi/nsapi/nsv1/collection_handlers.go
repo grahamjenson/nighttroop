@@ -256,7 +256,7 @@ func Current(store nsutils.Store) func(http.ResponseWriter, *http.Request) {
 		if !ok {
 			return
 		}
-		// Force limit 1 and sort decending by date
+		// The limit is 1 and a sort the client sent is cleared, so the search uses its default order
 		query.Limit = 1
 		query.SortOrder = nil
 

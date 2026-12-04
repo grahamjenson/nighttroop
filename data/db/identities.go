@@ -13,9 +13,8 @@ import (
 	"nighttroop.t1d.nz/utils/security"
 )
 
-// ////
-// Identities
-// ////
+// Site identities and control identities: create one, reset its password or TOTP secret, and change or delete a
+// control admin. The new credentials are returned once, as IdentityValues.
 
 // createSiteIdentities makes a new site's first identities, in its transaction; a test makes it fail partway
 var createSiteIdentities = (*ControlDB).createSiteDefaultIdentities
@@ -58,8 +57,8 @@ type IdentityValues struct {
 	NSToken    *string
 }
 
-// CreateSiteIdentity writes with q, so a caller can pass the queries of its transaction
-// CreateSiteIdentity makes an identity on the site, with the app it is for when it is a device added for one
+// CreateSiteIdentity makes an identity on the site, with the app it is for when it is a device added for one. It
+// writes with q, so a caller can pass the queries of its transaction.
 func (db *ControlDB) CreateSiteIdentity(ctx context.Context, q *controldb.Queries, siteID string, name string, role consts.IdentityRole, client *string) (*IdentityValues, error) {
 	// The control DB takes any role, so this, the one writer of a role, takes only those the code knows
 	if !role.Known() {

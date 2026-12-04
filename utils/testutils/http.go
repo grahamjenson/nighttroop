@@ -20,7 +20,7 @@ func JSONRequest[T any](t *testing.T, handler http.Handler, method, path_or_url 
 		}
 	}
 
-	// If PATH then host is exmaple.com, if URL then host is from URL
+	// If PATH then host is example.com, if URL then host is from URL
 	req := httptest.NewRequest(method, path_or_url, &buf)
 	req.Header.Set("Content-Type", "application/json")
 

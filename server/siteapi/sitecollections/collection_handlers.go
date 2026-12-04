@@ -218,9 +218,6 @@ func SearchHandler[R, M any](collection CollectionSearch[R, M]) http.HandlerFunc
 			writeError(w, r, siteContext.AcceptType, herr)
 			return
 		}
-		if query == nil {
-			query = &apiutils.Query{}
-		}
 		if query.BeforeDate != nil {
 			query.BeforeDay(siteContext.GetSettings().Location())
 		}

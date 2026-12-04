@@ -22,6 +22,9 @@ import (
 	"nighttroop.t1d.nz/utils/security"
 )
 
+// The life of a site in the control DB: create, delete, archive, restore from an archive (HydrateSite), and restore an
+// unavailable site's DB from its backup at start.
+
 // restoreParallelism is how many unavailable sites are restored at once, as a new server restores every site
 const restoreParallelism = 16
 
@@ -118,16 +121,6 @@ func (db *ControlDB) replaceSiteDB(ctx context.Context, siteID string, staged st
 	return nil
 }
 
-///
-// Query Methods
-///
-
-type SiteCreateMaterial struct {
-	Subdomain     string
-	BackupKeyHash string
-	Password      string
-}
-
 type SiteCreateResult struct {
 	SiteDB          *SiteDB
 	AdminPassword   string
@@ -213,15 +206,10 @@ func (db *ControlDB) createSite(ctx context.Context, subdomain string) (*SiteCre
 	}, nil
 }
 
-////
-// Delete USER methods
-////
-
 // DeleteSites marks the sites deleted, then closes and removes each one's DB files. A file that cannot be removed is
 // only logged, so a failure part way leaves the sites marked deleted with some files left behind. It is the IDs of
 // the push credentials it deleted, whose tokens the caller forgets (push.Forget, which this package cannot import).
 func (db *ControlDB) DeleteSites(ctx context.Context, subdomains []string) ([]int64, error) {
-	// Set the deleted at timestammp in the control DB
 	if len(subdomains) == 0 {
 		return nil, nil
 	}

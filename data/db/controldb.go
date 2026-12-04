@@ -85,7 +85,6 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 		return nil, fmt.Errorf("cannot open live db: %w", err)
 	}
 
-	// Create a new control db
 	controlDB := &ControlDB{
 		DB:    rawDB,
 		Jobs:  jobs,
@@ -103,7 +102,6 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 		return nil, fmt.Errorf("cannot load the rate limits: %w", err)
 	}
 
-	// This will go over all non-deleted sites and add them to the control db sites
 	if err := controlDB.fillSites(ctx); err != nil {
 		return nil, fmt.Errorf("cannot fill sites: %w", err)
 	}
@@ -144,14 +142,6 @@ func (db *ControlDB) fillSites(ctx context.Context) error {
 	return g.Wait()
 }
 
-////
-// END OF DELETE USER METHODS
-////
-
-// //
-// Get USER Methods
-// //
-
 func (db *ControlDB) GetNSitesDBs() int {
 	return db.sites.count()
 }
@@ -181,7 +171,6 @@ func (db *ControlDB) SubdomainUsed(ctx context.Context, subdomain string) bool {
 var ErrSiteNotFound = errors.New("site not found")
 
 func (db *ControlDB) GetSite(ctx context.Context, subdomain string) (*SiteDB, *controldb.Site, error) {
-	// Check if site exists in the db
 	model, err := db.Queries.GetSite(ctx, controldb.GetSiteParams{
 		ID: subdomain,
 	})
@@ -204,10 +193,6 @@ func (db *ControlDB) GetSite(ctx context.Context, subdomain string) (*SiteDB, *c
 	}
 	return siteDB, model, nil
 }
-
-////
-// End of Get SITE Methods
-////
 
 // Close sends the control DB's last writes to its replica, then closes the DBs
 func (db *ControlDB) Close() error {
@@ -236,14 +221,6 @@ func (db *ControlDB) Close() error {
 
 	return db.SQLiteDB.Close()
 }
-
-////
-// Find Types of Sites (e.g. unused)
-////
-
-////
-// Utils
-////
 
 // GetSiteDBsFromModels is the open DB of each site, leaving out, and logging, any site not open, so one site without its
 // DB does not stop the rest

@@ -13,6 +13,9 @@ import (
 	"nighttroop.t1d.nz/utils/thin"
 )
 
+// The site job: package a site's days, thin its device reports, and shrink its DB. The backup job runs it before it
+// copies each site.
+
 // PackageSite runs the site job for one site now (see PackageSites), looking at all of it and not only at what was
 // written since its last backup: it packages its days, thins its device statuses, and records its new size, which it
 // returns. It does nothing the job does not do.

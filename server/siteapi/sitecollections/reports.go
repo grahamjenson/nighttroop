@@ -18,6 +18,8 @@ import (
 	"nighttroop.t1d.nz/utils/httputils"
 )
 
+// The report pages. Each is a page for people, built from the site's summaries, and not a collection.
+
 // PeriodReportHandler is the report page of the day, week, fortnight or month its id names, as week-2026-01-31, or of
 // the 7 days to yesterday without one, made from the period, its days and the period before it, to compare with, nil
 // when it is out of range; a page for people, so it has no JSON

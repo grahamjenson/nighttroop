@@ -9,6 +9,8 @@ import (
 	"nighttroop.t1d.nz/data/sql/controldb"
 )
 
+// What the control DB records about a site as it is used: when it was last seen and written to, and its abuse score.
+
 // UpdateSiteAndIdentityDateFlags records when the site and identity were last seen and written to, each at most every
 // 10 minutes from its own last record, and the site DB's size with its last write. It writes nothing when none is due,
 // as each write waits on the control DB's one write lock.

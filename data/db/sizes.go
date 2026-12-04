@@ -14,6 +14,8 @@ import (
 	"nighttroop.t1d.nz/data/types"
 )
 
+// The sizes the control DB records: each site's DB, each site's tables, and the tables of the server's own DBs.
+
 // RecordSiteSizes measures each site's DB on disk and keeps the sizes that changed, in one transaction, so the sizes
 // shown count what syncs write as well as what the site's own requests do. A DB in memory has no size to keep.
 func (db *ControlDB) RecordSiteSizes(ctx context.Context, sites []*SiteDB) error {
