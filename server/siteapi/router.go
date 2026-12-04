@@ -18,6 +18,7 @@ import (
 	"nighttroop.t1d.nz/utils/httputils"
 )
 
+// See docs/request_path.md#site
 func NewSiteRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Router {
 	r := chi.NewRouter()
 	httputils.AddStandardMiddleware(r, config, controlDB)
