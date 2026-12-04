@@ -86,7 +86,6 @@ func (r *Goto) Execute(t *testing.T, page playwright.Page, ctx map[string]any) (
 		}
 	}
 
-	// Implement the execution logic for the Goto action here
 	return page, nil
 }
 
@@ -465,7 +464,6 @@ func (r *Input) Execute(t *testing.T, page playwright.Page, ctx map[string]any) 
 		return nil, err
 	}
 
-	// Implement the execution logic for the Input action here
 	return page, nil
 }
 

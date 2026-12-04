@@ -45,7 +45,6 @@ func openDisposable[D any](ctx context.Context, path string, open func() (*D, er
 func (j *JobsDB) BuildDailyReports(ctx context.Context, secondsAgo int64) error {
 	q := j.Queries
 
-	// Get the Jobs to be summarised
 	gotJobs, err := q.GetJobsToBeSummarised(ctx, jobsdb.GetJobsToBeSummarisedParams{
 		SecondsAgo: secondsAgo,
 	})
@@ -116,9 +115,6 @@ func (j *JobsDB) BuildDailyReports(ctx context.Context, secondsAgo int64) error 
 		if err != nil {
 			return fmt.Errorf("Error updating job stats daily: %w", err)
 		}
-	}
-	if err != nil {
-		return fmt.Errorf("Error updating job stats daily: %w", err)
 	}
 
 	err = qtx.DeleteJobsByIds(ctx, jobsdb.DeleteJobsByIdsParams{
