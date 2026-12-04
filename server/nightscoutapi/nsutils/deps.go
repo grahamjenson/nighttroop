@@ -110,6 +110,7 @@ func ParseDeleteQueries(values url.Values, collection Collection) ([]nsquery.Que
 // date or an id, unless it has a type and a count, a count of more than 10, and a date range of more than 2 days. A
 // $gte with no $lte, as iAPS deletes announcements from now on, ends a day from now, so its $gte is at most a day ago.
 // A $lte with no $gte, which no client sends, is refused, as it has no start.
+// See docs/nightscout_api.md#delete-by-query
 func ParseDeleteQuery(values url.Values, collection Collection) (nsquery.Query, *HTTPError) {
 	for key := range values {
 		if treatmentsOnly, ok := deleteFilters[key]; !ok || treatmentsOnly && collection != Treatments {

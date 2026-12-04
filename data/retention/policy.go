@@ -1,5 +1,6 @@
 // Package retention is how a site's old data becomes small without the person losing what they look back for. See
-// docs/retention.md. Only glucose is packaged yet (data/db/package.go); the other policies are the plan.
+// docs/retention.md. Glucose, events, treatments, device statuses and alarm events are packaged (packageDays in
+// data/db/package.go).
 //
 // A site's data is in two forms. Hot rows are what the tables hold: one row a record, indexed, as the apps sent it,
 // for the days the apps and pages read row by row. A cold day is everything of one kind for one UTC day in one row
@@ -51,11 +52,15 @@ type Series struct {
 	Step time.Duration
 	// Scale is what a value is multiplied by to be kept as a whole number: 1 keeps whole mg/dL, 100 keeps 0.01 U
 	Scale float64
-	// Sum is whether a step holds the total of its rows (insulin delivered); else it holds the newest (glucose)
+	// Sum is whether a step holds the total of its rows (insulin delivered); else it holds the newest (glucose). It is
+	// documentation: no code reads it. The code that packages each series does the sum or takes the newest.
 	Sum bool
 }
 
-// Policy is what packaging a day does with one table's rows of that day
+// Policy is what packaging a day does with one table's rows of that day. Only Keep drives code: eventOf in
+// data/db/package_events.go keeps those columns. Shape, Series and Lost are documentation that
+// TestEveryTableHasAPolicy checks. Where is documentation only: the filter that runs is eventSources in
+// data/db/package_events.go.
 type Policy struct {
 	// Shape is the form most of its rows take. A table can give both: its Series, and the rows in Keep as events.
 	Shape Shape

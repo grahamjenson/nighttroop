@@ -63,9 +63,6 @@ func SearchHandler[R, M any](collection CollectionSearch[R, M]) http.HandlerFunc
 			WriteError(w, r, acceptType, herr)
 			return
 		}
-		if query == nil {
-			query = &apiutils.Query{}
-		}
 		rows, err := collection.SearchRows(r.Context(), query, controlContext)
 		models, herr := apiutils.Searched(rows, err, collection.GetName(), collection.ToModel)
 		if herr != nil {
