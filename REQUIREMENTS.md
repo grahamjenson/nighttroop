@@ -3498,8 +3498,11 @@ device statuses harder:
   Past either: 429.
 - A Nightscout API delete of a treatment or entry type deletes at most 1000, newest first, and says how many.
 - A body over `MAX_REQUEST_BODY_BYTES`: 413. With no length given, reading stops at the limit and it is a bad body.
+- A body up to `MAX_REQUEST_BODY_BYTES` is read in full on each router. Example: a v1 upload of 5000 readings (about
+  1 MB) stores all 5000.
 - A form field name with dots, as `a.b`, nests to 8 levels at most. Dots after the 8th level stay in the last name.
-- A site DB uploaded to the control site (`POST /sites/{id}/db`) can be up to 512 MB.
+- A site DB uploaded to the control site (`POST /sites/{id}/db`) can be up to 512 MB. A site DB larger than
+  `MAX_REQUEST_BODY_BYTES` uploads, and the site has its data.
 - Headers over 64 KiB: 431.
 
 #### Security headers
