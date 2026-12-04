@@ -96,7 +96,13 @@ A push is a side effect of a transition of an alarm machine.
 
 ## Tables
 
-The four tables are in the site DB. Thus the state of every machine stays when the server restarts.
+The four tables are in the alarms DB (`data/db/alarmsdb.sqlite`), not in the site DB.
+
+- The alarms DB is on disk. Thus the state of every machine stays when the server restarts.
+- The alarms DB is not backed up. If it does not open, the server makes it again, empty. Then the next check of each
+  site starts its alarms again.
+- Each row has its `site_id`. The code always gets the `site_id` from the site's context, never from a request.
+- Thus the checker finds the sites to check with one query. It does not open each site DB.
 
 | Table | Rows |
 |---|---|
@@ -113,36 +119,46 @@ The four tables are in the site DB. Thus the state of every machine stays when t
 
 ### Atomic transitions
 
-1. Start one write transaction on the site DB. SQLite lets one write transaction run at a time.
+1. Start one write transaction on the alarms DB. SQLite lets one write transaction run at a time.
 2. Read the rows of the machines.
 3. Calculate the transitions from the rows and the rules.
 4. Close each open transition (`ended_at`), write each new transition, and write each row.
 5. Commit.
 6. Publish the events, and start the side effects.
 
-- A snooze from a request does steps 1 to 6 for the snooze machines only. It does not change an alarm machine.
+- A snooze from a request does steps 1 to 6 for the snooze machines only. It does not change an alarm machine. Its
+  transaction is not the transaction of the request.
 - The checker does steps 1 to 6 for the alarm machines, and for the snooze machines that expire or wake.
 - The checker asks the rules before step 1. Thus a write transaction does not wait for the series.
 
 ## Checker
 
-The checker is the only writer of the alarm machines. It does not poll. It checks a site when something can change
-its alarms.
+The checker is the only writer of the alarm machines. It checks a site when something can change its alarms. Events
+make a check fast. A sweep each minute is the safety net.
 
 | Trigger | Example |
 |---|---|
 | An event of a write | A glucose reading, a device status, a snooze, a change of settings, an identity turned on or off. |
-| A deadline of the site | A repeat, the end of a snooze, a rule that waits on time. |
-| The start of the server | Each site with an alarm on. |
+| A deadline of the site | A repeat, the end of a snooze. |
+| The sweep, each minute (`SweepAlarms`) | Each live site with an alarm on, and each site with a machine that is not `inactive` or `awake`. |
+| The start of the server | The same sites as the sweep. |
 
 - The event handler only marks the site as due. It does not block the publisher.
 - A pool of workers checks the due sites. One site has at most one check at a time.
 - A site that is marked during its check is checked again after it. Many marks make one check.
 - After a check, the site has one timer, at its earliest deadline.
   - The deadlines are the next repeat of each `alerting` alarm, and the `until` of each snooze.
-  - A site with an alarm on is checked again at most 1 minute after its last check. A rule such as no data becomes
-    true with no new data.
 - Thus a snooze takes effect in milliseconds: its event marks the site, and a worker checks it at once.
+
+### Safety net
+
+- The sweep checks a site whose event was lost, or whose write has no event (a setting written through Nightscout
+  v3). It waits at most 1 minute.
+- The sweep checks a site with a rule that becomes true with no new data, such as no data.
+- A check that fails or panics is logged. The next sweep checks the site again.
+- A check stops after 30 seconds. Thus a stuck check does not stop its worker.
+- The sweep logs a warning if a site waited more than 2 minutes for its check. The workers are stuck or too few.
+- A site that is not live (disabled, archived or deleted) has its alarm machines moved to `inactive`, with no push.
 
 ### Events
 
@@ -156,7 +172,10 @@ After the commit, the checker publishes:
 
 ## Retention
 
-The transitions are packaged into cold days of their own. See [docs/retention.md](retention.md).
+- A transition is kept for 90 days from when it occurred. Then the `TrimAlarmTransitions` job deletes it.
+- An open transition is not deleted, because it is the state of its machine.
+- The transitions are not packaged into cold days.
+- When a site is deleted, its machines and transitions are deleted.
 
 ## Reads
 
@@ -164,5 +183,5 @@ The transitions are packaged into cold days of their own. See [docs/retention.md
 |---|---|
 | Alarm banner (`/data/alarms`) | The rows of `alarms` that are not `inactive`, with their snoozes. |
 | Summary | The periods from the rules, and the snoozed parts from `snooze_transitions`. |
-| Interventions report | The alarms that started (`rule`, to an active state) and the snoozes. |
-| Alarm Events page | The transitions of both tables, the newest first. |
+| Interventions report | The alarms that started (`rule`, to an active state) and the snoozes, of the last 90 days. |
+| Alarm Events page | The transitions of both tables, the newest first, of the last 90 days. |

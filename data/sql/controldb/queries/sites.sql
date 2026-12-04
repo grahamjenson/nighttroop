@@ -61,7 +61,7 @@ SELECT state, COUNT(*) AS count FROM sites GROUP BY state ORDER BY state;
 SELECT * FROM sites WHERE id = ?;
 
 -- name: GetSiteIDsWithAlarms :many
--- The live sites with an alarm turned on, for the site or for one of its enabled identities, which are checked periodically
+-- The live sites with an alarm turned on, for the site or for one of its enabled identities, which the alarm sweep checks each minute
 SELECT id FROM sites WHERE state = 'live' AND (
     json_extract(settings_json, '$.alarms.urgent_low.enabled') OR json_extract(settings_json, '$.alarms.low.enabled') OR json_extract(settings_json, '$.alarms.urgent_high.enabled') OR json_extract(settings_json, '$.alarms.high.enabled') OR json_extract(settings_json, '$.alarms.no_data.enabled') OR json_extract(settings_json, '$.alarms.device_battery_low.enabled')
         OR json_extract(settings_json, '$.alarms.low_prediction.enabled') OR json_extract(settings_json, '$.alarms.fast_rise.enabled') OR json_extract(settings_json, '$.alarms.fast_drop.enabled')

@@ -1,6 +1,7 @@
 package check_alarms
 
 import (
+	"slices"
 	"sync"
 	"time"
 )
@@ -12,8 +13,8 @@ type queue struct {
 	lock sync.Mutex
 	// changed is signalled as a site becomes ready, or one stops running
 	changed *sync.Cond
-	// due are the sites marked since their last check started
-	due map[string]bool
+	// due are the sites marked since their last check started, and when each was first marked
+	due map[string]time.Time
 	// ready are the due sites not being checked, the first marked first
 	ready []string
 	// running are the sites being checked
@@ -24,7 +25,7 @@ type queue struct {
 }
 
 func newQueue() *queue {
-	q := &queue{due: map[string]bool{}, running: map[string]bool{}, timers: map[string]*time.Timer{}}
+	q := &queue{due: map[string]time.Time{}, running: map[string]bool{}, timers: map[string]*time.Timer{}}
 	q.changed = sync.NewCond(&q.lock)
 	return q
 }
@@ -33,10 +34,10 @@ func newQueue() *queue {
 func (q *queue) mark(siteID string) {
 	q.lock.Lock()
 	defer q.lock.Unlock()
-	if q.due[siteID] {
+	if _, due := q.due[siteID]; due {
 		return
 	}
-	q.due[siteID] = true
+	q.due[siteID] = time.Now()
 	if !q.running[siteID] {
 		q.ready = append(q.ready, siteID)
 		q.changed.Signal()
@@ -66,10 +67,24 @@ func (q *queue) done(siteID string) {
 	q.lock.Lock()
 	defer q.lock.Unlock()
 	delete(q.running, siteID)
-	if q.due[siteID] {
+	if _, due := q.due[siteID]; due {
 		q.ready = append(q.ready, siteID)
 		q.changed.Signal()
 	}
+}
+
+// waiting are the sites first marked before before and not yet checked, as their check is late
+func (q *queue) waiting(before time.Time) []string {
+	q.lock.Lock()
+	defer q.lock.Unlock()
+	var late []string
+	for siteID, marked := range q.due {
+		if marked.Before(before) {
+			late = append(late, siteID)
+		}
+	}
+	slices.Sort(late)
+	return late
 }
 
 // at marks a site at a time, in place of its last timer, or at no time when it is zero

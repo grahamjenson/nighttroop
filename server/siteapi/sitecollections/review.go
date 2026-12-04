@@ -379,17 +379,18 @@ func interventionsOf(r *http.Request, siteContext *httputils.SiteContext, id str
 
 // countAlarms counts, in the report and in its days and hours, the alarms of the identity that started and the
 // snoozes it made: each alarm transition from inactive (by its rule), and each snooze transition to snoozed. Each day
-// is its own read, as one read gives only the newest transitions and a day's repeats are many.
+// is its own read, as one read gives only the newest transitions and a day's repeats are many. The alarms DB keeps a
+// transition 90 days, so a day before that counts none.
 func countAlarms(ctx context.Context, siteContext *httputils.SiteContext, report *sitemodels.Interventions, location *time.Location) error {
-	q, identityID := siteContext.SiteDB.Queries(), &siteContext.IdentityModel.ID
+	q, siteID, identityID := siteContext.ControlDB.Alarms.Queries, siteContext.SiteID, &siteContext.IdentityModel.ID
 	for _, day := range report.Days {
 		start, _ := time.ParseInLocation(time.DateOnly, day.Date, location)
 		from, to := start.UnixMilli(), start.AddDate(0, 0, 1).UnixMilli()
-		started, err := db.AlarmTransitions(ctx, q, from, to, identityID, reviewRows)
+		started, err := db.AlarmTransitions(ctx, q, siteID, from, to, identityID, reviewRows)
 		if err != nil {
 			return err
 		}
-		snoozes, err := db.SnoozeTransitions(ctx, q, from, to, identityID, reviewRows)
+		snoozes, err := db.SnoozeTransitions(ctx, q, siteID, from, to, identityID, reviewRows)
 		if err != nil {
 			return err
 		}

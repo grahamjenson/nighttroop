@@ -1,6 +1,6 @@
 // Package retention is how a site's old data becomes small without the person losing what they look back for. See
-// docs/retention.md. Glucose, events, treatments, device statuses and alarm and snooze transitions are packaged (packageDays in
-// data/db/package.go).
+// docs/retention.md. Glucose, events, treatments and device statuses are packaged (packageDays in data/db/package.go).
+// The alarm machines are not in the site DB, but in the alarms DB, which keeps each transition 90 days (docs/alarms.md).
 //
 // A site's data is in two forms. Hot rows are what the tables hold: one row a record, indexed, as the apps sent it,
 // for the days the apps and pages read row by row. A cold day is everything of one kind for one UTC day in one row
@@ -110,17 +110,6 @@ const (
 // EventsKind is the kind of the cold day that holds a day's events
 const EventsKind = "events"
 
-// AlarmTransitionsKind and SnoozeTransitionsKind are the kinds of the cold days that hold a day's transitions of the
-// alarm and snooze machines (docs/alarms.md): their own, so the alarms of a day take no room from what a person did in it
-const (
-	AlarmTransitionsKind  = "alarm_transitions"
-	SnoozeTransitionsKind = "snooze_transitions"
-)
-
-// TransitionsHotDays is how many days a transition is a row, as a device status is, or the site's hot days when they
-// are fewer
-const TransitionsHotDays = 7
-
 // who, when and why are what every event keeps
 var common = []string{"id", "occurred_at", "utc_offset_minutes", "notes", "reason", "created_by_identity_name"}
 
@@ -152,15 +141,6 @@ var Policies = map[string]Policy{
 	"event_groups": {Shape: EventsShape, Keep: keep("group_type", "entered_by", "duration_minutes", "duration_ms", "sensor_code", "transmitter_id",
 		"mode", "auto_forced", "reasons", "original_duration_ms"),
 		Lost: "The app's own IDs of a treatment (uuid, sent_hash, pump_id, sync_identifier) and its bolus calculator. A group's kept columns move onto its event; a group with no event (a site change) is an event."},
-	// A transition has no person's notes, so it keeps its own columns, all of them but when it was last written. The
-	// machines' current states are a few rows a person, which are not packaged.
-	"alarm_transitions": {Shape: EventsShape, Keep: []string{"id", "occurred_at", "ended_at", "identity_id", "alarm_type", "state", "reason",
-		"details_json", "push_notification_json", "push_notification_at"},
-		Lost: "Nothing, unless a day has more alarm transitions than a cold day holds: then the repeats first, then the transitions of the quieter alarms."},
-	"snooze_transitions": {Shape: EventsShape, Keep: []string{"id", "occurred_at", "ended_at", "identity_id", "alarm_type", "state", "reason", "until"},
-		Lost: "Nothing, unless a day has more snooze transitions than a cold day holds: then those of the quieter alarms."},
-	"alarms":  {Shape: ConfigShape},
-	"snoozes": {Shape: ConfigShape},
 	"device_reports": {Shape: SeriesShape,
 		Series: []Series{IOB, IOBBasal, COB, PumpReservoir, PumpBattery, PhoneBattery, PumpSuspended},
 		Lost:   "The loop's reasons and predictions, and each report."},

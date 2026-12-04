@@ -1,209 +1,121 @@
 package db_test
 
 import (
-	"encoding/hex"
 	"fmt"
-	"math/rand"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/db"
-	"nighttroop.t1d.nz/data/retention"
-	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/testutils"
 )
 
-// transition is an alarm transition to write, and when it ended, if it did
+// transition is a site's alarm transition to write, and when it ended, if it did
 type transition struct {
-	at       time.Time
-	identity int64
-	alarm    string
-	state    string
-	reason   string
-	ended    time.Time
-	details  *string
+	id    string
+	site  string
+	at    time.Time
+	ended time.Time
 }
 
-func writeTransitions(t *testing.T, q *sitedb.Queries, all ...transition) {
-	for i, tr := range all {
-		id := fmt.Sprint("t", i)
-		require.NoError(t, q.CreateAlarmTransition(t.Context(), sitedb.CreateAlarmTransitionParams{ID: id, IdentityID: tr.identity,
-			AlarmType: tr.alarm, State: tr.state, Reason: tr.reason, DetailsJson: tr.details, OccurredAt: tr.at.UnixMilli()}))
+func writeTransitions(t *testing.T, q *alarmsdb.Queries, all ...transition) {
+	for _, tr := range all {
+		require.NoError(t, q.CreateAlarmTransition(t.Context(), alarmsdb.CreateAlarmTransitionParams{ID: tr.id, SiteID: tr.site, IdentityID: 1,
+			AlarmType: "low", State: "alerting", Reason: "rule", OccurredAt: tr.at.UnixMilli()}))
+		require.NoError(t, q.CreateSnoozeTransition(t.Context(), alarmsdb.CreateSnoozeTransitionParams{ID: tr.id, SiteID: tr.site, IdentityID: 1,
+			AlarmType: "low", State: "snoozed", Reason: "site", OccurredAt: tr.at.UnixMilli()}))
 		if !tr.ended.IsZero() {
-			_, err := q.EndAlarmTransition(t.Context(), sitedb.EndAlarmTransitionParams{ID: id, EndedAt: tr.ended.UnixMilli()})
+			_, err := q.EndAlarmTransition(t.Context(), alarmsdb.EndAlarmTransitionParams{ID: tr.id, SiteID: tr.site, EndedAt: tr.ended.UnixMilli()})
+			require.NoError(t, err)
+			_, err = q.EndSnoozeTransition(t.Context(), alarmsdb.EndSnoozeTransitionParams{ID: tr.id, SiteID: tr.site, EndedAt: tr.ended.UnixMilli()})
 			require.NoError(t, err)
 		}
 	}
 }
 
-// Transitions are rows for 7 days, or for the site's hot days when they are fewer. A day that ended is packaged into
-// its own cold day of each table, and its rows are deleted once they are that old, but for an open one, which stays a
-// row until it ends. A read of a time range gives the same transitions before and after, each once, the newest first,
-// of the site or of one identity.
-func TestPackagingTransitions(t *testing.T) {
-	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
-	hotDays := cfg.RetentionHotDays
-	t.Cleanup(func() { cfg.RetentionHotDays = hotDays })
-	ctx, q := t.Context(), site.SiteDB.Queries()
-	today := time.Now().UTC().Truncate(24 * time.Hour)
-	old, recent := today.AddDate(0, 0, -8), today.AddDate(0, 0, -5)
-	writeTransitions(t, q,
-		transition{at: old.Add(time.Hour), identity: 1, alarm: "urgent_low", state: "alerting", reason: "rule", ended: old.Add(65 * time.Minute),
-			details: new(`{"rule":"last(glucose) < $urgent_low","vars":{"urgent_low":56}}`)},
-		transition{at: old.Add(65 * time.Minute), identity: 1, alarm: "urgent_low", state: "snoozed", reason: "snooze", ended: old.Add(3 * time.Hour)},
-		transition{at: old.Add(3 * time.Hour), identity: 1, alarm: "urgent_low", state: "inactive", reason: "rule", ended: old.Add(4 * time.Hour)},
-		transition{at: old.Add(4 * time.Hour), identity: 2, alarm: "high", state: "alerting", reason: "rule", ended: recent.Add(time.Hour)},
-		transition{at: old.Add(5 * time.Hour), identity: 3, alarm: "low", state: "inactive", reason: "rule"},
-		transition{at: recent.Add(time.Hour), identity: 2, alarm: "high", state: "alerting", reason: "repeat", ended: recent.Add(2 * time.Hour)},
-		transition{at: recent.Add(2 * time.Hour), identity: 2, alarm: "high", state: "inactive", reason: "rule"},
-		transition{at: today.Add(time.Minute), identity: 1, alarm: "no_data", state: "alerting", reason: "rule"})
-	require.NoError(t, q.CreateSnoozeTransition(ctx, sitedb.CreateSnoozeTransitionParams{ID: "s0", IdentityID: 1, AlarmType: "urgent_low",
-		State: "snoozed", Reason: "site", Until: new(old.Add(3 * time.Hour).UnixMilli()), OccurredAt: old.Add(65 * time.Minute).UnixMilli()}))
-	_, err := q.EndSnoozeTransition(ctx, sitedb.EndSnoozeTransitionParams{ID: "s0", EndedAt: old.Add(3 * time.Hour).UnixMilli()})
+// transitionIDs are the IDs of a site's alarm and snooze transitions, the newest first
+func transitionIDs(t *testing.T, q *alarmsdb.Queries, site string) []string {
+	alarmRows, err := db.AlarmTransitions(t.Context(), q, site, 0, time.Now().UnixMilli()+1, nil, 100)
 	require.NoError(t, err)
-	require.NoError(t, q.CreateSnoozeTransition(ctx, sitedb.CreateSnoozeTransitionParams{ID: "s1", IdentityID: 1, AlarmType: "urgent_low",
-		State: "awake", Reason: "expired", OccurredAt: old.Add(3 * time.Hour).UnixMilli()}))
-
-	// read is the alarm transitions of the 10 days to now, of an identity or of all, without when each was written,
-	// which a cold day does not keep
-	read := func(identity *int64, limit int) []sitedb.AlarmTransition {
-		rows, err := db.AlarmTransitions(ctx, q, today.AddDate(0, 0, -10).UnixMilli(), time.Now().UnixMilli()+1, identity, limit)
-		require.NoError(t, err)
-		var read []sitedb.AlarmTransition
-		for _, row := range rows {
-			read = append(read, *row)
-			read[len(read)-1].UpdatedAt = 0
-		}
-		return read
+	snoozeRows, err := db.SnoozeTransitions(t.Context(), q, site, 0, time.Now().UnixMilli()+1, nil, 100)
+	require.NoError(t, err)
+	var ids []string
+	for _, row := range alarmRows {
+		ids = append(ids, "alarm "+row.ID)
 	}
-	readSnoozes := func() []string {
-		rows, err := db.SnoozeTransitions(ctx, q, today.AddDate(0, 0, -10).UnixMilli(), time.Now().UnixMilli()+1, nil, 100)
-		require.NoError(t, err)
-		var read []string
-		for _, row := range rows {
-			read = append(read, row.ID+" "+row.State)
-		}
-		return read
+	for _, row := range snoozeRows {
+		ids = append(ids, "snooze "+row.ID)
 	}
-	rows := func() []string {
-		rows, err := q.AlarmTransitionsOfRange(ctx, sitedb.AlarmTransitionsOfRangeParams{To: time.Now().UnixMilli() + 1, Limit: 100})
-		require.NoError(t, err)
-		var ids []string
-		for _, row := range rows {
-			ids = append(ids, row.ID)
-		}
-		return ids
-	}
-	cold := func(kind string, of time.Time) []string {
-		row, err := q.GetColdDay(ctx, sitedb.GetColdDayParams{Kind: kind, Date: of.Format(time.DateOnly)})
-		require.NoError(t, err)
-		_, day, err := retention.ReadEvents(row.Body)
-		require.NoError(t, err)
-		var ids []string
-		for _, event := range day.Events {
-			ids = append(ids, fmt.Sprint(event["id"]))
-		}
-		return ids
-	}
-	packageSite := func() {
-		_, err := controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
-		require.NoError(t, err)
-	}
-
-	before := read(nil, 100)
-	require.Len(t, before, 8)
-	require.Equal(t, []any{"no_data", "alerting", "urgent_low", "alerting"}, []any{before[0].AlarmType, before[0].State, before[7].AlarmType, before[7].State})
-	snoozesBefore := readSnoozes()
-	require.Equal(t, []string{"s1 awake", "s0 snoozed"}, snoozesBefore)
-	packageSite()
-
-	// The day 8 days ago is in its own cold days, the oldest first, and its rows are deleted but the open one. The day
-	// 5 days ago is packaged too, and keeps its rows, as today's does, which is not packaged yet. A transition is of the
-	// day it occurred in, though it lasted 5 days.
-	require.Equal(t, []string{"t7", "t6", "t5", "t4"}, rows())
-	require.Equal(t, []string{"t0", "t1", "t2", "t3", "t4"}, cold(retention.AlarmTransitionsKind, old))
-	require.Equal(t, []string{"t5", "t6"}, cold(retention.AlarmTransitionsKind, recent))
-	require.Equal(t, []string{"s0", "s1"}, cold(retention.SnoozeTransitionsKind, old))
-
-	// A read gives what it gave before: the cold days' transitions as rows, and each that is both once
-	require.Equal(t, before, read(nil, 100))
-	require.Equal(t, before[:3], read(nil, 3))
-	require.Equal(t, []sitedb.AlarmTransition{before[1], before[2], before[4]}, read(new(int64(2)), 100))
-	require.Equal(t, snoozesBefore, readSnoozes())
-
-	// Packaged again, nothing changes
-	packageSite()
-	require.Equal(t, []string{"t7", "t6", "t5", "t4"}, rows())
-	require.Equal(t, before, read(nil, 100))
-
-	// A site with fewer hot days than 7 keeps its transitions as rows for only those, but the open ones
-	cfg.RetentionHotDays = 3
-	packageSite()
-	require.Equal(t, []string{"t7", "t6", "t4"}, rows())
-	require.Equal(t, before, read(nil, 100))
+	return ids
 }
 
-// A day with more transitions than a cold day holds keeps the most important, and says how many it does not have: the
-// repeats go first, then the transitions of the quieter alarms, the newest of them first
-func TestADayOfTooManyTransitionsKeepsTheMostImportant(t *testing.T) {
-	_, controlDB, site := testutils.NewControlDBWithSite(t)
-	ctx, q := t.Context(), site.SiteDB.Queries()
-	day := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -2)
-	// 36 transitions, each with details that do not compress to less than about 750 bytes, so about 20 fit in 16 KB
-	random := rand.New(rand.NewSource(1))
-	var all []transition
-	for i := range 36 {
-		noise := make([]byte, 750)
-		random.Read(noise)
-		all = append(all, transition{at: day.Add(time.Duration(i) * time.Minute), identity: 1, alarm: []string{"device_battery", "urgent_low", "urgent_low"}[i%3],
-			state: "alerting", reason: []string{"rule", "repeat", "rule"}[i%3], ended: day.Add(time.Duration(i+1) * time.Minute),
-			details: new(fmt.Sprintf(`{"noise":"%s"}`, hex.EncodeToString(noise)))})
-	}
-	writeTransitions(t, q, all...)
-	_, err := controlDB.PackageSite(ctx, site.SiteDB.Subdomain)
-	require.NoError(t, err)
-	row, err := q.GetColdDay(ctx, sitedb.GetColdDayParams{Kind: retention.AlarmTransitionsKind, Date: day.Format(time.DateOnly)})
-	require.NoError(t, err)
-	require.LessOrEqual(t, len(row.Body), 16384)
-	_, packed, err := retention.ReadEvents(row.Body)
-	require.NoError(t, err)
-	require.Positive(t, packed.Dropped)
-	require.Len(t, packed.Events, 36-packed.Dropped)
+// The trim deletes the closed transitions of every site that started more than 90 days ago. An open one is its
+// machine's state, so it is kept however old it is.
+func TestTrimAlarmTransitions(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	q, now := controlDB.Alarms.Queries, time.Now()
+	old, recent := now.AddDate(0, 0, -db.TransitionDays).Add(-time.Hour), now.AddDate(0, 0, -db.TransitionDays).Add(time.Hour)
+	writeTransitions(t, q,
+		transition{id: "old", site: "a", at: old, ended: old.Add(time.Minute)},
+		transition{id: "open", site: "a", at: old},
+		transition{id: "recent", site: "a", at: recent, ended: recent.Add(time.Minute)},
+		transition{id: "other", site: "b", at: old, ended: old.Add(time.Minute)})
 
-	kept, last := map[string]int{}, map[string]float64{}
-	for _, event := range packed.Events {
-		name := fmt.Sprint(event["alarm_type"], " ", event["reason"])
-		kept[name]++
-		require.Greater(t, event["occurred_at"].(float64), last["any"], "the day's order")
-		last[name], last["any"] = event["occurred_at"].(float64), event["occurred_at"].(float64)
+	deleted, err := controlDB.TrimAlarmTransitions(t.Context(), now)
+	require.NoError(t, err)
+	require.EqualValues(t, 4, deleted, "the closed old alarm and snooze transitions of both sites")
+	require.Equal(t, []string{"alarm recent", "alarm open", "snooze recent", "snooze open"}, transitionIDs(t, q, "a"))
+	require.Empty(t, transitionIDs(t, q, "b"))
+}
+
+// Each site's machines and transitions are its own: a read gives none of another site's, and a site that is deleted
+// has its own deleted
+func TestAlarmsAreOfOneSite(t *testing.T) {
+	_, controlDB, site := testutils.NewControlDBWithSite(t)
+	q, siteID, now := controlDB.Alarms.Queries, site.SiteDB.Subdomain, time.Now()
+	writeTransitions(t, q, transition{id: "mine", site: siteID, at: now}, transition{id: "theirs", site: "other", at: now})
+	for _, of := range []string{siteID, "other"} {
+		require.NoError(t, q.UpsertAlarm(t.Context(), alarmsdb.UpsertAlarmParams{SiteID: of, IdentityID: 1, AlarmType: "low", State: "alerting", TransitionID: "t"}))
+		require.NoError(t, q.UpsertSnooze(t.Context(), alarmsdb.UpsertSnoozeParams{SiteID: of, IdentityID: 1, AlarmType: "low", State: "snoozed", TransitionID: "t"}))
 	}
-	// Every urgent low start is kept, then the oldest of the device battery's, and no repeat
-	require.Equal(t, 12, kept["urgent_low rule"])
-	require.Zero(t, kept["urgent_low repeat"])
-	require.Positive(t, kept["device_battery rule"])
-	require.Less(t, kept["device_battery rule"], 12)
-	require.Equal(t, float64(day.Add(time.Duration(3*(kept["device_battery rule"]-1))*time.Minute).UnixMilli()), last["device_battery rule"])
+	require.Equal(t, []string{"alarm mine", "snooze mine"}, transitionIDs(t, q, siteID))
+	machines, err := db.ReadMachines(t.Context(), q, siteID)
+	require.NoError(t, err)
+	require.Len(t, machines.Alarms, 1)
+	require.Equal(t, siteID, machines.Alarms[1][alarms.Low].SiteID)
+
+	_, err = controlDB.DeleteSites(t.Context(), []string{siteID})
+	require.NoError(t, err)
+	require.Empty(t, transitionIDs(t, q, siteID))
+	machines, err = db.ReadMachines(t.Context(), q, siteID)
+	require.NoError(t, err)
+	require.Empty(t, machines.Alarms)
+	require.Empty(t, machines.Snoozes)
+	require.Equal(t, []string{"alarm theirs", "snooze theirs"}, transitionIDs(t, q, "other"))
+	sites, err := q.SitesWithMachinesOn(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, []string{"other"}, sites)
 }
 
 // A snooze of some of an identity's alarms moves each snooze machine to snoozed, from now to its until, for at most a
 // day. A new snooze takes the place of one not ended, which then ends: no other identity's and no other alarm's. An
 // alarm the code does not know, and a reason that is not a person's, are refused, and write nothing.
 func TestSnoozeAlarms(t *testing.T) {
-	_, _, site := testutils.NewControlDBWithSite(t)
-	ctx, q := t.Context(), site.SiteDB.Queries()
+	_, controlDB, site := testutils.NewControlDBWithSite(t)
+	ctx, q, siteID := t.Context(), controlDB.Alarms.Queries, site.SiteDB.Subdomain
 	now := time.Now().UnixMilli()
-	snooze := func(identity int64, types []alarms.Type, at, until int64, reason alarms.Reason) ([]*sitedb.Snooze, error) {
-		var rows []*sitedb.Snooze
-		err := site.SiteDB.Write(ctx, func(q *sitedb.Queries) (err error) {
-			rows, err = db.SnoozeAlarms(ctx, q, identity, types, at, until, reason)
+	snooze := func(identity int64, types []alarms.Type, at, until int64, reason alarms.Reason) ([]*alarmsdb.Snooze, error) {
+		var rows []*alarmsdb.Snooze
+		err := controlDB.WriteAlarms(ctx, func(q *alarmsdb.Queries) (err error) {
+			rows, err = db.SnoozeAlarms(ctx, q, siteID, identity, types, at, until, reason)
 			return err
 		})
 		return rows, err
 	}
 	transitions := func(identity int64) []string {
-		rows, err := db.SnoozeTransitions(ctx, q, 0, now+time.Hour.Milliseconds(), &identity, 100)
+		rows, err := db.SnoozeTransitions(ctx, q, siteID, 0, now+time.Hour.Milliseconds(), &identity, 100)
 		require.NoError(t, err)
 		var all []string
 		for _, row := range rows {
@@ -223,7 +135,8 @@ func TestSnoozeAlarms(t *testing.T) {
 	require.NoError(t, err)
 	_, err = snooze(7, []alarms.Type{alarms.Low}, now+60000, now+48*3600000, alarms.ByNightscout)
 	require.NoError(t, err)
-	require.Equal(t, []string{"low snoozed nightscout at 60 until 86460 open", "low snoozed site at 0 until 1800 ended 60",
+	// Two transitions of the same time are in no set order
+	require.ElementsMatch(t, []string{"low snoozed nightscout at 60 until 86460 open", "low snoozed site at 0 until 1800 ended 60",
 		"urgent_low snoozed site at 0 until 1800 open"}, transitions(7))
 	require.Equal(t, []string{"low snoozed nightscout at 0 until 1800 open"}, transitions(9))
 
@@ -234,16 +147,16 @@ func TestSnoozeAlarms(t *testing.T) {
 	require.Len(t, transitions(7), 3, "nothing was written")
 }
 
-// The site DB takes any alarm type, so a machine of one the code does not know, as a later version of the server could
-// write, is not read: no check steps it
+// The alarms DB takes any alarm type, so a machine of one the code does not know, as a later version of the server
+// could write, is not read: no check steps it
 func TestAMachineOfAnAlarmTheCodeDoesNotKnowIsNotRead(t *testing.T) {
-	_, _, site := testutils.NewControlDBWithSite(t)
-	ctx, q := t.Context(), site.SiteDB.Queries()
+	_, controlDB := testutils.NewControlDB(t)
+	ctx, q := t.Context(), controlDB.Alarms.Queries
 	for _, alarm := range []string{"low", "ketones"} {
-		require.NoError(t, q.UpsertAlarm(ctx, sitedb.UpsertAlarmParams{IdentityID: 1, AlarmType: alarm, State: "alerting", TransitionID: alarm, Since: 1, ActiveSince: 1}))
-		require.NoError(t, q.UpsertSnooze(ctx, sitedb.UpsertSnoozeParams{IdentityID: 1, AlarmType: alarm, State: "snoozed", TransitionID: alarm, Since: 1, Until: 2}))
+		require.NoError(t, q.UpsertAlarm(ctx, alarmsdb.UpsertAlarmParams{SiteID: "a", IdentityID: 1, AlarmType: alarm, State: "alerting", TransitionID: alarm, Since: 1, ActiveSince: 1}))
+		require.NoError(t, q.UpsertSnooze(ctx, alarmsdb.UpsertSnoozeParams{SiteID: "a", IdentityID: 1, AlarmType: alarm, State: "snoozed", TransitionID: alarm, Since: 1, Until: 2}))
 	}
-	machines, err := db.ReadMachines(ctx, q)
+	machines, err := db.ReadMachines(ctx, q, "a")
 	require.NoError(t, err)
 	require.Equal(t, alarms.Machines{Alarms: map[alarms.Type]alarms.AlarmMachine{alarms.Low: {State: alarms.Alerting, Since: 1, ActiveSince: 1}},
 		Snoozes: map[alarms.Type]alarms.SnoozeMachine{alarms.Low: {State: alarms.Asleep, Since: 1, Until: 2}}}, machines.Of(1))

@@ -1,33 +1,32 @@
 package db
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
 	"time"
 
-	"nighttroop.t1d.nz/data/retention"
-	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/utils"
 	"nighttroop.t1d.nz/utils/alarms"
 )
 
-// The alarm and snooze machines of a site's identities (docs/alarms.md), in the site DB: each machine's row
+// The alarm and snooze machines of each site's identities (docs/alarms.md), in the alarms DB: each machine's row
 // (alarms, snoozes) and each state it was in (alarm_transitions, snooze_transitions). A transition is written in one
-// transaction with its machine's row: it closes the machine's open transition and opens its new one.
+// transaction with its machine's row: it closes the machine's open transition and opens its new one. Each function is
+// of one site, whose ID must be from the site's own context, never from a request.
 
 const (
 	// maxTransitionJSON is the most bytes of JSON a transition is written with: what its column takes
 	maxTransitionJSON = 2048
 	// maxTransitions is the most transitions one read gives
 	maxTransitions = 1000
+	// TransitionDays is how many days a closed transition is kept from when it started
+	TransitionDays = 90
 )
 
 // AlarmDetails are the details of an alarm's transition to an active state from inactive: its rule as text, and the
@@ -71,19 +70,19 @@ func CollapseID(siteID string, identityID int64, t alarms.Type, activeSince int6
 
 // Machines are the rows of a site's machines, by identity and type
 type Machines struct {
-	Alarms  map[int64]map[alarms.Type]*sitedb.Alarm
-	Snoozes map[int64]map[alarms.Type]*sitedb.Snooze
+	Alarms  map[int64]map[alarms.Type]*alarmsdb.Alarm
+	Snoozes map[int64]map[alarms.Type]*alarmsdb.Snooze
 }
 
 // ReadMachines reads every machine of a site, in q's transaction. A row of an alarm type the code does not know, as a
 // later version of the server could write, is left out.
-func ReadMachines(ctx context.Context, q *sitedb.Queries) (Machines, error) {
-	m := Machines{Alarms: map[int64]map[alarms.Type]*sitedb.Alarm{}, Snoozes: map[int64]map[alarms.Type]*sitedb.Snooze{}}
-	alarmRows, err := q.SiteAlarms(ctx)
+func ReadMachines(ctx context.Context, q *alarmsdb.Queries, siteID string) (Machines, error) {
+	m := Machines{Alarms: map[int64]map[alarms.Type]*alarmsdb.Alarm{}, Snoozes: map[int64]map[alarms.Type]*alarmsdb.Snooze{}}
+	alarmRows, err := q.SiteAlarms(ctx, alarmsdb.SiteAlarmsParams{SiteID: siteID})
 	if err != nil {
 		return m, err
 	}
-	snoozeRows, err := q.SiteSnoozes(ctx)
+	snoozeRows, err := q.SiteSnoozes(ctx, alarmsdb.SiteSnoozesParams{SiteID: siteID})
 	if err != nil {
 		return m, err
 	}
@@ -123,26 +122,26 @@ func (m Machines) Of(identityID int64) alarms.Machines {
 // transition, opens the new one, and keeps the machine's row. A transition of an alarm from inactive has the alarm's
 // rule and settings, and one that pushes has its notification. It is the alarm rows written, and the pushes to send
 // once committed.
-func WriteStep(ctx context.Context, q *sitedb.Queries, siteID string, identityID int64, rows Machines, r alarms.Result) ([]*sitedb.Alarm, []AlarmPush, error) {
+func WriteStep(ctx context.Context, q *alarmsdb.Queries, siteID string, identityID int64, rows Machines, r alarms.Result) ([]*alarmsdb.Alarm, []AlarmPush, error) {
 	for _, tr := range r.SnoozeTransitions {
 		var until *int64
 		if tr.To == alarms.Asleep {
 			until = &tr.Until
 		}
-		row := &sitedb.Snooze{IdentityID: identityID, AlarmType: string(tr.Type), State: string(tr.To), TransitionID: utils.NextID(), Since: tr.At, Until: tr.Until}
-		err := writeSnooze(ctx, q, rows.Snoozes[identityID][tr.Type], row, sitedb.CreateSnoozeTransitionParams{ID: row.TransitionID, IdentityID: identityID,
+		row := &alarmsdb.Snooze{SiteID: siteID, IdentityID: identityID, AlarmType: string(tr.Type), State: string(tr.To), TransitionID: utils.NextID(), Since: tr.At, Until: tr.Until}
+		err := writeSnooze(ctx, q, rows.Snoozes[identityID][tr.Type], row, alarmsdb.CreateSnoozeTransitionParams{ID: row.TransitionID, SiteID: siteID, IdentityID: identityID,
 			AlarmType: row.AlarmType, State: row.State, Reason: string(tr.Reason), Until: until, OccurredAt: tr.At})
 		if err != nil {
 			return nil, nil, err
 		}
 	}
-	var written []*sitedb.Alarm
+	var written []*alarmsdb.Alarm
 	var pushes []AlarmPush
 	for _, tr := range r.AlarmTransitions {
 		last, machine := rows.Alarms[identityID][tr.Type], r.Machines.Alarms[tr.Type]
-		row := &sitedb.Alarm{IdentityID: identityID, AlarmType: string(tr.Type), State: string(tr.To), TransitionID: utils.NextID(),
+		row := &alarmsdb.Alarm{SiteID: siteID, IdentityID: identityID, AlarmType: string(tr.Type), State: string(tr.To), TransitionID: utils.NextID(),
 			Since: machine.Since, ActiveSince: machine.ActiveSince, NotifiedAt: machine.NotifiedAt}
-		create := sitedb.CreateAlarmTransitionParams{ID: row.TransitionID, IdentityID: identityID, AlarmType: row.AlarmType, State: row.State,
+		create := alarmsdb.CreateAlarmTransitionParams{ID: row.TransitionID, SiteID: siteID, IdentityID: identityID, AlarmType: row.AlarmType, State: row.State,
 			Reason: string(tr.Reason), OccurredAt: tr.At}
 		if tr.From == alarms.Inactive && tr.Alarm != nil {
 			create.DetailsJson = asJSON(AlarmDetails{Rule: tr.Alarm.Rule().String(), Vars: tr.Alarm.Vars()})
@@ -159,11 +158,11 @@ func WriteStep(ctx context.Context, q *sitedb.Queries, siteID string, identityID
 			pushes = append(pushes, push)
 		}
 		if last != nil {
-			if _, err := q.EndAlarmTransition(ctx, sitedb.EndAlarmTransitionParams{ID: last.TransitionID, EndedAt: tr.At}); err != nil {
+			if _, err := q.EndAlarmTransition(ctx, alarmsdb.EndAlarmTransitionParams{ID: last.TransitionID, SiteID: siteID, EndedAt: tr.At}); err != nil {
 				return nil, nil, err
 			}
 		}
-		if err := errors.Join(q.CreateAlarmTransition(ctx, create), q.UpsertAlarm(ctx, sitedb.UpsertAlarmParams(*row))); err != nil {
+		if err := errors.Join(q.CreateAlarmTransition(ctx, create), q.UpsertAlarm(ctx, alarmsdb.UpsertAlarmParams(*row))); err != nil {
 			return nil, nil, err
 		}
 		written = append(written, row)
@@ -172,13 +171,13 @@ func WriteStep(ctx context.Context, q *sitedb.Queries, siteID string, identityID
 }
 
 // writeSnooze closes a snooze machine's open transition, opens its new one and keeps its row
-func writeSnooze(ctx context.Context, q *sitedb.Queries, last, row *sitedb.Snooze, create sitedb.CreateSnoozeTransitionParams) error {
+func writeSnooze(ctx context.Context, q *alarmsdb.Queries, last, row *alarmsdb.Snooze, create alarmsdb.CreateSnoozeTransitionParams) error {
 	if last != nil {
-		if _, err := q.EndSnoozeTransition(ctx, sitedb.EndSnoozeTransitionParams{ID: last.TransitionID, EndedAt: create.OccurredAt}); err != nil {
+		if _, err := q.EndSnoozeTransition(ctx, alarmsdb.EndSnoozeTransitionParams{ID: last.TransitionID, SiteID: row.SiteID, EndedAt: create.OccurredAt}); err != nil {
 			return err
 		}
 	}
-	return errors.Join(q.CreateSnoozeTransition(ctx, create), q.UpsertSnooze(ctx, sitedb.UpsertSnoozeParams(*row)))
+	return errors.Join(q.CreateSnoozeTransition(ctx, create), q.UpsertSnooze(ctx, alarmsdb.UpsertSnoozeParams(*row)))
 }
 
 // asJSON is a value as JSON, or nil when it is longer than a transition keeps, as that a transition happened matters
@@ -192,26 +191,26 @@ func asJSON(value any) *string {
 }
 
 // SnoozeAlarms snoozes an identity's alarms of types from now until until, in ms, by reason (alarms.BySite or
-// alarms.ByNightscout), in q's transaction, which must be a write's, so the snoozes it reads are not changed before it
+// alarms.ByNightscout), in q's transaction, which must be a write's (ControlDB.WriteAlarms), so the snoozes it reads are not changed before it
 // commits. Each snooze machine goes to snoozed, and the checker then moves the alarms. It is the snoozes written, to
 // publish once committed.
-func SnoozeAlarms(ctx context.Context, q *sitedb.Queries, identityID int64, types []alarms.Type, now, until int64, reason alarms.Reason) ([]*sitedb.Snooze, error) {
-	rows, err := q.IdentitySnoozes(ctx, sitedb.IdentitySnoozesParams{IdentityID: identityID})
+func SnoozeAlarms(ctx context.Context, q *alarmsdb.Queries, siteID string, identityID int64, types []alarms.Type, now, until int64, reason alarms.Reason) ([]*alarmsdb.Snooze, error) {
+	rows, err := q.IdentitySnoozes(ctx, alarmsdb.IdentitySnoozesParams{SiteID: siteID, IdentityID: identityID})
 	if err != nil {
 		return nil, err
 	}
-	m := Machines{Snoozes: map[int64]map[alarms.Type]*sitedb.Snooze{}}
+	m := Machines{Snoozes: map[int64]map[alarms.Type]*alarmsdb.Snooze{}}
 	for _, row := range rows {
 		put(m.Snoozes, identityID, alarms.Type(row.AlarmType), row)
 	}
-	var written []*sitedb.Snooze
+	var written []*alarmsdb.Snooze
 	for _, t := range types {
 		machine, tr, err := m.Of(identityID).Snooze(t, now, until, reason)
 		if err != nil {
 			return nil, err
 		}
-		row := &sitedb.Snooze{IdentityID: identityID, AlarmType: string(t), State: string(machine.State), TransitionID: utils.NextID(), Since: machine.Since, Until: machine.Until}
-		if err := writeSnooze(ctx, q, m.Snoozes[identityID][t], row, sitedb.CreateSnoozeTransitionParams{ID: row.TransitionID, IdentityID: identityID,
+		row := &alarmsdb.Snooze{SiteID: siteID, IdentityID: identityID, AlarmType: string(t), State: string(machine.State), TransitionID: utils.NextID(), Since: machine.Since, Until: machine.Until}
+		if err := writeSnooze(ctx, q, m.Snoozes[identityID][t], row, alarmsdb.CreateSnoozeTransitionParams{ID: row.TransitionID, SiteID: siteID, IdentityID: identityID,
 			AlarmType: row.AlarmType, State: row.State, Reason: string(tr.Reason), Until: &tr.Until, OccurredAt: tr.At}); err != nil {
 			return nil, err
 		}
@@ -221,22 +220,22 @@ func SnoozeAlarms(ctx context.Context, q *sitedb.Queries, identityID int64, type
 }
 
 // RecordPush writes what a transition's push sent, and when
-func RecordPush(ctx context.Context, q *sitedb.Queries, push AlarmPush, at int64) error {
+func RecordPush(ctx context.Context, q *alarmsdb.Queries, siteID string, push AlarmPush, at int64) error {
 	// The sends that do not fit are left out, the newest first, as the first say what the push was
 	for len(push.Sends) > 0 && asJSON(push.PushNotification) == nil {
 		push.Sends = push.Sends[:len(push.Sends)-1]
 	}
-	return q.PushedAlarmTransition(ctx, sitedb.PushedAlarmTransitionParams{ID: push.TransitionID, PushNotificationAt: &at, PushNotificationJson: asJSON(push.PushNotification)})
+	return q.PushedAlarmTransition(ctx, alarmsdb.PushedAlarmTransitionParams{ID: push.TransitionID, SiteID: siteID, PushNotificationAt: &at, PushNotificationJson: asJSON(push.PushNotification)})
 }
 
-// Write runs write in one write transaction of the site DB, and commits it if write returns no error
-func (s *SiteDB) Write(ctx context.Context, write func(q *sitedb.Queries) error) error {
-	tx, err := s.SQLiteDB.BeginTx(ctx, nil)
+// WriteAlarms runs write in one write transaction of the alarms DB, and commits it if write returns no error
+func (db *ControlDB) WriteAlarms(ctx context.Context, write func(q *alarmsdb.Queries) error) error {
+	tx, err := db.Alarms.SQLiteDB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := write(s.QueriesWithTx(tx)); err != nil {
+	if err := write(db.Alarms.Queries.WithTx(tx)); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -256,22 +255,22 @@ func (a IdentityAlarm) GetIdentityID() int64 { return a.IdentityID }
 
 // IdentityAlarms are an identity's alarms that are not inactive and, with snoozed, those snoozed at now that are, the
 // most urgent first, as alarms.Types orders them
-func IdentityAlarms(ctx context.Context, q *sitedb.Queries, identityID int64, snoozed bool, now int64) ([]*IdentityAlarm, error) {
-	alarmRows, err := q.IdentityAlarms(ctx, sitedb.IdentityAlarmsParams{IdentityID: identityID})
+func IdentityAlarms(ctx context.Context, q *alarmsdb.Queries, siteID string, identityID int64, snoozed bool, now int64) ([]*IdentityAlarm, error) {
+	alarmRows, err := q.IdentityAlarms(ctx, alarmsdb.IdentityAlarmsParams{SiteID: siteID, IdentityID: identityID})
 	if err != nil {
 		return nil, err
 	}
-	snoozeRows, err := q.IdentitySnoozes(ctx, sitedb.IdentitySnoozesParams{IdentityID: identityID})
+	snoozeRows, err := q.IdentitySnoozes(ctx, alarmsdb.IdentitySnoozesParams{SiteID: siteID, IdentityID: identityID})
 	if err != nil {
 		return nil, err
 	}
 	var found []*IdentityAlarm
 	for _, t := range alarms.Types {
 		a := &IdentityAlarm{IdentityID: identityID, Type: t, State: alarms.Inactive}
-		if i := slices.IndexFunc(alarmRows, func(row *sitedb.Alarm) bool { return row.AlarmType == string(t) }); i >= 0 {
+		if i := slices.IndexFunc(alarmRows, func(row *alarmsdb.Alarm) bool { return row.AlarmType == string(t) }); i >= 0 {
 			a.State = alarms.State(alarmRows[i].State)
 		}
-		if i := slices.IndexFunc(snoozeRows, func(row *sitedb.Snooze) bool { return row.AlarmType == string(t) }); i >= 0 &&
+		if i := slices.IndexFunc(snoozeRows, func(row *alarmsdb.Snooze) bool { return row.AlarmType == string(t) }); i >= 0 &&
 			snoozeRows[i].State == string(alarms.Asleep) && snoozeRows[i].Until > now {
 			a.SnoozedUntil = &snoozeRows[i].Until
 		}
@@ -282,161 +281,50 @@ func IdentityAlarms(ctx context.Context, q *sitedb.Queries, identityID int64, sn
 	return found, nil
 }
 
-// AlarmTransitions are the alarm transitions that occurred from from up to, not including, to, in ms, of one identity
-// or, with none, of the site, the newest first, at most limit of them: the rows, and those of the days whose rows are
-// deleted, from their cold days. One that is both is given once, as its row has it. A transition is of when it
-// occurred, so a state still open that started before from is not one of them.
-func AlarmTransitions(ctx context.Context, q *sitedb.Queries, from, to int64, identityID *int64, limit int) ([]*sitedb.AlarmTransition, error) {
-	limit = min(limit, maxTransitions)
-	rows, err := q.AlarmTransitionsOfRange(ctx, sitedb.AlarmTransitionsOfRangeParams{From: from, To: to, IdentityID: identityID, Limit: int64(limit)})
-	if err != nil {
-		return nil, err
-	}
-	return withCold(ctx, q, retention.AlarmTransitionsKind, rows, from, to, identityID, limit,
-		func(row *sitedb.AlarmTransition) string { return row.ID }, func(row *sitedb.AlarmTransition) int64 { return row.OccurredAt })
+// AlarmTransitions are a site's alarm transitions that occurred from from up to, not including, to, in ms, of one
+// identity or, with none, of the site, the newest first, at most limit of them. A transition is of when it occurred, so
+// a state still open that started before from is not one of them.
+func AlarmTransitions(ctx context.Context, q *alarmsdb.Queries, siteID string, from, to int64, identityID *int64, limit int) ([]*alarmsdb.AlarmTransition, error) {
+	return q.AlarmTransitionsOfRange(ctx, alarmsdb.AlarmTransitionsOfRangeParams{SiteID: siteID, From: from, To: to, IdentityID: identityID, Limit: int64(min(limit, maxTransitions))})
 }
 
-// SnoozeTransitions are the snooze transitions, as AlarmTransitions are the alarm ones
-func SnoozeTransitions(ctx context.Context, q *sitedb.Queries, from, to int64, identityID *int64, limit int) ([]*sitedb.SnoozeTransition, error) {
-	limit = min(limit, maxTransitions)
-	rows, err := q.SnoozeTransitionsOfRange(ctx, sitedb.SnoozeTransitionsOfRangeParams{From: from, To: to, IdentityID: identityID, Limit: int64(limit)})
-	if err != nil {
-		return nil, err
-	}
-	return withCold(ctx, q, retention.SnoozeTransitionsKind, rows, from, to, identityID, limit,
-		func(row *sitedb.SnoozeTransition) string { return row.ID }, func(row *sitedb.SnoozeTransition) int64 { return row.OccurredAt })
+// SnoozeTransitions are a site's snooze transitions, as AlarmTransitions are the alarm ones
+func SnoozeTransitions(ctx context.Context, q *alarmsdb.Queries, siteID string, from, to int64, identityID *int64, limit int) ([]*alarmsdb.SnoozeTransition, error) {
+	return q.SnoozeTransitionsOfRange(ctx, alarmsdb.SnoozeTransitionsOfRangeParams{SiteID: siteID, From: from, To: to, IdentityID: identityID, Limit: int64(min(limit, maxTransitions))})
 }
 
-// withCold are a range's rows of a kind of transition with those of its cold days that are not rows, the newest
-// first, at most limit
-func withCold[R any](ctx context.Context, q *sitedb.Queries, kind string, rows []*R, from, to int64, identityID *int64, limit int,
-	id func(*R) string, at func(*R) int64) ([]*R, error) {
-	isRow := map[string]bool{}
-	for _, row := range rows {
-		isRow[id(row)] = true
-	}
-	cold, err := coldEvents(ctx, q, kind, from, to, limit, false, func(event map[string]any) bool {
-		return !isRow[fmt.Sprint(event["id"])] && (identityID == nil || event["identity_id"] == float64(*identityID))
-	})
-	if err != nil {
-		return nil, err
-	}
-	for _, event := range cold {
-		row := new(R)
-		RowOf(kind, event, row)
-		rows = append(rows, row)
-	}
-	slices.SortStableFunc(rows, func(a, b *R) int { return cmp.Compare(at(b), at(a)) })
-	return rows[:min(len(rows), limit)], nil
-}
-
-// transitionPriority is how important a transition is when a day has more than its cold day holds, the most first: a
-// louder alarm's before a quieter one's (alarms.Types), and a repeat after them all, as the transition before it says
-// the alarm was alerting
-func transitionPriority(event map[string]any) int {
-	if event["reason"] == string(alarms.ByRepeat) {
-		return len(alarms.Types)
-	}
-	return slices.Index(alarms.Types, alarms.Type(fmt.Sprint(event["alarm_type"])))
-}
-
-// transitionTable is what packaging needs of one table of transitions
-type transitionTable struct {
-	kind   string
-	days   func(ctx context.Context, q *sitedb.Queries, since, before int64) ([]int64, error)
-	rows   func(ctx context.Context, q *sitedb.Queries, from, to int64) ([]any, error)
-	delete func(ctx context.Context, q *sitedb.Queries, before int64) error
-}
-
-var transitionTables = []transitionTable{
-	{retention.AlarmTransitionsKind, func(ctx context.Context, q *sitedb.Queries, since, before int64) ([]int64, error) {
-		return q.AlarmTransitionDaysWrittenSince(ctx, sitedb.AlarmTransitionDaysWrittenSinceParams{Since: since, Before: before})
-	}, func(ctx context.Context, q *sitedb.Queries, from, to int64) ([]any, error) {
-		return anys(q.AlarmTransitionsOfRange(ctx, sitedb.AlarmTransitionsOfRangeParams{From: from, To: to, Limit: eventRows}))
-	}, func(ctx context.Context, q *sitedb.Queries, before int64) error {
-		_, err := q.DeletePackagedAlarmTransitions(ctx, sitedb.DeletePackagedAlarmTransitionsParams{Before: before})
-		return err
-	}},
-	{retention.SnoozeTransitionsKind, func(ctx context.Context, q *sitedb.Queries, since, before int64) ([]int64, error) {
-		return q.SnoozeTransitionDaysWrittenSince(ctx, sitedb.SnoozeTransitionDaysWrittenSinceParams{Since: since, Before: before})
-	}, func(ctx context.Context, q *sitedb.Queries, from, to int64) ([]any, error) {
-		return anys(q.SnoozeTransitionsOfRange(ctx, sitedb.SnoozeTransitionsOfRangeParams{From: from, To: to, Limit: eventRows}))
-	}, func(ctx context.Context, q *sitedb.Queries, before int64) error {
-		_, err := q.DeletePackagedSnoozeTransitions(ctx, sitedb.DeletePackagedSnoozeTransitionsParams{Before: before})
-		return err
-	}},
-}
-
-// packageTransitions writes the transitions of each UTC day that ended and had one written since since, in ms, into
-// the day's own cold day of each table, the oldest first, so they take no room from what a person did that day. Of a
-// day with more than a cold day holds, the most important are kept (transitionPriority). When the server deletes rows,
-// it then deletes those older than their hot days (retention.TransitionsHotDays) whose cold day was written after
-// them, but for an open one, which stays a row until it is closed. A day that old with a cold day does not have all
-// its rows, so it keeps the transitions its cold day has, and takes its rows over them.
-func (db *ControlDB) packageTransitions(ctx context.Context, q *sitedb.Queries, since int64, now time.Time) error {
-	hot := retention.HotSince(now, min(retention.TransitionsHotDays, db.ServerConfig.RetentionHotDays)).UnixMilli()
-	for _, table := range transitionTables {
-		days, err := table.days(ctx, q, since, now.UTC().Truncate(24*time.Hour).UnixMilli())
-		if err != nil {
-			return err
-		}
-		for _, day := range days {
-			date := time.UnixMilli(day * dayMs).UTC().Format(time.DateOnly)
-			rows, err := table.rows(ctx, q, day*dayMs, (day+1)*dayMs)
-			if err != nil {
-				return err
-			}
-			events := make([]map[string]any, 0, len(rows))
-			for _, row := range slices.Backward(rows) {
-				events = append(events, eventOf(table.kind, row))
-			}
-			if db.ServerConfig.RetentionDeleteRows && day*dayMs < hot {
-				if events, err = withColdTransitions(ctx, q, table.kind, date, events); err != nil {
-					return fmt.Errorf("%s: %w", date, err)
+// TrimAlarmTransitions deletes the closed transitions of every site that started more than TransitionDays before now.
+// An open transition is its machine's state, so it is kept however old it is. It is how many were deleted.
+func (db *ControlDB) TrimAlarmTransitions(ctx context.Context, now time.Time) (int64, error) {
+	before := now.AddDate(0, 0, -TransitionDays).UnixMilli()
+	var deleted int64
+	for _, trim := range []func(context.Context, int64) (int64, error){
+		func(ctx context.Context, before int64) (int64, error) {
+			return db.Alarms.Queries.DeleteOldAlarmTransitions(ctx, alarmsdb.DeleteOldAlarmTransitionsParams{Before: before})
+		},
+		func(ctx context.Context, before int64) (int64, error) {
+			return db.Alarms.Queries.DeleteOldSnoozeTransitions(ctx, alarmsdb.DeleteOldSnoozeTransitionsParams{Before: before})
+		},
+	} {
+		// Each delete is of at most 10000 rows, so the write lock is not held long
+		for {
+			n, err := trim(ctx, before)
+			deleted += n
+			if err != nil || n < 10000 {
+				if err != nil {
+					return deleted, err
 				}
-			}
-			packed, kept, err := fitEvents(nil, events, transitionPriority)
-			if err != nil {
-				return fmt.Errorf("%s: %w", date, err)
-			}
-			if dropped := len(events) - len(kept); dropped > 0 {
-				slog.WarnContext(ctx, "A day has more transitions than a cold day holds, so the least important are not kept", "kind", table.kind, "date", date, "transitions", len(events), "dropped", dropped)
-			}
-			if _, read, err := retention.ReadEvents(packed); err != nil || len(read.Events) != len(kept) {
-				return fmt.Errorf("%s: the packaged %s do not read back as they were written: %v", date, table.kind, err)
-			}
-			if err := upsertColdDay(ctx, q, table.kind, date, packed); err != nil {
-				return err
-			}
-		}
-		if db.ServerConfig.RetentionDeleteRows {
-			if err := table.delete(ctx, q, hot); err != nil {
-				return err
+				break
 			}
 		}
 	}
-	return nil
+	return deleted, nil
 }
 
-// withColdTransitions are a day's transitions with those its cold day of kind has, if it has one, the oldest first:
-// rows are its transitions that are still rows, each of which takes the place of the cold day's of its ID
-func withColdTransitions(ctx context.Context, q *sitedb.Queries, kind, date string, rows []map[string]any) ([]map[string]any, error) {
-	cold, err := q.GetColdDay(ctx, sitedb.GetColdDayParams{Kind: kind, Date: date})
-	if errors.Is(err, sql.ErrNoRows) {
-		return rows, nil
-	} else if err != nil {
-		return nil, err
-	}
-	_, day, err := retention.ReadEvents(cold.Body)
-	if err != nil {
-		return nil, err
-	}
-	events := slices.Clone(rows)
-	for _, event := range day.Events {
-		if !slices.ContainsFunc(rows, func(row map[string]any) bool { return row["id"] == event["id"] }) {
-			events = append(events, event)
-		}
-	}
-	slices.SortStableFunc(events, func(a, b map[string]any) int { return cmp.Compare(EventAt(a), EventAt(b)) })
-	return events, nil
+// DeleteSiteAlarms deletes every machine and transition of a site, as the site is deleted
+func (db *ControlDB) DeleteSiteAlarms(ctx context.Context, siteID string) error {
+	return db.WriteAlarms(ctx, func(q *alarmsdb.Queries) error {
+		return errors.Join(q.DeleteSiteAlarms(ctx, alarmsdb.DeleteSiteAlarmsParams{SiteID: siteID}), q.DeleteSiteSnoozes(ctx, alarmsdb.DeleteSiteSnoozesParams{SiteID: siteID}),
+			q.DeleteSiteAlarmTransitions(ctx, alarmsdb.DeleteSiteAlarmTransitionsParams{SiteID: siteID}), q.DeleteSiteSnoozeTransitions(ctx, alarmsdb.DeleteSiteSnoozeTransitionsParams{SiteID: siteID}))
+	})
 }

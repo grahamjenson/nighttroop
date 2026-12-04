@@ -10,7 +10,6 @@ import (
 
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/controldb"
-	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/server/components/site_templ"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/consts"
@@ -44,10 +43,10 @@ func (c *Checker) push(ctx context.Context, siteID string, pushes []db.AlarmPush
 		lock, _ := c.pushLocks.LoadOrStore(siteID, &sync.Mutex{})
 		lock.(*sync.Mutex).Lock()
 		defer lock.(*sync.Mutex).Unlock()
-		siteDB, _, err := c.controlDB.GetSite(ctx, siteID)
+		var err error
 		for _, p := range pushes {
-			if err == nil && siteDB != nil {
-				err = c.pushAlarm(ctx, sending, siteDB.Queries(), siteID, p)
+			if err == nil {
+				err = c.pushAlarm(ctx, sending, siteID, p)
 			}
 		}
 		if err != nil {
@@ -60,7 +59,7 @@ func (c *Checker) push(ctx context.Context, siteID string, pushes []db.AlarmPush
 // each within the site's push limit as a test push is, and records on its transition what each was sent, with why it
 // was not sent, if it was not. The alert has its collapse ID, so each takes the place of the last on the device: a
 // repeat that of the start, and "cleared" either.
-func (c *Checker) pushAlarm(ctx, sending context.Context, q *sitedb.Queries, siteID string, p db.AlarmPush) error {
+func (c *Checker) pushAlarm(ctx, sending context.Context, siteID string, p db.AlarmPush) error {
 	control, alarm := c.controlDB.Queries, string(p.Notification.Type)
 	registrations, err := control.SearchPushRegistrations(ctx, controldb.SearchPushRegistrationsParams{SiteID: siteID, IdentityID: &p.IdentityID, Limit: push.MaxRegistrations})
 	if err != nil {
@@ -96,5 +95,5 @@ func (c *Checker) pushAlarm(ctx, sending context.Context, q *sitedb.Queries, sit
 	if len(p.Sends) == 0 {
 		return nil
 	}
-	return db.RecordPush(ctx, q, p, c.now().UnixMilli())
+	return db.RecordPush(ctx, c.controlDB.Alarms.Queries, siteID, p, c.now().UnixMilli())
 }

@@ -3,65 +3,31 @@
 //   sqlc v1.31.1
 // source: alarms.sql
 
-package sitedb
+package alarmsdb
 
 import (
 	"context"
 )
 
-const alarmTransitionDaysWrittenSince = `-- name: AlarmTransitionDaysWrittenSince :many
-SELECT DISTINCT CAST(occurred_at / 86400000 AS INTEGER) AS day FROM alarm_transitions
-WHERE updated_at >= ?1 AND occurred_at < ?2 ORDER BY 1 LIMIT 5000
-`
-
-type AlarmTransitionDaysWrittenSinceParams struct {
-	Since  int64
-	Before int64
-}
-
-// The UTC days, as days since 1970, that ended before Before and had an alarm transition written since Since: the
-// days whose alarm transitions are packaged again. A transition is of the day it occurred in. The table has only the
-// last days, so all of it is read.
-func (q *Queries) AlarmTransitionDaysWrittenSince(ctx context.Context, arg AlarmTransitionDaysWrittenSinceParams) ([]int64, error) {
-	rows, err := q.query(ctx, q.alarmTransitionDaysWrittenSinceStmt, alarmTransitionDaysWrittenSince, arg.Since, arg.Before)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []int64
-	for rows.Next() {
-		var day int64
-		if err := rows.Scan(&day); err != nil {
-			return nil, err
-		}
-		items = append(items, day)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const alarmTransitionsOfRange = `-- name: AlarmTransitionsOfRange :many
-SELECT id, identity_id, alarm_type, state, reason, details_json, push_notification_json, push_notification_at, occurred_at, ended_at, updated_at FROM alarm_transitions
-WHERE occurred_at >= ?1 AND occurred_at < ?2
-    AND (CAST(?3 AS INTEGER) IS NULL OR identity_id = ?3)
-ORDER BY occurred_at DESC, id DESC LIMIT CAST(?4 AS INTEGER)
+SELECT id, site_id, identity_id, alarm_type, state, reason, details_json, push_notification_json, push_notification_at, occurred_at, ended_at FROM alarm_transitions
+WHERE site_id = ?1 AND occurred_at >= ?2 AND occurred_at < ?3
+    AND (CAST(?4 AS INTEGER) IS NULL OR identity_id = ?4)
+ORDER BY occurred_at DESC, id DESC LIMIT CAST(?5 AS INTEGER)
 `
 
 type AlarmTransitionsOfRangeParams struct {
+	SiteID     string
 	From       int64
 	To         int64
 	IdentityID *int64
 	Limit      int64
 }
 
-// The alarm transitions that occurred from From to before To, of one identity or, with none, of the site, the newest first
+// A site's alarm transitions that occurred from From to before To, of one identity or, with none, of all, the newest first
 func (q *Queries) AlarmTransitionsOfRange(ctx context.Context, arg AlarmTransitionsOfRangeParams) ([]*AlarmTransition, error) {
 	rows, err := q.query(ctx, q.alarmTransitionsOfRangeStmt, alarmTransitionsOfRange,
+		arg.SiteID,
 		arg.From,
 		arg.To,
 		arg.IdentityID,
@@ -76,6 +42,7 @@ func (q *Queries) AlarmTransitionsOfRange(ctx context.Context, arg AlarmTransiti
 		var i AlarmTransition
 		if err := rows.Scan(
 			&i.ID,
+			&i.SiteID,
 			&i.IdentityID,
 			&i.AlarmType,
 			&i.State,
@@ -85,7 +52,6 @@ func (q *Queries) AlarmTransitionsOfRange(ctx context.Context, arg AlarmTransiti
 			&i.PushNotificationAt,
 			&i.OccurredAt,
 			&i.EndedAt,
-			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -101,13 +67,14 @@ func (q *Queries) AlarmTransitionsOfRange(ctx context.Context, arg AlarmTransiti
 }
 
 const createAlarmTransition = `-- name: CreateAlarmTransition :exec
-INSERT INTO alarm_transitions (id, identity_id, alarm_type, state, reason, details_json, push_notification_json, occurred_at)
-VALUES (?1, ?2, ?3, ?4, ?5,
-    ?6, ?7, ?8)
+INSERT INTO alarm_transitions (id, site_id, identity_id, alarm_type, state, reason, details_json, push_notification_json, occurred_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6,
+    ?7, ?8, ?9)
 `
 
 type CreateAlarmTransitionParams struct {
 	ID                   string
+	SiteID               string
 	IdentityID           int64
 	AlarmType            string
 	State                string
@@ -121,6 +88,7 @@ type CreateAlarmTransitionParams struct {
 func (q *Queries) CreateAlarmTransition(ctx context.Context, arg CreateAlarmTransitionParams) error {
 	_, err := q.exec(ctx, q.createAlarmTransitionStmt, createAlarmTransition,
 		arg.ID,
+		arg.SiteID,
 		arg.IdentityID,
 		arg.AlarmType,
 		arg.State,
@@ -133,13 +101,14 @@ func (q *Queries) CreateAlarmTransition(ctx context.Context, arg CreateAlarmTran
 }
 
 const createSnoozeTransition = `-- name: CreateSnoozeTransition :exec
-INSERT INTO snooze_transitions (id, identity_id, alarm_type, state, reason, until, occurred_at)
-VALUES (?1, ?2, ?3, ?4, ?5,
-    ?6, ?7)
+INSERT INTO snooze_transitions (id, site_id, identity_id, alarm_type, state, reason, until, occurred_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6,
+    ?7, ?8)
 `
 
 type CreateSnoozeTransitionParams struct {
 	ID         string
+	SiteID     string
 	IdentityID int64
 	AlarmType  string
 	State      string
@@ -152,6 +121,7 @@ type CreateSnoozeTransitionParams struct {
 func (q *Queries) CreateSnoozeTransition(ctx context.Context, arg CreateSnoozeTransitionParams) error {
 	_, err := q.exec(ctx, q.createSnoozeTransitionStmt, createSnoozeTransition,
 		arg.ID,
+		arg.SiteID,
 		arg.IdentityID,
 		arg.AlarmType,
 		arg.State,
@@ -162,60 +132,110 @@ func (q *Queries) CreateSnoozeTransition(ctx context.Context, arg CreateSnoozeTr
 	return err
 }
 
-const deletePackagedAlarmTransitions = `-- name: DeletePackagedAlarmTransitions :execrows
+const deleteOldAlarmTransitions = `-- name: DeleteOldAlarmTransitions :execrows
 
-DELETE FROM alarm_transitions
-WHERE alarm_transitions.occurred_at < ?1 AND alarm_transitions.ended_at IS NOT NULL
-AND EXISTS (SELECT 1 FROM cold_days WHERE kind = 'alarm_transitions' AND date = date(alarm_transitions.occurred_at / 1000, 'unixepoch')
-    AND cold_days.updated_at >= alarm_transitions.updated_at)
+DELETE FROM alarm_transitions WHERE alarm_transitions.id IN (
+    SELECT old.id FROM alarm_transitions AS old WHERE old.occurred_at < ?1 AND old.ended_at IS NOT NULL LIMIT 10000)
 `
 
-type DeletePackagedAlarmTransitionsParams struct {
+type DeleteOldAlarmTransitionsParams struct {
 	Before int64
 }
 
 // -----
 // DELETE
 // ------
-// The alarm transitions from before Before whose day was packaged after they were last written. An open transition is
-// never deleted: it stays a row until it is closed.
-func (q *Queries) DeletePackagedAlarmTransitions(ctx context.Context, arg DeletePackagedAlarmTransitionsParams) (int64, error) {
-	result, err := q.exec(ctx, q.deletePackagedAlarmTransitionsStmt, deletePackagedAlarmTransitions, arg.Before)
+// At most 10000 closed alarm transitions of every site that started before Before. An open one is its machine's
+// state, so it is kept however old it is.
+func (q *Queries) DeleteOldAlarmTransitions(ctx context.Context, arg DeleteOldAlarmTransitionsParams) (int64, error) {
+	result, err := q.exec(ctx, q.deleteOldAlarmTransitionsStmt, deleteOldAlarmTransitions, arg.Before)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected()
 }
 
-const deletePackagedSnoozeTransitions = `-- name: DeletePackagedSnoozeTransitions :execrows
-DELETE FROM snooze_transitions
-WHERE snooze_transitions.occurred_at < ?1 AND snooze_transitions.ended_at IS NOT NULL
-AND EXISTS (SELECT 1 FROM cold_days WHERE kind = 'snooze_transitions' AND date = date(snooze_transitions.occurred_at / 1000, 'unixepoch')
-    AND cold_days.updated_at >= snooze_transitions.updated_at)
+const deleteOldSnoozeTransitions = `-- name: DeleteOldSnoozeTransitions :execrows
+DELETE FROM snooze_transitions WHERE snooze_transitions.id IN (
+    SELECT old.id FROM snooze_transitions AS old WHERE old.occurred_at < ?1 AND old.ended_at IS NOT NULL LIMIT 10000)
 `
 
-type DeletePackagedSnoozeTransitionsParams struct {
+type DeleteOldSnoozeTransitionsParams struct {
 	Before int64
 }
 
-// The snooze transitions, as DeletePackagedAlarmTransitions
-func (q *Queries) DeletePackagedSnoozeTransitions(ctx context.Context, arg DeletePackagedSnoozeTransitionsParams) (int64, error) {
-	result, err := q.exec(ctx, q.deletePackagedSnoozeTransitionsStmt, deletePackagedSnoozeTransitions, arg.Before)
+// At most 10000 closed snooze transitions of every site that started before Before
+func (q *Queries) DeleteOldSnoozeTransitions(ctx context.Context, arg DeleteOldSnoozeTransitionsParams) (int64, error) {
+	result, err := q.exec(ctx, q.deleteOldSnoozeTransitionsStmt, deleteOldSnoozeTransitions, arg.Before)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const deleteSiteAlarmTransitions = `-- name: DeleteSiteAlarmTransitions :exec
+DELETE FROM alarm_transitions WHERE site_id = ?1
+`
+
+type DeleteSiteAlarmTransitionsParams struct {
+	SiteID string
+}
+
+func (q *Queries) DeleteSiteAlarmTransitions(ctx context.Context, arg DeleteSiteAlarmTransitionsParams) error {
+	_, err := q.exec(ctx, q.deleteSiteAlarmTransitionsStmt, deleteSiteAlarmTransitions, arg.SiteID)
+	return err
+}
+
+const deleteSiteAlarms = `-- name: DeleteSiteAlarms :exec
+DELETE FROM alarms WHERE site_id = ?1
+`
+
+type DeleteSiteAlarmsParams struct {
+	SiteID string
+}
+
+// Every alarm machine of a site that is deleted
+func (q *Queries) DeleteSiteAlarms(ctx context.Context, arg DeleteSiteAlarmsParams) error {
+	_, err := q.exec(ctx, q.deleteSiteAlarmsStmt, deleteSiteAlarms, arg.SiteID)
+	return err
+}
+
+const deleteSiteSnoozeTransitions = `-- name: DeleteSiteSnoozeTransitions :exec
+DELETE FROM snooze_transitions WHERE site_id = ?1
+`
+
+type DeleteSiteSnoozeTransitionsParams struct {
+	SiteID string
+}
+
+func (q *Queries) DeleteSiteSnoozeTransitions(ctx context.Context, arg DeleteSiteSnoozeTransitionsParams) error {
+	_, err := q.exec(ctx, q.deleteSiteSnoozeTransitionsStmt, deleteSiteSnoozeTransitions, arg.SiteID)
+	return err
+}
+
+const deleteSiteSnoozes = `-- name: DeleteSiteSnoozes :exec
+DELETE FROM snoozes WHERE site_id = ?1
+`
+
+type DeleteSiteSnoozesParams struct {
+	SiteID string
+}
+
+func (q *Queries) DeleteSiteSnoozes(ctx context.Context, arg DeleteSiteSnoozesParams) error {
+	_, err := q.exec(ctx, q.deleteSiteSnoozesStmt, deleteSiteSnoozes, arg.SiteID)
+	return err
 }
 
 const endAlarmTransition = `-- name: EndAlarmTransition :execrows
 
-UPDATE alarm_transitions SET ended_at = MAX(CAST(?1 AS INTEGER), occurred_at), updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
-WHERE id = ?2 AND ended_at IS NULL
+UPDATE alarm_transitions SET ended_at = MAX(CAST(?1 AS INTEGER), occurred_at)
+WHERE id = ?2 AND site_id = ?3 AND ended_at IS NULL
 `
 
 type EndAlarmTransitionParams struct {
 	EndedAt int64
 	ID      string
+	SiteID  string
 }
 
 // -----
@@ -223,7 +243,7 @@ type EndAlarmTransitionParams struct {
 // ------
 // Closes an alarm machine's open transition at EndedAt, as it goes to another state
 func (q *Queries) EndAlarmTransition(ctx context.Context, arg EndAlarmTransitionParams) (int64, error) {
-	result, err := q.exec(ctx, q.endAlarmTransitionStmt, endAlarmTransition, arg.EndedAt, arg.ID)
+	result, err := q.exec(ctx, q.endAlarmTransitionStmt, endAlarmTransition, arg.EndedAt, arg.ID, arg.SiteID)
 	if err != nil {
 		return 0, err
 	}
@@ -231,18 +251,19 @@ func (q *Queries) EndAlarmTransition(ctx context.Context, arg EndAlarmTransition
 }
 
 const endSnoozeTransition = `-- name: EndSnoozeTransition :execrows
-UPDATE snooze_transitions SET ended_at = MAX(CAST(?1 AS INTEGER), occurred_at), updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
-WHERE id = ?2 AND ended_at IS NULL
+UPDATE snooze_transitions SET ended_at = MAX(CAST(?1 AS INTEGER), occurred_at)
+WHERE id = ?2 AND site_id = ?3 AND ended_at IS NULL
 `
 
 type EndSnoozeTransitionParams struct {
 	EndedAt int64
 	ID      string
+	SiteID  string
 }
 
 // Closes a snooze machine's open transition at EndedAt, as it goes to another state
 func (q *Queries) EndSnoozeTransition(ctx context.Context, arg EndSnoozeTransitionParams) (int64, error) {
-	result, err := q.exec(ctx, q.endSnoozeTransitionStmt, endSnoozeTransition, arg.EndedAt, arg.ID)
+	result, err := q.exec(ctx, q.endSnoozeTransitionStmt, endSnoozeTransition, arg.EndedAt, arg.ID, arg.SiteID)
 	if err != nil {
 		return 0, err
 	}
@@ -250,15 +271,16 @@ func (q *Queries) EndSnoozeTransition(ctx context.Context, arg EndSnoozeTransiti
 }
 
 const identityAlarms = `-- name: IdentityAlarms :many
-SELECT identity_id, alarm_type, state, transition_id, since, active_since, notified_at FROM alarms WHERE identity_id = ?1 ORDER BY alarm_type
+SELECT site_id, identity_id, alarm_type, state, transition_id, since, active_since, notified_at FROM alarms WHERE site_id = ?1 AND identity_id = ?2 ORDER BY alarm_type LIMIT 100
 `
 
 type IdentityAlarmsParams struct {
+	SiteID     string
 	IdentityID int64
 }
 
 func (q *Queries) IdentityAlarms(ctx context.Context, arg IdentityAlarmsParams) ([]*Alarm, error) {
-	rows, err := q.query(ctx, q.identityAlarmsStmt, identityAlarms, arg.IdentityID)
+	rows, err := q.query(ctx, q.identityAlarmsStmt, identityAlarms, arg.SiteID, arg.IdentityID)
 	if err != nil {
 		return nil, err
 	}
@@ -267,6 +289,7 @@ func (q *Queries) IdentityAlarms(ctx context.Context, arg IdentityAlarmsParams) 
 	for rows.Next() {
 		var i Alarm
 		if err := rows.Scan(
+			&i.SiteID,
 			&i.IdentityID,
 			&i.AlarmType,
 			&i.State,
@@ -289,15 +312,16 @@ func (q *Queries) IdentityAlarms(ctx context.Context, arg IdentityAlarmsParams) 
 }
 
 const identitySnoozes = `-- name: IdentitySnoozes :many
-SELECT identity_id, alarm_type, state, transition_id, since, until FROM snoozes WHERE identity_id = ?1 ORDER BY alarm_type
+SELECT site_id, identity_id, alarm_type, state, transition_id, since, until FROM snoozes WHERE site_id = ?1 AND identity_id = ?2 ORDER BY alarm_type LIMIT 100
 `
 
 type IdentitySnoozesParams struct {
+	SiteID     string
 	IdentityID int64
 }
 
 func (q *Queries) IdentitySnoozes(ctx context.Context, arg IdentitySnoozesParams) ([]*Snooze, error) {
-	rows, err := q.query(ctx, q.identitySnoozesStmt, identitySnoozes, arg.IdentityID)
+	rows, err := q.query(ctx, q.identitySnoozesStmt, identitySnoozes, arg.SiteID, arg.IdentityID)
 	if err != nil {
 		return nil, err
 	}
@@ -306,6 +330,7 @@ func (q *Queries) IdentitySnoozes(ctx context.Context, arg IdentitySnoozesParams
 	for rows.Next() {
 		var i Snooze
 		if err := rows.Scan(
+			&i.SiteID,
 			&i.IdentityID,
 			&i.AlarmType,
 			&i.State,
@@ -327,34 +352,43 @@ func (q *Queries) IdentitySnoozes(ctx context.Context, arg IdentitySnoozesParams
 }
 
 const pushedAlarmTransition = `-- name: PushedAlarmTransition :exec
-UPDATE alarm_transitions SET push_notification_at = ?1, push_notification_json = ?2,
-    updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
-WHERE id = ?3
+UPDATE alarm_transitions SET push_notification_at = ?1, push_notification_json = ?2
+WHERE id = ?3 AND site_id = ?4
 `
 
 type PushedAlarmTransitionParams struct {
 	PushNotificationAt   *int64
 	PushNotificationJson *string
 	ID                   string
+	SiteID               string
 }
 
 // Records that a transition's push was sent, and what each device was sent
 func (q *Queries) PushedAlarmTransition(ctx context.Context, arg PushedAlarmTransitionParams) error {
-	_, err := q.exec(ctx, q.pushedAlarmTransitionStmt, pushedAlarmTransition, arg.PushNotificationAt, arg.PushNotificationJson, arg.ID)
+	_, err := q.exec(ctx, q.pushedAlarmTransitionStmt, pushedAlarmTransition,
+		arg.PushNotificationAt,
+		arg.PushNotificationJson,
+		arg.ID,
+		arg.SiteID,
+	)
 	return err
 }
 
 const siteAlarms = `-- name: SiteAlarms :many
 
-SELECT identity_id, alarm_type, state, transition_id, since, active_since, notified_at FROM alarms ORDER BY identity_id, alarm_type LIMIT 10000
+SELECT site_id, identity_id, alarm_type, state, transition_id, since, active_since, notified_at FROM alarms WHERE site_id = ?1 ORDER BY identity_id, alarm_type LIMIT 10000
 `
+
+type SiteAlarmsParams struct {
+	SiteID string
+}
 
 // -----
 // READ
 // ------
-// Every alarm machine of the site, which a check reads in its transaction
-func (q *Queries) SiteAlarms(ctx context.Context) ([]*Alarm, error) {
-	rows, err := q.query(ctx, q.siteAlarmsStmt, siteAlarms)
+// Every alarm machine of a site, which a check reads in its transaction
+func (q *Queries) SiteAlarms(ctx context.Context, arg SiteAlarmsParams) ([]*Alarm, error) {
+	rows, err := q.query(ctx, q.siteAlarmsStmt, siteAlarms, arg.SiteID)
 	if err != nil {
 		return nil, err
 	}
@@ -363,6 +397,7 @@ func (q *Queries) SiteAlarms(ctx context.Context) ([]*Alarm, error) {
 	for rows.Next() {
 		var i Alarm
 		if err := rows.Scan(
+			&i.SiteID,
 			&i.IdentityID,
 			&i.AlarmType,
 			&i.State,
@@ -385,12 +420,16 @@ func (q *Queries) SiteAlarms(ctx context.Context) ([]*Alarm, error) {
 }
 
 const siteSnoozes = `-- name: SiteSnoozes :many
-SELECT identity_id, alarm_type, state, transition_id, since, until FROM snoozes ORDER BY identity_id, alarm_type LIMIT 10000
+SELECT site_id, identity_id, alarm_type, state, transition_id, since, until FROM snoozes WHERE site_id = ?1 ORDER BY identity_id, alarm_type LIMIT 10000
 `
 
-// Every snooze machine of the site, which a check reads in its transaction
-func (q *Queries) SiteSnoozes(ctx context.Context) ([]*Snooze, error) {
-	rows, err := q.query(ctx, q.siteSnoozesStmt, siteSnoozes)
+type SiteSnoozesParams struct {
+	SiteID string
+}
+
+// Every snooze machine of a site, which a check reads in its transaction
+func (q *Queries) SiteSnoozes(ctx context.Context, arg SiteSnoozesParams) ([]*Snooze, error) {
+	rows, err := q.query(ctx, q.siteSnoozesStmt, siteSnoozes, arg.SiteID)
 	if err != nil {
 		return nil, err
 	}
@@ -399,6 +438,7 @@ func (q *Queries) SiteSnoozes(ctx context.Context) ([]*Snooze, error) {
 	for rows.Next() {
 		var i Snooze
 		if err := rows.Scan(
+			&i.SiteID,
 			&i.IdentityID,
 			&i.AlarmType,
 			&i.State,
@@ -419,30 +459,28 @@ func (q *Queries) SiteSnoozes(ctx context.Context) ([]*Snooze, error) {
 	return items, nil
 }
 
-const snoozeTransitionDaysWrittenSince = `-- name: SnoozeTransitionDaysWrittenSince :many
-SELECT DISTINCT CAST(occurred_at / 86400000 AS INTEGER) AS day FROM snooze_transitions
-WHERE updated_at >= ?1 AND occurred_at < ?2 ORDER BY 1 LIMIT 5000
+const sitesWithMachinesOn = `-- name: SitesWithMachinesOn :many
+SELECT site_id FROM alarms WHERE state <> 'inactive'
+UNION
+SELECT site_id FROM snoozes WHERE state <> 'awake'
+LIMIT 100000
 `
 
-type SnoozeTransitionDaysWrittenSinceParams struct {
-	Since  int64
-	Before int64
-}
-
-// The UTC days, as AlarmTransitionDaysWrittenSince, of the snooze transitions
-func (q *Queries) SnoozeTransitionDaysWrittenSince(ctx context.Context, arg SnoozeTransitionDaysWrittenSinceParams) ([]int64, error) {
-	rows, err := q.query(ctx, q.snoozeTransitionDaysWrittenSinceStmt, snoozeTransitionDaysWrittenSince, arg.Since, arg.Before)
+// The sites with an alarm machine that is not inactive, or a snooze machine that is not awake: those the checker must
+// check though no alarm of theirs is on, as one was turned off while it was active
+func (q *Queries) SitesWithMachinesOn(ctx context.Context) ([]string, error) {
+	rows, err := q.query(ctx, q.sitesWithMachinesOnStmt, sitesWithMachinesOn)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []int64
+	var items []string
 	for rows.Next() {
-		var day int64
-		if err := rows.Scan(&day); err != nil {
+		var site_id string
+		if err := rows.Scan(&site_id); err != nil {
 			return nil, err
 		}
-		items = append(items, day)
+		items = append(items, site_id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -454,22 +492,24 @@ func (q *Queries) SnoozeTransitionDaysWrittenSince(ctx context.Context, arg Snoo
 }
 
 const snoozeTransitionsOfRange = `-- name: SnoozeTransitionsOfRange :many
-SELECT id, identity_id, alarm_type, state, reason, until, occurred_at, ended_at, updated_at FROM snooze_transitions
-WHERE occurred_at >= ?1 AND occurred_at < ?2
-    AND (CAST(?3 AS INTEGER) IS NULL OR identity_id = ?3)
-ORDER BY occurred_at DESC, id DESC LIMIT CAST(?4 AS INTEGER)
+SELECT id, site_id, identity_id, alarm_type, state, reason, until, occurred_at, ended_at FROM snooze_transitions
+WHERE site_id = ?1 AND occurred_at >= ?2 AND occurred_at < ?3
+    AND (CAST(?4 AS INTEGER) IS NULL OR identity_id = ?4)
+ORDER BY occurred_at DESC, id DESC LIMIT CAST(?5 AS INTEGER)
 `
 
 type SnoozeTransitionsOfRangeParams struct {
+	SiteID     string
 	From       int64
 	To         int64
 	IdentityID *int64
 	Limit      int64
 }
 
-// The snooze transitions that occurred from From to before To, of one identity or, with none, of the site, the newest first
+// A site's snooze transitions that occurred from From to before To, of one identity or, with none, of all, the newest first
 func (q *Queries) SnoozeTransitionsOfRange(ctx context.Context, arg SnoozeTransitionsOfRangeParams) ([]*SnoozeTransition, error) {
 	rows, err := q.query(ctx, q.snoozeTransitionsOfRangeStmt, snoozeTransitionsOfRange,
+		arg.SiteID,
 		arg.From,
 		arg.To,
 		arg.IdentityID,
@@ -484,6 +524,7 @@ func (q *Queries) SnoozeTransitionsOfRange(ctx context.Context, arg SnoozeTransi
 		var i SnoozeTransition
 		if err := rows.Scan(
 			&i.ID,
+			&i.SiteID,
 			&i.IdentityID,
 			&i.AlarmType,
 			&i.State,
@@ -491,7 +532,6 @@ func (q *Queries) SnoozeTransitionsOfRange(ctx context.Context, arg SnoozeTransi
 			&i.Until,
 			&i.OccurredAt,
 			&i.EndedAt,
-			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -509,10 +549,10 @@ func (q *Queries) SnoozeTransitionsOfRange(ctx context.Context, arg SnoozeTransi
 const upsertAlarm = `-- name: UpsertAlarm :exec
 
 
-INSERT INTO alarms (identity_id, alarm_type, state, transition_id, since, active_since, notified_at)
+INSERT INTO alarms (site_id, identity_id, alarm_type, state, transition_id, since, active_since, notified_at)
 VALUES (?1, ?2, ?3, ?4, ?5,
-    ?6, ?7)
-ON CONFLICT (identity_id, alarm_type) DO UPDATE SET
+    ?6, ?7, ?8)
+ON CONFLICT (site_id, identity_id, alarm_type) DO UPDATE SET
     state = excluded.state,
     transition_id = excluded.transition_id,
     since = excluded.since,
@@ -521,6 +561,7 @@ ON CONFLICT (identity_id, alarm_type) DO UPDATE SET
 `
 
 type UpsertAlarmParams struct {
+	SiteID       string
 	IdentityID   int64
 	AlarmType    string
 	State        string
@@ -530,14 +571,16 @@ type UpsertAlarmParams struct {
 	NotifiedAt   int64
 }
 
-// The alarm and snooze machines of the site's identities (docs/alarms.md). Only data/db writes them, each transition
-// in one transaction with its machine's row.
+// The alarm and snooze machines of each site's identities (docs/alarms.md). Only data/db writes them, each transition
+// in one transaction with its machine's row. Each query is of one site, but those that find or delete rows of every
+// site for the server's upkeep.
 // -----
 // CREATE
 // ------
 // Keeps an alarm machine's state, with its open transition
 func (q *Queries) UpsertAlarm(ctx context.Context, arg UpsertAlarmParams) error {
 	_, err := q.exec(ctx, q.upsertAlarmStmt, upsertAlarm,
+		arg.SiteID,
 		arg.IdentityID,
 		arg.AlarmType,
 		arg.State,
@@ -550,9 +593,10 @@ func (q *Queries) UpsertAlarm(ctx context.Context, arg UpsertAlarmParams) error 
 }
 
 const upsertSnooze = `-- name: UpsertSnooze :exec
-INSERT INTO snoozes (identity_id, alarm_type, state, transition_id, since, until)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-ON CONFLICT (identity_id, alarm_type) DO UPDATE SET
+INSERT INTO snoozes (site_id, identity_id, alarm_type, state, transition_id, since, until)
+VALUES (?1, ?2, ?3, ?4, ?5,
+    ?6, ?7)
+ON CONFLICT (site_id, identity_id, alarm_type) DO UPDATE SET
     state = excluded.state,
     transition_id = excluded.transition_id,
     since = excluded.since,
@@ -560,6 +604,7 @@ ON CONFLICT (identity_id, alarm_type) DO UPDATE SET
 `
 
 type UpsertSnoozeParams struct {
+	SiteID       string
 	IdentityID   int64
 	AlarmType    string
 	State        string
@@ -571,6 +616,7 @@ type UpsertSnoozeParams struct {
 // Keeps a snooze machine's state, with its open transition
 func (q *Queries) UpsertSnooze(ctx context.Context, arg UpsertSnoozeParams) error {
 	_, err := q.exec(ctx, q.upsertSnoozeStmt, upsertSnooze,
+		arg.SiteID,
 		arg.IdentityID,
 		arg.AlarmType,
 		arg.State,

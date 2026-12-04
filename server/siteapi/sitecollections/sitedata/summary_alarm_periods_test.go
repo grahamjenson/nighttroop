@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/data/sql/sqltiming"
 	"nighttroop.t1d.nz/models/sitemodels"
@@ -47,8 +48,10 @@ func TestSummaryAlarmPeriods(t *testing.T) {
 	// The identity snoozed its low 100 minutes ago for 30 minutes, and its urgent low after the urgent low's period, and
 	// another identity its own low from 110 minutes ago, each as the site's Snooze button does
 	snooze := func(identity int64, alarm alarms.Type, from, forMinutes int) {
-		_, err := db.SnoozeAlarms(ctx, q, identity, []alarms.Type{alarm}, at(from), at(from-forMinutes), alarms.BySite)
-		require.NoError(t, err)
+		require.NoError(t, siteContext.ControlDB.WriteAlarms(ctx, func(alarmsQ *alarmsdb.Queries) error {
+			_, err := db.SnoozeAlarms(ctx, alarmsQ, siteContext.SiteID, identity, []alarms.Type{alarm}, at(from), at(from-forMinutes), alarms.BySite)
+			return err
+		}))
 	}
 	me := siteContext.IdentityModel.ID
 	snooze(me, alarms.UrgentLow, 60, 30)
@@ -105,13 +108,13 @@ func TestSummaryAlarmPeriods(t *testing.T) {
 // ended: at its until, as a new snooze took its place, or as an urgent alarm woke it. One not ended is until its
 // until, or now, 180.
 func TestSnoozedParts(t *testing.T) {
-	transition := func(alarm string, state alarms.SnoozeState, at, until int64, ended *int64) *sitedb.SnoozeTransition {
-		return &sitedb.SnoozeTransition{AlarmType: alarm, State: string(state), OccurredAt: at, Until: &until, EndedAt: ended}
+	transition := func(alarm string, state alarms.SnoozeState, at, until int64, ended *int64) *alarmsdb.SnoozeTransition {
+		return &alarmsdb.SnoozeTransition{AlarmType: alarm, State: string(state), OccurredAt: at, Until: &until, EndedAt: ended}
 	}
-	snooze := func(at, until int64) *sitedb.SnoozeTransition {
+	snooze := func(at, until int64) *alarmsdb.SnoozeTransition {
 		return transition("low", alarms.Asleep, at, until, &until)
 	}
-	cut := func(at, until, ended int64) *sitedb.SnoozeTransition {
+	cut := func(at, until, ended int64) *alarmsdb.SnoozeTransition {
 		return transition("low", alarms.Asleep, at, until, &ended)
 	}
 	part := func(from, to int64) sitemodels.SummaryAlarmSnooze {
@@ -119,22 +122,22 @@ func TestSnoozedParts(t *testing.T) {
 	}
 	tests := []struct {
 		name   string
-		events []*sitedb.SnoozeTransition
+		events []*alarmsdb.SnoozeTransition
 		want   []sitemodels.SummaryAlarmSnooze
 	}{
-		{"a snooze inside the period", []*sitedb.SnoozeTransition{snooze(120, 150)}, []sitemodels.SummaryAlarmSnooze{part(120, 150)}},
-		{"a snooze that starts before the period", []*sitedb.SnoozeTransition{snooze(80, 130)}, []sitemodels.SummaryAlarmSnooze{part(100, 130)}},
-		{"a snooze that ends after the period", []*sitedb.SnoozeTransition{snooze(170, 230)}, []sitemodels.SummaryAlarmSnooze{part(170, 200)}},
-		{"a snooze over all of the period", []*sitedb.SnoozeTransition{snooze(50, 250)}, []sitemodels.SummaryAlarmSnooze{part(100, 200)}},
-		{"a snooze that ended before the period, and one made after it", []*sitedb.SnoozeTransition{snooze(50, 100), snooze(200, 230)}, []sitemodels.SummaryAlarmSnooze{}},
-		{"a snooze of another alarm", []*sitedb.SnoozeTransition{transition("urgent_low", alarms.Asleep, 120, 150, nil)}, []sitemodels.SummaryAlarmSnooze{}},
-		{"an awake state is not a snooze", []*sitedb.SnoozeTransition{transition("low", alarms.Awake, 120, 0, nil)}, []sitemodels.SummaryAlarmSnooze{}},
-		{"two snoozes", []*sitedb.SnoozeTransition{snooze(110, 130), snooze(150, 170)}, []sitemodels.SummaryAlarmSnooze{part(110, 130), part(150, 170)}},
-		{"a second snooze as the first ends is one part", []*sitedb.SnoozeTransition{snooze(110, 130), snooze(130, 160)}, []sitemodels.SummaryAlarmSnooze{part(110, 160)}},
-		{"a second snooze takes the place of the first", []*sitedb.SnoozeTransition{cut(110, 190, 120), snooze(120, 150)}, []sitemodels.SummaryAlarmSnooze{part(110, 150)}},
-		{"a snooze woken by an urgent alarm", []*sitedb.SnoozeTransition{cut(110, 190, 140)}, []sitemodels.SummaryAlarmSnooze{part(110, 140)}},
-		{"a snooze not ended is until now", []*sitedb.SnoozeTransition{transition("low", alarms.Asleep, 150, 250, nil)}, []sitemodels.SummaryAlarmSnooze{part(150, 180)}},
-		{"a snooze not ended after its until is until it", []*sitedb.SnoozeTransition{transition("low", alarms.Asleep, 150, 170, nil)}, []sitemodels.SummaryAlarmSnooze{part(150, 170)}},
+		{"a snooze inside the period", []*alarmsdb.SnoozeTransition{snooze(120, 150)}, []sitemodels.SummaryAlarmSnooze{part(120, 150)}},
+		{"a snooze that starts before the period", []*alarmsdb.SnoozeTransition{snooze(80, 130)}, []sitemodels.SummaryAlarmSnooze{part(100, 130)}},
+		{"a snooze that ends after the period", []*alarmsdb.SnoozeTransition{snooze(170, 230)}, []sitemodels.SummaryAlarmSnooze{part(170, 200)}},
+		{"a snooze over all of the period", []*alarmsdb.SnoozeTransition{snooze(50, 250)}, []sitemodels.SummaryAlarmSnooze{part(100, 200)}},
+		{"a snooze that ended before the period, and one made after it", []*alarmsdb.SnoozeTransition{snooze(50, 100), snooze(200, 230)}, []sitemodels.SummaryAlarmSnooze{}},
+		{"a snooze of another alarm", []*alarmsdb.SnoozeTransition{transition("urgent_low", alarms.Asleep, 120, 150, nil)}, []sitemodels.SummaryAlarmSnooze{}},
+		{"an awake state is not a snooze", []*alarmsdb.SnoozeTransition{transition("low", alarms.Awake, 120, 0, nil)}, []sitemodels.SummaryAlarmSnooze{}},
+		{"two snoozes", []*alarmsdb.SnoozeTransition{snooze(110, 130), snooze(150, 170)}, []sitemodels.SummaryAlarmSnooze{part(110, 130), part(150, 170)}},
+		{"a second snooze as the first ends is one part", []*alarmsdb.SnoozeTransition{snooze(110, 130), snooze(130, 160)}, []sitemodels.SummaryAlarmSnooze{part(110, 160)}},
+		{"a second snooze takes the place of the first", []*alarmsdb.SnoozeTransition{cut(110, 190, 120), snooze(120, 150)}, []sitemodels.SummaryAlarmSnooze{part(110, 150)}},
+		{"a snooze woken by an urgent alarm", []*alarmsdb.SnoozeTransition{cut(110, 190, 140)}, []sitemodels.SummaryAlarmSnooze{part(110, 140)}},
+		{"a snooze not ended is until now", []*alarmsdb.SnoozeTransition{transition("low", alarms.Asleep, 150, 250, nil)}, []sitemodels.SummaryAlarmSnooze{part(150, 180)}},
+		{"a snooze not ended after its until is until it", []*alarmsdb.SnoozeTransition{transition("low", alarms.Asleep, 150, 170, nil)}, []sitemodels.SummaryAlarmSnooze{part(150, 170)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

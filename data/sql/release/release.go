@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/gen"
 	"nighttroop.t1d.nz/data/sql/jobsdb"
@@ -32,6 +33,7 @@ var DBs = []DB{
 	{"sitedb", sitedb.Migrations, sitedb.OpenInMemorySqliteDB, sitedb.MigrateUp, sitedb.Schema},
 	{"jobsdb", jobsdb.Migrations, jobsdb.OpenInMemorySqliteDB, jobsdb.MigrateUp, jobsdb.Schema},
 	{"logsdb", logsdb.Migrations, logsdb.OpenInMemorySqliteDB, logsdb.MigrateUp, logsdb.Schema},
+	{"alarmsdb", alarmsdb.Migrations, alarmsdb.OpenInMemorySqliteDB, alarmsdb.MigrateUp, alarmsdb.Schema},
 }
 
 const header = "-- The schema of this DB as of the last production release; see docs/migrations.md.\n" +

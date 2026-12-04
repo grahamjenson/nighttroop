@@ -116,7 +116,7 @@ func (r *rig) credential() {
 // pushed are the alarm transitions of the rig's time that were pushed, all the first identity's, as "alarm
 // push_notification_json"
 func (r *rig) pushed() []string {
-	rows, err := db.AlarmTransitions(r.t.Context(), r.db, r.now.UnixMilli(), r.now.UnixMilli()+1, nil, 100)
+	rows, err := db.AlarmTransitions(r.t.Context(), r.alarms, r.site, r.now.UnixMilli(), r.now.UnixMilli()+1, nil, 100)
 	require.NoError(r.t, err)
 	var all []string
 	for _, row := range rows {

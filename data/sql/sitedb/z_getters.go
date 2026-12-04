@@ -106,31 +106,6 @@ func (m Activity) GetCreatedByIdentityName() string {
 	return m.CreatedByIdentityName
 }
 
-// GetIdentityID returns the IdentityID value.
-func (m Alarm) GetIdentityID() int64 {
-	return m.IdentityID
-}
-
-// GetID returns the ID value.
-func (m AlarmTransition) GetID() string {
-	return m.ID
-}
-
-// GetIdentityID returns the IdentityID value.
-func (m AlarmTransition) GetIdentityID() int64 {
-	return m.IdentityID
-}
-
-// GetOccurredAt returns the OccurredAt value.
-func (m AlarmTransition) GetOccurredAt() int64 {
-	return m.OccurredAt
-}
-
-// GetUpdatedAt returns the UpdatedAt value.
-func (m AlarmTransition) GetUpdatedAt() int64 {
-	return m.UpdatedAt
-}
-
 // GetDate returns the Date value.
 func (m ColdDay) GetDate() string {
 	return m.Date
@@ -1014,31 +989,6 @@ func (m ProfileSwitchesVw) GetCreatedByDeviceName() *string {
 // GetCreatedByIdentityName returns the CreatedByIdentityName value.
 func (m ProfileSwitchesVw) GetCreatedByIdentityName() *string {
 	return m.CreatedByIdentityName
-}
-
-// GetIdentityID returns the IdentityID value.
-func (m Snooze) GetIdentityID() int64 {
-	return m.IdentityID
-}
-
-// GetID returns the ID value.
-func (m SnoozeTransition) GetID() string {
-	return m.ID
-}
-
-// GetIdentityID returns the IdentityID value.
-func (m SnoozeTransition) GetIdentityID() int64 {
-	return m.IdentityID
-}
-
-// GetOccurredAt returns the OccurredAt value.
-func (m SnoozeTransition) GetOccurredAt() int64 {
-	return m.OccurredAt
-}
-
-// GetUpdatedAt returns the UpdatedAt value.
-func (m SnoozeTransition) GetUpdatedAt() int64 {
-	return m.UpdatedAt
 }
 
 // GetID returns the ID value.

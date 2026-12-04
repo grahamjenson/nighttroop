@@ -16,6 +16,7 @@ import (
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/events"
 	"nighttroop.t1d.nz/data/retention"
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/server"
@@ -118,8 +119,8 @@ func TestSummaryEventsOnAlarmChanges(t *testing.T) {
 		}
 	}
 	at := time.Now().UnixMilli()
-	require.NoError(t, s.site.SiteDB.Queries().UpsertAlarm(t.Context(), sitedb.UpsertAlarmParams{
-		IdentityID: pwd, AlarmType: string(alarms.UrgentLow), State: string(alarms.Alerting), TransitionID: "started", Since: at, ActiveSince: at, NotifiedAt: at}))
+	require.NoError(t, s.controlDB.Alarms.Queries.UpsertAlarm(t.Context(), alarmsdb.UpsertAlarmParams{
+		SiteID: subdomain, IdentityID: pwd, AlarmType: string(alarms.UrgentLow), State: string(alarms.Alerting), TransitionID: "started", Since: at, ActiveSince: at, NotifiedAt: at}))
 	stream := s.stream(consts.FIRST_PWD_NAME, consts.IdentityRoleDevicePWDPhone, "/data/summary/events")
 
 	// Another identity's alarm changing is not streamed; snoozing its own is, as the summary has its alarms: its snooze

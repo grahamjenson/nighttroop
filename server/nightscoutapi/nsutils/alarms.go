@@ -8,7 +8,7 @@ import (
 
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/events"
-	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/httputils"
 )
@@ -45,9 +45,9 @@ func SnoozeAlarms(siteContext *httputils.SiteContext, identityID int64, level al
 	if len(types) == 0 {
 		return true
 	}
-	var snoozed []*sitedb.Snooze
-	err := siteContext.SiteDB.Write(ctx, func(q *sitedb.Queries) (err error) {
-		snoozed, err = db.SnoozeAlarms(ctx, q, identityID, types, now.UnixMilli(), now.Add(silence).UnixMilli(), alarms.ByNightscout)
+	var snoozed []*alarmsdb.Snooze
+	err := controlDB.WriteAlarms(ctx, func(q *alarmsdb.Queries) (err error) {
+		snoozed, err = db.SnoozeAlarms(ctx, q, siteID, identityID, types, now.UnixMilli(), now.Add(silence).UnixMilli(), alarms.ByNightscout)
 		return err
 	})
 	if err != nil {

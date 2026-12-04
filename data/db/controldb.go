@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"nighttroop.t1d.nz/data/replica"
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/livedb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
@@ -30,6 +31,9 @@ type ControlDB struct {
 
 	Jobs *JobsDB
 	Logs *LogsDB
+	// Alarms are each site's alarm and snooze machines and their transitions. It is not backed up, as a transition is
+	// kept only 90 days and a machine is remade by the next check (docs/alarms.md).
+	Alarms *alarmsdb.DB
 	// Live is what the server keeps only while it runs, like each identity's alarms
 	Live *livedb.DB
 
@@ -80,17 +84,23 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 		return nil, err
 	}
 
+	alarms, err := openDisposable(ctx, alarmsdb.GetPath(serverConfig), func() (*alarmsdb.DB, error) { return alarmsdb.NewDB(ctx, serverConfig) })
+	if err != nil {
+		return nil, fmt.Errorf("cannot open alarms db: %w", err)
+	}
+
 	live, err := livedb.NewDB(ctx, serverConfig)
 	if err != nil {
 		return nil, fmt.Errorf("cannot open live db: %w", err)
 	}
 
 	controlDB := &ControlDB{
-		DB:    rawDB,
-		Jobs:  jobs,
-		Logs:  logs,
-		Live:  live,
-		sites: openSites{bySubdomain: map[string]*SiteDB{}},
+		DB:     rawDB,
+		Jobs:   jobs,
+		Logs:   logs,
+		Alarms: alarms,
+		Live:   live,
+		sites:  openSites{bySubdomain: map[string]*SiteDB{}},
 	}
 
 	// Without a control admin the server starts in setup, see control_setup.go
@@ -213,6 +223,10 @@ func (db *ControlDB) Close() error {
 
 	if err := db.Logs.Close(); err != nil {
 		slog.Error("Failed to close logs db", "error", err)
+	}
+
+	if err := db.Alarms.Close(); err != nil {
+		slog.Error("Failed to close alarms db", "error", err)
 	}
 
 	if err := db.Live.Close(); err != nil {

@@ -585,73 +585,6 @@ CREATE TABLE general_settings (
     updated_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
 ) STRICT;
 
--- The alarms and snoozes of each identity are state machines (docs/alarms.md). alarms and snoozes are each machine's
--- current state, one row an identity and alarm type, and alarm_transitions and snooze_transitions are each state it
--- was in, one row a transition. A transition closes the open row of its machine (ended_at) and opens a new one with no
--- ended_at, in one transaction with the machine's row. A state and a reason are not a list here, so a new one needs no
--- migration: utils/alarms lists them, and only data/db writes them. The alarm type is as the code names it.
-
--- alarms are the current state of each alarm machine: inactive, alerting, snoozed or quiet. active_since is when the
--- alarm last became active, or 0 while it is inactive, and notified_at is when it last notified, kept while it is
--- inactive, so one that starts again soon is not notified sooner than its repeat.
-CREATE TABLE alarms (
-    identity_id INTEGER NOT NULL CHECK(identity_id >= 0),
-    alarm_type TEXT NOT NULL CHECK(length(alarm_type) BETWEEN 1 AND 32),
-    state TEXT NOT NULL CHECK(length(state) BETWEEN 1 AND 32),
-    -- The open row of alarm_transitions, which is this state
-    transition_id TEXT NOT NULL CHECK(length(transition_id) <= 36),
-    since INTEGER NOT NULL CHECK(since BETWEEN 0 AND 253402300799999),
-    active_since INTEGER NOT NULL CHECK(active_since BETWEEN 0 AND 253402300799999),
-    notified_at INTEGER NOT NULL CHECK(notified_at BETWEEN 0 AND 253402300799999),
-    PRIMARY KEY (identity_id, alarm_type)
-) STRICT;
-
--- alarm_transitions are each state of each alarm machine, from occurred_at until ended_at. The reason is why it went
--- to the state: rule, off, snooze, louder or repeat. details_json is the rule and its values, for an active state.
--- push_notification_json is the push the transition sends, written with it, then what each device was sent, and
--- push_notification_at is when it was sent. Rows are kept 7 days, and an open one until it is closed, then are only
--- in their day's 'alarm_transitions' cold day.
-CREATE TABLE alarm_transitions (
-    id TEXT PRIMARY KEY CHECK(length(id) <= 36),
-    identity_id INTEGER NOT NULL,
-    alarm_type TEXT NOT NULL CHECK(length(alarm_type) BETWEEN 1 AND 32),
-    state TEXT NOT NULL CHECK(length(state) BETWEEN 1 AND 32),
-    reason TEXT NOT NULL CHECK(length(reason) BETWEEN 1 AND 32),
-    details_json TEXT CHECK(length(details_json) <= 2048 AND json_valid(details_json)),
-    push_notification_json TEXT CHECK(length(push_notification_json) <= 2048 AND json_valid(push_notification_json)),
-    push_notification_at INTEGER CHECK(push_notification_at BETWEEN 0 AND 253402300799999),
-    occurred_at INTEGER NOT NULL CHECK(occurred_at BETWEEN 0 AND 253402300799999),
-    ended_at INTEGER CHECK(ended_at BETWEEN 0 AND 253402300799999),
-    updated_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
-) STRICT;
-
--- snoozes are the current state of each snooze machine: awake, or snoozed until until
-CREATE TABLE snoozes (
-    identity_id INTEGER NOT NULL CHECK(identity_id >= 0),
-    alarm_type TEXT NOT NULL CHECK(length(alarm_type) BETWEEN 1 AND 32),
-    state TEXT NOT NULL CHECK(length(state) BETWEEN 1 AND 32),
-    -- The open row of snooze_transitions, which is this state
-    transition_id TEXT NOT NULL CHECK(length(transition_id) <= 36),
-    since INTEGER NOT NULL CHECK(since BETWEEN 0 AND 253402300799999),
-    until INTEGER NOT NULL CHECK(until BETWEEN 0 AND 253402300799999),
-    PRIMARY KEY (identity_id, alarm_type)
-) STRICT;
-
--- snooze_transitions are each state of each snooze machine, from occurred_at until ended_at. The reason is why it went
--- to the state: site or nightscout for a snooze, expired or woken for awake. until is when a snooze ends, if nothing
--- ends it first. Rows are kept as alarm_transitions are, in their day's 'snooze_transitions' cold day.
-CREATE TABLE snooze_transitions (
-    id TEXT PRIMARY KEY CHECK(length(id) <= 36),
-    identity_id INTEGER NOT NULL,
-    alarm_type TEXT NOT NULL CHECK(length(alarm_type) BETWEEN 1 AND 32),
-    state TEXT NOT NULL CHECK(length(state) BETWEEN 1 AND 32),
-    reason TEXT NOT NULL CHECK(length(reason) BETWEEN 1 AND 32),
-    until INTEGER CHECK(until BETWEEN 0 AND 253402300799999),
-    occurred_at INTEGER NOT NULL CHECK(occurred_at BETWEEN 0 AND 253402300799999),
-    ended_at INTEGER CHECK(ended_at BETWEEN 0 AND 253402300799999),
-    updated_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
-) STRICT;
-
 -- cold_days are a site's days in their small form, each kind of data of a UTC day in one row: a series, such as
 -- 'glucose', is one number a step of the day. Its rows are packaged into it, then deleted once they are old (see
 -- docs/retention.md and data/retention). body is packed bytes, as small as they can be made, not JSON. Its first
@@ -686,9 +619,6 @@ CREATE INDEX profile_switches_occurred_at_idx ON profile_switches(occurred_at, d
 CREATE INDEX event_groups_occurred_at_idx ON event_groups(occurred_at, deleted_at);
 CREATE INDEX device_reports_occurred_at_idx ON device_reports(occurred_at);
 CREATE INDEX profile_presets_occurred_at_idx ON profile_presets(occurred_at);
--- An identity's, or the site's, transitions of a time range, and those old enough to delete
-CREATE INDEX alarm_transitions_occurred_at_idx ON alarm_transitions(occurred_at, identity_id);
-CREATE INDEX snooze_transitions_occurred_at_idx ON snooze_transitions(occurred_at, identity_id);
 CREATE INDEX food_presets_created_at_idx ON food_presets(created_at);
 
 -- LastModifiedCollections takes the newest updated_at of each collection

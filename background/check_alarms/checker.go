@@ -1,18 +1,25 @@
 // Package check_alarms moves each identity's alarm and snooze machines (docs/alarms.md) as soon as something can
 // change them: an event of a write marks the site, a worker checks it at once, and a timer marks it again at its next
-// deadline. It writes each check's transitions in one transaction, then publishes them and sends their pushes.
+// deadline. A sweep each minute marks every site with an alarm on, or a machine not at rest, so a lost event, a failed
+// check or a rule that becomes true with no new data (no data) waits at most a minute. It writes each check's
+// transitions in one transaction of the alarms DB, then publishes them and sends their pushes.
 package check_alarms
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
 
+	"nighttroop.t1d.nz/background/cron"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/events"
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/models/sitemodels"
@@ -28,9 +35,12 @@ const (
 	// seriesLength is how long before now the series a check asks its rules of is: twice the longest alarm, so an
 	// alarm that waits its longest is known for as long again after the newest reading
 	seriesLength = 2 * settings.MaxAlarmMinutes * time.Minute
-	// recheck is the longest a site with an alarm on waits for its next check, as a rule such as no data becomes true
-	// with no new data, and the longest a failed check waits to be tried again
-	recheck = time.Minute
+	// sweep is how often every site with an alarm on, or a machine not at rest, is marked
+	sweep = time.Minute
+	// lateAfter is how long a site can wait for its check before the sweep warns of it: two sweeps
+	lateAfter = 2 * sweep
+	// checkTimeout is the longest one check runs, so a stuck one does not hold its worker
+	checkTimeout = 30 * time.Second
 	// workers is how many sites are checked at once
 	workers = 4
 )
@@ -57,11 +67,30 @@ func NewChecker(config *config.ServerConfig, controlDB *db.ControlDB) *Checker {
 	// A handler must not block its publisher, so it only marks the site
 	config.Events.SubscribeAll(func(event events.Event) {
 		switch event.Model.(type) {
-		case *sitedb.GlucoseReading, *sitedb.DeviceReport, *sitedb.Snooze, *sitemodels.Settings, *sitemodels.UserIdentity:
+		case *sitedb.GlucoseReading, *sitedb.DeviceReport, *alarmsdb.Snooze, *sitemodels.Settings, *sitemodels.UserIdentity:
 			checker.queue.mark(event.SiteID)
 		}
 	})
 	return checker
+}
+
+// SetupCron adds the sweep, which marks each site to check each minute and warns of those waiting too long, and the
+// trim of the transitions older than db.TransitionDays
+func (c *Checker) SetupCron(jobs cron.CronScheduler) {
+	jobs.AddFunc("SweepAlarms", fmt.Sprintf("@every %s", sweep), c.Sweep)
+	jobs.AddFunc("TrimAlarmTransitions", fmt.Sprintf("@every %ds", c.config.UpkeepIntervalInSeconds), func(ctx context.Context) error {
+		_, err := c.controlDB.TrimAlarmTransitions(ctx, c.now())
+		return err
+	})
+}
+
+// Sweep marks each site to check, and warns of the sites marked more than lateAfter ago and not yet checked, as their
+// alarms are late: the workers are stuck or too few
+func (c *Checker) Sweep(ctx context.Context) error {
+	if late := c.queue.waiting(time.Now().Add(-lateAfter)); len(late) > 0 {
+		slog.WarnContext(ctx, "Sites have waited too long for their alarms to be checked", "sites", len(late), "first", late[0], "after", lateAfter)
+	}
+	return c.markAll(ctx)
 }
 
 // Start starts the workers, and marks each site with an alarm on, as no timer is kept over a restart
@@ -104,24 +133,35 @@ func (c *Checker) CheckAll(ctx context.Context) error {
 	return err
 }
 
+// markAll marks each live site with an alarm turned on, from the control DB, and each site with a machine not at
+// rest, from the alarms DB: one that is no longer live, or whose alarms were turned off while one was active, is
+// checked so its machines go to rest. No site DB is opened to find them.
 func (c *Checker) markAll(ctx context.Context) error {
-	sites, err := c.controlDB.Queries.GetSiteIDsWithAlarms(ctx)
-	for _, siteID := range sites {
+	on, err := c.controlDB.Queries.GetSiteIDsWithAlarms(ctx)
+	moving, movingErr := c.controlDB.Alarms.Queries.SitesWithMachinesOn(ctx)
+	for _, siteID := range append(on, moving...) {
 		c.queue.mark(siteID)
 	}
-	return err
+	return errors.Join(err, movingErr)
 }
 
-// check checks a site the queue gave, then sets its timer to its next deadline, or to a minute on, after a failure,
-// to try again
-func (c *Checker) check(ctx context.Context, siteID string) error {
+// check checks a site the queue gave, for at most checkTimeout, then sets its timer to its next deadline. A check that
+// fails, or panics, is logged, and the next sweep marks the site again.
+func (c *Checker) check(ctx context.Context, siteID string) (err error) {
 	defer c.queue.done(siteID)
 	ctx = aslog.WithSite(ctx, siteID)
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("the check of site %s panicked: %v", siteID, r)
+			slog.ErrorContext(ctx, "A site's alarm check panicked", "panic", r, "stack", string(debug.Stack()))
+		}
+	}()
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
 	now := c.now()
 	deadline, err := c.CheckSite(ctx, siteID, now.UnixMilli())
 	if err != nil {
 		slog.ErrorContext(ctx, "A site's alarms cannot be checked", "error", err)
-		deadline = now.Add(recheck).UnixMilli()
 	}
 	when := time.Time{}
 	if deadline != 0 {
@@ -150,29 +190,27 @@ type changed struct {
 
 // CheckSite checks the alarms of a site at now, in ms, and is its next deadline, or 0 for none. The rules of each
 // enabled identity with an alarm on are asked of one series first, so the write does not wait on it. Then one write
-// transaction reads every machine of the site, steps each identity's, and writes the transitions, which are published,
-// and their pushes sent, once it commits. An identity that is disabled or gone has its alarms moved to inactive, with
-// no push.
+// transaction of the alarms DB reads every machine of the site, steps each identity's, and writes the transitions,
+// which are published, and their pushes sent, once it commits. An identity that is disabled or gone, or of a site that
+// is not live, has its alarms moved to inactive, with no push.
 func (c *Checker) CheckSite(ctx context.Context, siteID string, now int64) (int64, error) {
-	siteDB, site, err := c.controlDB.GetSite(ctx, siteID)
-	if err != nil || site == nil || siteDB == nil {
-		return 0, err
-	}
-	identities, err := c.controlDB.Queries.AllSiteIdentities(ctx, controldb.AllSiteIdentitiesParams{SiteID: siteID})
-	if err != nil {
-		return 0, err
-	}
-	people, skipped, err := c.people(ctx, siteDB, site, identities, now)
-	var deadline int64
-	for _, p := range people {
-		if len(p.on) > 0 {
-			deadline = time.UnixMilli(now).Add(recheck).UnixMilli()
+	people, skipped, err := map[int64]person{}, map[int64]bool{}, error(nil)
+	if _, live := c.controlDB.Queries.GetSite(ctx, controldb.GetSiteParams{ID: siteID}); !errors.Is(live, sql.ErrNoRows) {
+		siteDB, site, err := c.controlDB.GetSite(ctx, siteID)
+		if err != nil {
+			return 0, err
 		}
+		identities, err := c.controlDB.Queries.AllSiteIdentities(ctx, controldb.AllSiteIdentitiesParams{SiteID: siteID})
+		if err != nil {
+			return 0, err
+		}
+		people, skipped, err = c.people(ctx, siteDB, site, identities, now)
 	}
 
+	var deadline int64
 	var changes []changed
-	err = errors.Join(err, siteDB.Write(ctx, func(q *sitedb.Queries) error {
-		rows, err := db.ReadMachines(ctx, q)
+	err = errors.Join(err, c.controlDB.WriteAlarms(ctx, func(q *alarmsdb.Queries) error {
+		rows, err := db.ReadMachines(ctx, q, siteID)
 		if err != nil {
 			return err
 		}

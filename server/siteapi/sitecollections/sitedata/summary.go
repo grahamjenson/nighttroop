@@ -9,6 +9,7 @@ import (
 	"github.com/a-h/templ"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/events"
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/site_templ/site_summary_templ"
@@ -61,7 +62,7 @@ func (s *SummaryCollection) Watches(event events.Event, _ *httputils.SiteContext
 	switch event.Model.(type) {
 	case *sitedb.GlucoseReading, *sitedb.InsulinDose, *sitedb.FoodIntake, *sitedb.TempTarget, *sitedb.TempBasal,
 		*sitedb.DeviceReport, *sitedb.ProfileSwitch, *sitedb.ProfilePreset,
-		*sitedb.EventGroupsBundle, *sitedb.ProfilePresetBundle, *db.IdentityAlarm, *sitedb.Snooze:
+		*sitedb.EventGroupsBundle, *sitedb.ProfilePresetBundle, *db.IdentityAlarm, *alarmsdb.Snooze:
 		return true
 	}
 	return false
@@ -184,7 +185,7 @@ func getSummary(ctx context.Context, tx *siteapiutils.CollectionTx, hours int64,
 	if herr = addChanges(ctx, q, summary); herr != nil {
 		return nil, herr
 	}
-	alarms, err := db.IdentityAlarms(ctx, q, siteContext.IdentityModel.ID, true, time.Now().UnixMilli())
+	alarms, err := db.IdentityAlarms(ctx, siteContext.ControlDB.Alarms.Queries, siteContext.SiteID, siteContext.IdentityModel.ID, true, time.Now().UnixMilli())
 	if summary.Alarms, herr = apiutils.Searched(alarms, err, "summary alarms", apiutils.WithContext((&AlarmsCollection{}).ToModel, siteContext)); herr != nil {
 		return nil, herr
 	}
@@ -200,7 +201,7 @@ func addAlarmPeriods(ctx context.Context, q *sitedb.Queries, summary *sitemodels
 	now, values := time.Now(), siteContext.GetSettings().Values()
 	series := siteseries.Last(ctx, q, now.Sub(time.UnixMilli(summary.Since)), now, siteContext.GetSiteTimezone())
 	summary.AlarmPeriods = []sitemodels.SummaryAlarmPeriods{}
-	recorded, err := db.SnoozeTransitions(ctx, q, summary.Since-alarms.MaxSnooze.Milliseconds(), now.UnixMilli(), &siteContext.IdentityModel.ID, maxRows)
+	recorded, err := db.SnoozeTransitions(ctx, siteContext.ControlDB.Alarms.Queries, siteContext.SiteID, summary.Since-alarms.MaxSnooze.Milliseconds(), now.UnixMilli(), &siteContext.IdentityModel.ID, maxRows)
 	if err != nil {
 		slog.ErrorContext(ctx, "Error finding the summary's alarm snoozes", "error", err)
 		return apiutils.ErrInternalServerError
@@ -243,7 +244,7 @@ func addAlarmPeriods(ctx context.Context, q *sitedb.Queries, summary *sitemodels
 // oldest first, from an identity's snooze transitions, the newest first. A snooze is from when it was made until it
 // ended: at its until, as a new snooze took its place, or as an urgent alarm woke it. One not ended yet is until its
 // until, or now. Parts that meet are one.
-func snoozedParts(recorded []*sitedb.SnoozeTransition, alarm string, from, to, now int64) []sitemodels.SummaryAlarmSnooze {
+func snoozedParts(recorded []*alarmsdb.SnoozeTransition, alarm string, from, to, now int64) []sitemodels.SummaryAlarmSnooze {
 	parts := []sitemodels.SummaryAlarmSnooze{}
 	for _, snooze := range slices.Backward(recorded) {
 		if snooze.State != string(alarms.Asleep) || snooze.AlarmType != alarm {

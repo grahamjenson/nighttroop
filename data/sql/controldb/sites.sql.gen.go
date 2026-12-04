@@ -389,7 +389,7 @@ SELECT id FROM sites WHERE state = 'live' AND (
 )
 `
 
-// The live sites with an alarm turned on, for the site or for one of its enabled identities, which are checked periodically
+// The live sites with an alarm turned on, for the site or for one of its enabled identities, which the alarm sweep checks each minute
 func (q *Queries) GetSiteIDsWithAlarms(ctx context.Context) ([]string, error) {
 	rows, err := q.query(ctx, q.getSiteIDsWithAlarmsStmt, getSiteIDsWithAlarms)
 	if err != nil {

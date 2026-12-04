@@ -3,7 +3,7 @@ package sitemodels
 import (
 	"encoding/json"
 
-	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 )
 
 // AlarmEvent is one state of one of an identity's machines (docs/alarms.md): its alarm, or its alarm's snooze, was in
@@ -35,7 +35,7 @@ const (
 
 // AlarmEventFromAlarmTransition is the alarm event of an alarm transition, with the name of its identity from names,
 // if the site still has it
-func AlarmEventFromAlarmTransition(row *sitedb.AlarmTransition, names map[int64]string) *AlarmEvent {
+func AlarmEventFromAlarmTransition(row *alarmsdb.AlarmTransition, names map[int64]string) *AlarmEvent {
 	event := &AlarmEvent{ID: row.ID, IdentityID: row.IdentityID, IdentityName: nameOf(names, row.IdentityID), AlarmType: row.AlarmType, Machine: AlarmMachine,
 		State: row.State, Reason: row.Reason, PushNotificationAt: row.PushNotificationAt, OccurredAt: row.OccurredAt, EndedAt: row.EndedAt}
 	if row.DetailsJson != nil {
@@ -49,7 +49,7 @@ func AlarmEventFromAlarmTransition(row *sitedb.AlarmTransition, names map[int64]
 
 // AlarmEventFromSnoozeTransition is the alarm event of a snooze transition, with the name of its identity from names,
 // if the site still has it
-func AlarmEventFromSnoozeTransition(row *sitedb.SnoozeTransition, names map[int64]string) *AlarmEvent {
+func AlarmEventFromSnoozeTransition(row *alarmsdb.SnoozeTransition, names map[int64]string) *AlarmEvent {
 	return &AlarmEvent{ID: row.ID, IdentityID: row.IdentityID, IdentityName: nameOf(names, row.IdentityID), AlarmType: row.AlarmType, Machine: SnoozeMachine,
 		State: row.State, Reason: row.Reason, Until: row.Until, OccurredAt: row.OccurredAt, EndedAt: row.EndedAt}
 }

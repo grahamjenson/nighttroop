@@ -1292,6 +1292,7 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
 - An alarm that started and a snooze are each counted beside the interventions. A person must act on each of them.
   - The alarms are the alarm transitions of the signed in identity with the reason `rule` to a state that is not
     `inactive`. The snoozes are its `snoozed` snooze transitions. See "Alarm transitions".
+  - A transition is kept for 90 days. Thus a period that starts more than 90 days ago counts fewer alarms and snoozes.
   - An alarm of each type is counted, on the day and in the hour that it started. A repeat is not counted.
   - The alarms and snoozes of one identity do not show for another identity.
   - They are not in **Where interventions come back** or **Each intervention**.
@@ -2040,8 +2041,10 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 
 Each alarm of each identity is a state machine, and so is its snooze. See `docs/alarms.md`.
 
-- The site's DB keeps each machine's state (`alarms`, `snoozes`) and each state it was in (`alarm_transitions`,
-  `snooze_transitions`).
+- The alarms DB keeps each machine's state (`alarms`, `snoozes`) and each state it was in (`alarm_transitions`,
+  `snooze_transitions`), with the site of each row. It is not the site's DB.
+  - The alarms DB is on disk, and is not backed up. If it does not open, the server makes it again, empty.
+  - A restore of a site does not change its machines.
 - An alarm machine is `inactive`, `alerting`, `snoozed` or `quiet`.
   - `alerting`: the rule is true, and nothing stops it.
   - `snoozed`: the rule is true, and the identity snoozed the alarm.
@@ -2066,7 +2069,7 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
 - The alarm of an identity that is disabled goes to `inactive` (`off`), with no push.
 - Each identity has its own machines. Two identities with different settings can have different transitions for the
   same glucose.
-- When an identity snoozes an alarm, its snooze machine goes to `snoozed` at once, in the request's transaction.
+- When an identity snoozes an alarm, its snooze machine goes to `snoozed` at once, in its own transaction.
   - The snooze is at most 24 hours.
   - A snooze replaces the snooze before it of the same identity and alarm, which then ends.
   - The Snooze button of the alarm banner (`DELETE /data/alarms/{type}`) snoozes one alarm (`site`).
@@ -2082,23 +2085,28 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
 - The Alarm Events page shows the transitions of every identity to an admin. See "Alarm Events page".
 - The Interventions report counts the alarms that started and the snoozes of the signed in identity. See
   "Interventions report".
-- A transition is a row for 7 days. If `RETENTION_HOT_DAYS` is less than 7, it is a row for that number of days.
-  - An open transition is a row until it is closed, for any number of days.
-- A transition is of the UTC day that it started in.
-- After each UTC day ends, the server packages the day's transitions into one `cold_days` row of each kind,
-  `alarm_transitions` and `snooze_transitions`, the oldest first. This is not the day's `events` cold day.
-  - When a transition of a day changes, the server packages that day again.
-- Unless `RETENTION_DELETE_ROWS` is `false`, the server then deletes the rows older than those days. It deletes
-  only a row whose cold day was written after the row was last written, and never an open transition.
-  - When an open transition older than those days is closed, its cold day keeps its other transitions, and has the
-    transition as closed. Then the row is deleted.
-- If a day has more transitions than a cold day holds (16 KB packed), the cold day keeps the most important, as
-  many as fit, and says how many it does not have (`dropped`). The server logs a warning.
-  - The order: the transitions of the loudest alarm first, in the order of the alarm banner; then the repeats.
-  - In one group, the oldest are kept first.
-- A read of the transitions of a time range gives the rows and the transitions of the cold days, each one time, the
-  newest first, for the site or for one identity. It gives at most 1000.
+- A transition is kept for 90 days from when it started. Then the `TrimAlarmTransitions` job deletes it, as often as
+  `UPKEEP_INTERVAL_IN_SECONDS`.
+  - An open transition is kept until it is closed, for any number of days.
+  - The transitions are not packaged into cold days.
+- When a site is deleted, its machines and transitions are deleted.
+- A read of the transitions of a time range gives the newest first, for the site or for one identity. It gives at
+  most 1000.
   - The transitions are those that started in the time range.
+
+#### Alarm checks
+
+- An event of a write that can change the alarms marks the site: a glucose reading, a device status, a snooze, a
+  change of settings, an identity turned on or off. A worker checks the site at once.
+- After a check, the site has a timer at its next deadline: a repeat, or the end of a snooze.
+- Each minute, the `SweepAlarms` job marks each live site with an alarm on, and each site with a machine that is not
+  `inactive` or `awake`. It finds them with one query of the control DB and one of the alarms DB.
+  - Thus a site whose event was lost, a setting written through Nightscout v3, and a rule that becomes true with no
+    new data (no data) are checked in at most 1 minute.
+  - If a site waited more than 2 minutes for its check, the job logs a warning.
+- A check that fails or panics is logged. The next sweep checks the site again.
+- A check stops after 30 seconds.
+- The alarms of a site that is not live go to `inactive` (`off`), with no push.
 
 #### Alarm Events page
 
@@ -2111,7 +2119,7 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
   - A transition that is still open shows no duration.
   - The details are the rule and its values, the push and when it was sent, and the `until` of a snooze.
   - If the site no longer has the identity, the row shows the ID of the identity.
-- It shows the rows and the transitions of the cold days, each one time.
+- It shows the transitions of the last 90 days.
 - It shows 50 transitions. The pager moves through them (`limit`, at most 1000, and `skip`).
 - It pages through the newest 1000 transitions of each machine. After them, a page is empty.
 - If the site has no transition, the page says so.
@@ -3546,7 +3554,7 @@ device statuses harder:
     not read it.
   - Push Credentials and Push Devices have a provider (`apns`, `fcm`). Another provider is refused (400). If a row has
     another provider, no push is sent, and the push fails with an error.
-  - The site DB does not list the alarm types, and the live DB does not list the connection kinds. The site API
+  - The alarms DB does not list the alarm types, and the live DB does not list the connection kinds. The site API
     snoozes only an active alarm (404 for another).
 - A Caregiver device is for a carer's or follower's app, such as LoopFollow, Nightguard or T1D Carer. On the
   Nightscout API:

@@ -51,8 +51,9 @@ func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, 
 	// Trim the logs DB's tables to their newest rows
 	trim_logs.SetupCron(cron, config, controlDB.Logs)
 
-	// Check each identity's alarms as soon as a write can change them, and at their deadlines
+	// Check each identity's alarms as soon as a write can change them, and at their deadlines, with a sweep each minute
 	alarms := check_alarms.NewChecker(config, controlDB)
+	alarms.SetupCron(cron)
 	site_banners.SetupCron(cron, controlDB)
 
 	// Watch the server's CPU, memory and disk, warning the control site when one gets high
