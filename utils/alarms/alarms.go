@@ -270,7 +270,6 @@ type Result struct {
 // have the newest reading if there is any. It is called for each new reading, and periodically, so an alarm that waits on
 // time, like no data or a repeat, notifies without a new reading. It is an error if an alarm's settings are not
 // values its rule can have.
-// See docs/alarms.md#states
 func Check(alarms []Alarm, state State, s *sugarql.Series, now int64) (Result, error) {
 	turnedOn, active := map[Type]Alarm{}, map[Type]bool{}
 	for _, alarm := range alarms {

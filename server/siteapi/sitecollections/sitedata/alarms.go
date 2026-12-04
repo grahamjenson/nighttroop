@@ -57,7 +57,6 @@ func (s *AlarmsCollection) SearchHTMXResponse(models []*sitemodels.SiteAlarm, qu
 
 // DeleteRow snoozes the alarm for 30 minutes, as a soft delete: it stops alerting at once, and the checker stops it
 // alerting to the identity's other clients on its next check. The snooze is recorded in the site's alarm events.
-// See docs/alarms.md#snooze
 func (s *AlarmsCollection) DeleteRow(ctx context.Context, collectionTx *siteapiutils.CollectionTx, id string, siteContext *httputils.SiteContext) error {
 	snooze := livedb.SnoozeAlarmParams{SiteID: siteContext.SiteID, IdentityID: siteContext.IdentityModel.ID, Type: alarms.Type(id), Until: time.Now().Add(snoozeFor).UnixMilli()}
 	if err := collectionTx.Live().SnoozeAlarm(ctx, snooze); err != nil {

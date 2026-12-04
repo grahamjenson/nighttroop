@@ -22,7 +22,6 @@ import (
 // dirty at a version before running its migration, and refuses a dirty DB after. Each migration runs in one
 // transaction, so a DB dirty at version N had none of N applied: it is forced back to the version before N and migrated
 // again. A migration that fails gives an error naming the DB, the migration and why it failed.
-// See docs/data_layer.md#the-open-path
 func Up(name string, db *sql.DB, fsys fs.FS) error {
 	src, err := iofs.New(fsys, "migrations")
 	if err != nil {

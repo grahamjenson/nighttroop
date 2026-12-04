@@ -487,7 +487,6 @@ var treatmentEvents = []treatmentEvent{
 
 // treatmentTypeEvents are the kinds of event each type of treatment keeps, see sitemodels.EventGroupTypeKinds; its other
 // fields are dropped
-// See docs/nightscout_api.md#treatment-mapping
 var treatmentTypeEvents = func() map[nightscoutmodels.TreatmentEventType][]treatmentEvent {
 	byField := map[string]treatmentEvent{"glucose_reading_id": glucoseReadings, "insulin_dose_id": insulinDoses,
 		"food_intake_id": foodIntakes, "temp_basal_id": tempBasals, "temp_target_id": tempTargets,

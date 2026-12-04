@@ -1,18 +1,5 @@
 # Retention: hot rows and cold days
 
-```mermaid
-flowchart LR
-    write["An app or a person writes a record"] --> hot["Hot rows: the tables"]
-    hot -- "The site job packages the day" --> cold["cold_days"]
-    hot -- "Older than the hot days" --> deleted["The row is deleted"]
-    hot --> api["Nightscout API"]
-    cold --> api
-    hot --> reports["Reports"]
-    cold --> reports
-    hot --> pages["Data pages"]
-    cold --> storage["Cold Storage page"]
-```
-
 | Word | Meaning |
 | --- | --- |
 | **Hot row** | One row for each record, as the app sent it. |
@@ -104,21 +91,6 @@ in `data/db/package.go`.
 | The new cold day, read back, is not equal to what was built | Nothing is written. |
 
 ## When a row is deleted
-
-```mermaid
-flowchart TD
-    off{"Is RETENTION_DELETE_ROWS false?"} -- Yes --> stay["The row stays"]
-    off -- No --> old{"Is the row older than its hot days?"}
-    old -- No --> stay
-    old -- Yes --> packaged{"Was its cold day written after the row?"}
-    packaged -- No --> stay
-    packaged -- Yes --> kept{"Is it a row that is kept?"}
-    kept -- Yes --> stay
-    kept -- No --> wait{"Does it wait 24 hours?"}
-    wait -- No --> gone["The row is deleted"]
-    wait -- "Yes, and the cold day is 24 hours old" --> gone
-    wait -- "Yes, and the cold day is newer" --> later["A later run deletes it"]
-```
 
 - The rows that are kept, and the rows that wait, are in [The policy of each table](#the-policy-of-each-table).
 - The cold day of a treatment or event row is the day's `events` cold day. It is written last, after the series.

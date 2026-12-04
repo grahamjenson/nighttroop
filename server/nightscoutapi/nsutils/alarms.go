@@ -27,7 +27,6 @@ func AlarmGroup(t alarms.Type) string {
 // it snoozes the identity's alarms in that group up to that level, which the alarm checker stops alerting on its
 // next check, and records the snooze in the logs DB's events and each alarm's in the site's alarm events. It is a
 // write, so within the site's write limit, as each records an event; it is false when over it.
-// See docs/alarms.md#snooze
 func SnoozeAlarms(siteContext *httputils.SiteContext, identityID int64, level alarms.Level, group string, silenceMs int64) bool {
 	controlDB, siteID := siteContext.ControlDB, siteContext.SiteID
 	if allowed, _ := httputils.WithinRateLimitAll(siteContext.Config.RateLimiters.SitePOSTLimiter(siteID)); !allowed {

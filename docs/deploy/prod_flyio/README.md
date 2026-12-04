@@ -210,23 +210,6 @@ workflow reads `FLY_API_TOKEN`.
 
 ### If a deploy fails
 
-```mermaid
-flowchart TD
-    failed["The workflow failed"] --> started{"Did its Deploy step start?"}
-    started -- No --> prev["Old version serves. Fix, tag again."]
-    started -- Yes --> health{"Does /health answer ok?"}
-    health -- Yes --> ready["New version serves. Fix forward."]
-    health -- No --> logs["Sites are down. Read fly logs."]
-    logs --> err{"Does each start show an error?"}
-    err -- No --> wait["Start in progress. Wait."]
-    err -- Yes --> cause{"What is the cause?"}
-    cause -- "A secret or S3" --> fix["Fix it. Fly starts the server again."]
-    cause -- "The release" --> back["Roll back"]
-    back --> opens{"Is the old version healthy?"}
-    opens -- Yes --> check["Do Check that it works"]
-    opens -- No --> snap["Restore the snapshot, or release a fix"]
-```
-
 **Warning:** Fly does not go back to the previous version. If the new version is not healthy, the sites are down
 until you fix it.
 

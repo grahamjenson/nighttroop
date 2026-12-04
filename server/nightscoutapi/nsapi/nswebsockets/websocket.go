@@ -54,7 +54,6 @@ var identityRecheck = time.Minute
 // Websocket is Nightscout's live updates over Socket.IO at /socket.io/. A client emits authorize with its token
 // or API secret; one that can read joins DataReceivers, gets a dataUpdate with recent data, then one for each
 // change to the site's models, however it was written.
-// See docs/nightscout_api.md#sockets
 type Websocket struct {
 	config      *config.ServerConfig
 	controlDB   *db.ControlDB
@@ -185,7 +184,6 @@ func acknowledge(ack func(...any), reply any) {
 // decoded as M, is handled and the reply is the ack, unless handling it disconnected the socket. A socket that
 // handling has not granted access within authorizeWithin is closed, and one that handling disconnected or refused
 // maxAuthorizeAttempts times is refused.
-// See docs/nightscout_api.md#socket-lifecycle
 func onCredentials[M any](ws *Websocket, socket *socketio.Socket, event string, handle func(message M) (reply any, granted bool)) {
 	attempts := 0
 	var granted atomic.Bool
@@ -267,7 +265,6 @@ func (ws *Websocket) authorize(socket *socketio.Socket, token, secret string) (c
 
 // identity is the Nightscout identity for a token, a JWT or the token given as the API secret, or nil for none. The
 // socket is disconnected once that identity is revoked.
-// See docs/nightscout_api.md#socket-checks
 func (ws *Websocket) identity(socket *socketio.Socket, token, secret string) (context.Context, *nsutils.Identity) {
 	r := socket.Request()
 	ctx := r.Context()

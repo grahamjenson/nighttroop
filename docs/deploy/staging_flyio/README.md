@@ -241,15 +241,6 @@ was seen at `172.16.x.x`. Other machines on the private network have `fdaa:` add
 
 ### Volume and database check
 
-```mermaid
-flowchart TD
-    boot["The machine starts as root"] --> chown["Give /data to the server user"]
-    chown --> check{"try_migrate_or_delete: does each DB open and match?"}
-    check -- Yes --> keep["Start the server with its data"]
-    check -- No --> wipe["Delete /data/db and /data/backup"]
-    wipe --> empty["Start the server empty"]
-```
-
 - `/data` is the `nighttroop_staging_data` volume. The first deploy makes it.
 - [`try_migrate_or_delete`](../../../cmd/try_migrate_or_delete/try_migrate_or_delete.go) migrates each DB and
   compares its schema with a new DB. It prepares the queries of only the first site DB.

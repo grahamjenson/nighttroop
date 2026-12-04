@@ -135,7 +135,6 @@ func snakeCase(name string) string {
 }
 
 // SiteBus is every event, subscribed to by site ID
-// See docs/architecture.md#data-flow
 type SiteBus = Bus[string, Event]
 
 func NewSiteBus() *SiteBus { return NewBus[string, Event]() }

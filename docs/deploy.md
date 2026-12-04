@@ -40,24 +40,6 @@ Both [stop](#step-3-stop-the-old-version) and [start](#step-5-start-the-new-vers
 
 ## Production deploy
 
-```mermaid
-flowchart TD
-    tag["Push a tag v*"] --> checks{"Step 1: checks pass?"}
-    checks -- No --> same["Old version continues. Fix, tag again."]
-    checks -- Yes --> build{"Step 2: image builds?"}
-    build -- No --> same
-    build -- Yes --> stop["Step 3: old version stops. Sites down."]
-    stop --> start["Steps 4 and 5: new version starts"]
-    start --> health{"Step 6: healthy in 10 minutes?"}
-    health -- No --> down["Sites down. Read fly logs."]
-    down --> cause{"Cause is the release?"}
-    cause -- "No: a secret or S3" --> fix["Fix it. Fly starts the server again."]
-    cause -- Yes --> rollback["Roll back"]
-    health -- Yes --> ready{"/ready and other checks pass?"}
-    ready -- No --> forward["New version serves. Fix forward."]
-    ready -- Yes --> good["Deploy is good"]
-```
-
 The **Deploy production** workflow (`.github/workflows/deploy-production.yml`) deploys a version tag to each
 [environment](deploy/prod_flyio/README.md#environments): the server of one datacenter, such as `syd01` at
 `syd01.nighttroop.nz`. `<app>` is the Fly app name of the environment.
@@ -120,23 +102,6 @@ starts the server.
 | The machine has no volume | `chown: /data: ...`. Fly starts it again. | `fly volumes list --app <app>` ([troubleshooting](deploy/prod_flyio/README.md#the-machine-starts-again-and-again)) |
 
 ### Step 5: Start the new version
-
-```mermaid
-flowchart TD
-    s1["5.1 Read the settings"] --> s2
-    subgraph starting["Each request gets 503 starting"]
-        s2["5.2 Start S3, take the lock"] --> s3["5.3 Make room"]
-        s3 --> s4["5.4 Restore control DB if missing"]
-        s4 --> s5["5.5 Open control, jobs, logs, live DBs"]
-        s5 --> s6["5.6 Open every site"]
-        s6 --> s8["5.8 Make the admin"]
-    end
-    s8 --> s9["5.9 Accept requests"]
-    s9 --> s10["5.10 Start the background jobs"]
-    s6 -. "sites that did not open" .-> s7["5.7 Restore them in the background"]
-    s4 -- "any step fails" --> exit["Server exits. Admin gets a Call."]
-    exit --> again["Fly starts the server again"]
-```
 
 - From 5.1 to 5.9 the server listens on port 3000. It answers each request, also `/health`, with 503,
   `Retry-After: 5` and `{"status":"starting"}`.

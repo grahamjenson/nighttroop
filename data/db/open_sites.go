@@ -4,7 +4,6 @@ import "sync"
 
 // openSites are the site DBs the server has open, by subdomain, for any number of goroutines to use at once. A site is
 // served only while its DB is here.
-// See docs/data_layer.md#the-state-in-memory
 type openSites struct {
 	mu          sync.RWMutex
 	bySubdomain map[string]*SiteDB

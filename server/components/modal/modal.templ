@@ -120,7 +120,6 @@ templ Submit(form, label string) {
 }
 
 // CloseOOB closes the open modal out of band, beside the rest of a response, by emptying #modal-container
-// See docs/pages.md#swap-targets
 templ CloseOOB() {
 	<div id="modal-container" hx-swap-oob="innerHTML"></div>
 }

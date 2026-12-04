@@ -39,7 +39,6 @@ const dayMs = int64(24 * time.Hour / time.Millisecond)
 // packageAlarmEvents.
 //
 // See docs/retention.md for the other tables and the summaries.
-// See docs/data_layer.md#site-job
 func (db *ControlDB) packageDays(ctx context.Context, site *SiteDB, since int64, now time.Time) error {
 	q, today := site.Queries(), now.UTC().Truncate(24*time.Hour)
 	hot := retention.HotSince(now, db.ServerConfig.RetentionHotDays)
@@ -142,7 +141,6 @@ var PackagedSettle = 24 * time.Hour
 // a day is never packaged again, as its rows are not all there. A row written for it later stays a row.
 //
 // A series with no value in a day is written only to empty a day that had some.
-// See docs/data_layer.md#a-treatment-and-events-day
 func (db *ControlDB) packageTreatmentDays(ctx context.Context, site *SiteDB, since int64, now time.Time, stale []int64) error {
 	q, today := site.Queries(), now.UTC().Truncate(24*time.Hour)
 	hot, settled := retention.HotSince(now, db.ServerConfig.RetentionHotDays).UnixMilli(), now.Add(-PackagedSettle).UnixMilli()
@@ -314,7 +312,6 @@ func upsertColdDay(ctx context.Context, q *sitedb.Queries, kind, date string, bo
 // packageGlucoseDay writes the glucose series of the UTC day that starts at start, in ms, from its CGM readings: the
 // newest reading of the best source in each step. With merge, a reading written since takes its step, and a deleted
 // one clears its step.
-// See docs/data_layer.md#a-glucose-day
 func packageGlucoseDay(ctx context.Context, q *sitedb.Queries, start int64, merge bool) error {
 	rows, err := q.CGMReadingsOfDay(ctx, sitedb.CGMReadingsOfDayParams{From: start, To: start + dayMs})
 	if err != nil {

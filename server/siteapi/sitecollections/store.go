@@ -77,7 +77,6 @@ func NewSiteStore() *SiteStore {
 	return siteStore
 }
 
-// See docs/collections.md#interfaces
 func (store *SiteStore) registerCollection[R, M any](section string, collection CollectionBase[R, M]) {
 	name := collection.GetName()
 	route := collection.GetRoute()

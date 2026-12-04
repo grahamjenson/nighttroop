@@ -2,15 +2,6 @@
 
 A key roll gives the server new keys and keeps every stored secret readable. No person or app gets new credentials.
 
-```mermaid
-flowchart LR
-    k1["Old entry: old keys"] -- "steps 1 to 4" --> k2["Entry of step 3: old and new keys"]
-    k2 -- "1 hour, then steps 8 to 10" --> k3["Entry of step 9: new keys only"]
-    k3 -- "go back" --> k2
-    k2 -. "never go back" .-> k1
-    k3 -- "1 week with no problem" --> done["Delete the 2 older entries"]
-```
-
 ## When to roll
 
 - A person who knows `KEY_SETS` must not know it any more.
@@ -125,21 +116,9 @@ the old encryption and JWT keys. The server image has it as `roll_keysets`.
 
 ## Key uses
 
-What the code does with each key set, by its position in `KEY_SETS`. The code comments point to this section.
+What the code does with each key set, by its position in `KEY_SETS`.
 
-```mermaid
-flowchart LR
-    ks["KEY_SETS"] --> k1["1. Encryption: AES-256-GCM"]
-    ks --> k2["2. File: streaming AES-256-GCM"]
-    ks --> k3["3. JWT: HS256"]
-    ks --> k4["4. MAC: HMAC-SHA256"]
-    k1 --> u1["EncryptFor, DecryptFor: 8 purposes"]
-    k2 --> u2["Backups and archives in S3"]
-    k3 --> u3["signJWT: 5 audiences"]
-    k4 --> u4["ReplicaKey, MACFor"]
-```
-
-| Node | File and function |
+| Use | File and function |
 | --- | --- |
 | KEY_SETS | `utils/security/encryption.go`: `ConfigCreateEncryptionKeys`. `cmd/keysets/create_keysets.go` makes a new value. |
 | EncryptFor, DecryptFor | `utils/security/encryption.go`: `EncryptFor`, `DecryptFor`, `Purpose`, `associatedData` |

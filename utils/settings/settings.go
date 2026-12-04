@@ -127,7 +127,6 @@ type Notifications struct {
 // SettingsFromJSON is the Settings a settings_json column holds. Each value is validated as one sent to the API is,
 // so a value out of its range, not one of its options or of the wrong type is left out and the rest read: a row is
 // never trusted because it was stored. A row that is too long, or is not JSON, has no settings. The logs say so.
-// See docs/settings.md#read-the-stored-json
 func SettingsFromJSON(raw string) Settings {
 	var s Settings
 	// A row made in code and not read from its table has none

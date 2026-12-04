@@ -70,16 +70,8 @@ Why it exists and how it is built: [$0.10 Per-User Per-Year: Nighttroop](https:/
 | Apps | [AAPS](docs/clients/aaps.md), [Loop](docs/clients/loop.md), [Trio](docs/clients/trio.md), [iAPS](docs/clients/iaps.md), [LoopFollow](docs/clients/loopfollow.md), [xDrip+](docs/clients/xdrip.md), [xDrip4iOS](docs/clients/xdrip4ios.md), [Juggluco](docs/clients/juggluco.md), [Nightguard](docs/clients/nightguard.md) |
 | Run a server | [docs/deploy.md](docs/deploy.md), [production guide](docs/deploy/prod_flyio/README.md), [staging guide](docs/deploy/staging_flyio/README.md), [docs/config.md](docs/config.md) |
 | Operations | [docs/disaster_recovery.md](docs/disaster_recovery.md), [docs/maintenance.md](docs/maintenance.md), [docs/data_processes.md](docs/data_processes.md), [docs/migrations.md](docs/migrations.md), [docs/scripts.md](docs/scripts.md) |
-| How the code works | [docs/architecture.md](docs/architecture.md), [docs/request_path.md](docs/request_path.md), [docs/sign_in.md](docs/sign_in.md), [docs/collections.md](docs/collections.md) |
 | Development | [DEVELOPMENT.md](DEVELOPMENT.md), [AGENTS.md](AGENTS.md), [AI_POLICY.md](AI_POLICY.md), [TODOs.md](TODOs.md) |
 | Rules and settings | [docs/sugarql.md](docs/sugarql.md), [docs/loop_settings.md](docs/loop_settings.md) |
-| Code diagrams: Nightscout API | [docs/nightscout_api.md](docs/nightscout_api.md) |
-| Code diagrams: data layer | [docs/data_layer.md](docs/data_layer.md) |
-| Diagrams: site pages and htmx | [docs/pages.md](docs/pages.md) |
-| Diagrams: background jobs and backups | [docs/background_jobs.md](docs/background_jobs.md) |
-| Diagrams: alarms | [docs/alarms.md](docs/alarms.md) |
-| Diagrams: connectors | [docs/connectors.md](docs/connectors.md) |
-| Diagrams: settings | [docs/settings.md](docs/settings.md) |
 | API | [OpenAPI description](clients/nighttroop/openapi.json) |
 
 ## Technology

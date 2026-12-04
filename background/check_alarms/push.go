@@ -40,7 +40,6 @@ type alarmPush struct {
 
 // push sends a site's checked notifications to their identities' devices, after the check and apart from it, so a slow
 // or failing push service delays no check. A push that fails is logged and recorded, and is not sent again.
-// See docs/alarms.md#push
 func (c *Checker) push(ctx context.Context, siteID string, pushes []alarmPush) {
 	if len(pushes) == 0 {
 		return

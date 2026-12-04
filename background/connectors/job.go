@@ -146,7 +146,6 @@ func (b *ConnectorJobManager) workerFunc() func(ctx context.Context, j *jobsdb.J
 }
 
 // RunConnector runs one sync of a site's connector now, recording the result on the source
-// See docs/connectors.md#run
 func (b *ConnectorJobManager) RunConnector(ctx context.Context, connectorJob ConnectorJobParams) error {
 	ctx = aslog.With(aslog.WithSite(ctx, connectorJob.SiteID), slog.String("connector_type", string(connectorJob.Type)))
 	connector, err := b.controlDB.Queries.GetConnector(ctx, controldb.GetConnectorParams{

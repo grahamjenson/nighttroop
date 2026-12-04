@@ -25,7 +25,6 @@ templ Titled(title string, description string, durationMs int) {
 }
 
 // OOB is a Toast swapped into the page's #toaster out of band, beside the rest of a response
-// See docs/pages.md#swap-targets
 templ OOB(description string) {
 	@TitledOOB(i18n.T(ctx, "common.success_toast.title"), description, 5000)
 }

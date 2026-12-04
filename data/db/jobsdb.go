@@ -27,7 +27,6 @@ func NewJobsDB(ctx context.Context, cfg *config.ServerConfig) (*JobsDB, error) {
 
 // openDisposable opens a DB that is not backed up, as its rows are not worth stopping a start for: one that does not
 // open, as when its file is corrupt or its migration fails, is removed and made again, empty, and logged as an error
-// See docs/data_layer.md#databases
 func openDisposable[D any](ctx context.Context, path string, open func() (*D, error)) (*D, error) {
 	opened, err := open()
 	if err == nil {
