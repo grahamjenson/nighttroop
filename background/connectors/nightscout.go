@@ -48,6 +48,7 @@ func (b *ConnectorJobManager) nightscoutClientFor(jobInfo *ConnectorJobInfo) *ni
 
 // syncNightscout copies the changed collections' newest documents into the site, returning how many were new, and
 // times when the next entry is due
+// See docs/connectors.md#nightscout-sync
 func (b *ConnectorJobManager) syncNightscout(jobInfo *ConnectorJobInfo) (added int, err error) {
 	nsc := b.nightscoutClientFor(jobInfo)
 	nsc.Lock()
@@ -145,6 +146,7 @@ const (
 // createNightscoutDocuments copies documents into the site, returning how many were new. Documents a site refuses,
 // such as a treatment with an eventType it does not know, are skipped and logged once, so they do not fail every sync.
 // With replace, a document with an _id replaces the site's copy of it, so a change to it is copied too.
+// See docs/connectors.md#one-document
 func (b *ConnectorJobManager) createNightscoutDocuments(ctx context.Context, jobInfo *ConnectorJobInfo, collection nsutils.Collection, docs []map[string]any, save saveDocuments) (int, error) {
 	// REMOVE WRITE ONLY COLUMNS, which that Nightscout set. Its subject is who saved the document there, not the sync
 	// that copies it here, so a replace would be refused as changing it.

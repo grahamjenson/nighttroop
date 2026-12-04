@@ -26,6 +26,7 @@ const (
 // timeNextEntry sets when the client's next entry is due, after a sync that read when entries were last modified. A
 // sync on the usual schedule that works sets it. A timed sync only clears it, once it sees a new entry, so the timed
 // syncs stop when the usual ones do, as when the site is not seen. A sync that fails clears it.
+// See docs/connectors.md#timed-sync
 func (c *nightscoutClient) timeNextEntry(entriesModified int64, timed bool, err error) {
 	due := entriesModified + entryEvery.Milliseconds()
 	switch {

@@ -12,6 +12,7 @@ import (
 // ContextSettings are the settings of a request, or of a site for a background job: what the identity has set, what
 // the site has set, and the defaults. A setting is read with its getter, which is the identity's, then the site's,
 // then the default, so it is never "not set".
+// See docs/settings.md#resolve
 type ContextSettings struct {
 	DefaultSettings SettingsValues
 	Identity        Settings

@@ -353,6 +353,7 @@ func SiteContextFor(w http.ResponseWriter, r *http.Request, collectionName strin
 
 // WriteResponse sends HTMX the component, a browser the component (in the site's page when fullPage), and anything else
 // the model as JSON. A page, loaded in full or opened in the main content, is in its hub's tabs.
+// See docs/pages.md#swap-targets
 func WriteResponse(w http.ResponseWriter, r *http.Request, siteContext *httputils.SiteContext, status int, model any, component templ.Component, fullPage bool) {
 	apiutils.WriteStatus(w, siteContext.AcceptType, status)
 	switch siteContext.AcceptType {
@@ -381,6 +382,7 @@ func replacesPage(r *http.Request) bool {
 // writeError sends HTMX the error as a toast, which forms add to #toaster, and anything else the error as it writes itself.
 // A toast shows only what was written for users: a server error, or one in the server's own words, says it is on the
 // Errors page, which keeps its words.
+// See docs/pages.md#swap-targets
 func writeError(w http.ResponseWriter, r *http.Request, acceptType httputils.AcceptType, herr *apiutils.HTTPError) {
 	if acceptType != httputils.AcceptTypeHTMX {
 		herr.Write(acceptType, w)

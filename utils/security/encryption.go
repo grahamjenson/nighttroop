@@ -26,6 +26,7 @@ import (
 // 3. JWT key set - for signing and verifying JWT tokens
 // They are base64 encoded and comma separated in KEY_SETS env. Each key set can hold more than one key: its primary
 // key encrypts and signs, and every key decrypts and verifies, which is how keys roll (RollKeySets).
+// See docs/deploy/roll_keys.md#key-uses
 func (config *SecurityConfig) ConfigCreateEncryptionKeys(keySetsRaw string) error {
 	if keySetsRaw == "" {
 		return fmt.Errorf("no key sets provided") // No keys provided, we can generate them later

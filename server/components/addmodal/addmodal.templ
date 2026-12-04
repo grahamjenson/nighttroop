@@ -91,6 +91,7 @@ templ Open(id string, path string, label string) {
 
 // Modal adds a record with all its fields, each saying what it is and whether it is required. It closes once the record
 // is added, and an error goes to the toaster, leaving it open to fix.
+// See docs/pages.md#data-page-htmx
 templ Modal(p Props) {
 	@modal.Modal(modal.Props{ID: p.ID + "--modal", Title: p.Title, Subtitle: i18n.T(ctx, "common.add_modal.subtitle"), Actions: SubmitButton(p)}) {
 		if p.Above != nil {

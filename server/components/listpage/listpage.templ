@@ -43,6 +43,7 @@ type TableProps struct {
 }
 
 // Page is a list page, with its rows as its children
+// See docs/pages.md#site-page-tree
 templ Page(p Props) {
 	<div id={ p.ID } class="mx-auto max-w-5xl space-y-6">
 		if p.Action != nil {

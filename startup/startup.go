@@ -52,6 +52,7 @@ import (
 
 // Run starts the server: from its config, it restores the control DB from its replica in S3, opens and replicates it,
 // then runs the background jobs and serves HTTP until it is told to stop, when it shuts down
+// See docs/deploy.md#step-5-start-the-new-version
 func Run() (err error) {
 	// Make all envars and config in one struct
 	steps := &startSteps{name: "5.1 read the settings", at: time.Now()}
@@ -452,6 +453,7 @@ func reEncryptSecrets(ctx context.Context, controlDB *db.ControlDB, admin page.F
 
 // shutdown stops serving HTTP, within 5 seconds, then the background jobs, backs the sites up to S3 a last time, and
 // closes the DBs, sending the control DB's last writes to its replica
+// See docs/background_jobs.md#when-the-server-stops
 func shutdown(httpServer *http.Server, backgroundManager *background.BackGroundManager, controlDB *db.ControlDB) {
 	slog.Info("Received shutdown signal, shutting down gracefully...")
 

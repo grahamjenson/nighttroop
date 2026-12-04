@@ -57,6 +57,7 @@ type Page struct {
 }
 
 // Pages are every page of the hubs, in the order their tabs show them
+// See docs/pages.md#site-nav
 var Pages = []Page{
 	// Review is first, so the Data hub opens what a person has to do
 	{Hub: Data, Group: "site.nav.groups.readings_treatments", Label: "site.nav.pages.review", Path: "/data/review", ID: "site--data--review-button", Icon: icon.ListChecks, Store: "insulin_doses"},

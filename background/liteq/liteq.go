@@ -153,6 +153,7 @@ type ConsumeParams struct {
 // Consume runs the queue's jobs on PoolSize workers until ctx is done. It only grabs as many jobs as there are free
 // workers, so a job is fetched just before it runs and its visibility timeout counts from then. Stopping waits for the
 // running jobs, not for jobs still queued.
+// See docs/background_jobs.md#runners
 func (j *JobQueue) Consume(ctx context.Context, params ConsumeParams) error {
 	// free holds a slot for each worker that is not running a job
 	poolSize := max(params.PoolSize, 1)

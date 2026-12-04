@@ -123,6 +123,68 @@ signs. Every key of a key set decrypts and verifies.
 `cmd/keysets/roll_keysets.go` reads `KEY_SETS` from the environment and prints the new value. `-drop-old` removes
 the old encryption and JWT keys. The server image has it as `roll_keysets`.
 
+## Key uses
+
+What the code does with each key set, by its position in `KEY_SETS`. The code comments point to this section.
+
+```mermaid
+flowchart LR
+    ks["KEY_SETS"] --> k1["1. Encryption: AES-256-GCM"]
+    ks --> k2["2. File: streaming AES-256-GCM"]
+    ks --> k3["3. JWT: HS256"]
+    ks --> k4["4. MAC: HMAC-SHA256"]
+    k1 --> u1["EncryptFor, DecryptFor: 8 purposes"]
+    k2 --> u2["Backups and archives in S3"]
+    k3 --> u3["signJWT: 5 audiences"]
+    k4 --> u4["ReplicaKey, MACFor"]
+```
+
+| Node | File and function |
+| --- | --- |
+| KEY_SETS | `utils/security/encryption.go`: `ConfigCreateEncryptionKeys`. `cmd/keysets/create_keysets.go` makes a new value. |
+| EncryptFor, DecryptFor | `utils/security/encryption.go`: `EncryptFor`, `DecryptFor`, `Purpose`, `associatedData` |
+| Backups and archives | `utils/security/encryption.go`: `EncryptingWriterFor`, `DecryptingReaderFor`. `utils/s3utils/s3.go`: `createTar`, `ExtractTar` |
+| signJWT | `utils/security/jwt.go`: `signJWT`, `createJWTPrimitives`. `assume.go`, `report_link.go` |
+| ReplicaKey, MACFor | `utils/security/encryption.go`: `ReplicaKey`, `MACFor` |
+
+### 1. Encryption key set
+
+Each ciphertext has its purpose and its site in its associated data. It decrypts only for that purpose and site.
+
+| Purpose | What it encrypts | Where the ciphertext is |
+| --- | --- | --- |
+| `connector` | The URL or username, and the password, of a connector | `site_connectors.url_or_username_enc`, `password_enc` |
+| `totp` | A TOTP secret | `site_identities.totp_secret_enc`, `control_identities.totp_secret_enc` |
+| `push_secret` | The secret of Push Credentials | `push_credentials.secret_enc` |
+| `push_token` | The push token of a device | `push_registrations.token_enc` |
+| `site_email` | The email address of a site | `sites.email_enc` |
+| `control_email` | The email address of a control admin | `control_identities.email_enc` |
+| `nightscout_token` | The Nightscout token of an identity | In the app. The control DB has only a digest of it. |
+| `welcome_passkey` | The site of a passkey offer on a new site (15 minutes) | A cookie |
+
+`nightscout_host` is also a `Purpose`, but it is for `MACFor` (key set 4), not for encryption.
+
+### 3. JWT key set
+
+| Audience | Use | Lifetime | Made by |
+| --- | --- | --- | --- |
+| `control` | Sign in to the control plane | 1 hour | `GenerateControlJWTToken` |
+| `user` | Sign in to a site, and the JWT of an app | 1 hour | `GenerateUserJWTToken` |
+| `preauth` | The TOTP step of a sign in | 5 minutes | `GeneratePreAuthJWTToken` |
+| `assume` | The link of a control admin to sign in as an identity | 1 minute | `GenerateAssumeJWTToken` |
+| `report` | The report link of a clinician | No end | `GenerateReportJWTToken` |
+
+### What a roll and a drop change
+
+| Key set | `RollKeySets` (steps 2 to 4) | `DropOldKeySets` (step 8) | What the drop removes |
+| --- | --- | --- | --- |
+| 1. Encryption | Adds a key and makes it primary. The start encrypts the 6 stored purposes again (`ReEncryptSecrets`, `data/db/key_roll.go`). | Deletes each key that is not primary | An old Nightscout token no longer decrypts: the server finds it by its digest. A welcome passkey cookie ends. A stored secret that the start did not encrypt again cannot be read. |
+| 2. File | Adds a key and makes it primary | No change | Nothing |
+| 3. JWT | Adds a key and makes it primary | Deletes each key that is not primary | Each JWT that an old key signed: sign-ins, and each `report` link made before the roll. |
+| 4. MAC | No change | No change | Nothing |
+
+Both functions are in `utils/security/roll.go`. `cmd/keysets/roll_keysets.go` calls them.
+
 ## What a roll does to each secret
 
 | Secret | Rolled? | What a person must do |

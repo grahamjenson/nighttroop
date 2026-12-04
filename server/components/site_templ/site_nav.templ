@@ -146,6 +146,7 @@ func menuLinkAttributes(path string, current bool) templ.Attributes {
 // InHub is a page's content in its hub's tabs, when it is one of a hub's pages the identity may open with others, and
 // when it is opened in the main content (oob), with the header's links and the account menu marking its hub. A hub's
 // pages in groups are side tabs, and those in none a row of tabs.
+// See docs/pages.md#site-nav
 templ InHub(path string, content templ.Component, oob bool) {
 	if oob {
 		@HeaderLinks(path, true)
