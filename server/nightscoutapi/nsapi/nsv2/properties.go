@@ -25,15 +25,13 @@ import (
 
 // PropertiesList lists the properties, or with {names} only the comma separated ones asked for, so an unknown name
 // gives {} as Nightscout does
-func PropertiesList(store nsutils.Store) func(http.ResponseWriter, *http.Request, *nsutils.Identity) {
-	return func(w http.ResponseWriter, r *http.Request, identity *nsutils.Identity) {
-		var names []string
-		if asked := chi.URLParam(r, "names"); asked != "" {
-			names = strings.Split(asked, ",")
-		}
-		q := httputils.GetSiteContext(r.Context()).SiteDB.Queries()
-		apiutils.WriteJSON(w, http.StatusOK, Properties(r.Context(), q, time.Now(), names...))
+func PropertiesList(w http.ResponseWriter, r *http.Request, identity *nsutils.Identity) {
+	var names []string
+	if asked := chi.URLParam(r, "names"); asked != "" {
+		names = strings.Split(asked, ",")
 	}
+	q := httputils.GetSiteContext(r.Context()).SiteDB.Queries()
+	apiutils.WriteJSON(w, http.StatusOK, Properties(r.Context(), q, time.Now(), names...))
 }
 
 // Properties are the Nightscout plugin properties Nighttroop has the data for, in the plugins' shapes: all of them, or

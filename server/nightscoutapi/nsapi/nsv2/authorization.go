@@ -61,7 +61,7 @@ var newTokens = expirable.NewLRU[string, string](1000, nil, 10*time.Minute)
 
 // pwdPhoneOnly lets only the site's PWD phone, the AAPS that pairs its clients, add, list and delete subjects
 func pwdPhoneOnly(next func(http.ResponseWriter, *http.Request, *httputils.SiteContext)) http.HandlerFunc {
-	return nsutils.Require("api:*:read", false, func(w http.ResponseWriter, r *http.Request, _ *nsutils.Identity) {
+	return nsutils.Require("api:*:read", func(w http.ResponseWriter, r *http.Request, _ *nsutils.Identity) {
 		siteContext := httputils.GetSiteContext(r.Context())
 		if !can.IdentityAuthorizeDevices(siteContext.IdentityModel.Role) {
 			nsutils.WriteError(w, nsutils.ErrMissingPermission("api:subjects:admin"))
@@ -73,7 +73,7 @@ func pwdPhoneOnly(next func(http.ResponseWriter, *http.Request, *httputils.SiteC
 
 // registerAuthorizationRoutes are Nightscout's roles and subjects, which AAPS pairs a client with by QR code
 func registerAuthorizationRoutes(r *chi.Mux) {
-	r.Get("/authorization/roles", nsutils.Require("api:*:read", false, func(w http.ResponseWriter, _ *http.Request, _ *nsutils.Identity) {
+	r.Get("/authorization/roles", nsutils.Require("api:*:read", func(w http.ResponseWriter, _ *http.Request, _ *nsutils.Identity) {
 		apiutils.WriteJSON(w, http.StatusOK, roles)
 	}))
 	r.Post("/authorization/roles", pwdPhoneOnly(echoRole(http.StatusCreated)))

@@ -43,15 +43,6 @@ var (
 		return &HTTPError{Status: http.StatusForbidden, Message: "Missing permission " + permission}
 	}
 	ErrNotImplemented = &HTTPError{Status: http.StatusNotImplemented, Message: "Not implemented"}
-	ErrBadToken       = &HTTPError{Status: http.StatusUnauthorized, Message: "badToken"}
-	ErrBadJWT         = &HTTPError{Status: http.StatusUnauthorized, Message: "bad jwt"}
-)
-
-// Query Errors
-var (
-	ErrSortParamsConflict  = &HTTPError{Status: http.StatusBadRequest, Message: "Parameters sort and sort_desc cannot be combined"}
-	ErrLimitOutOfTolerance = &HTTPError{Status: http.StatusBadRequest, Message: "Parameter limit out of tolerance"}
-	ErrSkipOutOfTolerance  = &HTTPError{Status: http.StatusBadRequest, Message: "Parameter skip out of tolerance"}
 )
 
 // General Errors
@@ -69,10 +60,7 @@ var (
 	// ErrClientClosedRequest is a request its client stopped waiting for, with nginx's status for it: no one reads it,
 	// and it is not the server's error
 	ErrClientClosedRequest = &HTTPError{Status: 499, Message: "client closed request"}
-	ErrCannotModify        = func(field string) *HTTPError {
-		return &HTTPError{Status: http.StatusBadRequest, Message: fmt.Sprintf("Field %s cannot be modified by the client", field)}
-	}
-	ErrRecordReadOnly = &HTTPError{Status: http.StatusForbidden, Message: "record is read-only (because soft deleted)"}
+	ErrRecordReadOnly      = &HTTPError{Status: http.StatusForbidden, Message: "record is read-only (because soft deleted)"}
 )
 
 // Bad Body Data Errors
@@ -86,22 +74,8 @@ var (
 	BadDataBodyErrorWithHint = func(hint string) *HTTPError {
 		return &HTTPError{Status: http.StatusBadRequest, Message: fmt.Sprintf("Bad or missing body: %s", hint)}
 	}
-	BadIdentifierError   = &HTTPError{Status: http.StatusBadRequest, Message: "Bad or missing identifier field"}
-	BadDateFieldError    = &HTTPError{Status: http.StatusBadRequest, Message: "Bad or missing date field"}
-	BadUTCTOffsetError   = &HTTPError{Status: http.StatusBadRequest, Message: "Bad or missing utcOffset field"}
-	BadCreatedAtError    = &HTTPError{Status: http.StatusBadRequest, Message: "Bad or missing created_at field"}
-	BadDateStringError   = &HTTPError{Status: http.StatusBadRequest, Message: "Bad or missing dateString field"}
-	BadOffsetError       = &HTTPError{Status: http.StatusBadRequest, Message: "Bad or missing utcOffset field"}
-	BadAppFieldError     = &HTTPError{Status: http.StatusBadRequest, Message: "Bad or missing app field"}
-	BadNumericFieldError = func(field string) *HTTPError {
-		return &HTTPError{Status: http.StatusBadRequest, Message: fmt.Sprintf("Bad or missing numeric field %s", field)}
-	}
-	BadStringFieldError = func(field string) *HTTPError {
-		return &HTTPError{Status: http.StatusBadRequest, Message: fmt.Sprintf("Bad or missing string field %s", field)}
-	}
-	BadBoolFieldError = func(field string) *HTTPError {
-		return &HTTPError{Status: http.StatusBadRequest, Message: fmt.Sprintf("Bad or missing bool field %s", field)}
-	}
+	BadIdentifierError = &HTTPError{Status: http.StatusBadRequest, Message: "Bad or missing identifier field"}
+	BadDateFieldError  = &HTTPError{Status: http.StatusBadRequest, Message: "Bad or missing date field"}
 	// ErrFutureReading is a reading dated ahead of now by more than a phone clock is wrong
 	ErrFutureReading = &HTTPError{Status: http.StatusBadRequest, Message: fmt.Sprintf("date is in the future: a reading can be at most %d minutes ahead of now", int(consts.MaxFutureReading.Minutes()))}
 )
