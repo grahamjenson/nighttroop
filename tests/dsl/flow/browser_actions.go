@@ -1,6 +1,7 @@
 package flow
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"path"
@@ -346,16 +347,29 @@ func (r *Click) followNewPage(t *testing.T, page playwright.Page, e *clickEffect
 		if strings.Contains(page.URL(), "chrome-error") || page.URL() == "about:blank#blocked" {
 			t.Fatalf("\n\n%s\n new page failed to load properly\nURL returnes as %s, might be bad URL\n\n", r.ToErrorLine("Error with NEW PAGE"), page.URL())
 		}
-		err := page.WaitForLoadState(
-			playwright.PageWaitForLoadStateOptions{
-				State: playwright.LoadStateDomcontentloaded,
-			},
-		)
-		if err != nil {
+		if err := waitForDOMContentLoaded(page); err != nil {
 			return nil, err
 		}
 	}
 	return page, nil
+}
+
+// waitForDOMContentLoaded waits until page has loaded its HTML. playwright-go's WaitForLoadState looks at the states
+// the page has, then starts to wait for the next: a state the browser sends between the two is missed, and the wait
+// stops only at its timeout, as for a new tab that loads fast. So it waits in short tries, each of which looks again
+// at the states the page has.
+func waitForDOMContentLoaded(page playwright.Page) error {
+	var err error
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); {
+		err = page.WaitForLoadState(playwright.PageWaitForLoadStateOptions{
+			State:   playwright.LoadStateDomcontentloaded,
+			Timeout: playwright.Float(500),
+		})
+		if !errors.Is(err, playwright.ErrTimeout) {
+			return err
+		}
+	}
+	return err
 }
 
 // checkAsserts fails the test unless every assert holds for the effects, page being the new page when one opened
