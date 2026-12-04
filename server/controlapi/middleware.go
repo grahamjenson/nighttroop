@@ -49,14 +49,14 @@ func JWTAuthMiddleware(controlDB *db.ControlDB, config *config.ServerConfig) fun
 
 // SignedIn is whether the request has a control admin's valid sign in token, before the control site checks the admin
 func SignedIn(config *config.ServerConfig, r *http.Request) bool {
-	_, _, _, err := verifyControlJWTToken(nil, config, r)
+	_, _, _, err := verifyControlJWTToken(config, r)
 	return err == nil
 }
 
 // tryLoginWithJWTToken is the control admin a JWT is for. A JWT issued before the admin's password or TOTP last
 // changed is refused, so a reset signs out whoever had the old ones.
 func tryLoginWithJWTToken(controlDB *db.ControlDB, config *config.ServerConfig, r *http.Request) (*controldb.ControlIdentity, error) {
-	userName, role, issuedAtMs, err := verifyControlJWTToken(controlDB, config, r)
+	userName, role, issuedAtMs, err := verifyControlJWTToken(config, r)
 
 	if err != nil {
 		return nil, err
@@ -78,15 +78,11 @@ func tryLoginWithJWTToken(controlDB *db.ControlDB, config *config.ServerConfig, 
 		return nil, err
 	}
 
-	if err != nil {
-		return nil, fmt.Errorf("Failed to get control identity: %w", err)
-	}
-
 	return controlIdentity, nil
 }
 
 // verifyControlJWTToken is the control admin name and role of the request's JWT, and when it was issued in milliseconds
-func verifyControlJWTToken(controlDB *db.ControlDB, config *config.ServerConfig, r *http.Request) (string, consts.ControlRole, int64, error) {
+func verifyControlJWTToken(config *config.ServerConfig, r *http.Request) (string, consts.ControlRole, int64, error) {
 	authHeader := r.Header.Get("Authorization")
 	if strings.HasPrefix(authHeader, "Bearer ") {
 		jwttokenStr := strings.TrimPrefix(authHeader, "Bearer ")

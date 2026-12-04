@@ -255,9 +255,3 @@ func (signals Signals) Rank(s *sugarql.Series, at time.Time) (ranked []string, s
 	}
 	return ranked, ranked[0], nil
 }
-
-// Suggest is the reserved reason Rank suggests for the record at a time, or "" when the signals cannot say
-func (signals Signals) Suggest(s *sugarql.Series, at time.Time) (string, error) {
-	_, suggested, err := signals.Rank(s, at)
-	return suggested, err
-}

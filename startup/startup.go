@@ -143,7 +143,7 @@ func Run() (err error) {
 		control.Abandon()
 	}()
 
-	backgroundManager := background.NewBackGroundManager(context.Background(), controlDB, serverConfig, s3Client)
+	backgroundManager := background.NewBackGroundManager(controlDB, serverConfig, s3Client)
 	fmt.Printf("Serving HTTP on port %d\n", serverConfig.HostPort)
 	acceptThenStartJobs(starting, server.WithCrossOriginProtection(server.GetMainHandler(controlDB, serverConfig)), steps, backgroundManager.Start)
 	defer backgroundManager.Stop()

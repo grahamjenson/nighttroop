@@ -68,14 +68,7 @@ func (e *HTTPError) Write(acceptType httputils.AcceptType, w http.ResponseWriter
 
 // Auth errors
 var (
-	ErrMissingCredentials = &HTTPError{Status: http.StatusUnauthorized, Message: "Missing or bad access token or JWT"}
-	ErrMissingPermission  = func(permission string) *HTTPError {
-		return &HTTPError{Status: http.StatusForbidden, Message: "Missing permission " + permission}
-	}
-	ErrNotImplemented = &HTTPError{Status: http.StatusNotImplemented, Message: "Not implemented"}
-	ErrForbidden      = &HTTPError{Status: http.StatusForbidden, Message: "Forbidden"}
-	ErrBadToken       = &HTTPError{Status: http.StatusUnauthorized, Message: "badToken"}
-	ErrBadJWT         = &HTTPError{Status: http.StatusUnauthorized, Message: "bad jwt"}
+	ErrForbidden = &HTTPError{Status: http.StatusForbidden, Message: "Forbidden"}
 )
 
 // API errors
@@ -103,7 +96,6 @@ var (
 	ErrMissingRequiredFieldWithHint = func(id string) *HTTPError {
 		return withHint(http.StatusBadRequest, "", i18n.NewError(id))
 	}
-	ErrConstraintCheckFailed = &HTTPError{Status: http.StatusBadRequest, Message: "Constraint check failed"}
 	// ErrConstraintCheckFailedWithHint says which value is refused and why: an *i18n.Error, so a page shows it in its
 	// language
 	ErrConstraintCheckFailedWithHint = func(hint error) *HTTPError {

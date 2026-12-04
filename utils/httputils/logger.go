@@ -3,7 +3,6 @@
 package httputils
 
 import (
-	"bytes"
 	"io"
 	"log/slog"
 	"net/http"
@@ -18,12 +17,6 @@ import (
 )
 
 var (
-	TraceIDKey = "trace_id"
-	SpanIDKey  = "span_id"
-
-	RequestBodyMaxSize  = 64 * 1024 // 64KB
-	ResponseBodyMaxSize = 64 * 1024 // 64KB
-
 	HiddenRequestHeaders = map[string]struct{}{
 		"api-secret":    {}, // the Nightscout API takes a token in it
 		"authorization": {},
@@ -33,26 +26,7 @@ var (
 		"x-csrf-token":  {},
 		"x-xsrf-token":  {},
 	}
-	HiddenResponseHeaders = map[string]struct{}{
-		"set-cookie": {},
-	}
 )
-
-type Config struct {
-	DefaultLevel     slog.Level
-	ClientErrorLevel slog.Level
-	ServerErrorLevel slog.Level
-
-	WithUserAgent      bool
-	WithRequestBody    bool
-	WithRequestHeader  bool
-	WithResponseBody   bool
-	WithResponseHeader bool
-	WithSpanID         bool
-	WithTraceID        bool
-	WithClientIP       bool
-	WithCustomMessage  func(w http.ResponseWriter, r *http.Request) string
-}
 
 // credentialParams are query and route params that carry tokens; the Nightscout API takes a token as secret too,
 // Engine.IO's sid is all a Socket.IO session's polls and posts carry once it is authorized, and an emailed link's key
@@ -109,75 +83,59 @@ func RedactPath(path string) string {
 	return path
 }
 
-// New returns a `func(http.Handler) http.Handler` (middleware) that logs requests using slog.
-//
-// Requests with errors are logged using slog.Error().
-// Requests without errors are logged using slog.Info().
+// NewLogger returns a `func(http.Handler) http.Handler` (middleware) that logs each request using slog: at Error
+// when its status is 500 or more, at Warn when 400 or more, and at Info otherwise.
 // A nil logger logs to slog.Default() as it is when each request is logged.
 func NewLogger(logger *slog.Logger) func(http.Handler) http.Handler {
-	return NewLoggerWithConfig(logger, DefaultConfig())
-}
-
-// DefaultConfig returns the default configuration for the request logger.
-func DefaultConfig() Config {
-	return Config{
-		DefaultLevel:     slog.LevelInfo,
-		ClientErrorLevel: slog.LevelWarn,
-		ServerErrorLevel: slog.LevelError,
-
-		WithUserAgent:      false,
-		WithRequestBody:    false,
-		WithRequestHeader:  false,
-		WithResponseBody:   false,
-		WithResponseHeader: false,
-		WithSpanID:         false,
-		WithTraceID:        false,
-		WithClientIP:       true,
-		WithCustomMessage:  nil,
-	}
-}
-
-// NewLoggerWithConfig returns a `func(http.Handler) http.Handler` (middleware) that logs requests using slog.
-func NewLoggerWithConfig(logger *slog.Logger, config Config) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
 			path := r.URL.Path
 			query := r.URL.RawQuery
 
-			// dump request body
-			br := newBodyReader(r.Body, RequestBodyMaxSize, config.WithRequestBody)
+			br := &bodyReader{ReadCloser: r.Body}
 			r.Body = br
-
-			// dump response body
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
-			var bw *bodyWriter
-			if config.WithResponseBody {
-				bw = newBodyWriter(ResponseBodyMaxSize)
-				ww.Tee(bw)
-			}
 
 			defer func() {
 				params := routeParams(r)
 				path, query := redactCredentials(path, query, params)
+				end := time.Now()
 
 				status := ww.Status()
 				attributes := []slog.Attr{
-					{Key: "request", Value: slog.GroupValue(config.requestAttributes(r, start, path, query, params, br)...)},
-					{Key: "response", Value: slog.GroupValue(config.responseAttributes(ww, start, time.Now(), bw)...)},
+					slog.Group("request",
+						slog.Time("time", start.UTC()),
+						slog.String("method", r.Method),
+						slog.String("host", r.Host),
+						slog.String("path", path),
+						slog.String("query", query),
+						slog.Any("params", params),
+						slog.String("route", chi.RouteContext(r.Context()).RoutePattern()),
+						slog.String("referer", r.Referer()),
+						slog.String("ip", r.RemoteAddr),
+						slog.Int("length", br.bytes),
+					),
+					slog.Group("response",
+						slog.Time("time", end.UTC()),
+						slog.Duration("latency", end.Sub(start)),
+						slog.Int("status", status),
+						slog.Int("length", ww.BytesWritten()),
+					),
 				}
-				level := config.level(status)
-
-				msg := strconv.Itoa(status) + ": " + http.StatusText(status)
-				if config.WithCustomMessage != nil {
-					msg = config.WithCustomMessage(ww, r)
+				level := slog.LevelInfo
+				switch {
+				case status >= http.StatusInternalServerError:
+					level = slog.LevelError
+				case status >= http.StatusBadRequest:
+					level = slog.LevelWarn
 				}
 
 				requestLogger := logger
 				if requestLogger == nil {
 					requestLogger = slog.Default()
 				}
-				requestLogger.LogAttrs(r.Context(), level, msg, attributes...)
+				requestLogger.LogAttrs(r.Context(), level, strconv.Itoa(status)+": "+http.StatusText(status), attributes...)
 			}()
 
 			next.ServeHTTP(ww, r)
@@ -185,8 +143,6 @@ func NewLoggerWithConfig(logger *slog.Logger, config Config) func(http.Handler) 
 	}
 }
 
-// requestAttributes are what is logged of a request: where it went, from start, and its body's length, then its client
-// IP, body, headers and user agent when config asks for them. path, query and params have had credentials redacted.
 // routeParams is the request's chi route params by name
 func routeParams(r *http.Request) map[string]string {
 	params := map[string]string{}
@@ -197,130 +153,14 @@ func routeParams(r *http.Request) map[string]string {
 	return params
 }
 
-// level is the level a response with status is logged at
-func (config Config) level(status int) slog.Level {
-	switch {
-	case status >= http.StatusInternalServerError:
-		return config.ServerErrorLevel
-	case status >= http.StatusBadRequest:
-		return config.ClientErrorLevel
-	}
-	return config.DefaultLevel
-}
-
-func (config Config) requestAttributes(r *http.Request, start time.Time, path, query string, params map[string]string, br *bodyReader) []slog.Attr {
-	attributes := []slog.Attr{
-		slog.Time("time", start.UTC()),
-		slog.String("method", r.Method),
-		slog.String("host", r.Host),
-		slog.String("path", path),
-		slog.String("query", query),
-		slog.Any("params", params),
-		slog.String("route", chi.RouteContext(r.Context()).RoutePattern()),
-		slog.String("referer", r.Referer()),
-	}
-	if config.WithClientIP {
-		attributes = append(attributes, slog.String("ip", r.RemoteAddr))
-	}
-	attributes = append(attributes, slog.Int("length", br.bytes))
-	if config.WithRequestBody {
-		attributes = append(attributes, slog.String("body", br.body.String()))
-	}
-	if config.WithRequestHeader {
-		attributes = append(attributes, headerGroup(r.Header, HiddenRequestHeaders))
-	}
-	if config.WithUserAgent {
-		attributes = append(attributes, slog.String("user-agent", r.UserAgent()))
-	}
-	return attributes
-}
-
-// responseAttributes are what is logged of a response: when it ended, how long after start, its status and its
-// body's length, then its body and headers when config asks for them
-func (config Config) responseAttributes(ww middleware.WrapResponseWriter, start, end time.Time, bw *bodyWriter) []slog.Attr {
-	attributes := []slog.Attr{
-		slog.Time("time", end.UTC()),
-		slog.Duration("latency", end.Sub(start)),
-		slog.Int("status", ww.Status()),
-		slog.Int("length", ww.BytesWritten()),
-	}
-	if config.WithResponseBody {
-		attributes = append(attributes, slog.String("body", bw.body.String()))
-	}
-	if config.WithResponseHeader {
-		attributes = append(attributes, headerGroup(ww.Header(), HiddenResponseHeaders))
-	}
-	return attributes
-}
-
-// headerGroup is the headers as a log group, leaving out the hidden ones, which carry credentials
-func headerGroup(header http.Header, hidden map[string]struct{}) slog.Attr {
-	kv := []any{}
-	for k, v := range header {
-		if _, found := hidden[strings.ToLower(k)]; !found {
-			kv = append(kv, slog.Any(k, v))
-		}
-	}
-	return slog.Group("header", kv...)
-}
-
-/////
-// dump.go
-/////
-
-type bodyWriter struct {
-	body    *bytes.Buffer
-	maxSize int
-}
-
-// implements io.Writer
-func (w *bodyWriter) Write(b []byte) (int, error) {
-	length := len(b)
-
-	if w.body.Len()+length > w.maxSize {
-		w.body.Truncate(min(w.maxSize, length, w.body.Len()))
-		return w.body.Write(b[:min(w.maxSize-w.body.Len(), length)])
-	}
-	return w.body.Write(b)
-}
-
-func newBodyWriter(maxSize int) *bodyWriter {
-	return &bodyWriter{
-		body:    bytes.NewBufferString(""),
-		maxSize: maxSize,
-	}
-}
-
+// bodyReader counts the bytes read of a request's body
 type bodyReader struct {
 	io.ReadCloser
-	body    *bytes.Buffer
-	maxSize int
-	bytes   int
+	bytes int
 }
 
-// implements io.Reader
 func (r *bodyReader) Read(b []byte) (int, error) {
 	n, err := r.ReadCloser.Read(b)
-	if r.body != nil && r.body.Len() < r.maxSize {
-		if r.body.Len()+n > r.maxSize {
-			r.body.Write(b[:min(r.maxSize-r.body.Len(), n)])
-		} else {
-			r.body.Write(b[:n])
-		}
-	}
 	r.bytes += n
 	return n, err
-}
-
-func newBodyReader(reader io.ReadCloser, maxSize int, recordBody bool) *bodyReader {
-	var body *bytes.Buffer
-	if recordBody {
-		body = bytes.NewBufferString("")
-	}
-	return &bodyReader{
-		ReadCloser: reader,
-		body:       body,
-		maxSize:    maxSize,
-		bytes:      0,
-	}
 }

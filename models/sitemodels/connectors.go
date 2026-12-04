@@ -82,13 +82,6 @@ func (n *Connector) GetURL() string {
 	return *n.UrlOrUsername
 }
 
-func (n *Connector) GetPassword() string {
-	if n == nil || n.Password == nil {
-		return ""
-	}
-	return *n.Password
-}
-
 func (n *Connector) GetPasswordGarbage() string {
 	if n == nil {
 		return ""
