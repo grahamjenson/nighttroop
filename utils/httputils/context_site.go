@@ -188,6 +188,7 @@ func GetSiteIdentity(ctx context.Context, siteID string, identityName string, ro
 
 // GetJWTSiteIdentity is the site identity a user JWT is for. A JWT issued before the identity's password or TOTP last
 // changed is refused, so changing them signs out whoever had the old ones.
+// See docs/sign_in.md#site
 func GetJWTSiteIdentity(ctx context.Context, cfg *config.ServerConfig, token string) (*controldb.SiteIdentity, error) {
 	subdomain, identityName, role, issuedAtMs, err := cfg.Security.VerifyUserJWTToken(token)
 	if err != nil {

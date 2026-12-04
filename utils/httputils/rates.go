@@ -55,6 +55,7 @@ func SiteUnauthSpent(serverConfig *config.ServerConfig, r *http.Request) bool {
 
 // SiteAndIdentityWithinRateLimit spends one read or write from the site's and its identity's limits, and none unless
 // both have one now, so an identity over its own limit cannot spend the site's that its other apps share
+// See docs/request_path.md#limits
 func SiteAndIdentityWithinRateLimit(serverConfig *config.ServerConfig, r *http.Request) (bool, int) {
 	siteContext := GetSiteContext(r.Context())
 	identity := siteContext.IdentityModel
