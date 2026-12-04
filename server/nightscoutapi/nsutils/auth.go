@@ -11,7 +11,7 @@ import (
 )
 
 // See docs/nightscout_api.md#permission-checks
-func Require(permission string, allowDefault bool, next func(http.ResponseWriter, *http.Request, *Identity)) http.HandlerFunc {
+func Require(permission string, next func(http.ResponseWriter, *http.Request, *Identity)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		identity, err := AuthenticateExplicit(r)
 		if err != nil {

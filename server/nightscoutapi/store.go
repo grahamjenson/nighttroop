@@ -3,29 +3,20 @@ package nightscoutapi
 import (
 	"context"
 
-	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/server/nightscoutapi/nscollections"
 	"nighttroop.t1d.nz/server/nightscoutapi/nsquery"
 	"nighttroop.t1d.nz/server/nightscoutapi/nsutils"
 
-	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/httputils"
 )
 
 // See docs/nightscout_api.md#from-a-handler-to-the-site-db
 type NightTroopAPIStore struct {
-	controlDB *db.ControlDB
-	config    *config.ServerConfig
-
 	stores map[nsutils.Collection]nscollections.CollectionStore
 }
 
-func NewNightTroopAPIStore(controlDB *db.ControlDB, config *config.ServerConfig) *NightTroopAPIStore {
-	return &NightTroopAPIStore{
-		controlDB: controlDB,
-		config:    config,
-		stores:    AllCollections(),
-	}
+func NewNightTroopAPIStore() *NightTroopAPIStore {
+	return &NightTroopAPIStore{stores: AllCollections()}
 }
 
 func AllCollections() map[nsutils.Collection]nscollections.CollectionStore {

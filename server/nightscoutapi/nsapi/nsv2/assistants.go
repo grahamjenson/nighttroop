@@ -126,27 +126,25 @@ type alexaResolution struct {
 
 // Alexa is Nightscout's /api/v1/alexa, which its Alexa skill calls: a launch is welcomed, a session ending is
 // answered with nothing, and an intent with what Nightscout's skill says
-func Alexa() func(http.ResponseWriter, *http.Request, *nsutils.Identity) {
-	return func(w http.ResponseWriter, r *http.Request, _ *nsutils.Identity) {
-		var request alexaRequest
-		json.NewDecoder(r.Body).Decode(&request)
-		answer, reprompt, end := assistantAnswer{"Welcome to Nightscout", welcome, true}, welcome, false
-		switch request.Request.Type {
-		case "SessionEndedRequest":
-			apiutils.WriteJSON(w, http.StatusOK, "")
-			return
-		case "IntentRequest":
-			intent, metric := request.Request.Intent, ""
-			if p := intent.Slots.Metric.Resolutions.ResolutionsPerAuthority; len(p) > 0 && p[0].Status.Code == "ER_SUCCESS_MATCH" && len(p[0].Values) > 0 {
-				metric = p[0].Values[0].Value.Name
-			}
-			answer, reprompt, end = answerIntent(r, intent.Name, metric), "", true
+func Alexa(w http.ResponseWriter, r *http.Request, _ *nsutils.Identity) {
+	var request alexaRequest
+	json.NewDecoder(r.Body).Decode(&request)
+	answer, reprompt, end := assistantAnswer{"Welcome to Nightscout", welcome, true}, welcome, false
+	switch request.Request.Type {
+	case "SessionEndedRequest":
+		apiutils.WriteJSON(w, http.StatusOK, "")
+		return
+	case "IntentRequest":
+		intent, metric := request.Request.Intent, ""
+		if p := intent.Slots.Metric.Resolutions.ResolutionsPerAuthority; len(p) > 0 && p[0].Status.Code == "ER_SUCCESS_MATCH" && len(p[0].Values) > 0 {
+			metric = p[0].Values[0].Value.Name
 		}
-		speech := func(text string) map[string]string { return map[string]string{"type": "PlainText", "text": text} }
-		apiutils.WriteJSON(w, http.StatusOK, map[string]any{"version": "1.0", "response": map[string]any{
-			"outputSpeech": speech(answer.speech), "card": map[string]string{"type": "Simple", "title": answer.title, "content": answer.speech},
-			"reprompt": map[string]any{"outputSpeech": speech(reprompt)}, "shouldEndSession": end}})
+		answer, reprompt, end = answerIntent(r, intent.Name, metric), "", true
 	}
+	speech := func(text string) map[string]string { return map[string]string{"type": "PlainText", "text": text} }
+	apiutils.WriteJSON(w, http.StatusOK, map[string]any{"version": "1.0", "response": map[string]any{
+		"outputSpeech": speech(answer.speech), "card": map[string]string{"type": "Simple", "title": answer.title, "content": answer.speech},
+		"reprompt": map[string]any{"outputSpeech": speech(reprompt)}, "shouldEndSession": end}})
 }
 
 // googleHomeRequest is the part of a Dialogflow fulfilment request Nightscout's Google Home action reads
@@ -159,13 +157,11 @@ type googleHomeRequest struct {
 
 // GoogleHome is Nightscout's /api/v1/googlehome, which its Google Home action calls through Dialogflow: an intent is
 // answered with what Nightscout's action says, and an unknown one keeps listening
-func GoogleHome() func(http.ResponseWriter, *http.Request, *nsutils.Identity) {
-	return func(w http.ResponseWriter, r *http.Request, _ *nsutils.Identity) {
-		var request googleHomeRequest
-		json.NewDecoder(r.Body).Decode(&request)
-		answer := answerIntent(r, request.QueryResult.Intent.DisplayName, request.QueryResult.Parameters.Metric)
-		apiutils.WriteJSON(w, http.StatusOK, map[string]any{"payload": map[string]any{"google": map[string]any{
-			"expectUserResponse": !answer.known,
-			"richResponse":       map[string]any{"items": []any{map[string]any{"simpleResponse": map[string]string{"textToSpeech": answer.speech}}}}}}})
-	}
+func GoogleHome(w http.ResponseWriter, r *http.Request, _ *nsutils.Identity) {
+	var request googleHomeRequest
+	json.NewDecoder(r.Body).Decode(&request)
+	answer := answerIntent(r, request.QueryResult.Intent.DisplayName, request.QueryResult.Parameters.Metric)
+	apiutils.WriteJSON(w, http.StatusOK, map[string]any{"payload": map[string]any{"google": map[string]any{
+		"expectUserResponse": !answer.known,
+		"richResponse":       map[string]any{"items": []any{map[string]any{"simpleResponse": map[string]string{"textToSpeech": answer.speech}}}}}}})
 }

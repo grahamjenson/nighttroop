@@ -53,30 +53,3 @@ func (t *Setting) UnmarshalJSON(data []byte) error {
 	t.Value = value
 	return nil
 }
-
-func (t Setting) GetDevice() *string {
-	return new("")
-}
-
-func (t Setting) GetApp() *string {
-	return new("")
-}
-
-func (t Setting) GetSubject() *string {
-	return new("")
-}
-
-func (t Setting) GetDate() *int64 {
-	return nil
-}
-
-func (t Setting) GetUtcOffsetMinutes() *int64 {
-	return new(int64(0))
-}
-
-func (t Setting) GetIdentifier() *string {
-	if t.Identifier == nil {
-		return new("")
-	}
-	return t.Identifier.Stringp()
-}

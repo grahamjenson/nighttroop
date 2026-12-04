@@ -118,7 +118,7 @@ func SetupConnectorJobManager(config *config.ServerConfig, controlDB *db.Control
 		config:                     config,
 		ConnectorIntervalInSeconds: config.ConnectorIntervalInSeconds,
 		BackgroundConnectorWorkers: config.BackgroundConnectorWorkers,
-		nightscoutStore:            nightscoutapi.NewNightTroopAPIStore(controlDB, config),
+		nightscoutStore:            nightscoutapi.NewNightTroopAPIStore(),
 		nightscoutClients:          nightscoutClients,
 		libreClients:               libreClients,
 	}
