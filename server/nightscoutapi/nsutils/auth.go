@@ -10,6 +10,7 @@ import (
 	"nighttroop.t1d.nz/utils/httputils"
 )
 
+// See docs/nightscout_api.md#permission-checks
 func Require(permission string, next func(http.ResponseWriter, *http.Request, *Identity)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		identity, err := AuthenticateExplicit(r)

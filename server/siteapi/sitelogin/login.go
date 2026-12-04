@@ -64,6 +64,7 @@ func GETLoginPageHandler() http.HandlerFunc {
 //   "totp": "123123"
 // }'
 
+// See docs/sign_in.md#site
 func POSTLogin(controlDB *db.ControlDB, config *config.ServerConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 

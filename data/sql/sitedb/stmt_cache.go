@@ -11,6 +11,7 @@ import (
 // not parse it again on every run. Only the queries a site runs are prepared, and database/sql prepares a statement on
 // each connection that runs it and finalizes it when that connection closes, so they only cost memory while it is busy.
 // Its PrepareContext is the DB's, uncached, as the caller closes what it prepares.
+// See docs/data_layer.md#site-queries
 type stmtCache struct {
 	*sql.DB
 	// prepareInTx is whether a query first run in a transaction can be prepared on another connection, unlike in memory
@@ -80,6 +81,7 @@ type txStmts struct {
 }
 
 // stmt is query's statement on the transaction's connection, or nil to run it unprepared, giving any error preparing it
+// See docs/data_layer.md#site-queries
 func (t *txStmts) stmt(ctx context.Context, query string) *sql.Stmt {
 	if s, ok := t.cache.stmts.Load(query); ok {
 		return t.Tx.StmtContext(ctx, s.(*sql.Stmt))

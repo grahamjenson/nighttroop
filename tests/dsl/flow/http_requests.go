@@ -68,7 +68,7 @@ func (r *Request) ToFlatString() string {
 	return fmt.Sprintf("NAME %s METHOD %s URL %s", r.Name, r.Method, r.URL)
 }
 
-// Describe is what the request sends, besides its method and URL, its Authorization left out
+// Describe is what the request sends, besides its method and URL, with its Authorization shown as <REDACTED>
 func (r *Request) Describe() string {
 	out := ""
 	if r.Body != nil && len(*r.Body) > 0 {
