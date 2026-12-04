@@ -147,9 +147,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.disableSiteStmt, err = db.PrepareContext(ctx, disableSite); err != nil {
 		return nil, fmt.Errorf("error preparing query DisableSite: %w", err)
 	}
-	if q.disableSitesStmt, err = db.PrepareContext(ctx, disableSites); err != nil {
-		return nil, fmt.Errorf("error preparing query DisableSites: %w", err)
-	}
 	if q.enableSiteStmt, err = db.PrepareContext(ctx, enableSite); err != nil {
 		return nil, fmt.Errorf("error preparing query EnableSite: %w", err)
 	}
@@ -158,9 +155,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.getAllConnectorsForSiteStmt, err = db.PrepareContext(ctx, getAllConnectorsForSite); err != nil {
 		return nil, fmt.Errorf("error preparing query GetAllConnectorsForSite: %w", err)
-	}
-	if q.getAllSitesStmt, err = db.PrepareContext(ctx, getAllSites); err != nil {
-		return nil, fmt.Errorf("error preparing query GetAllSites: %w", err)
 	}
 	if q.getAnyPushCredentialStmt, err = db.PrepareContext(ctx, getAnyPushCredential); err != nil {
 		return nil, fmt.Errorf("error preparing query GetAnyPushCredential: %w", err)
@@ -326,9 +320,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.updateConnectorStmt, err = db.PrepareContext(ctx, updateConnector); err != nil {
 		return nil, fmt.Errorf("error preparing query UpdateConnector: %w", err)
-	}
-	if q.updateConnectorAttemptStmt, err = db.PrepareContext(ctx, updateConnectorAttempt); err != nil {
-		return nil, fmt.Errorf("error preparing query UpdateConnectorAttempt: %w", err)
 	}
 	if q.updateConnectorReportsFailureStmt, err = db.PrepareContext(ctx, updateConnectorReportsFailure); err != nil {
 		return nil, fmt.Errorf("error preparing query UpdateConnectorReportsFailure: %w", err)
@@ -618,11 +609,6 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing disableSiteStmt: %w", cerr)
 		}
 	}
-	if q.disableSitesStmt != nil {
-		if cerr := q.disableSitesStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing disableSitesStmt: %w", cerr)
-		}
-	}
 	if q.enableSiteStmt != nil {
 		if cerr := q.enableSiteStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing enableSiteStmt: %w", cerr)
@@ -636,11 +622,6 @@ func (q *Queries) Close() error {
 	if q.getAllConnectorsForSiteStmt != nil {
 		if cerr := q.getAllConnectorsForSiteStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getAllConnectorsForSiteStmt: %w", cerr)
-		}
-	}
-	if q.getAllSitesStmt != nil {
-		if cerr := q.getAllSitesStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing getAllSitesStmt: %w", cerr)
 		}
 	}
 	if q.getAnyPushCredentialStmt != nil {
@@ -918,11 +899,6 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing updateConnectorStmt: %w", cerr)
 		}
 	}
-	if q.updateConnectorAttemptStmt != nil {
-		if cerr := q.updateConnectorAttemptStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing updateConnectorAttemptStmt: %w", cerr)
-		}
-	}
 	if q.updateConnectorReportsFailureStmt != nil {
 		if cerr := q.updateConnectorReportsFailureStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing updateConnectorReportsFailureStmt: %w", cerr)
@@ -1133,11 +1109,9 @@ type Queries struct {
 	deleteSitesStmt                         *sql.Stmt
 	disableOtherSiteAdminsStmt              *sql.Stmt
 	disableSiteStmt                         *sql.Stmt
-	disableSitesStmt                        *sql.Stmt
 	enableSiteStmt                          *sql.Stmt
 	finishConnectorBackfillStmt             *sql.Stmt
 	getAllConnectorsForSiteStmt             *sql.Stmt
-	getAllSitesStmt                         *sql.Stmt
 	getAnyPushCredentialStmt                *sql.Stmt
 	getAnySitePushRegistrationStmt          *sql.Stmt
 	getConnectorStmt                        *sql.Stmt
@@ -1193,7 +1167,6 @@ type Queries struct {
 	siteExistsStmt                          *sql.Stmt
 	startConnectorBackfillStmt              *sql.Stmt
 	updateConnectorStmt                     *sql.Stmt
-	updateConnectorAttemptStmt              *sql.Stmt
 	updateConnectorReportsFailureStmt       *sql.Stmt
 	updateConnectorReportsSuccessStmt       *sql.Stmt
 	updateControlIdentityEmailStmt          *sql.Stmt
@@ -1267,11 +1240,9 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		deleteSitesStmt:                         q.deleteSitesStmt,
 		disableOtherSiteAdminsStmt:              q.disableOtherSiteAdminsStmt,
 		disableSiteStmt:                         q.disableSiteStmt,
-		disableSitesStmt:                        q.disableSitesStmt,
 		enableSiteStmt:                          q.enableSiteStmt,
 		finishConnectorBackfillStmt:             q.finishConnectorBackfillStmt,
 		getAllConnectorsForSiteStmt:             q.getAllConnectorsForSiteStmt,
-		getAllSitesStmt:                         q.getAllSitesStmt,
 		getAnyPushCredentialStmt:                q.getAnyPushCredentialStmt,
 		getAnySitePushRegistrationStmt:          q.getAnySitePushRegistrationStmt,
 		getConnectorStmt:                        q.getConnectorStmt,
@@ -1327,7 +1298,6 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		siteExistsStmt:                          q.siteExistsStmt,
 		startConnectorBackfillStmt:              q.startConnectorBackfillStmt,
 		updateConnectorStmt:                     q.updateConnectorStmt,
-		updateConnectorAttemptStmt:              q.updateConnectorAttemptStmt,
 		updateConnectorReportsFailureStmt:       q.updateConnectorReportsFailureStmt,
 		updateConnectorReportsSuccessStmt:       q.updateConnectorReportsSuccessStmt,
 		updateControlIdentityEmailStmt:          q.updateControlIdentityEmailStmt,

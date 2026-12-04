@@ -21,7 +21,7 @@ func TestSearchesKeepTheDevice(t *testing.T) {
 func searchesKeepTheDevice(t *testing.T, filter string, query Query) {
 	searches := map[string]any{
 		"activity": ActivitySearch(query), "devicestatus": DeviceReportSearch(query), "treatments": EventGroupSearch(query),
-		"food intake": FoodIntakeSearch(query), "food": FoodPresetSearch(query), "entries": GlucoseSearch(query),
+		"food": FoodPresetSearch(query), "entries": GlucoseSearch(query),
 		"profile": ProfileStoreSearch(query),
 	}
 	for name, params := range searches {

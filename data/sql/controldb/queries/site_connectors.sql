@@ -114,15 +114,6 @@ WHERE type = sqlc.arg('Type') AND site_id = sqlc.arg('SiteID');
 
 ------ Updates to the Connector Reporting -----
 
--- name: UpdateConnectorAttempt :exec
-UPDATE site_connectors
-SET
-    updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
-    last_attempted_sync = CAST(unixepoch('subsec') * 1000 AS INTEGER)
-WHERE type = ? AND site_id = ?;
-
-
-
 -- name: UpdateConnectorReportsSuccess :exec
 UPDATE site_connectors
 SET

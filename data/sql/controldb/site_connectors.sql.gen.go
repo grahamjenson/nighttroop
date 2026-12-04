@@ -524,26 +524,6 @@ func (q *Queries) UpdateConnector(ctx context.Context, arg UpdateConnectorParams
 	return err
 }
 
-const updateConnectorAttempt = `-- name: UpdateConnectorAttempt :exec
-
-UPDATE site_connectors
-SET
-    updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
-    last_attempted_sync = CAST(unixepoch('subsec') * 1000 AS INTEGER)
-WHERE type = ? AND site_id = ?
-`
-
-type UpdateConnectorAttemptParams struct {
-	Type   consts.ConnectorType
-	SiteID string
-}
-
-// ---- Updates to the Connector Reporting -----
-func (q *Queries) UpdateConnectorAttempt(ctx context.Context, arg UpdateConnectorAttemptParams) error {
-	_, err := q.exec(ctx, q.updateConnectorAttemptStmt, updateConnectorAttempt, arg.Type, arg.SiteID)
-	return err
-}
-
 const updateConnectorReportsFailure = `-- name: UpdateConnectorReportsFailure :exec
 UPDATE site_connectors
 SET
@@ -606,6 +586,7 @@ func (q *Queries) UpdateConnectorReportsFailure(ctx context.Context, arg UpdateC
 }
 
 const updateConnectorReportsSuccess = `-- name: UpdateConnectorReportsSuccess :exec
+
 UPDATE site_connectors
 SET
     updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
@@ -651,6 +632,7 @@ type UpdateConnectorReportsSuccessParams struct {
 	SiteID    string
 }
 
+// ---- Updates to the Connector Reporting -----
 func (q *Queries) UpdateConnectorReportsSuccess(ctx context.Context, arg UpdateConnectorReportsSuccessParams) error {
 	_, err := q.exec(ctx, q.updateConnectorReportsSuccessStmt, updateConnectorReportsSuccess,
 		arg.Records,
