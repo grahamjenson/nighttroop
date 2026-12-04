@@ -109,7 +109,7 @@ func runScenarios(t *testing.T, browser playwright.Browser, config *config.Serve
 
 	// Wrapped as main.go wraps it, so a form posting from one of the server's hosts to another is refused here too
 	router := server.WithCrossOriginProtection(server.GetMainHandler(controlDB, config))
-	// Background jobs are run after every action instead of on their timers
+	// Background jobs run only on a RUN_BACKGROUND_JOBS step, not on their timers
 	backgroundJobs := background.NewBackGroundManager(context.Background(), controlDB, config, s3utils.NewS3Client(config))
 
 	server := httptest.NewServer(router)

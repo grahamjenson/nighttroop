@@ -45,6 +45,7 @@ func requestID(next http.Handler) http.Handler {
 }
 
 // AddStandardMiddleware adds what every router has, recording its server errors in the logs DB when there is one
+// See docs/request_path.md#site
 func AddStandardMiddleware(router chi.Router, config *config.ServerConfig, controlDB *db.ControlDB) {
 	router.Use(requestID)
 	router.Use(withRequestLogAttrs)

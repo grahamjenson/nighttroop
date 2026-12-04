@@ -29,6 +29,7 @@ import (
 	"nighttroop.t1d.nz/utils/metrics"
 )
 
+// See docs/architecture.md#request-routing
 func GetMainHandler(controlDB *db.ControlDB, config *config.ServerConfig) http.Handler {
 
 	controlRouter := NewControlRouter(controlDB, config)
@@ -202,6 +203,7 @@ func globalWithinRateLimit(config *config.ServerConfig, routeTarget RouteTarget,
 // tell its user rather than take it for a wrong path: the Nightscout API's is 410 Gone, so an uploader can tell it from
 // a route there is not. A disabled, archived or deleted site is answered just as one that never was, so the answer
 // tells nothing about it.
+// See docs/architecture.md#host-names
 func serveSite(ctx context.Context, w http.ResponseWriter, r *http.Request, router http.Handler, config *config.ServerConfig, controlDB *db.ControlDB, subdomain string, ipAddress string, missingStatus int) {
 	siteDB, siteModel, err := controlDB.GetSite(ctx, subdomain)
 	if errors.Is(err, db.ErrSiteNotFound) {
@@ -228,6 +230,7 @@ const (
 	RouteTargetNightscout
 )
 
+// See docs/architecture.md#host-names
 func GetRouteTargetFromSubdomain(host_header string, validHostnames []string) (RouteTarget, string, error) {
 
 	// A fully qualified host ends with a dot; match only on whole labels

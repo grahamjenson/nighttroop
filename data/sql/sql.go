@@ -7,6 +7,7 @@ package sql
 // 3. goverter writes z_converter.go from converter.go
 // Then check.go runs every query, checks every table is STRICT and its JSON columns CHECK json_valid, migrates each
 // DB down, lints the migrations and runs them with rows at their limits.
+// See docs/data_layer.md#generate
 
 //go:generate go run ./gen/gensql.go  -folder controldb -limits
 //go:generate go run ./gen/gensql.go  -folder sitedb -limits

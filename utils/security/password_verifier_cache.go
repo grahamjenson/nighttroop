@@ -1,5 +1,3 @@
-// A Significant amount of CPU cycles is dedicated to verifying legacy ns tokens.
-// So now we are going to cache passwords, only for ns
 package security
 
 import (
@@ -18,6 +16,9 @@ type passwordCacheEntry struct {
 	matches bool
 }
 
+// PasswordVerifier checks a password against its bcrypt hash. A Nightscout token is sent with every request and bcrypt
+// is slow on purpose, so VerifyPasswordWithCache keeps each result for a few minutes. Only Nightscout tokens use the
+// cache.
 type PasswordVerifier struct {
 	cache *lru.Cache[string, passwordCacheEntry]
 	ttl   time.Duration
