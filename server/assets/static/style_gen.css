@@ -36,7 +36,6 @@
     --text-5xl--line-height: 1;
     --text-6xl: 3.75rem;
     --text-6xl--line-height: 1;
-    --font-weight-light: 300;
     --font-weight-normal: 400;
     --font-weight-medium: 500;
     --font-weight-semibold: 600;
@@ -344,9 +343,6 @@
   .left-2\.5 {
     left: calc(var(--spacing) * 2.5);
   }
-  .left-3 {
-    left: calc(var(--spacing) * 3);
-  }
   .left-\[60px\] {
     left: 60px;
   }
@@ -600,9 +596,6 @@
   .h-3 {
     height: calc(var(--spacing) * 3);
   }
-  .h-3\.5 {
-    height: calc(var(--spacing) * 3.5);
-  }
   .h-4 {
     height: calc(var(--spacing) * 4);
   }
@@ -701,9 +694,6 @@
   }
   .w-3 {
     width: calc(var(--spacing) * 3);
-  }
-  .w-3\.5 {
-    width: calc(var(--spacing) * 3.5);
   }
   .w-4 {
     width: calc(var(--spacing) * 4);
@@ -1969,10 +1959,6 @@
     --tw-font-weight: var(--font-weight-extrabold);
     font-weight: var(--font-weight-extrabold);
   }
-  .font-light {
-    --tw-font-weight: var(--font-weight-light);
-    font-weight: var(--font-weight-light);
-  }
   .font-medium {
     --tw-font-weight: var(--font-weight-medium);
     font-weight: var(--font-weight-medium);
@@ -2357,11 +2343,6 @@
       display: none;
     }
   }
-  .group-data-\[tui-selectbox-selected\=true\]\:opacity-100 {
-    &:is(:where(.group)[data-tui-selectbox-selected="true"] *) {
-      opacity: 100%;
-    }
-  }
   .peer-checked\:bg-brand-night {
     &:is(:where(.peer):checked ~ *) {
       background-color: var(--color-brand-night);
@@ -2703,13 +2684,6 @@
       }
     }
   }
-  .hover\:text-foreground {
-    &:hover {
-      @media (hover: hover) {
-        color: var(--foreground);
-      }
-    }
-  }
   .hover\:text-primary {
     &:hover {
       @media (hover: hover) {
@@ -2815,11 +2789,6 @@
   .focus-visible\:bg-accent {
     &:focus-visible {
       background-color: var(--accent);
-    }
-  }
-  .focus-visible\:text-accent-foreground {
-    &:focus-visible {
-      color: var(--accent-foreground);
     }
   }
   .focus-visible\:ring-2 {
@@ -3113,16 +3082,6 @@
   .data-\[tui-popover-open\=true\]\:opacity-100 {
     &[data-tui-popover-open="true"] {
       opacity: 100%;
-    }
-  }
-  .data-\[tui-selectbox-selected\=true\]\:bg-accent {
-    &[data-tui-selectbox-selected="true"] {
-      background-color: var(--accent);
-    }
-  }
-  .data-\[tui-selectbox-selected\=true\]\:text-accent-foreground {
-    &[data-tui-selectbox-selected="true"] {
-      color: var(--accent-foreground);
     }
   }
   .data-\[tui-table-state-selected\]\:bg-muted {

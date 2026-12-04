@@ -29,27 +29,6 @@ func If[T any](condition bool, value T) T {
 	return empty
 }
 
-// IfElse returns trueValue if condition is true, otherwise falseValue.
-// Example: true, "bg-red-500", "bg-gray-300" → "bg-red-500"
-func IfElse[T any](condition bool, trueValue T, falseValue T) T {
-	if condition {
-		return trueValue
-	}
-	return falseValue
-}
-
-// MergeAttributes combines multiple Attributes into one.
-// Example: MergeAttributes(attr1, attr2) → combined attributes
-func MergeAttributes(attrs ...templ.Attributes) templ.Attributes {
-	merged := templ.Attributes{}
-	for _, attr := range attrs {
-		for k, v := range attr {
-			merged[k] = v
-		}
-	}
-	return merged
-}
-
 // RandomID generates a random ID string.
 // Example: RandomID() → "id-1a2b3c"
 func RandomID() string {

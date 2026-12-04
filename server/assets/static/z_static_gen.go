@@ -117,10 +117,6 @@ var StaticRedocStandaloneJsLicenseTxtETag = generateETag([]byte(StaticRedocStand
 var StaticRobotsTxt []byte
 var StaticRobotsTxtETag = generateETag([]byte(StaticRobotsTxt))
 
-//go:embed selectbox.min.js
-var StaticSelectboxMinJs []byte
-var StaticSelectboxMinJsETag = generateETag([]byte(StaticSelectboxMinJs))
-
 //go:embed style_gen.css
 var StaticStyleGenCss []byte
 var StaticStyleGenCssETag = generateETag([]byte(StaticStyleGenCss))
@@ -157,7 +153,6 @@ var versions = map[string]string{
 	"/redoc.standalone.js":             strings.Trim(StaticRedocStandaloneJsETag, "\""),
 	"/redoc.standalone.js.LICENSE.txt": strings.Trim(StaticRedocStandaloneJsLicenseTxtETag, "\""),
 	"/robots.txt":                      strings.Trim(StaticRobotsTxtETag, "\""),
-	"/selectbox.min.js":                strings.Trim(StaticSelectboxMinJsETag, "\""),
 	"/style_gen.css":                   strings.Trim(StaticStyleGenCssETag, "\""),
 	"/toast.min.js":                    strings.Trim(StaticToastMinJsETag, "\""),
 }
@@ -245,9 +240,6 @@ func AddStaticRoutes(r chi.Router) error {
 	})
 	r.Get("/robots.txt", func(w http.ResponseWriter, r *http.Request) {
 		serve(w, r, "robots.txt", "text/plain; charset=utf-8", StaticRobotsTxtETag, StaticRobotsTxt)
-	})
-	r.Get("/selectbox.min.js", func(w http.ResponseWriter, r *http.Request) {
-		serve(w, r, "selectbox.min.js", "text/javascript; charset=utf-8", StaticSelectboxMinJsETag, StaticSelectboxMinJs)
 	})
 	r.Get("/style_gen.css", func(w http.ResponseWriter, r *http.Request) {
 		serve(w, r, "style_gen.css", "text/css; charset=utf-8", StaticStyleGenCssETag, StaticStyleGenCss)
