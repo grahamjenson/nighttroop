@@ -129,17 +129,6 @@ The server keeps every request and response as a `Captured <method> <path>` log 
 
 ### S3 at startup
 
-```mermaid
-flowchart TD
-    url{"Is S3_URL set?"} -- No --> off["S3 is off"]
-    url -- Yes --> test{"Does the test upload work?"}
-    test -- Yes --> on["The server starts with S3"]
-    test -- "No, for about half a minute" --> control{"Is there a control DB?"}
-    control -- No --> stop["The server stops"]
-    control -- Yes --> without["The server starts without S3"]
-    without --> again["It restarts when S3 works again"]
-```
-
 - **S3 is off:** no restore on start, no backup upload, and sites cannot be deleted or archived.
 - Production does not start without `S3_URL`. A production server restores a missing control DB from its replica,
   so a server that lost its data does not start new. Staging, development and test can run without S3.

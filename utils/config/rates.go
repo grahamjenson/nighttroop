@@ -15,7 +15,6 @@ import (
 
 // This contains all rate limiters in the system
 // This might be more efficient if joined together, but right now this is fine
-// See docs/request_path.md#limits
 type RateLimiters struct {
 	// rates are each rate limit's rate, from the env unless a control admin set it
 	rates *rateSettings

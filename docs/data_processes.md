@@ -5,20 +5,16 @@ no command or page ([Gaps](#gaps)). The control site is `https://control.<HOST_N
 
 ## Find the procedure
 
-```mermaid
-flowchart TD
-    A{What is the task?}
-    A -->|Give a person their data| B["Export all of a site's data"]
-    A -->|Remove a site| C{Was the site used?}
-    C -->|No| D[The site job deletes it]
-    C -->|"Yes, keep the data"| E[Archive the site]
-    C -->|"Yes, delete the data"| F[Delete a site for good]
-    A -->|Get an archived site back| G[Restore the site]
-    A -->|Move sites| H{"Same HOST_NAME, KEY_SETS, bucket?"}
-    H -->|Yes| I["Disaster recovery: machine is lost"]
-    H -->|No| J["Gap: copy with a connector"]
-    A -->|"Correct, stop or shrink"| K[Change or correct data]
-```
+| Task | Procedure |
+| --- | --- |
+| Give a person their data | [Export all of a site's data](#export-all-of-a-sites-data) |
+| Remove a site that was not used | Nothing. [The site job deletes it](#delete-of-a-site-never-used). |
+| Remove a site, and keep its data | [Archive and restore a site](#archive-and-restore-a-site) |
+| Remove a site, and delete its data | [Delete a site for good](#delete-a-site-for-good) |
+| Get an archived site back | [Archive and restore a site](#archive-and-restore-a-site) |
+| Move sites to a server with the same `HOST_NAME`, `KEY_SETS` and bucket | [Disaster recovery: The machine or its volume is lost](disaster_recovery.md#the-machine-or-its-volume-is-lost) |
+| Move a site to a different server | [Move a site to a different server](#move-a-site-to-a-different-server) |
+| Correct, stop or shrink data | [Change or correct data](#change-or-correct-data) |
 
 For a lost server or lost data, see [disaster recovery](disaster_recovery.md#find-the-procedure).
 

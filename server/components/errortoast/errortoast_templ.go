@@ -11,7 +11,6 @@ import "nighttroop.t1d.nz/server/components/ui/toast"
 
 // Toast says why an action failed, as every page says it: at the top, until it times out or is closed. Its title, when
 // given, goes above message.
-// See docs/pages.md#swap-targets
 func Toast(title, message string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

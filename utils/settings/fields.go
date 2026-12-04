@@ -44,7 +44,6 @@ func settingAt[T any](definition *SettingDefinition[T], path string) field {
 // allSettings are every setting, in the order they are listed, each with where it is stored. Settings and
 // SettingsValues both have a field at each place, of the setting's type (checked when the server starts, and by
 // TestEverySettingHasItsField). byName is the same by identifier.
-// See docs/settings.md#where-a-setting-is-declared
 var allSettings, byName = func() ([]field, map[string]field) {
 	fields := []field{
 		settingAt(Units, "units"),

@@ -53,7 +53,6 @@ var eventStreamPing = 25 * time.Second
 // EventsHandler streams a collection's changes as server-sent events, each named created, updated or deleted.
 // A change to one of the collection's own rows has its model as JSON, as the API answers it; any other change the
 // collection watches has {}. A page or API client can then update as changes happen, rather than polling.
-// See docs/collections.md#events
 func EventsHandler[R, M any](collection CollectionBase[R, M]) http.HandlerFunc {
 	watches := func(event events.Event, _ *httputils.SiteContext) bool {
 		_, own := event.Model.(*R)

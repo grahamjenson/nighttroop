@@ -17,7 +17,6 @@ import (
 // open every other write on that DB waits for it: do network calls and plain Queries reads before the first Control()
 // or Site().
 // The two transactions commit separately, so they are atomic per DB, not across both.
-// See docs/collections.md#one-write
 type CollectionTx struct {
 	ctx         context.Context
 	siteContext *httputils.SiteContext

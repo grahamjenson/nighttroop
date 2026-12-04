@@ -36,28 +36,6 @@ More differences from Nightscout are in [What Nighttroop does](#what-nighttroop-
 
 ## Authentication
 
-```mermaid
-sequenceDiagram
-    participant A as AAPS
-    participant N as Nighttroop
-    A->>N: GET /api/v3/status, Bearer empty
-    N-->>A: 401
-    A->>N: GET /api/v2/authorization/request/TOKEN
-    N-->>A: 200 token, iat, exp
-    A->>N: GET /api/v3/status, Bearer JWT
-    N-->>A: 200 apiPermissions
-    A->>N: GET /api/v3/lastModified
-    N-->>A: collections
-    loop Each collection, until the ETag does not change
-        A->>N: GET /api/v3/COLLECTION/history/MS (first load: a search)
-        N-->>A: documents, ETag
-    end
-    A->>N: POST /api/v3/COLLECTION
-    N-->>A: 200 or 201, identifier
-    A->>N: /storage subscribe, accessToken TOKEN
-    N-->>A: create, update, delete
-```
-
 - AAPS sends `Date: <ms>` (Nighttroop ignores it) and `Authorization: Bearer <jwt>` on each request.
 - On a 401 or 403, AAPS gets a JWT and sends the request again, one time.
 - The JWT request has no `Authorization` header. Its response needs `token`, `iat` and `exp`.

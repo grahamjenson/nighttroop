@@ -5,21 +5,17 @@ How to keep a production Nighttroop server healthy. **Gap** marks a check that t
 
 ## Find the procedure
 
-```mermaid
-flowchart TD
-    A{What do you see?}
-    A -->|The server does not answer| B[Disaster recovery]
-    A -->|A banner| C[The banner]
-    A -->|A page from PagerDuty| D[What the server pages]
-    A -->|"Memory, disk or CPU is high"| E[Disk and memory]
-    A -->|A site is over its limit| F[Site size]
-    A -->|A job fails or stops| G[Background jobs]
-    A -->|"S3 errors, or an old backup"| H["Disaster recovery: S3 bucket is lost"]
-    A -->|A connector fails| I["Connectors: read its errors"]
-    A -->|Nothing| J[Schedule]
-```
-
-Each box is a section of this file, or of [disaster recovery](disaster_recovery.md#find-the-procedure).
+| What you see | Procedure |
+| --- | --- |
+| The server does not answer | [Disaster recovery](disaster_recovery.md#find-the-procedure) |
+| A banner | [The banner](#the-banner) |
+| A page from PagerDuty | [What the server pages](#what-the-server-pages) |
+| Memory, disk or CPU is high | [Disk and memory](#disk-and-memory) |
+| A site is over its limit | [Site size](#site-size) |
+| A job fails or stops | [Background jobs](#background-jobs) |
+| S3 errors, or an old backup | [Disaster recovery: The S3 bucket is lost](disaster_recovery.md#the-s3-bucket-is-lost) |
+| A connector fails | The site's connector settings show the errors of its last sync. |
+| Nothing | [Schedule](#schedule) |
 
 ## Schedule
 

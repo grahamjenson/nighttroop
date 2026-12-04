@@ -78,7 +78,6 @@ const (
 	CollectionActionDelete CollectionAction = "delete"
 )
 
-// See docs/nightscout_api.md#permission-checks
 func GetCollectionAndEnsurePermission(r *http.Request, action CollectionAction) (Collection, *Identity, *HTTPError) {
 	return GetCollectionFromStringAndEnsurePermission(chi.URLParam(r, "collection"), r, action)
 }

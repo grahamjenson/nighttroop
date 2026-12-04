@@ -20,7 +20,6 @@ DO NOT UPDATE THIS FILE UNLESS SPECIFICALLY ASKED TO DO SO.
 - `data/db`: objects used to as clients to the dbs
 - `data/events`: event bus code
 - `docs`: posts and docs
-- `docs/architecture.md`: diagrams of how the code works, with `docs/request_path.md`, `docs/sign_in.md` and `docs/collections.md`; code points at them with `// See docs/<file>.md#<anchor>`
 - `models`: models for the various inputs, including converters built with goverter
 - `cmd`: command line tools and CI scripts: creating the key bundle, decrypting backups, running scripts against a server, and checking migrations
 - `server`: primary routers and controllers for the requests

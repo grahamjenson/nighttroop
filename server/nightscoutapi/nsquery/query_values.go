@@ -214,7 +214,6 @@ var reverseLookupName = func() map[string]string {
 	return reverse
 }()
 
-// See docs/nightscout_api.md#search
 func ParseQueryValues(values url.Values) (QueryValues, error) {
 	qvMap := map[string]string{}
 	notEnteredBy := []string{}

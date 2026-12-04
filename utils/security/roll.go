@@ -17,7 +17,6 @@ import (
 // RollKeySets is the comma separated key sets with a new key in the encryption, file and JWT key sets, each its key
 // set's primary key: it encrypts and signs, and the keys before it still decrypt and verify. The MAC key set is not
 // changed, as its primary key makes the control DB's replica key and the Nightscout host MACs, which cannot be moved.
-// See docs/deploy/roll_keys.md#key-uses
 func RollKeySets(keySetsRaw string) (string, error) {
 	templates := []*tinkpb.KeyTemplate{aead.AES256GCMKeyTemplate(), streamingaead.AES256GCMHKDF4KBKeyTemplate(), jwt.HS256Template()}
 	return changeKeySets(keySetsRaw, func(i int, manager *keyset.Manager, _ *keyset.Handle) error {

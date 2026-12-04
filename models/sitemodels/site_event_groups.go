@@ -62,7 +62,6 @@ type SiteEventChoice struct {
 // EventGroupTypeKinds are the kinds of event, by the group's field for each, that each type of group can have; the
 // Nightscout API drops a treatment's others, and the site refuses them. Each type Nightscout's careportal sends a
 // glucose with can have one, as AAPS and xDrip+ send a finger or sensor glucose with a change or question
-// See docs/nightscout_api.md#the-event-tables-of-each-type
 var EventGroupTypeKinds = map[nightscoutmodels.TreatmentEventType][]string{
 	nightscoutmodels.Announcement:      {"glucose_reading_id", "notification_event_id"},
 	nightscoutmodels.BGCheck:           {"glucose_reading_id"},

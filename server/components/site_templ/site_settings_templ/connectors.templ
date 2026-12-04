@@ -49,7 +49,6 @@ form.querySelector("input:not([type=checkbox]), select")?.focus(); form.scrollIn
 // closeConnector makes a form that is not saved its tile again, with what was typed in it gone
 const closeConnector = `const form = this.closest("form"); form.reset(); delete form.dataset.open`
 
-// See docs/pages.md#connectors-page
 templ ConnectorSettingsPartial(connectorSettings []*sitemodels.Connector) {
 	<div id="mainForm" class="mx-auto max-w-5xl">
 		@heading.PageBeside(i18n.T(ctx, "site.settings.connectors.title"), badge.Live("site--settings--connectors--live", "/settings/connectors/events")) {
@@ -89,7 +88,6 @@ templ ConnectorSettingsPartial(connectorSettings []*sitemodels.Connector) {
 // edited is left as it is. A history the user opened stays open, even one opened while the page was being read: which
 // are open is taken as the response is swapped in, not as it is asked for. The page is read again when the stream
 // reconnects, as changes may have been missed while it was not.
-// See docs/pages.md#live-refresh
 templ connectorsLive() {
 	<div
 		id="site--settings--connectors--refresh"
