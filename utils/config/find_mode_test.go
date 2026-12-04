@@ -74,8 +74,11 @@ func TestDevelopmentOnlyOverHTTP(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(string(tt.mode)+" "+tt.protocol, func(t *testing.T) {
 			// Production must name its operator to start
-			cfg, err := readServerConfig(tt.mode, map[string]string{"HOST_PROTOCOL": tt.protocol, "OPERATOR_NAME": "Example Health",
-				"SUPPORT_EMAIL": "help@example.org"})
+			dotenv := map[string]string{"HOST_PROTOCOL": tt.protocol, "OPERATOR_NAME": "Example Health", "SUPPORT_EMAIL": "help@example.org"}
+			if tt.mode == consts.Production {
+				dotenv = MergeMaps(dotenv, productionS3)
+			}
+			cfg, err := readServerConfig(tt.mode, dotenv)
 			require.NoError(t, err)
 			err = cfg.ValidateClean()
 			if tt.err == "" {

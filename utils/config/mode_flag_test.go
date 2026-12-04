@@ -29,6 +29,9 @@ func TestKeySetsThatCannotBeReadAreAConfigError(t *testing.T) {
 	t.Setenv("HOST_PROTOCOL", "https")
 	t.Setenv("OPERATOR_NAME", "Example Health")
 	t.Setenv("SUPPORT_EMAIL", "help@example.org")
+	t.Setenv("S3_URL", "https://s3.example.com")
+	t.Setenv("S3_ACCESS_KEY", "an access key")
+	t.Setenv("S3_SECRET_KEY", "a secret key")
 
 	for _, keySets := range []string{"", "one,two", "a,b,c,d"} {
 		t.Setenv("KEY_SETS", keySets)

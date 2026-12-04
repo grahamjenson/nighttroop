@@ -107,9 +107,6 @@ type ServerConfig struct {
 
 	// File system
 	DataDir string
-	// AllowSetup, ALLOW_SETUP, lets a production server with no control admin start, in setup: without it such a
-	// server does not start, as one that lost its data, such as a volume that is not mounted, looks the same as a new one
-	AllowSetup bool
 
 	// s3 config
 	S3Bucket          string
@@ -399,8 +396,7 @@ func readServerConfig(mode consts.ServerMode, dotenv map[string]string) (ServerC
 		RequestsBacklogPerCPU:  configIntSelect(dotenv, "REQUESTS_BACKLOG_PER_CPU", 64),
 
 		// Filesystem
-		DataDir:    configStringSelect(dotenv, "DATA_DIR", "./.dbs"),
-		AllowSetup: configStringSelect(dotenv, "ALLOW_SETUP", "") == "true",
+		DataDir: configStringSelect(dotenv, "DATA_DIR", "./.dbs"),
 
 		// s3 config
 		S3Bucket:          configStringSelect(dotenv, "S3_BUCKET", "mybucket"),
@@ -655,6 +651,11 @@ func (config *ServerConfig) ValidateClean() error {
 		if config.S3URL != "" && config.S3Bucket == "" {
 			return fmt.Errorf("S3_URL is set, so S3_BUCKET must be set")
 		}
+	}
+
+	// A production server restores its control DB from its replica in S3, so one that lost its data never starts new
+	if config.IsProd() && config.S3URL == "" {
+		return fmt.Errorf("production needs S3_URL: the control DB is replicated to S3, and restored from it when it is missing")
 	}
 
 	if config.IsStaging() {

@@ -64,11 +64,11 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 #### First control admin
 
-- Production with no control admin does not start, and says what to do, unless `ALLOW_SETUP=true`. Test: start
-  production with an empty `DATA_DIR`. It exits with `ALLOW_SETUP is not true`. A second start exits the same.
-  - With `ALLOW_SETUP=true` it starts in setup. After setup, a start logs a warning to remove `ALLOW_SETUP`.
-  - With S3 and a replica of the control DB, an empty `DATA_DIR` is restored, and the server starts set up.
-  - With a site DB in `DATA_DIR` and no control admin, it does not start, with `ALLOW_SETUP=true` too.
+- Production does not start without `S3_URL`, and says so. Staging, development and test can start without it.
+- Production with an empty `DATA_DIR` restores the control DB from its replica in S3, and starts set up.
+  - If S3 has no replica, the server is new: it starts in setup. There is no setting to permit setup.
+  - With a site DB in `DATA_DIR` and no control admin, it does not start, and says what to do. A second start exits
+    the same. It replicates nothing.
   - A server with a control admin always starts. Development, test and staging are never refused.
 - With no control admin, every page goes to `control.<host>/setup`, the APIs reply "not set up", and only the health
   and readiness checks work.
@@ -115,7 +115,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - It refuses a tag whose commit is not on `main`, or has no CI run on `main` that passed.
   - It refuses a `fly.toml` with a `CHANGE_ME` value, and an app without the `KEY_SETS` and `S3_*` secrets.
   - One deploy of an environment runs at a time.
-  - It builds the image with the tag as its version, and never sets `ALLOW_SETUP`.
+  - It builds the image with the tag as its version.
   - After the deploy it fails unless `/health` is ok, `/ready` says `ok` with the version of the tag, the jobs
     running and S3 ok, the public page and control sign in page answer, the site and
     Nightscout API wildcard certificates are valid, and Fly has exactly one machine, started.
@@ -2994,7 +2994,7 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
 
 #### S3
 
-- Without `S3_URL`: no restore on start and no backups.
+- Without `S3_URL`: no restore on start and no backups. Production does not start without it.
 - With `S3_URL`:
   - If no test upload works for about 30 seconds, and the control DB is not on the server, the server does not start.
   - If no test upload works for about 30 seconds, and the control DB is on the server, the server starts without S3:
