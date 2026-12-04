@@ -167,7 +167,7 @@ seconds. Then the server takes the lock `<host>/server.lock` in the bucket.
 | --- | --- | --- |
 | S3 does not work, and the volume has no control DB | Exit after about 30 seconds: `S3_URL is set but S3 is not working` | Outage: wait. Wrong keys or removed bucket: set the `S3_*` secrets. |
 | S3 does not work, and the volume has the control DB | Start without S3: `S3 is not working, so the server starts from its DBs here without backups` | The same |
-| `S3_URL` is not set | S3 is off: no restore, no backups. The control plane shows this. | |
+| `S3_URL` is not set | Production: the start stops, `production needs S3_URL`. Staging: S3 is off, with no restore and no backups. The control plane shows this. | Production: set the `S3_*` secrets. |
 | Another server holds the lock (a second machine, or a new app while the old one runs) | Waits at "Another server holds the S3 lock", not healthy, until that server stops, or 60 seconds after its last lock write | Stop the old server. After a crash or a kill, wait the 60 seconds. |
 | S3 does not refuse a conditional write (`If-None-Match`) | No lock. An error in the logs. The server starts. | |
 | Another server takes the lock of a running server (two servers on one bucket only) | `Another server took this server's S3 lock`. Replication and backups stop. Exit, then 503 `starting` while the other runs. | Stop the other server. |
@@ -210,20 +210,20 @@ archive or backup left: staging folders next to the DBs, and the temp file next 
 - After an S3 error: fix S3, and start the server again.
 - `go run cmd/keysets/restore_replica.go <path>` restores the replica manually, also while the server runs.
 
-A production server (`MODE=production`) with a new control DB starts in setup only with `ALLOW_SETUP=true`. A
-server that lost its data (such as no volume at `DATA_DIR`) looks the same as a new server. The check is after 5.5
-opens the control DB, before replication.
+A production server (`MODE=production`) always has S3. If its control DB is missing, it restores the replica. If S3
+has no replica, the server is new: it makes a new control DB and starts in setup. The check below is after 5.5 opens
+the control DB, before replication.
 
 | Problem | Result | Fix |
 | --- | --- | --- |
-| A new control DB, with no `ALLOW_SETUP` | Start stops: `the control DB in <folder> is new, with no control admin, and ALLOW_SETUP is not true` | Server that had data: mount its volume at `DATA_DIR`, or set `S3_URL`, `S3_BUCKET` and `HOST_NAME` to those of its backups, or [restore a snapshot](deploy/prod_flyio/README.md#restore-the-volume-from-a-snapshot). New server: [deploy with `ALLOW_SETUP=true`](deploy/prod_flyio/README.md#6-deploy-the-first-time), then [remove it](deploy/prod_flyio/README.md#10-remove-allow_setup). |
-| A new control DB, and site DBs are there | Start stops, also with `ALLOW_SETUP=true`: `the control DB in <folder> is new, with no control admin, and <n> site DBs are there` | Put back `data/db/controldb.sqlite` from a copy, or set S3 to restore it. To start new, move `data/db/site` away first. |
+| A new control DB, and site DBs are there | Start stops: `the control DB in <folder> is new, with no control admin, and <n> site DBs are there` | Put back `data/db/controldb.sqlite` from a copy, or set `S3_URL`, `S3_BUCKET` and `HOST_NAME` to those of its backups, to restore it. To start new, move `data/db/site` away first. |
 
 A refused start leaves the new, empty `controldb.sqlite`. The next start refuses it too, or replaces it with the
 replica when S3 has one.
 
-**Warning:** Remove `ALLOW_SETUP` after setup. While it is `true`, a server that loses its data and has no replica in
-S3 starts new. A server that is set up logs a warning at each start while it is set.
+**Warning:** If S3 settings point to a bucket or host with no replica, a server that had data starts new, in setup.
+If a server that had data shows its setup code, stop it. Then set `S3_URL`, `S3_BUCKET` and `HOST_NAME` to those of its
+backups, and start it again.
 
 #### 5.5 Open the control, jobs, logs and live DBs
 
@@ -327,7 +327,7 @@ curl -fsS https://<host>/ready
 | `control_db` | `ok`, `unavailable` | The control DB answers |
 | `sites_open`, `sites_unavailable` | Numbers | Live and disabled sites with an open DB, and without one ([5.6](#56-open-every-site)) |
 | `background_jobs` | `running`, `stopped` | The jobs are started, and not stopped |
-| `s3` | `ok`, `off`, `down` | `off`: no `S3_URL`. `down`: `S3_URL` is set, and the server runs without S3. |
+| `s3` | `ok`, `off`, `down` | `off`: no `S3_URL` (not in production). `down`: `S3_URL` is set, and the server runs without S3. |
 
 - `sites_open` of `0` with `status` `ok` is a server with no sites. For a server that had sites, that is a failure.
 - After a restore from S3, `sites_unavailable` goes to 0 as the sites are restored. Ask again for some minutes.

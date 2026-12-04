@@ -39,6 +39,9 @@ func TestOperatorConfig(t *testing.T) {
 			if tt.mode == consts.Staging {
 				dotenv = MergeMaps(dotenv, stagingAdmin)
 			}
+			if tt.mode == consts.Production {
+				dotenv = MergeMaps(dotenv, productionS3)
+			}
 			if tt.operator != nil {
 				dotenv["OPERATOR_NAME"] = *tt.operator
 			}

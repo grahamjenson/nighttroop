@@ -130,13 +130,12 @@ has its own, empty DBs.
    git checkout main && git pull && git tag v1.0.0 && git push origin v1.0.0
    ```
 
-2. Deploy. `ALLOW_SETUP=true` is for this deploy only: without it, a production server with no control admin does
-   not start.
+2. Deploy. S3 has no replica of the control DB yet, so the server starts in setup.
 
    ```sh
    fly deploy . --app <app> --config docs/deploy/prod_flyio/<environment>.fly.toml --dockerfile Dockerfile \
      --build-target flyio --ha=false --strategy rolling --image-label v1.0.0 --build-arg VERSION=v1.0.0 \
-     --env DEPLOYMENT=<app> --env ALLOW_SETUP=true
+     --env DEPLOYMENT=<app>
    ```
 
 3. Check: `fly status --app <app>` shows one machine, `started`, with a check that passes.
@@ -177,16 +176,6 @@ workflow reads `FLY_API_TOKEN`.
 5. Optional: add yourself as a required reviewer. Each deploy then waits for your approval.
 6. In **Settings → Secrets and variables → Actions**, add `<environment>` to the variable
    **`PRODUCTION_FLYIO_ENVIRONMENTS`**. It is a JSON list, such as `["syd01"]`.
-
-### 10. Remove `ALLOW_SETUP`
-
-**Warning:** Do this step. While the server has `ALLOW_SETUP=true`, a server that loses its volume starts new and
-empty.
-
-1. Push the next version tag, or run the **Deploy production** workflow for `v1.0.0`. The workflow does not set
-   `ALLOW_SETUP`.
-2. Check: the deploy passes.
-3. Check: `fly logs --app <app>` does not show `ALLOW_SETUP is true and the server is set up` after the start.
 
 ## Check that it works
 
@@ -373,6 +362,7 @@ certificates, two machines, and one IP for all visitors.
 | --- | --- |
 | `cannot create server config` | A secret is missing or wrong, or the config has a bad value |
 | `S3_URL is set but S3 is not working` | The volume has no control DB, and S3 does not answer. Fix the `S3_*` secrets. |
+| `production needs S3_URL` | The `S3_*` secrets are not set. Do [Set the secrets](#4-set-the-secrets). |
 | `chown: /data: ...` | The machine has no volume. Check `fly volumes list --app <app>`. |
 
 ### The server waits at "Another server holds the S3 lock"
