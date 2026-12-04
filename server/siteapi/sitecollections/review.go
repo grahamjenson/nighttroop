@@ -17,6 +17,7 @@ import (
 	"nighttroop.t1d.nz/server/components/site_templ/site_data_templ"
 	"nighttroop.t1d.nz/server/components/site_templ/site_reports_templ"
 	"nighttroop.t1d.nz/server/siteapi/sitecollections/sitedata"
+	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/apiutils"
 	"nighttroop.t1d.nz/utils/can"
 	"nighttroop.t1d.nz/utils/httputils"
@@ -377,21 +378,30 @@ func interventionsOf(r *http.Request, siteContext *httputils.SiteContext, id str
 }
 
 // countAlarms counts, in the report and in its days and hours, the alarms of the identity that started and the
-// snoozes it made. Each day is its own read, as one read gives only the newest events (db.AlarmEvents) and a day's
-// pushes are many.
+// snoozes it made: each alarm transition from inactive (by its rule), and each snooze transition to snoozed. Each day
+// is its own read, as one read gives only the newest transitions and a day's repeats are many.
 func countAlarms(ctx context.Context, siteContext *httputils.SiteContext, report *sitemodels.Interventions, location *time.Location) error {
+	q, identityID := siteContext.SiteDB.Queries(), &siteContext.IdentityModel.ID
 	for _, day := range report.Days {
 		start, _ := time.ParseInLocation(time.DateOnly, day.Date, location)
-		events, err := db.AlarmEvents(ctx, siteContext.SiteDB.Queries(), start.UnixMilli(), start.AddDate(0, 0, 1).UnixMilli(), &siteContext.IdentityModel.ID, reviewRows)
+		from, to := start.UnixMilli(), start.AddDate(0, 0, 1).UnixMilli()
+		started, err := db.AlarmTransitions(ctx, q, from, to, identityID, reviewRows)
 		if err != nil {
 			return err
 		}
-		for _, event := range events {
-			hour := report.Hours[time.UnixMilli(event.OccurredAt).In(location).Hour()]
-			switch event.Kind {
-			case db.AlarmActive:
+		snoozes, err := db.SnoozeTransitions(ctx, q, from, to, identityID, reviewRows)
+		if err != nil {
+			return err
+		}
+		for _, row := range started {
+			if row.Reason == string(alarms.ByRule) && row.State != string(alarms.Inactive) {
+				hour := report.Hours[time.UnixMilli(row.OccurredAt).In(location).Hour()]
 				report.Alarms, hour.Alarms, day.Alarms = report.Alarms+1, hour.Alarms+1, day.Alarms+1
-			case db.AlarmSnoozed:
+			}
+		}
+		for _, row := range snoozes {
+			if row.State == string(alarms.Asleep) {
+				hour := report.Hours[time.UnixMilli(row.OccurredAt).In(location).Hour()]
 				report.Snoozes, hour.Snoozes, day.Snoozes = report.Snoozes+1, hour.Snoozes+1, day.Snoozes+1
 			}
 		}

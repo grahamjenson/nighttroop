@@ -18,49 +18,55 @@ ASSERT_TEXT_VISIBLE Settings Saved
 POST /data/glucose {"reading": 25, "reading_type": "sgv"}
 RUN_BACKGROUND_JOBS
 
-// The page lists the alarm, which is still active, so it has no duration yet: whose it is, the alarm, and why, its rule and the settings that made it true
+// The page lists the alarm going to alerting, which it still is, so it has no duration yet: whose it is, the alarm, why, its rule and the settings that made it true, and its push
 GOTO /data/alarm-events
 ASSERT_STATUS 200
 ASSERT_VISIBLE #site--alarm-events section.panel #site--alarm-events--table
-ASSERT_COUNT #site--alarm-events--table tbody tr[data-kind="alarm"] 1
-ASSERT_VISIBLE #site--alarm-events--table tr[data-kind="alarm"] >> text="admin"
-ASSERT_VISIBLE #site--alarm-events--table tr[data-kind="alarm"] >> text="urgent_high"
-ASSERT_VISIBLE #site--alarm-events--table tr[data-kind="alarm"] >> text=/"rule":"last\(glucose\) > \$urgent_high"/
-ASSERT_VISIBLE #site--alarm-events--table tr[data-kind="alarm"] >> text=/"urgent_high":/
+ASSERT_COUNT #site--alarm-events--table tbody tr[data-machine] 1
+ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text="admin"
+ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text="urgent_high"
+ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text="rule"
+ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text=/"rule":"last\(glucose\) > \$urgent_high"/
+ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text=/"urgent_high":/
+ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text=/"notification":"started"/
 // It is only looked at: its rows have no button
 ASSERT_NOT_VISIBLE #site--alarm-events--table button
 
-// The admin snoozes the alarm in the banner. The snooze is the newest event, first, with how long it is for.
+// The admin snoozes the alarm in the banner. Its snooze goes to snoozed until 30 minutes on, and the alarm goes from alerting to snoozed.
 CLICK #site--alarms--snooze-urgent_high
 ASSERT_STATUS 200
+RUN_BACKGROUND_JOBS
 GOTO /data/alarm-events
-ASSERT_COUNT #site--alarm-events--table tbody tr[data-kind="snoozed"] 1
-ASSERT_VISIBLE #site--alarm-events--table tbody tr >> nth=0 >> text="snoozed"
-ASSERT_VISIBLE #site--alarm-events--table tbody tr >> nth=0 >> text=/\b(30 min|29 min \d+ s)\b/
-ASSERT_VISIBLE #site--alarm-events--showing >> text=/1.*2/
+ASSERT_COUNT #site--alarm-events--table tbody tr[data-machine] 3
+ASSERT_COUNT #site--alarm-events--table tbody tr[data-machine="snooze"][data-state="snoozed"] 1
+ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="snooze"] >> text="site"
+ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="snooze"] >> text=/until /
+ASSERT_COUNT #site--alarm-events--table tbody tr[data-machine="alarm"][data-state="snoozed"] 1
+ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="snoozed"] >> text="snooze"
+ASSERT_VISIBLE #site--alarm-events--showing >> text=/1.*3/
 SCREENSHOT alarm_events
 
-// A page of one event has the newest, and the next page the one before it
+// A page of one transition has one of the newest, and the last page the alarm going to alerting
 GOTO /data/alarm-events?limit=1
-ASSERT_COUNT #site--alarm-events--table tbody tr[data-kind] 1
-ASSERT_COUNT #site--alarm-events--table tbody tr[data-kind="snoozed"] 1
-CLICK #site--alarm-events--next
-ASSERT_COUNT #site--alarm-events--table tbody tr[data-kind] 1
-ASSERT_COUNT #site--alarm-events--table tbody tr[data-kind="alarm"] 1
+ASSERT_COUNT #site--alarm-events--table tbody tr[data-machine] 1
+GOTO /data/alarm-events?limit=1&skip=2
+ASSERT_COUNT #site--alarm-events--table tbody tr[data-machine="alarm"][data-state="alerting"] 1
 
 HTTP
-// As JSON, it is the same events, the newest first, each with its identity's name and its details
+// As JSON, it is the same transitions, the newest first, each with its identity's name, its machine, state and reason, and its details
 NAME alarm_events
 GET {{ .site_url }}/data/alarm-events
 H Authorization: Bearer {{ .login_admin.token }}
 H Accept: application/json
 ASSERT_STATUS 200
-ASSERT_LENGTH 2 "@result"
-ASSERT_EQUALS "snoozed" "@result.0.kind"
-ASSERT_EQUALS "urgent_high" "@result.1.alarm_type"
-ASSERT_EQUALS "admin" "@result.1.identity_name"
-ASSERT_EQUALS "alarm" "@result.1.kind"
-ASSERT_EQUALS null "@result.1.duration_ms"
+ASSERT_LENGTH 3 "@result"
+ASSERT_EQUALS "urgent_high" "@result.2.alarm_type"
+ASSERT_EQUALS "admin" "@result.2.identity_name"
+ASSERT_EQUALS "alarm" "@result.2.machine"
+ASSERT_EQUALS "alerting" "@result.2.state"
+ASSERT_EQUALS "rule" "@result.2.reason"
+ASSERT_EQUALS "started" "@result.2.push_notification.notification"
+ASSERT_EXISTS "@result.2.ended_at"
 
 // An identity that is not an admin is refused
 NAME read_only_jwt

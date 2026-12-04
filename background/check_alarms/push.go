@@ -2,10 +2,7 @@ package check_alarms
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
-	"fmt"
 	"log/slog"
 	"slices"
 	"sync"
@@ -31,16 +28,10 @@ var errPushLimit = errors.New("the site's push limit is reached")
 // pushBodies are the ids of the messages a push says what its alarm did with
 var pushBodies = map[alarms.Kind]string{alarms.Started: "site.alarms.push_started", alarms.Repeated: "site.alarms.push_repeated", alarms.Cleared: "site.alarms.push_cleared"}
 
-// alarmPush is a notification of an identity's alarm to push, with when the alarm became active
-type alarmPush struct {
-	identityID   int64
-	notification alarms.Notification
-	activeSince  int64
-}
-
-// push sends a site's checked notifications to their identities' devices, after the check and apart from it, so a slow
-// or failing push service delays no check. A push that fails is logged and recorded, and is not sent again.
-func (c *Checker) push(ctx context.Context, siteID string, pushes []alarmPush) {
+// push sends a site's committed pushes to their identities' devices, after the check and apart from it, so a slow or
+// failing push service delays no check. Each push is recorded on its transition: when it was sent, and what each
+// registration was sent. A push that fails is logged and recorded, and is not sent again.
+func (c *Checker) push(ctx context.Context, siteID string, pushes []db.AlarmPush) {
 	if len(pushes) == 0 {
 		return
 	}
@@ -65,23 +56,21 @@ func (c *Checker) push(ctx context.Context, siteID string, pushes []alarmPush) {
 	})
 }
 
-// pushAlarm sends one notification to each app, of those that show alarms, the identity registered and the site can
-// push to, each within the site's push limit as a test push is, and records each in the site's alarm events, with
-// why it was not sent, if it was not. The alert has a collapse ID of the alarm's time active, so each takes the place
-// of the last on the device: a repeat that of the start, and "cleared" either.
-func (c *Checker) pushAlarm(ctx, sending context.Context, q *sitedb.Queries, siteID string, p alarmPush) error {
-	control, alarm := c.controlDB.Queries, string(p.notification.Type)
-	registrations, err := control.SearchPushRegistrations(ctx, controldb.SearchPushRegistrationsParams{SiteID: siteID, IdentityID: &p.identityID, Limit: push.MaxRegistrations})
+// pushAlarm sends one push to each app, of those that show alarms, the identity registered and the site can push to,
+// each within the site's push limit as a test push is, and records on its transition what each was sent, with why it
+// was not sent, if it was not. The alert has its collapse ID, so each takes the place of the last on the device: a
+// repeat that of the start, and "cleared" either.
+func (c *Checker) pushAlarm(ctx, sending context.Context, q *sitedb.Queries, siteID string, p db.AlarmPush) error {
+	control, alarm := c.controlDB.Queries, string(p.Notification.Type)
+	registrations, err := control.SearchPushRegistrations(ctx, controldb.SearchPushRegistrationsParams{SiteID: siteID, IdentityID: &p.IdentityID, Limit: push.MaxRegistrations})
 	if err != nil {
 		return err
 	}
-	id := sha256.Sum256(fmt.Appendf(nil, "%s/%d/%s/%d", siteID, p.identityID, alarm, p.activeSince))
-	alert := push.Alert{Title: site_templ.AlarmName(ctx, alarm), CollapseID: hex.EncodeToString(id[:16]),
-		Body: i18n.T(ctx, pushBodies[p.notification.Kind], i18n.Data{"Site": siteID})}
-	if p.notification.Kind == alarms.Cleared {
+	alert := push.Alert{Title: site_templ.AlarmName(ctx, alarm), CollapseID: p.CollapseID,
+		Body: i18n.T(ctx, pushBodies[p.Notification.Kind], i18n.Data{"Site": siteID})}
+	if p.Notification.Kind == alarms.Cleared {
 		alert.Title = i18n.T(ctx, "site.alarms.push_cleared_title", i18n.Data{"AlarmName": alert.Title})
 	}
-	var errs []error
 	for _, registration := range registrations {
 		if !slices.Contains(consts.AlarmPushApps, registration.App) {
 			continue
@@ -96,12 +85,16 @@ func (c *Checker) pushAlarm(ctx, sending context.Context, q *sitedb.Queries, sit
 				err = push.Send(sending, control, c.config.Security, credential, registration, alert)
 			}
 		}
-		details := db.AlarmPushedDetails{RegistrationID: registration.ID, App: string(registration.App), Notification: string(p.notification.Kind), CollapseID: alert.CollapseID}
+		send := db.PushSend{RegistrationID: registration.ID, App: string(registration.App)}
 		if err != nil {
-			details.Error = err.Error()[:min(len(err.Error()), 256)]
+			send.Error = err.Error()[:min(len(err.Error()), 256)]
 			slog.WarnContext(ctx, "An alarm is not pushed", "alarm", alarm, "app", registration.App, "error", err)
 		}
-		errs = append(errs, db.RecordAlarmEvent(ctx, q, sitedb.CreateAlarmEventParams{IdentityID: p.identityID, AlarmType: alarm, Kind: db.AlarmPushed, OccurredAt: p.notification.At}, details))
+		p.Sends = append(p.Sends, send)
 	}
-	return errors.Join(errs...)
+	// A push with no app to send to was not sent, so it records nothing
+	if len(p.Sends) == 0 {
+		return nil
+	}
+	return db.RecordPush(ctx, q, p, c.now().UnixMilli())
 }

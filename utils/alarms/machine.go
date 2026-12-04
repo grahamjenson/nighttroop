@@ -1,0 +1,316 @@
+package alarms
+
+import (
+	"cmp"
+	"fmt"
+	"maps"
+	"slices"
+)
+
+// State is where an alarm machine is: each alarm of each person is one (docs/alarms.md)
+type State string
+
+const (
+	// Inactive is an alarm whose rule is false, or that is off
+	Inactive State = "inactive"
+	// Alerting is an alarm whose rule is true that nothing stops, so its person hears it
+	Alerting State = "alerting"
+	// Snoozed is an alarm whose rule is true that its person snoozed
+	Snoozed State = "snoozed"
+	// Quiet is an alarm whose rule is true while the louder alarm that quiets it is active too
+	Quiet State = "quiet"
+)
+
+// SnoozeState is where a snooze machine is: each alarm of each person has one
+type SnoozeState string
+
+const (
+	// Awake is an alarm that is not snoozed
+	Awake SnoozeState = "awake"
+	// Asleep is an alarm snoozed until its snooze's until
+	Asleep SnoozeState = "snoozed"
+)
+
+// Reason is why a machine went to a state
+type Reason string
+
+const (
+	// ByRule is an alarm's rule becoming true, or false
+	ByRule Reason = "rule"
+	// ByOff is an alarm, or its person, being turned off while it was active
+	ByOff Reason = "off"
+	// BySnooze is a snooze of the alarm starting or ending
+	BySnooze Reason = "snooze"
+	// ByLouder is the louder alarm that quiets an alarm starting or stopping
+	ByLouder Reason = "louder"
+	// ByRepeat is an alerting alarm notifying again
+	ByRepeat Reason = "repeat"
+	// BySite and ByNightscout are a person snoozing an alarm, from the alarm banner or a Nightscout ack
+	BySite       Reason = "site"
+	ByNightscout Reason = "nightscout"
+	// Expired is a snooze reaching its until
+	Expired Reason = "expired"
+	// Woken is a snooze ended by an urgent alarm of its side starting (Input.WakeUrgent)
+	Woken Reason = "woken"
+)
+
+// alarmTransitions are the states each alarm state can go to. Only an alerting alarm goes to the state it is in, as it
+// repeats.
+var alarmTransitions = map[State][]State{
+	Inactive: {Alerting, Snoozed, Quiet},
+	Alerting: {Inactive, Alerting, Snoozed, Quiet},
+	Snoozed:  {Inactive, Alerting, Quiet},
+	Quiet:    {Inactive, Alerting, Snoozed},
+}
+
+// snoozeTransitions are the states each snooze state can go to. A new snooze takes the place of one not ended.
+var snoozeTransitions = map[SnoozeState][]SnoozeState{
+	Awake:  {Asleep},
+	Asleep: {Awake, Asleep},
+}
+
+// allowed is an error unless a machine's table lets it go from one state to the other
+func allowed[S ~string](table map[S][]S, from, to S) error {
+	if !slices.Contains(table[from], to) {
+		return fmt.Errorf("a machine cannot go from %q to %q", from, to)
+	}
+	return nil
+}
+
+// AlarmMachine is an alarm machine's state, all times in milliseconds. The zero one is inactive, and never notified.
+type AlarmMachine struct {
+	State State
+	// Since is when it went to its state
+	Since int64
+	// ActiveSince is when the alarm last became active, or 0 while it is inactive
+	ActiveSince int64
+	// NotifiedAt is when it last notified. It is kept while it is inactive, so an alarm that stops and starts again
+	// is not notified sooner than it would have been had it stayed active.
+	NotifiedAt int64
+}
+
+// SnoozeMachine is a snooze machine's state, all times in milliseconds. The zero one is awake.
+type SnoozeMachine struct {
+	State SnoozeState
+	// Since is when it went to its state
+	Since int64
+	// Until is when a snooze ends, if nothing ends it first
+	Until int64
+}
+
+// Machines are a person's alarm and snooze machines, by type. One not in them is in its zero state.
+type Machines struct {
+	Alarms  map[Type]AlarmMachine
+	Snoozes map[Type]SnoozeMachine
+}
+
+func (m Machines) alarm(t Type) AlarmMachine {
+	machine := m.Alarms[t]
+	if machine.State == "" {
+		machine.State = Inactive
+	}
+	return machine
+}
+
+func (m Machines) snooze(t Type) SnoozeMachine {
+	machine := m.Snoozes[t]
+	if machine.State == "" {
+		machine.State = Awake
+	}
+	return machine
+}
+
+// AlarmTransition is an alarm machine going from one state to another at a time, and why. Alarm is the alarm, as
+// its settings were, while it is on. Push is the notification it sends, if it sends one.
+type AlarmTransition struct {
+	Type     Type
+	From, To State
+	Reason   Reason
+	At       int64
+	Alarm    Alarm
+	Push     *Notification
+}
+
+// SnoozeTransition is a snooze machine going from one state to another at a time, and why. Until is a snooze's end.
+type SnoozeTransition struct {
+	Type     Type
+	From, To SnoozeState
+	Reason   Reason
+	At       int64
+	Until    int64
+}
+
+// Input is what a step knows besides the machines
+type Input struct {
+	// Alarms are the person's alarms turned on
+	Alarms []Alarm
+	// Active is whether each alarm's rule is true now (Rules)
+	Active map[Type]bool
+	Now    int64
+	// WakeUrgent ends the snoozes of an urgent alarm's side when it starts (wakes)
+	WakeUrgent bool
+	// Silent sends no notification, for a person turned off or gone
+	Silent bool
+}
+
+// Result is what a step did
+type Result struct {
+	// Machines are the machines after it
+	Machines Machines
+	// AlarmTransitions and SnoozeTransitions are each transition, which the caller writes with Machines
+	AlarmTransitions  []AlarmTransition
+	SnoozeTransitions []SnoozeTransition
+	// Notifications are the pushes of the alarm transitions
+	Notifications []Notification
+	// Active are the alarms not inactive, and Alerting those alerting, as Types orders them
+	Active, Alerting []Type
+	// Deadline is the next time a machine changes with no new data: a repeat or the end of a snooze, or 0 for none
+	Deadline int64
+}
+
+// urgentOf is the urgent alarm of each alarm's side, which ends its snoozes as it starts (Input.WakeUrgent)
+var urgentOf = map[Type]Type{UrgentLow: UrgentLow, Low: UrgentLow, PredictedLow: UrgentLow, FastDrop: UrgentLow,
+	UrgentHigh: UrgentHigh, High: UrgentHigh, FastRise: UrgentHigh}
+
+// Step moves a person's machines to their states now: first each snooze that ends, then each alarm, the louder first.
+// An alarm whose rule is true is quiet while the louder alarm that quiets it is active too, else snoozed while its
+// snooze is, else alerting. An alerting alarm notifies when its repeat has passed since it last notified, which its
+// deadline is until then, and an alarm that notified clears as it goes to inactive.
+func Step(m Machines, in Input) (Result, error) {
+	r := Result{Machines: Machines{Alarms: maps.Clone(m.Alarms), Snoozes: maps.Clone(m.Snoozes)}}
+	if r.Machines.Alarms == nil {
+		r.Machines.Alarms = map[Type]AlarmMachine{}
+	}
+	if r.Machines.Snoozes == nil {
+		r.Machines.Snoozes = map[Type]SnoozeMachine{}
+	}
+	on := map[Type]Alarm{}
+	for _, alarm := range in.Alarms {
+		on[alarm.Type()] = alarm
+	}
+	active := func(t Type) bool { return on[t] != nil && in.Active[t] }
+
+	for _, t := range Types {
+		s := m.snooze(t)
+		if s.State != Asleep {
+			continue
+		}
+		var err error
+		if in.Now >= s.Until {
+			err = r.toSnooze(t, s, Awake, Expired, s.Until, 0)
+		} else if urgent := urgentOf[t]; in.WakeUrgent && active(urgent) && s.Since < cmp.Or(m.alarm(urgent).ActiveSince, in.Now) {
+			err = r.toSnooze(t, s, Awake, Woken, in.Now, 0)
+		}
+		if err != nil {
+			return Result{}, err
+		}
+	}
+
+	for _, t := range Types {
+		alarm, last := on[t], m.alarm(t)
+		to := Inactive
+		switch {
+		case !active(t):
+		case active(alarm.QuietedBy()):
+			to = Quiet
+		case r.Machines.snooze(t).State == Asleep:
+			to = Snoozed
+		default:
+			to = Alerting
+		}
+		next, push := last, (*Notification)(nil)
+		notifiedSinceActive := last.ActiveSince != 0 && last.NotifiedAt >= last.ActiveSince
+		if to == Inactive {
+			if last.State != Inactive && notifiedSinceActive && !in.Silent {
+				push = &Notification{Type: t, Kind: Cleared, At: in.Now}
+			}
+			next.ActiveSince = 0
+		} else if last.State == Inactive {
+			next.ActiveSince = in.Now
+		}
+		if to == Alerting {
+			if in.Now-last.NotifiedAt >= alarm.RepeatMs() {
+				kind := Started
+				if last.State != Inactive && notifiedSinceActive {
+					kind = Repeated
+				}
+				push, next.NotifiedAt = &Notification{Type: t, Kind: kind, At: in.Now}, in.Now
+			}
+			r.Deadline = earliest(r.Deadline, next.NotifiedAt+alarm.RepeatMs())
+		}
+		if to == last.State && push == nil {
+			continue
+		}
+		if err := allowed(alarmTransitions, last.State, to); err != nil {
+			return Result{}, fmt.Errorf("%s: %w", t, err)
+		}
+		next.State, next.Since = to, in.Now
+		r.Machines.Alarms[t] = next
+		r.AlarmTransitions = append(r.AlarmTransitions, AlarmTransition{Type: t, From: last.State, To: to,
+			Reason: reasonOf(last.State, to, alarm != nil), At: in.Now, Alarm: alarm, Push: push})
+		if push != nil {
+			r.Notifications = append(r.Notifications, *push)
+		}
+	}
+
+	for _, t := range Types {
+		if state := r.Machines.alarm(t).State; state != Inactive {
+			r.Active = append(r.Active, t)
+			if state == Alerting {
+				r.Alerting = append(r.Alerting, t)
+			}
+		}
+		if s := r.Machines.snooze(t); s.State == Asleep {
+			r.Deadline = earliest(r.Deadline, s.Until)
+		}
+	}
+	return r, nil
+}
+
+// reasonOf is why an alarm machine goes from one state to another, as Step moves it
+func reasonOf(from, to State, on bool) Reason {
+	switch {
+	case to == Inactive && !on:
+		return ByOff
+	case to == Inactive || from == Inactive:
+		return ByRule
+	case from == to:
+		return ByRepeat
+	case from == Quiet || to == Quiet:
+		return ByLouder
+	}
+	return BySnooze
+}
+
+// toSnooze moves a snooze machine to a state at a time, keeping its transition
+func (r *Result) toSnooze(t Type, last SnoozeMachine, to SnoozeState, reason Reason, at, until int64) error {
+	if err := allowed(snoozeTransitions, last.State, to); err != nil {
+		return fmt.Errorf("%s snooze: %w", t, err)
+	}
+	r.Machines.Snoozes[t] = SnoozeMachine{State: to, Since: at, Until: until}
+	r.SnoozeTransitions = append(r.SnoozeTransitions, SnoozeTransition{Type: t, From: last.State, To: to, Reason: reason, At: at, Until: until})
+	return nil
+}
+
+// Snooze is a person snoozing an alarm from now until until, for at most MaxSnooze, as reason (BySite or
+// ByNightscout) says, whether the alarm is active or not. A snooze takes the place of one not ended. It moves only the
+// snooze machine: the next Step moves the alarm.
+func (m Machines) Snooze(t Type, now, until int64, reason Reason) (SnoozeMachine, SnoozeTransition, error) {
+	if !slices.Contains(Types, t) || (reason != BySite && reason != ByNightscout) {
+		return SnoozeMachine{}, SnoozeTransition{}, fmt.Errorf("cannot snooze the alarm %q by %q", t, reason)
+	}
+	r := Result{Machines: Machines{Snoozes: map[Type]SnoozeMachine{}}}
+	until = min(max(until, now), now+MaxSnooze.Milliseconds())
+	if err := r.toSnooze(t, m.snooze(t), Asleep, reason, now, until); err != nil {
+		return SnoozeMachine{}, SnoozeTransition{}, err
+	}
+	return r.Machines.Snoozes[t], r.SnoozeTransitions[0], nil
+}
+
+// earliest is the earlier of two times, where 0 is none
+func earliest(a, b int64) int64 {
+	if a == 0 || (b != 0 && b < a) {
+		return b
+	}
+	return a
+}

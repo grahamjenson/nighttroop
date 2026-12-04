@@ -26,6 +26,8 @@ type BackGroundManager struct {
 	consumers []*liteq.ConsumerSupervisor
 
 	BackupSiteJobManager *backup_sites.BackupSiteJobManager
+	// alarms checks each site's alarms as its writes change them, and at its deadlines
+	alarms *check_alarms.Checker
 }
 
 func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, s3c *s3utils.S3Client) *BackGroundManager {
@@ -49,8 +51,8 @@ func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, 
 	// Trim the logs DB's tables to their newest rows
 	trim_logs.SetupCron(cron, config, controlDB.Logs)
 
-	// Check each identity's alarms on new readings, and periodically
-	check_alarms.SetupCron(cron, config, controlDB)
+	// Check each identity's alarms as soon as a write can change them, and at their deadlines
+	alarms := check_alarms.NewChecker(config, controlDB)
 	site_banners.SetupCron(cron, controlDB)
 
 	// Watch the server's CPU, memory and disk, warning the control site when one gets high
@@ -66,6 +68,7 @@ func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, 
 		cron:                 cron,
 		consumers:            consumers,
 		BackupSiteJobManager: backupSiteJobManager,
+		alarms:               alarms,
 	}
 }
 
@@ -76,10 +79,11 @@ func (b *BackGroundManager) Start() {
 	}
 
 	b.cron.Start()
+	b.alarms.Start(context.Background())
 	b.db.JobsRunning.Store(true)
 }
 
-// RunAllNow runs every cron job once, then every queued job, and returns when they are done.
+// RunAllNow runs every cron job once, then every queued job, then checks the alarms, and returns when they are done.
 // Tests call it after each request so background work, like syncing, is visible straight away.
 func (b *BackGroundManager) RunAllNow(ctx context.Context) {
 	for _, entry := range b.cron.Entries() {
@@ -89,6 +93,9 @@ func (b *BackGroundManager) RunAllNow(ctx context.Context) {
 		if err := consumer.RunQueued(ctx); err != nil {
 			slog.Error("RunAllNow: running queued jobs failed", "error", err)
 		}
+	}
+	if err := b.alarms.CheckAll(ctx); err != nil {
+		slog.Error("RunAllNow: checking the alarms failed", "error", err)
 	}
 }
 
@@ -112,5 +119,5 @@ func (b *BackGroundManager) Stop() {
 	for _, consumer := range b.consumers {
 		consumer.Wait()
 	}
-
+	b.alarms.Stop()
 }

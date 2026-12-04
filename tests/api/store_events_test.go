@@ -17,7 +17,6 @@ import (
 	"nighttroop.t1d.nz/data/events"
 	"nighttroop.t1d.nz/data/retention"
 	"nighttroop.t1d.nz/data/sql/controldb"
-	"nighttroop.t1d.nz/data/sql/livedb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/server"
 	"nighttroop.t1d.nz/utils/alarms"
@@ -119,15 +118,18 @@ func TestSummaryEventsOnAlarmChanges(t *testing.T) {
 		}
 	}
 	at := time.Now().UnixMilli()
-	require.NoError(t, s.controlDB.Live.Queries.UpsertAlarm(t.Context(), livedb.UpsertAlarmParams{
-		SiteID: subdomain, IdentityID: pwd, Type: alarms.UrgentLow, ActiveSince: at, NotifiedAt: at, Alerting: true}))
+	require.NoError(t, s.site.SiteDB.Queries().UpsertAlarm(t.Context(), sitedb.UpsertAlarmParams{
+		IdentityID: pwd, AlarmType: string(alarms.UrgentLow), State: string(alarms.Alerting), TransitionID: "started", Since: at, ActiveSince: at, NotifiedAt: at}))
 	stream := s.stream(consts.FIRST_PWD_NAME, consts.IdentityRoleDevicePWDPhone, "/data/summary/events")
 
-	// Another identity's alarm changing is not streamed; snoozing its own is, as the summary has its alarms
-	s.config.Events.Publish(subdomain, events.ModelChange(subdomain, events.Updated, &livedb.Alarm{SiteID: subdomain, IdentityID: other, Type: alarms.Low}))
+	// Another identity's alarm changing is not streamed; snoozing its own is, as the summary has its alarms: its snooze
+	// is updated, and the alarm is deleted from those alerting
+	s.config.Events.Publish(subdomain, events.ModelChange(subdomain, events.Updated, &db.IdentityAlarm{IdentityID: other, Type: alarms.Low, State: alarms.Alerting}))
 	resp := s.request(consts.FIRST_PWD_NAME, consts.IdentityRoleDevicePWDPhone, http.MethodDelete, "/data/alarms/urgent_low", "")
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	event, _ := nextEvent(t, stream)
+	require.Equal(t, "event: updated\n", event)
+	event, _ = nextEvent(t, stream)
 	require.Equal(t, "event: deleted\n", event)
 }
 

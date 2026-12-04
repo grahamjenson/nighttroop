@@ -126,7 +126,7 @@ func TestEventsOfVersion1AreRead(t *testing.T) {
 func TestPoliciesKeepRealColumns(t *testing.T) {
 	rows := map[string]any{"glucose_readings": sitedb.GlucoseReading{}, "insulin_doses": sitedb.InsulinDose{}, "food_intakes": sitedb.FoodIntake{}, "activities": sitedb.Activity{},
 		"temp_targets": sitedb.TempTarget{}, "profile_switches": sitedb.ProfileSwitch{}, "notification_events": sitedb.NotificationEvent{}, "event_groups": sitedb.EventGroup{},
-		"alarm_events": sitedb.AlarmEvent{}}
+		"alarm_transitions": sitedb.AlarmTransition{}, "snooze_transitions": sitedb.SnoozeTransition{}}
 	for table, policy := range retention.Policies {
 		if len(policy.Keep) == 0 {
 			continue

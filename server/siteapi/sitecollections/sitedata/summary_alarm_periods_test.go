@@ -14,6 +14,7 @@ import (
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/data/sql/sqltiming"
 	"nighttroop.t1d.nz/models/sitemodels"
+	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/testutils"
 )
@@ -21,7 +22,7 @@ import (
 // The summary's alarm periods are when each alarm's condition was true in its hours, for the alarms the identity has
 // turned on and those it has not, with the identity's settings; an alarm with no period is not in them. A week of
 // readings is read once for all the alarms, and the device statuses are not read while no rule asks of them. The parts
-// of a period the identity had its alarm snoozed for are from its alarm events, read once for all the alarms.
+// of a period the identity had its alarm snoozed for are from its snooze transitions, read once for all the alarms.
 func TestSummaryAlarmPeriods(t *testing.T) {
 	siteContext := summarySite(t)
 	ctx, q, now := t.Context(), siteContext.SiteDB.Queries(), time.Now().Truncate(time.Minute)
@@ -43,19 +44,16 @@ func TestSummaryAlarmPeriods(t *testing.T) {
 	siteContext.IdentityModel.SettingsJson = settings.StoredOf(settings.Settings{Range: settings.GlucoseRange{LowMgdl: new(int64(80))},
 		Alarms: settings.Alarms{Low: settings.TimedAlarm{Enabled: new(true), Minutes: new(int64(10))}}})
 
-	// The identity snoozed its low 100 minutes ago for 30 minutes, and another identity its own from 110 minutes ago.
-	// Each has other events, which are not snoozes: the alarm, closed and still open, and a push.
-	minutes := func(n int64) *int64 { return new(n * 60000) }
-	snooze := func(identity int64, alarm, kind string, from int, duration *int64) {
-		event := sitedb.CreateAlarmEventParams{IdentityID: identity, AlarmType: alarm, Kind: kind, OccurredAt: at(from), DurationMs: duration}
-		require.NoError(t, db.RecordAlarmEvent(ctx, q, event, nil))
+	// The identity snoozed its low 100 minutes ago for 30 minutes, and its urgent low after the urgent low's period, and
+	// another identity its own low from 110 minutes ago, each as the site's Snooze button does
+	snooze := func(identity int64, alarm alarms.Type, from, forMinutes int) {
+		_, err := db.SnoozeAlarms(ctx, q, identity, []alarms.Type{alarm}, at(from), at(from-forMinutes), alarms.BySite)
+		require.NoError(t, err)
 	}
 	me := siteContext.IdentityModel.ID
-	snooze(me, "low", db.AlarmActive, 115, minutes(25))
-	snooze(me, "low", db.AlarmSnoozed, 100, minutes(30))
-	snooze(me, "low", db.AlarmPushed, 115, nil)
-	snooze(me, "low", db.AlarmActive, 60, nil)
-	snooze(me+1, "low", db.AlarmSnoozed, 110, minutes(30))
+	snooze(me, alarms.UrgentLow, 60, 30)
+	snooze(me, alarms.Low, 100, 30)
+	snooze(me+1, alarms.Low, 110, 30)
 
 	periods := func(hours int) (map[string]sitemodels.SummaryAlarmPeriods, string) {
 		var logged bytes.Buffer
@@ -80,7 +78,7 @@ func TestSummaryAlarmPeriods(t *testing.T) {
 	require.Equal(t, sitemodels.SummaryAlarmPeriods{Type: "urgent_low", Urgent: true, Enabled: false, Periods: []sitemodels.SummaryAlarmPeriod{{From: at(120), To: at(90), Quiet: none, Snoozed: awake}}}, sixHours["urgent_low"])
 	// The low is on, and starts the identity's 10 minutes after the last reading at or over its low. No part of it is
 	// quiet, as the urgent low is off. It was snoozed from the identity's own snooze until the period ended, before
-	// the snooze did: another identity's snooze, and the low's other events, are not its snoozes.
+	// the snooze did: another identity's snooze, and the urgent low's, are not its snoozes.
 	require.Equal(t, sitemodels.SummaryAlarmPeriods{Type: "low", Enabled: true, Periods: []sitemodels.SummaryAlarmPeriod{{From: at(115), To: at(90), Quiet: none,
 		Snoozed: []sitemodels.SummaryAlarmSnooze{{From: at(100), To: at(90)}}}}}, sixHours["low"])
 	// The drop to 50 and the rise from it are fast, and no other alarm's condition was true
@@ -91,57 +89,59 @@ func TestSummaryAlarmPeriods(t *testing.T) {
 	}
 	require.Len(t, regexp.MustCompile(`query=CGMReadingsBefore `).FindAllString(logged, -1), 1, logged)
 	require.NotContains(t, logged, "query=DeviceStatusesSince")
-	require.Len(t, regexp.MustCompile(`query=AlarmEventsOfRange `).FindAllString(logged, -1), 1, logged)
+	require.Len(t, regexp.MustCompile(`query=SnoozeTransitionsOfRange `).FindAllString(logged, -1), 1, logged)
 
 	// Of a week, the low of a day ago is a period too, and the readings are still read once
 	week, logged := periods(7 * 24)
 	require.Len(t, week["low"].Periods, 2)
 	require.Len(t, week["urgent_low"].Periods, 1)
 	require.Len(t, regexp.MustCompile(`query=CGMReadingsBefore `).FindAllString(logged, -1), 1, logged)
-	require.Len(t, regexp.MustCompile(`query=AlarmEventsOfRange `).FindAllString(logged, -1), 1, logged)
+	require.Len(t, regexp.MustCompile(`query=SnoozeTransitionsOfRange `).FindAllString(logged, -1), 1, logged)
 	require.Equal(t, []sitemodels.SummaryAlarmSnooze{{From: at(100), To: at(90)}}, week["low"].Periods[1].Snoozed)
 	require.Empty(t, week["low"].Periods[0].Snoozed)
 }
 
-// The snoozed parts of a period, from 100 until 200, are each of its alarm's snoozes from when it was made for its
-// duration, or until the period ended. A snooze made during another takes its place, whether the one before was
-// recorded as cut short, as it is when the second is made, or not.
+// The snoozed parts of a period, from 100 until 200, are each of its alarm's snoozes from when it was made until it
+// ended: at its until, as a new snooze took its place, or as an urgent alarm woke it. One not ended is until its
+// until, or now, 180.
 func TestSnoozedParts(t *testing.T) {
-	event := func(alarm, kind string, at int64, duration *int64) *sitedb.AlarmEvent {
-		return &sitedb.AlarmEvent{AlarmType: alarm, Kind: kind, OccurredAt: at, DurationMs: duration}
+	transition := func(alarm string, state alarms.SnoozeState, at, until int64, ended *int64) *sitedb.SnoozeTransition {
+		return &sitedb.SnoozeTransition{AlarmType: alarm, State: string(state), OccurredAt: at, Until: &until, EndedAt: ended}
 	}
-	snooze := func(at, until int64) *sitedb.AlarmEvent { return event("low", db.AlarmSnoozed, at, new(until-at)) }
-	part := func(from, to int64) sitemodels.SummaryAlarmSnooze { return sitemodels.SummaryAlarmSnooze{From: from, To: to} }
+	snooze := func(at, until int64) *sitedb.SnoozeTransition {
+		return transition("low", alarms.Asleep, at, until, &until)
+	}
+	cut := func(at, until, ended int64) *sitedb.SnoozeTransition {
+		return transition("low", alarms.Asleep, at, until, &ended)
+	}
+	part := func(from, to int64) sitemodels.SummaryAlarmSnooze {
+		return sitemodels.SummaryAlarmSnooze{From: from, To: to}
+	}
 	tests := []struct {
-		name string
-		// oldest first, as they happened
-		events []*sitedb.AlarmEvent
+		name   string
+		events []*sitedb.SnoozeTransition
 		want   []sitemodels.SummaryAlarmSnooze
 	}{
-		{"no event", nil, []sitemodels.SummaryAlarmSnooze{}},
-		{"a snooze inside the period", []*sitedb.AlarmEvent{snooze(120, 150)}, []sitemodels.SummaryAlarmSnooze{part(120, 150)}},
-		{"a snooze that starts before the period", []*sitedb.AlarmEvent{snooze(80, 130)}, []sitemodels.SummaryAlarmSnooze{part(100, 130)}},
-		{"a snooze that ends after the period", []*sitedb.AlarmEvent{snooze(180, 230)}, []sitemodels.SummaryAlarmSnooze{part(180, 200)}},
-		{"a snooze over all of the period", []*sitedb.AlarmEvent{snooze(50, 250)}, []sitemodels.SummaryAlarmSnooze{part(100, 200)}},
-		{"a snooze that ended before the period, and one made after it", []*sitedb.AlarmEvent{snooze(50, 100), snooze(200, 230)}, []sitemodels.SummaryAlarmSnooze{}},
-		{"a snooze of another alarm", []*sitedb.AlarmEvent{event("urgent_low", db.AlarmSnoozed, 120, new(int64(30)))}, []sitemodels.SummaryAlarmSnooze{}},
-		{"an event that is not a snooze", []*sitedb.AlarmEvent{event("low", db.AlarmActive, 100, new(int64(50))), event("low", db.AlarmActive, 160, nil), event("low", db.AlarmPushed, 120, nil)},
-			[]sitemodels.SummaryAlarmSnooze{}},
-		{"two snoozes", []*sitedb.AlarmEvent{snooze(110, 130), snooze(150, 170)}, []sitemodels.SummaryAlarmSnooze{part(110, 130), part(150, 170)}},
-		{"a second snooze as the first ends is one part", []*sitedb.AlarmEvent{snooze(110, 130), snooze(130, 160)}, []sitemodels.SummaryAlarmSnooze{part(110, 160)}},
-		{"a second snooze during the first makes it longer", []*sitedb.AlarmEvent{snooze(110, 140), snooze(120, 150)}, []sitemodels.SummaryAlarmSnooze{part(110, 150)}},
-		{"a second snooze during the first makes it shorter", []*sitedb.AlarmEvent{snooze(110, 190), snooze(120, 150)}, []sitemodels.SummaryAlarmSnooze{part(110, 150)}},
-		{"a first snooze recorded as cut short by the second", []*sitedb.AlarmEvent{snooze(110, 120), snooze(120, 150)}, []sitemodels.SummaryAlarmSnooze{part(110, 150)}},
-		{"a snooze with no duration", []*sitedb.AlarmEvent{event("low", db.AlarmSnoozed, 120, nil)}, []sitemodels.SummaryAlarmSnooze{}},
-		{"a second snooze before the period ends the first before it", []*sitedb.AlarmEvent{snooze(50, 150), snooze(60, 90)}, []sitemodels.SummaryAlarmSnooze{}},
-		{"a second snooze after the period, during the first", []*sitedb.AlarmEvent{snooze(150, 300), snooze(250, 400)}, []sitemodels.SummaryAlarmSnooze{part(150, 200)}},
+		{"a snooze inside the period", []*sitedb.SnoozeTransition{snooze(120, 150)}, []sitemodels.SummaryAlarmSnooze{part(120, 150)}},
+		{"a snooze that starts before the period", []*sitedb.SnoozeTransition{snooze(80, 130)}, []sitemodels.SummaryAlarmSnooze{part(100, 130)}},
+		{"a snooze that ends after the period", []*sitedb.SnoozeTransition{snooze(170, 230)}, []sitemodels.SummaryAlarmSnooze{part(170, 200)}},
+		{"a snooze over all of the period", []*sitedb.SnoozeTransition{snooze(50, 250)}, []sitemodels.SummaryAlarmSnooze{part(100, 200)}},
+		{"a snooze that ended before the period, and one made after it", []*sitedb.SnoozeTransition{snooze(50, 100), snooze(200, 230)}, []sitemodels.SummaryAlarmSnooze{}},
+		{"a snooze of another alarm", []*sitedb.SnoozeTransition{transition("urgent_low", alarms.Asleep, 120, 150, nil)}, []sitemodels.SummaryAlarmSnooze{}},
+		{"an awake state is not a snooze", []*sitedb.SnoozeTransition{transition("low", alarms.Awake, 120, 0, nil)}, []sitemodels.SummaryAlarmSnooze{}},
+		{"two snoozes", []*sitedb.SnoozeTransition{snooze(110, 130), snooze(150, 170)}, []sitemodels.SummaryAlarmSnooze{part(110, 130), part(150, 170)}},
+		{"a second snooze as the first ends is one part", []*sitedb.SnoozeTransition{snooze(110, 130), snooze(130, 160)}, []sitemodels.SummaryAlarmSnooze{part(110, 160)}},
+		{"a second snooze takes the place of the first", []*sitedb.SnoozeTransition{cut(110, 190, 120), snooze(120, 150)}, []sitemodels.SummaryAlarmSnooze{part(110, 150)}},
+		{"a snooze woken by an urgent alarm", []*sitedb.SnoozeTransition{cut(110, 190, 140)}, []sitemodels.SummaryAlarmSnooze{part(110, 140)}},
+		{"a snooze not ended is until now", []*sitedb.SnoozeTransition{transition("low", alarms.Asleep, 150, 250, nil)}, []sitemodels.SummaryAlarmSnooze{part(150, 180)}},
+		{"a snooze not ended after its until is until it", []*sitedb.SnoozeTransition{transition("low", alarms.Asleep, 150, 170, nil)}, []sitemodels.SummaryAlarmSnooze{part(150, 170)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// The events are read the newest first
+			// The transitions are read the newest first
 			newest := slices.Clone(tt.events)
 			slices.Reverse(newest)
-			require.Equal(t, tt.want, snoozedParts(newest, "low", 100, 200))
+			require.Equal(t, tt.want, snoozedParts(newest, "low", 100, 200, 180))
 		})
 	}
 }

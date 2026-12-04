@@ -60,9 +60,18 @@ func TestSiteDataLimits(t *testing.T) {
 		"profile_switches": testutils.Recipe(func(i int) sitedb.CreateProfileSwitchParams {
 			return sitedb.CreateProfileSwitchParams{ID: id(i), Name: id(i), OccurredAt: now, CreatedByIdentityName: by}
 		}, testutils.NoResult(q.CreateProfileSwitch), updatedBy),
-		"alarm_events": testutils.Recipe(func(i int) sitedb.CreateAlarmEventParams {
-			return sitedb.CreateAlarmEventParams{ID: id(i), IdentityID: 1, AlarmType: "low", Kind: "alarm", OccurredAt: now}
-		}, q.CreateAlarmEvent),
+		"alarm_transitions": testutils.Recipe(func(i int) sitedb.CreateAlarmTransitionParams {
+			return sitedb.CreateAlarmTransitionParams{ID: id(i), IdentityID: 1, AlarmType: "low", State: "alerting", Reason: "rule", OccurredAt: now}
+		}, q.CreateAlarmTransition, "EndedAt", "PushNotificationAt"),
+		"snooze_transitions": testutils.Recipe(func(i int) sitedb.CreateSnoozeTransitionParams {
+			return sitedb.CreateSnoozeTransitionParams{ID: id(i), IdentityID: 1, AlarmType: "low", State: "snoozed", Reason: "site", OccurredAt: now}
+		}, q.CreateSnoozeTransition, "EndedAt"),
+		"alarms": testutils.Recipe(func(i int) sitedb.UpsertAlarmParams {
+			return sitedb.UpsertAlarmParams{IdentityID: int64(i), AlarmType: "low", State: "alerting", TransitionID: id(i)}
+		}, q.UpsertAlarm),
+		"snoozes": testutils.Recipe(func(i int) sitedb.UpsertSnoozeParams {
+			return sitedb.UpsertSnoozeParams{IdentityID: int64(i), AlarmType: "low", State: "snoozed", TransitionID: id(i)}
+		}, q.UpsertSnooze),
 		"cold_days": testutils.Recipe(func(i int) sitedb.UpsertColdDayParams {
 			return sitedb.UpsertColdDayParams{Kind: "glucose", Date: fmt.Sprintf("%010d", i), Body: []byte{1}}
 		}, q.UpsertColdDay),

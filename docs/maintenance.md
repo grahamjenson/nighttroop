@@ -210,8 +210,7 @@ Each 3 months, prove that the backups restore. Steps 2 to 7 only read the bucket
 | --- | --- | --- |
 | `BackupSiteJob` | Minute | No site backups. Site DBs grow. |
 | `ConnectorJobManager` | 5 seconds (`CONNECTOR_INTERVAL_IN_SECONDS`) | No new glucose from Dexcom, LibreLinkUp, Nightscout |
-| `CheckAlarmsOfNewReadings` | 5 seconds | Alarms start late |
-| `CheckAlarms` | Minute | No alarm, such as no data. No alarm push. |
+| Alarm checker (not a job: `docs/alarms.md`) | Each write that can change an alarm, and each deadline | No alarm, such as no data. No alarm push. |
 | `CheckResources` | 30 seconds, first 10 seconds after start | No resource banner. A full disk is not found. |
 | `SampleCPU` | 5 seconds | No CPU value |
 | `MeasureSites` | 5 minutes | Old DB sizes and abuse scores |

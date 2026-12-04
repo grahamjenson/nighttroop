@@ -54,15 +54,28 @@ type Activity struct {
 	CreatedByIdentityName string
 }
 
-type AlarmEvent struct {
-	ID          string
-	IdentityID  int64
-	AlarmType   string
-	Kind        string
-	DetailsJson *string
-	OccurredAt  int64
-	DurationMs  *int64
-	UpdatedAt   int64
+type Alarm struct {
+	IdentityID   int64
+	AlarmType    string
+	State        string
+	TransitionID string
+	Since        int64
+	ActiveSince  int64
+	NotifiedAt   int64
+}
+
+type AlarmTransition struct {
+	ID                   string
+	IdentityID           int64
+	AlarmType            string
+	State                string
+	Reason               string
+	DetailsJson          *string
+	PushNotificationJson *string
+	PushNotificationAt   *int64
+	OccurredAt           int64
+	EndedAt              *int64
+	UpdatedAt            int64
 }
 
 type ColdDay struct {
@@ -521,6 +534,27 @@ type ProfileSwitchesVw struct {
 	UpdatedByIdentityName    *string
 	CreatedByIdentityID      *int64
 	CreatedByIdentityName    *string
+}
+
+type Snooze struct {
+	IdentityID   int64
+	AlarmType    string
+	State        string
+	TransitionID string
+	Since        int64
+	Until        int64
+}
+
+type SnoozeTransition struct {
+	ID         string
+	IdentityID int64
+	AlarmType  string
+	State      string
+	Reason     string
+	Until      *int64
+	OccurredAt int64
+	EndedAt    *int64
+	UpdatedAt  int64
 }
 
 type TempBasal struct {

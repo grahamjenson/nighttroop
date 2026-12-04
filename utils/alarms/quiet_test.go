@@ -88,9 +88,9 @@ func TestQuietPeriodsAreWhenACheckFindsItQuiet(t *testing.T) {
 						until = append(until, reading)
 					}
 				}
-				result, err := Check(on, State{}, seriesOf(at, until), at)
+				result, err := check(on, Machines{}, seriesOf(at, until), at)
 				require.NoError(t, err)
-				checked := slices.Contains(result.Active, alarm) && !slices.Contains(result.Alerting, alarm)
+				checked := slices.Contains(result.Active, alarm.Type()) && !slices.Contains(result.Alerting, alarm.Type())
 				in := slices.ContainsFunc(quiet, func(p sugarql.Period) bool {
 					return !time.UnixMilli(at).Before(p.From) && time.UnixMilli(at).Before(p.To)
 				})

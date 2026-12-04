@@ -8,6 +8,8 @@ import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -30,8 +32,24 @@ func alarmEventIdentity(event *sitemodels.AlarmEvent) string {
 // alarmDetails shows the <, > and & of an event's details, as its rule has, which JSON writes as codes
 var alarmDetails = strings.NewReplacer(`\u003c`, "<", `\u003e`, ">", `\u0026`, "&")
 
-// AlarmEvents is one page of what happened to the alarms of the site's identities, the newest first, for its admins
-// to look at: each event as it was recorded, its alarm and kind as the code names them and its details as JSON
+// alarmEventDetails are what an event has besides its state: an alarm's rule and its push, as JSON, and when a snooze
+// ends
+func alarmEventDetails(ctx context.Context, event *sitemodels.AlarmEvent) string {
+	parts := []string{}
+	for _, part := range []json.RawMessage{event.Details, event.PushNotification} {
+		if len(part) > 0 {
+			parts = append(parts, alarmDetails.Replace(string(part)))
+		}
+	}
+	if event.Until != nil {
+		parts = append(parts, i18n.T(ctx, "site.data.alarm_events.until", i18n.Data{"Until": formatReadingDate(ctx, *event.Until)}))
+	}
+	return strings.Join(parts, " ")
+}
+
+// AlarmEvents is one page of each state of the alarm and snooze machines of the site's identities, the newest first,
+// for its admins to look at: each as it was recorded, its alarm, machine, state and reason as the code names them,
+// how long it lasted, and its details
 func AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -89,7 +107,7 @@ func AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) templ
 						var templ_7745c5c3_Var5 string
 						templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(formatReadingDate(ctx, event.OccurredAt))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 49, Col: 47}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 68, Col: 47}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 						if templ_7745c5c3_Err != nil {
@@ -116,7 +134,7 @@ func AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) templ
 						var templ_7745c5c3_Var7 string
 						templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(alarmEventIdentity(event))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 52, Col: 32}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 71, Col: 32}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 						if templ_7745c5c3_Err != nil {
@@ -143,7 +161,7 @@ func AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) templ
 						var templ_7745c5c3_Var9 string
 						templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(event.AlarmType)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 55, Col: 22}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 74, Col: 22}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 						if templ_7745c5c3_Err != nil {
@@ -168,9 +186,9 @@ func AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) templ
 						}
 						ctx = templ.InitializeContext(ctx)
 						var templ_7745c5c3_Var11 string
-						templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(event.Kind)
+						templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(event.Machine + " " + event.State)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 58, Col: 17}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 77, Col: 40}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 						if templ_7745c5c3_Err != nil {
@@ -194,16 +212,14 @@ func AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) templ
 							}()
 						}
 						ctx = templ.InitializeContext(ctx)
-						if event.DurationMs != nil {
-							var templ_7745c5c3_Var13 string
-							templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(display.Duration(ctx, *event.DurationMs))
-							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 62, Col: 48}
-							}
-							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
-							if templ_7745c5c3_Err != nil {
-								return templ_7745c5c3_Err
-							}
+						var templ_7745c5c3_Var13 string
+						templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(event.Reason)
+						if templ_7745c5c3_Err != nil {
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 80, Col: 19}
+						}
+						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
+						if templ_7745c5c3_Err != nil {
+							return templ_7745c5c3_Err
 						}
 						return nil
 					})
@@ -223,24 +239,53 @@ func AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) templ
 							}()
 						}
 						ctx = templ.InitializeContext(ctx)
-						var templ_7745c5c3_Var15 string
-						templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(alarmDetails.Replace(string(event.Details)))
-						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 66, Col: 50}
+						if event.EndedAt != nil {
+							var templ_7745c5c3_Var15 string
+							templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(display.Duration(ctx, *event.EndedAt-event.OccurredAt))
+							if templ_7745c5c3_Err != nil {
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 84, Col: 62}
+							}
+							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
+							if templ_7745c5c3_Err != nil {
+								return templ_7745c5c3_Err
+							}
 						}
-						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
+						return nil
+					})
+					templ_7745c5c3_Err = table.Cell().Render(templ.WithChildren(ctx, templ_7745c5c3_Var14), templ_7745c5c3_Buffer)
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					templ_7745c5c3_Var16 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+						templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
+						templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
+						if !templ_7745c5c3_IsBuffer {
+							defer func() {
+								templ_7745c5c3_BufErr := templruntime.ReleaseBuffer(templ_7745c5c3_Buffer)
+								if templ_7745c5c3_Err == nil {
+									templ_7745c5c3_Err = templ_7745c5c3_BufErr
+								}
+							}()
+						}
+						ctx = templ.InitializeContext(ctx)
+						var templ_7745c5c3_Var17 string
+						templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(alarmEventDetails(ctx, event))
+						if templ_7745c5c3_Err != nil {
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 88, Col: 36}
+						}
+						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
 						return nil
 					})
-					templ_7745c5c3_Err = table.Cell(table.CellProps{Class: "min-w-64 whitespace-normal break-all font-mono text-xs"}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var14), templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = table.Cell(table.CellProps{Class: "min-w-64 whitespace-normal break-all font-mono text-xs"}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var16), templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					return nil
 				})
-				templ_7745c5c3_Err = table.Row(table.RowProps{ID: "site--alarm-event--" + event.ID, Attributes: templ.Attributes{"data-kind": event.Kind, "data-alarm": event.AlarmType}}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var3), templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = table.Row(table.RowProps{ID: "site--alarm-event--" + event.ID, Attributes: templ.Attributes{"data-machine": event.Machine, "data-state": event.State, "data-alarm": event.AlarmType}}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var3), templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -259,7 +304,8 @@ func AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) templ
 				Empty:   i18n.T(ctx, "site.data.alarm_events.empty"),
 				Columns: []table.Column{
 					{Label: i18n.T(ctx, "site.data.common.time")}, {Label: i18n.T(ctx, "site.data.alarm_events.identity")}, {Label: i18n.T(ctx, "site.data.alarm_events.alarm")},
-					{Label: i18n.T(ctx, "site.data.alarm_events.kind")}, {Label: i18n.T(ctx, "site.data.alarm_events.duration")}, {Label: i18n.T(ctx, "site.data.alarm_events.details")},
+					{Label: i18n.T(ctx, "site.data.alarm_events.state")}, {Label: i18n.T(ctx, "site.data.alarm_events.reason")},
+					{Label: i18n.T(ctx, "site.data.alarm_events.duration")}, {Label: i18n.T(ctx, "site.data.alarm_events.details")},
 				},
 			},
 			Pager: &pager.Props{ID: "site--alarm-events", Path: "/data/alarm-events", Count: len(events), Skip: skip, Limit: limit},

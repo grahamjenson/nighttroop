@@ -96,7 +96,7 @@ func ColdEvents(ctx context.Context, q *sitedb.Queries, from, to int64, limit in
 	return coldEvents(ctx, q, retention.EventsKind, from, to, limit, oldestFirst, keep)
 }
 
-// coldEvents are ColdEvents of the cold days of a kind, as alarm events have their own
+// coldEvents are ColdEvents of the cold days of a kind, as alarm transitions have their own
 func coldEvents(ctx context.Context, q *sitedb.Queries, kind string, from, to int64, limit int, oldestFirst bool, keep func(event map[string]any) bool) ([]map[string]any, error) {
 	var events []map[string]any
 	first, last := from, to

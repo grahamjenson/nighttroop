@@ -420,12 +420,16 @@ GET http://{{ site }}/data/alarm-events
 H Authorization: Bearer {{ jwt }}
 H Accept: application/json
 ASSERT_STATUS 200
-ASSERT_LENGTH 2 "@result"
+ASSERT_LENGTH 1 "@result"
 ASSERT_EQUALS "mum_phone" "@result.0.identity_name"
 ASSERT_EQUALS "urgent_low" "@result.0.alarm_type"
-ASSERT_EQUALS "mum_phone" "@result.1.identity_name"
+ASSERT_EQUALS "alerting" "@result.0.state"
+ASSERT_EQUALS "started" "@result.0.push_notification.notification"
+ASSERT_EQUALS "t1dcarer" "@result.0.push_notification.sends.0.app"
+ASSERT_EXISTS "@result.0.push_notification_at"
 
-// A reading back in range clears the alarm, and the app is pushed that too: the newest alarm event is that push
+// A reading back in range clears the alarm, and the app is pushed that too: the newest transition, to inactive, has
+// that push
 NAME aaps_in_range
 POST http://{{ .ns_site }}/api/v3/entries
 H Authorization: Bearer {{ .aaps_jwt }}
@@ -439,12 +443,13 @@ GET http://{{ site }}/data/alarm-events
 H Authorization: Bearer {{ jwt }}
 H Accept: application/json
 ASSERT_STATUS 200
-ASSERT_LENGTH 3 "@result"
-ASSERT_EQUALS "pushed" "@result.0.kind"
+ASSERT_LENGTH 2 "@result"
+ASSERT_EQUALS "inactive" "@result.0.state"
 ASSERT_EQUALS "urgent_low" "@result.0.alarm_type"
-ASSERT_EQUALS "t1dcarer" "@result.0.details.app"
-ASSERT_EQUALS "cleared" "@result.0.details.notification"
-ASSERT_EQUALS null "@result.0.details.error"
+ASSERT_EQUALS "t1dcarer" "@result.0.push_notification.sends.0.app"
+ASSERT_EQUALS "cleared" "@result.0.push_notification.notification"
+ASSERT_EQUALS null "@result.0.push_notification.sends.0.error"
+ASSERT_EXISTS "@result.1.ended_at"
 
 // The registration keeps when it was last pushed to, and no error
 NAME carer_registration_pushed

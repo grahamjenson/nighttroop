@@ -36,14 +36,14 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.activityTotalsStmt, err = db.PrepareContext(ctx, activityTotals); err != nil {
 		return nil, fmt.Errorf("error preparing query ActivityTotals: %w", err)
 	}
-	if q.alarmEventDaysWrittenSinceStmt, err = db.PrepareContext(ctx, alarmEventDaysWrittenSince); err != nil {
-		return nil, fmt.Errorf("error preparing query AlarmEventDaysWrittenSince: %w", err)
-	}
-	if q.alarmEventsOfRangeStmt, err = db.PrepareContext(ctx, alarmEventsOfRange); err != nil {
-		return nil, fmt.Errorf("error preparing query AlarmEventsOfRange: %w", err)
-	}
 	if q.alarmGlucoseReadingsStmt, err = db.PrepareContext(ctx, alarmGlucoseReadings); err != nil {
 		return nil, fmt.Errorf("error preparing query AlarmGlucoseReadings: %w", err)
+	}
+	if q.alarmTransitionDaysWrittenSinceStmt, err = db.PrepareContext(ctx, alarmTransitionDaysWrittenSince); err != nil {
+		return nil, fmt.Errorf("error preparing query AlarmTransitionDaysWrittenSince: %w", err)
+	}
+	if q.alarmTransitionsOfRangeStmt, err = db.PrepareContext(ctx, alarmTransitionsOfRange); err != nil {
+		return nil, fmt.Errorf("error preparing query AlarmTransitionsOfRange: %w", err)
 	}
 	if q.allActivitiesStmt, err = db.PrepareContext(ctx, allActivities); err != nil {
 		return nil, fmt.Errorf("error preparing query AllActivities: %w", err)
@@ -105,9 +105,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.clearStaleColdDaysStmt, err = db.PrepareContext(ctx, clearStaleColdDays); err != nil {
 		return nil, fmt.Errorf("error preparing query ClearStaleColdDays: %w", err)
 	}
-	if q.closeAlarmEventsStmt, err = db.PrepareContext(ctx, closeAlarmEvents); err != nil {
-		return nil, fmt.Errorf("error preparing query CloseAlarmEvents: %w", err)
-	}
 	if q.coldDayAfterStmt, err = db.PrepareContext(ctx, coldDayAfter); err != nil {
 		return nil, fmt.Errorf("error preparing query ColdDayAfter: %w", err)
 	}
@@ -141,8 +138,8 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.createActivityStmt, err = db.PrepareContext(ctx, createActivity); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateActivity: %w", err)
 	}
-	if q.createAlarmEventStmt, err = db.PrepareContext(ctx, createAlarmEvent); err != nil {
-		return nil, fmt.Errorf("error preparing query CreateAlarmEvent: %w", err)
+	if q.createAlarmTransitionStmt, err = db.PrepareContext(ctx, createAlarmTransition); err != nil {
+		return nil, fmt.Errorf("error preparing query CreateAlarmTransition: %w", err)
 	}
 	if q.createDeviceReportStmt, err = db.PrepareContext(ctx, createDeviceReport); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateDeviceReport: %w", err)
@@ -171,6 +168,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.createProfileSwitchStmt, err = db.PrepareContext(ctx, createProfileSwitch); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateProfileSwitch: %w", err)
 	}
+	if q.createSnoozeTransitionStmt, err = db.PrepareContext(ctx, createSnoozeTransition); err != nil {
+		return nil, fmt.Errorf("error preparing query CreateSnoozeTransition: %w", err)
+	}
 	if q.createTempBasalStmt, err = db.PrepareContext(ctx, createTempBasal); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateTempBasal: %w", err)
 	}
@@ -192,8 +192,8 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.deletePackagedActivitiesStmt, err = db.PrepareContext(ctx, deletePackagedActivities); err != nil {
 		return nil, fmt.Errorf("error preparing query DeletePackagedActivities: %w", err)
 	}
-	if q.deletePackagedAlarmEventsStmt, err = db.PrepareContext(ctx, deletePackagedAlarmEvents); err != nil {
-		return nil, fmt.Errorf("error preparing query DeletePackagedAlarmEvents: %w", err)
+	if q.deletePackagedAlarmTransitionsStmt, err = db.PrepareContext(ctx, deletePackagedAlarmTransitions); err != nil {
+		return nil, fmt.Errorf("error preparing query DeletePackagedAlarmTransitions: %w", err)
 	}
 	if q.deletePackagedCGMReadingsStmt, err = db.PrepareContext(ctx, deletePackagedCGMReadings); err != nil {
 		return nil, fmt.Errorf("error preparing query DeletePackagedCGMReadings: %w", err)
@@ -212,6 +212,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.deletePackagedProfileSwitchesStmt, err = db.PrepareContext(ctx, deletePackagedProfileSwitches); err != nil {
 		return nil, fmt.Errorf("error preparing query DeletePackagedProfileSwitches: %w", err)
+	}
+	if q.deletePackagedSnoozeTransitionsStmt, err = db.PrepareContext(ctx, deletePackagedSnoozeTransitions); err != nil {
+		return nil, fmt.Errorf("error preparing query DeletePackagedSnoozeTransitions: %w", err)
 	}
 	if q.deletePackagedTempBasalsStmt, err = db.PrepareContext(ctx, deletePackagedTempBasals); err != nil {
 		return nil, fmt.Errorf("error preparing query DeletePackagedTempBasals: %w", err)
@@ -249,8 +252,11 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.deviceStatusesSinceStmt, err = db.PrepareContext(ctx, deviceStatusesSince); err != nil {
 		return nil, fmt.Errorf("error preparing query DeviceStatusesSince: %w", err)
 	}
-	if q.endAlarmSnoozesStmt, err = db.PrepareContext(ctx, endAlarmSnoozes); err != nil {
-		return nil, fmt.Errorf("error preparing query EndAlarmSnoozes: %w", err)
+	if q.endAlarmTransitionStmt, err = db.PrepareContext(ctx, endAlarmTransition); err != nil {
+		return nil, fmt.Errorf("error preparing query EndAlarmTransition: %w", err)
+	}
+	if q.endSnoozeTransitionStmt, err = db.PrepareContext(ctx, endSnoozeTransition); err != nil {
+		return nil, fmt.Errorf("error preparing query EndSnoozeTransition: %w", err)
 	}
 	if q.eventDaysWrittenSinceStmt, err = db.PrepareContext(ctx, eventDaysWrittenSince); err != nil {
 		return nil, fmt.Errorf("error preparing query EventDaysWrittenSince: %w", err)
@@ -435,6 +441,12 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.hasColdDaysStmt, err = db.PrepareContext(ctx, hasColdDays); err != nil {
 		return nil, fmt.Errorf("error preparing query HasColdDays: %w", err)
 	}
+	if q.identityAlarmsStmt, err = db.PrepareContext(ctx, identityAlarms); err != nil {
+		return nil, fmt.Errorf("error preparing query IdentityAlarms: %w", err)
+	}
+	if q.identitySnoozesStmt, err = db.PrepareContext(ctx, identitySnoozes); err != nil {
+		return nil, fmt.Errorf("error preparing query IdentitySnoozes: %w", err)
+	}
 	if q.insulinDoseTotalsStmt, err = db.PrepareContext(ctx, insulinDoseTotals); err != nil {
 		return nil, fmt.Errorf("error preparing query InsulinDoseTotals: %w", err)
 	}
@@ -456,9 +468,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.oldestGlucoseReadingAtStmt, err = db.PrepareContext(ctx, oldestGlucoseReadingAt); err != nil {
 		return nil, fmt.Errorf("error preparing query OldestGlucoseReadingAt: %w", err)
 	}
-	if q.openAlarmEventsStmt, err = db.PrepareContext(ctx, openAlarmEvents); err != nil {
-		return nil, fmt.Errorf("error preparing query OpenAlarmEvents: %w", err)
-	}
 	if q.profileStoreAscendingIDsStmt, err = db.PrepareContext(ctx, profileStoreAscendingIDs); err != nil {
 		return nil, fmt.Errorf("error preparing query ProfileStoreAscendingIDs: %w", err)
 	}
@@ -470,6 +479,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.profileSwitchTotalsStmt, err = db.PrepareContext(ctx, profileSwitchTotals); err != nil {
 		return nil, fmt.Errorf("error preparing query ProfileSwitchTotals: %w", err)
+	}
+	if q.pushedAlarmTransitionStmt, err = db.PrepareContext(ctx, pushedAlarmTransition); err != nil {
+		return nil, fmt.Errorf("error preparing query PushedAlarmTransition: %w", err)
 	}
 	if q.recentDeviceNamesStmt, err = db.PrepareContext(ctx, recentDeviceNames); err != nil {
 		return nil, fmt.Errorf("error preparing query RecentDeviceNames: %w", err)
@@ -561,6 +573,18 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.searchTempTargetsStmt, err = db.PrepareContext(ctx, searchTempTargets); err != nil {
 		return nil, fmt.Errorf("error preparing query SearchTempTargets: %w", err)
 	}
+	if q.siteAlarmsStmt, err = db.PrepareContext(ctx, siteAlarms); err != nil {
+		return nil, fmt.Errorf("error preparing query SiteAlarms: %w", err)
+	}
+	if q.siteSnoozesStmt, err = db.PrepareContext(ctx, siteSnoozes); err != nil {
+		return nil, fmt.Errorf("error preparing query SiteSnoozes: %w", err)
+	}
+	if q.snoozeTransitionDaysWrittenSinceStmt, err = db.PrepareContext(ctx, snoozeTransitionDaysWrittenSince); err != nil {
+		return nil, fmt.Errorf("error preparing query SnoozeTransitionDaysWrittenSince: %w", err)
+	}
+	if q.snoozeTransitionsOfRangeStmt, err = db.PrepareContext(ctx, snoozeTransitionsOfRange); err != nil {
+		return nil, fmt.Errorf("error preparing query SnoozeTransitionsOfRange: %w", err)
+	}
 	if q.softDeleteActivityStmt, err = db.PrepareContext(ctx, softDeleteActivity); err != nil {
 		return nil, fmt.Errorf("error preparing query SoftDeleteActivity: %w", err)
 	}
@@ -639,6 +663,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.updateTempTargetStmt, err = db.PrepareContext(ctx, updateTempTarget); err != nil {
 		return nil, fmt.Errorf("error preparing query UpdateTempTarget: %w", err)
 	}
+	if q.upsertAlarmStmt, err = db.PrepareContext(ctx, upsertAlarm); err != nil {
+		return nil, fmt.Errorf("error preparing query UpsertAlarm: %w", err)
+	}
 	if q.upsertColdDayStmt, err = db.PrepareContext(ctx, upsertColdDay); err != nil {
 		return nil, fmt.Errorf("error preparing query UpsertColdDay: %w", err)
 	}
@@ -647,6 +674,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.upsertLoopSettingsStmt, err = db.PrepareContext(ctx, upsertLoopSettings); err != nil {
 		return nil, fmt.Errorf("error preparing query UpsertLoopSettings: %w", err)
+	}
+	if q.upsertSnoozeStmt, err = db.PrepareContext(ctx, upsertSnooze); err != nil {
+		return nil, fmt.Errorf("error preparing query UpsertSnooze: %w", err)
 	}
 	return &q, nil
 }
@@ -673,19 +703,19 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing activityTotalsStmt: %w", cerr)
 		}
 	}
-	if q.alarmEventDaysWrittenSinceStmt != nil {
-		if cerr := q.alarmEventDaysWrittenSinceStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing alarmEventDaysWrittenSinceStmt: %w", cerr)
-		}
-	}
-	if q.alarmEventsOfRangeStmt != nil {
-		if cerr := q.alarmEventsOfRangeStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing alarmEventsOfRangeStmt: %w", cerr)
-		}
-	}
 	if q.alarmGlucoseReadingsStmt != nil {
 		if cerr := q.alarmGlucoseReadingsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing alarmGlucoseReadingsStmt: %w", cerr)
+		}
+	}
+	if q.alarmTransitionDaysWrittenSinceStmt != nil {
+		if cerr := q.alarmTransitionDaysWrittenSinceStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing alarmTransitionDaysWrittenSinceStmt: %w", cerr)
+		}
+	}
+	if q.alarmTransitionsOfRangeStmt != nil {
+		if cerr := q.alarmTransitionsOfRangeStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing alarmTransitionsOfRangeStmt: %w", cerr)
 		}
 	}
 	if q.allActivitiesStmt != nil {
@@ -788,11 +818,6 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing clearStaleColdDaysStmt: %w", cerr)
 		}
 	}
-	if q.closeAlarmEventsStmt != nil {
-		if cerr := q.closeAlarmEventsStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing closeAlarmEventsStmt: %w", cerr)
-		}
-	}
 	if q.coldDayAfterStmt != nil {
 		if cerr := q.coldDayAfterStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing coldDayAfterStmt: %w", cerr)
@@ -848,9 +873,9 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing createActivityStmt: %w", cerr)
 		}
 	}
-	if q.createAlarmEventStmt != nil {
-		if cerr := q.createAlarmEventStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing createAlarmEventStmt: %w", cerr)
+	if q.createAlarmTransitionStmt != nil {
+		if cerr := q.createAlarmTransitionStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing createAlarmTransitionStmt: %w", cerr)
 		}
 	}
 	if q.createDeviceReportStmt != nil {
@@ -898,6 +923,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing createProfileSwitchStmt: %w", cerr)
 		}
 	}
+	if q.createSnoozeTransitionStmt != nil {
+		if cerr := q.createSnoozeTransitionStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing createSnoozeTransitionStmt: %w", cerr)
+		}
+	}
 	if q.createTempBasalStmt != nil {
 		if cerr := q.createTempBasalStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing createTempBasalStmt: %w", cerr)
@@ -933,9 +963,9 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing deletePackagedActivitiesStmt: %w", cerr)
 		}
 	}
-	if q.deletePackagedAlarmEventsStmt != nil {
-		if cerr := q.deletePackagedAlarmEventsStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing deletePackagedAlarmEventsStmt: %w", cerr)
+	if q.deletePackagedAlarmTransitionsStmt != nil {
+		if cerr := q.deletePackagedAlarmTransitionsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing deletePackagedAlarmTransitionsStmt: %w", cerr)
 		}
 	}
 	if q.deletePackagedCGMReadingsStmt != nil {
@@ -966,6 +996,11 @@ func (q *Queries) Close() error {
 	if q.deletePackagedProfileSwitchesStmt != nil {
 		if cerr := q.deletePackagedProfileSwitchesStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing deletePackagedProfileSwitchesStmt: %w", cerr)
+		}
+	}
+	if q.deletePackagedSnoozeTransitionsStmt != nil {
+		if cerr := q.deletePackagedSnoozeTransitionsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing deletePackagedSnoozeTransitionsStmt: %w", cerr)
 		}
 	}
 	if q.deletePackagedTempBasalsStmt != nil {
@@ -1028,9 +1063,14 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing deviceStatusesSinceStmt: %w", cerr)
 		}
 	}
-	if q.endAlarmSnoozesStmt != nil {
-		if cerr := q.endAlarmSnoozesStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing endAlarmSnoozesStmt: %w", cerr)
+	if q.endAlarmTransitionStmt != nil {
+		if cerr := q.endAlarmTransitionStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing endAlarmTransitionStmt: %w", cerr)
+		}
+	}
+	if q.endSnoozeTransitionStmt != nil {
+		if cerr := q.endSnoozeTransitionStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing endSnoozeTransitionStmt: %w", cerr)
 		}
 	}
 	if q.eventDaysWrittenSinceStmt != nil {
@@ -1338,6 +1378,16 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing hasColdDaysStmt: %w", cerr)
 		}
 	}
+	if q.identityAlarmsStmt != nil {
+		if cerr := q.identityAlarmsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing identityAlarmsStmt: %w", cerr)
+		}
+	}
+	if q.identitySnoozesStmt != nil {
+		if cerr := q.identitySnoozesStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing identitySnoozesStmt: %w", cerr)
+		}
+	}
 	if q.insulinDoseTotalsStmt != nil {
 		if cerr := q.insulinDoseTotalsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing insulinDoseTotalsStmt: %w", cerr)
@@ -1373,11 +1423,6 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing oldestGlucoseReadingAtStmt: %w", cerr)
 		}
 	}
-	if q.openAlarmEventsStmt != nil {
-		if cerr := q.openAlarmEventsStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing openAlarmEventsStmt: %w", cerr)
-		}
-	}
 	if q.profileStoreAscendingIDsStmt != nil {
 		if cerr := q.profileStoreAscendingIDsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing profileStoreAscendingIDsStmt: %w", cerr)
@@ -1396,6 +1441,11 @@ func (q *Queries) Close() error {
 	if q.profileSwitchTotalsStmt != nil {
 		if cerr := q.profileSwitchTotalsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing profileSwitchTotalsStmt: %w", cerr)
+		}
+	}
+	if q.pushedAlarmTransitionStmt != nil {
+		if cerr := q.pushedAlarmTransitionStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing pushedAlarmTransitionStmt: %w", cerr)
 		}
 	}
 	if q.recentDeviceNamesStmt != nil {
@@ -1548,6 +1598,26 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing searchTempTargetsStmt: %w", cerr)
 		}
 	}
+	if q.siteAlarmsStmt != nil {
+		if cerr := q.siteAlarmsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing siteAlarmsStmt: %w", cerr)
+		}
+	}
+	if q.siteSnoozesStmt != nil {
+		if cerr := q.siteSnoozesStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing siteSnoozesStmt: %w", cerr)
+		}
+	}
+	if q.snoozeTransitionDaysWrittenSinceStmt != nil {
+		if cerr := q.snoozeTransitionDaysWrittenSinceStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing snoozeTransitionDaysWrittenSinceStmt: %w", cerr)
+		}
+	}
+	if q.snoozeTransitionsOfRangeStmt != nil {
+		if cerr := q.snoozeTransitionsOfRangeStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing snoozeTransitionsOfRangeStmt: %w", cerr)
+		}
+	}
 	if q.softDeleteActivityStmt != nil {
 		if cerr := q.softDeleteActivityStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing softDeleteActivityStmt: %w", cerr)
@@ -1678,6 +1748,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing updateTempTargetStmt: %w", cerr)
 		}
 	}
+	if q.upsertAlarmStmt != nil {
+		if cerr := q.upsertAlarmStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing upsertAlarmStmt: %w", cerr)
+		}
+	}
 	if q.upsertColdDayStmt != nil {
 		if cerr := q.upsertColdDayStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing upsertColdDayStmt: %w", cerr)
@@ -1691,6 +1766,11 @@ func (q *Queries) Close() error {
 	if q.upsertLoopSettingsStmt != nil {
 		if cerr := q.upsertLoopSettingsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing upsertLoopSettingsStmt: %w", cerr)
+		}
+	}
+	if q.upsertSnoozeStmt != nil {
+		if cerr := q.upsertSnoozeStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing upsertSnoozeStmt: %w", cerr)
 		}
 	}
 	return err
@@ -1736,9 +1816,9 @@ type Queries struct {
 	activityHistoryIDsStmt                      *sql.Stmt
 	activitySortedIDsStmt                       *sql.Stmt
 	activityTotalsStmt                          *sql.Stmt
-	alarmEventDaysWrittenSinceStmt              *sql.Stmt
-	alarmEventsOfRangeStmt                      *sql.Stmt
 	alarmGlucoseReadingsStmt                    *sql.Stmt
+	alarmTransitionDaysWrittenSinceStmt         *sql.Stmt
+	alarmTransitionsOfRangeStmt                 *sql.Stmt
 	allActivitiesStmt                           *sql.Stmt
 	allDeviceReportsStmt                        *sql.Stmt
 	allEventGroupsStmt                          *sql.Stmt
@@ -1759,7 +1839,6 @@ type Queries struct {
 	clearOldLoopStatusesStmt                    *sql.Stmt
 	clearOldPumpsStmt                           *sql.Stmt
 	clearStaleColdDaysStmt                      *sql.Stmt
-	closeAlarmEventsStmt                        *sql.Stmt
 	coldDayAfterStmt                            *sql.Stmt
 	coldDayBeforeStmt                           *sql.Stmt
 	coldDayKindsStmt                            *sql.Stmt
@@ -1771,7 +1850,7 @@ type Queries struct {
 	coldDaysPageOldestStmt                      *sql.Stmt
 	countGeneralSettingsStmt                    *sql.Stmt
 	createActivityStmt                          *sql.Stmt
-	createAlarmEventStmt                        *sql.Stmt
+	createAlarmTransitionStmt                   *sql.Stmt
 	createDeviceReportStmt                      *sql.Stmt
 	createEventGroupStmt                        *sql.Stmt
 	createFoodIntakeStmt                        *sql.Stmt
@@ -1781,6 +1860,7 @@ type Queries struct {
 	createNotificationEventStmt                 *sql.Stmt
 	createProfilePresetStmt                     *sql.Stmt
 	createProfileSwitchStmt                     *sql.Stmt
+	createSnoozeTransitionStmt                  *sql.Stmt
 	createTempBasalStmt                         *sql.Stmt
 	createTempTargetStmt                        *sql.Stmt
 	deleteGeneralSettingStmt                    *sql.Stmt
@@ -1788,13 +1868,14 @@ type Queries struct {
 	deleteLoopSettingsStmt                      *sql.Stmt
 	deleteOldDeviceReportsStmt                  *sql.Stmt
 	deletePackagedActivitiesStmt                *sql.Stmt
-	deletePackagedAlarmEventsStmt               *sql.Stmt
+	deletePackagedAlarmTransitionsStmt          *sql.Stmt
 	deletePackagedCGMReadingsStmt               *sql.Stmt
 	deletePackagedEventGroupsStmt               *sql.Stmt
 	deletePackagedFoodIntakesStmt               *sql.Stmt
 	deletePackagedInsulinDosesStmt              *sql.Stmt
 	deletePackagedNotificationEventsStmt        *sql.Stmt
 	deletePackagedProfileSwitchesStmt           *sql.Stmt
+	deletePackagedSnoozeTransitionsStmt         *sql.Stmt
 	deletePackagedTempBasalsStmt                *sql.Stmt
 	deletePackagedTempTargetsStmt               *sql.Stmt
 	deleteUnreferencedLoopSettingsStmt          *sql.Stmt
@@ -1807,7 +1888,8 @@ type Queries struct {
 	deviceReportsForDeviceStmt                  *sql.Stmt
 	deviceReportsLoopBetweenStmt                *sql.Stmt
 	deviceStatusesSinceStmt                     *sql.Stmt
-	endAlarmSnoozesStmt                         *sql.Stmt
+	endAlarmTransitionStmt                      *sql.Stmt
+	endSnoozeTransitionStmt                     *sql.Stmt
 	eventDaysWrittenSinceStmt                   *sql.Stmt
 	eventGroupAscendingIDsStmt                  *sql.Stmt
 	eventGroupHistoryIDsStmt                    *sql.Stmt
@@ -1869,6 +1951,8 @@ type Queries struct {
 	hardDeleteTempBasalStmt                     *sql.Stmt
 	hardDeleteTempTargetStmt                    *sql.Stmt
 	hasColdDaysStmt                             *sql.Stmt
+	identityAlarmsStmt                          *sql.Stmt
+	identitySnoozesStmt                         *sql.Stmt
 	insulinDoseTotalsStmt                       *sql.Stmt
 	insulinDosesExtendedIntoStmt                *sql.Stmt
 	lastModifiedCollectionsStmt                 *sql.Stmt
@@ -1876,11 +1960,11 @@ type Queries struct {
 	markColdDaysStaleStmt                       *sql.Stmt
 	notificationEventTotalsStmt                 *sql.Stmt
 	oldestGlucoseReadingAtStmt                  *sql.Stmt
-	openAlarmEventsStmt                         *sql.Stmt
 	profileStoreAscendingIDsStmt                *sql.Stmt
 	profileStoreHistoryIDsStmt                  *sql.Stmt
 	profileStoreSortedIDsStmt                   *sql.Stmt
 	profileSwitchTotalsStmt                     *sql.Stmt
+	pushedAlarmTransitionStmt                   *sql.Stmt
 	recentDeviceNamesStmt                       *sql.Stmt
 	regroupEventGroupStmt                       *sql.Stmt
 	rewriteActivityStmt                         *sql.Stmt
@@ -1911,6 +1995,10 @@ type Queries struct {
 	searchSummaryStoreProfilesStmt              *sql.Stmt
 	searchTempBasalsStmt                        *sql.Stmt
 	searchTempTargetsStmt                       *sql.Stmt
+	siteAlarmsStmt                              *sql.Stmt
+	siteSnoozesStmt                             *sql.Stmt
+	snoozeTransitionDaysWrittenSinceStmt        *sql.Stmt
+	snoozeTransitionsOfRangeStmt                *sql.Stmt
 	softDeleteActivityStmt                      *sql.Stmt
 	softDeleteDeviceReportStmt                  *sql.Stmt
 	softDeleteEventGroupStmt                    *sql.Stmt
@@ -1937,9 +2025,11 @@ type Queries struct {
 	updateProfileSwitchStmt                     *sql.Stmt
 	updateTempBasalStmt                         *sql.Stmt
 	updateTempTargetStmt                        *sql.Stmt
+	upsertAlarmStmt                             *sql.Stmt
 	upsertColdDayStmt                           *sql.Stmt
 	upsertGeneralSettingStmt                    *sql.Stmt
 	upsertLoopSettingsStmt                      *sql.Stmt
+	upsertSnoozeStmt                            *sql.Stmt
 }
 
 func (q *Queries) WithTx(tx *sql.Tx) *Queries {
@@ -1950,9 +2040,9 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		activityHistoryIDsStmt:                      q.activityHistoryIDsStmt,
 		activitySortedIDsStmt:                       q.activitySortedIDsStmt,
 		activityTotalsStmt:                          q.activityTotalsStmt,
-		alarmEventDaysWrittenSinceStmt:              q.alarmEventDaysWrittenSinceStmt,
-		alarmEventsOfRangeStmt:                      q.alarmEventsOfRangeStmt,
 		alarmGlucoseReadingsStmt:                    q.alarmGlucoseReadingsStmt,
+		alarmTransitionDaysWrittenSinceStmt:         q.alarmTransitionDaysWrittenSinceStmt,
+		alarmTransitionsOfRangeStmt:                 q.alarmTransitionsOfRangeStmt,
 		allActivitiesStmt:                           q.allActivitiesStmt,
 		allDeviceReportsStmt:                        q.allDeviceReportsStmt,
 		allEventGroupsStmt:                          q.allEventGroupsStmt,
@@ -1973,7 +2063,6 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		clearOldLoopStatusesStmt:                    q.clearOldLoopStatusesStmt,
 		clearOldPumpsStmt:                           q.clearOldPumpsStmt,
 		clearStaleColdDaysStmt:                      q.clearStaleColdDaysStmt,
-		closeAlarmEventsStmt:                        q.closeAlarmEventsStmt,
 		coldDayAfterStmt:                            q.coldDayAfterStmt,
 		coldDayBeforeStmt:                           q.coldDayBeforeStmt,
 		coldDayKindsStmt:                            q.coldDayKindsStmt,
@@ -1985,7 +2074,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		coldDaysPageOldestStmt:                      q.coldDaysPageOldestStmt,
 		countGeneralSettingsStmt:                    q.countGeneralSettingsStmt,
 		createActivityStmt:                          q.createActivityStmt,
-		createAlarmEventStmt:                        q.createAlarmEventStmt,
+		createAlarmTransitionStmt:                   q.createAlarmTransitionStmt,
 		createDeviceReportStmt:                      q.createDeviceReportStmt,
 		createEventGroupStmt:                        q.createEventGroupStmt,
 		createFoodIntakeStmt:                        q.createFoodIntakeStmt,
@@ -1995,6 +2084,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		createNotificationEventStmt:                 q.createNotificationEventStmt,
 		createProfilePresetStmt:                     q.createProfilePresetStmt,
 		createProfileSwitchStmt:                     q.createProfileSwitchStmt,
+		createSnoozeTransitionStmt:                  q.createSnoozeTransitionStmt,
 		createTempBasalStmt:                         q.createTempBasalStmt,
 		createTempTargetStmt:                        q.createTempTargetStmt,
 		deleteGeneralSettingStmt:                    q.deleteGeneralSettingStmt,
@@ -2002,13 +2092,14 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		deleteLoopSettingsStmt:                      q.deleteLoopSettingsStmt,
 		deleteOldDeviceReportsStmt:                  q.deleteOldDeviceReportsStmt,
 		deletePackagedActivitiesStmt:                q.deletePackagedActivitiesStmt,
-		deletePackagedAlarmEventsStmt:               q.deletePackagedAlarmEventsStmt,
+		deletePackagedAlarmTransitionsStmt:          q.deletePackagedAlarmTransitionsStmt,
 		deletePackagedCGMReadingsStmt:               q.deletePackagedCGMReadingsStmt,
 		deletePackagedEventGroupsStmt:               q.deletePackagedEventGroupsStmt,
 		deletePackagedFoodIntakesStmt:               q.deletePackagedFoodIntakesStmt,
 		deletePackagedInsulinDosesStmt:              q.deletePackagedInsulinDosesStmt,
 		deletePackagedNotificationEventsStmt:        q.deletePackagedNotificationEventsStmt,
 		deletePackagedProfileSwitchesStmt:           q.deletePackagedProfileSwitchesStmt,
+		deletePackagedSnoozeTransitionsStmt:         q.deletePackagedSnoozeTransitionsStmt,
 		deletePackagedTempBasalsStmt:                q.deletePackagedTempBasalsStmt,
 		deletePackagedTempTargetsStmt:               q.deletePackagedTempTargetsStmt,
 		deleteUnreferencedLoopSettingsStmt:          q.deleteUnreferencedLoopSettingsStmt,
@@ -2021,7 +2112,8 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		deviceReportsForDeviceStmt:                  q.deviceReportsForDeviceStmt,
 		deviceReportsLoopBetweenStmt:                q.deviceReportsLoopBetweenStmt,
 		deviceStatusesSinceStmt:                     q.deviceStatusesSinceStmt,
-		endAlarmSnoozesStmt:                         q.endAlarmSnoozesStmt,
+		endAlarmTransitionStmt:                      q.endAlarmTransitionStmt,
+		endSnoozeTransitionStmt:                     q.endSnoozeTransitionStmt,
 		eventDaysWrittenSinceStmt:                   q.eventDaysWrittenSinceStmt,
 		eventGroupAscendingIDsStmt:                  q.eventGroupAscendingIDsStmt,
 		eventGroupHistoryIDsStmt:                    q.eventGroupHistoryIDsStmt,
@@ -2083,6 +2175,8 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		hardDeleteTempBasalStmt:                     q.hardDeleteTempBasalStmt,
 		hardDeleteTempTargetStmt:                    q.hardDeleteTempTargetStmt,
 		hasColdDaysStmt:                             q.hasColdDaysStmt,
+		identityAlarmsStmt:                          q.identityAlarmsStmt,
+		identitySnoozesStmt:                         q.identitySnoozesStmt,
 		insulinDoseTotalsStmt:                       q.insulinDoseTotalsStmt,
 		insulinDosesExtendedIntoStmt:                q.insulinDosesExtendedIntoStmt,
 		lastModifiedCollectionsStmt:                 q.lastModifiedCollectionsStmt,
@@ -2090,11 +2184,11 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		markColdDaysStaleStmt:                       q.markColdDaysStaleStmt,
 		notificationEventTotalsStmt:                 q.notificationEventTotalsStmt,
 		oldestGlucoseReadingAtStmt:                  q.oldestGlucoseReadingAtStmt,
-		openAlarmEventsStmt:                         q.openAlarmEventsStmt,
 		profileStoreAscendingIDsStmt:                q.profileStoreAscendingIDsStmt,
 		profileStoreHistoryIDsStmt:                  q.profileStoreHistoryIDsStmt,
 		profileStoreSortedIDsStmt:                   q.profileStoreSortedIDsStmt,
 		profileSwitchTotalsStmt:                     q.profileSwitchTotalsStmt,
+		pushedAlarmTransitionStmt:                   q.pushedAlarmTransitionStmt,
 		recentDeviceNamesStmt:                       q.recentDeviceNamesStmt,
 		regroupEventGroupStmt:                       q.regroupEventGroupStmt,
 		rewriteActivityStmt:                         q.rewriteActivityStmt,
@@ -2125,6 +2219,10 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		searchSummaryStoreProfilesStmt:              q.searchSummaryStoreProfilesStmt,
 		searchTempBasalsStmt:                        q.searchTempBasalsStmt,
 		searchTempTargetsStmt:                       q.searchTempTargetsStmt,
+		siteAlarmsStmt:                              q.siteAlarmsStmt,
+		siteSnoozesStmt:                             q.siteSnoozesStmt,
+		snoozeTransitionDaysWrittenSinceStmt:        q.snoozeTransitionDaysWrittenSinceStmt,
+		snoozeTransitionsOfRangeStmt:                q.snoozeTransitionsOfRangeStmt,
 		softDeleteActivityStmt:                      q.softDeleteActivityStmt,
 		softDeleteDeviceReportStmt:                  q.softDeleteDeviceReportStmt,
 		softDeleteEventGroupStmt:                    q.softDeleteEventGroupStmt,
@@ -2151,8 +2249,10 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		updateProfileSwitchStmt:                     q.updateProfileSwitchStmt,
 		updateTempBasalStmt:                         q.updateTempBasalStmt,
 		updateTempTargetStmt:                        q.updateTempTargetStmt,
+		upsertAlarmStmt:                             q.upsertAlarmStmt,
 		upsertColdDayStmt:                           q.upsertColdDayStmt,
 		upsertGeneralSettingStmt:                    q.upsertGeneralSettingStmt,
 		upsertLoopSettingsStmt:                      q.upsertLoopSettingsStmt,
+		upsertSnoozeStmt:                            q.upsertSnoozeStmt,
 	}
 }

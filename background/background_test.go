@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"nighttroop.t1d.nz/background/check_alarms"
 	"nighttroop.t1d.nz/background/cron"
 	"nighttroop.t1d.nz/utils/testutils"
 )
@@ -14,8 +15,8 @@ import (
 // Stop waits for a running cron job, such as a backup, so it does not overlap the final backup or the DBs closing, and
 // the jobs are known to run, for the readiness check, from their start to their stop
 func TestStopWaitsForRunningCronJob(t *testing.T) {
-	_, controlDB := testutils.NewControlDB(t)
-	b := &BackGroundManager{db: controlDB, cron: cron.NewCron(controlDB.Jobs)}
+	cfg, controlDB := testutils.NewControlDB(t)
+	b := &BackGroundManager{db: controlDB, cron: cron.NewCron(controlDB.Jobs), alarms: check_alarms.NewChecker(cfg, controlDB)}
 	require.False(t, controlDB.JobsRunning.Load())
 	started := make(chan struct{}, 1)
 	var finished atomic.Bool
