@@ -5,13 +5,14 @@ package check_alarms
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
 
+	"golang.org/x/sync/errgroup"
 	"nighttroop.t1d.nz/background/cron"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/events"
@@ -108,10 +109,22 @@ func (c *Checker) Check(ctx context.Context, all bool) error {
 			sites[siteID] = true
 		}
 	}
+	// The sites are checked a core each at a time, as a site's check is mostly its rules and its own DB. Their
+	// writes to the alarms DB take turns.
+	var errsLock sync.Mutex
 	var errs []error
+	var group errgroup.Group
+	group.SetLimit(runtime.GOMAXPROCS(0))
 	for siteID := range sites {
-		errs = append(errs, c.checkSite(aslog.WithSite(ctx, siteID), siteID, c.now().UnixMilli()))
+		group.Go(func() error {
+			err := c.checkSite(aslog.WithSite(ctx, siteID), siteID, c.now().UnixMilli())
+			errsLock.Lock()
+			defer errsLock.Unlock()
+			errs = append(errs, err)
+			return nil
+		})
 	}
+	_ = group.Wait()
 	return errors.Join(errs...)
 }
 
@@ -133,17 +146,19 @@ type changed struct {
 }
 
 // checkSite checks the alarms of a site at now, in ms. The rules of each enabled identity with an alarm on are asked of
-// one series first, so the write does not wait on it. Then one write transaction of the alarms DB reads every machine
-// of the site, steps each identity's, and writes the transitions, which are published, and their pushes sent, once it
-// commits. An identity that is disabled or gone, or of a site that is not live, has its alarms moved to inactive, with
+// one series first, so the write does not wait on it. Then, if a step changes a machine, one write transaction of the
+// alarms DB reads every machine of the site, steps each identity's, and writes the transitions, which are published,
+// and their pushes sent, once it commits. An identity that is disabled or gone, or of a site that is not live, has its alarms moved to inactive, with
 // no push.
 func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error {
 	people, skipped, err := map[int64]person{}, map[int64]bool{}, error(nil)
-	if _, live := c.controlDB.Queries.GetSite(ctx, controldb.GetSiteParams{ID: siteID}); !errors.Is(live, sql.ErrNoRows) {
-		siteDB, site, siteErr := c.controlDB.GetSite(ctx, siteID)
-		if siteErr != nil {
-			return siteErr
-		}
+	// A site that is not live has no people, so its machines go to rest. One live whose DB is not open is an error
+	// that wraps ErrSiteNotFound, and is not stepped.
+	siteDB, site, siteErr := c.controlDB.GetSite(ctx, siteID)
+	if siteErr != nil && siteErr != db.ErrSiteNotFound { //nolint:errorlint
+		return siteErr
+	}
+	if siteErr == nil {
 		identities, identitiesErr := c.controlDB.Queries.AllSiteIdentities(ctx, controldb.AllSiteIdentitiesParams{SiteID: siteID})
 		if identitiesErr != nil {
 			return identitiesErr
@@ -151,8 +166,10 @@ func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error
 		people, skipped, err = c.people(ctx, siteDB, site, identities, now)
 	}
 
+	// step steps every machine of the site, as q reads them, and writes the changes with q if write
 	var changes []changed
-	err = errors.Join(err, c.controlDB.WriteAlarms(ctx, func(q *alarmsdb.Queries) error {
+	step := func(q *alarmsdb.Queries, write bool) error {
+		changes = nil
 		rows, err := db.ReadMachines(ctx, q, siteID)
 		if err != nil {
 			return err
@@ -179,6 +196,9 @@ func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error
 			}
 			if len(r.AlarmTransitions) == 0 && len(r.SnoozeTransitions) == 0 {
 				continue
+			} else if !write {
+				changes = append(changes, changed{identityID: id})
+				continue
 			}
 			_, pushes, err := db.WriteStep(ctx, q, siteID, id, rows, r)
 			if err != nil {
@@ -188,7 +208,13 @@ func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error
 				checked: alarms.Checked{IdentityID: id, Notifications: r.Notifications, Alerting: r.Alerting, WasAlerting: alerting(before)}})
 		}
 		return nil
-	}))
+	}
+	// Most checks change nothing, so the machines are first stepped with no write transaction, which would make the
+	// other writes of the alarms DB wait
+	if stepErr := step(c.controlDB.Alarms.Queries, false); stepErr != nil || len(changes) == 0 {
+		return errors.Join(err, stepErr)
+	}
+	err = errors.Join(err, c.controlDB.WriteAlarms(ctx, func(q *alarmsdb.Queries) error { return step(q, true) }))
 	if err != nil {
 		return err
 	}

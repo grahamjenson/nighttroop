@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -528,4 +529,63 @@ func TestASiteNoLongerLiveHasItsAlarmsMovedToInactive(t *testing.T) {
 	require.Equal(t, []string{fmt.Sprint(identity, " urgent_low inactive")}, r.machines())
 	require.Empty(t, sent[identity].Notifications, "a site that is not live pushes nothing")
 	require.Empty(t, r.check(true), "and is not checked again, as no machine of it is on")
+}
+
+// sitesWithUrgentLow are sites with the urgent low on, each with readings at 100 mg/dL from now back two hours
+func sitesWithUrgentLow(t testing.TB, controlDB *db.ControlDB, count int, now time.Time) []*db.SiteCreateResult {
+	var sites []*db.SiteCreateResult
+	for i := range count {
+		site, err := controlDB.CreateSite(t.Context())
+		require.NoError(t, err)
+		require.NoError(t, controlDB.Queries.UpdateSiteSettings(t.Context(), controldb.UpdateSiteSettingsParams{ID: site.SiteDB.Subdomain,
+			SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}, NoData: settings.TimedAlarm{Enabled: new(true)}}})}))
+		for r := range 24 {
+			_, err := site.SiteDB.Queries().CreateGlucoseReading(t.Context(), sitedb.CreateGlucoseReadingParams{ID: fmt.Sprint(i, "-", r), Mgdl: 100, ReadingType: "sgv",
+				OccurredAt: now.Add(-time.Duration(r*5) * time.Minute).UnixMilli(), CreatedByIdentityName: "test"})
+			require.NoError(t, err)
+		}
+		sites = append(sites, site)
+	}
+	return sites
+}
+
+// Many sites are checked at once, each its own: a low reading of each starts the urgent low of each of its identities
+func TestManySitesAreCheckedAtOnce(t *testing.T) {
+	cfg, controlDB := testutils.NewControlDB(t)
+	now := time.Now()
+	sites := sitesWithUrgentLow(t, controlDB, 12, now)
+	checker := NewChecker(cfg, controlDB)
+	var sentLock sync.Mutex
+	sent := map[string]int{}
+	for _, site := range sites {
+		cfg.Events.Subscribe(site.SiteDB.Subdomain, func(event events.Event) {
+			if event.Name == events.Alarm {
+				sentLock.Lock()
+				defer sentLock.Unlock()
+				sent[event.SiteID]++
+			}
+		})
+		row, err := site.SiteDB.Queries().CreateGlucoseReading(t.Context(), sitedb.CreateGlucoseReadingParams{ID: "low", Mgdl: 40, ReadingType: "sgv", OccurredAt: now.UnixMilli(), CreatedByIdentityName: "test"})
+		require.NoError(t, err)
+		cfg.Events.Publish(site.SiteDB.Subdomain, events.ModelChange(site.SiteDB.Subdomain, events.Created, row))
+	}
+	require.NoError(t, checker.Check(t.Context(), false))
+	checker.pushing.Wait()
+	sentLock.Lock()
+	defer sentLock.Unlock()
+	require.Len(t, sent, len(sites))
+	for _, site := range sites {
+		require.Equal(t, 3, sent[site.SiteDB.Subdomain], "each of its three identities")
+	}
+}
+
+// The periodic check of sites whose glucose is in range, so no alarm changes
+func BenchmarkCheckAll(b *testing.B) {
+	cfg, controlDB := testutils.NewControlDB(b)
+	sitesWithUrgentLow(b, controlDB, 50, time.Now())
+	checker := NewChecker(cfg, controlDB)
+	require.NoError(b, checker.Check(context.Background(), true))
+	for b.Loop() {
+		require.NoError(b, checker.Check(context.Background(), true))
+	}
 }
