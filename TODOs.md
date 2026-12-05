@@ -142,7 +142,6 @@
     1. P4: The site's export has no alarm transitions, as they are in the alarms DB: add them to the export as a CSV
     1. P4: A change of settings through the Nightscout v3 `settings` API publishes no event, so it changes the alarms
        at the next check, up to a minute later: publish one
-    1. P4: The alarm and snooze rows stay for an identity that is deleted: delete them with it
 
 1. Tests:
     1. P4: A browser test cannot check a text with a time of day in it that is not now, as the end of an alarm's
