@@ -250,9 +250,12 @@ func TestDownloadDBHandler(t *testing.T) {
 
 	require.Equal(t, http.StatusNotFound, download("nosuchsite").Code)
 
+	before := time.Now().UTC().Format(time.DateOnly)
 	w := download(siteID)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	name := siteID + "-" + time.Now().UTC().Format(time.DateOnly)
+	// The server names the download by its own date, which is the next day's when midnight UTC passes while it is made
+	name := strings.TrimSuffix(strings.TrimPrefix(w.Header().Get("Content-Disposition"), `attachment; filename="`), `.zip"`)
+	require.Contains(t, []string{siteID + "-" + before, siteID + "-" + time.Now().UTC().Format(time.DateOnly)}, name)
 	require.Equal(t, "application/zip", w.Header().Get("Content-Type"))
 	require.Equal(t, `attachment; filename="`+name+`.zip"`, w.Header().Get("Content-Disposition"))
 	archive, err := zip.NewReader(bytes.NewReader(w.Body.Bytes()), int64(w.Body.Len()))
