@@ -105,3 +105,24 @@ func TestRequestLogAndSentryLeaveOutALinksKey(t *testing.T) {
 	event := RedactSentryEvent(&sentry.Event{Request: &sentry.Request{URL: "https://control.example.com/login/recover/password", QueryString: "id=7&key=linkkey789"}}, nil)
 	assert.Equal(t, "id=7&key=REDACTED", event.Request.QueryString)
 }
+
+// A page opened from a link with a key or token sends the link as the Referer of each file it loads, as the page of a
+// control admin's link to recover their password sends for its style sheet: the log and Sentry keep the Referer
+// without the credential
+func TestRequestLogAndSentryLeaveOutARefererCredential(t *testing.T) {
+	for referer, kept := range map[string]string{
+		"https://control.example.com/login/recover/password?id=7&key=linkkey789":  "https://control.example.com/login/recover/password?id=7&key=REDACTED",
+		"https://abcdefgh.ns.example.com/?token=nstoken123":                       "https://abcdefgh.ns.example.com/?token=REDACTED",
+		"https://abcdefgh.ns.example.com/api/v2/authorization/request/nstoken123": "https://abcdefgh.ns.example.com/api/v2/authorization/request/REDACTED",
+		"https://example.com/from?count=10":                                       "https://example.com/from?count=10",
+		"https://example.com/from":                                                "https://example.com/from",
+		"":                                                                        "",
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/things/x", nil)
+		r.Header.Set("Referer", referer)
+		assert.Equal(t, kept, logRequest(t, http.StatusOK, r)["request"].(map[string]any)["referer"])
+
+		event := RedactSentryEvent(&sentry.Event{Request: sentry.NewRequest(r)}, nil)
+		assert.Equal(t, kept, event.Request.Headers["Referer"])
+	}
+}

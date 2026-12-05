@@ -59,19 +59,31 @@ func RedactQuery(query string) string {
 }
 
 // RedactSentryEvent keeps tokens out of what is sent to Sentry: its request's query, its hidden headers, which Sentry
-// only partly leaves out, and the token a Nightscout authorization request's path ends in
+// only partly leaves out, its Referer's, and the token a Nightscout authorization request's path ends in
 func RedactSentryEvent(event *sentry.Event, _ *sentry.EventHint) *sentry.Event {
 	if event.Request == nil {
 		return event
 	}
 	event.Request.QueryString = RedactQuery(event.Request.QueryString)
-	for k := range event.Request.Headers {
+	for k, v := range event.Request.Headers {
 		if _, hidden := HiddenRequestHeaders[strings.ToLower(k)]; hidden {
 			delete(event.Request.Headers, k)
+		} else if strings.EqualFold(k, "Referer") {
+			event.Request.Headers[k] = RedactReferer(v)
 		}
 	}
 	event.Request.URL = RedactPath(event.Request.URL)
 	return event
+}
+
+// RedactReferer is a Referer without the credentials of its address. The page a request came from can be an emailed
+// link with its key, or a Nightscout address with its token, and each file that page loads sends it as its Referer.
+func RedactReferer(referer string) string {
+	address, query, found := strings.Cut(RedactPath(referer), "?")
+	if !found {
+		return address
+	}
+	return address + "?" + RedactQuery(query)
 }
 
 // RedactPath is the path, or URL, without the token a Nightscout authorization request's ends in. It is for a path
@@ -112,7 +124,7 @@ func NewLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 						slog.String("query", query),
 						slog.Any("params", params),
 						slog.String("route", chi.RouteContext(r.Context()).RoutePattern()),
-						slog.String("referer", r.Referer()),
+						slog.String("referer", RedactReferer(r.Referer())),
 						slog.String("ip", r.RemoteAddr),
 						slog.Int("length", br.bytes),
 					),
