@@ -503,6 +503,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - Logs waiting to be written are capped at 1 MB. Past that, they are dropped and the logs say how many.
 - Request logs and Sentry show `REDACTED` for the query's `token`, `secret`, Socket.IO `sid`, and the `key` of an
   emailed link (recover a control password, verify an email).
+  - The `Referer` of a request shows `REDACTED` for the same credentials. Each file that a page loads sends the
+    address of the page as its `Referer`.
 - The log of a request refused before its router (server busy, site unavailable, country not allowed) or of a
   Nightscout 404 shows `REDACTED` for the token at the end of a `/authorization/request/` path.
 
