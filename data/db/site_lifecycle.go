@@ -236,7 +236,7 @@ func (db *ControlDB) DeleteSites(ctx context.Context, subdomains []string) ([]in
 		if err := db.Queries.DeleteAllSiteIdentities(ctx, controldb.DeleteAllSiteIdentitiesParams{SiteID: subdomain}); err != nil {
 			return pushCredentials, fmt.Errorf("cannot delete site %s's identities: %w", subdomain, err)
 		}
-		if err := db.DeleteSiteAlarms(ctx, subdomain); err != nil {
+		if err := db.DeleteSiteAlarms(ctx, subdomain, nil); err != nil {
 			return pushCredentials, fmt.Errorf("cannot delete site %s's alarms: %w", subdomain, err)
 		}
 	}

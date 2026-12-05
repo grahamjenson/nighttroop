@@ -175,54 +175,62 @@ func (q *Queries) DeleteOldSnoozeTransitions(ctx context.Context, arg DeleteOldS
 
 const deleteSiteAlarmTransitions = `-- name: DeleteSiteAlarmTransitions :exec
 DELETE FROM alarm_transitions WHERE site_id = ?1
+    AND (CAST(?2 AS INTEGER) IS NULL OR identity_id = ?2)
 `
 
 type DeleteSiteAlarmTransitionsParams struct {
-	SiteID string
+	SiteID     string
+	IdentityID *int64
 }
 
 func (q *Queries) DeleteSiteAlarmTransitions(ctx context.Context, arg DeleteSiteAlarmTransitionsParams) error {
-	_, err := q.exec(ctx, q.deleteSiteAlarmTransitionsStmt, deleteSiteAlarmTransitions, arg.SiteID)
+	_, err := q.exec(ctx, q.deleteSiteAlarmTransitionsStmt, deleteSiteAlarmTransitions, arg.SiteID, arg.IdentityID)
 	return err
 }
 
 const deleteSiteAlarms = `-- name: DeleteSiteAlarms :exec
 DELETE FROM alarms WHERE site_id = ?1
+    AND (CAST(?2 AS INTEGER) IS NULL OR identity_id = ?2)
 `
 
 type DeleteSiteAlarmsParams struct {
-	SiteID string
+	SiteID     string
+	IdentityID *int64
 }
 
-// Every alarm machine of a site that is deleted
+// Every alarm machine of a site that is deleted or, with IdentityID, of one of its identities that is deleted
 func (q *Queries) DeleteSiteAlarms(ctx context.Context, arg DeleteSiteAlarmsParams) error {
-	_, err := q.exec(ctx, q.deleteSiteAlarmsStmt, deleteSiteAlarms, arg.SiteID)
+	_, err := q.exec(ctx, q.deleteSiteAlarmsStmt, deleteSiteAlarms, arg.SiteID, arg.IdentityID)
 	return err
 }
 
 const deleteSiteSnoozeTransitions = `-- name: DeleteSiteSnoozeTransitions :exec
 DELETE FROM snooze_transitions WHERE site_id = ?1
+    AND (CAST(?2 AS INTEGER) IS NULL OR identity_id = ?2)
 `
 
 type DeleteSiteSnoozeTransitionsParams struct {
-	SiteID string
+	SiteID     string
+	IdentityID *int64
 }
 
 func (q *Queries) DeleteSiteSnoozeTransitions(ctx context.Context, arg DeleteSiteSnoozeTransitionsParams) error {
-	_, err := q.exec(ctx, q.deleteSiteSnoozeTransitionsStmt, deleteSiteSnoozeTransitions, arg.SiteID)
+	_, err := q.exec(ctx, q.deleteSiteSnoozeTransitionsStmt, deleteSiteSnoozeTransitions, arg.SiteID, arg.IdentityID)
 	return err
 }
 
 const deleteSiteSnoozes = `-- name: DeleteSiteSnoozes :exec
 DELETE FROM snoozes WHERE site_id = ?1
+    AND (CAST(?2 AS INTEGER) IS NULL OR identity_id = ?2)
 `
 
 type DeleteSiteSnoozesParams struct {
-	SiteID string
+	SiteID     string
+	IdentityID *int64
 }
 
 func (q *Queries) DeleteSiteSnoozes(ctx context.Context, arg DeleteSiteSnoozesParams) error {
-	_, err := q.exec(ctx, q.deleteSiteSnoozesStmt, deleteSiteSnoozes, arg.SiteID)
+	_, err := q.exec(ctx, q.deleteSiteSnoozesStmt, deleteSiteSnoozes, arg.SiteID, arg.IdentityID)
 	return err
 }
 

@@ -321,10 +321,13 @@ func (db *ControlDB) TrimAlarmTransitions(ctx context.Context, now time.Time) (i
 	return deleted, nil
 }
 
-// DeleteSiteAlarms deletes every machine and transition of a site, as the site is deleted
-func (db *ControlDB) DeleteSiteAlarms(ctx context.Context, siteID string) error {
+// DeleteSiteAlarms deletes every machine and transition of a site, as the site is deleted, or with identityID, of one
+// of its identities, as the identity is deleted
+func (db *ControlDB) DeleteSiteAlarms(ctx context.Context, siteID string, identityID *int64) error {
 	return db.WriteAlarms(ctx, func(q *alarmsdb.Queries) error {
-		return errors.Join(q.DeleteSiteAlarms(ctx, alarmsdb.DeleteSiteAlarmsParams{SiteID: siteID}), q.DeleteSiteSnoozes(ctx, alarmsdb.DeleteSiteSnoozesParams{SiteID: siteID}),
-			q.DeleteSiteAlarmTransitions(ctx, alarmsdb.DeleteSiteAlarmTransitionsParams{SiteID: siteID}), q.DeleteSiteSnoozeTransitions(ctx, alarmsdb.DeleteSiteSnoozeTransitionsParams{SiteID: siteID}))
+		return errors.Join(q.DeleteSiteAlarms(ctx, alarmsdb.DeleteSiteAlarmsParams{SiteID: siteID, IdentityID: identityID}),
+			q.DeleteSiteSnoozes(ctx, alarmsdb.DeleteSiteSnoozesParams{SiteID: siteID, IdentityID: identityID}),
+			q.DeleteSiteAlarmTransitions(ctx, alarmsdb.DeleteSiteAlarmTransitionsParams{SiteID: siteID, IdentityID: identityID}),
+			q.DeleteSiteSnoozeTransitions(ctx, alarmsdb.DeleteSiteSnoozeTransitionsParams{SiteID: siteID, IdentityID: identityID}))
 	})
 }
