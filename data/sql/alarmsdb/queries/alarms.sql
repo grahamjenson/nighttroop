@@ -116,14 +116,18 @@ DELETE FROM snooze_transitions WHERE snooze_transitions.id IN (
     SELECT old.id FROM snooze_transitions AS old WHERE old.occurred_at < sqlc.arg('Before') AND old.ended_at IS NOT NULL LIMIT 10000);
 
 -- name: DeleteSiteAlarms :exec
--- Every alarm machine of a site that is deleted
-DELETE FROM alarms WHERE site_id = sqlc.arg('SiteID');
+-- Every alarm machine of a site that is deleted or, with IdentityID, of one of its identities that is deleted
+DELETE FROM alarms WHERE site_id = sqlc.arg('SiteID')
+    AND (CAST(sqlc.narg('IdentityID') AS INTEGER) IS NULL OR identity_id = sqlc.narg('IdentityID'));
 
 -- name: DeleteSiteSnoozes :exec
-DELETE FROM snoozes WHERE site_id = sqlc.arg('SiteID');
+DELETE FROM snoozes WHERE site_id = sqlc.arg('SiteID')
+    AND (CAST(sqlc.narg('IdentityID') AS INTEGER) IS NULL OR identity_id = sqlc.narg('IdentityID'));
 
 -- name: DeleteSiteAlarmTransitions :exec
-DELETE FROM alarm_transitions WHERE site_id = sqlc.arg('SiteID');
+DELETE FROM alarm_transitions WHERE site_id = sqlc.arg('SiteID')
+    AND (CAST(sqlc.narg('IdentityID') AS INTEGER) IS NULL OR identity_id = sqlc.narg('IdentityID'));
 
 -- name: DeleteSiteSnoozeTransitions :exec
-DELETE FROM snooze_transitions WHERE site_id = sqlc.arg('SiteID');
+DELETE FROM snooze_transitions WHERE site_id = sqlc.arg('SiteID')
+    AND (CAST(sqlc.narg('IdentityID') AS INTEGER) IS NULL OR identity_id = sqlc.narg('IdentityID'));

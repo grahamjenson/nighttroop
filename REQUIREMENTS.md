@@ -2087,6 +2087,7 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
   - An open transition is kept until it is closed, for any number of days.
   - The transitions are not packaged into cold days.
 - When a site is deleted, its machines and transitions are deleted.
+- When an identity is deleted, its machines and transitions are deleted. The Alarm Events page does not show them.
 - A read of the transitions of a time range gives the newest first, for the site or for one identity. It gives at
   most 1000.
   - The transitions are those that started in the time range.

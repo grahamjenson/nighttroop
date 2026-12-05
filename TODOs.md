@@ -144,7 +144,6 @@
        have each period the checker found
     1. P4: A change of settings through the Nightscout v3 `settings` API publishes no event, so it changes the alarms
        at the next check, up to a minute later: publish one
-    1. P4: The alarm and snooze rows stay for an identity that is deleted: delete them with it
 
 1. Tests:
     1. P4: A browser test cannot check a text with a time of day in it that is not now, as the end of an alarm's
