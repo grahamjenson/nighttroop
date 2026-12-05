@@ -55,20 +55,26 @@ func TestListAndGet(t *testing.T) {
 	t.Cleanup(resend.Close)
 	mailer := New("re_key", "hello@nt.example.com", resend.URL+"/emails")
 
-	list, err := mailer.List(t.Context(), 50)
+	list, older, err := mailer.List(t.Context(), 50, "")
 	require.NoError(t, err)
+	require.False(t, older)
 	require.Equal(t, []Sent{{ID: "e1", To: []string{"sam@example.com"}, Subject: "Hello", CreatedAt: "2026-11-25 22:13:42.674981+00", LastEvent: "delivered"}}, list)
 	one, err := mailer.Get(t.Context(), "e1")
 	require.NoError(t, err)
 	require.Equal(t, []string{"sam@example.com"}, one.To)
-	require.Equal(t, []string{"GET /emails?limit=50", "GET /emails/e1"}, asked)
+	// The emails older than one are asked for after its ID
+	_, _, err = mailer.List(t.Context(), 50, "e1")
+	require.NoError(t, err)
+	require.Equal(t, []string{"GET /emails?limit=50", "GET /emails/e1", "GET /emails?limit=50&after=e1"}, asked)
 
 	// An ID that is not one asks Resend nothing, one Resend does not have is an error, and so is no key
 	_, err = mailer.Get(t.Context(), "../domains")
 	require.Error(t, err)
+	_, _, err = mailer.List(t.Context(), 50, "e1&limit=100")
+	require.Error(t, err)
 	_, err = mailer.Get(t.Context(), "e2")
 	require.ErrorContains(t, err, "404")
-	_, err = New("", "hello@nt.example.com", resend.URL).List(t.Context(), 50)
+	_, _, err = New("", "hello@nt.example.com", resend.URL).List(t.Context(), 50, "")
 	require.ErrorIs(t, err, ErrNotSetUp)
-	require.Len(t, asked, 3)
+	require.Len(t, asked, 4)
 }

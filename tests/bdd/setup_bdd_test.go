@@ -134,12 +134,17 @@ var ownServers = []ownServer{
 		resend := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 		c.ResendAPIKey, c.ResendFrom, c.ResendAPIURL = "re_key", "Nighttroop <hello@nt.example.com>", resend.URL
 	}, seedVerifiedSite},
-	// A server whose Resend has two sent emails: one to emailsit's address, and one to an address no site has
+	// A server whose Resend has two sent emails: one to emailsit's address, and one to an address no site has, and an
+	// older one after them
 	{"sentemail/list.bdd", "192.0.2.24", func(c *config.ServerConfig) {
 		resend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
 			case "/emails":
-				_, _ = w.Write([]byte(`{"data": [{"id": "e2", "to": ["sam@example.com"], "subject": "Your Nighttroop site will be archived", "created_at": "2026-11-25 22:13:42.674981+00", "last_event": "delivered"},
+				if r.URL.Query().Get("after") == "e1" {
+					_, _ = w.Write([]byte(`{"has_more": false, "data": [{"id": "e0", "to": ["sam@example.com"], "subject": "Verify the email of your Nighttroop site", "created_at": "2026-11-20T10:00:00Z", "last_event": "opened"}]}`))
+					return
+				}
+				_, _ = w.Write([]byte(`{"has_more": true, "data": [{"id": "e2", "to": ["sam@example.com"], "subject": "Your Nighttroop site will be archived", "created_at": "2026-11-25 22:13:42.674981+00", "last_event": "delivered"},
 					{"id": "e1", "to": ["pat@other.example.org"], "subject": "Verify the email of your Nighttroop site", "created_at": "2026-11-24T10:00:00Z", "last_event": "bounced"}]}`))
 			case "/emails/e1":
 				_, _ = w.Write([]byte(`{"id": "e1", "to": ["pat@other.example.org"]}`))

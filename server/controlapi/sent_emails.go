@@ -19,7 +19,7 @@ import (
 	"nighttroop.t1d.nz/utils/security"
 )
 
-// sentEmailsShown is how many of the last emails the page lists
+// sentEmailsShown is how many emails a page lists
 const sentEmailsShown = 50
 
 // sentAtLayouts are the ways Resend writes when an email was made
@@ -27,11 +27,18 @@ var sentAtLayouts = []string{"2006-01-02 15:04:05.999999999-07", "2006-01-02 15:
 
 // SentEmailsHandler is the emails the server last sent, as Resend has them, the newest first: the verification
 // links and the pre-built emails. Each has its site, when a live site has its address, and its address mostly hidden.
+// With after, the ID of an email, it is the page of emails older than that one.
 func SentEmailsHandler(w http.ResponseWriter, r *http.Request) {
 	controlContext, acceptType := httputils.GetControlContext(r.Context()), httputils.GetAcceptType(r)
 	cfg, emails := controlContext.ControlDB.ServerConfig, []*controlmodels.SentEmail{}
+	after, older := r.URL.Query().Get("after"), false
+	if after != "" && !mail.IsSentID(after) {
+		controlcollections.WriteError(w, r, acceptType, apiutils.ErrNotFound)
+		return
+	}
 	if cfg.EmailWorking() {
-		sent, err := mailerOf(cfg).List(r.Context(), sentEmailsShown)
+		sent, hasMore, err := mailerOf(cfg).List(r.Context(), sentEmailsShown, after)
+		older = hasMore
 		if err != nil {
 			slog.ErrorContext(r.Context(), "cannot read the sent emails", "error", err)
 			controlcollections.WriteError(w, r, acceptType, apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.control.emails_not_read")))
@@ -55,7 +62,7 @@ func SentEmailsHandler(w http.ResponseWriter, r *http.Request) {
 			emails = append(emails, model)
 		}
 	}
-	controlcollections.WriteResponse(w, r, acceptType, http.StatusOK, emails, control_sent_emails_templ.SentEmails(emails, cfg.EmailWorking()))
+	controlcollections.WriteResponse(w, r, acceptType, http.StatusOK, emails, control_sent_emails_templ.SentEmails(emails, cfg.EmailWorking(), after != "", older))
 }
 
 // SentEmailAddressHandler is the whole address a sent email was to, read from Resend. Only an admin can ask, and
