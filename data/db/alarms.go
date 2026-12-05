@@ -254,7 +254,8 @@ type IdentityAlarm struct {
 func (a IdentityAlarm) GetIdentityID() int64 { return a.IdentityID }
 
 // IdentityAlarms are an identity's alarms that are not inactive and, with snoozed, those snoozed at now that are, the
-// most urgent first, as alarms.Types orders them
+// most urgent first, as alarms.Types orders them. An alarm in a state the code does not know is inactive, as a check
+// steps it.
 func IdentityAlarms(ctx context.Context, q *alarmsdb.Queries, siteID string, identityID int64, snoozed bool, now int64) ([]*IdentityAlarm, error) {
 	alarmRows, err := q.IdentityAlarms(ctx, alarmsdb.IdentityAlarmsParams{SiteID: siteID, IdentityID: identityID})
 	if err != nil {
@@ -267,7 +268,7 @@ func IdentityAlarms(ctx context.Context, q *alarmsdb.Queries, siteID string, ide
 	var found []*IdentityAlarm
 	for _, t := range alarms.Types {
 		a := &IdentityAlarm{IdentityID: identityID, Type: t, State: alarms.Inactive}
-		if i := slices.IndexFunc(alarmRows, func(row *alarmsdb.Alarm) bool { return row.AlarmType == string(t) }); i >= 0 {
+		if i := slices.IndexFunc(alarmRows, func(row *alarmsdb.Alarm) bool { return row.AlarmType == string(t) }); i >= 0 && alarms.State(alarmRows[i].State).Known() {
 			a.State = alarms.State(alarmRows[i].State)
 		}
 		if i := slices.IndexFunc(snoozeRows, func(row *alarmsdb.Snooze) bool { return row.AlarmType == string(t) }); i >= 0 &&

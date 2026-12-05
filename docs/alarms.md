@@ -117,6 +117,8 @@ The four tables are in the alarms DB (`data/db/alarmsdb.sqlite`), not in the sit
 - The open transition of a machine has no `ended_at`. Each machine has at most one open transition.
 - A transition of an alarm to an active state has the rule as text and its values (`details_json`).
 - A machine with no row is `inactive` or `awake`, and has no transition.
+- A row with a state that the code does not know is read as `inactive` or `awake`. A later version of the server, or
+  a damaged row, can write one. Thus it does not stop the checks of the site, and the alarm banner does not show it.
 
 ### Atomic transitions
 
