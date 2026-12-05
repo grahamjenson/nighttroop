@@ -43,7 +43,6 @@
 1. Accounts
     1. P4: Add the icons of SugarPixel, Dexcom and FreeStyle Libre to `server/assets/static/logos`, and put them on the right pages.
     1. P2: Recover a site through its verified email, the recovery request must give the email address exactly.
-    1. P4: Sent Emails lists the last 50 emails only, with no next page
     1. P4: Sent Emails should be able to identify the site by the subject line referencing it in
 
 1. Security
