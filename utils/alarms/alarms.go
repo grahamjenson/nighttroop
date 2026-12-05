@@ -252,30 +252,3 @@ func Rules(alarms []Alarm, s *sugarql.Series, now int64) (map[Type]bool, error) 
 	}
 	return active, nil
 }
-
-// QuietPeriods are, for each period an alarm was active, the parts of it the alarm was quiet for by Step's rule: while
-// its QuietedBy, turned on, was active too. Active are the periods of each alarm turned on, the oldest first, as
-// Series.Periods gives them for its rule. A snooze is not in them: it is not of the series.
-func QuietPeriods(alarm Alarm, active map[Type][]sugarql.Period) [][]sugarql.Period {
-	own, louder := active[alarm.Type()], active[alarm.QuietedBy()]
-	quiet, first := make([][]sugarql.Period, len(own)), 0
-	for n, period := range own {
-		for first < len(louder) && !louder[first].To.After(period.From) {
-			first++
-		}
-		for _, l := range louder[first:] {
-			if !l.From.Before(period.To) {
-				break
-			}
-			part := sugarql.Period{From: l.From, To: l.To}
-			if part.From.Before(period.From) {
-				part.From = period.From
-			}
-			if part.To.After(period.To) {
-				part.To = period.To
-			}
-			quiet[n] = append(quiet[n], part)
-		}
-	}
-	return quiet
-}

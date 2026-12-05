@@ -170,6 +170,6 @@ After the commit, the checker publishes:
 | Reader | What it reads |
 |---|---|
 | Alarm banner (`/data/alarms`) | The rows of `alarms` that are not `inactive`, with their snoozes. |
-| Summary | The periods from the rules, and the snoozed parts from `snooze_transitions`. |
+| Summary | The periods of the alarms that are on, with their quiet and snoozed parts, from `alarm_transitions`. The periods of the alarms that are off from the rules. |
 | Interventions report | The alarms that started (`rule`, to an active state) and the snoozes, of the last 90 days. |
 | Alarm Events page | The transitions of both tables, the newest first, of the last 90 days. |

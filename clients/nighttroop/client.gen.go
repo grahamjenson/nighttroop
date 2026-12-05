@@ -864,7 +864,7 @@ type Summary struct {
 type SummaryAlarmPeriod struct {
 	From *int64 `json:"from,omitempty"`
 
-	// Quiet The parts of the period the alarm did not sound for, as the louder alarm that quiets it was active too, the oldest first; none for an alarm that is off
+	// Quiet The parts of the period the alarm check had the alarm quiet, as the louder alarm that quiets it was active, the oldest first; none for an alarm that is off
 	Quiet *[]struct {
 		// By The kind of the louder alarm, as urgent_low
 		By   *string `json:"by,omitempty"`
@@ -872,7 +872,7 @@ type SummaryAlarmPeriod struct {
 		To   *int64  `json:"to,omitempty"`
 	} `json:"quiet,omitempty"`
 
-	// Snoozed The parts of the period the signed in identity had the alarm snoozed for, the oldest first, from the snooze transitions of the identity
+	// Snoozed The parts of the period the alarm check had the alarm snoozed for the signed in identity, the oldest first; none for an alarm that is off
 	Snoozed *[]struct {
 		From *int64 `json:"from,omitempty"`
 		To   *int64 `json:"to,omitempty"`
@@ -880,7 +880,7 @@ type SummaryAlarmPeriod struct {
 	To *int64 `json:"to,omitempty"`
 }
 
-// SummaryAlarmPeriods When the condition of one kind of alarm was true in the summary's hours, with the identity's settings as they are now, the oldest first. A snooze and a repeat do not change them
+// SummaryAlarmPeriods The periods of one kind of alarm in the summary's hours, the oldest first: for an alarm that is on, each time the alarm check found it active, from the identity's alarm transitions; for one that is off, when its condition was true, with the identity's settings as they are now
 type SummaryAlarmPeriods struct {
 	// Enabled Whether the alarm is turned on; if not, the periods are when it would have been active
 	Enabled *bool                 `json:"enabled,omitempty"`

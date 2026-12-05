@@ -39,17 +39,25 @@ ASSERT_EQUALS "no_data" "@result.items.0.attributes.types.0"
 ASSERT_EQUALS "nightscout" "@result.items.1.attributes.by"
 ASSERT_LENGTH 8 "@result.items.1.attributes.types"
 
-// Each alarm the ack snoozed is recorded in the site's alarm events, for the identity that acked. So when a reading
-// under the urgent low comes in, the PWD phone's summary has the urgent low's period snoozed, and the follower's,
-// which snoozed only its no data alarm, does not.
+// Each alarm the ack snoozed is recorded for the identity that acked. So when the PWD phone has its urgent low on and
+// a reading under it comes in, the check has it snoozed: the PWD phone's summary has the urgent low's period snoozed.
+// The follower's urgent low is off, so its period is when it would have been active, with no snoozed part.
+NAME pwd_jwt
+GET http://{{ site }}/api/v2/authorization/request/token={{ token }}
+ASSERT_STATUS 200
+
+NAME urgent_low_on
+PATCH http://{{ site }}/api/v3/settings/alarm_urgent_low_enabled
+H Authorization: Bearer {{ .pwd_jwt.token }}
+B { "value": true }
+ASSERT_STATUS 200
+
 NAME post_low
 POST http://{{ site }}/api/v1/entries?token={{ token }}
 B [{"type":"sgv","sgv":50,"date":{{ itime 0 }}}]
 ASSERT_STATUS 200
 
-NAME pwd_jwt
-GET http://{{ site }}/api/v2/authorization/request/token={{ token }}
-ASSERT_STATUS 200
+RUN_BACKGROUND_JOBS
 
 NAME summary_snoozed
 GET http://{{ .create_new_site.site_subdomain }}.localhost/summary?hours=6
@@ -57,6 +65,7 @@ H Authorization: Bearer {{ .pwd_jwt.token }}
 H Accept: application/json
 ASSERT_STATUS 200
 ASSERT_EQUALS "urgent_low" "@result.items.0.alarm_periods.0.type"
+ASSERT_EQUALS true "@result.items.0.alarm_periods.0.enabled"
 ASSERT_LENGTH 1 "@result.items.0.alarm_periods.0.periods.0.snoozed"
 
 NAME read_jwt
@@ -69,6 +78,7 @@ H Authorization: Bearer {{ .read_jwt.token }}
 H Accept: application/json
 ASSERT_STATUS 200
 ASSERT_EQUALS "urgent_low" "@result.items.0.alarm_periods.0.type"
+ASSERT_EQUALS false "@result.items.0.alarm_periods.0.enabled"
 ASSERT_LENGTH 0 "@result.items.0.alarm_periods.0.periods.0.snoozed"
 
 NAME admin_notifies
