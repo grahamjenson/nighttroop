@@ -224,8 +224,8 @@ func (db *ControlDB) DeleteSites(ctx context.Context, subdomains []string) ([]in
 
 	slog.Info("Deleting sites", "requested", subdomains, "deleted", deletedSubdomains)
 
-	// Its identities, with their credentials and their devices' push tokens, and its push credentials go with
-	// it; an archived site keeps them, as it can be brought back
+	// Its identities, with their credentials and their devices' push tokens, its push credentials and its alarm
+	// machines go with it; an archived site keeps them, as it can be brought back
 	var pushCredentials []int64
 	for _, subdomain := range deletedSubdomains {
 		ids, err := db.Queries.DeleteSitePushCredentials(ctx, controldb.DeleteSitePushCredentialsParams{SiteID: &subdomain})
@@ -235,6 +235,9 @@ func (db *ControlDB) DeleteSites(ctx context.Context, subdomains []string) ([]in
 		pushCredentials = append(pushCredentials, ids...)
 		if err := db.Queries.DeleteAllSiteIdentities(ctx, controldb.DeleteAllSiteIdentitiesParams{SiteID: subdomain}); err != nil {
 			return pushCredentials, fmt.Errorf("cannot delete site %s's identities: %w", subdomain, err)
+		}
+		if err := db.DeleteSiteAlarms(ctx, subdomain); err != nil {
+			return pushCredentials, fmt.Errorf("cannot delete site %s's alarms: %w", subdomain, err)
 		}
 	}
 

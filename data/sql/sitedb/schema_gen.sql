@@ -2,10 +2,6 @@ CREATE INDEX activities_occurred_at_idx ON activities(occurred_at, deleted_at);
 
 CREATE INDEX activities_updated_at_idx ON activities(updated_at);
 
-CREATE INDEX alarm_events_occurred_at_idx ON alarm_events(occurred_at, identity_id);
-
-CREATE INDEX alarm_events_open_idx ON alarm_events(identity_id, alarm_type) WHERE kind = 'alarm' AND duration_ms IS NULL;
-
 CREATE INDEX device_reports_device_occurred_at_idx ON device_reports(created_by_device_name, occurred_at, deleted_at);
 
 CREATE INDEX device_reports_occurred_at_idx ON device_reports(occurred_at);
@@ -106,21 +102,6 @@ CREATE TABLE activities (
     updated_by_identity_name TEXT CHECK(length(updated_by_identity_name) <= 64),
     created_by_identity_id INTEGER,
     created_by_identity_name TEXT NOT NULL CHECK(length(created_by_identity_name) <= 64)
-) STRICT;
-
-CREATE TABLE alarm_events (
-    id TEXT PRIMARY KEY CHECK(length(id) <= 36),
-    identity_id INTEGER NOT NULL,
-    -- The alarm's type, as the code names it (utils/alarms): not a list here, so a new alarm needs no migration
-    alarm_type TEXT NOT NULL CHECK(length(alarm_type) BETWEEN 1 AND 32),
-    -- One of db.AlarmEventKinds (alarm, snoozed, pushed): not a list here, so a new kind needs no migration. Only
-    -- RecordAlarmEvent (data/db) writes one, and refuses a kind the code does not know; AlarmEvents gives none of one
-    kind TEXT NOT NULL CHECK(length(kind) BETWEEN 1 AND 32),
-    details_json TEXT CHECK(length(details_json) <= 2048 AND json_valid(details_json)),
-    occurred_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)) CHECK(occurred_at BETWEEN 0 AND 253402300799999),
-    -- At most a year (366 days). A push has none.
-    duration_ms INTEGER CHECK(duration_ms BETWEEN 0 AND 31622400000),
-    updated_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
 ) STRICT;
 
 CREATE TABLE cold_days (

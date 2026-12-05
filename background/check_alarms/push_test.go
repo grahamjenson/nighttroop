@@ -113,15 +113,17 @@ func (r *rig) credential() {
 	require.NoError(r.t, err)
 }
 
-// pushed are the pushed alarm events of the rig's time, all the first identity's, as "alarm details"
+// pushed are the alarm transitions of the rig's time that were pushed, all the first identity's, as "alarm
+// push_notification_json"
 func (r *rig) pushed() []string {
-	events, err := db.AlarmEvents(r.t.Context(), r.db, r.now.UnixMilli(), r.now.UnixMilli()+1, nil, 100)
+	rows, err := db.AlarmTransitions(r.t.Context(), r.alarms, r.site, r.now.UnixMilli(), r.now.UnixMilli()+1, nil, 100)
 	require.NoError(r.t, err)
 	var all []string
-	for _, event := range events {
-		if event.Kind == db.AlarmPushed {
-			require.Equal(r.t, r.identities()[0].ID, event.IdentityID)
-			all = append(all, event.AlarmType+" "+*event.DetailsJson)
+	for _, row := range rows {
+		if row.PushNotificationAt != nil {
+			require.Equal(r.t, r.identities()[0].ID, row.IdentityID)
+			require.Equal(r.t, r.now.UnixMilli(), *row.PushNotificationAt)
+			all = append(all, row.AlarmType+" "+*row.PushNotificationJson)
 		}
 	}
 	return all
@@ -134,7 +136,8 @@ func TestAnAlarmIsPushedAsItStartsRepeatsAndClears(t *testing.T) {
 	r, _, registration := pushRig(t)
 	r.credential()
 	row := func(kind, collapseID string) string {
-		packed, err := json.Marshal(db.AlarmPushedDetails{RegistrationID: registration, App: "t1dcarer", Notification: kind, CollapseID: collapseID})
+		packed, err := json.Marshal(db.PushNotification{Notification: kind, CollapseID: collapseID,
+			Sends: []db.PushSend{{RegistrationID: registration, App: "t1dcarer"}}})
 		require.NoError(t, err)
 		return "urgent_low " + string(packed)
 	}

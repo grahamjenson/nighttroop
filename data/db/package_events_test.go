@@ -125,8 +125,7 @@ func TestEventsOfVersion1AreRead(t *testing.T) {
 // Each column a policy keeps is a column of its table, so a name spelt wrong does not lose what it was to keep
 func TestPoliciesKeepRealColumns(t *testing.T) {
 	rows := map[string]any{"glucose_readings": sitedb.GlucoseReading{}, "insulin_doses": sitedb.InsulinDose{}, "food_intakes": sitedb.FoodIntake{}, "activities": sitedb.Activity{},
-		"temp_targets": sitedb.TempTarget{}, "profile_switches": sitedb.ProfileSwitch{}, "notification_events": sitedb.NotificationEvent{}, "event_groups": sitedb.EventGroup{},
-		"alarm_events": sitedb.AlarmEvent{}}
+		"temp_targets": sitedb.TempTarget{}, "profile_switches": sitedb.ProfileSwitch{}, "notification_events": sitedb.NotificationEvent{}, "event_groups": sitedb.EventGroup{}}
 	for table, policy := range retention.Policies {
 		if len(policy.Keep) == 0 {
 			continue

@@ -24,11 +24,10 @@ const (
 	NsTokenScopes     = "nsToken.Scopes"
 )
 
-// Defines values for AlarmEventKind.
+// Defines values for AlarmEventMachine.
 const (
-	Alarm   AlarmEventKind = "alarm"
-	Pushed  AlarmEventKind = "pushed"
-	Snoozed AlarmEventKind = "snoozed"
+	Alarm  AlarmEventMachine = "alarm"
+	Snooze AlarmEventMachine = "snooze"
 )
 
 // Defines values for EventGroupType.
@@ -120,31 +119,44 @@ const (
 	Oldest ListColdDaysParamsOrder = "oldest"
 )
 
-// AlarmEvent One thing that happened to an alarm of an identity
+// AlarmEvent One state of an identity's alarm machine, or of its snooze machine (docs/alarms.md): a transition
 type AlarmEvent struct {
 	// AlarmType The alarm, e.g. urgent_low
 	AlarmType string `json:"alarm_type"`
 
-	// Details Of alarm: the rule and the value of each of its variables, and closed, cleanup when its end is not exact. Of pushed: the registration, its app, the notification, and the error if it was not sent.
+	// Details Of an alarm from inactive: the rule and the value of each of its variables
 	Details *map[string]interface{} `json:"details"`
 
-	// DurationMs How long the alarm was active, or the snooze lasts, in ms. Null for an alarm that is still active, and for a push.
-	DurationMs *int64 `json:"duration_ms"`
+	// EndedAt When it left the state, in ms. Null while it is in it.
+	EndedAt    *int64 `json:"ended_at"`
 	Id         string `json:"id"`
 	IdentityId int64  `json:"identity_id"`
 
 	// IdentityName The name of the identity, null if the site no longer has it
-	IdentityName *string `json:"identity_name"`
+	IdentityName *string           `json:"identity_name"`
+	Machine      AlarmEventMachine `json:"machine"`
 
-	// Kind alarm: the alarm was active. snoozed: it was snoozed. pushed: it was pushed to a device.
-	Kind AlarmEventKind `json:"kind"`
-
-	// OccurredAt When it started, or happened, in ms
+	// OccurredAt When the machine went to the state, in ms
 	OccurredAt int64 `json:"occurred_at"`
+
+	// PushNotification Of an alarm that pushes: the notification, the collapse ID and, once sent, each registration it was sent to, its app, and the error if it was not sent
+	PushNotification *map[string]interface{} `json:"push_notification"`
+
+	// PushNotificationAt When the push was sent, in ms
+	PushNotificationAt *int64 `json:"push_notification_at"`
+
+	// Reason Of an alarm: rule, off, snooze, louder or repeat. Of a snooze: site, nightscout, expired or woken.
+	Reason string `json:"reason"`
+
+	// State Of an alarm: inactive, alerting, snoozed or quiet. Of a snooze: awake or snoozed.
+	State string `json:"state"`
+
+	// Until When a snoozed snooze ends, if nothing ends it first, in ms
+	Until *int64 `json:"until"`
 }
 
-// AlarmEventKind alarm: the alarm was active. snoozed: it was snoozed. pushed: it was pushed to a device.
-type AlarmEventKind string
+// AlarmEventMachine defines model for AlarmEvent.Machine.
+type AlarmEventMachine string
 
 // CleanGlucoseReading defines model for CleanGlucoseReading.
 type CleanGlucoseReading struct {
@@ -860,7 +872,7 @@ type SummaryAlarmPeriod struct {
 		To   *int64  `json:"to,omitempty"`
 	} `json:"quiet,omitempty"`
 
-	// Snoozed The parts of the period the signed in identity had the alarm snoozed for, the oldest first, from the snoozes recorded in the site's alarm events
+	// Snoozed The parts of the period the signed in identity had the alarm snoozed for, the oldest first, from the snooze transitions of the identity
 	Snoozed *[]struct {
 		From *int64 `json:"from,omitempty"`
 		To   *int64 `json:"to,omitempty"`

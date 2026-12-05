@@ -1,0 +1,163 @@
+package db_test
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
+	"nighttroop.t1d.nz/utils/alarms"
+	"nighttroop.t1d.nz/utils/testutils"
+)
+
+// transition is a site's alarm transition to write, and when it ended, if it did
+type transition struct {
+	id    string
+	site  string
+	at    time.Time
+	ended time.Time
+}
+
+func writeTransitions(t *testing.T, q *alarmsdb.Queries, all ...transition) {
+	for _, tr := range all {
+		require.NoError(t, q.CreateAlarmTransition(t.Context(), alarmsdb.CreateAlarmTransitionParams{ID: tr.id, SiteID: tr.site, IdentityID: 1,
+			AlarmType: "low", State: "alerting", Reason: "rule", OccurredAt: tr.at.UnixMilli()}))
+		require.NoError(t, q.CreateSnoozeTransition(t.Context(), alarmsdb.CreateSnoozeTransitionParams{ID: tr.id, SiteID: tr.site, IdentityID: 1,
+			AlarmType: "low", State: "snoozed", Reason: "site", OccurredAt: tr.at.UnixMilli()}))
+		if !tr.ended.IsZero() {
+			_, err := q.EndAlarmTransition(t.Context(), alarmsdb.EndAlarmTransitionParams{ID: tr.id, SiteID: tr.site, EndedAt: tr.ended.UnixMilli()})
+			require.NoError(t, err)
+			_, err = q.EndSnoozeTransition(t.Context(), alarmsdb.EndSnoozeTransitionParams{ID: tr.id, SiteID: tr.site, EndedAt: tr.ended.UnixMilli()})
+			require.NoError(t, err)
+		}
+	}
+}
+
+// transitionIDs are the IDs of a site's alarm and snooze transitions, the newest first
+func transitionIDs(t *testing.T, q *alarmsdb.Queries, site string) []string {
+	alarmRows, err := db.AlarmTransitions(t.Context(), q, site, 0, time.Now().UnixMilli()+1, nil, 100)
+	require.NoError(t, err)
+	snoozeRows, err := db.SnoozeTransitions(t.Context(), q, site, 0, time.Now().UnixMilli()+1, nil, 100)
+	require.NoError(t, err)
+	var ids []string
+	for _, row := range alarmRows {
+		ids = append(ids, "alarm "+row.ID)
+	}
+	for _, row := range snoozeRows {
+		ids = append(ids, "snooze "+row.ID)
+	}
+	return ids
+}
+
+// The trim deletes the closed transitions of every site that started more than 90 days ago. An open one is its
+// machine's state, so it is kept however old it is.
+func TestTrimAlarmTransitions(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	q, now := controlDB.Alarms.Queries, time.Now()
+	old, recent := now.AddDate(0, 0, -db.TransitionDays).Add(-time.Hour), now.AddDate(0, 0, -db.TransitionDays).Add(time.Hour)
+	writeTransitions(t, q,
+		transition{id: "old", site: "a", at: old, ended: old.Add(time.Minute)},
+		transition{id: "open", site: "a", at: old},
+		transition{id: "recent", site: "a", at: recent, ended: recent.Add(time.Minute)},
+		transition{id: "other", site: "b", at: old, ended: old.Add(time.Minute)})
+
+	deleted, err := controlDB.TrimAlarmTransitions(t.Context(), now)
+	require.NoError(t, err)
+	require.EqualValues(t, 4, deleted, "the closed old alarm and snooze transitions of both sites")
+	require.Equal(t, []string{"alarm recent", "alarm open", "snooze recent", "snooze open"}, transitionIDs(t, q, "a"))
+	require.Empty(t, transitionIDs(t, q, "b"))
+}
+
+// Each site's machines and transitions are its own: a read gives none of another site's, and a site that is deleted
+// has its own deleted
+func TestAlarmsAreOfOneSite(t *testing.T) {
+	_, controlDB, site := testutils.NewControlDBWithSite(t)
+	q, siteID, now := controlDB.Alarms.Queries, site.SiteDB.Subdomain, time.Now()
+	writeTransitions(t, q, transition{id: "mine", site: siteID, at: now}, transition{id: "theirs", site: "other", at: now})
+	for _, of := range []string{siteID, "other"} {
+		require.NoError(t, q.UpsertAlarm(t.Context(), alarmsdb.UpsertAlarmParams{SiteID: of, IdentityID: 1, AlarmType: "low", State: "alerting", TransitionID: "t"}))
+		require.NoError(t, q.UpsertSnooze(t.Context(), alarmsdb.UpsertSnoozeParams{SiteID: of, IdentityID: 1, AlarmType: "low", State: "snoozed", TransitionID: "t"}))
+	}
+	require.Equal(t, []string{"alarm mine", "snooze mine"}, transitionIDs(t, q, siteID))
+	machines, err := db.ReadMachines(t.Context(), q, siteID)
+	require.NoError(t, err)
+	require.Len(t, machines.Alarms, 1)
+	require.Equal(t, siteID, machines.Alarms[1][alarms.Low].SiteID)
+
+	_, err = controlDB.DeleteSites(t.Context(), []string{siteID})
+	require.NoError(t, err)
+	require.Empty(t, transitionIDs(t, q, siteID))
+	machines, err = db.ReadMachines(t.Context(), q, siteID)
+	require.NoError(t, err)
+	require.Empty(t, machines.Alarms)
+	require.Empty(t, machines.Snoozes)
+	require.Equal(t, []string{"alarm theirs", "snooze theirs"}, transitionIDs(t, q, "other"))
+	sites, err := q.SitesWithMachinesOn(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, []string{"other"}, sites)
+}
+
+// A snooze of some of an identity's alarms moves each snooze machine to snoozed, from now to its until, for at most a
+// day. A new snooze takes the place of one not ended, which then ends: no other identity's and no other alarm's. An
+// alarm the code does not know, and a reason that is not a person's, are refused, and write nothing.
+func TestSnoozeAlarms(t *testing.T) {
+	_, controlDB, site := testutils.NewControlDBWithSite(t)
+	ctx, q, siteID := t.Context(), controlDB.Alarms.Queries, site.SiteDB.Subdomain
+	now := time.Now().UnixMilli()
+	snooze := func(identity int64, types []alarms.Type, at, until int64, reason alarms.Reason) ([]*alarmsdb.Snooze, error) {
+		var rows []*alarmsdb.Snooze
+		err := controlDB.WriteAlarms(ctx, func(q *alarmsdb.Queries) (err error) {
+			rows, err = db.SnoozeAlarms(ctx, q, siteID, identity, types, at, until, reason)
+			return err
+		})
+		return rows, err
+	}
+	transitions := func(identity int64) []string {
+		rows, err := db.SnoozeTransitions(ctx, q, siteID, 0, now+time.Hour.Milliseconds(), &identity, 100)
+		require.NoError(t, err)
+		var all []string
+		for _, row := range rows {
+			ended := "open"
+			if row.EndedAt != nil {
+				ended = fmt.Sprint("ended ", (*row.EndedAt-now)/1000)
+			}
+			all = append(all, fmt.Sprint(row.AlarmType, " ", row.State, " ", row.Reason, " at ", (row.OccurredAt-now)/1000, " until ", (*row.Until-now)/1000, " ", ended))
+		}
+		return all
+	}
+
+	written, err := snooze(7, []alarms.Type{alarms.UrgentLow, alarms.Low}, now, now+1800000, alarms.BySite)
+	require.NoError(t, err)
+	require.Len(t, written, 2)
+	_, err = snooze(9, []alarms.Type{alarms.Low}, now, now+1800000, alarms.ByNightscout)
+	require.NoError(t, err)
+	_, err = snooze(7, []alarms.Type{alarms.Low}, now+60000, now+48*3600000, alarms.ByNightscout)
+	require.NoError(t, err)
+	// Two transitions of the same time are in no set order
+	require.ElementsMatch(t, []string{"low snoozed nightscout at 60 until 86460 open", "low snoozed site at 0 until 1800 ended 60",
+		"urgent_low snoozed site at 0 until 1800 open"}, transitions(7))
+	require.Equal(t, []string{"low snoozed nightscout at 0 until 1800 open"}, transitions(9))
+
+	_, err = snooze(7, []alarms.Type{alarms.Low, "ketones"}, now+120000, now+1800000, alarms.BySite)
+	require.ErrorContains(t, err, `"ketones"`)
+	_, err = snooze(7, []alarms.Type{alarms.Low}, now+120000, now+1800000, alarms.Expired)
+	require.Error(t, err)
+	require.Len(t, transitions(7), 3, "nothing was written")
+}
+
+// The alarms DB takes any alarm type, so a machine of one the code does not know, as a later version of the server
+// could write, is not read: no check steps it
+func TestAMachineOfAnAlarmTheCodeDoesNotKnowIsNotRead(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	ctx, q := t.Context(), controlDB.Alarms.Queries
+	for _, alarm := range []string{"low", "ketones"} {
+		require.NoError(t, q.UpsertAlarm(ctx, alarmsdb.UpsertAlarmParams{SiteID: "a", IdentityID: 1, AlarmType: alarm, State: "alerting", TransitionID: alarm, Since: 1, ActiveSince: 1}))
+		require.NoError(t, q.UpsertSnooze(ctx, alarmsdb.UpsertSnoozeParams{SiteID: "a", IdentityID: 1, AlarmType: alarm, State: "snoozed", TransitionID: alarm, Since: 1, Until: 2}))
+	}
+	machines, err := db.ReadMachines(ctx, q, "a")
+	require.NoError(t, err)
+	require.Equal(t, alarms.Machines{Alarms: map[alarms.Type]alarms.AlarmMachine{alarms.Low: {State: alarms.Alerting, Since: 1, ActiveSince: 1}},
+		Snoozes: map[alarms.Type]alarms.SnoozeMachine{alarms.Low: {State: alarms.Asleep, Since: 1, Until: 2}}}, machines.Of(1))
+}

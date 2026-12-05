@@ -84,6 +84,8 @@ type Alarms struct {
 	NoData           TimedAlarm     `json:"no_data,omitzero"`
 	DeviceBatteryLow BatteryAlarm   `json:"device_battery_low,omitzero"`
 	LowReservoir     ReservoirAlarm `json:"low_reservoir,omitzero"`
+	// WakeUrgent is whether an urgent alarm ends the snoozes of its side as it starts
+	WakeUrgent Alarm `json:"wake_urgent,omitzero"`
 }
 
 // Alarm is an alarm that is on or off

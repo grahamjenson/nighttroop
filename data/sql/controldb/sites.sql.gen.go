@@ -379,9 +379,11 @@ func (q *Queries) GetSiteEmails(ctx context.Context) ([]*GetSiteEmailsRow, error
 const getSiteIDsWithAlarms = `-- name: GetSiteIDsWithAlarms :many
 SELECT id FROM sites WHERE state = 'live' AND (
     json_extract(settings_json, '$.alarms.urgent_low.enabled') OR json_extract(settings_json, '$.alarms.low.enabled') OR json_extract(settings_json, '$.alarms.urgent_high.enabled') OR json_extract(settings_json, '$.alarms.high.enabled') OR json_extract(settings_json, '$.alarms.no_data.enabled') OR json_extract(settings_json, '$.alarms.device_battery_low.enabled')
+        OR json_extract(settings_json, '$.alarms.low_prediction.enabled') OR json_extract(settings_json, '$.alarms.fast_rise.enabled') OR json_extract(settings_json, '$.alarms.fast_drop.enabled')
     OR id IN (
         SELECT site_id FROM site_identities WHERE enabled AND (
             json_extract(settings_json, '$.alarms.urgent_low.enabled') OR json_extract(settings_json, '$.alarms.low.enabled') OR json_extract(settings_json, '$.alarms.urgent_high.enabled') OR json_extract(settings_json, '$.alarms.high.enabled') OR json_extract(settings_json, '$.alarms.no_data.enabled') OR json_extract(settings_json, '$.alarms.device_battery_low.enabled')
+        OR json_extract(settings_json, '$.alarms.low_prediction.enabled') OR json_extract(settings_json, '$.alarms.fast_rise.enabled') OR json_extract(settings_json, '$.alarms.fast_drop.enabled')
         )
     )
 )

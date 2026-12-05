@@ -73,8 +73,8 @@ type SummaryAlarmPeriod struct {
 	// Quiet are the parts of it the alarm did not sound for, the oldest first, as a louder alarm that quiets it was
 	// active then too. An alarm that is off has none.
 	Quiet []SummaryAlarmQuiet `json:"quiet"`
-	// Snoozed are the parts of it the identity had the alarm snoozed for, the oldest first, from the alarm events
-	// recorded as it snoozed it: each from when it snoozed it until the snooze or the period ended
+	// Snoozed are the parts of it the identity had the alarm snoozed for, the oldest first, from its snooze
+	// transitions: each from when it snoozed it until the snooze or the period ended
 	Snoozed []SummaryAlarmSnooze `json:"snoozed"`
 }
 

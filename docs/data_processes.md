@@ -112,7 +112,7 @@ the last 30 days, and no identities, settings or credentials.
 - The server does not encrypt the DBs on its disk. The volume's own encryption is Fly's.
 - The control DB has the site's row (ID, state, sizes, times, settings, email), identities, connectors, push
   registrations, push credentials and passkeys. The logs DB has the site's events, errors and logs.
-- Active alarms are in the live DB, in memory.
+- The alarm and snooze machines, and their transitions, are in the alarms DB, with the site's ID. It is not backed up.
 - S3 has the site's backup and archive, encrypted with `KEY_SETS`, and the control DB's replica
   (`<HOST_NAME>/litestream/control`), encrypted by S3 with a key made from `KEY_SETS` (SSE-C).
 
@@ -164,7 +164,7 @@ What a packaged day keeps and loses is in [docs/retention.md](retention.md#what-
 | --- | --- | --- |
 | Records as rows: readings, treatments, events | 31 days. Then the site job deletes the rows of a packaged day. | `RETENTION_HOT_DAYS`, `RETENTION_DELETE_ROWS` |
 | Cold days: each day's glucose, IOB, COB, basal, insulin, carbs, events | Life of the site | None |
-| Alarm events as rows | 7 days, then in the day's cold day | `retention.AlarmEventsHotDays` |
+| Alarm and snooze transitions (alarms DB) | 90 days from when each started, then deleted by `TrimAlarmTransitions`. Deleted with the site. | `db.TransitionDays` |
 | Device statuses | 7 days: one for each 5 minutes after the first hour. Numbers in cold days. | [docs/retention.md](retention.md#thinning-step-6) |
 | Soft-deleted record | Row marked deleted, until its rows are deleted as above. Not in a cold day. | |
 | Site backup in S3 | Newest: until the next backup. Replaced versions: 30 days. | `SITE_BACKUP_RETENTION_DAYS` |
@@ -177,9 +177,10 @@ What a packaged day keeps and loses is in [docs/retention.md](retention.md#what-
 ### The export file
 
 - **In the file:** every table of the site DB at that moment (readings, treatments, device statuses, profiles,
-  presets, loop settings, alarm events), the cold days as packed bytes (`cold_days.body`), and rows marked deleted.
+  presets, loop settings), the cold days as packed bytes (`cold_days.body`), and rows marked deleted.
 - **Not in the file:** identities, usernames, credentials, connectors, push registrations, passkeys, the site's
-  email, the site's and each identity's settings, and the site's events, errors and logs.
+  email, the site's and each identity's settings, the site's events, errors and logs, and its alarm machines and
+  transitions. An admin can see the transitions on the Alarm Events page.
 - **Gap:** The file has cold days only as packed bytes, not as CSV. The site's **Cold Storage** page shows each value.
 - **Gap:** No export has the data that the control DB holds for a site.
 

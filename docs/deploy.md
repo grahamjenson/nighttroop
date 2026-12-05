@@ -28,7 +28,8 @@ Both [stop](#step-3-stop-the-old-version) and [start](#step-5-start-the-new-vers
 | Site DBs | `data/db/site/<first letter>/<site>.sqlite` | Each changed site, an hour after its last backup (`SITE_BACKUP_INTERVAL_IN_SECONDS`), and on stop | The site, until restored ([5.7](#57-restore-unavailable-sites)) |
 | Jobs DB | `data/db/jobsdb.sqlite` | No | Queued jobs (they start again), history. The start makes an empty one. |
 | Logs DB: events, errors, logs | `data/db/logsdb.sqlite` | No | Control plane history. The start makes an empty one. |
-| Live DB: alarms and other running data | `data/db/livedb.sqlite` | No | Active alarms, until new readings make them again |
+| Alarms DB: alarm machines and their transitions | `data/db/alarmsdb.sqlite` | No | Alarm history of 90 days. The start makes an empty one, and the next check of each site starts its alarms again. |
+| Live DB: connections and resource checks | In memory | No | Nothing. The start makes it again. |
 | Local site backups (`.sqlite.lz4`) | `data/backup/` | Uploaded as `<host>/sites/<site>.tar.enc` | Nothing, while the DBs are there |
 | The volume | Fly | No. A Fly snapshot each day, kept 60 days. | The way back to before a release, if a snapshot was made |
 | `KEY_SETS` | A Fly secret | No. Keep it in a password manager. | Every encrypted credential and S3 backup |

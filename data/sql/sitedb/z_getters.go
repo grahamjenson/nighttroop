@@ -106,26 +106,6 @@ func (m Activity) GetCreatedByIdentityName() string {
 	return m.CreatedByIdentityName
 }
 
-// GetID returns the ID value.
-func (m AlarmEvent) GetID() string {
-	return m.ID
-}
-
-// GetIdentityID returns the IdentityID value.
-func (m AlarmEvent) GetIdentityID() int64 {
-	return m.IdentityID
-}
-
-// GetOccurredAt returns the OccurredAt value.
-func (m AlarmEvent) GetOccurredAt() int64 {
-	return m.OccurredAt
-}
-
-// GetUpdatedAt returns the UpdatedAt value.
-func (m AlarmEvent) GetUpdatedAt() int64 {
-	return m.UpdatedAt
-}
-
 // GetDate returns the Date value.
 func (m ColdDay) GetDate() string {
 	return m.Date

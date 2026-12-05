@@ -78,7 +78,7 @@ type Interventions struct {
 	High     int64 `json:"high"`
 	Unsorted int64 `json:"unsorted"`
 	// Alarms are how many alarms of the identity that reads it started, and Snoozes how many times it snoozed one
-	// (db.AlarmEvents): each is one more thing to do, so they are counted beside the interventions
+	// (db.AlarmTransitions, db.SnoozeTransitions): each is one more thing to do, so they are counted beside the interventions
 	Alarms  int64 `json:"alarms"`
 	Snoozes int64 `json:"snoozes"`
 	// Days are each of the days to today, the oldest first, and Hours each hour of the day, in the site's timezone

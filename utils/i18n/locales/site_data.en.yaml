@@ -264,13 +264,15 @@ site:
       updated: "Activity Updated"
       deleted: "Activity Deleted"
     alarm_events:
-      about: "What happened to each identity's alarms: when each was active and for how long, when it was snoozed, and when it was pushed to a device. Newest first. Nothing is made or changed here."
+      about: "Each state of each identity's alarms and snoozes: when it started, why, and how long it lasted. An alarm's state has its rule and the push it sent. Newest first. Nothing is made or changed here."
       empty: "No alarm has an event yet. An alarm that is turned on records one when it starts."
       identity: "Identity"
       alarm: "Alarm"
-      kind: "Event"
+      state: "State"
+      reason: "Reason"
       duration: "Duration"
       details: "Details"
+      until: "until {{.Until}}"
     notification_events:
       title: "Notifications"
       about: "Announcements and warnings that an app sent. Newest first. Click a notification to see all its details."

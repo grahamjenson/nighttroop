@@ -263,6 +263,9 @@ var AlarmDeviceBatteryLowDevice = &SettingDefinition[string]{
 
 var AlarmLowReservoirEnabled = onOffSetting("alarm_low_reservoir_enabled")
 
+// AlarmWakeUrgentEnabled ends the snoozes of an urgent alarm's side, low or high, as the urgent alarm starts
+var AlarmWakeUrgentEnabled = onOffSetting("alarm_wake_urgent_enabled")
+
 var AlarmLowReservoirUnits = numberSetting("alarm_low_reservoir_units", 25, 0, 200, ParseInt)
 
 var NotificationsEnabled = onOffSetting("notifications_enabled")
