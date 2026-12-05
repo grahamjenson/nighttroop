@@ -83,12 +83,14 @@ func (b *BackGroundManager) Start() {
 
 	b.cron.Start()
 	// A snooze is checked at once, not with the cron
-	ctx, stop := context.WithCancel(context.Background())
-	b.stopSnoozes, b.snoozesDone = stop, make(chan struct{})
-	go func() {
-		defer close(b.snoozesDone)
-		b.checker.CheckSnoozes(ctx)
-	}()
+	if b.checker != nil {
+		ctx, stop := context.WithCancel(context.Background())
+		b.stopSnoozes, b.snoozesDone = stop, make(chan struct{})
+		go func() {
+			defer close(b.snoozesDone)
+			b.checker.CheckSnoozes(ctx)
+		}()
+	}
 	b.db.JobsRunning.Store(true)
 }
 
