@@ -169,7 +169,8 @@ After the commit, the checker publishes:
 - An open transition is not deleted, because it is the state of its machine.
 - The transitions are not packaged into cold days.
 - When a site is deleted, its machines and transitions are deleted.
-- When an identity is deleted, its machines and transitions are deleted.
+- When an identity is deleted, its machines and transitions are deleted. This includes the identity that a site
+  recovery removes because it has the name of the admin.
 
 ## Reads
 

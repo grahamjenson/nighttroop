@@ -189,9 +189,10 @@ func (q *Queries) DeleteSiteIdentity(ctx context.Context, arg DeleteSiteIdentity
 	return err
 }
 
-const deleteSiteIdentityNamedNotAdmin = `-- name: DeleteSiteIdentityNamedNotAdmin :exec
+const deleteSiteIdentityNamedNotAdmin = `-- name: DeleteSiteIdentityNamedNotAdmin :many
 DELETE FROM site_identities
 WHERE site_id = ?1 AND name = ?2 AND role != 'admin'
+RETURNING id
 `
 
 type DeleteSiteIdentityNamedNotAdminParams struct {
@@ -200,10 +201,28 @@ type DeleteSiteIdentityNamedNotAdminParams struct {
 }
 
 // A recovery makes the site's admin again under its name, so an identity that is not an admin and took the name of a
-// deleted admin goes, with its credentials, and cannot block the recovery
-func (q *Queries) DeleteSiteIdentityNamedNotAdmin(ctx context.Context, arg DeleteSiteIdentityNamedNotAdminParams) error {
-	_, err := q.exec(ctx, q.deleteSiteIdentityNamedNotAdminStmt, deleteSiteIdentityNamedNotAdmin, arg.SiteID, arg.Name)
-	return err
+// deleted admin goes, with its credentials, and cannot block the recovery. It is the IDs deleted, whose alarms go too.
+func (q *Queries) DeleteSiteIdentityNamedNotAdmin(ctx context.Context, arg DeleteSiteIdentityNamedNotAdminParams) ([]int64, error) {
+	rows, err := q.query(ctx, q.deleteSiteIdentityNamedNotAdminStmt, deleteSiteIdentityNamedNotAdmin, arg.SiteID, arg.Name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const disableOtherSiteAdmins = `-- name: DisableOtherSiteAdmins :exec

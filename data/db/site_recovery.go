@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"nighttroop.t1d.nz/data/sql/controldb"
@@ -73,10 +74,11 @@ func (db *ControlDB) RecoverSiteAdmin(ctx context.Context, siteID string, backup
 	if err != nil {
 		return nil, err
 	}
+	var deleted []int64
 	if n, err := reset.RowsAffected(); err != nil || n == 0 {
 		// The admin was deleted, so it is made again, with credentials of its own, in place of any identity that has
 		// its name since: whoever deleted it could add one, and the name is unique, so the recovery would fail
-		if err := q.DeleteSiteIdentityNamedNotAdmin(ctx, controldb.DeleteSiteIdentityNamedNotAdminParams{SiteID: siteID, Name: name}); err != nil {
+		if deleted, err = q.DeleteSiteIdentityNamedNotAdmin(ctx, controldb.DeleteSiteIdentityNamedNotAdminParams{SiteID: siteID, Name: name}); err != nil {
 			return nil, fmt.Errorf("cannot remove the identity with the admin's name: %w", err)
 		}
 		created, err := db.CreateSiteIdentity(ctx, q, siteID, name, consts.IdentityRoleAdmin, nil)
@@ -87,6 +89,13 @@ func (db *ControlDB) RecoverSiteAdmin(ctx context.Context, siteID string, backup
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
+	}
+	// The alarms DB is not the control DB, so the alarms of the identity removed go after the commit. The recovery is
+	// done, so a failure is logged, and the machines left go to rest at the next CheckAlarms.
+	for _, identityID := range deleted {
+		if err := db.DeleteSiteAlarms(ctx, siteID, &identityID); err != nil {
+			slog.ErrorContext(ctx, "cannot delete the alarms of the identity removed by a recovery", "error", err)
+		}
 	}
 
 	db.Logs.SiteAdminRecoveredEvent(ctx, siteID)
