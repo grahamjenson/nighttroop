@@ -630,6 +630,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 - Site Banners (user menu) lists every banner, newest first: its message, how it is shown, its sites and when it
   expires. A banner is a message for sites to show at the top of their pages until it expires.
+  - If there is no banner, the list shows **No banners.** The line goes when a banner is added, and shows again
+    when the last banner is deleted.
 - An admin adds a banner: a message, **Information** or **Warning**, the IDs of its sites, and its days.
   - With no site IDs, the banner is for every site.
   - Site IDs have commas or spaces between. A site ID given two times is kept one time.
