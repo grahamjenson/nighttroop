@@ -2102,6 +2102,7 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
     occur in at most 1 minute.
 - One check runs at a time. A check that fails is logged. The next check of the site tries again.
 - The alarms of a site that is not live go to `inactive` (`off`), with no push.
+- A machine in a state that the code does not know is `inactive` or `awake`. The check moves it on from there.
 - The alarms DB is not backed up, so it can be empty after a deploy. Then the next check starts each active alarm
   again, and pushes `started` again. The snoozes are lost.
 
