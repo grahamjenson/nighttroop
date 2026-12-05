@@ -233,6 +233,39 @@ func TestASnoozeIsTheIdentitysOwn(t *testing.T) {
 	require.Equal(t, []string{"urgent_low awake expired at 0 open", "urgent_low snoozed site at -30 lasted 30"}, r.snoozes(snoozer))
 }
 
+func TestASnoozeIsCheckedAtOnce(t *testing.T) {
+	r := newRig(t)
+	require.NoError(t, r.control.UpdateSiteSettings(t.Context(), controldb.UpdateSiteSettingsParams{ID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
+	snoozer := r.identities()[0].ID
+	r.reading(50)
+	require.Len(t, r.check(false), 3)
+	checked := make(chan alarms.Checked, 10)
+	r.cfg.Events.Subscribe(r.site, func(event events.Event) {
+		if event.Name == events.Alarm {
+			checked <- event.Attributes.(alarms.Checked)
+		}
+	})
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		r.checker.CheckSnoozes(ctx)
+	}()
+
+	// The snooze stops the alarm alerting with no check of the cron
+	r.now = r.now.Add(time.Minute)
+	r.snooze(snoozer, alarms.UrgentLow, r.now.Add(30*time.Minute))
+	select {
+	case got := <-checked:
+		require.Equal(t, alarms.Checked{IdentityID: snoozer, WasAlerting: []alarms.Type{alarms.UrgentLow}}, got)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the snooze was not checked")
+	}
+	stop()
+	<-done
+	require.Contains(t, r.machines(), fmt.Sprint(snoozer, " urgent_low snoozed"))
+}
+
 // snooze snoozes an identity's alarm until a time, and publishes it, as the site and a socket's ack do
 func (r *rig) snooze(identityID int64, alarm alarms.Type, until time.Time) {
 	var rows []*alarmsdb.Snooze

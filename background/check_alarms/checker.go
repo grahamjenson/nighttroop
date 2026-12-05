@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"runtime"
 	"slices"
 	"sync"
@@ -42,6 +43,9 @@ type Checker struct {
 	pendingLock sync.Mutex
 	pending     map[string]bool
 
+	// snoozed is signalled when an alarm is snoozed, so CheckSnoozes checks its site at once
+	snoozed chan struct{}
+
 	// checkLock lets one check run at a time, as they share the machines in the alarms DB
 	checkLock sync.Mutex
 
@@ -69,7 +73,7 @@ func SetupCron(c cron.CronScheduler, config *config.ServerConfig, controlDB *db.
 func NewChecker(config *config.ServerConfig, controlDB *db.ControlDB) *Checker {
 	checker := &Checker{
 		controlDB: controlDB, config: config, events: config.Events, now: time.Now,
-		pending: map[string]bool{},
+		pending: map[string]bool{}, snoozed: make(chan struct{}, 1),
 	}
 	// A handler must not block its publisher, so it only notes the site for the next check
 	config.Events.SubscribeAll(func(event events.Event) {
@@ -79,10 +83,33 @@ func NewChecker(config *config.ServerConfig, controlDB *db.ControlDB) *Checker {
 			return
 		}
 		checker.pendingLock.Lock()
-		defer checker.pendingLock.Unlock()
 		checker.pending[event.SiteID] = true
+		checker.pendingLock.Unlock()
+		if _, ok := event.Model.(*alarmsdb.Snooze); ok {
+			select {
+			case checker.snoozed <- struct{}{}:
+			default: // a check of the snoozes is already due
+			}
+		}
 	})
 	return checker
+}
+
+// CheckSnoozes checks the sites whose alarms were snoozed as soon as each snooze is published, so the snoozed alarm
+// stops alerting on the identity's other clients, and stops its pushes, at once, not at the next
+// CheckAlarmsOfNewReadings. A check that runs when ctx is done finishes. It returns when ctx is done.
+func (c *Checker) CheckSnoozes(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-c.snoozed:
+		}
+		jobCtx := aslog.NewJob(context.WithoutCancel(ctx), "CheckAlarmsOfSnoozes")
+		if err := c.Check(jobCtx, false); err != nil {
+			slog.ErrorContext(jobCtx, "cannot check the alarms of a snooze", "error", err)
+		}
+	}
 }
 
 // Check checks the sites whose readings changed or whose alarms were snoozed and, with all, every live site with an

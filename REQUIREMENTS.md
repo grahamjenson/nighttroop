@@ -1988,8 +1988,8 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
     They are not dimmed as soon as the switch is turned on.
 - "Wake When Urgent", in the Snoozes section of the alarms page, is off by default. If it is on, an urgent alarm
   that starts ends the snoozes of its side, low or high. See "Alarm transitions".
-- The server checks a site's alarms in at most 5 seconds after a glucose reading, a device status or a snooze, and
-  each minute while an alarm is on (see "Alarm checks").
+- The server checks a site's alarms at once after a snooze, in at most 5 seconds after a glucose reading or a device
+  status, and each minute while an alarm is on (see "Alarm checks").
 - A snooze stops the alarm alerting at its check, for the identity's other clients too.
 - The condition of each alarm is a SugarQL rule (`docs/sugarql.md`, "Alarms"). An alarm is active while its rule is
   true.
@@ -2106,6 +2106,8 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
 
 - Each 5 seconds, the `CheckAlarmsOfNewReadings` job checks each site with a new glucose reading, a new device
   status or a new snooze since the last check.
+- A snooze starts a check at once, with no job, when the server's background jobs run. Thus a snoozed alarm stops
+  alerting on each client of the identity, and stops its pushes, at once. Many snoozes make one check.
 - Each minute, the `CheckAlarms` job checks those sites, each live site with an alarm on, and each site with a machine
   that is not `inactive` or `awake`. It finds them with one query of the control DB and one of the alarms DB.
   - Thus a repeat, the end of a snooze, a change of settings, and a rule that becomes true with no new data (no data)
