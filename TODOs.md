@@ -140,8 +140,6 @@
 
 1. Alarm machines (`docs/alarms.md`):
     1. P4: The site's export has no alarm transitions, as they are in the alarms DB: add them to the export as a CSV
-    1. P3: The summary's alarm periods ask the rules of the past again: take them from the alarm transitions, which
-       have each period the checker found
     1. P4: A change of settings through the Nightscout v3 `settings` API publishes no event, so it changes the alarms
        at the next check, up to a minute later: publish one
     1. P4: The alarm and snooze rows stay for an identity that is deleted: delete them with it

@@ -24,20 +24,21 @@ B [{"type": "sgv", "sgv": 100, "date": {{ itime 180 }}}, {"type": "sgv", "sgv": 
 ASSERT_STATUS 200
 BROWSE
 
-// One bar under the graph's times shows one alarm at a time. The low is on, so it is solid, until the urgent low,
-// which is more important, takes its place
+// One bar under the graph's times shows one alarm at a time. The high is off, so its span is outlined: it is when the
+// high would have been active
 WINDOW 1280x1400
 GOTO /
 ASSERT_STATUS 200
 ASSERT_VISIBLE #site--summary--graph
 ASSERT_COUNT #site--summary--alarm-bar 1
-ASSERT_COUNT #site--summary--alarm-bar [data-alarm="low"].bg-glucose-low 1
-ASSERT_COUNT #site--summary--alarm-bar [data-alarm="urgent_low"].bg-glucose-very-low 1
-ASSERT_DRAWN #site--summary--alarm-bar [data-alarm="urgent_low"][aria-label="Urgent low"]
-// The high is off, so its span is outlined: it is when the high would have been active
 ASSERT_COUNT #site--summary--alarm-bar [data-alarm="high"].border-glucose-high 1
 ASSERT_COUNT #site--summary--alarm-bar [data-alarm="high"].bg-glucose-high 0
 ASSERT_DRAWN #site--summary--alarm-bar [data-alarm="high"][aria-label="High (off)"]
+// The low and the urgent low are on, so the bar shows what the alarm check found of them. The readings came after
+// their time, so no check found them, and they are not on it. No alarm is quiet or snoozed.
+ASSERT_COUNT #site--summary--alarm-bar [data-alarm="low"] 0
+ASSERT_COUNT #site--summary--alarm-bar [data-alarm="urgent_low"] 0
+ASSERT_COUNT #site--summary--graph .opacity-50 0
 // An alarm whose condition was never true is not on it: no reading was over the urgent high, and readings never stopped
 ASSERT_COUNT #site--summary--alarm-bar [data-alarm="urgent_high"] 0
 ASSERT_COUNT #site--summary--alarm-bar [data-alarm="no_data"] 0
@@ -45,22 +46,9 @@ ASSERT_COUNT #site--summary--alarm-bar [data-alarm="no_data"] 0
 // The bar has no key of its own. Pointing at a part of it shows the graph's tooltip of that time: with the glucose,
 // each alarm whose condition was true then, how long it was, and from when until when
 ASSERT_NOT_VISIBLE #site--summary--alarm-key
-HOVER #site--summary--alarm-bar [data-alarm="urgent_low"]
-ASSERT_DRAWN #site--summary--graph >> text=/Glucose: [\d.]+ mmol\/L at \d\d:\d\d/
-ASSERT_DRAWN #site--summary--graph >> text=/Urgent low alarm: 15 min, \d\d:\d\d–\d\d:\d\d/
-// The low is under the urgent low on the bar, and its condition was true then too, so the tooltip says both. The
-// urgent low quiets the low while it is active: the low's line says from when until when, and its colour is lighter
-ASSERT_DRAWN #site--summary--graph >> text=/Low alarm: \d+ min, \d\d:\d\d–\d\d:\d\d, quiet \d\d:\d\d–\d\d:\d\d \(Urgent low\)/
-ASSERT_COUNT #site--summary--graph .bg-glucose-low.opacity-50 1
-ASSERT_COUNT #site--summary--graph .bg-glucose-very-low.opacity-50 0
-SCREENSHOT summary_alarm_periods_hover
-// Before the urgent low started, the low was not quiet
-HOVER #site--summary--alarm-bar [data-alarm="low"]
-ASSERT_DRAWN #site--summary--graph >> text=/Low alarm: \d+ min, \d\d:\d\d–\d\d:\d\d/
-ASSERT_NOT_VISIBLE #site--summary--graph >> text=/quiet/
-ASSERT_COUNT #site--summary--graph .opacity-50 0
 // An alarm that is off says so, and how long it would have been active
 HOVER #site--summary--alarm-bar [data-alarm="high"]
+ASSERT_DRAWN #site--summary--graph >> text=/Glucose: [\d.]+ mmol\/L at \d\d:\d\d/
 ASSERT_DRAWN #site--summary--graph >> text=/High \(off\) alarm: \d+ min, \d\d:\d\d–\d\d:\d\d/
 // Pointing at the graph above the bar shows the same
 HOVER 80% #site--summary--graph svg
@@ -72,7 +60,7 @@ SCREENSHOT summary_alarm_periods
 WINDOW 390x2600
 GOTO /
 ASSERT_STATUS 200
-ASSERT_DRAWN #site--summary--alarm-bar [data-alarm="urgent_low"]
+ASSERT_DRAWN #site--summary--alarm-bar [data-alarm="high"]
 ASSERT_FITS
 SCREENSHOT summary_alarm_periods_phone
 
@@ -85,7 +73,8 @@ ASSERT_STATUS 200
 ASSERT_PATH /settings/alarms
 ASSERT_IN_VIEW #site--alarms--about--high
 
-// A reading under the urgent low starts it now, and the banner shows it. No part of the bar is snoozed.
+// A reading under the urgent low starts it now, and the alarm check finds it: the banner shows it, and the bar has
+// its period, solid, until now. No part of the bar is snoozed.
 HTTP
 NAME low_now
 POST {{ replace ".localhost" ".ns.localhost" .site_url }}/api/v1/entries?token={{ .create_new_site.pwd_nstoken }}
@@ -97,29 +86,21 @@ WINDOW 1280x1400
 GOTO /
 ASSERT_STATUS 200
 ASSERT_VISIBLE #site--alarms--snooze-urgent_low
+ASSERT_COUNT #site--summary--alarm-bar [data-alarm="urgent_low"].bg-glucose-very-low 1
 ASSERT_COUNT #site--summary--alarm-bar [data-snoozed] 0
-// The admin snoozes it from the banner, which is recorded. From then the urgent low's part of the bar is lighter, and
-// pointing at it shows the urgent low's line with a lighter colour and from when until when it was snoozed: until
-// now, as the alarm's period is until now and its snooze ends after it. The low started 5 minutes after the
-// reading, so is not there yet.
+// The admin snoozes it from the banner, and the next alarm check has it snoozed. From then the urgent low's part of
+// the bar is lighter. The period starts at the check, after the newest reading, so the tooltip of that reading does
+// not list it yet.
 CLICK #site--alarms--snooze-urgent_low
 ASSERT_STATUS 200
 ASSERT_VISIBLE #site--alarms--snoozed-urgent_low
-HTTP
-NAME low_snoozed
-POST {{ replace ".localhost" ".ns.localhost" .site_url }}/api/v1/entries?token={{ .create_new_site.pwd_nstoken }}
-B [{"type": "sgv", "sgv": 30, "date": {{ itime 0 }}}]
-ASSERT_STATUS 200
-BROWSE
+RUN_BACKGROUND_JOBS
 GOTO /
 ASSERT_STATUS 200
 ASSERT_COUNT #site--summary--alarm-bar [data-alarm="urgent_low"][data-snoozed].bg-glucose-very-low.opacity-50 1
 ASSERT_COUNT #site--summary--alarm-bar [data-alarm="high"][data-snoozed] 0
-HOVER #site--summary--alarm-bar [data-snoozed]
-ASSERT_DRAWN #site--summary--graph >> text=/Urgent low alarm: .+, \d\d:\d\d–\d\d:\d\d, snoozed \d\d:\d\d–\d\d:\d\d/
-ASSERT_COUNT #site--summary--graph .bg-glucose-very-low.opacity-50 1
 SCREENSHOT summary_alarm_periods_snoozed
-// The period before it, which no snooze was made in, is not snoozed
-HOVER #site--summary--alarm-bar [data-alarm="low"]
+// The high's period before it, which no snooze was made in, is not snoozed
+HOVER #site--summary--alarm-bar [data-alarm="high"]
 ASSERT_NOT_VISIBLE #site--summary--graph >> text=/snoozed/
 ASSERT_COUNT #site--summary--graph .opacity-50 0

@@ -1039,7 +1039,12 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 #### Alarm periods
 
-- One thin bar below the times of the graph's axis shows when the condition of an alarm was true in the graph's time.
+- One thin bar below the times of the graph's axis shows the alarm periods of the graph's time.
+  - The period of an alarm that is on is a time that the alarm check found the alarm active. It is from the
+    `alarm_transitions` of the signed in identity. See "Alarm transitions".
+  - Thus readings that arrive late, after the time that they are of, do not make a period of an alarm that is on.
+  - If the alarms DB is empty after a deploy, the alarms that are on have no periods before it.
+  - The period of an alarm that is off is a time that its condition was true, with the settings of the identity now.
   - A part of the bar is below its time on the graph, on a laptop and on a phone.
   - If no condition was true, the bar does not show.
   - The device battery alarm with no device is not on the bar.
@@ -1054,21 +1059,17 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - The tooltip of a time lists each alarm whose condition was true then, the most important first: its colour, its
   name, how long the period was, and its start and end. For an alarm that is off, "(off)" follows the name.
   - An alarm that the bar does not show at that time, because a more important alarm is over it, is in the tooltip.
-- A part of a period is quiet while the louder alarm that quiets the alarm is on and its condition was true too.
+- A part of a period is quiet while the alarm check had the alarm `quiet`: the louder alarm that quiets it was active.
   - The rule is that of the alarm check: the urgent low quiets the low, the low quiets the low predicted, and the
     urgent high quiets the high.
   - An alarm that is off is not quiet, and quiets no alarm.
   - At a time in a quiet part, the alarm's line in the tooltip has a lighter colour, and ends with the start and end
     of that part and the louder alarm's name, as ", quiet 14:05–14:20 (Urgent low)".
   - The bar does not change: the louder alarm is over the quiet part.
-- A part of a period is snoozed while the signed in identity had the alarm snoozed.
-  - The snoozes are the `snoozed` snooze transitions of the identity. See "Alarm transitions".
-  - A snoozed part starts when the identity snoozed the alarm (`occurred_at`). It ends when the snooze ends
-    (`ended_at`), or when the period ends. A snooze that has not ended ends at its `until`, or now.
-  - A snooze ends at its `until`, when a new snooze replaces it, or when an urgent alarm wakes it.
-  - A snooze made during another snooze of the alarm replaces it: the two are one snoozed part.
+- A part of a period is snoozed while the alarm check had the alarm `snoozed` for the signed in identity.
+  - It starts at the first check after the identity snoozed the alarm. It ends when the snooze ends, when the period
+    ends, or when the alarm becomes quiet.
   - The snooze of one identity does not show for another identity.
-  - A snooze made before snoozes were recorded does not show.
   - On the bar, a snoozed part is a part of its own, in the alarm's colour made lighter.
   - At a time in a snoozed part, the alarm's line in the tooltip has a lighter colour, and ends with the start and end
     of that part, as ", snoozed 23:52–00:22".
