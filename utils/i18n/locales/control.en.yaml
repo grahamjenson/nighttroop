@@ -45,6 +45,7 @@ control:
     expires: "Expires"
     days: "Days"
     actions: "Actions"
+    empty: "No banners."
     add: "Add banner"
     added: "The banner was added."
     delete: "Delete"

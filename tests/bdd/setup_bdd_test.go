@@ -155,6 +155,8 @@ var ownServers = []ownServer{
 		require.NoError(t, controlDB.Queries.UpdateSiteDBSize(t.Context(), controldb.UpdateSiteDBSizeParams{ID: "nearlimt", EstimatedDbSizeKb: new(int64(19000))}))
 		return map[string]any{"admin_password": site.AdminPassword}
 	}},
+	// A server with no site banners
+	{"banners/empty.bdd", "192.0.2.28", nil, seedDevAdmin},
 	// A server run by another operator, with its own support email
 	{"operator/legal.bdd", "192.0.2.15", func(c *config.ServerConfig) {
 		c.OperatorName, c.SupportEmail = "Example Health Trust", "help@example.org"
