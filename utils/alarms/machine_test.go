@@ -164,3 +164,21 @@ func TestAllowed(t *testing.T) {
 	require.Error(t, allowed(alarmTransitions, Snoozed, Snoozed))
 	require.Error(t, allowed(snoozeTransitions, Awake, Awake))
 }
+
+// A machine in a state the code does not know, as a later version of the server or a damaged row can leave, is at rest:
+// a check moves it on from there, and is not stopped by it, and it can be snoozed
+func TestStepAnUnknownStateIsAtRest(t *testing.T) {
+	s := &stepper{t: t, alarms: []Alarm{LowAlarm{Mgdl: 72}}}
+	s.machines = Machines{Alarms: map[Type]AlarmMachine{Low: {State: "muted", Since: start, ActiveSince: start}},
+		Snoozes: map[Type]SnoozeMachine{Low: {State: "dozing", Since: start, Until: start + 60*minute}}}
+	_, got := s.step(1)
+	require.Equal(t, "", got)
+	_, got = s.step(2, Low)
+	require.Equal(t, "low inactive>alerting rule started", got)
+	s.machines.Alarms[Low] = AlarmMachine{State: "muted"}
+	_, got = s.step(3)
+	require.Equal(t, "", got)
+	s.snooze(4, Low, 10)
+	_, got = s.step(4, Low)
+	require.Equal(t, "low inactive>snoozed rule", got)
+}

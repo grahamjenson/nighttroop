@@ -161,3 +161,15 @@ func TestAMachineOfAnAlarmTheCodeDoesNotKnowIsNotRead(t *testing.T) {
 	require.Equal(t, alarms.Machines{Alarms: map[alarms.Type]alarms.AlarmMachine{alarms.Low: {State: alarms.Alerting, Since: 1, ActiveSince: 1}},
 		Snoozes: map[alarms.Type]alarms.SnoozeMachine{alarms.Low: {State: alarms.Asleep, Since: 1, Until: 2}}}, machines.Of(1))
 }
+
+// An alarm in a state the code does not know is not in the identity's alarms: a check steps it as inactive
+func TestAnAlarmInAStateTheCodeDoesNotKnowIsInactive(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	ctx, q := t.Context(), controlDB.Alarms.Queries
+	for alarm, state := range map[string]string{"low": "muted", "high": "alerting"} {
+		require.NoError(t, q.UpsertAlarm(ctx, alarmsdb.UpsertAlarmParams{SiteID: "a", IdentityID: 1, AlarmType: alarm, State: state, TransitionID: alarm, Since: 1, ActiveSince: 1}))
+	}
+	found, err := db.IdentityAlarms(ctx, q, "a", 1, true, 2)
+	require.NoError(t, err)
+	require.Equal(t, []*db.IdentityAlarm{{IdentityID: 1, Type: alarms.High, State: alarms.Alerting}}, found)
+}

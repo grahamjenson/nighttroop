@@ -104,18 +104,27 @@ type Machines struct {
 	Snoozes map[Type]SnoozeMachine
 }
 
+// Known is whether the code knows the state. A later version of the server, or a damaged row, can leave one it does not.
+func (s State) Known() bool {
+	_, known := alarmTransitions[s]
+	return known
+}
+
+// alarm is the alarm machine of a type. One with no state, or one the code does not know, is inactive, so a check
+// moves it on from there, and is not stopped by it. It keeps when it last notified.
 func (m Machines) alarm(t Type) AlarmMachine {
 	machine := m.Alarms[t]
-	if machine.State == "" {
-		machine.State = Inactive
+	if !machine.State.Known() {
+		machine = AlarmMachine{State: Inactive, NotifiedAt: machine.NotifiedAt}
 	}
 	return machine
 }
 
+// snooze is the snooze machine of a type. One with no state, or one the code does not know, is awake.
 func (m Machines) snooze(t Type) SnoozeMachine {
 	machine := m.Snoozes[t]
-	if machine.State == "" {
-		machine.State = Awake
+	if _, known := snoozeTransitions[machine.State]; !known {
+		machine = SnoozeMachine{State: Awake}
 	}
 	return machine
 }
