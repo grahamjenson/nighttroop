@@ -131,10 +131,13 @@ The four tables are in the alarms DB (`data/db/alarmsdb.sqlite`), not in the sit
   transaction is not the transaction of the request.
 - The checker does steps 1 to 6 for the alarm machines, and for the snooze machines that expire or wake.
 - The checker asks the rules before step 1. Thus a write transaction does not wait for the series.
+- The checker first does steps 2 and 3 with no transaction. If no machine changes, it does not start the write
+  transaction. Most checks change no machine, so they do not make the other writes wait.
 
 ## Checker
 
-The checker is the only writer of the alarm machines. Two cron jobs run it. One check runs at a time.
+The checker is the only writer of the alarm machines. Two cron jobs run it. One check runs at a time. A check checks
+one site on each CPU core at a time.
 
 | Job | Each | Sites |
 |---|---|---|
