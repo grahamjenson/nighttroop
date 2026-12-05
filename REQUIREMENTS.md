@@ -1979,12 +1979,9 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
     They are not dimmed as soon as the switch is turned on.
 - "Wake When Urgent", in the Snoozes section of the alarms page, is off by default. If it is on, an urgent alarm
   that starts ends the snoozes of its side, low or high. See "Alarm transitions".
-- The server checks a site's alarms when something can change them, not on a fixed interval:
-  - at once after a glucose reading, a device status, a snooze, a change of settings, or an identity turned on or off;
-  - at the next repeat of an alerting alarm, or the end of a snooze;
-  - at most 1 minute after its last check while an alarm is on, as no data starts with no new data;
-  - when the server starts, for each site with an alarm on.
-- A snooze stops the alarm alerting at once, for the identity's other clients too.
+- The server checks a site's alarms in at most 5 seconds after a glucose reading, a device status or a snooze, and
+  each minute while an alarm is on (see "Alarm checks").
+- A snooze stops the alarm alerting at its check, for the identity's other clients too.
 - The condition of each alarm is a SugarQL rule (`docs/sugarql.md`, "Alarms"). An alarm is active while its rule is
   true.
   - A setting that is not a value its rule can have is an error of the check, not an alarm that stays quiet.
@@ -2096,17 +2093,16 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
 
 #### Alarm checks
 
-- An event of a write that can change the alarms marks the site: a glucose reading, a device status, a snooze, a
-  change of settings, an identity turned on or off. A worker checks the site at once.
-- After a check, the site has a timer at its next deadline: a repeat, or the end of a snooze.
-- Each minute, the `SweepAlarms` job marks each live site with an alarm on, and each site with a machine that is not
-  `inactive` or `awake`. It finds them with one query of the control DB and one of the alarms DB.
-  - Thus a site whose event was lost, a setting written through Nightscout v3, and a rule that becomes true with no
-    new data (no data) are checked in at most 1 minute.
-  - If a site waited more than 2 minutes for its check, the job logs a warning.
-- A check that fails or panics is logged. The next sweep checks the site again.
-- A check stops after 30 seconds.
+- Each 5 seconds, the `CheckAlarmsOfNewReadings` job checks each site with a new glucose reading, a new device
+  status or a new snooze since the last check.
+- Each minute, the `CheckAlarms` job checks those sites, each live site with an alarm on, and each site with a machine
+  that is not `inactive` or `awake`. It finds them with one query of the control DB and one of the alarms DB.
+  - Thus a repeat, the end of a snooze, a change of settings, and a rule that becomes true with no new data (no data)
+    occur in at most 1 minute.
+- One check runs at a time. A check that fails is logged. The next check of the site tries again.
 - The alarms of a site that is not live go to `inactive` (`off`), with no push.
+- The alarms DB is not backed up, so it can be empty after a deploy. Then the next check starts each active alarm
+  again, and pushes `started` again. The snoozes are lost.
 
 #### Alarm Events page
 

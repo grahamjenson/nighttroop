@@ -234,8 +234,7 @@ func TestAFailingPushServiceDoesNotFailTheCheck(t *testing.T) {
 
 	apple.hold = make(chan struct{})
 	r.now = r.now.Add(5 * time.Minute)
-	require.NoError(t, r.checker.markAll(context.Background()))
-	r.drain()
+	require.NoError(t, r.checker.Check(context.Background(), true))
 	require.Len(t, apple.sent(), 1, "the check ended before its push was answered")
 	close(apple.hold)
 	r.checker.pushing.Wait()

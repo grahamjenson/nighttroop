@@ -19,7 +19,6 @@ import (
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/data/sql/sqltiming"
-	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/settings"
@@ -27,42 +26,30 @@ import (
 )
 
 // rig is a checker of one site, its clock moved by the test, that adds readings as a write through the site would,
-// and keeps the alarm events it sends. Its queue sets no timer: a test checks the sites marked, or all with an alarm
-// on, as a timer would.
+// and keeps the alarm events it sends
 type rig struct {
-	t         *testing.T
-	checker   *Checker
-	site      string
-	siteDB    *db.SiteDB
-	db        *sitedb.Queries
-	alarms    *alarmsdb.Queries
-	controlDB *db.ControlDB
-	control   *controldb.Queries
-	now       time.Time
-	sent      []alarms.Checked
-	cfg       *config.ServerConfig
+	t       *testing.T
+	checker *Checker
+	site    string
+	db      *sitedb.Queries
+	alarms  *alarmsdb.Queries
+	control *controldb.Queries
+	now     time.Time
+	sent    []alarms.Checked
+	cfg     *config.ServerConfig
 }
 
 func newRig(t *testing.T) *rig {
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
-	r := &rig{t: t, cfg: cfg, site: site.SiteDB.Subdomain, siteDB: site.SiteDB, db: site.SiteDB.Queries(), alarms: controlDB.Alarms.Queries, controlDB: controlDB,
-		control: controlDB.Queries,
-		now:     time.Date(2026, 10, 28, 0, 0, 0, 0, time.UTC)}
-	r.checker = r.newChecker()
+	r := &rig{t: t, cfg: cfg, site: site.SiteDB.Subdomain, db: site.SiteDB.Queries(), alarms: controlDB.Alarms.Queries, control: controlDB.Queries, now: time.Date(2026, 10, 28, 0, 0, 0, 0, time.UTC)}
+	r.checker = NewChecker(cfg, controlDB)
+	r.checker.now = func() time.Time { return r.now }
 	cfg.Events.Subscribe(r.site, func(event events.Event) {
 		if event.Name == events.Alarm {
 			r.sent = append(r.sent, event.Attributes.(alarms.Checked))
 		}
 	})
 	return r
-}
-
-// newChecker is a checker on the rig's clock whose queue sets no timer
-func (r *rig) newChecker() *Checker {
-	checker := NewChecker(r.cfg, r.controlDB)
-	checker.now = func() time.Time { return r.now }
-	checker.queue.stop()
-	return checker
 }
 
 // reading adds a reading at the rig's time and publishes it, as the site's writes do
@@ -74,37 +61,16 @@ func (r *rig) reading(mgdl float64) {
 	r.checker.events.Publish(r.site, events.ModelChange(r.site, events.Created, row))
 }
 
-// changed publishes a change of settings, as the site's settings pages do
-func (r *rig) changed() {
-	r.checker.events.Publish(r.site, events.ModelChange(r.site, events.Updated, &sitemodels.Settings{}))
-}
-
-// check checks the sites marked or, with all, every site with an alarm on, as their timers would, waits for their
-// pushes, and is what it sent, by identity
+// check runs a check, of the changed sites or all, and is what it sent, by identity
 func (r *rig) check(all bool) map[int64]alarms.Checked {
 	r.sent = nil
-	if all {
-		require.NoError(r.t, r.checker.CheckAll(context.Background()))
-	} else {
-		r.drain()
-		r.checker.pushing.Wait()
-	}
+	require.NoError(r.t, r.checker.Check(context.Background(), all))
+	r.checker.pushing.Wait()
 	sent := map[int64]alarms.Checked{}
 	for _, checked := range r.sent {
 		sent[checked.IdentityID] = checked
 	}
 	return sent
-}
-
-// drain checks each site marked, and does not wait for their pushes
-func (r *rig) drain() {
-	for {
-		siteID, ok := r.checker.queue.next(false)
-		if !ok {
-			return
-		}
-		require.NoError(r.t, r.checker.check(context.Background(), siteID))
-	}
 }
 
 func (r *rig) identities() []*controldb.SiteIdentity {
@@ -117,14 +83,11 @@ func notified(kind alarms.Kind, alarm alarms.Type, at time.Time) []alarms.Notifi
 	return []alarms.Notification{{Type: alarm, Kind: kind, At: at.UnixMilli()}}
 }
 
-// urgentLow are settings with the urgent low on
-var urgentLow = settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})
-
 func TestEachIdentityIsCheckedOnNewReadingsAndPeriodically(t *testing.T) {
 	r := newRig(t)
 	ctx := t.Context()
 	// The site turns on the urgent low, and one of its identities turns it off for itself
-	require.NoError(t, r.control.UpdateSiteSettings(ctx, controldb.UpdateSiteSettingsParams{ID: r.site, SettingsJson: urgentLow}))
+	require.NoError(t, r.control.UpdateSiteSettings(ctx, controldb.UpdateSiteSettingsParams{ID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
 	identities := r.identities()
 	require.Len(t, identities, 3, "a site starts with three identities")
 	off := identities[0]
@@ -136,7 +99,7 @@ func TestEachIdentityIsCheckedOnNewReadingsAndPeriodically(t *testing.T) {
 	r.reading(100)
 	require.Empty(t, r.check(false))
 
-	// A reading under it starts it for the identities it is on for, as the reading's event marks the site
+	// A reading under it starts it for the identities it is on for, on the check of changed sites
 	r.now = r.now.Add(5 * time.Minute)
 	r.reading(50)
 	sent := r.check(false)
@@ -145,9 +108,9 @@ func TestEachIdentityIsCheckedOnNewReadingsAndPeriodically(t *testing.T) {
 		require.Equal(t, alarms.Checked{IdentityID: id, Notifications: notified(alarms.Started, alarms.UrgentLow, r.now),
 			Alerting: []alarms.Type{alarms.UrgentLow}}, sent[id])
 	}
-	require.Empty(t, r.check(false), "a site with no new event is not checked again")
+	require.Empty(t, r.check(false), "a site whose readings did not change is not checked again")
 
-	// Its timer repeats it without a new reading, once its repeat is due
+	// The periodic check repeats it without a new reading, once its repeat is due
 	r.now = r.now.Add(4 * time.Minute)
 	require.Empty(t, r.check(true), "nothing changed, so nothing is sent")
 	r.now = r.now.Add(time.Minute)
@@ -173,31 +136,28 @@ func TestNoDataStartsOnThePeriodicCheck(t *testing.T) {
 	require.Empty(t, r.check(false))
 
 	r.now = r.now.Add(20 * time.Minute)
-	require.Empty(t, r.check(false), "no event marked the site")
+	require.Empty(t, r.check(false), "no reading changed")
 	sent := r.check(true)
 	require.Equal(t, map[int64]alarms.Checked{identity.ID: {IdentityID: identity.ID, Notifications: notified(alarms.Started, alarms.NoData, r.now),
 		Alerting: []alarms.Type{alarms.NoData}}}, sent)
 }
 
-// An alarm turned off while it is active goes to inactive on the check that the change of settings marks, though the
-// site no longer has an alarm on
 func TestTurningAlarmsOffClearsThem(t *testing.T) {
 	r := newRig(t)
 	ctx := t.Context()
 	identity := r.identities()[0]
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(ctx, controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: urgentLow}))
+	require.NoError(t, r.control.UpdateSiteIdentitySettings(ctx, controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
 	r.reading(50)
 	require.Len(t, r.check(false), 1)
 
+	// With every alarm off the site is no longer one with alarms, but its kept state has it checked once more
 	require.NoError(t, r.control.UpdateSiteIdentitySettings(ctx, controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{})}))
 	sites, err := r.control.GetSiteIDsWithAlarms(ctx)
 	require.NoError(t, err)
 	require.NotContains(t, sites, r.site)
 	r.now = r.now.Add(time.Minute)
-	r.changed()
 	require.Equal(t, map[int64]alarms.Checked{identity.ID: {IdentityID: identity.ID, Notifications: notified(alarms.Cleared, alarms.UrgentLow, r.now),
-		WasAlerting: []alarms.Type{alarms.UrgentLow}}}, r.check(false))
-	require.Equal(t, []string{"urgent_low inactive off at 0 open", "urgent_low alerting rule at -1 lasted 1"}, r.transitions(identity.ID))
+		WasAlerting: []alarms.Type{alarms.UrgentLow}}}, r.check(true))
 }
 
 func TestSitesWithoutAlarmsAreNotChecked(t *testing.T) {
@@ -226,12 +186,10 @@ func TestALowWaitsFromTheLastReadingAtOrOverIt(t *testing.T) {
 	require.Equal(t, notified(alarms.Started, alarms.Low, r.now), sent[r.identities()[0].ID].Notifications)
 }
 
-// A disabled identity is not checked, and its active alarms go to inactive, with no push, on the check that turning it
-// off marks
 func TestDisabledIdentitiesAreNotChecked(t *testing.T) {
 	r := newRig(t)
 	ctx := t.Context()
-	require.NoError(t, r.control.UpdateSiteSettings(ctx, controldb.UpdateSiteSettingsParams{ID: r.site, SettingsJson: urgentLow}))
+	require.NoError(t, r.control.UpdateSiteSettings(ctx, controldb.UpdateSiteSettingsParams{ID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
 	disabled := r.identities()[0]
 	require.NoError(t, r.control.UpdateSiteIdentityEnabled(ctx, controldb.UpdateSiteIdentityEnabledParams{SiteID: r.site, ID: disabled.ID, Enabled: false}))
 	r.reading(50)
@@ -239,25 +197,24 @@ func TestDisabledIdentitiesAreNotChecked(t *testing.T) {
 	require.Len(t, sent, 2)
 	require.NotContains(t, sent, disabled.ID)
 
-	// Another is turned off while its alarm is active
+	// Another is turned off while its alarm is active, so its alarm goes to inactive on the periodic check, with no push
 	other := r.identities()[1].ID
 	require.NoError(t, r.control.UpdateSiteIdentityEnabled(ctx, controldb.UpdateSiteIdentityEnabledParams{SiteID: r.site, ID: other, Enabled: false}))
 	r.now = r.now.Add(time.Minute)
-	r.checker.events.Publish(r.site, events.ModelChange(r.site, events.Updated, &sitemodels.UserIdentity{}))
-	sent = r.check(false)
-	require.Equal(t, map[int64]alarms.Checked{other: {IdentityID: other, WasAlerting: []alarms.Type{alarms.UrgentLow}}}, sent, "it is not notified")
+	sent = r.check(true)
+	require.Equal(t, alarms.Checked{IdentityID: other, WasAlerting: []alarms.Type{alarms.UrgentLow}}, sent[other], "it is not notified")
 	require.Equal(t, []string{"urgent_low inactive off at 0 open", "urgent_low alerting rule at -1 lasted 1"}, r.transitions(other))
 }
 
 func TestASnoozeIsTheIdentitysOwn(t *testing.T) {
 	r := newRig(t)
-	require.NoError(t, r.control.UpdateSiteSettings(t.Context(), controldb.UpdateSiteSettingsParams{ID: r.site, SettingsJson: urgentLow}))
+	require.NoError(t, r.control.UpdateSiteSettings(t.Context(), controldb.UpdateSiteSettingsParams{ID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
 	identities := r.identities()
 	snoozer, other := identities[0].ID, identities[1].ID
 	r.reading(50)
 	require.Len(t, r.check(false), 3)
 
-	// The snooze, written as the site and a socket's ack do, stops it alerting on the check its event marks
+	// The snooze, written as the site and a socket's ack do, stops it alerting on the next check of changed sites
 	r.now = r.now.Add(time.Minute)
 	r.snooze(snoozer, alarms.UrgentLow, r.now.Add(30*time.Minute))
 	sent := r.check(false)
@@ -278,7 +235,7 @@ func TestASnoozeIsTheIdentitysOwn(t *testing.T) {
 // snooze snoozes an identity's alarm until a time, and publishes it, as the site and a socket's ack do
 func (r *rig) snooze(identityID int64, alarm alarms.Type, until time.Time) {
 	var rows []*alarmsdb.Snooze
-	require.NoError(r.t, r.controlDB.WriteAlarms(r.t.Context(), func(q *alarmsdb.Queries) (err error) {
+	require.NoError(r.t, r.checker.controlDB.WriteAlarms(r.t.Context(), func(q *alarmsdb.Queries) (err error) {
 		rows, err = db.SnoozeAlarms(r.t.Context(), q, r.site, identityID, []alarms.Type{alarm}, r.now.UnixMilli(), until.UnixMilli(), alarms.BySite)
 		return err
 	}))
@@ -332,7 +289,7 @@ func (r *rig) lasted(occurredAt int64, endedAt *int64) string {
 func TestEachChangeToAnActiveAlarmIsPublished(t *testing.T) {
 	r := newRig(t)
 	identity := r.identities()[0]
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: urgentLow}))
+	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
 	var changes []string
 	r.checker.events.Subscribe(r.site, func(event events.Event) {
 		if row, ok := event.Model.(*db.IdentityAlarm); ok {
@@ -420,8 +377,8 @@ func (r *rig) status(device string, battery float64, charging bool) {
 	r.checker.events.Publish(r.site, events.ModelChange(r.site, events.Created, row))
 }
 
-// A listed device's status under the battery percent starts the alarm on the check its event marks, its charging
-// clears it, and its going quiet for the minutes starts it again on the timer's check
+// A listed device's status under the battery percent starts the alarm on the check of changed sites, its charging
+// clears it, and its going quiet for the minutes starts it again on the periodic check
 func TestDeviceBatteryAlarm(t *testing.T) {
 	r := newRig(t)
 	identity := r.identities()[0]
@@ -448,7 +405,8 @@ func TestDeviceBatteryAlarm(t *testing.T) {
 // repeats is checked at each reading, and at most of them nothing of it changes
 func TestAnAlarmThatStaysAsItWasIsNotWrittenAgain(t *testing.T) {
 	r := newRig(t)
-	require.NoError(t, r.control.UpdateSiteSettings(t.Context(), controldb.UpdateSiteSettingsParams{ID: r.site, SettingsJson: urgentLow}))
+	require.NoError(t, r.control.UpdateSiteSettings(t.Context(), controldb.UpdateSiteSettingsParams{ID: r.site,
+		SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
 	writes := func() int {
 		var logged bytes.Buffer
 		testutils.UseLogHandler(t, slog.NewTextHandler(&logged, nil))
@@ -535,88 +493,30 @@ func TestWakeWhenUrgentEndsASnooze(t *testing.T) {
 	require.Equal(t, []alarms.Type{alarms.Low}, r.check(false)[identity].Alerting, "its snooze ended, so the low alerts")
 }
 
-// A check is due again at the earliest of a repeat, the end of a snooze, and a minute on while an alarm is on, as a rule
-// can become true with no new data. A site with no alarm on and no snooze is due no check.
-func TestTheNextCheckIsAtTheSitesDeadline(t *testing.T) {
-	r := newRig(t)
-	ctx := t.Context()
-	at := func(d time.Duration) int64 { return r.now.Add(d).UnixMilli() }
-	deadline, err := r.checker.CheckSite(ctx, r.site, r.now.UnixMilli())
-	require.NoError(t, err)
-	require.Zero(t, deadline)
-
-	identity := r.identities()[0].ID
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(ctx, controldb.UpdateSiteIdentitySettingsParams{ID: identity, SiteID: r.site, SettingsJson: urgentLow}))
-	r.reading(50)
-	deadline, err = r.checker.CheckSite(ctx, r.site, r.now.UnixMilli())
-	require.NoError(t, err)
-	require.Equal(t, at(5*time.Minute), deadline, "its repeat, as the sweep checks it each minute for what has no deadline")
-	deadline, err = r.checker.CheckSite(ctx, r.site, at(4*time.Minute+30*time.Second))
-	require.NoError(t, err)
-	require.Equal(t, at(5*time.Minute), deadline)
-
-	// With the alarm off, its snooze is still due to end
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(ctx, controldb.UpdateSiteIdentitySettingsParams{ID: identity, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{})}))
-	r.snooze(identity, alarms.UrgentLow, r.now.Add(10*time.Minute))
-	deadline, err = r.checker.CheckSite(ctx, r.site, at(5*time.Minute))
-	require.NoError(t, err)
-	require.Equal(t, at(10*time.Minute), deadline)
-}
-
 // The machines are in the alarms DB, so a new checker, as after a restart, carries on from them: it does not start an
 // alarm again, and repeats it when its repeat is due
 func TestANewCheckerCarriesOnFromTheMachines(t *testing.T) {
 	r := newRig(t)
 	identity := r.identities()[0].ID
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity, SiteID: r.site, SettingsJson: urgentLow}))
+	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
 	r.reading(50)
 	require.Len(t, r.check(false), 1)
 
-	r.checker = r.newChecker()
+	controlDB := r.checker.controlDB
+	r.checker = NewChecker(r.cfg, controlDB)
+	r.checker.now = func() time.Time { return r.now }
 	r.now = r.now.Add(2 * time.Minute)
 	require.Empty(t, r.check(true))
 	r.now = r.now.Add(3 * time.Minute)
 	require.Equal(t, notified(alarms.Repeated, alarms.UrgentLow, r.now), r.check(true)[identity].Notifications)
 }
 
-// With the workers started, a snooze stops its alarm alerting as soon as it is written, with no wait for a timer
-func TestASnoozeTakesEffectAtOnce(t *testing.T) {
-	r := newRig(t)
-	identity := r.identities()[0].ID
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity, SiteID: r.site, SettingsJson: urgentLow}))
-	r.checker.queue = newQueue()
-	r.checker.Start(t.Context())
-	t.Cleanup(r.checker.Stop)
-	state := func() string { return strings.Join(r.machines(), ",") }
-
-	r.reading(50)
-	require.Eventually(t, func() bool { return state() == fmt.Sprint(identity, " urgent_low alerting") }, time.Second, time.Millisecond)
-	r.snooze(identity, alarms.UrgentLow, r.now.Add(30*time.Minute))
-	require.Eventually(t, func() bool { return state() == fmt.Sprint(identity, " urgent_low snoozed") }, time.Second, time.Millisecond)
-}
-
-// A site whose event was lost, as a write that published none, is checked by the next sweep
-func TestTheSweepChecksASiteWhoseEventWasLost(t *testing.T) {
-	r := newRig(t)
-	identity := r.identities()[0].ID
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity, SiteID: r.site, SettingsJson: urgentLow}))
-	_, err := r.db.CreateGlucoseReading(t.Context(), sitedb.CreateGlucoseReadingParams{
-		ID: "lost", Mgdl: 50, ReadingType: "sgv", OccurredAt: r.now.UnixMilli(), CreatedByIdentityName: "test"})
-	require.NoError(t, err)
-	r.drain()
-	require.Empty(t, r.machines(), "no event marked the site")
-
-	require.NoError(t, r.checker.Sweep(t.Context()))
-	r.drain()
-	require.Equal(t, []string{fmt.Sprint(identity, " urgent_low alerting")}, r.machines())
-}
-
-// A site that is no longer live has its alarms moved to inactive by the sweep, with no push, as the alarms DB still has
-// its machines though its site DB is not open
+// A site that is no longer live has its alarms moved to inactive by the periodic check, with no push, as the alarms DB
+// still has its machines though its site DB is not open
 func TestASiteNoLongerLiveHasItsAlarmsMovedToInactive(t *testing.T) {
 	r := newRig(t)
 	identity := r.identities()[0].ID
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity, SiteID: r.site, SettingsJson: urgentLow}))
+	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
 	r.reading(50)
 	r.check(false)
 	require.Equal(t, []string{fmt.Sprint(identity, " urgent_low alerting")}, r.machines())
@@ -628,53 +528,4 @@ func TestASiteNoLongerLiveHasItsAlarmsMovedToInactive(t *testing.T) {
 	require.Equal(t, []string{fmt.Sprint(identity, " urgent_low inactive")}, r.machines())
 	require.Empty(t, sent[identity].Notifications, "a site that is not live pushes nothing")
 	require.Empty(t, r.check(true), "and is not checked again, as no machine of it is on")
-}
-
-// A check that panics is logged and ends, so its worker goes on to the next site, and the site can be checked again
-func TestACheckThatPanicsIsRecovered(t *testing.T) {
-	r := newRig(t)
-	var logged bytes.Buffer
-	testutils.UseLogHandler(t, slog.NewTextHandler(&logged, nil))
-	r.checker.now = func() time.Time { panic("broken clock") }
-	r.checker.queue.mark(r.site)
-	siteID, ok := r.checker.queue.next(false)
-	require.True(t, ok)
-	require.ErrorContains(t, r.checker.check(t.Context(), siteID), "broken clock")
-	require.Contains(t, logged.String(), "A site's alarm check panicked")
-
-	r.checker.queue.mark(r.site)
-	_, ok = r.checker.queue.next(false)
-	require.True(t, ok, "the site is not left running")
-}
-
-// The sweep warns of the sites marked two sweeps ago and not yet checked, as their workers are stuck or too few
-func TestTheSweepWarnsOfLateSites(t *testing.T) {
-	r := newRig(t)
-	var logged bytes.Buffer
-	testutils.UseLogHandler(t, slog.NewTextHandler(&logged, nil))
-	r.checker.queue.mark(r.site)
-	require.NoError(t, r.checker.Sweep(t.Context()))
-	require.NotContains(t, logged.String(), "waited too long")
-
-	r.checker.queue.due[r.site] = time.Now().Add(-lateAfter - time.Second)
-	require.NoError(t, r.checker.Sweep(t.Context()))
-	require.Contains(t, logged.String(), "Sites have waited too long for their alarms to be checked")
-	require.Contains(t, logged.String(), "first="+r.site)
-}
-
-// The sweep and the trim are cron jobs, so they show in the jobs DB like the others
-func TestTheSweepAndTrimAreCronJobs(t *testing.T) {
-	r := newRig(t)
-	jobs := scheduler{}
-	r.checker.SetupCron(jobs)
-	require.Contains(t, jobs, "SweepAlarms")
-	require.NoError(t, jobs["TrimAlarmTransitions"](t.Context()))
-}
-
-// scheduler keeps the jobs added to it, to run them straight away
-type scheduler map[string]func(context.Context) error
-
-func (s scheduler) AddFunc(name string, _ string, cmd func(context.Context) error) { s[name] = cmd }
-func (s scheduler) AddFuncSoon(name string, _, _ time.Duration, cmd func(context.Context) error) {
-	s[name] = cmd
 }

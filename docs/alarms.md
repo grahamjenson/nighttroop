@@ -16,7 +16,6 @@ The code is in `utils/alarms` (the machines, with no I/O), `data/db/alarms.go` (
 | Transition | A change of state. It closes the open record of the machine and opens a new record. |
 | Reason | Why a transition occurred. Each record has the reason it was opened. |
 | Side effect | Work that a transition starts after it is committed, such as a push. |
-| Deadline | The next time a machine can change with no new data, such as a repeat or the end of a snooze. |
 
 ## Machines
 
@@ -86,8 +85,8 @@ A push is a side effect of a transition of an alarm machine.
 | `repeated` | The machine goes to `alerting`, and it notified since the alarm became active. |
 | `cleared` | The machine goes to `inactive`, and it notified since the alarm became active. |
 
-- A machine that goes to `alerting` notifies only if `RepeatMs` passed since it last notified. If not, its deadline
-  is the time that it can notify. At that time it goes from `alerting` to `alerting` with the reason `repeat`.
+- A machine that goes to `alerting` notifies only if `RepeatMs` passed since it last notified. If not, the first
+  check after that time notifies. Then it goes from `alerting` to `alerting` with the reason `repeat`.
 - A machine that goes to `inactive` with the reason `off` for a disabled or deleted identity does not push.
 - The transition record has `push_notification_json` when it is committed: the notification and its collapse ID.
 - After the commit, the checker sends the push. Then it sets `push_notification_at`, and adds what each registration
@@ -99,8 +98,10 @@ A push is a side effect of a transition of an alarm machine.
 The four tables are in the alarms DB (`data/db/alarmsdb.sqlite`), not in the site DB.
 
 - The alarms DB is on disk. Thus the state of every machine stays when the server restarts.
-- The alarms DB is not backed up. If it does not open, the server makes it again, empty. Then the next check of each
-  site starts its alarms again.
+- The alarms DB is not backed up. It can be empty after a deploy to a new machine, or if it does not open (the server
+  makes it again, empty).
+  - Then the next check of each site starts its active alarms again, from `inactive`. Each pushes `started` again.
+  - The snoozes and the transitions before it are lost. A snooze that is lost does not stop its alarm.
 - Each row has its `site_id`. The code always gets the `site_id` from the site's context, never from a request.
 - Thus the checker finds the sites to check with one query. It does not open each site DB.
 
@@ -133,31 +134,18 @@ The four tables are in the alarms DB (`data/db/alarmsdb.sqlite`), not in the sit
 
 ## Checker
 
-The checker is the only writer of the alarm machines. It checks a site when something can change its alarms. Events
-make a check fast. A sweep each minute is the safety net.
+The checker is the only writer of the alarm machines. Two cron jobs run it. One check runs at a time.
 
-| Trigger | Example |
-|---|---|
-| An event of a write | A glucose reading, a device status, a snooze, a change of settings, an identity turned on or off. |
-| A deadline of the site | A repeat, the end of a snooze. |
-| The sweep, each minute (`SweepAlarms`) | Each live site with an alarm on, and each site with a machine that is not `inactive` or `awake`. |
-| The start of the server | The same sites as the sweep. |
+| Job | Each | Sites |
+|---|---|---|
+| `CheckAlarmsOfNewReadings` | 5 seconds | Each site with a new glucose reading, a new device status or a new snooze since the last check. |
+| `CheckAlarms` | Minute | Those sites, each live site with an alarm on, and each site with a machine that is not `inactive` or `awake`. |
 
-- The event handler only marks the site as due. It does not block the publisher.
-- A pool of workers checks the due sites. One site has at most one check at a time.
-- A site that is marked during its check is checked again after it. Many marks make one check.
-- After a check, the site has one timer, at its earliest deadline.
-  - The deadlines are the next repeat of each `alerting` alarm, and the `until` of each snooze.
-- Thus a snooze takes effect in milliseconds: its event marks the site, and a worker checks it at once.
-
-### Safety net
-
-- The sweep checks a site whose event was lost, or whose write has no event (a setting written through Nightscout
-  v3). It waits at most 1 minute.
-- The sweep checks a site with a rule that becomes true with no new data, such as no data.
-- A check that fails or panics is logged. The next sweep checks the site again.
-- A check stops after 30 seconds. Thus a stuck check does not stop its worker.
-- The sweep logs a warning if a site waited more than 2 minutes for its check. The workers are stuck or too few.
+- The event handler only marks the site. It does not block the publisher. Many marks make one check.
+- Thus a new reading or a snooze changes the alarms in at most 5 seconds.
+- `CheckAlarms` changes the alarms that wait on time in at most 1 minute: a repeat, the end of a snooze, a rule that
+  becomes true with no new data (no data), a change of settings, and an identity turned on or off.
+- A check that fails is logged. The next check of the site tries again.
 - A site that is not live (disabled, archived or deleted) has its alarm machines moved to `inactive`, with no push.
 
 ### Events

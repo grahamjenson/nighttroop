@@ -131,16 +131,13 @@ func TestStepOff(t *testing.T) {
 	}
 }
 
-// The deadline is the next repeat of an alerting alarm, or the end of a snooze, the earlier
-func TestStepDeadline(t *testing.T) {
-	s := &stepper{t: t, alarms: []Alarm{UrgentLowAlarm{Mgdl: 56}, HighAlarm{Mgdl: 180}}}
-	r, _ := s.step(0)
-	require.Zero(t, r.Deadline)
-	r, _ = s.step(1, UrgentLow)
-	require.Equal(t, start+6*minute, r.Deadline)
+// A snoozed alarm is active, but not alerting
+func TestStepSnoozedIsActiveNotAlerting(t *testing.T) {
+	s := &stepper{t: t, alarms: []Alarm{UrgentLowAlarm{Mgdl: 56}}}
+	r, _ := s.step(1, UrgentLow)
+	require.Equal(t, []Type{UrgentLow}, r.Alerting)
 	s.snooze(2, UrgentLow, 3)
 	r, _ = s.step(2, UrgentLow)
-	require.Equal(t, start+5*minute, r.Deadline)
 	require.Equal(t, []Type{UrgentLow}, r.Active)
 	require.Empty(t, r.Alerting)
 }

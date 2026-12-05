@@ -164,8 +164,6 @@ type Result struct {
 	Notifications []Notification
 	// Active are the alarms not inactive, and Alerting those alerting, as Types orders them
 	Active, Alerting []Type
-	// Deadline is the next time a machine changes with no new data: a repeat or the end of a snooze, or 0 for none
-	Deadline int64
 }
 
 // urgentOf is the urgent alarm of each alarm's side, which ends its snoozes as it starts (Input.WakeUrgent)
@@ -174,8 +172,8 @@ var urgentOf = map[Type]Type{UrgentLow: UrgentLow, Low: UrgentLow, PredictedLow:
 
 // Step moves a person's machines to their states now: first each snooze that ends, then each alarm, the louder first.
 // An alarm whose rule is true is quiet while the louder alarm that quiets it is active too, else snoozed while its
-// snooze is, else alerting. An alerting alarm notifies when its repeat has passed since it last notified, which its
-// deadline is until then, and an alarm that notified clears as it goes to inactive.
+// snooze is, else alerting. An alerting alarm notifies when its repeat has passed since it last notified, and an alarm
+// that notified clears as it goes to inactive.
 func Step(m Machines, in Input) (Result, error) {
 	r := Result{Machines: Machines{Alarms: maps.Clone(m.Alarms), Snoozes: maps.Clone(m.Snoozes)}}
 	if r.Machines.Alarms == nil {
@@ -236,7 +234,6 @@ func Step(m Machines, in Input) (Result, error) {
 				}
 				push, next.NotifiedAt = &Notification{Type: t, Kind: kind, At: in.Now}, in.Now
 			}
-			r.Deadline = earliest(r.Deadline, next.NotifiedAt+alarm.RepeatMs())
 		}
 		if to == last.State && push == nil {
 			continue
@@ -259,9 +256,6 @@ func Step(m Machines, in Input) (Result, error) {
 			if state == Alerting {
 				r.Alerting = append(r.Alerting, t)
 			}
-		}
-		if s := r.Machines.snooze(t); s.State == Asleep {
-			r.Deadline = earliest(r.Deadline, s.Until)
 		}
 	}
 	return r, nil
@@ -305,12 +299,4 @@ func (m Machines) Snooze(t Type, now, until int64, reason Reason) (SnoozeMachine
 		return SnoozeMachine{}, SnoozeTransition{}, err
 	}
 	return r.Machines.Snoozes[t], r.SnoozeTransitions[0], nil
-}
-
-// earliest is the earlier of two times, where 0 is none
-func earliest(a, b int64) int64 {
-	if a == 0 || (b != 0 && b < a) {
-		return b
-	}
-	return a
 }
