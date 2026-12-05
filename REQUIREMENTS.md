@@ -682,8 +682,12 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 ### Sent emails
 
-- Sent Emails (user menu) lists the last 50 emails the server sent, newest first, read from the Resend API: the
-  verification links and the emails to sites.
+- Sent Emails (user menu) lists the emails the server sent, newest first, 50 on a page, read from the Resend API:
+  the verification links and the emails to sites.
+  - If Resend has older emails, **Older** shows the page of the emails older than the last email of the page
+    (`GET /sent-emails?after={id}`). The last page has no **Older**.
+  - A page that is not the first has **Newest**, which shows the first page.
+  - If `after` is not shaped as the ID of an email, the list is 404.
 - Each email shows when it was sent, its subject, its status from Resend (example: `delivered`, `bounced`), its site
   and its address.
   - The site is a link to the site's page. It shows when a live site has that address as its email. If not, it shows `-`.

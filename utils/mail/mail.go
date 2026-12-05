@@ -78,12 +78,24 @@ type Sent struct {
 // sentID is what an email's ID in Resend looks like, so one from a request is safe in a URL
 var sentID = regexp.MustCompile(`^[0-9A-Za-z-]{1,64}$`)
 
-// List is the emails Resend was last given, the newest first, at most limit of them
-func (m *Mailer) List(ctx context.Context, limit int) ([]Sent, error) {
+// IsSentID is whether id looks like an email's ID in Resend
+func IsSentID(id string) bool { return sentID.MatchString(id) }
+
+// List is the emails Resend was last given, the newest first, at most limit of them, and whether Resend has older
+// ones. With after, the ID of an email, they are the emails older than it.
+func (m *Mailer) List(ctx context.Context, limit int, after string) ([]Sent, bool, error) {
 	var list struct {
-		Data []Sent `json:"data"`
+		Data    []Sent `json:"data"`
+		HasMore bool   `json:"has_more"`
 	}
-	return list.Data, m.get(ctx, fmt.Sprintf("%s?limit=%d", m.url, limit), &list)
+	url := fmt.Sprintf("%s?limit=%d", m.url, limit)
+	if after != "" {
+		if !sentID.MatchString(after) {
+			return nil, false, fmt.Errorf("%q is not the ID of an email", after)
+		}
+		url += "&after=" + after
+	}
+	return list.Data, list.HasMore, m.get(ctx, url, &list)
 }
 
 // Get is one email Resend was given, by its ID
