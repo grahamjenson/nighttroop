@@ -8,6 +8,7 @@ import (
 	"nighttroop.t1d.nz/models/controlmodels"
 	"nighttroop.t1d.nz/server/components/field"
 	"nighttroop.t1d.nz/server/components/heading"
+	"nighttroop.t1d.nz/server/components/pager"
 	"nighttroop.t1d.nz/server/components/successtoast"
 	"nighttroop.t1d.nz/server/components/ui/button"
 	"nighttroop.t1d.nz/server/components/ui/icon"
@@ -52,6 +53,7 @@ templ Banners(banners []*controlmodels.SiteBanner) {
 				for _, banner := range banners {
 					@Row(banner)
 				}
+				@pager.Empty("control--banners--empty", 5, i18n.T(ctx, "control.banners.empty"))
 			}
 		}
 		if httputils.IsControlAdmin(ctx) {
