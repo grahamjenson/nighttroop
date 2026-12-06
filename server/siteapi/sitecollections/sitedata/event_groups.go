@@ -152,7 +152,7 @@ func (s *EventGroupsCollection) SearchRows(ctx context.Context, collectionTx *si
 	}
 	bundles := make([]*sitedb.EventGroupsBundle, 0, len(rows))
 	for _, row := range rows {
-		bundle := sitedb.GetEventGroupToEventGroupsBundle(sitedb.AllEventGroupToGetEventGroup(*row))
+		bundle := sitedb.GetEventGroupToEventGroupsBundle(sitedb.GetEventGroupRow(*row))
 		bundles = append(bundles, &bundle)
 	}
 	return bundles, nil

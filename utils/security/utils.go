@@ -9,16 +9,10 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-const (
-	ChunkSize = 64 * 1024 // 64KB (tweakable)
-	KeyIDSize = 6
-)
-
 // //
 // Generating And checking API tokens
 // //
 const API_KEY_CHAR_SET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-const API_KEY_CHAR_SET_LENGTH = len(API_KEY_CHAR_SET)
 
 func SecureRandomString(length int, charset string) string {
 	bytes := make([]byte, length)

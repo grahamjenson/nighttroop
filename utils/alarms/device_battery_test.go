@@ -71,7 +71,7 @@ func TestCheckRefusesSettingsItsRuleCannotHave(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			now := int64(1_000 * minute)
-			_, err := Check([]Alarm{tt.alarm}, State{}, seriesOf(now, []Reading{{At: now, Mgdl: 100}}), now)
+			_, err := check([]Alarm{tt.alarm}, Machines{}, seriesOf(now, []Reading{{At: now, Mgdl: 100}}), now)
 			require.Error(t, err)
 		})
 	}

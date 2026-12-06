@@ -95,9 +95,9 @@ func Render(input string, ctx map[string]any) (string, error) {
 				}
 				return ctx["started"].(time.Time).In(location).Format(layout), nil
 			},
-			// replace is s with each old replaced by new, e.g. {{ replace ".localhost" ".ns.localhost" .site_url }}
 			// repeat is s count times, e.g. for a value longer than a field keeps
 			"repeat": func(s string, count int) string { return strings.Repeat(s, count) },
+			// replace is s with each old replaced by new, e.g. {{ replace ".localhost" ".ns.localhost" .site_url }}
 			"replace": func(old, new, s string) string {
 				return strings.ReplaceAll(s, old, new)
 			},
@@ -169,8 +169,8 @@ func Render(input string, ctx map[string]any) (string, error) {
 	return buf.String(), nil
 }
 
+// templateTime is offset minutes ago, to the second, as RFC 3339
 func templateTime(offset int) string {
-	// top of the minute
 	t := time.Now().Add(-time.Duration(offset) * time.Minute)
 	return t.Format(time.RFC3339)
 }
@@ -194,8 +194,8 @@ func templateDayTime(ctx map[string]any, days, minutes int) (time.Time, error) {
 	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, location).AddDate(0, 0, days).Add(time.Duration(minutes) * time.Minute), nil
 }
 
+// templateITime is offset minutes ago in milliseconds
 func templateITime(offset int) int64 {
-	// top of the minute
 	t := time.Now().Add(-time.Duration(offset) * time.Minute)
 	return t.UnixMilli()
 }

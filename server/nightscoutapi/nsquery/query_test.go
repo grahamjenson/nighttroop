@@ -70,7 +70,7 @@ func TestParseQueryValues(t *testing.T) {
 
 			dateGTE := ""
 			if query.DateGTE != nil {
-				dateGTE = query.DateGTE.TimeString()
+				dateGTE = query.DateGTE.Time().UTC().Format(time.RFC3339Nano)
 			}
 			require.Equal(t, test.dateGTE, dateGTE)
 

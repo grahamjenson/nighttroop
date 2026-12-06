@@ -21,17 +21,10 @@ The server reads each variable in `utils/config/config.go`, from the first of:
 | `HOST_PORT` | `3000` | The listen port. Links to sites have it with `http`, and not with `https`: a proxy takes HTTPS on 443. |
 | `HOST_PROTOCOL` | `https` | `http` or `https`, for links and cookies. `http` only in development (which allows only `http`) and test. |
 | `DATA_DIR` | `./.dbs` | The SQLite DBs (`db/`) and the backups that wait to upload (`backup/`). |
-| `ALLOW_SETUP` | Not set | Production only. See [`ALLOW_SETUP`](#allow_setup). |
 | `DEPLOYMENT` | `development` | The name of this server (examples: `staging-nz`, `prod-nz`): its Sentry environment, in its startup log. |
 | `OPERATOR_NAME` | `T1DNZ` in development and test. Required in production and staging. | Who operates this server, in the terms of service and privacy policy. |
 | `SUPPORT_EMAIL` | `nighttroop@t1d.nz` in development and test. Required in production and staging. | How users contact the operator: every page's footer, the terms of service and privacy policy. |
 | `FEEDBACK_URL` | Empty | Where users give feedback (examples: a Google Form, GitHub issues). If set, every page's footer and the home page link to it. |
-
-### `ALLOW_SETUP`
-
-- A production server with no control admin does not start: a server that lost its data looks the same as a new one.
-- `true` lets it start, in setup. Set it for the first start of a new server. Remove it when the server is set up.
-- If `DATA_DIR` has site DBs, a server with no control admin never starts.
 
 ### Modes
 
@@ -136,18 +129,9 @@ The server keeps every request and response as a `Captured <method> <path>` log 
 
 ### S3 at startup
 
-```mermaid
-flowchart TD
-    url{"Is S3_URL set?"} -- No --> off["S3 is off"]
-    url -- Yes --> test{"Does the test upload work?"}
-    test -- Yes --> on["The server starts with S3"]
-    test -- "No, for about half a minute" --> control{"Is there a control DB?"}
-    control -- No --> stop["The server stops"]
-    control -- Yes --> without["The server starts without S3"]
-    without --> again["It restarts when S3 works again"]
-```
-
 - **S3 is off:** no restore on start, no backup upload, and sites cannot be deleted or archived.
+- Production does not start without `S3_URL`. A production server restores a missing control DB from its replica,
+  so a server that lost its data does not start new. Staging, development and test can run without S3.
 - **The restart** is an exit. Fly starts the server again (see [deploy](deploy.md#step-5-start-the-new-version)).
 - If `S3_URL` is set, production and staging do not start:
   - with an empty `S3_BUCKET`;
@@ -176,6 +160,7 @@ flowchart TD
 | `RETENTION_DELETE_ROWS` | `true` | Unless `false`, the server deletes the CGM readings, treatments and events older than `RETENTION_HOT_DAYS`, after it packages their day. See [docs/retention.md](retention.md). |
 | `UPKEEP_INTERVAL_IN_SECONDS` | `60` | How often the server trims the logs DB and summarises the jobs. |
 | `LOGS_DB_MAX_ROWS_PER_TABLE` | `100000` | The newest logs, events and errors each logs DB table keeps. |
+| `LOGS_DB_MAX_DAYS` | `90` | How many days the logs DB keeps a log, event or error. |
 | `SLOW_QUERY_MS` | `100` | Milliseconds before the server logs a DB query (or a transaction that waits for the write lock) as a `Slow query`. `0` logs none. |
 | `QUERY_SAMPLE_PERCENT` | `10` | Percent (0 to 100) of DB queries whose time the server keeps. `0` keeps none. |
 | `METRICS_PORT` | `0` | The port of the server's metrics, in Prometheus's format, at `/metrics`. `0` serves no metrics. |

@@ -1,6 +1,8 @@
 package site_data_templ
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -23,8 +25,24 @@ func alarmEventIdentity(event *sitemodels.AlarmEvent) string {
 // alarmDetails shows the <, > and & of an event's details, as its rule has, which JSON writes as codes
 var alarmDetails = strings.NewReplacer(`\u003c`, "<", `\u003e`, ">", `\u0026`, "&")
 
-// AlarmEvents is one page of what happened to the alarms of the site's identities, the newest first, for its admins
-// to look at: each event as it was recorded, its alarm and kind as the code names them and its details as JSON
+// alarmEventDetails are what an event has besides its state: an alarm's rule and its push, as JSON, and when a snooze
+// ends
+func alarmEventDetails(ctx context.Context, event *sitemodels.AlarmEvent) string {
+	parts := []string{}
+	for _, part := range []json.RawMessage{event.Details, event.PushNotification} {
+		if len(part) > 0 {
+			parts = append(parts, alarmDetails.Replace(string(part)))
+		}
+	}
+	if event.Until != nil {
+		parts = append(parts, i18n.T(ctx, "site.data.alarm_events.until", i18n.Data{"Until": formatReadingDate(ctx, *event.Until)}))
+	}
+	return strings.Join(parts, " ")
+}
+
+// AlarmEvents is one page of each state of the alarm and snooze machines of the site's identities, the newest first,
+// for its admins to look at: each as it was recorded, its alarm, machine, state and reason as the code names them,
+// how long it lasted, and its details
 templ AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) {
 	@listpage.Page(listpage.Props{
 		ID:          "site--alarm-events",
@@ -38,13 +56,14 @@ templ AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) {
 			Empty:   i18n.T(ctx, "site.data.alarm_events.empty"),
 			Columns: []table.Column{
 				{Label: i18n.T(ctx, "site.data.common.time")}, {Label: i18n.T(ctx, "site.data.alarm_events.identity")}, {Label: i18n.T(ctx, "site.data.alarm_events.alarm")},
-				{Label: i18n.T(ctx, "site.data.alarm_events.kind")}, {Label: i18n.T(ctx, "site.data.alarm_events.duration")}, {Label: i18n.T(ctx, "site.data.alarm_events.details")},
+				{Label: i18n.T(ctx, "site.data.alarm_events.state")}, {Label: i18n.T(ctx, "site.data.alarm_events.reason")},
+				{Label: i18n.T(ctx, "site.data.alarm_events.duration")}, {Label: i18n.T(ctx, "site.data.alarm_events.details")},
 			},
 		},
 		Pager: &pager.Props{ID: "site--alarm-events", Path: "/data/alarm-events", Count: len(events), Skip: skip, Limit: limit},
 	}) {
 		for _, event := range events {
-			@table.Row(table.RowProps{ID: "site--alarm-event--" + event.ID, Attributes: templ.Attributes{"data-kind": event.Kind, "data-alarm": event.AlarmType}}) {
+			@table.Row(table.RowProps{ID: "site--alarm-event--" + event.ID, Attributes: templ.Attributes{"data-machine": event.Machine, "data-state": event.State, "data-alarm": event.AlarmType}}) {
 				@table.Cell() {
 					{ formatReadingDate(ctx, event.OccurredAt) }
 				}
@@ -55,15 +74,18 @@ templ AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) {
 					{ event.AlarmType }
 				}
 				@table.Cell() {
-					{ event.Kind }
+					{ event.Machine + " " + event.State }
 				}
 				@table.Cell() {
-					if event.DurationMs != nil {
-						{ display.Duration(ctx, *event.DurationMs) }
+					{ event.Reason }
+				}
+				@table.Cell() {
+					if event.EndedAt != nil {
+						{ display.Duration(ctx, *event.EndedAt-event.OccurredAt) }
 					}
 				}
 				@table.Cell(table.CellProps{Class: "min-w-64 whitespace-normal break-all font-mono text-xs"}) {
-					{ alarmDetails.Replace(string(event.Details)) }
+					{ alarmEventDetails(ctx, event) }
 				}
 			}
 		}

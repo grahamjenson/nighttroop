@@ -14,9 +14,6 @@ VALUES (?, ?) RETURNING *;
 -- name: SiteExists :one
 SELECT CAST(COUNT(*) > 0 AS BOOLEAN) FROM sites WHERE id = ?;
 
--- name: GetAllSites :many
-SELECT * FROM sites;
-
 -- name: GetSite :one
 SELECT * FROM sites WHERE id = ? AND state = 'live';
 
@@ -67,9 +64,11 @@ SELECT * FROM sites WHERE id = ?;
 -- The live sites with an alarm turned on, for the site or for one of its enabled identities, which are checked periodically
 SELECT id FROM sites WHERE state = 'live' AND (
     json_extract(settings_json, '$.alarms.urgent_low.enabled') OR json_extract(settings_json, '$.alarms.low.enabled') OR json_extract(settings_json, '$.alarms.urgent_high.enabled') OR json_extract(settings_json, '$.alarms.high.enabled') OR json_extract(settings_json, '$.alarms.no_data.enabled') OR json_extract(settings_json, '$.alarms.device_battery_low.enabled')
+        OR json_extract(settings_json, '$.alarms.low_prediction.enabled') OR json_extract(settings_json, '$.alarms.fast_rise.enabled') OR json_extract(settings_json, '$.alarms.fast_drop.enabled')
     OR id IN (
         SELECT site_id FROM site_identities WHERE enabled AND (
             json_extract(settings_json, '$.alarms.urgent_low.enabled') OR json_extract(settings_json, '$.alarms.low.enabled') OR json_extract(settings_json, '$.alarms.urgent_high.enabled') OR json_extract(settings_json, '$.alarms.high.enabled') OR json_extract(settings_json, '$.alarms.no_data.enabled') OR json_extract(settings_json, '$.alarms.device_battery_low.enabled')
+        OR json_extract(settings_json, '$.alarms.low_prediction.enabled') OR json_extract(settings_json, '$.alarms.fast_rise.enabled') OR json_extract(settings_json, '$.alarms.fast_drop.enabled')
         )
     )
 );
@@ -120,14 +119,6 @@ WHERE id IN (sqlc.slice('IDs'));
 -------
 -- DELETE
 --------
-
--- name: DisableSites :many
-UPDATE sites
-SET 
-    disabled_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
-    state = 'disabled'
-WHERE id IN (SELECT value FROM json_each(?))
-RETURNING id;
 
 -- name: DisableSite :execresult
 UPDATE sites

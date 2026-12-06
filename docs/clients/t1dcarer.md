@@ -30,25 +30,6 @@ T1D Carer is a follower app. It shows a person's glucose, and can add carbs, tem
 
 ## Authentication
 
-```mermaid
-sequenceDiagram
-    participant C as T1D Carer
-    participant N as Nighttroop
-    C->>N: GET /api/v2/authorization/request/token=TOKEN
-    N-->>C: 200 token, exp
-    loop Each 5 seconds
-        C->>N: GET /api/v3/lastModified, bearer JWT
-        N-->>C: collections
-        opt A collection time changed
-            C->>N: GET /api/v3/COLLECTION
-            N-->>C: result
-        end
-    end
-    Note over C,N: 5 minutes before exp, or after a 401
-    C->>N: GET /api/v2/authorization/request/token=TOKEN
-    N-->>C: 200 new token, exp
-```
-
 - The JWT request has `token=` in the path. It needs a 200 with `token` and `exp` (seconds).
 - Each request has `Authorization: bearer <jwt>`, with a lowercase `bearer`.
 - On a 401, T1D Carer shows an error and gets a new JWT before the next request.

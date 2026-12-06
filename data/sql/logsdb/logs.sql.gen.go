@@ -796,6 +796,21 @@ func (q *Queries) TrimErrors(ctx context.Context, arg TrimErrorsParams) (sql.Res
 	return q.exec(ctx, q.trimErrorsStmt, trimErrors, arg.Keep)
 }
 
+const trimErrorsBefore = `-- name: TrimErrorsBefore :execresult
+DELETE FROM errors WHERE id < COALESCE(
+    (SELECT MIN(kept.id) FROM errors kept WHERE kept.created_at >= CAST(?1 AS INTEGER)),
+    (SELECT MAX(newest.id) + 1 FROM errors newest))
+`
+
+type TrimErrorsBeforeParams struct {
+	Before int64
+}
+
+// Deletes the rows older than Before, as TrimLogsBefore does
+func (q *Queries) TrimErrorsBefore(ctx context.Context, arg TrimErrorsBeforeParams) (sql.Result, error) {
+	return q.exec(ctx, q.trimErrorsBeforeStmt, trimErrorsBefore, arg.Before)
+}
+
 const trimEvents = `-- name: TrimEvents :execresult
 DELETE FROM events WHERE id <= (SELECT MAX(newest.id) FROM events newest) - CAST(?1 AS INTEGER)
 `
@@ -807,6 +822,21 @@ type TrimEventsParams struct {
 // Deletes all but the newest Keep rows, as TrimLogs does
 func (q *Queries) TrimEvents(ctx context.Context, arg TrimEventsParams) (sql.Result, error) {
 	return q.exec(ctx, q.trimEventsStmt, trimEvents, arg.Keep)
+}
+
+const trimEventsBefore = `-- name: TrimEventsBefore :execresult
+DELETE FROM events WHERE id < COALESCE(
+    (SELECT MIN(kept.id) FROM events kept WHERE kept.started_at >= CAST(?1 AS INTEGER)),
+    (SELECT MAX(newest.id) + 1 FROM events newest))
+`
+
+type TrimEventsBeforeParams struct {
+	Before int64
+}
+
+// Deletes the rows that started before Before, as TrimLogsBefore does
+func (q *Queries) TrimEventsBefore(ctx context.Context, arg TrimEventsBeforeParams) (sql.Result, error) {
+	return q.exec(ctx, q.trimEventsBeforeStmt, trimEventsBefore, arg.Before)
 }
 
 const trimLogs = `-- name: TrimLogs :execresult
@@ -826,4 +856,20 @@ type TrimLogsParams struct {
 // than walking back over Keep rows on every trim.
 func (q *Queries) TrimLogs(ctx context.Context, arg TrimLogsParams) (sql.Result, error) {
 	return q.exec(ctx, q.trimLogsStmt, trimLogs, arg.Keep)
+}
+
+const trimLogsBefore = `-- name: TrimLogsBefore :execresult
+DELETE FROM logs WHERE id < COALESCE(
+    (SELECT MIN(kept.id) FROM logs kept WHERE kept.created_at >= CAST(?1 AS INTEGER)),
+    (SELECT MAX(newest.id) + 1 FROM logs newest))
+`
+
+type TrimLogsBeforeParams struct {
+	Before int64
+}
+
+// Deletes the rows older than Before. Rows are written in the order of their times, so those are the rows before the
+// oldest row kept, which is read from the start of the table, or every row when none is kept.
+func (q *Queries) TrimLogsBefore(ctx context.Context, arg TrimLogsBeforeParams) (sql.Result, error) {
+	return q.exec(ctx, q.trimLogsBeforeStmt, trimLogsBefore, arg.Before)
 }

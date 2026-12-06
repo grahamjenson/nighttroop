@@ -27,9 +27,9 @@ import (
 	"nighttroop.t1d.nz/utils/settings"
 )
 
-// applePush is a push Apple's push service was sent
+// applePush is a push Apple's push service was sent, with its interruption level
 type applePush struct {
-	Token, CollapseID, Title, Body string
+	Token, CollapseID, Title, Body, Level string
 }
 
 // fakeApple is Apple's push service: it keeps each push, answers with status, and waits for hold, if there is one
@@ -52,6 +52,7 @@ func newFakeApple(t *testing.T) *fakeApple {
 		var payload struct {
 			APS struct {
 				Alert push.Alert `json:"alert"`
+				Level string     `json:"interruption-level"`
 			} `json:"aps"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&payload)
@@ -61,7 +62,7 @@ func newFakeApple(t *testing.T) *fakeApple {
 		fake.mu.Lock()
 		defer fake.mu.Unlock()
 		fake.pushes = append(fake.pushes, applePush{Token: strings.TrimPrefix(r.URL.Path, "/3/device/"), CollapseID: r.Header.Get("apns-collapse-id"),
-			Title: payload.APS.Alert.Title, Body: payload.APS.Alert.Body})
+			Title: payload.APS.Alert.Title, Body: payload.APS.Alert.Body, Level: payload.APS.Level})
 		w.WriteHeader(fake.status)
 	}))
 	server.EnableHTTP2 = true
@@ -113,28 +114,33 @@ func (r *rig) credential() {
 	require.NoError(r.t, err)
 }
 
-// pushed are the pushed alarm events of the rig's time, all the first identity's, as "alarm details"
+// pushed are the alarm transitions of the rig's time that were pushed, all the first identity's, as "alarm
+// push_notification_json"
 func (r *rig) pushed() []string {
-	events, err := db.AlarmEvents(r.t.Context(), r.db, r.now.UnixMilli(), r.now.UnixMilli()+1, nil, 100)
+	rows, err := db.AlarmTransitions(r.t.Context(), r.alarms, r.site, r.now.UnixMilli(), r.now.UnixMilli()+1, nil, 100)
 	require.NoError(r.t, err)
 	var all []string
-	for _, event := range events {
-		if event.Kind == db.AlarmPushed {
-			require.Equal(r.t, r.identities()[0].ID, event.IdentityID)
-			all = append(all, event.AlarmType+" "+*event.DetailsJson)
+	for _, row := range rows {
+		if row.PushNotificationAt != nil {
+			require.Equal(r.t, r.identities()[0].ID, row.IdentityID)
+			require.Equal(r.t, r.now.UnixMilli(), *row.PushNotificationAt)
+			all = append(all, row.AlarmType+" "+*row.PushNotificationJson)
 		}
 	}
 	return all
 }
 
 // An urgent low that starts, repeats and clears is pushed each time to the identity's app that shows alarms, and to
-// no other app or identity, with one collapse ID, so each push takes the place of the last, and each is recorded
+// no other app or identity, with one collapse ID, so each push takes the place of the last, and each is recorded. Each
+// says the reading that set the alarm off, repeated it or cleared it, in the site's units. Its start and repeat are
+// critical alerts, and its clear is not.
 func TestAnAlarmIsPushedAsItStartsRepeatsAndClears(t *testing.T) {
 	apple := newFakeApple(t)
 	r, _, registration := pushRig(t)
 	r.credential()
-	row := func(kind, collapseID string) string {
-		packed, err := json.Marshal(db.AlarmPushedDetails{RegistrationID: registration, App: "t1dcarer", Notification: kind, CollapseID: collapseID})
+	row := func(kind, collapseID string, mgdl float64) string {
+		packed, err := json.Marshal(db.PushNotification{Notification: kind, CollapseID: collapseID,
+			Sends: []db.PushSend{{RegistrationID: registration, App: "t1dcarer"}}, ReadingMgdl: &mgdl})
 		require.NoError(t, err)
 		return "urgent_low " + string(packed)
 	}
@@ -150,8 +156,8 @@ func TestAnAlarmIsPushedAsItStartsRepeatsAndClears(t *testing.T) {
 	require.Len(t, sent, 1)
 	id := sent[0].CollapseID
 	require.Len(t, id, 32)
-	require.Equal(t, applePush{Token: carerToken, CollapseID: id, Title: "Urgent low", Body: "The alarm started on " + r.site + "."}, sent[0])
-	require.Equal(t, []string{row("started", id)}, r.pushed())
+	require.Equal(t, applePush{Token: carerToken, CollapseID: id, Title: "Urgent low", Body: "Glucose 2.8 mmol/L. The alarm started on " + r.site + ".", Level: "critical"}, sent[0])
+	require.Equal(t, []string{row("started", id, 50)}, r.pushed())
 	t.Log(r.pushed()[0])
 	require.NotContains(t, r.pushed()[0], carerToken)
 
@@ -161,14 +167,14 @@ func TestAnAlarmIsPushedAsItStartsRepeatsAndClears(t *testing.T) {
 	require.Len(t, apple.sent(), 1)
 	r.now = r.now.Add(time.Minute)
 	r.check(true)
-	require.Equal(t, applePush{Token: carerToken, CollapseID: id, Title: "Urgent low", Body: "The alarm is still active on " + r.site + "."}, apple.sent()[1])
-	require.Equal(t, []string{row("repeated", id)}, r.pushed())
+	require.Equal(t, applePush{Token: carerToken, CollapseID: id, Title: "Urgent low", Body: "Glucose 2.8 mmol/L. The alarm is still active on " + r.site + ".", Level: "critical"}, apple.sent()[1])
+	require.Equal(t, []string{row("repeated", id, 50)}, r.pushed())
 
 	r.now = r.now.Add(time.Minute)
 	r.reading(100)
 	r.check(false)
-	require.Equal(t, applePush{Token: carerToken, CollapseID: id, Title: "Urgent low cleared", Body: "The alarm cleared on " + r.site + "."}, apple.sent()[2])
-	require.Equal(t, []string{row("cleared", id)}, r.pushed())
+	require.Equal(t, applePush{Token: carerToken, CollapseID: id, Title: "Urgent low cleared", Body: "Glucose 5.5 mmol/L. The alarm cleared on " + r.site + "."}, apple.sent()[2])
+	require.Equal(t, []string{row("cleared", id, 100)}, r.pushed())
 
 	// The alarm's next time active has a collapse ID of its own, so it does not take the place of "cleared"
 	r.now = r.now.Add(10 * time.Minute)
@@ -194,6 +200,29 @@ func TestAnAlarmIsNotPushedWithNoCredential(t *testing.T) {
 	require.Len(t, r.check(false), 1)
 	require.Empty(t, apple.sent())
 	require.Empty(t, r.pushed())
+}
+
+// An identity that turns its alarm pushes off is pushed nothing, on any app, but its alarm still alerts and notifies
+// its clients; turned on again, the alarm's next repeat is pushed
+func TestAnIdentityCanTurnItsAlarmPushesOff(t *testing.T) {
+	apple := newFakeApple(t)
+	r, identity, _ := pushRig(t)
+	r.credential()
+	pushes := func(on bool) {
+		require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity, SiteID: r.site,
+			SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}, Notifications: settings.Notifications{Enabled: new(on)}})}))
+	}
+	pushes(false)
+	r.reading(50)
+	require.Equal(t, notified(alarms.Started, alarms.UrgentLow, r.now), r.check(false)[identity].Notifications)
+	require.Empty(t, apple.sent())
+	require.Empty(t, r.pushed())
+
+	pushes(true)
+	r.now = r.now.Add(5 * time.Minute)
+	r.check(true)
+	require.Len(t, apple.sent(), 1)
+	require.Equal(t, "Glucose 2.8 mmol/L. The alarm is still active on "+r.site+".", apple.sent()[0].Body)
 }
 
 // Alarm pushes leave half the site's push limit for Loop's remote commands: with only that half left, an alarm is not

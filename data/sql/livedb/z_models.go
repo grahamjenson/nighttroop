@@ -4,20 +4,6 @@
 
 package livedb
 
-import (
-	"nighttroop.t1d.nz/utils/alarms"
-)
-
-type Alarm struct {
-	SiteID       string
-	IdentityID   int64
-	Type         alarms.Type
-	ActiveSince  int64
-	NotifiedAt   int64
-	SnoozedUntil int64
-	Alerting     bool
-}
-
 type Connection struct {
 	ID         int64
 	SiteID     string

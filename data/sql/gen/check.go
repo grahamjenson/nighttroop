@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	_ "modernc.org/sqlite"
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/gen"
 	"nighttroop.t1d.nz/data/sql/jobsdb"
@@ -56,6 +57,11 @@ func main() {
 		log.Fatalf("%sfailed to create logs DB: %v %s", topwrapper, err, bottomwrapper)
 	}
 
+	alarmsDB, err := alarmsdb.NewDB(ctx, &config)
+	if err != nil {
+		log.Fatalf("%sfailed to create alarms DB: %v %s", topwrapper, err, bottomwrapper)
+	}
+
 	liveDB, err := livedb.NewDB(ctx, &config)
 	if err != nil {
 		log.Fatalf("%sfailed to create live DB: %v %s", topwrapper, err, bottomwrapper)
@@ -85,6 +91,9 @@ func main() {
 	if err := executeAllQueries(ctx, logsDB.Queries); err != nil {
 		log.Fatalf("%sfailed to create logs DB: %v %s", topwrapper, err, bottomwrapper)
 	}
+	if err := executeAllQueries(ctx, alarmsDB.Queries); err != nil {
+		log.Fatalf("%sfailed to create alarms DB: %v %s", topwrapper, err, bottomwrapper)
+	}
 	if err := executeAllQueries(ctx, liveDB.Queries); err != nil {
 		log.Fatalf("%sfailed to create live DB: %v %s", topwrapper, err, bottomwrapper)
 	}
@@ -95,7 +104,7 @@ func main() {
 	for _, dbi := range []interface {
 		Name() string
 		GetRawDB() *sql.DB
-	}{siteDB, controlDB, jobsDB, logsDB, liveDB} {
+	}{siteDB, controlDB, jobsDB, logsDB, alarmsDB, liveDB} {
 		if err := assertAllTablesStrict(dbi.GetRawDB()); err != nil {
 			log.Fatalf("%s%s DB: %v %s", topwrapper, dbi.Name(), err, bottomwrapper)
 		}
@@ -123,6 +132,10 @@ func main() {
 		log.Fatalf("%scheck migrate down logs DB failed: %v %s", topwrapper, err, bottomwrapper)
 	}
 
+	if err := checkMigrateDownDB(alarmsDB); err != nil {
+		log.Fatalf("%scheck migrate down alarms DB failed: %v %s", topwrapper, err, bottomwrapper)
+	}
+
 	if err := checkMigrateDownDB(liveDB); err != nil {
 		log.Fatalf("%scheck migrate down live DB failed: %v %s", topwrapper, err, bottomwrapper)
 	}
@@ -145,6 +158,7 @@ func main() {
 		{"control", controldb.Migrations, controldb.OpenSqliteDB},
 		{"jobs", jobsdb.Migrations, jobsdb.OpenSqliteDB},
 		{"logs", logsdb.Migrations, logsdb.OpenSqliteDB},
+		{"alarms", alarmsdb.Migrations, alarmsdb.OpenSqliteDB},
 		{"live", livedb.Migrations, livedb.OpenSqliteDB},
 	} {
 		if err := gen.LintMigrations(d.migrations); err != nil {
@@ -377,24 +391,4 @@ func executeQuery(ctx context.Context, fn reflect.Value) error {
 	}
 
 	return nil
-}
-
-func isQueryMethod(t reflect.Type) bool {
-	contextType := reflect.TypeOf((*context.Context)(nil)).Elem()
-
-	if t.NumIn() < 1 || t.NumIn() > 2 {
-		return false
-	}
-
-	// First argument must always be context.Context.
-	if t.In(0) != contextType {
-		return false
-	}
-
-	// Optional second argument must be a params struct.
-	if t.NumIn() == 2 && t.In(1).Kind() != reflect.Struct {
-		return false
-	}
-
-	return true
 }

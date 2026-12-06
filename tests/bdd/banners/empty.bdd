@@ -1,0 +1,24 @@
+// Site Banners with no banner says so, in place of a table with only its header
+GOTO {{ .control_url }}/login
+ASSERT_STATUS 200
+INPUT #control--login--name admin
+INPUT #control--login--password password
+TYPE #control--login--otp-1 123123
+ASSERT_VISIBLE #control--nav--logo
+GOTO {{ .control_url }}/banners
+ASSERT_STATUS 200
+ASSERT_VISIBLE #control--banners--empty >> text=No banners.
+SCREENSHOT no_banners
+
+// The line goes when a banner is added
+INPUT #control--banners--add--message Nighttroop is down for an hour on Sunday.
+CLICK #control--banners--add--submit
+ASSERT_STATUS 201
+ASSERT_VISIBLE #control--banners--table tr:has-text("down for an hour")
+ASSERT_NOT_VISIBLE #control--banners--empty
+
+// And comes back when the last banner is deleted
+CLICK_ASKS #control--banners--table tr:has-text("down for an hour") button
+CLICK #confirm--ok
+ASSERT_TEXT_VISIBLE The banner was deleted.
+ASSERT_VISIBLE #control--banners--empty >> text=No banners.

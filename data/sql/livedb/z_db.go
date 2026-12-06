@@ -24,26 +24,14 @@ func New(db DBTX) *Queries {
 func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	q := Queries{db: db}
 	var err error
-	if q.alarmSiteIDsStmt, err = db.PrepareContext(ctx, alarmSiteIDs); err != nil {
-		return nil, fmt.Errorf("error preparing query AlarmSiteIDs: %w", err)
-	}
 	if q.closeConnectionStmt, err = db.PrepareContext(ctx, closeConnection); err != nil {
 		return nil, fmt.Errorf("error preparing query CloseConnection: %w", err)
 	}
 	if q.createResourceReadingStmt, err = db.PrepareContext(ctx, createResourceReading); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateResourceReading: %w", err)
 	}
-	if q.deleteAlarmStmt, err = db.PrepareContext(ctx, deleteAlarm); err != nil {
-		return nil, fmt.Errorf("error preparing query DeleteAlarm: %w", err)
-	}
 	if q.deleteResourceReadingsBeforeStmt, err = db.PrepareContext(ctx, deleteResourceReadingsBefore); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteResourceReadingsBefore: %w", err)
-	}
-	if q.getIdentityAlarmStmt, err = db.PrepareContext(ctx, getIdentityAlarm); err != nil {
-		return nil, fmt.Errorf("error preparing query GetIdentityAlarm: %w", err)
-	}
-	if q.identityAlarmsStmt, err = db.PrepareContext(ctx, identityAlarms); err != nil {
-		return nil, fmt.Errorf("error preparing query IdentityAlarms: %w", err)
 	}
 	if q.latestResourceReadingStmt, err = db.PrepareContext(ctx, latestResourceReading); err != nil {
 		return nil, fmt.Errorf("error preparing query LatestResourceReading: %w", err)
@@ -54,28 +42,11 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.resourceReadingsSinceStmt, err = db.PrepareContext(ctx, resourceReadingsSince); err != nil {
 		return nil, fmt.Errorf("error preparing query ResourceReadingsSince: %w", err)
 	}
-	if q.siteAlarmsStmt, err = db.PrepareContext(ctx, siteAlarms); err != nil {
-		return nil, fmt.Errorf("error preparing query SiteAlarms: %w", err)
-	}
-	if q.snoozeAlarmStmt, err = db.PrepareContext(ctx, snoozeAlarm); err != nil {
-		return nil, fmt.Errorf("error preparing query SnoozeAlarm: %w", err)
-	}
-	if q.snoozedAlertingSiteIDsStmt, err = db.PrepareContext(ctx, snoozedAlertingSiteIDs); err != nil {
-		return nil, fmt.Errorf("error preparing query SnoozedAlertingSiteIDs: %w", err)
-	}
-	if q.upsertAlarmStmt, err = db.PrepareContext(ctx, upsertAlarm); err != nil {
-		return nil, fmt.Errorf("error preparing query UpsertAlarm: %w", err)
-	}
 	return &q, nil
 }
 
 func (q *Queries) Close() error {
 	var err error
-	if q.alarmSiteIDsStmt != nil {
-		if cerr := q.alarmSiteIDsStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing alarmSiteIDsStmt: %w", cerr)
-		}
-	}
 	if q.closeConnectionStmt != nil {
 		if cerr := q.closeConnectionStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing closeConnectionStmt: %w", cerr)
@@ -86,24 +57,9 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing createResourceReadingStmt: %w", cerr)
 		}
 	}
-	if q.deleteAlarmStmt != nil {
-		if cerr := q.deleteAlarmStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing deleteAlarmStmt: %w", cerr)
-		}
-	}
 	if q.deleteResourceReadingsBeforeStmt != nil {
 		if cerr := q.deleteResourceReadingsBeforeStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing deleteResourceReadingsBeforeStmt: %w", cerr)
-		}
-	}
-	if q.getIdentityAlarmStmt != nil {
-		if cerr := q.getIdentityAlarmStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing getIdentityAlarmStmt: %w", cerr)
-		}
-	}
-	if q.identityAlarmsStmt != nil {
-		if cerr := q.identityAlarmsStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing identityAlarmsStmt: %w", cerr)
 		}
 	}
 	if q.latestResourceReadingStmt != nil {
@@ -119,26 +75,6 @@ func (q *Queries) Close() error {
 	if q.resourceReadingsSinceStmt != nil {
 		if cerr := q.resourceReadingsSinceStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing resourceReadingsSinceStmt: %w", cerr)
-		}
-	}
-	if q.siteAlarmsStmt != nil {
-		if cerr := q.siteAlarmsStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing siteAlarmsStmt: %w", cerr)
-		}
-	}
-	if q.snoozeAlarmStmt != nil {
-		if cerr := q.snoozeAlarmStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing snoozeAlarmStmt: %w", cerr)
-		}
-	}
-	if q.snoozedAlertingSiteIDsStmt != nil {
-		if cerr := q.snoozedAlertingSiteIDsStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing snoozedAlertingSiteIDsStmt: %w", cerr)
-		}
-	}
-	if q.upsertAlarmStmt != nil {
-		if cerr := q.upsertAlarmStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing upsertAlarmStmt: %w", cerr)
 		}
 	}
 	return err
@@ -180,39 +116,23 @@ func (q *Queries) queryRow(ctx context.Context, stmt *sql.Stmt, query string, ar
 type Queries struct {
 	db                               DBTX
 	tx                               *sql.Tx
-	alarmSiteIDsStmt                 *sql.Stmt
 	closeConnectionStmt              *sql.Stmt
 	createResourceReadingStmt        *sql.Stmt
-	deleteAlarmStmt                  *sql.Stmt
 	deleteResourceReadingsBeforeStmt *sql.Stmt
-	getIdentityAlarmStmt             *sql.Stmt
-	identityAlarmsStmt               *sql.Stmt
 	latestResourceReadingStmt        *sql.Stmt
 	openConnectionStmt               *sql.Stmt
 	resourceReadingsSinceStmt        *sql.Stmt
-	siteAlarmsStmt                   *sql.Stmt
-	snoozeAlarmStmt                  *sql.Stmt
-	snoozedAlertingSiteIDsStmt       *sql.Stmt
-	upsertAlarmStmt                  *sql.Stmt
 }
 
 func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 	return &Queries{
 		db:                               tx,
 		tx:                               tx,
-		alarmSiteIDsStmt:                 q.alarmSiteIDsStmt,
 		closeConnectionStmt:              q.closeConnectionStmt,
 		createResourceReadingStmt:        q.createResourceReadingStmt,
-		deleteAlarmStmt:                  q.deleteAlarmStmt,
 		deleteResourceReadingsBeforeStmt: q.deleteResourceReadingsBeforeStmt,
-		getIdentityAlarmStmt:             q.getIdentityAlarmStmt,
-		identityAlarmsStmt:               q.identityAlarmsStmt,
 		latestResourceReadingStmt:        q.latestResourceReadingStmt,
 		openConnectionStmt:               q.openConnectionStmt,
 		resourceReadingsSinceStmt:        q.resourceReadingsSinceStmt,
-		siteAlarmsStmt:                   q.siteAlarmsStmt,
-		snoozeAlarmStmt:                  q.snoozeAlarmStmt,
-		snoozedAlertingSiteIDsStmt:       q.snoozedAlertingSiteIDsStmt,
-		upsertAlarmStmt:                  q.upsertAlarmStmt,
 	}
 }

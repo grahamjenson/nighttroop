@@ -17,7 +17,6 @@ import (
 
 	"nighttroop.t1d.nz/server"
 	"nighttroop.t1d.nz/tests/dsl/flow"
-	"nighttroop.t1d.nz/utils"
 	"nighttroop.t1d.nz/utils/testutils"
 )
 
@@ -140,8 +139,17 @@ func runFuzzTest(t *testing.T, name string, router http.Handler, path, body stri
 }
 
 func mutateBody(body map[string]any, r *rand.Rand, modifications int) map[string]any {
-	body, _ = mutateObject(utils.DeepCloneMap(body), r, modifications)
+	body, _ = mutateObject(deepCloneMap(body), r, modifications)
 	return body
+}
+
+// deepCloneMap is a copy of m that shares nothing with it, or an empty map when m is not JSON
+func deepCloneMap(m map[string]any) map[string]any {
+	clone := map[string]any{}
+	if b, err := json.Marshal(m); err == nil {
+		_ = json.Unmarshal(b, &clone)
+	}
+	return clone
 }
 
 func mutateObject(body map[string]any, r *rand.Rand, modifications int) (map[string]any, int) {

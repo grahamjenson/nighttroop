@@ -36,21 +36,18 @@ func withSiteDB(t *testing.T, cfg *config.ServerConfig) {
 	require.NoError(t, os.WriteFile(path, []byte("a site DB"), 0o600))
 }
 
-// Only a production server with no control admin is refused: without ALLOW_SETUP, or with site DBs, which a new server
-// does not have. A server that is set up always starts, and so does every other mode.
+// Only a production server with no control admin and site DBs is refused, as a new server has no site DBs. A server
+// that is set up always starts, and so does every other mode.
 func TestRefuseSetup(t *testing.T) {
 	tests := []struct {
-		name                         string
-		mode                         consts.ServerMode
-		allowSetup, setupDone, sites bool
-		refused                      string
+		name             string
+		mode             consts.ServerMode
+		setupDone, sites bool
+		refused          string
 	}{
-		{name: "a new server, allowed", mode: consts.Production, allowSetup: true},
-		{name: "a server with no data, not allowed", mode: consts.Production, refused: "ALLOW_SETUP is not true"},
+		{name: "a new server", mode: consts.Production},
 		{name: "site DBs and a new control DB", mode: consts.Production, sites: true, refused: "1 site DBs are there"},
-		{name: "site DBs and a new control DB, allowed", mode: consts.Production, allowSetup: true, sites: true, refused: "1 site DBs are there"},
 		{name: "a server that is set up", mode: consts.Production, setupDone: true, sites: true},
-		{name: "a server that is set up, with ALLOW_SETUP left on", mode: consts.Production, setupDone: true, allowSetup: true, sites: true},
 		{name: "a server that is set up and has no site", mode: consts.Production, setupDone: true},
 		{name: "development", mode: consts.Development, sites: true},
 		{name: "staging", mode: consts.Staging, sites: true},
@@ -59,7 +56,7 @@ func TestRefuseSetup(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := productionConfig(t)
-			cfg.Mode, cfg.AllowSetup = tt.mode, tt.allowSetup
+			cfg.Mode = tt.mode
 			if tt.sites {
 				withSiteDB(t, cfg)
 			}
@@ -74,8 +71,8 @@ func TestRefuseSetup(t *testing.T) {
 	}
 }
 
-// A production server whose data folder is empty, as a volume that is not mounted, does not start in setup: with S3
-// its control DB is restored from its replica, and without one it starts only when ALLOW_SETUP says it is new
+// A production server whose data folder is empty, as a volume that is not mounted, restores its control DB from its
+// replica in S3, and starts set up. With no replica it is new, and starts in setup.
 func TestProductionServerWithNoData(t *testing.T) {
 	noPage := func(_ context.Context, _ page.Level, message string, _ ...any) { t.Fatalf("paged: %s", message) }
 	open := func(t *testing.T, cfg *config.ServerConfig, control *replica.Replica) (*db.ControlDB, error) {
@@ -87,34 +84,20 @@ func TestProductionServerWithNoData(t *testing.T) {
 		return controlDB, err
 	}
 
-	t.Run("a new server with ALLOW_SETUP starts in setup", func(t *testing.T) {
-		cfg := productionConfig(t)
-		cfg.AllowSetup = true
-		controlDB, err := open(t, cfg, nil)
-		require.NoError(t, err)
-		require.NotEmpty(t, controlDB.SetupCode())
-	})
-	t.Run("without S3 it does not start, and says what to do", func(t *testing.T) {
-		cfg := productionConfig(t)
-		for range 2 { // the control DB the first start made does not let the next start in
-			_, err := open(t, cfg, nil)
-			require.ErrorContains(t, err, "ALLOW_SETUP is not true: the server does not start in setup")
-			require.ErrorContains(t, err, "DATA_DIR is not its volume")
-			require.ErrorContains(t, err, "If the server is new, set ALLOW_SETUP=true")
-		}
-	})
-	t.Run("site DBs with a new control DB do not start, with ALLOW_SETUP too", func(t *testing.T) {
-		cfg := productionConfig(t)
-		cfg.AllowSetup = true
-		withSiteDB(t, cfg)
-		_, err := open(t, cfg, nil)
-		require.ErrorContains(t, err, "1 site DBs are there: the server does not start")
-	})
-	t.Run("with S3 and no replica it does not start, and replicates nothing", func(t *testing.T) {
+	t.Run("with S3 and no replica it is new, and starts in setup", func(t *testing.T) {
 		cfg, s3 := testutils.ReplicatedConfig(t)
 		cfg.Mode = consts.Production
+		controlDB, err := open(t, cfg, replica.New(cfg, s3))
+		require.NoError(t, err)
+		require.False(t, controlDB.SetupDone())
+		require.NotEmpty(t, controlDB.SetupCode())
+	})
+	t.Run("site DBs with a new control DB do not start, and replicate nothing", func(t *testing.T) {
+		cfg, s3 := testutils.ReplicatedConfig(t)
+		cfg.Mode = consts.Production
+		withSiteDB(t, cfg)
 		_, err := open(t, cfg, replica.New(cfg, s3))
-		require.ErrorContains(t, err, "ALLOW_SETUP is not true")
+		require.ErrorContains(t, err, "1 site DBs are there: the server does not start")
 		require.Empty(t, testutils.ControlReplicaFiles(t, cfg, s3), "a new control DB is not replicated")
 	})
 	t.Run("with S3 its control DB is restored, and it starts set up", func(t *testing.T) {

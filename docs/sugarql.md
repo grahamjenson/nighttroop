@@ -9,22 +9,6 @@ unknown at one time. The code is in `utils/sugarql`. The engine keeps no state a
 | Reasons that the Review page suggests | `utils/reasons` | [Suggested reasons](#suggested-reasons) |
 | Interventions report | `ChainRules` in `utils/sugarql/catalog.go` | [Interventions report](#interventions-report) |
 
-```mermaid
-flowchart TD
-    ruleText["Rule string"] -->|"Parse"| query["Query structs"]
-    query --> ask["Ask at one time"]
-    series["Series: values of the site"] --> ask
-    ask --> has{"Metric has a value?"}
-    has -->|"yes"| compare["Compare: true or false"]
-    has -->|"no, an event"| isFalse["False"]
-    has -->|"no, a state"| unknown["Unknown"]
-    compare --> join["Join with and, or, not"]
-    isFalse --> join
-    unknown --> join
-    join --> answer["Answer: true, false or unknown"]
-    answer --> onlyTrue["Only true starts an alarm"]
-```
-
 ## Metrics: events and states
 
 A `Series` holds the values of a site from one time to another: 31 days at most. Each value is of a metric, at a
@@ -155,7 +139,6 @@ below.
 | `count` | | 0 to 44640, whole | `count` |
 | `number` | | -1e9 to 1e9 | A metric with no type |
 | `text` | | Text | The value of a label |
-
 
 A value that is not in its type is an error:
 

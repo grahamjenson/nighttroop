@@ -117,6 +117,8 @@ ASSERT_NOT_VISIBLE #site--settings--nightscout-connector--state-synced
 ASSERT_VISIBLE #site--settings--nightscout-connector--advice >> text=Nighttroop cannot reach that address
 SCREENSHOT connector_first_sync_failed
 
+// A refused Delete is a toast, not the connector's form swapped for the error
+ASSERT_VISIBLE #site--settings--nightscout-connector--delete[hx-status\:4xx="target:#toaster swap:beforeend"][hx-status\:5xx="target:#toaster swap:beforeend"]
 // Deleting a connector leaves the page in place, and the connector is a tile to add again
 CLICK #site--settings--nightscout-connector--delete
 ASSERT_TEXT_VISIBLE Connector Deleted

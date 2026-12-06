@@ -1,18 +1,5 @@
 # Retention: hot rows and cold days
 
-```mermaid
-flowchart LR
-    write["An app or a person writes a record"] --> hot["Hot rows: the tables"]
-    hot -- "The site job packages the day" --> cold["cold_days"]
-    hot -- "Older than the hot days" --> deleted["The row is deleted"]
-    hot --> api["Nightscout API"]
-    cold --> api
-    hot --> reports["Reports"]
-    cold --> reports
-    hot --> pages["Data pages"]
-    cold --> storage["Cold Storage page"]
-```
-
 | Word | Meaning |
 | --- | --- |
 | **Hot row** | One row for each record, as the app sent it. |
@@ -23,6 +10,8 @@ flowchart LR
 - The site job packages each site before its backup, at most every hour. It then deletes rows and thins.
 - A day is packaged after it ends, and again when its rows change. A cold day is kept for the life of the site.
 - A row is deleted only if its cold day was written after the row was last written.
+- The alarm machines and their transitions are not in the site DB, and are not packaged. The alarms DB keeps a
+  transition 90 days. See [docs/alarms.md](alarms.md#retention).
 
 ## What reads rows and what reads cold days
 
@@ -31,7 +20,6 @@ flowchart LR
 | Nightscout API | Rows | `entries` and `treatments` made from cold days ([What apps get](#what-apps-get)) |
 | Reports, summaries | Cold days for a day that ended before yesterday (UTC). Rows for a later day, and for a day written since the last package. | Cold days |
 | Data pages | Rows | Nothing. Each page says so, with a link to Reports. |
-| Alarm Events page | Rows and cold days | Cold days |
 | Cold Storage page (a site admin, read only) | Cold days | Cold days |
 
 - Report rules: `REQUIREMENTS.md`, [Days built when read](../REQUIREMENTS.md#days-built-when-read).
@@ -54,7 +42,6 @@ flowchart LR
 | `activities`, `temp_targets`, `notification_events` | 31 | Events | An activity, temp target or note: no wait. Others: after the wait. | |
 | `profile_switches` | 31 | Events, each with its profile | After the wait | The newest with no end, before the hot days. One with an end in the hot days. |
 | `event_groups` (a treatment) | 31 | One entry with its event | With its events | The newest AAPS running mode (`OpenAPS Offline`) with no end. One with an end in the hot days. |
-| `alarm_events` | 7, or `RETENTION_HOT_DAYS` if less | Its own cold day, `alarm_events` | No wait | An open `alarm` row |
 | `loop_settings` | | Not packaged | When no record refers to a set ([docs/loop_settings.md](loop_settings.md#thinning)) | Each app's last seen set |
 | `food_presets`, `profile_presets`, `general_settings` | | Not packaged | Never | |
 
@@ -85,7 +72,6 @@ targets, profile switches, site and sensor changes.
 - Each day also has what was in force at its start (`in_force`): the profile switches not ended, and the newest temp
   target if it is not over. Thus each cold day is read alone.
 - A profile switch keeps its profile. This is about 0.3 to 0.5 KB a day (an estimate).
-- `alarm_events` rules: `REQUIREMENTS.md`, [Alarm events](../REQUIREMENTS.md#alarm-events).
 
 ## Packaging
 
@@ -105,21 +91,6 @@ in `data/db/package.go`.
 
 ## When a row is deleted
 
-```mermaid
-flowchart TD
-    off{"Is RETENTION_DELETE_ROWS false?"} -- Yes --> stay["The row stays"]
-    off -- No --> old{"Is the row older than its hot days?"}
-    old -- No --> stay
-    old -- Yes --> packaged{"Was its cold day written after the row?"}
-    packaged -- No --> stay
-    packaged -- Yes --> kept{"Is it a row that is kept?"}
-    kept -- Yes --> stay
-    kept -- No --> wait{"Does it wait 24 hours?"}
-    wait -- No --> gone["The row is deleted"]
-    wait -- "Yes, and the cold day is 24 hours old" --> gone
-    wait -- "Yes, and the cold day is newer" --> later["A later run deletes it"]
-```
-
 - The rows that are kept, and the rows that wait, are in [The policy of each table](#the-policy-of-each-table).
 - The cold day of a treatment or event row is the day's `events` cold day. It is written last, after the series.
 - The 24-hour wait (`db.PackagedSettle`) is there because a backfill writes the rows of a day over some runs.
@@ -132,14 +103,13 @@ flowchart TD
 ## Limits
 
 - `RETENTION_HOT_DAYS`: default 31, minimum 3, one number for all sites.
-- The body of a cold day is at most 16384 bytes packed: some thousands of events, or some hundreds of alarm events.
+- The body of a cold day is at most 16384 bytes packed: some thousands of events.
 - If a day has more, the cold day keeps the most important, and says how many it does not have (`dropped`). The
   server logs a warning. The rows of all of them are deleted.
 
 | Cold day | Kept first |
 | --- | --- |
 | `events` | What was in force; food and insulin a person gave; a meter reading or a reading with a note; a profile switch or a temp target; a treatment with no event; an activity; a notification |
-| `alarm_events` | The `alarm` and `snoozed` events, the loudest alarm first; then each push |
 
 In one group, the oldest are kept first.
 
@@ -173,7 +143,7 @@ In one group, the oldest are kept first.
 | Each device status | By [Thinning](#thinning-step-6) | IOB, COB, reservoir and batteries are series |
 | The app's own IDs of a treatment | When deleted | No app we know uploads again after a month |
 | Which app and device made an event | When deleted | The identity is kept |
-| The events over the [limit](#limits) of a day | When packaged | A day holds some thousands of events, and some hundreds of alarm events |
+| The events over the [limit](#limits) of a day | When packaged | A day holds some thousands of events |
 
 Nothing a person entered is lost, unless a day is over the limit.
 
@@ -226,19 +196,16 @@ The site job thins after it packages:
 | Setting | Doc |
 | --- | --- |
 | `RETENTION_HOT_DAYS`, `RETENTION_DELETE_ROWS` | [docs/config.md](config.md#logs-and-alerts) |
-| 7 hot days of alarm events | `retention.AlarmEventsHotDays` (not a setting) |
 
 | Code | What |
 | --- | --- |
 | `data/retention` | The policies, and the bytes of a cold day: version, shape, `PackGrid`, `PackEvents` |
-| `data/db/package.go`, `package_events.go`, `alarm_events.go` | Packaging and the delete of rows |
+| `data/db/package.go`, `package_events.go` | Packaging and the delete of rows |
 | `data/db/cold_glucose.go`, `cold_automatic_doses.go`, `cold_series.go` | The readers of cold days |
 
 - A cold day says its own version and shape in its first bytes. To change the form, add a version. Never change what
   an old version means.
 - A body the code does not know is an error.
-- A cold day of alarm events written before `duration_ms` has events of kinds the reader does not give. There is no
-  converter: no production server has such a day.
 
 ## Not built
 

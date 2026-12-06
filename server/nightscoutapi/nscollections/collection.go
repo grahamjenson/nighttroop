@@ -436,8 +436,11 @@ func (c Collection[NS, DM]) merged(stored *DM, data map[string]any, siteContext 
 	}
 	storedDocument := c.document(stored, withoutSiteDB(siteContext))
 	document := storedDocument.Fields(false)
-	if minutes, ok := storedDocument.Fields(true)["duration"]; ok {
-		document["duration"] = minutes
+	// Only a model with a V3 is written another way for API v3, so only its document is made again for its duration
+	if _, forV3 := any(&model).(interface{ V3() any }); forV3 {
+		if minutes, ok := storedDocument.Fields(true)["duration"]; ok {
+			document["duration"] = minutes
+		}
 	}
 	document = mergeFields(document, data, aliases, glucose, defaultUnits)
 	err := utils.ConvertViaJSON(document, &model)

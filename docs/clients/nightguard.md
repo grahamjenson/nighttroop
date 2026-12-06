@@ -27,17 +27,6 @@ alarms and a few care actions. It polls API v3, with API v1 as the fallback.
 
 ## Authentication
 
-```mermaid
-flowchart TD
-    A["GET /api/v3/version, no token"] -->|2xx| B[Use v3]
-    A -->|404 or 405| C["Use v1: ?token= in the query"]
-    A -->|other| D[Read fails]
-    B --> E["Get JWT: /api/v2/authorization/request/token=..."]
-    E --> F[Send request with Bearer JWT]
-    F -->|401| G["Get new JWT, try one time"]
-    F -->|"GET: 404, 405, timeout, no connection"| C
-```
-
 - Nightguard caches the version check for each server for the life of the app. The "force v1" setting sends
   everything to v1.
 - v3: the JWT is from `GET /api/v2/authorization/request/token=<token>`, sent as `Authorization: Bearer <jwt>`.

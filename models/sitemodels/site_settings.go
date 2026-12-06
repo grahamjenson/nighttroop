@@ -41,6 +41,10 @@ type Settings struct {
 	AlarmDeviceBatteryLowDevice  *string `json:"alarm_device_battery_low_device"`
 	AlarmDeviceBatteryLowPercent *string `json:"alarm_device_battery_low_percent"`
 	AlarmDeviceBatteryLowMinutes *string `json:"alarm_device_battery_low_minutes"`
+	// AlarmWakeUrgentEnabled has an urgent alarm end the snoozes of its side, low or high, as it starts
+	AlarmWakeUrgentEnabled *string `json:"alarm_wake_urgent_enabled"`
+	// NotificationsEnabled pushes the alarms to each app the identity registered, on by default
+	NotificationsEnabled *string `json:"notifications_enabled"`
 	// Devices are the names of the devices that sent a status lately, which the alarm's device is chosen from
 	Devices []string `json:"devices,omitempty"`
 
@@ -77,5 +81,6 @@ func (s *Settings) Fields() map[string]**string {
 		"alarm_no_data_enabled": &s.AlarmNoDataEnabled, "alarm_no_data_minutes": &s.AlarmNoDataMinutes,
 		"alarm_device_battery_low_enabled": &s.AlarmDeviceBatteryLowEnabled, "alarm_device_battery_low_device": &s.AlarmDeviceBatteryLowDevice,
 		"alarm_device_battery_low_percent": &s.AlarmDeviceBatteryLowPercent, "alarm_device_battery_low_minutes": &s.AlarmDeviceBatteryLowMinutes,
+		"alarm_wake_urgent_enabled": &s.AlarmWakeUrgentEnabled, "notifications_enabled": &s.NotificationsEnabled,
 	}
 }

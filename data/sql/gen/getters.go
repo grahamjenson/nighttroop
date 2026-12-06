@@ -1,8 +1,8 @@
 //go:build ignore
 
 // getters writes z_getters.go in a sqlc folder: a Get and Set method for the fields of the
-// table models in z_models.go and of the ...Params structs in the query files. It reads the
-// structs sqlc wrote, so each method has the exact type sqlc chose, overrides included.
+// table models in z_models.go. It reads the structs sqlc wrote, so each method has the exact
+// type sqlc chose, overrides included.
 //
 // It writes only the methods whose name the hand-written code has, as most fields are only ever
 // read as fields. To use one that is not there yet, write the call and run go generate.
@@ -39,11 +39,7 @@ func main() {
 }
 
 func writeGetters(folder string) error {
-	queryFiles, err := filepath.Glob(filepath.Join(folder, "*.sql.gen.go"))
-	if err != nil {
-		return err
-	}
-	files := append([]string{filepath.Join(folder, "z_models.go")}, queryFiles...)
+	files := []string{filepath.Join(folder, "z_models.go")}
 	used, err := usedMethods("../..")
 	if err != nil {
 		return err
@@ -59,7 +55,6 @@ func writeGetters(folder string) error {
 			return err
 		}
 		pkg = file.Name.Name
-		isModels := filepath.Base(path) == "z_models.go"
 
 		for _, decl := range file.Decls {
 			gen, ok := decl.(*ast.GenDecl)
@@ -69,7 +64,7 @@ func writeGetters(folder string) error {
 			for _, spec := range gen.Specs {
 				typeSpec := spec.(*ast.TypeSpec)
 				structType, ok := typeSpec.Type.(*ast.StructType)
-				if !ok || (!isModels && !strings.HasSuffix(typeSpec.Name.Name, "Params")) {
+				if !ok {
 					continue
 				}
 				for _, field := range structType.Fields.List {

@@ -1,26 +1,5 @@
 # Migrations
 
-```mermaid
-flowchart TD
-    start["I must change a schema"] --> frozen{"Is data/sql/MIGRATIONS_FROZEN on main?"}
-    frozen -- No --> edit["Edit 000001_init_schema.up.sql"]
-    frozen -- Yes --> what{"What changes?"}
-    what -- "A new table or column" --> add["Add migration 00000N"]
-    what -- "A column or CHECK" --> rebuild["Add migration 00000N: make the table again"]
-    what -- "Rows" --> rows["Add migration 00000N: safe to run twice"]
-    edit --> first["Run go generate ./..."]
-    first --> pr
-    add --> gen["Run go generate ./..."]
-    rebuild --> gen
-    rows --> gen
-    gen --> site{"Is it a site table?"}
-    site -- Yes --> measure["Measure it on a large site DB"]
-    site -- No --> pr["Open the pull request"]
-    measure --> pr
-```
-
-After the migrations are frozen, the `No` branch no longer applies.
-
 - Each DB's schema comes from the numbered SQL files in `data/sql/<db>/migrations`.
 - [golang-migrate](https://github.com/golang-migrate/migrate) runs them in order each time the server opens the DB.
 - A DB keeps its version in `schema_migrations`, and runs only the files after it.
@@ -177,15 +156,6 @@ CREATE INDEX temp_basals_occurred_at_idx ON temp_basals(occurred_at);  -- droppi
 - `go generate` fails a rebuild that loses rows or puts them in the wrong columns.
 
 ## When a migration fails on a deploy
-
-```mermaid
-flowchart TD
-    fail["A migration fails on a deploy"] --> start{"Does the server start?"}
-    start -- No --> db["The error names the DB"]
-    db --> either["Roll back by hand, or fix forward"]
-    start -- "Yes: /ready shows degraded" --> sites["The error names the sites: they give 503"]
-    sites --> forward["Fix forward. Do not roll back."]
-```
 
 | What cannot be opened | Result |
 | --- | --- |

@@ -1,6 +1,7 @@
 package control_sent_emails_templ
 
 import (
+	"net/url"
 	"time"
 
 	"nighttroop.t1d.nz/models/controlmodels"
@@ -13,9 +14,10 @@ import (
 	"nighttroop.t1d.nz/utils/i18n"
 )
 
-// SentEmails is the emails the server last sent, as Resend has them, the newest first. An address is mostly hidden,
-// and an admin shows one with its button. A server that sends no email says so.
-templ SentEmails(emails []*controlmodels.SentEmail, working bool) {
+// SentEmails is a page of the emails the server sent, as Resend has them, the newest first. An address is mostly
+// hidden, and an admin shows one with its button. A server that sends no email says so. Older is the page of the emails
+// older than its last, when Resend has older ones, and Newest the first page, from a page that is not the first.
+templ SentEmails(emails []*controlmodels.SentEmail, working bool, paged bool, older bool) {
 	<div id="control--sent-emails" class="mx-auto max-w-5xl space-y-6">
 		@heading.Page(i18n.T(ctx, "control.sent_emails.title")) {
 			{ i18n.T(ctx, "control.sent_emails.intro") }
@@ -74,6 +76,21 @@ templ SentEmails(emails []*controlmodels.SentEmail, working bool) {
 					}
 				}
 			}
+		}
+		if paged || (older && len(emails) > 0) {
+			<div class="flex items-center justify-end gap-2">
+				if paged {
+					@button.Button(button.Props{ID: "control--sent-emails--newest", Variant: button.VariantOutline, Attributes: nav.Attributes("/sent-emails")}) {
+						{ i18n.T(ctx, "common.pager.newest") }
+					}
+				}
+				if older && len(emails) > 0 {
+					@button.Button(button.Props{ID: "control--sent-emails--next", Variant: button.VariantOutline,
+						Attributes: nav.Attributes("/sent-emails?after=" + url.QueryEscape(emails[len(emails)-1].ID))}) {
+						{ i18n.T(ctx, "common.pager.older") }
+					}
+				}
+			</div>
 		}
 	</div>
 }

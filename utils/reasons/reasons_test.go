@@ -141,7 +141,7 @@ func TestSuggest(t *testing.T) {
 					s.Add(e.metric, at, e.value)
 				}
 			}
-			got, err := signals.Suggest(s, tt.at)
+			_, got, err := signals.Rank(s, tt.at)
 			require.NoError(t, err)
 			require.Equal(t, tt.want, got)
 		})
@@ -205,10 +205,6 @@ func TestRank(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, tt.ranked, ranked)
 			require.Equal(t, tt.suggested, suggested)
-			// Suggest is the same pass
-			got, err := tt.signals.Suggest(s, noon)
-			require.NoError(t, err)
-			require.Equal(t, tt.suggested, got)
 		})
 	}
 }

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"nighttroop.t1d.nz/utils/sugarql"
 )
 
 // The rig runs timelines. A timeline is a config and steps, one a line, each followed by a check, as a new reading or
@@ -61,7 +63,7 @@ func runTimelines(t *testing.T, timelines []timeline) {
 
 func runTimeline(t *testing.T, config []Alarm, text string) {
 	t.Helper()
-	state := State{}
+	state := Machines{}
 	var readings []Reading
 	for n, line := range strings.Split(text, "\n") {
 		step, _, _ := strings.Cut(line, "//")
@@ -86,7 +88,7 @@ func runTimeline(t *testing.T, config []Alarm, text string) {
 			if len(fields) != 4 {
 				fail("snooze needs an alarm and a duration")
 			}
-			state = snooze(state, parseType(t, fields[2]), now+parseDuration(t, fields[3]).Milliseconds())
+			state = snooze(t, state, parseType(t, fields[2]), now, now+parseDuration(t, fields[3]).Milliseconds())
 		case "config":
 			config = parseConfig(t, strings.Join(fields[2:], " "))
 		default:
@@ -103,11 +105,11 @@ func runTimeline(t *testing.T, config []Alarm, text string) {
 			readings = append(readings, Reading{At: at, Mgdl: mgdl})
 		}
 
-		result, err := Check(config, state, seriesOf(now, readings), now)
+		result, err := check(config, state, seriesOf(now, readings), now)
 		if err != nil {
 			fail("%v", err)
 		}
-		state = result.State
+		state = result.Machines
 		for _, notification := range result.Notifications {
 			if notification.At != now {
 				fail("%s %s is at %d, not the check's time %d", notification.Type, notification.Kind, notification.At, now)
@@ -205,16 +207,16 @@ func formatNotifications(notifications []Notification) string {
 	return sortedList(strings.Join(items, ","))
 }
 
-func formatAlarms(alarms []Alarm) string {
+func formatAlarms(alarms []Type) string {
 	items := make([]string, len(alarms))
 	for i, alarm := range alarms {
-		items[i] = string(alarm.Type())
+		items[i] = string(alarm)
 	}
 	return sortedList(strings.Join(items, ","))
 }
 
-// formatState is each alarm's times since the timeline started, for a failure
-func formatState(state State) string {
+// formatState is each machine's state and times since the timeline started, for a failure
+func formatState(state Machines) string {
 	since := func(ms int64) string {
 		if ms == 0 {
 			return "-"
@@ -223,8 +225,11 @@ func formatState(state State) string {
 	}
 	var items []string
 	for _, t := range Types {
-		if alarm, ok := state[t]; ok {
-			items = append(items, fmt.Sprintf("%s{active since %s, notified at %s, snoozed until %s}", t, since(alarm.ActiveSince), since(alarm.NotifiedAt), since(alarm.SnoozedUntil)))
+		if alarm, ok := state.Alarms[t]; ok {
+			items = append(items, fmt.Sprintf("%s{%s since %s, active since %s, notified at %s}", t, alarm.State, since(alarm.Since), since(alarm.ActiveSince), since(alarm.NotifiedAt)))
+		}
+		if snooze, ok := state.Snoozes[t]; ok {
+			items = append(items, fmt.Sprintf("%s snooze{%s since %s until %s}", t, snooze.State, since(snooze.Since), since(snooze.Until)))
 		}
 	}
 	if len(items) == 0 {
@@ -233,15 +238,26 @@ func formatState(state State) string {
 	return strings.Join(items, "; ")
 }
 
-// snooze quiets a kind of alarm until a time, whether it is active or not, as the checker's snooze does, so the
-// snooze also covers it starting again
-func snooze(state State, t Type, until int64) State {
-	next := maps.Clone(state)
-	if next == nil {
-		next = State{}
+// check is what the checker does for a person: asks the rules of the alarms turned on, then steps the machines
+func check(alarms []Alarm, state Machines, s *sugarql.Series, now int64) (Result, error) {
+	active, err := Rules(alarms, s, now)
+	if err != nil {
+		return Result{}, err
 	}
-	alarm := next[t]
-	alarm.SnoozedUntil = until
-	next[t] = alarm
+	return Step(state, Input{Alarms: alarms, Active: active, Now: now})
+}
+
+// snooze snoozes a kind of alarm from now until a time, whether it is active or not, as a person does from the site
+func snooze(t *testing.T, state Machines, alarm Type, now, until int64) Machines {
+	t.Helper()
+	machine, _, err := state.Snooze(alarm, now, until, BySite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := Machines{Alarms: state.Alarms, Snoozes: maps.Clone(state.Snoozes)}
+	if next.Snoozes == nil {
+		next.Snoozes = map[Type]SnoozeMachine{}
+	}
+	next.Snoozes[alarm] = machine
 	return next
 }
