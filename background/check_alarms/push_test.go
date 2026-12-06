@@ -27,9 +27,9 @@ import (
 	"nighttroop.t1d.nz/utils/settings"
 )
 
-// applePush is a push Apple's push service was sent
+// applePush is a push Apple's push service was sent, with its interruption level
 type applePush struct {
-	Token, CollapseID, Title, Body string
+	Token, CollapseID, Title, Body, Level string
 }
 
 // fakeApple is Apple's push service: it keeps each push, answers with status, and waits for hold, if there is one
@@ -52,6 +52,7 @@ func newFakeApple(t *testing.T) *fakeApple {
 		var payload struct {
 			APS struct {
 				Alert push.Alert `json:"alert"`
+				Level string     `json:"interruption-level"`
 			} `json:"aps"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&payload)
@@ -61,7 +62,7 @@ func newFakeApple(t *testing.T) *fakeApple {
 		fake.mu.Lock()
 		defer fake.mu.Unlock()
 		fake.pushes = append(fake.pushes, applePush{Token: strings.TrimPrefix(r.URL.Path, "/3/device/"), CollapseID: r.Header.Get("apns-collapse-id"),
-			Title: payload.APS.Alert.Title, Body: payload.APS.Alert.Body})
+			Title: payload.APS.Alert.Title, Body: payload.APS.Alert.Body, Level: payload.APS.Level})
 		w.WriteHeader(fake.status)
 	}))
 	server.EnableHTTP2 = true
@@ -131,7 +132,8 @@ func (r *rig) pushed() []string {
 
 // An urgent low that starts, repeats and clears is pushed each time to the identity's app that shows alarms, and to
 // no other app or identity, with one collapse ID, so each push takes the place of the last, and each is recorded. Each
-// says the reading that set the alarm off, repeated it or cleared it, in the site's units.
+// says the reading that set the alarm off, repeated it or cleared it, in the site's units. Its start and repeat are
+// critical alerts, and its clear is not.
 func TestAnAlarmIsPushedAsItStartsRepeatsAndClears(t *testing.T) {
 	apple := newFakeApple(t)
 	r, _, registration := pushRig(t)
@@ -154,7 +156,7 @@ func TestAnAlarmIsPushedAsItStartsRepeatsAndClears(t *testing.T) {
 	require.Len(t, sent, 1)
 	id := sent[0].CollapseID
 	require.Len(t, id, 32)
-	require.Equal(t, applePush{Token: carerToken, CollapseID: id, Title: "Urgent low", Body: "Glucose 2.8 mmol/L. The alarm started on " + r.site + "."}, sent[0])
+	require.Equal(t, applePush{Token: carerToken, CollapseID: id, Title: "Urgent low", Body: "Glucose 2.8 mmol/L. The alarm started on " + r.site + ".", Level: "critical"}, sent[0])
 	require.Equal(t, []string{row("started", id, 50)}, r.pushed())
 	t.Log(r.pushed()[0])
 	require.NotContains(t, r.pushed()[0], carerToken)
@@ -165,7 +167,7 @@ func TestAnAlarmIsPushedAsItStartsRepeatsAndClears(t *testing.T) {
 	require.Len(t, apple.sent(), 1)
 	r.now = r.now.Add(time.Minute)
 	r.check(true)
-	require.Equal(t, applePush{Token: carerToken, CollapseID: id, Title: "Urgent low", Body: "Glucose 2.8 mmol/L. The alarm is still active on " + r.site + "."}, apple.sent()[1])
+	require.Equal(t, applePush{Token: carerToken, CollapseID: id, Title: "Urgent low", Body: "Glucose 2.8 mmol/L. The alarm is still active on " + r.site + ".", Level: "critical"}, apple.sent()[1])
 	require.Equal(t, []string{row("repeated", id, 50)}, r.pushed())
 
 	r.now = r.now.Add(time.Minute)

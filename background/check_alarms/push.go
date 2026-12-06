@@ -72,6 +72,8 @@ func (c *Checker) pushAlarm(ctx, sending context.Context, siteID string, p db.Al
 		reading := display.Glucose(ctx, p.Units.FromMGDL(*p.ReadingMgdl), &p.Units) + " " + string(p.Units)
 		alert.Body = i18n.T(ctx, "site.alarms.push_reading", i18n.Data{"Reading": reading}) + " " + alert.Body
 	}
+	// A cleared alarm is not critical, so it does not sound through silent mode
+	alert.Critical = p.Notification.Kind != alarms.Cleared && p.Notification.Type.Critical()
 	if p.Notification.Kind == alarms.Cleared {
 		alert.Title = i18n.T(ctx, "site.alarms.push_cleared_title", i18n.Data{"AlarmName": alert.Title})
 	}
