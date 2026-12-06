@@ -2156,6 +2156,14 @@ registrations".
   then "cleared", in the place of the notification before it. The alarm's next start has a new collapse ID.
   - The collapse ID is 32 hex characters, made from the site, the identity, the alarm and when it became active.
   - APNs gets it as the `apns-collapse-id` header. FCM gets it as `android.collapse_key` and the notification `tag`.
+- The `started` and `repeated` pushes of urgent low, urgent high, low and predicted low are critical alerts. A
+  critical alert sounds in silent mode and in a Focus. A `cleared` push and the pushes of the other alarms are usual
+  alerts.
+  - APNs gets `interruption-level` `critical` and the sound `{"critical":1,"name":"default","volume":1.0}`. iOS
+    sounds it through silent mode only if Apple gave the app the critical alerts entitlement. If not, it is a usual
+    alert.
+  - FCM gets `android.priority` `HIGH`, and the notification `notification_priority` `PRIORITY_MAX` and
+    `default_sound` `true`.
 - It uses the site's push credential for the app, else the server's. With none, nothing is sent and nothing is
   recorded but the transition's `push_notification_json`.
 - Alarm pushes use the site's push limit as test pushes do: they leave half of `SITE_PUSH_PER_MINUTE_BURST` for the

@@ -67,6 +67,8 @@ func (c *Checker) pushAlarm(ctx, sending context.Context, siteID string, p db.Al
 	}
 	alert := push.Alert{Title: site_templ.AlarmName(ctx, alarm), CollapseID: p.CollapseID,
 		Body: i18n.T(ctx, pushBodies[p.Notification.Kind], i18n.Data{"Site": siteID})}
+	// A cleared alarm is not critical, so it does not sound through silent mode
+	alert.Critical = p.Notification.Kind != alarms.Cleared && p.Notification.Type.Critical()
 	if p.Notification.Kind == alarms.Cleared {
 		alert.Title = i18n.T(ctx, "site.alarms.push_cleared_title", i18n.Data{"AlarmName": alert.Title})
 	}
