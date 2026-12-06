@@ -139,18 +139,19 @@ The four tables are in the alarms DB (`data/db/alarmsdb.sqlite`), not in the sit
 
 ## Checker
 
-The checker is the only writer of the alarm machines. Two cron jobs and the snoozes run it. One check runs at a time.
+The checker is the only writer of the alarm machines. Two cron jobs and the changes run it. One check runs at a time.
 A check checks one site on each CPU core at a time.
 
 | Job | Each | Sites |
 |---|---|---|
 | `CheckAlarmsOfNewReadings` | 5 seconds | Each site with a new glucose reading, a new device status or a new snooze since the last check. |
-| `CheckAlarmsOfSnoozes` | Snooze | The same sites, at once after a snooze. It is not a cron job. |
+| `CheckAlarmsOfChanges` | Change | The same sites, at once after a reading, a device status or a snooze. It is not a cron job. |
 | `CheckAlarms` | Minute | Those sites, each live site with an alarm on, and each site with a machine that is not `inactive` or `awake`. |
 
 - The event handler only marks the site. It does not block the publisher. Many marks make one check.
-- Thus a snooze changes the alarms at once, and a new reading changes them in at most 5 seconds.
-- A snooze event also signals `CheckAlarmsOfSnoozes`. Many signals during a check make one more check.
+- Thus a new reading, a new device status or a snooze changes the alarms at once.
+- The event also signals `CheckAlarmsOfChanges`. Many signals during a check make one more check.
+- `CheckAlarmsOfNewReadings` checks the same sites if `CheckAlarmsOfChanges` does not run, as in the tests.
 - `CheckAlarms` changes the alarms that wait on time in at most 1 minute: a repeat, the end of a snooze, a rule that
   becomes true with no new data (no data), a change of settings, and an identity turned on or off.
 - A check that fails is logged. The next check of the site tries again.
