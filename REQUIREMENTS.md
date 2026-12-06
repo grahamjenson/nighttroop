@@ -505,6 +505,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   emailed link (recover a control password, verify an email).
   - The `Referer` of a request shows `REDACTED` for the same credentials. Each file that a page loads sends the
     address of the page as its `Referer`.
+- The log of a Nightscout query that has a parameter more than once shows the name of the parameter and how many, not
+  its values. The log of the parameters that are not recognized does not show `secret`.
 - The log of a request refused before its router (server busy, site unavailable, country not allowed) or of a
   Nightscout 404 shows `REDACTED` for the token at the end of a `/authorization/request/` path.
 
