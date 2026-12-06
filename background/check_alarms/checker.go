@@ -272,7 +272,7 @@ func (c *Checker) people(ctx context.Context, siteDB *db.SiteDB, site *controldb
 		ofIdentity := *ofSite
 		ofIdentity.Identity = settings.SettingsFromJSON(identity.SettingsJson)
 		values := ofIdentity.Values()
-		p := person{on: alarms.FromSettings(values), wakeUrgent: values.Alarms.WakeUrgent.Enabled, push: values.Alarms.Push.Enabled}
+		p := person{on: alarms.FromSettings(values), wakeUrgent: values.Alarms.WakeUrgent.Enabled, push: values.Notifications.Enabled}
 		if len(p.on) > 0 {
 			if series == nil {
 				series = siteseries.Last(ctx, siteDB.Queries(), seriesLength, time.UnixMilli(now), time.UTC)

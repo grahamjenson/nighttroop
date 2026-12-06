@@ -266,9 +266,8 @@ var AlarmLowReservoirEnabled = onOffSetting("alarm_low_reservoir_enabled")
 // AlarmWakeUrgentEnabled ends the snoozes of an urgent alarm's side, low or high, as the urgent alarm starts
 var AlarmWakeUrgentEnabled = onOffSetting("alarm_wake_urgent_enabled")
 
-// AlarmPushEnabled pushes the alarms to each app the identity registered. It is on by default.
-var AlarmPushEnabled = &SettingDefinition[bool]{Identifier: "alarm_push_enabled", TypeString: "boolean", Default: true, ParseFunc: ParseBool}
-
 var AlarmLowReservoirUnits = numberSetting("alarm_low_reservoir_units", 25, 0, 200, ParseInt)
 
-var NotificationsEnabled = onOffSetting("notifications_enabled")
+// NotificationsEnabled pushes the identity's alarms to each app it registered that shows notifications. It is on by
+// default. It does not stop the pushes of Loop's remote commands.
+var NotificationsEnabled = &SettingDefinition[bool]{Identifier: "notifications_enabled", TypeString: "boolean", Default: true, ParseFunc: ParseBool}

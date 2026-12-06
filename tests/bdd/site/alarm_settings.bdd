@@ -250,15 +250,15 @@ GOTO {{ .site_url }}/settings/alarms
 ASSERT_TEXT_EQUALS #site--alarms--identity--alarm_wake_urgent_enabled>option[selected] On
 SCREENSHOT alarm_settings_wake_urgent
 
-// Push Alarms To My Apps, in the Pushes section, is on by default. The admin turns it off for themselves, so no app
+// Push Notifications, in the Pushes section, is on by default. The admin turns it off for themselves, so no app
 // they registered is pushed their alarms.
 ASSERT_VISIBLE #alarm_settings_page h2:text-is("Pushes")
-ASSERT_TEXT_VISIBLE Push Alarms To My Apps
-ASSERT_TEXT_EQUALS #site--alarms--site--alarm_push_enabled>option[value=""] Default (On)
-INPUT #site--alarms--identity--alarm_push_enabled false
+ASSERT_TEXT_VISIBLE Push Notifications
+ASSERT_TEXT_EQUALS #site--alarms--site--notifications_enabled>option[value=""] Default (On)
+INPUT #site--alarms--identity--notifications_enabled false
 CLICK #site--alarms--identity--save
 ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE Settings Saved
 GOTO {{ .site_url }}/settings/alarms
-ASSERT_TEXT_EQUALS #site--alarms--identity--alarm_push_enabled>option[selected] Off
+ASSERT_TEXT_EQUALS #site--alarms--identity--notifications_enabled>option[selected] Off
 SCREENSHOT alarm_settings_push

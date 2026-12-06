@@ -209,7 +209,7 @@ func TestAnIdentityCanTurnItsAlarmPushesOff(t *testing.T) {
 	r.credential()
 	pushes := func(on bool) {
 		require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity, SiteID: r.site,
-			SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}, Push: settings.Alarm{Enabled: new(on)}}})}))
+			SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}, Notifications: settings.Notifications{Enabled: new(on)}})}))
 	}
 	pushes(false)
 	r.reading(50)

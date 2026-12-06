@@ -56,7 +56,6 @@ type AlarmsValues struct {
 	DeviceBatteryLow BatteryAlarmValues
 	LowReservoir     ReservoirAlarmValues
 	WakeUrgent       AlarmValues
-	Push             AlarmValues
 }
 
 type AlarmValues struct {

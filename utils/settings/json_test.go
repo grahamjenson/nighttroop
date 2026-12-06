@@ -75,7 +75,7 @@ func TestARowOfVersion1IsStillRead(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, settingsV1, again)
 	// The settings that came after version 1, which a row of it has not got
-	later := []string{"alarm_device_battery_low_device", "alarm_wake_urgent_enabled", "alarm_push_enabled"}
+	later := []string{"alarm_device_battery_low_device", "alarm_wake_urgent_enabled"}
 	for _, f := range allSettings {
 		_, set := f.own(&s)
 		assert.Equal(t, !slices.Contains(later, f.identifier), set, f.identifier)

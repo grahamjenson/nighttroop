@@ -63,7 +63,7 @@ site:
       alarm_device_battery_low_percent: "Battery Under (%)"
       alarm_device_battery_low_minutes: "No Status For Minutes"
       alarm_wake_urgent_enabled: "Wake When Urgent"
-      alarm_push_enabled: "Push Alarms To My Apps"
+      notifications_enabled: "Push Notifications"
     options:
       monday: "Monday"
       sunday: "Sunday"

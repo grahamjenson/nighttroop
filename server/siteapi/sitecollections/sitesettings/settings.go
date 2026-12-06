@@ -43,7 +43,7 @@ var settingNames = []string{"units", "timezone", "language", "date_format", "tim
 	"alarm_fast_rise_enabled", "alarm_fast_rise", "alarm_fast_rise_minutes", "alarm_fast_drop_enabled", "alarm_fast_drop",
 	"alarm_fast_drop_minutes", "alarm_no_data_enabled", "alarm_no_data_minutes",
 	"alarm_device_battery_low_enabled", "alarm_device_battery_low_device", "alarm_device_battery_low_percent", "alarm_device_battery_low_minutes",
-	"alarm_wake_urgent_enabled", "alarm_push_enabled"}
+	"alarm_wake_urgent_enabled", "notifications_enabled"}
 
 // The devices the low device battery alarm's device is chosen from: those that sent a status in the last week, and
 // at most 20 of them
