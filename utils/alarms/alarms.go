@@ -62,6 +62,10 @@ func (t Type) Level() Level {
 	return Warn
 }
 
+// Critical is an urgent alarm, the low and the predicted low: its push is a critical alert, which sounds in silent mode
+// and in a Focus
+func (t Type) Critical() bool { return t.Level() == Urgent || t == Low || t == PredictedLow }
+
 const minute = int64(60_000)
 
 // UrgentLowAlarm is active while the newest reading is under Mgdl, and alerts every 5 minutes
