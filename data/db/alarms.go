@@ -13,6 +13,7 @@ import (
 	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/utils"
 	"nighttroop.t1d.nz/utils/alarms"
+	"nighttroop.t1d.nz/utils/consts"
 )
 
 // The alarm and snooze machines of each site's identities (docs/alarms.md), in the alarms DB: each machine's row
@@ -43,6 +44,8 @@ type PushNotification struct {
 	Notification string     `json:"notification"`
 	CollapseID   string     `json:"collapse_id"`
 	Sends        []PushSend `json:"sends,omitempty"`
+	// ReadingMgdl is the newest glucose reading of the check that pushed, in mg/dL, for an alarm of glucose
+	ReadingMgdl *float64 `json:"reading_mgdl,omitempty"`
 }
 
 // PushSend is one push registration that a transition's push was sent to and its app, never its token, and why it
@@ -58,6 +61,8 @@ type AlarmPush struct {
 	TransitionID string
 	IdentityID   int64
 	Notification alarms.Notification
+	// Units are the identity's, which the push says its reading in
+	Units consts.Units
 	PushNotification
 }
 

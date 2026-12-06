@@ -22,6 +22,7 @@ import (
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/aslog"
+	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/siteseries"
@@ -162,6 +163,9 @@ type person struct {
 	on         []alarms.Alarm
 	active     map[alarms.Type]bool
 	wakeUrgent bool
+	// reading is the site's newest glucose reading, in mg/dL, if it has one, and units the identity's
+	reading *float64
+	units   consts.Units
 }
 
 // changed is what a check wrote for an identity, published and pushed once it is committed
@@ -232,6 +236,13 @@ func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error
 			if err != nil {
 				return err
 			}
+			for i := range pushes {
+				// The push of an alarm of glucose says the reading that set it off, repeated it or cleared it
+				if t := pushes[i].Notification.Type; t != alarms.NoData && t != alarms.DeviceBattery {
+					pushes[i].ReadingMgdl = p.reading
+				}
+				pushes[i].Units = p.units
+			}
 			changes = append(changes, changed{identityID: id, transitions: r.AlarmTransitions, machines: r.Machines, pushes: pushes,
 				checked: alarms.Checked{IdentityID: id, Notifications: r.Notifications, Alerting: r.Alerting, WasAlerting: alerting(before)}})
 		}
@@ -261,6 +272,7 @@ func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error
 func (c *Checker) people(ctx context.Context, siteDB *db.SiteDB, site *controldb.Site, identities []*controldb.SiteIdentity, now int64) (map[int64]person, map[int64]bool, error) {
 	people, skipped, ofSite := map[int64]person{}, map[int64]bool{}, settings.NewContextSettings(site, nil)
 	var series *sugarql.Series
+	var reading *float64
 	var errs []error
 	for _, identity := range identities {
 		if !identity.Enabled {
@@ -269,11 +281,15 @@ func (c *Checker) people(ctx context.Context, siteDB *db.SiteDB, site *controldb
 		ofIdentity := *ofSite
 		ofIdentity.Identity = settings.SettingsFromJSON(identity.SettingsJson)
 		values := ofIdentity.Values()
-		p := person{on: alarms.FromSettings(values), wakeUrgent: values.Alarms.WakeUrgent.Enabled}
+		p := person{on: alarms.FromSettings(values), wakeUrgent: values.Alarms.WakeUrgent.Enabled, units: values.Units}
 		if len(p.on) > 0 {
 			if series == nil {
 				series = siteseries.Last(ctx, siteDB.Queries(), seriesLength, time.UnixMilli(now), time.UTC)
+				if points := series.Points(sugarql.GlucoseReading); len(points) > 0 {
+					reading = &points[len(points)-1].Value
+				}
 			}
+			p.reading = reading
 			var err error
 			if p.active, err = alarms.Rules(p.on, series, now); err != nil {
 				skipped[identity.ID] = true

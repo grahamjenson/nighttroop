@@ -2152,6 +2152,9 @@ registrations".
 - A snoozed alarm, an alarm that a louder alarm quiets, and a disabled identity get no push.
 - The title is the name of the alarm, as the banner has it (for example "Urgent low"). The body says that the alarm
   started, is still active, or cleared, and the site. A cleared alarm has the title "Urgent low cleared".
+- The body of a push of a glucose alarm starts with the newest glucose reading of the check that pushed, in the
+  identity's units: "Glucose 2.8 mmol/L. The alarm started on alice." The no data and device battery alarms have no
+  reading. The transition's `push_notification_json` has the reading as `reading_mgdl`.
 - Each push of one alarm, from its start to its clear, has the same collapse ID. Thus the device shows a repeat, and
   then "cleared", in the place of the notification before it. The alarm's next start has a new collapse ID.
   - The collapse ID is 32 hex characters, made from the site, the identity, the alarm and when it became active.
