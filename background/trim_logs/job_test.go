@@ -39,6 +39,26 @@ func TestTrimLogsDBCron(t *testing.T) {
 	require.Equal(t, "second", rows[1].Message)
 }
 
+// TestTrimLogsDBCronDeletesOldRows checks the job deletes the rows older than LogsDBMaxDays
+func TestTrimLogsDBCronDeletesOldRows(t *testing.T) {
+	cfg, controlDB := testutils.NewControlDB(t)
+	ctx, logs := t.Context(), controlDB.Logs
+	cfg.LogsDBMaxDays = 2
+	for message, age := range map[string]time.Duration{"old": 49 * time.Hour, "recent": 47 * time.Hour} {
+		at := time.Now().Add(-age).UnixMilli()
+		require.NoError(t, logs.Queries.InsertLog(ctx, logsdb.InsertLogParams{Level: "info", Message: message, CreatedAt: at}))
+	}
+
+	jobs := scheduler{}
+	trim_logs.SetupCron(jobs, cfg, logs)
+	require.NoError(t, jobs["TrimLogsDB"](ctx))
+
+	rows, err := logs.Queries.SearchLogs(ctx, logsdb.SearchLogsParams{Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, "recent", rows[0].Message)
+}
+
 // The requests refused before signing in are summed in the logs each minute, by a job of its own
 func TestSumRefusedRequestsCron(t *testing.T) {
 	cfg, controlDB := testutils.NewControlDB(t)

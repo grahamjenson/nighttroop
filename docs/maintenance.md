@@ -249,15 +249,15 @@ The limit is 20 MB (20480 KB, `max_db_size_kb_limit` in the control DB). A loopi
 [deploy.md](deploy.md), Data and backups, lists the files in `DATA_DIR`.
 
 - `backup/` has a compressed copy of each site DB, and each archive. It is smaller than the DBs.
-- `db/logsdb.sqlite` has at most `LOGS_DB_MAX_ROWS_PER_TABLE` rows in each table.
+- `db/logsdb.sqlite` has at most `LOGS_DB_MAX_ROWS_PER_TABLE` rows in each table, of at most `LOGS_DB_MAX_DAYS` days.
 - `db/alarmsdb.sqlite` has the alarm machines, and the alarm transitions of 90 days.
 - **Gap:** The server never deletes `*.unopened-<time>` and `*.replaced-<time>`, the DBs that it moved away before a
   restore.
 
 ### Logs and events
 
-- The logs DB keeps the newest 100,000 logs, events and errors (`LOGS_DB_MAX_ROWS_PER_TABLE`). **Gap:** no time
-  limit. It has no IP address.
+- The logs DB keeps the newest 100,000 logs, events and errors (`LOGS_DB_MAX_ROWS_PER_TABLE`), for at most 90 days
+  (`LOGS_DB_MAX_DAYS`). It has no IP address.
 - The jobs DB keeps a job about 1 minute, then one row of stats a job a day, with no limit.
 - Neither DB is backed up. A volume loss, or a start with a full disk, loses the logs DB.
 - The alarms DB is not backed up. If it is lost, the Alarm Events page and the Interventions report have no alarms

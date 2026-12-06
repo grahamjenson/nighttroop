@@ -78,11 +78,20 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.trimErrorsStmt, err = db.PrepareContext(ctx, trimErrors); err != nil {
 		return nil, fmt.Errorf("error preparing query TrimErrors: %w", err)
 	}
+	if q.trimErrorsBeforeStmt, err = db.PrepareContext(ctx, trimErrorsBefore); err != nil {
+		return nil, fmt.Errorf("error preparing query TrimErrorsBefore: %w", err)
+	}
 	if q.trimEventsStmt, err = db.PrepareContext(ctx, trimEvents); err != nil {
 		return nil, fmt.Errorf("error preparing query TrimEvents: %w", err)
 	}
+	if q.trimEventsBeforeStmt, err = db.PrepareContext(ctx, trimEventsBefore); err != nil {
+		return nil, fmt.Errorf("error preparing query TrimEventsBefore: %w", err)
+	}
 	if q.trimLogsStmt, err = db.PrepareContext(ctx, trimLogs); err != nil {
 		return nil, fmt.Errorf("error preparing query TrimLogs: %w", err)
+	}
+	if q.trimLogsBeforeStmt, err = db.PrepareContext(ctx, trimLogsBefore); err != nil {
+		return nil, fmt.Errorf("error preparing query TrimLogsBefore: %w", err)
 	}
 	return &q, nil
 }
@@ -179,14 +188,29 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing trimErrorsStmt: %w", cerr)
 		}
 	}
+	if q.trimErrorsBeforeStmt != nil {
+		if cerr := q.trimErrorsBeforeStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing trimErrorsBeforeStmt: %w", cerr)
+		}
+	}
 	if q.trimEventsStmt != nil {
 		if cerr := q.trimEventsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing trimEventsStmt: %w", cerr)
 		}
 	}
+	if q.trimEventsBeforeStmt != nil {
+		if cerr := q.trimEventsBeforeStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing trimEventsBeforeStmt: %w", cerr)
+		}
+	}
 	if q.trimLogsStmt != nil {
 		if cerr := q.trimLogsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing trimLogsStmt: %w", cerr)
+		}
+	}
+	if q.trimLogsBeforeStmt != nil {
+		if cerr := q.trimLogsBeforeStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing trimLogsBeforeStmt: %w", cerr)
 		}
 	}
 	return err
@@ -246,8 +270,11 @@ type Queries struct {
 	searchSiteEventsStmt      *sql.Stmt
 	searchSiteLogsStmt        *sql.Stmt
 	trimErrorsStmt            *sql.Stmt
+	trimErrorsBeforeStmt      *sql.Stmt
 	trimEventsStmt            *sql.Stmt
+	trimEventsBeforeStmt      *sql.Stmt
 	trimLogsStmt              *sql.Stmt
+	trimLogsBeforeStmt        *sql.Stmt
 }
 
 func (q *Queries) WithTx(tx *sql.Tx) *Queries {
@@ -272,7 +299,10 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		searchSiteEventsStmt:      q.searchSiteEventsStmt,
 		searchSiteLogsStmt:        q.searchSiteLogsStmt,
 		trimErrorsStmt:            q.trimErrorsStmt,
+		trimErrorsBeforeStmt:      q.trimErrorsBeforeStmt,
 		trimEventsStmt:            q.trimEventsStmt,
+		trimEventsBeforeStmt:      q.trimEventsBeforeStmt,
 		trimLogsStmt:              q.trimLogsStmt,
+		trimLogsBeforeStmt:        q.trimLogsBeforeStmt,
 	}
 }
