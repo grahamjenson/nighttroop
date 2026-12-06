@@ -24,7 +24,8 @@ CLICK #site--account--email-save
 ASSERT_TEXT_VISIBLE Too Many Requests
 ASSERT_VISIBLE #site--account--email-current >> text=sam@example.com
 
-// The admin removes the email
+// The admin removes the email. A refused Remove is a toast, not the card swapped for the error
+ASSERT_VISIBLE #site--account--email-remove[hx-status\:4xx="target:#toaster swap:beforeend"][hx-status\:5xx="target:#toaster swap:beforeend"]
 CLICK_ASKS #site--account--email-remove
 CLICK #confirm--ok
 ASSERT_TEXT_VISIBLE The email was removed.
