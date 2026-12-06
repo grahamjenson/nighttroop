@@ -153,7 +153,7 @@
        pushed to every `loopfollow` and `t1dcarer` app its identity registered
     1. P3: Urgent alarms as time-sensitive or critical alerts (APNs `interruption-level`, which needs the app's
        entitlement; FCM `priority` and a channel), and a sound for each alarm
-    1. P3: Alarm pushes in the identity's language (`settings.Language`), and with the reading that set the alarm off
+    1. P3: Alarm pushes in the identity's language (`settings.Language`)
     1. P3: Show an identity its own alarm transitions, with the pushes and why one was not sent: the Alarm Events page
        (`/data/alarm-events`) shows them only to an admin
     1. P4: Alarm Events page: filter by identity, alarm, machine and state, page past the newest 1000 by date, and show

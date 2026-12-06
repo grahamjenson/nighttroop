@@ -13,6 +13,7 @@ import (
 	"nighttroop.t1d.nz/server/components/site_templ"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/consts"
+	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/i18n"
 	"nighttroop.t1d.nz/utils/push"
@@ -67,6 +68,10 @@ func (c *Checker) pushAlarm(ctx, sending context.Context, siteID string, p db.Al
 	}
 	alert := push.Alert{Title: site_templ.AlarmName(ctx, alarm), CollapseID: p.CollapseID,
 		Body: i18n.T(ctx, pushBodies[p.Notification.Kind], i18n.Data{"Site": siteID})}
+	if p.ReadingMgdl != nil {
+		reading := display.Glucose(ctx, p.Units.FromMGDL(*p.ReadingMgdl), &p.Units) + " " + string(p.Units)
+		alert.Body = i18n.T(ctx, "site.alarms.push_reading", i18n.Data{"Reading": reading}) + " " + alert.Body
+	}
 	if p.Notification.Kind == alarms.Cleared {
 		alert.Title = i18n.T(ctx, "site.alarms.push_cleared_title", i18n.Data{"AlarmName": alert.Title})
 	}

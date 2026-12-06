@@ -130,14 +130,15 @@ func (r *rig) pushed() []string {
 }
 
 // An urgent low that starts, repeats and clears is pushed each time to the identity's app that shows alarms, and to
-// no other app or identity, with one collapse ID, so each push takes the place of the last, and each is recorded
+// no other app or identity, with one collapse ID, so each push takes the place of the last, and each is recorded. Each
+// says the reading that set the alarm off, repeated it or cleared it, in the site's units.
 func TestAnAlarmIsPushedAsItStartsRepeatsAndClears(t *testing.T) {
 	apple := newFakeApple(t)
 	r, _, registration := pushRig(t)
 	r.credential()
-	row := func(kind, collapseID string) string {
+	row := func(kind, collapseID string, mgdl float64) string {
 		packed, err := json.Marshal(db.PushNotification{Notification: kind, CollapseID: collapseID,
-			Sends: []db.PushSend{{RegistrationID: registration, App: "t1dcarer"}}})
+			Sends: []db.PushSend{{RegistrationID: registration, App: "t1dcarer"}}, ReadingMgdl: &mgdl})
 		require.NoError(t, err)
 		return "urgent_low " + string(packed)
 	}
@@ -153,8 +154,8 @@ func TestAnAlarmIsPushedAsItStartsRepeatsAndClears(t *testing.T) {
 	require.Len(t, sent, 1)
 	id := sent[0].CollapseID
 	require.Len(t, id, 32)
-	require.Equal(t, applePush{Token: carerToken, CollapseID: id, Title: "Urgent low", Body: "The alarm started on " + r.site + "."}, sent[0])
-	require.Equal(t, []string{row("started", id)}, r.pushed())
+	require.Equal(t, applePush{Token: carerToken, CollapseID: id, Title: "Urgent low", Body: "Glucose 2.8 mmol/L. The alarm started on " + r.site + "."}, sent[0])
+	require.Equal(t, []string{row("started", id, 50)}, r.pushed())
 	t.Log(r.pushed()[0])
 	require.NotContains(t, r.pushed()[0], carerToken)
 
@@ -164,14 +165,14 @@ func TestAnAlarmIsPushedAsItStartsRepeatsAndClears(t *testing.T) {
 	require.Len(t, apple.sent(), 1)
 	r.now = r.now.Add(time.Minute)
 	r.check(true)
-	require.Equal(t, applePush{Token: carerToken, CollapseID: id, Title: "Urgent low", Body: "The alarm is still active on " + r.site + "."}, apple.sent()[1])
-	require.Equal(t, []string{row("repeated", id)}, r.pushed())
+	require.Equal(t, applePush{Token: carerToken, CollapseID: id, Title: "Urgent low", Body: "Glucose 2.8 mmol/L. The alarm is still active on " + r.site + "."}, apple.sent()[1])
+	require.Equal(t, []string{row("repeated", id, 50)}, r.pushed())
 
 	r.now = r.now.Add(time.Minute)
 	r.reading(100)
 	r.check(false)
-	require.Equal(t, applePush{Token: carerToken, CollapseID: id, Title: "Urgent low cleared", Body: "The alarm cleared on " + r.site + "."}, apple.sent()[2])
-	require.Equal(t, []string{row("cleared", id)}, r.pushed())
+	require.Equal(t, applePush{Token: carerToken, CollapseID: id, Title: "Urgent low cleared", Body: "Glucose 5.5 mmol/L. The alarm cleared on " + r.site + "."}, apple.sent()[2])
+	require.Equal(t, []string{row("cleared", id, 100)}, r.pushed())
 
 	// The alarm's next time active has a collapse ID of its own, so it does not take the place of "cleared"
 	r.now = r.now.Add(10 * time.Minute)

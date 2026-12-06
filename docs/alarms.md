@@ -89,6 +89,7 @@ A push is a side effect of a transition of an alarm machine.
   check after that time notifies. Then it goes from `alerting` to `alerting` with the reason `repeat`.
 - A machine that goes to `inactive` with the reason `off` for a disabled or deleted identity does not push.
 - The transition record has `push_notification_json` when it is committed: the notification and its collapse ID.
+- The push of a glucose alarm says the newest glucose reading of the check (`reading_mgdl`), in the identity's units.
 - After the commit, the checker sends the push. Then it sets `push_notification_at`, and adds what each registration
   got to `push_notification_json`.
 - If the push is not sent, `push_notification_at` stays empty. The checker does not send it again.
