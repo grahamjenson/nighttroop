@@ -2288,6 +2288,8 @@ registrations".
   failed" prefix.
 - The toast shows the reason in the page's language. The API's message stays in English.
 - Toasts show above an open modal, so its form's errors can be read and their links clicked.
+- A refused Delete or Remove shows an error toast, and its page stays as it was: a connector's Delete, and the
+  Remove of a passkey and of the email on My Account.
 
 #### Sign in events
 
