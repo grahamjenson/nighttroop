@@ -170,7 +170,7 @@ What a packaged day keeps and loses is in [docs/retention.md](retention.md#what-
 | Site backup in S3 | Newest: until the next backup. Replaced versions: 30 days. | `SITE_BACKUP_RETENTION_DAYS` |
 | Control DB replica: replaced files | 90 days | `CONTROL_BACKUP_RETENTION_DAYS` |
 | Archive, here and in S3 | No time limit | |
-| Logs, events, errors | Newest 100,000 rows of each, all sites together. **Gap:** no time limit. | `LOGS_DB_MAX_ROWS_PER_TABLE` |
+| Logs, events, errors | Newest 100,000 rows of each, all sites together, and at most 90 days. | `LOGS_DB_MAX_ROWS_PER_TABLE`, `LOGS_DB_MAX_DAYS` |
 | Site never used: never written, not seen for a week | Deleted by the site job, each minute | `DELETE_AFTER_INACTIVITY_MINS` |
 | Site not used for 7 days | Marked `Inactive` on the control site. Nothing is done to it. | `DISABLE_AFTER_INACTIVITY_DAYS` |
 
