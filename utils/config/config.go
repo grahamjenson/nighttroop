@@ -267,6 +267,8 @@ type ServerConfig struct {
 	UpkeepIntervalInSeconds int
 	// LogsDBMaxRowsPerTable is how many of the newest logs, events and errors are kept in each of their tables
 	LogsDBMaxRowsPerTable int
+	// LogsDBMaxDays is how many days a log, event or error is kept
+	LogsDBMaxDays int
 
 	// SlowQueryMS is how many milliseconds a DB query runs before it is logged as slow, with its name; 0 logs none
 	SlowQueryMS int
@@ -487,6 +489,7 @@ func readServerConfig(mode consts.ServerMode, dotenv map[string]string) (ServerC
 
 		UpkeepIntervalInSeconds: configIntSelect(dotenv, "UPKEEP_INTERVAL_IN_SECONDS", 60),
 		LogsDBMaxRowsPerTable:     configIntSelect(dotenv, "LOGS_DB_MAX_ROWS_PER_TABLE", 100000),
+		LogsDBMaxDays:             configIntSelect(dotenv, "LOGS_DB_MAX_DAYS", 90),
 		SlowQueryMS:               configIntSelect(dotenv, "SLOW_QUERY_MS", 100),
 		QuerySamplePercent:        configIntSelect(dotenv, "QUERY_SAMPLE_PERCENT", 10),
 
@@ -874,6 +877,7 @@ func printServerConfig(config ServerConfig) {
 		"DeleteAfterInactivityMins", config.DeleteAfterInactivityMins,
 		"DisableAfterInactivityDays", config.DisableAfterInactivityDays,
 		"LogsDBMaxRowsPerTable", config.LogsDBMaxRowsPerTable,
+		"LogsDBMaxDays", config.LogsDBMaxDays,
 		"SiteBackupIntervalInSeconds", config.SiteBackupIntervalInSeconds,
 		"SiteBackupRetentionDays", config.SiteBackupRetentionDays,
 		"ControlBackupRetentionDays", config.ControlBackupRetentionDays,

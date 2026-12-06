@@ -160,6 +160,7 @@ The server keeps every request and response as a `Captured <method> <path>` log 
 | `RETENTION_DELETE_ROWS` | `true` | Unless `false`, the server deletes the CGM readings, treatments and events older than `RETENTION_HOT_DAYS`, after it packages their day. See [docs/retention.md](retention.md). |
 | `UPKEEP_INTERVAL_IN_SECONDS` | `60` | How often the server trims the logs DB and summarises the jobs. |
 | `LOGS_DB_MAX_ROWS_PER_TABLE` | `100000` | The newest logs, events and errors each logs DB table keeps. |
+| `LOGS_DB_MAX_DAYS` | `90` | How many days the logs DB keeps a log, event or error. |
 | `SLOW_QUERY_MS` | `100` | Milliseconds before the server logs a DB query (or a transaction that waits for the write lock) as a `Slow query`. `0` logs none. |
 | `QUERY_SAMPLE_PERCENT` | `10` | Percent (0 to 100) of DB queries whose time the server keeps. `0` keeps none. |
 | `METRICS_PORT` | `0` | The port of the server's metrics, in Prometheus's format, at `/metrics`. `0` serves no metrics. |

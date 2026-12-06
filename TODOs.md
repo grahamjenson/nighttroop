@@ -107,7 +107,6 @@
     1. P3: A deleted site keeps its connectors, with their encrypted credentials, and its email in the control DB
     1. P4: Move one site to a different server, and export what the control DB holds of a site
     1. P4: Delete the DBs moved away before a restore (`*.unopened-<time>`, `*.replaced-<time>`), which stay for ever
-    1. P4: A time limit for the logs DB, which has only a row limit
     1. P5: Download Data has the cold days as packed bytes only: add them as CSV
 
 1. P1: T1D Carer (`main`) has no push code, so an alarm push to `t1dcarer` reaches no phone: its alarms sound only

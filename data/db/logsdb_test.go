@@ -89,7 +89,7 @@ func TestLogsDBTrim(t *testing.T) {
 				logs.SiteBackupError(ctx, errors.New(string(rune('a'+i))))
 			}
 
-			require.NoError(t, logs.Trim(ctx, test.maxRows))
+			require.NoError(t, logs.Trim(ctx, test.maxRows, time.Time{}))
 
 			rows, err := logs.Queries.SearchLogs(ctx, logsdb.SearchLogsParams{Limit: 100})
 			require.NoError(t, err)
@@ -115,7 +115,7 @@ func TestLogsDBTrimAgain(t *testing.T) {
 		for _, message := range batch {
 			logs.Log(ctx, nil, db.LogLevelInfo, message, nil)
 		}
-		require.NoError(t, logs.Trim(ctx, 2))
+		require.NoError(t, logs.Trim(ctx, 2, time.Time{}))
 	}
 
 	rows, err := logs.Queries.SearchLogs(ctx, logsdb.SearchLogsParams{Limit: 10})
@@ -123,6 +123,70 @@ func TestLogsDBTrimAgain(t *testing.T) {
 	require.Len(t, rows, 2)
 	require.Equal(t, "g", rows[0].Message)
 	require.Equal(t, "f", rows[1].Message)
+}
+
+// TestLogsDBTrimBefore checks a trim deletes the rows older than its time, in tables under their row limit
+func TestLogsDBTrimBefore(t *testing.T) {
+	now := time.Now()
+	before := now.AddDate(0, 0, -90)
+	tests := []struct {
+		name string
+		ages []time.Duration // how long before the time limit each row is, oldest first
+		kept []string
+	}{
+		{"rows after the time are kept", []time.Duration{-time.Hour, -time.Minute}, []string{"b", "a"}},
+		{"rows before the time are deleted", []time.Duration{time.Hour, time.Minute, -time.Minute}, []string{"c"}},
+		{"a row at the time is kept", []time.Duration{time.Millisecond, 0}, []string{"b"}},
+		{"a table of only old rows is emptied", []time.Duration{time.Hour, time.Minute}, []string{}},
+		{"an empty table stays empty", nil, []string{}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, controlDB := testutils.NewControlDB(t)
+			ctx, logs := t.Context(), controlDB.Logs
+			for i, age := range test.ages {
+				at, name := before.Add(-age).UnixMilli(), string(rune('a'+i))
+				require.NoError(t, logs.Queries.InsertLog(ctx, logsdb.InsertLogParams{Level: "info", Message: name, CreatedAt: at}))
+				require.NoError(t, logs.Queries.InsertEvent(ctx, logsdb.InsertEventParams{Name: name, StartedAt: at}))
+			}
+
+			require.NoError(t, logs.Trim(ctx, 100, before))
+
+			rows, err := logs.Queries.SearchLogs(ctx, logsdb.SearchLogsParams{Limit: 100})
+			require.NoError(t, err)
+			messages := []string{}
+			for _, row := range rows {
+				messages = append(messages, row.Message)
+			}
+			require.Equal(t, test.kept, messages)
+			found, err := logs.Queries.SearchEvents(ctx, logsdb.SearchEventsParams{Limit: 100})
+			require.NoError(t, err)
+			names := []string{}
+			for _, event := range found {
+				names = append(names, event.Name)
+			}
+			require.Equal(t, test.kept, names)
+		})
+	}
+}
+
+// TestLogsDBTrimErrorsBefore checks a trim deletes the errors older than its time. An error's time is when it is
+// written, so the time limit is before them, then after
+func TestLogsDBTrimErrorsBefore(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	ctx, logs := t.Context(), controlDB.Logs
+	logs.SiteBackupError(ctx, errors.New("first"))
+	logs.SiteBackupError(ctx, errors.New("second"))
+
+	require.NoError(t, logs.Trim(ctx, 100, time.Now().Add(-time.Hour)))
+	errs, err := logs.Queries.SearchErrors(ctx, logsdb.SearchErrorsParams{Limit: 100})
+	require.NoError(t, err)
+	require.Len(t, errs, 2)
+
+	require.NoError(t, logs.Trim(ctx, 100, time.Now().Add(time.Hour)))
+	errs, err = logs.Queries.SearchErrors(ctx, logsdb.SearchErrorsParams{Limit: 100})
+	require.NoError(t, err)
+	require.Empty(t, errs)
 }
 
 // BenchmarkLogsDBTrim is the trim the cron runs every minute on full tables, with a row each written since the last
@@ -142,7 +206,7 @@ func BenchmarkLogsDBTrim(b *testing.B) {
 	b.ResetTimer()
 	for b.Loop() {
 		write()
-		require.NoError(b, logs.Trim(ctx, maxRows))
+		require.NoError(b, logs.Trim(ctx, maxRows, time.Now().AddDate(0, 0, -90)))
 	}
 }
 

@@ -501,6 +501,9 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - An ID that is not a number matches no row. A blank ID matches all rows.
   - The details of an event, error or log show **Identity** (the name) and **Identity ID** or **Control admin ID**.
 - Logs waiting to be written are capped at 1 MB. Past that, they are dropped and the logs say how many.
+- The `TrimLogsDB` job deletes old logs, events and errors, as often as `UPKEEP_INTERVAL_IN_SECONDS`:
+  - It keeps the newest `LOGS_DB_MAX_ROWS_PER_TABLE` rows of each (100,000), all sites together.
+  - It deletes a row older than `LOGS_DB_MAX_DAYS` days (90). The age of an event is from when it started.
 - Request logs and Sentry show `REDACTED` for the query's `token`, `secret`, Socket.IO `sid`, and the `key` of an
   emailed link (recover a control password, verify an email).
   - The `Referer` of a request shows `REDACTED` for the same credentials. Each file that a page loads sends the

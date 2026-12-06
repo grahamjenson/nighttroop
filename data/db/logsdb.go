@@ -182,8 +182,8 @@ func (l *LogsDB) error(ctx context.Context, siteID *string, err error, attribute
 		IdentityID: of.IdentityID, IdentityName: orNil(of.IdentityName), ControlIdentityID: of.ControlIdentityID}))
 }
 
-// Trim deletes all but each table's newest maxRows rows
-func (l *LogsDB) Trim(ctx context.Context, maxRows int64) error {
+// Trim deletes all but each table's newest maxRows rows, then the rows older than before
+func (l *LogsDB) Trim(ctx context.Context, maxRows int64, before time.Time) error {
 	if _, err := l.Queries.TrimLogs(ctx, logsdb.TrimLogsParams{Keep: maxRows}); err != nil {
 		return fmt.Errorf("cannot trim logs: %w", err)
 	}
@@ -192,6 +192,15 @@ func (l *LogsDB) Trim(ctx context.Context, maxRows int64) error {
 	}
 	if _, err := l.Queries.TrimErrors(ctx, logsdb.TrimErrorsParams{Keep: maxRows}); err != nil {
 		return fmt.Errorf("cannot trim errors: %w", err)
+	}
+	if _, err := l.Queries.TrimLogsBefore(ctx, logsdb.TrimLogsBeforeParams{Before: before.UnixMilli()}); err != nil {
+		return fmt.Errorf("cannot trim old logs: %w", err)
+	}
+	if _, err := l.Queries.TrimEventsBefore(ctx, logsdb.TrimEventsBeforeParams{Before: before.UnixMilli()}); err != nil {
+		return fmt.Errorf("cannot trim old events: %w", err)
+	}
+	if _, err := l.Queries.TrimErrorsBefore(ctx, logsdb.TrimErrorsBeforeParams{Before: before.UnixMilli()}); err != nil {
+		return fmt.Errorf("cannot trim old errors: %w", err)
 	}
 	return nil
 }
