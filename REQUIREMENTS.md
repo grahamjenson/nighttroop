@@ -1988,6 +1988,8 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
     They are not dimmed as soon as the switch is turned on.
 - "Wake When Urgent", in the Snoozes section of the alarms page, is off by default. If it is on, an urgent alarm
   that starts ends the snoozes of its side, low or high. See "Alarm transitions".
+- "Push Alarms To My Apps", in the Pushes section of the alarms page, is on by default. If it is off, no app that the
+  identity registered gets a push of its alarms. Its alarms still alert and notify its clients. See "Alarm pushes".
 - The server checks a site's alarms at once after a snooze, in at most 5 seconds after a glucose reading or a device
   status, and each minute while an alarm is on (see "Alarm checks").
 - A snooze stops the alarm alerting at its check, for the identity's other clients too.
@@ -2148,6 +2150,8 @@ registrations".
 - Only the apps that show notifications get alarm pushes: `loopfollow` and `t1dcarer`. `loop` and `trio` get none,
   because they read a push as a remote command.
 - Only the identity's own registrations get its alarms. An identity with the alarm off gets none.
+- An identity with "Push Alarms To My Apps" (`alarm_push_enabled`) off gets no alarm push on any app. It is one
+  setting for all the identity's apps. The transition keeps its `push_notification_json`, with no sends.
 - A snoozed alarm, an alarm that a louder alarm quiets, and a disabled identity get no push.
 - The title is the name of the alarm, as the banner has it (for example "Urgent low"). The body says that the alarm
   started, is still active, or cleared, and the site. A cleared alarm has the title "Urgent low cleared".

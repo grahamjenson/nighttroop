@@ -86,6 +86,8 @@ type Alarms struct {
 	LowReservoir     ReservoirAlarm `json:"low_reservoir,omitzero"`
 	// WakeUrgent is whether an urgent alarm ends the snoozes of its side as it starts
 	WakeUrgent Alarm `json:"wake_urgent,omitzero"`
+	// Push is whether the alarms are pushed to the apps the identity registered
+	Push Alarm `json:"push,omitzero"`
 }
 
 // Alarm is an alarm that is on or off

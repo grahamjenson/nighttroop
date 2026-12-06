@@ -88,6 +88,7 @@ A push is a side effect of a transition of an alarm machine.
 - A machine that goes to `alerting` notifies only if `RepeatMs` passed since it last notified. If not, the first
   check after that time notifies. Then it goes from `alerting` to `alerting` with the reason `repeat`.
 - A machine that goes to `inactive` with the reason `off` for a disabled or deleted identity does not push.
+- An identity with the setting `alarm_push_enabled` off does not push. The setting is on by default.
 - The transition record has `push_notification_json` when it is committed: the notification and its collapse ID.
 - After the commit, the checker sends the push. Then it sets `push_notification_at`, and adds what each registration
   got to `push_notification_json`.
