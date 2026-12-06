@@ -92,6 +92,7 @@ A push is a side effect of a transition of an alarm machine.
 - The `started` and `repeated` pushes of urgent low, urgent high, low and predicted low are critical alerts
   (`alarms.Type.Critical`). They sound in silent mode and in a Focus. See REQUIREMENTS "Alarm pushes".
 - The transition record has `push_notification_json` when it is committed: the notification and its collapse ID.
+- The push of a glucose alarm says the newest glucose reading of the check (`reading_mgdl`), in the identity's units.
 - After the commit, the checker sends the push. Then it sets `push_notification_at`, and adds what each registration
   got to `push_notification_json`.
 - If the push is not sent, `push_notification_at` stays empty. The checker does not send it again.
