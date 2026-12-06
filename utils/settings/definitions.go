@@ -268,4 +268,6 @@ var AlarmWakeUrgentEnabled = onOffSetting("alarm_wake_urgent_enabled")
 
 var AlarmLowReservoirUnits = numberSetting("alarm_low_reservoir_units", 25, 0, 200, ParseInt)
 
-var NotificationsEnabled = onOffSetting("notifications_enabled")
+// NotificationsEnabled pushes the identity's alarms to each app it registered that shows notifications. It is on by
+// default. It does not stop the pushes of Loop's remote commands.
+var NotificationsEnabled = &SettingDefinition[bool]{Identifier: "notifications_enabled", TypeString: "boolean", Default: true, ParseFunc: ParseBool}

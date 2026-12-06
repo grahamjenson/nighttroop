@@ -121,7 +121,7 @@ type ReservoirAlarm struct {
 	Units   *int64 `json:"units,omitempty"`
 }
 
-// Notifications is whether the identity is sent notifications
+// Notifications is whether the identity's alarms are pushed to the apps it registered
 type Notifications struct {
 	Enabled *bool `json:"enabled,omitempty"`
 }

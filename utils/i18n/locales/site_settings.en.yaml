@@ -29,6 +29,7 @@ site:
       no_data: "No Data"
       device_battery: "Device Battery"
       snoozes: "Snoozes"
+      pushes: "Pushes"
     fields:
       units: "Units"
       timezone: "Timezone"
@@ -62,6 +63,7 @@ site:
       alarm_device_battery_low_percent: "Battery Under (%)"
       alarm_device_battery_low_minutes: "No Status For Minutes"
       alarm_wake_urgent_enabled: "Wake When Urgent"
+      notifications_enabled: "Push Notifications"
     options:
       monday: "Monday"
       sunday: "Sunday"

@@ -202,6 +202,29 @@ func TestAnAlarmIsNotPushedWithNoCredential(t *testing.T) {
 	require.Empty(t, r.pushed())
 }
 
+// An identity that turns its alarm pushes off is pushed nothing, on any app, but its alarm still alerts and notifies
+// its clients; turned on again, the alarm's next repeat is pushed
+func TestAnIdentityCanTurnItsAlarmPushesOff(t *testing.T) {
+	apple := newFakeApple(t)
+	r, identity, _ := pushRig(t)
+	r.credential()
+	pushes := func(on bool) {
+		require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity, SiteID: r.site,
+			SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}, Notifications: settings.Notifications{Enabled: new(on)}})}))
+	}
+	pushes(false)
+	r.reading(50)
+	require.Equal(t, notified(alarms.Started, alarms.UrgentLow, r.now), r.check(false)[identity].Notifications)
+	require.Empty(t, apple.sent())
+	require.Empty(t, r.pushed())
+
+	pushes(true)
+	r.now = r.now.Add(5 * time.Minute)
+	r.check(true)
+	require.Len(t, apple.sent(), 1)
+	require.Equal(t, "Glucose 2.8 mmol/L. The alarm is still active on "+r.site+".", apple.sent()[0].Body)
+}
+
 // Alarm pushes leave half the site's push limit for Loop's remote commands: with only that half left, an alarm is not
 // pushed, which is recorded, and spends none of it
 func TestAlarmPushesLeaveRemoteCommandsTheirPushes(t *testing.T) {

@@ -157,12 +157,13 @@ func (c *Checker) Check(ctx context.Context, all bool) error {
 	return errors.Join(errs...)
 }
 
-// person is what a check asks of an identity before it writes: its alarms turned on, their rules, and whether its
-// urgent alarms wake its snoozes
+// person is what a check asks of an identity before it writes: its alarms turned on, their rules, whether its
+// urgent alarms wake its snoozes, and whether its alarms are pushed
 type person struct {
 	on         []alarms.Alarm
 	active     map[alarms.Type]bool
 	wakeUrgent bool
+	push       bool
 	// reading is the site's newest glucose reading, in mg/dL, if it has one, and units the identity's
 	reading *float64
 	units   consts.Units
@@ -235,6 +236,8 @@ func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error
 			_, pushes, err := db.WriteStep(ctx, q, siteID, id, rows, r)
 			if err != nil {
 				return err
+			} else if !p.push {
+				pushes = nil // the identity turned its alarm pushes off, so its transitions record no sends
 			}
 			for i := range pushes {
 				// The push of an alarm of glucose says the reading that set it off, repeated it or cleared it
@@ -281,7 +284,7 @@ func (c *Checker) people(ctx context.Context, siteDB *db.SiteDB, site *controldb
 		ofIdentity := *ofSite
 		ofIdentity.Identity = settings.SettingsFromJSON(identity.SettingsJson)
 		values := ofIdentity.Values()
-		p := person{on: alarms.FromSettings(values), wakeUrgent: values.Alarms.WakeUrgent.Enabled, units: values.Units}
+		p := person{on: alarms.FromSettings(values), wakeUrgent: values.Alarms.WakeUrgent.Enabled, push: values.Notifications.Enabled, units: values.Units}
 		if len(p.on) > 0 {
 			if series == nil {
 				series = siteseries.Last(ctx, siteDB.Queries(), seriesLength, time.UnixMilli(now), time.UTC)
