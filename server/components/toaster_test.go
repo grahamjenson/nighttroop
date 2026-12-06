@@ -41,3 +41,67 @@ func TestErrorsGoToTheToaster(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// attributesWith are the templ.Attributes{...} literals of a template's source that have the attribute named, each to
+// its closing brace, with the braces inside its strings not counted
+func attributesWith(source, name string) []string {
+	var found []string
+	const open = "templ.Attributes{"
+	for start := strings.Index(source, open); start >= 0; {
+		end, depth, quote := start+len(open), 1, byte(0)
+		for ; end < len(source) && depth > 0; end++ {
+			switch c := source[end]; {
+			case quote != 0 && c == '\\' && quote == '"':
+				end++
+			case quote != 0:
+				if c == quote {
+					quote = 0
+				}
+			case c == '"' || c == '`':
+				quote = c
+			case c == '{':
+				depth++
+			case c == '}':
+				depth--
+			}
+		}
+		if literal := source[start:end]; strings.Contains(literal, `"`+name+`"`) {
+			found = append(found, literal)
+		}
+		next := strings.Index(source[start+len(open):], open)
+		if next < 0 {
+			break
+		}
+		start += len(open) + next
+	}
+	return found
+}
+
+// TestDeletesSendErrorsToTheToaster checks every element that deletes sends its 4xx and 5xx to #toaster itself. htmx
+// reads hx-status from the element that sent the request only, not from its form, so one without swaps the error into
+// its own target, as over the card or the form the button is in
+func TestDeletesSendErrorsToTheToaster(t *testing.T) {
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".templ" {
+			return err
+		}
+		source, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if strings.Contains(string(source), "hx-delete=") {
+			t.Errorf("%s has an hx-delete outside templ.Attributes, which this test does not read", path)
+		}
+		for _, attributes := range attributesWith(string(source), "hx-delete") {
+			for _, status := range []string{"4xx", "5xx"} {
+				if !strings.Contains(attributes, `"hx-status:`+status+`"`) {
+					t.Errorf("%s: a delete does not say where a %s goes: %s", path, status, attributes)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
