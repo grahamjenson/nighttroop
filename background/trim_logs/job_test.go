@@ -44,9 +44,13 @@ func TestTrimLogsDBCronDeletesOldRows(t *testing.T) {
 	cfg, controlDB := testutils.NewControlDB(t)
 	ctx, logs := t.Context(), controlDB.Logs
 	cfg.LogsDBMaxDays = 2
-	for message, age := range map[string]time.Duration{"old": 49 * time.Hour, "recent": 47 * time.Hour} {
-		at := time.Now().Add(-age).UnixMilli()
-		require.NoError(t, logs.Queries.InsertLog(ctx, logsdb.InsertLogParams{Level: "info", Message: message, CreatedAt: at}))
+	// Oldest first, as logs are written
+	for _, log := range []struct {
+		message string
+		age     time.Duration
+	}{{"old", 49 * time.Hour}, {"recent", 47 * time.Hour}} {
+		at := time.Now().Add(-log.age).UnixMilli()
+		require.NoError(t, logs.Queries.InsertLog(ctx, logsdb.InsertLogParams{Level: "info", Message: log.message, CreatedAt: at}))
 	}
 
 	jobs := scheduler{}
