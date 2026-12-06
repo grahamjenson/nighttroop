@@ -109,11 +109,11 @@ func (c ColumnValue) Taken() bool {
 // ColumnValues are the values of a row, a struct of a table's columns such as its Create params, of each column with a
 // limit
 func ColumnValues(row TableRow) []ColumnValue {
-	var values []ColumnValue
 	v := reflect.Indirect(reflect.ValueOf(row.Row))
 	if v.Kind() != reflect.Struct {
 		return nil
 	}
+	values := make([]ColumnValue, 0, v.NumField())
 	for i := range v.NumField() {
 		field, value := v.Type().Field(i).Name, v.Field(i)
 		limit, ok := ColumnLimitOf(row.Table, field)
