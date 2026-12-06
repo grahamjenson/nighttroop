@@ -5,26 +5,19 @@ How to recover a production Nighttroop server. **Gap** marks a recovery that has
 
 ## Find the procedure
 
-```mermaid
-flowchart TD
-    A{What is wrong?}
-    A -->|The server does not answer| B{"Machine or volume lost?"}
-    B -->|Yes| C[The machine or its volume is lost]
-    B -->|No| D["Production guide: Troubleshooting"]
-    A -->|A site answers 503| E[One site DB is unavailable]
-    A -->|Data is wrong or missing| F{Cause?}
-    F -->|A deploy| G[A bad deploy wrote bad data]
-    F -->|A person| H[A person deleted data]
-    A -->|"S3 banner, or S3 errors"| I{"Bucket or objects lost?"}
-    I -->|Yes| J[The S3 bucket is lost]
-    I -->|No| K["Maintenance: The banner"]
-    A -->|An admin cannot sign in| L{Which admin?}
-    L -->|Control admin| M["Control admin: password or TOTP"]
-    L -->|"Site's admin"| N["Site's admin: password or TOTP"]
-```
-
-- Outside this file: [production guide](deploy/prod_flyio/README.md), [maintenance](maintenance.md#the-banner).
-- Not in the tree: [The S3 credentials leak](#the-s3-credentials-leak), [`KEY_SETS` is lost](#key_sets-is-lost).
+| What is wrong | Procedure |
+| --- | --- |
+| The server does not answer, and its machine or volume is lost | [The machine or its volume is lost](#the-machine-or-its-volume-is-lost) |
+| The server does not answer, and its machine and volume are there | [Production guide: Troubleshooting](deploy/prod_flyio/README.md#troubleshooting) |
+| A site answers 503 | [One site DB is corrupt or unavailable](#one-site-db-is-corrupt-or-unavailable) |
+| A deploy wrote bad data | [A bad deploy wrote bad data](#a-bad-deploy-wrote-bad-data) |
+| A person deleted data | [A person deleted data by mistake](#a-person-deleted-data-by-mistake) |
+| The S3 bucket or its objects are lost | [The S3 bucket is lost](#the-s3-bucket-is-lost) |
+| An S3 banner or S3 errors, and the bucket is there | [Maintenance: The banner](maintenance.md#the-banner) |
+| The S3 credentials leak | [The S3 credentials leak](#the-s3-credentials-leak) |
+| `KEY_SETS` is lost | [`KEY_SETS` is lost](#key_sets-is-lost) |
+| The control admin cannot sign in | [The control admin loses their password or TOTP](#the-control-admin-loses-their-password-or-totp) |
+| A site's admin cannot sign in | [A site's admin loses their password or TOTP](#a-sites-admin-loses-their-password-or-totp) |
 
 ## Before a disaster
 
@@ -65,19 +58,6 @@ unavailable, do [One site DB is corrupt or unavailable](#one-site-db-is-corrupt-
 | `cannot restore the control DB from its replica` | S3 failed, or wrong `KEY_SETS` | Read the error. Put back the correct `KEY_SETS`, or start again. |
 
 ## One site DB is corrupt or unavailable
-
-```mermaid
-flowchart TD
-    A[Restart the server] --> B{"The site's Site db missing event?"}
-    B -->|restored is true| C["Stop: the site is restored"]
-    B -->|No event| D["The DB opened: see the Gap"]
-    B -->|The banner lists the site| E{Reason in the event?}
-    E -->|not_in_backup| F[Use New Empty DB]
-    E -->|restore_failed| G[Restore an older backup]
-    E -->|s3_not_working| H["Correct S3, then restart"]
-    G -->|No backup opens| I["Download DB, repair, Upload DB"]
-    I -->|No repair is possible| F
-```
 
 **Warning:** Use **New Empty DB** last. It loses the site's data, and keeps only its identities.
 

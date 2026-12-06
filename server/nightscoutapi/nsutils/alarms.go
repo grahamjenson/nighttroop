@@ -7,7 +7,8 @@ import (
 	"time"
 
 	"nighttroop.t1d.nz/data/db"
-	"nighttroop.t1d.nz/data/sql/livedb"
+	"nighttroop.t1d.nz/data/events"
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/httputils"
 )
@@ -24,30 +25,38 @@ func AlarmGroup(t alarms.Type) string {
 }
 
 // SnoozeAlarms is Nightscout's ack of a level, group and silence time in milliseconds, over Socket.IO or the v1 API:
-// it snoozes the identity's alarms in that group up to that level, which the alarm checker stops alerting on its
-// next check, and records the snooze in the logs DB's events and each alarm's in the site's alarm events. It is a
-// write, so within the site's write limit, as each records an event; it is false when over it.
+// it snoozes the identity's alarms in that group up to that level, each snooze machine in one transaction, whose
+// events have the alarm checker move the alarms at once, and records the snooze in the logs DB's events. It is a
+// write, so within the site's write limit; it is false when over it.
 func SnoozeAlarms(siteContext *httputils.SiteContext, identityID int64, level alarms.Level, group string, silenceMs int64) bool {
-	controlDB, siteID := siteContext.ControlDB, siteContext.SiteID
+	controlDB, siteID, ctx := siteContext.ControlDB, siteContext.SiteID, context.Background()
 	if allowed, _ := httputils.WithinRateLimitAll(siteContext.Config.RateLimiters.SitePOSTLimiter(siteID)); !allowed {
 		return false
 	}
 	silence := min(cmp.Or(time.Duration(max(silenceMs, 0))*time.Millisecond, defaultSilence), alarms.MaxSnooze)
-	until := time.Now().Add(silence).UnixMilli()
-	var snoozed []string
+	now := time.Now()
+	var types []alarms.Type
+	var names []string
 	for _, t := range alarms.Types {
 		if t.Level() <= level && AlarmGroup(t) == group {
-			snooze := livedb.SnoozeAlarmParams{SiteID: siteID, IdentityID: identityID, Type: t, Until: until}
-			if err := controlDB.Live.Queries.SnoozeAlarm(context.Background(), snooze); err != nil {
-				slog.Error("cannot snooze alarm", "error", err)
-				continue
-			}
-			snoozed = append(snoozed, string(t))
+			types, names = append(types, t), append(names, string(t))
 		}
 	}
-	if len(snoozed) > 0 {
-		controlDB.Logs.AlarmSnoozedEvent(context.Background(), siteID, identityID, snoozed, until, "nightscout")
-		db.RecordAlarmSnoozes(context.Background(), siteContext.SiteDB.Queries(), identityID, snoozed, until)
+	if len(types) == 0 {
+		return true
 	}
+	var snoozed []*alarmsdb.Snooze
+	err := controlDB.WriteAlarms(ctx, func(q *alarmsdb.Queries) (err error) {
+		snoozed, err = db.SnoozeAlarms(ctx, q, siteID, identityID, types, now.UnixMilli(), now.Add(silence).UnixMilli(), alarms.ByNightscout)
+		return err
+	})
+	if err != nil {
+		slog.Error("cannot snooze alarms", "error", err)
+		return true
+	}
+	for _, row := range snoozed {
+		siteContext.PublishModelChange(events.Updated, row)
+	}
+	controlDB.Logs.AlarmSnoozedEvent(ctx, siteID, identityID, names, now.Add(silence).UnixMilli(), "nightscout")
 	return true
 }

@@ -31,8 +31,8 @@ func TestStagingConfig(t *testing.T) {
 	require.Error(t, rejectUnknownVariables(dotenv))
 
 	// Production has no staging admin, and needs none
-	cfg, err = readServerConfig(consts.Production, map[string]string{"HOST_PROTOCOL": "https",
-		"OPERATOR_NAME": "T1DNZ", "SUPPORT_EMAIL": "nighttroop@t1d.nz"})
+	cfg, err = readServerConfig(consts.Production, MergeMaps(map[string]string{"HOST_PROTOCOL": "https",
+		"OPERATOR_NAME": "T1DNZ", "SUPPORT_EMAIL": "nighttroop@t1d.nz"}, productionS3))
 	require.NoError(t, err)
 	require.False(t, cfg.TestSite)
 	require.NoError(t, cfg.ValidateClean())

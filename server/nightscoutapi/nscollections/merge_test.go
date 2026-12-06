@@ -339,3 +339,21 @@ func TestPatchDuration(t *testing.T) {
 		require.Equal(t, test.ms, patched.Fields(false)["durationInMilliseconds"], test.sent)
 	}
 }
+
+// A reading sent again, as an uploader sends its last readings with each upload, is merged into the stored one. Its
+// stored document is made one time: only a treatment's is made again, for its API v3 duration
+func BenchmarkMergeEntrySentAgain(b *testing.B) {
+	entries := NewEntriesCollection().(Collection[nightscoutmodels.Entry, sitedb.GlucoseReading])
+	siteContext := mmolSite()
+	delta, noise, trend, device, utcOffset := 1.5, 1.0, int64(4), "xDrip-DexcomG6", int64(780)
+	reading := &sitedb.GlucoseReading{ID: "0123456789abcdef01234567", Mgdl: 120, ReadingType: "sgv", Delta: &delta, Trend: &trend, Noise: &noise,
+		CreatedByDeviceName: &device, UtcOffsetMinutes: &utcOffset, OccurredAt: 1_700_000_000_000, CreatedAt: 1_700_000_000_000,
+		UpdatedAt: 1_700_000_000_000, CreatedByIdentityName: "xdrip"}
+	sent := map[string]any{"type": "sgv", "sgv": 6.7, "units": "mmol", "direction": "Flat", "date": 1_700_000_000_000.0, "device": device}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, _, err := entries.merged(reading, sent, siteContext); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

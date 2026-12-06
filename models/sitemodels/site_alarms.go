@@ -1,6 +1,6 @@
 package sitemodels
 
-// SiteAlarm is one of the signed in identity's alarms, as the alarm checker keeps it in the live DB. Deleting it
+// SiteAlarm is one of the signed in identity's alarms, as its machine is in the site DB (docs/alarms.md). Deleting it
 // snoozes it.
 type SiteAlarm struct {
 	// ID is its kind, as urgent_low

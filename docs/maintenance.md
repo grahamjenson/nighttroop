@@ -5,21 +5,17 @@ How to keep a production Nighttroop server healthy. **Gap** marks a check that t
 
 ## Find the procedure
 
-```mermaid
-flowchart TD
-    A{What do you see?}
-    A -->|The server does not answer| B[Disaster recovery]
-    A -->|A banner| C[The banner]
-    A -->|A page from PagerDuty| D[What the server pages]
-    A -->|"Memory, disk or CPU is high"| E[Disk and memory]
-    A -->|A site is over its limit| F[Site size]
-    A -->|A job fails or stops| G[Background jobs]
-    A -->|"S3 errors, or an old backup"| H["Disaster recovery: S3 bucket is lost"]
-    A -->|A connector fails| I["Connectors: read its errors"]
-    A -->|Nothing| J[Schedule]
-```
-
-Each box is a section of this file, or of [disaster recovery](disaster_recovery.md#find-the-procedure).
+| What you see | Procedure |
+| --- | --- |
+| The server does not answer | [Disaster recovery](disaster_recovery.md#find-the-procedure) |
+| A banner | [The banner](#the-banner) |
+| A page from PagerDuty | [What the server pages](#what-the-server-pages) |
+| Memory, disk or CPU is high | [Disk and memory](#disk-and-memory) |
+| A site is over its limit | [Site size](#site-size) |
+| A job fails or stops | [Background jobs](#background-jobs) |
+| S3 errors, or an old backup | [Disaster recovery: The S3 bucket is lost](disaster_recovery.md#the-s3-bucket-is-lost) |
+| A connector fails | The site's connector settings show the errors of its last sync. |
+| Nothing | [Schedule](#schedule) |
 
 ## Schedule
 
@@ -216,6 +212,7 @@ Each 3 months, prove that the backups restore. Steps 2 to 7 only read the bucket
 | `ConnectorJobManager` | 5 seconds (`CONNECTOR_INTERVAL_IN_SECONDS`) | No new glucose from Dexcom, LibreLinkUp, Nightscout |
 | `CheckAlarmsOfNewReadings` | 5 seconds | Alarms start late |
 | `CheckAlarms` | Minute | No alarm, such as no data. No alarm push. |
+| `TrimAlarmTransitions` | Minute (`UPKEEP_INTERVAL_IN_SECONDS`) | Alarms DB grows |
 | `CheckResources` | 30 seconds, first 10 seconds after start | No resource banner. A full disk is not found. |
 | `SampleCPU` | 5 seconds | No CPU value |
 | `MeasureSites` | 5 minutes | Old DB sizes and abuse scores |
@@ -252,16 +249,19 @@ The limit is 20 MB (20480 KB, `max_db_size_kb_limit` in the control DB). A loopi
 [deploy.md](deploy.md), Data and backups, lists the files in `DATA_DIR`.
 
 - `backup/` has a compressed copy of each site DB, and each archive. It is smaller than the DBs.
-- `db/logsdb.sqlite` has at most `LOGS_DB_MAX_ROWS_PER_TABLE` rows in each table.
+- `db/logsdb.sqlite` has at most `LOGS_DB_MAX_ROWS_PER_TABLE` rows in each table, of at most `LOGS_DB_MAX_DAYS` days.
+- `db/alarmsdb.sqlite` has the alarm machines, and the alarm transitions of 90 days.
 - **Gap:** The server never deletes `*.unopened-<time>` and `*.replaced-<time>`, the DBs that it moved away before a
   restore.
 
 ### Logs and events
 
-- The logs DB keeps the newest 100,000 logs, events and errors (`LOGS_DB_MAX_ROWS_PER_TABLE`). **Gap:** no time
-  limit. It has no IP address.
+- The logs DB keeps the newest 100,000 logs, events and errors (`LOGS_DB_MAX_ROWS_PER_TABLE`), for at most 90 days
+  (`LOGS_DB_MAX_DAYS`). It has no IP address.
 - The jobs DB keeps a job about 1 minute, then one row of stats a job a day, with no limit.
 - Neither DB is backed up. A volume loss, or a start with a full disk, loses the logs DB.
+- The alarms DB is not backed up. If it is lost, the Alarm Events page and the Interventions report have no alarms
+  from before, and the next check of each site starts its alarms again.
 - To keep the logs DB, use **Download Logs DB** on the **Logs** page.
 - Resource checks are kept 3 days, in memory. A restart loses them.
 - The server output (`fly logs --app <app>`) has the debug logs and each request's IP address, as Fly keeps it.

@@ -105,6 +105,11 @@ func TestSend(t *testing.T) {
 		"alert": map[string]any{"title": "Remote Bolus Entry: 1 U", "body": ""}, "content-available": 1.0,
 		"interruption-level": "time-sensitive"}}, pushedPayload)
 
+	// A critical alert sounds in silent mode and in a Focus
+	require.NoError(t, sendTo(t, q, sec, registration, push.Alert{Title: "Urgent low", Critical: true}))
+	require.Equal(t, map[string]any{"alert": map[string]any{"title": "Urgent low", "body": ""}, "interruption-level": "critical",
+		"sound": map[string]any{"critical": 1.0, "name": "default", "volume": 1.0}}, pushedPayload["aps"])
+
 	// Refused, its error is recorded
 	status, reason = http.StatusBadRequest, "TopicDisallowed"
 	require.ErrorContains(t, sendTo(t, q, sec, registration, alert), "TopicDisallowed")
@@ -185,6 +190,11 @@ func TestSendFCM(t *testing.T) {
 	// An alert with a collapse ID takes the place of the one the device shows with the same ID
 	require.NoError(t, sendTo(t, q, sec, registration, push.Alert{Title: "Low", CollapseID: "abc123"}))
 	require.Equal(t, map[string]any{"collapse_key": "abc123", "notification": map[string]any{"tag": "abc123"}}, android)
+
+	// A critical alert is of high priority, and sounds
+	require.NoError(t, sendTo(t, q, sec, registration, push.Alert{Title: "Low", CollapseID: "abc123", Critical: true}))
+	require.Equal(t, map[string]any{"collapse_key": "abc123", "priority": "HIGH", "notification": map[string]any{"tag": "abc123",
+		"notification_priority": "PRIORITY_MAX", "default_sound": true}}, android)
 
 	errorCode = "UNREGISTERED"
 	require.ErrorIs(t, sendTo(t, q, sec, registration, alert), push.ErrTokenGone)

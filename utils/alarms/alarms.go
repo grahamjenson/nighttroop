@@ -1,7 +1,7 @@
-// Package alarms decides, from a person's alarms and recent glucose readings, which alarms are active, which are
-// alerting, and when to notify about them. Whether an alarm is active is the alarm's SugarQL rule, asked
-// of the site's series. It does no I/O: its caller gives it the series, the time and the state it returned last,
-// keeps the new state and sends the notifications.
+// Package alarms is the alarms of a person and their state machines (docs/alarms.md). Whether an alarm is active is
+// the alarm's SugarQL rule, asked of the site's series (Rules). Each alarm and each snooze of a person is a machine,
+// and Step moves them from their states to the next. It does no I/O: its caller reads the machines, gives them to
+// Step with the rules, writes the transitions it returns, and starts their side effects.
 package alarms
 
 import (
@@ -61,6 +61,10 @@ func (t Type) Level() Level {
 	}
 	return Warn
 }
+
+// Critical is an urgent alarm, the low and the predicted low: its push is a critical alert, which sounds in silent mode
+// and in a Focus
+func (t Type) Critical() bool { return t.Level() == Urgent || t == Low || t == PredictedLow }
 
 const minute = int64(60_000)
 
@@ -223,20 +227,6 @@ func IsActive(alarm Alarm, s *sugarql.Series, now int64) (bool, error) {
 // MaxSnooze is the longest an alarm is snoozed for, so one cannot silence an alarm for good
 const MaxSnooze = 24 * time.Hour
 
-// AlarmState is one kind of alarm's state between checks, all times in milliseconds
-type AlarmState struct {
-	// ActiveSince is when the alarm became active, or 0 while it is not
-	ActiveSince int64
-	// NotifiedAt is when it last notified. It is kept after the alarm stops being active, so one that stops and
-	// starts again is not notified sooner than it would have been had it stayed active.
-	NotifiedAt int64
-	// SnoozedUntil is when its snooze ends; until then it does not alert, even if it stops and starts again
-	SnoozedUntil int64
-}
-
-// State is each kind of alarm's state, which a check returns for the caller to give the next one
-type State map[Type]AlarmState
-
 // Kind is what a notification says about its alarm
 type Kind string
 
@@ -246,97 +236,23 @@ const (
 	Cleared  Kind = "cleared"
 )
 
-// Notification is news of an alarm to send
+// Notification is news of an alarm to send, a side effect of a transition of its machine (Step)
 type Notification struct {
 	Type Type
 	Kind Kind
 	At   int64
 }
 
-// Result is what a check found
-type Result struct {
-	// State is for the caller to give the next check
-	State State
-	// Active are the alarms whose condition is met, alerting or not
-	Active []Alarm
-	// Alerting are the active alarms that are not snoozed or quieted by a louder one, which should be heard
-	Alerting []Alarm
-	// Notifications are the news to send now: an alerting alarm starts, then repeats while it stays alerting, then
-	// clears when it stops being active, if it notified since it became active
-	Notifications []Notification
-}
-
-// Check is the alarms at now, from the alarms turned on, the last check's state, and the site's series, which must
-// have the newest reading if there is any. It is called for each new reading, and periodically, so an alarm that waits on
-// time, like no data or a repeat, notifies without a new reading. It is an error if an alarm's settings are not
-// values its rule can have.
-func Check(alarms []Alarm, state State, s *sugarql.Series, now int64) (Result, error) {
-	turnedOn, active := map[Type]Alarm{}, map[Type]bool{}
+// Rules are whether each alarm's rule is true of a site's series at now, by type. It is an error if an alarm's
+// settings are not values its rule can have.
+func Rules(alarms []Alarm, s *sugarql.Series, now int64) (map[Type]bool, error) {
+	active := map[Type]bool{}
 	for _, alarm := range alarms {
 		is, err := IsActive(alarm, s, now)
 		if err != nil {
-			return Result{}, err
+			return nil, err
 		}
-		turnedOn[alarm.Type()], active[alarm.Type()] = alarm, is
+		active[alarm.Type()] = is
 	}
-
-	result := Result{State: State{}}
-	for _, t := range Types {
-		alarm, s := turnedOn[t], state[t]
-		notifiedSinceActive := s.ActiveSince != 0 && s.NotifiedAt >= s.ActiveSince
-		if !active[t] {
-			if notifiedSinceActive {
-				result.Notifications = append(result.Notifications, Notification{Type: t, Kind: Cleared, At: now})
-			}
-			s.ActiveSince = 0
-		} else {
-			if s.ActiveSince == 0 {
-				s.ActiveSince = now
-			}
-			result.Active = append(result.Active, alarm)
-			if now >= s.SnoozedUntil && !active[alarm.QuietedBy()] {
-				result.Alerting = append(result.Alerting, alarm)
-				if now-s.NotifiedAt >= alarm.RepeatMs() {
-					kind := Started
-					if notifiedSinceActive {
-						kind = Repeated
-					}
-					result.Notifications = append(result.Notifications, Notification{Type: t, Kind: kind, At: now})
-					s.NotifiedAt = now
-				}
-			}
-		}
-		// An alarm that is not active, and whose last notification and snooze no longer matter, is forgotten
-		if s.ActiveSince != 0 || now < s.SnoozedUntil || (alarm != nil && now-s.NotifiedAt < alarm.RepeatMs()) {
-			result.State[t] = s
-		}
-	}
-	return result, nil
-}
-
-// QuietPeriods are, for each period an alarm was active, the parts of it the alarm was quiet for by Check's rule: while
-// its QuietedBy, turned on, was active too. Active are the periods of each alarm turned on, the oldest first, as
-// Series.Periods gives them for its rule. A snooze is not in them: it is not of the series.
-func QuietPeriods(alarm Alarm, active map[Type][]sugarql.Period) [][]sugarql.Period {
-	own, louder := active[alarm.Type()], active[alarm.QuietedBy()]
-	quiet, first := make([][]sugarql.Period, len(own)), 0
-	for n, period := range own {
-		for first < len(louder) && !louder[first].To.After(period.From) {
-			first++
-		}
-		for _, l := range louder[first:] {
-			if !l.From.Before(period.To) {
-				break
-			}
-			part := sugarql.Period{From: l.From, To: l.To}
-			if part.From.Before(period.From) {
-				part.From = period.From
-			}
-			if part.To.After(period.To) {
-				part.To = period.To
-			}
-			quiet[n] = append(quiet[n], part)
-		}
-	}
-	return quiet
+	return active, nil
 }

@@ -137,6 +137,25 @@ DELETE FROM events WHERE id <= (SELECT MAX(newest.id) FROM events newest) - CAST
 -- Deletes all but the newest Keep rows, as TrimLogs does
 DELETE FROM errors WHERE id <= (SELECT MAX(newest.id) FROM errors newest) - CAST(sqlc.arg('Keep') AS INTEGER);
 
+-- name: TrimLogsBefore :execresult
+-- Deletes the rows older than Before. Rows are written in the order of their times, so those are the rows before the
+-- oldest row kept, which is read from the start of the table, or every row when none is kept.
+DELETE FROM logs WHERE id < COALESCE(
+    (SELECT MIN(kept.id) FROM logs kept WHERE kept.created_at >= CAST(sqlc.arg('Before') AS INTEGER)),
+    (SELECT MAX(newest.id) + 1 FROM logs newest));
+
+-- name: TrimEventsBefore :execresult
+-- Deletes the rows that started before Before, as TrimLogsBefore does
+DELETE FROM events WHERE id < COALESCE(
+    (SELECT MIN(kept.id) FROM events kept WHERE kept.started_at >= CAST(sqlc.arg('Before') AS INTEGER)),
+    (SELECT MAX(newest.id) + 1 FROM events newest));
+
+-- name: TrimErrorsBefore :execresult
+-- Deletes the rows older than Before, as TrimLogsBefore does
+DELETE FROM errors WHERE id < COALESCE(
+    (SELECT MIN(kept.id) FROM errors kept WHERE kept.created_at >= CAST(sqlc.arg('Before') AS INTEGER)),
+    (SELECT MAX(newest.id) + 1 FROM errors newest));
+
 -- name: RecentConnectorEvents :many
 -- The newest events of one of the site's connectors, by the connector_type the sync events record
 SELECT * FROM events

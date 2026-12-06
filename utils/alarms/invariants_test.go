@@ -30,7 +30,7 @@ func TestInvariants(t *testing.T) {
 
 	for seed := range uint64(200) {
 		r := rand.New(rand.NewPCG(seed, 1))
-		state := State{}
+		state := Machines{}
 		var readings []Reading
 		var lines []string
 		readingAt := map[int64]bool{}
@@ -70,7 +70,7 @@ func TestInvariants(t *testing.T) {
 			case n < 15:
 				alarm := Types[r.IntN(len(Types))]
 				until := now + int64(r.IntN(60))*minute
-				state = snooze(state, alarm, until)
+				state = snooze(t, state, alarm, now, until)
 				snoozedUntil[alarm] = until
 				line += fmt.Sprintf("snooze %s %s", alarm, since(until-now+start))
 			default:
@@ -78,11 +78,11 @@ func TestInvariants(t *testing.T) {
 			}
 			lines = append(lines, line)
 
-			result, err := Check(config, state, seriesOf(now, readings), now)
+			result, err := check(config, state, seriesOf(now, readings), now)
 			if err != nil {
 				t.Fatalf("seed %d: %v", seed, err)
 			}
-			state = result.State
+			state = result.Machines
 			fail := func(format string, args ...any) {
 				t.Helper()
 				t.Fatalf("seed %d: %s\n\nstate: %s\n\n{\n\tname:   \"seed %d\",\n\tconfig: %q,\n\ttimeline: `\n\t\t%s\n\t`,\n},",
@@ -91,16 +91,16 @@ func TestInvariants(t *testing.T) {
 
 			active, alerting := map[Type]bool{}, map[Type]bool{}
 			for _, alarm := range result.Active {
-				active[alarm.Type()] = true
+				active[alarm] = true
 			}
 			for _, alarm := range result.Alerting {
-				alerting[alarm.Type()] = true
+				alerting[alarm] = true
 			}
 			for _, alarm := range Types {
 				if want := oracle(turnedOn[alarm], readings, now); active[alarm] != want {
 					fail("%s is active %v, but the oracle says %v", alarm, active[alarm], want)
 				}
-				if got := state[alarm].ActiveSince != 0; got != active[alarm] {
+				if got := state.Alarms[alarm].ActiveSince != 0; got != active[alarm] {
 					fail("%s's state is active %v, but the result says %v", alarm, got, active[alarm])
 				}
 				if want := active[alarm] && now >= snoozedUntil[alarm] && !active[quietedBy[alarm]]; alerting[alarm] != want {

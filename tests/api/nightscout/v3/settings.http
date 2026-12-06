@@ -542,7 +542,7 @@ H Authorization: Bearer {{ jwt }}
 ASSERT_STATUS 200
 ASSERT_EQUALS "notifications_enabled" "@result.identifier"
 ASSERT_EQUALS "boolean" "@result.type"
-ASSERT_EQUALS false "@result.value"
+ASSERT_EQUALS true "@result.value"
 
 
 #######
@@ -994,11 +994,11 @@ ASSERT_EQUALS 32 "@result.value"
 NAME put_notifications_enabled_settings_v3
 PUT http://{{ site }}/api/v3/settings/notifications_enabled
 H Authorization: Bearer {{ jwt }}
-B { "value": true }
+B { "value": false }
 ASSERT_STATUS 200
 ASSERT_EQUALS "notifications_enabled" "@result.identifier"
 ASSERT_EQUALS "boolean" "@result.type"
-ASSERT_EQUALS true "@result.value"
+ASSERT_EQUALS false "@result.value"
 
 
 

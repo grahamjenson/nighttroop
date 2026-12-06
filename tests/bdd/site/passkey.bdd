@@ -34,6 +34,8 @@ CLICK #site--settings-menu
 CLICK #site--settings--account-button
 ASSERT_STATUS 200
 ASSERT_VISIBLE #site--account--passkeys >> text=/Last used/
+// A refused Remove is a toast, not My Account swapped for the error
+ASSERT_VISIBLE #site--account--passkeys button[hx-status\:4xx="target:#toaster swap:beforeend"][hx-status\:5xx="target:#toaster swap:beforeend"] >> text=Remove
 // It asks first, with a red Remove as its button says, not Delete
 CLICK_ASKS #site--account--passkeys button >> text=Remove
 ASSERT_TEXT_EQUALS #confirm--ok Remove

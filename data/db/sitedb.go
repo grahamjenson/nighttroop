@@ -11,10 +11,6 @@ import (
 	"nighttroop.t1d.nz/utils/config"
 )
 
-// //
-// TenentDB
-// //
-
 type SiteDB struct {
 	*sitedb.DB
 
@@ -37,7 +33,6 @@ func NewSiteDB(ctx context.Context, subdomain string, cfg *config.ServerConfig) 
 		return nil, fmt.Errorf("cannot open site db: %s %w", subdomain, err)
 	}
 
-	// Create a new site db
 	siteDB := &SiteDB{
 		DB:        rawDB,
 		Subdomain: subdomain,
@@ -68,8 +63,6 @@ func diskSizeKB(path string, inMemory bool) *int64 {
 	kb := size / 1024
 	return &kb
 }
-
-// WARNING THIS IS A BEST TRY FUNCTION ALL ERRORS ARE SWALLOWED
 
 func (db *SiteDB) URL() string {
 	return db.ServerConfig.SiteURL(db.Subdomain)

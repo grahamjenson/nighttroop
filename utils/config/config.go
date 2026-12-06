@@ -101,15 +101,10 @@ type ServerConfig struct {
 	RequestsBacklogPerCPU  int
 
 	// Some common Host URLs cached here so we dont fmt.Sprintf them all the time
-	HostNameWithPort string
-	HostURL          string
-	HostURLWithPort  string
+	HostURLWithPort string
 
 	// File system
 	DataDir string
-	// AllowSetup, ALLOW_SETUP, lets a production server with no control admin start, in setup: without it such a
-	// server does not start, as one that lost its data, such as a volume that is not mounted, looks the same as a new one
-	AllowSetup bool
 
 	// s3 config
 	S3Bucket          string
@@ -272,6 +267,8 @@ type ServerConfig struct {
 	UpkeepIntervalInSeconds int
 	// LogsDBMaxRowsPerTable is how many of the newest logs, events and errors are kept in each of their tables
 	LogsDBMaxRowsPerTable int
+	// LogsDBMaxDays is how many days a log, event or error is kept
+	LogsDBMaxDays int
 
 	// SlowQueryMS is how many milliseconds a DB query runs before it is logged as slow, with its name; 0 logs none
 	SlowQueryMS int
@@ -399,8 +396,7 @@ func readServerConfig(mode consts.ServerMode, dotenv map[string]string) (ServerC
 		RequestsBacklogPerCPU:  configIntSelect(dotenv, "REQUESTS_BACKLOG_PER_CPU", 64),
 
 		// Filesystem
-		DataDir:    configStringSelect(dotenv, "DATA_DIR", "./.dbs"),
-		AllowSetup: configStringSelect(dotenv, "ALLOW_SETUP", "") == "true",
+		DataDir: configStringSelect(dotenv, "DATA_DIR", "./.dbs"),
 
 		// s3 config
 		S3Bucket:          configStringSelect(dotenv, "S3_BUCKET", "mybucket"),
@@ -493,6 +489,7 @@ func readServerConfig(mode consts.ServerMode, dotenv map[string]string) (ServerC
 
 		UpkeepIntervalInSeconds: configIntSelect(dotenv, "UPKEEP_INTERVAL_IN_SECONDS", 60),
 		LogsDBMaxRowsPerTable:     configIntSelect(dotenv, "LOGS_DB_MAX_ROWS_PER_TABLE", 100000),
+		LogsDBMaxDays:             configIntSelect(dotenv, "LOGS_DB_MAX_DAYS", 90),
 		SlowQueryMS:               configIntSelect(dotenv, "SLOW_QUERY_MS", 100),
 		QuerySamplePercent:        configIntSelect(dotenv, "QUERY_SAMPLE_PERCENT", 10),
 
@@ -557,8 +554,6 @@ func rejectUnknownVariables(dotenv map[string]string) error {
 
 // setHostURLs precomputes the host's URLs from its protocol, name and port
 func (config *ServerConfig) setHostURLs() {
-	config.HostNameWithPort = fmt.Sprintf("%s:%d", config.HostName, config.HostPort)
-	config.HostURL = fmt.Sprintf("%s://%s", config.HostProtocol, config.HostName)
 	config.HostURLWithPort = config.LinkURL("")
 }
 
@@ -655,6 +650,11 @@ func (config *ServerConfig) ValidateClean() error {
 		if config.S3URL != "" && config.S3Bucket == "" {
 			return fmt.Errorf("S3_URL is set, so S3_BUCKET must be set")
 		}
+	}
+
+	// A production server restores its control DB from its replica in S3, so one that lost its data never starts new
+	if config.IsProd() && config.S3URL == "" {
+		return fmt.Errorf("production needs S3_URL: the control DB is replicated to S3, and restored from it when it is missing")
 	}
 
 	if config.IsStaging() {
@@ -877,6 +877,7 @@ func printServerConfig(config ServerConfig) {
 		"DeleteAfterInactivityMins", config.DeleteAfterInactivityMins,
 		"DisableAfterInactivityDays", config.DisableAfterInactivityDays,
 		"LogsDBMaxRowsPerTable", config.LogsDBMaxRowsPerTable,
+		"LogsDBMaxDays", config.LogsDBMaxDays,
 		"SiteBackupIntervalInSeconds", config.SiteBackupIntervalInSeconds,
 		"SiteBackupRetentionDays", config.SiteBackupRetentionDays,
 		"ControlBackupRetentionDays", config.ControlBackupRetentionDays,

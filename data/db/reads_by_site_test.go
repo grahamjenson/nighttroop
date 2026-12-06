@@ -6,7 +6,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/jobsdb"
-	"nighttroop.t1d.nz/data/sql/livedb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/utils/testutils"
 )
@@ -42,14 +41,6 @@ func BenchmarkReadsBySite(b *testing.B) {
 		for b.Loop() {
 			i++
 			_, err := control.Jobs.Queries.MarkJobsForConsumer(ctx, jobsdb.MarkJobsForConsumerParams{Queue: queues[i%2], ExecuteAfter: int64(i), Limit: 10})
-			require.NoError(b, err)
-		}
-	})
-	b.Run("identity's alarms", func(b *testing.B) {
-		i := 0
-		for b.Loop() {
-			i++
-			_, err := control.Live.Queries.IdentityAlarms(ctx, livedb.IdentityAlarmsParams{SiteID: sites[i%2], IdentityID: int64(i % 2)})
 			require.NoError(b, err)
 		}
 	})

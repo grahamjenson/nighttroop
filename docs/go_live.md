@@ -7,33 +7,6 @@ How to move a household from its Nightscout site to a Nighttroop production site
 - The pages of the site are at `https://<site>.<host>`. The Nightscout URL is `https://<site>.ns.<host>`.
 - What each app sends and reads: [AAPS](clients/aaps.md) and [T1D Carer](clients/t1dcarer.md).
 
-## The order of the move
-
-```mermaid
-flowchart TD
-    reh["Before: rehearsal"] --> d1["Day 1: make site, add connector"]
-    d1 --> bf["Day 1: backfill the history"]
-    bf --> d2["Day 2: followers read the new site"]
-    d2 --> d3["Day 3: AAPS uploads to the new site"]
-    d3 --> ok{"Do all checks pass?"}
-    ok -- Yes --> del["Wait 5 minutes. Delete the connector."]
-    ok -- No --> back["Fix it, or go back"]
-    del --> daily["Daily checks. Keep old site 2 weeks."]
-```
-
-```mermaid
-flowchart LR
-    subgraph before["Day 1 and Day 2"]
-        a1["AAPS"] --> o1["Old Nightscout site"]
-        o1 -- connector --> n1["Nighttroop site"]
-        n1 --> f1["Followers, from Day 2"]
-    end
-    subgraph after["After Day 3"]
-        a2["AAPS"] <--> n2["Nighttroop site"]
-        n2 <--> f2["Followers"]
-    end
-```
-
 ## Before the day
 
 ### Decisions

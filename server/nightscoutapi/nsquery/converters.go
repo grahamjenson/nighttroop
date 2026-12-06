@@ -67,20 +67,11 @@ type ToSearchParams interface {
 	FoodPresetSearch(source Query) sitedb.SearchFoodPresetsParams
 	FoodPresetAscending(source Query) sitedb.FoodPresetAscendingIDsParams
 	FoodPresetSorted(source Query) sitedb.FoodPresetSortedIDsParams
-	//////
-	// FoodIntake
-	//////
-
-	// goverter:ignore Before BeforeID
-	FoodIntakeAll(source Query) sitedb.AllFoodIntakesParams
-	FoodIntakeSearch(source Query) sitedb.SearchFoodIntakesParams
 
 	///////
 	// Event Group
 	///////
 
-	// goverter:ignore Before BeforeID
-	EventGroupAll(source Query) sitedb.AllEventGroupsParams
 	EventGroupSearch(source Query) sitedb.SearchEventGroupsParams
 	EventGroupAscending(source Query) sitedb.EventGroupAscendingIDsParams
 	EventGroupSorted(source Query) sitedb.EventGroupSortedIDsParams
@@ -89,7 +80,6 @@ type ToSearchParams interface {
 	// Profiles Presets
 	////////
 
-	ProfilePresetsAll(source Query) sitedb.AllProfilePresetsParams
 	ProfileStoreSearch(source Query) sitedb.SearchProfileStoresParams
 	ProfileStoreAscending(source Query) sitedb.ProfileStoreAscendingIDsParams
 	ProfileStoreSorted(source Query) sitedb.ProfileStoreSortedIDsParams

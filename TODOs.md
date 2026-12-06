@@ -5,7 +5,7 @@
 1. Interventions report: the alarms and snoozes
     1. P3: It counts the alarms and snoozes of the identity that reads it only: a carer does not see those of the
        person with diabetes. Choose whose to count, or count the site's alarms one time each
-    1. P3: It does not say which alarm was active (low, high, no data), or for how long (`duration_ms`): sort the
+    1. P3: It does not say which alarm was active (low, high, no data), or for how long (`ended_at`): sort the
        alarms by side, and show the time under alarm as part of how hard the period was
 1. Cold days and thinning: not holding onto years of full data, keep only the necessary stuff.
     1. P3: A made treatment is not read or deleted by its `_id`: its `_id` does not say which day it is of
@@ -43,7 +43,6 @@
 1. Accounts
     1. P4: Add the icons of SugarPixel, Dexcom and FreeStyle Libre to `server/assets/static/logos`, and put them on the right pages.
     1. P2: Recover a site through its verified email, the recovery request must give the email address exactly.
-    1. P4: Sent Emails lists the last 50 emails only, with no next page
     1. P4: Sent Emails should be able to identify the site by the subject line referencing it in
 
 1. Security
@@ -108,7 +107,6 @@
     1. P3: A deleted site keeps its connectors, with their encrypted credentials, and its email in the control DB
     1. P4: Move one site to a different server, and export what the control DB holds of a site
     1. P4: Delete the DBs moved away before a restore (`*.unopened-<time>`, `*.replaced-<time>`), which stay for ever
-    1. P4: A time limit for the logs DB, which has only a row limit
     1. P5: Download Data has the cold days as packed bytes only: add them as CSV
 
 1. P1: T1D Carer (`main`) has no push code, so an alarm push to `t1dcarer` reaches no phone: its alarms sound only
@@ -138,6 +136,11 @@
        disabling or deleting it)
 
 
+1. Alarm machines (`docs/alarms.md`):
+    1. P4: The site's export has no alarm transitions, as they are in the alarms DB: add them to the export as a CSV
+    1. P4: A change of settings through the Nightscout v3 `settings` API publishes no event, so it changes the alarms
+       at the next check, up to a minute later: publish one
+
 1. Tests:
     1. P4: A browser test cannot check a text with a time of day in it that is not now, as the end of an alarm's
        snooze 30 minutes on: `{{ now }}` takes no minutes to add, so a test checks only the words before the time
@@ -145,15 +148,13 @@
 
 1. Push notifications (the control DB's `push_credentials` and `push_registrations`):
     1. P3: Add push credentials and registrations to `clients/nighttroop/openapi.json` and its client
-    1. P2: A setting for each identity, and each registration, to turn alarm pushes off: an alarm that is on is now
-       pushed to every `loopfollow` and `t1dcarer` app its identity registered
-    1. P3: Urgent alarms as time-sensitive or critical alerts (APNs `interruption-level`, which needs the app's
-       entitlement; FCM `priority` and a channel), and a sound for each alarm
-    1. P3: Alarm pushes in the identity's language (`settings.Language`), and with the reading that set the alarm off
-    1. P3: Show an identity its own alarm events, with the pushes and why one was not sent: the Alarm Events page
+    1. P3: A sound for each alarm, and an FCM notification channel for the critical alarms. T1D Carer and LoopFollow
+       need Apple's critical alerts entitlement, or the critical alarm pushes do not sound in silent mode
+    1. P3: Alarm pushes in the identity's language (`settings.Language`)
+    1. P3: Show an identity its own alarm transitions, with the pushes and why one was not sent: the Alarm Events page
        (`/data/alarm-events`) shows them only to an admin
-    1. P4: Alarm Events page: filter by identity, alarm and kind, page past the newest 1000 by date, and show the
-       alarm's name in the identity's language
+    1. P4: Alarm Events page: filter by identity, alarm, machine and state, page past the newest 1000 by date, and show
+       the alarm's name in the identity's language
     1. P4: Alarm pushes share the half of the push limit that test pushes use, so many test pushes can stop an alarm
        push: give alarms their own part of the limit
     1. P4: When the apps support it, clear an alarm's notification with a silent push, not a "cleared" one

@@ -233,7 +233,7 @@ func (s *IdentitiesCollection) SearchHTMXResponse(models []*sitemodels.UserIdent
 // Delete
 // ///
 
-// DeleteRow removes the identity, so its password and tokens stop working
+// DeleteRow removes the identity, so its password and tokens stop working, and its alarms
 func (s *IdentitiesCollection) DeleteRow(ctx context.Context, collectionTx *siteapiutils.CollectionTx, id string, siteContext *httputils.SiteContext) error {
 
 	model, err := s.GetRow(ctx, collectionTx, id, siteContext)
@@ -248,7 +248,11 @@ func (s *IdentitiesCollection) DeleteRow(ctx context.Context, collectionTx *site
 	if herr := checkCanRemoveIdentity(ctx, q, siteContext, model); herr != nil {
 		return herr
 	}
-	return q.DeleteSiteIdentity(ctx, sitemodels.IdentityToDelete(model, siteContext))
+	if err := q.DeleteSiteIdentity(ctx, sitemodels.IdentityToDelete(model, siteContext)); err != nil {
+		return err
+	}
+	// Its alarms, snoozes and their transitions are of no one now
+	return siteContext.ControlDB.DeleteSiteAlarms(ctx, siteContext.SiteID, &model.ID)
 }
 
 func (s *IdentitiesCollection) DeleteHTMXResponse(model *sitemodels.UserIdentity) templ.Component {

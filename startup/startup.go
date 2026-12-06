@@ -141,7 +141,7 @@ func Run() (err error) {
 		control.Abandon()
 	}()
 
-	backgroundManager := background.NewBackGroundManager(context.Background(), controlDB, serverConfig, s3Client)
+	backgroundManager := background.NewBackGroundManager(controlDB, serverConfig, s3Client)
 	fmt.Printf("Serving HTTP on port %d\n", serverConfig.HostPort)
 	acceptThenStartJobs(starting, server.WithCrossOriginProtection(server.GetMainHandler(controlDB, serverConfig)), steps, backgroundManager.Start)
 	defer backgroundManager.Stop()
@@ -189,25 +189,16 @@ func acceptThenStartJobs(starting *startingHandler, handler http.Handler, steps 
 	steps.next("")
 }
 
-// refuseSetup is why a production server with no control admin does not start: such a server is new, or it had data
-// and its data folder is now empty, as a volume that is not mounted, and it would serve its host name with no sites,
-// for whoever reads its setup code to set up. Only ALLOW_SETUP says it is new, and never with site DBs here, which
-// a new server does not have. A server with a control admin always starts.
+// refuseSetup is why a production server with no control admin does not start: site DBs are here, which a new server
+// does not have, so its control DB was lost and S3 has no replica of it there, as S3_URL, S3_BUCKET or HOST_NAME is
+// not the one of its backups. A production server always has S3 (config), so a missing control DB is restored from its
+// replica, and one with no replica is new, and starts in setup. A server with a control admin always starts.
 func refuseSetup(serverConfig *config.ServerConfig, setupDone bool) error {
-	if !serverConfig.IsProd() {
-		return nil
-	}
-	if setupDone {
-		if serverConfig.AllowSetup {
-			slog.Warn("ALLOW_SETUP is true and the server is set up: remove ALLOW_SETUP, so the server never starts new if it loses its data")
-		}
+	if !serverConfig.IsProd() || setupDone {
 		return nil
 	}
 	if sites, _ := filepath.Glob(filepath.Join(serverConfig.DBDir(), "site", "*", "*.sqlite")); len(sites) > 0 {
 		return fmt.Errorf("the control DB in %s is new, with no control admin, and %d site DBs are there: the server does not start, as it knows none of them. Stop it, and put back controldb.sqlite from a copy or the S3 replica (docs/deploy.md 5.4)", serverConfig.DBDir(), len(sites))
-	}
-	if !serverConfig.AllowSetup {
-		return fmt.Errorf("the control DB in %s is new, with no control admin, and ALLOW_SETUP is not true: the server does not start in setup. If the server had data, DATA_DIR is not its volume, or S3_URL, S3_BUCKET or HOST_NAME is not the one of its backups: correct that. If the server is new, set ALLOW_SETUP=true, set it up, then remove ALLOW_SETUP", serverConfig.DBDir())
 	}
 	return nil
 }

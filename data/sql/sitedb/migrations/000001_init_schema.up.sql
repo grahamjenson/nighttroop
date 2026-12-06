@@ -585,27 +585,6 @@ CREATE TABLE general_settings (
     updated_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
 ) STRICT;
 
--- alarm_events are what happened to each identity's alarms, one row for each: an alarm was active ('alarm') or
--- snoozed ('snoozed') from occurred_at for duration_ms, or was pushed to a device ('pushed') at occurred_at. An alarm
--- with no duration_ms is open: still active, or not closed yet (see docs/retention.md). A row is changed when its
--- alarm stops or its snooze is cut short, and updated_at is when it was last written. details_json is why and how:
--- for an alarm its rule and the settings that made it true, as the rule's variables. Its rows are kept 7 days, and an
--- open alarm until it is closed, then are only in their day's 'alarm_events' cold day.
-CREATE TABLE alarm_events (
-    id TEXT PRIMARY KEY CHECK(length(id) <= 36),
-    identity_id INTEGER NOT NULL,
-    -- The alarm's type, as the code names it (utils/alarms): not a list here, so a new alarm needs no migration
-    alarm_type TEXT NOT NULL CHECK(length(alarm_type) BETWEEN 1 AND 32),
-    -- One of db.AlarmEventKinds (alarm, snoozed, pushed): not a list here, so a new kind needs no migration. Only
-    -- RecordAlarmEvent (data/db) writes one, and refuses a kind the code does not know; AlarmEvents gives none of one
-    kind TEXT NOT NULL CHECK(length(kind) BETWEEN 1 AND 32),
-    details_json TEXT CHECK(length(details_json) <= 2048 AND json_valid(details_json)),
-    occurred_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)) CHECK(occurred_at BETWEEN 0 AND 253402300799999),
-    -- At most a year (366 days). A push has none.
-    duration_ms INTEGER CHECK(duration_ms BETWEEN 0 AND 31622400000),
-    updated_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
-) STRICT;
-
 -- cold_days are a site's days in their small form, each kind of data of a UTC day in one row: a series, such as
 -- 'glucose', is one number a step of the day. Its rows are packaged into it, then deleted once they are old (see
 -- docs/retention.md and data/retention). body is packed bytes, as small as they can be made, not JSON. Its first
@@ -640,10 +619,6 @@ CREATE INDEX profile_switches_occurred_at_idx ON profile_switches(occurred_at, d
 CREATE INDEX event_groups_occurred_at_idx ON event_groups(occurred_at, deleted_at);
 CREATE INDEX device_reports_occurred_at_idx ON device_reports(occurred_at);
 CREATE INDEX profile_presets_occurred_at_idx ON profile_presets(occurred_at);
--- An identity's, or the site's, alarm events of a time range, and those old enough to delete
-CREATE INDEX alarm_events_occurred_at_idx ON alarm_events(occurred_at, identity_id);
--- An identity's open alarm of a type, which a check closes without reading it: at most one row an identity and type
-CREATE INDEX alarm_events_open_idx ON alarm_events(identity_id, alarm_type) WHERE kind = 'alarm' AND duration_ms IS NULL;
 CREATE INDEX food_presets_created_at_idx ON food_presets(created_at);
 
 -- LastModifiedCollections takes the newest updated_at of each collection

@@ -324,13 +324,6 @@ func DeviceReportSorted(source Query) sitedb.DeviceReportSortedIDsParams {
 	sitedbDeviceReportSortedIDsParams.Limit = source.Limit
 	return sitedbDeviceReportSortedIDsParams
 }
-func EventGroupAll(source Query) sitedb.AllEventGroupsParams {
-	var sitedbAllEventGroupsParams sitedb.AllEventGroupsParams
-	sitedbAllEventGroupsParams.IncludeDeleted = source.IncludeDeleted
-	sitedbAllEventGroupsParams.Skip = source.Skip
-	sitedbAllEventGroupsParams.Limit = source.Limit
-	return sitedbAllEventGroupsParams
-}
 func EventGroupAscending(source Query) sitedb.EventGroupAscendingIDsParams {
 	var sitedbEventGroupAscendingIDsParams sitedb.EventGroupAscendingIDsParams
 	if source.DateGTE != nil {
@@ -588,129 +581,6 @@ func EventGroupSorted(source Query) sitedb.EventGroupSortedIDsParams {
 	sitedbEventGroupSortedIDsParams.Skip = source.Skip
 	sitedbEventGroupSortedIDsParams.Limit = source.Limit
 	return sitedbEventGroupSortedIDsParams
-}
-func FoodIntakeAll(source Query) sitedb.AllFoodIntakesParams {
-	var sitedbAllFoodIntakesParams sitedb.AllFoodIntakesParams
-	sitedbAllFoodIntakesParams.IncludeDeleted = source.IncludeDeleted
-	sitedbAllFoodIntakesParams.Skip = source.Skip
-	sitedbAllFoodIntakesParams.Limit = source.Limit
-	return sitedbAllFoodIntakesParams
-}
-func FoodIntakeSearch(source Query) sitedb.SearchFoodIntakesParams {
-	var sitedbSearchFoodIntakesParams sitedb.SearchFoodIntakesParams
-	if source.DateGTE != nil {
-		xint64 := *source.DateGTE
-		sitedbSearchFoodIntakesParams.DateGTE = &xint64
-	}
-	if source.DateGT != nil {
-		xint642 := *source.DateGT
-		sitedbSearchFoodIntakesParams.DateGT = &xint642
-	}
-	if source.DateEQ != nil {
-		xint643 := *source.DateEQ
-		sitedbSearchFoodIntakesParams.DateEQ = &xint643
-	}
-	if source.DateLTE != nil {
-		xint644 := *source.DateLTE
-		sitedbSearchFoodIntakesParams.DateLTE = &xint644
-	}
-	if source.DateLT != nil {
-		xint645 := *source.DateLT
-		sitedbSearchFoodIntakesParams.DateLT = &xint645
-	}
-	if source.CreatedAtGTE != nil {
-		xint646 := *source.CreatedAtGTE
-		sitedbSearchFoodIntakesParams.CreatedAtGTE = &xint646
-	}
-	if source.CreatedAtLTE != nil {
-		xint647 := *source.CreatedAtLTE
-		sitedbSearchFoodIntakesParams.CreatedAtLTE = &xint647
-	}
-	if source.CreatedAtGT != nil {
-		xint648 := *source.CreatedAtGT
-		sitedbSearchFoodIntakesParams.CreatedAtGT = &xint648
-	}
-	if source.CreatedAtLT != nil {
-		xint649 := *source.CreatedAtLT
-		sitedbSearchFoodIntakesParams.CreatedAtLT = &xint649
-	}
-	if source.UpdatedGTE != nil {
-		xint6410 := *source.UpdatedGTE
-		sitedbSearchFoodIntakesParams.UpdatedGTE = &xint6410
-	}
-	if source.UpdatedLTE != nil {
-		xint6411 := *source.UpdatedLTE
-		sitedbSearchFoodIntakesParams.UpdatedLTE = &xint6411
-	}
-	if source.UpdatedGT != nil {
-		xint6412 := *source.UpdatedGT
-		sitedbSearchFoodIntakesParams.UpdatedGT = &xint6412
-	}
-	if source.UpdatedLT != nil {
-		xint6413 := *source.UpdatedLT
-		sitedbSearchFoodIntakesParams.UpdatedLT = &xint6413
-	}
-	if source.IDEq != nil {
-		xstring := *source.IDEq
-		sitedbSearchFoodIntakesParams.IDEq = &xstring
-	}
-	if source.IDIn != nil {
-		xstring2 := *source.IDIn
-		sitedbSearchFoodIntakesParams.IDIn = &xstring2
-	}
-	if source.NameEq != nil {
-		xstring3 := *source.NameEq
-		sitedbSearchFoodIntakesParams.NameEq = &xstring3
-	}
-	if source.DeviceEq != nil {
-		xstring4 := *source.DeviceEq
-		sitedbSearchFoodIntakesParams.DeviceEq = &xstring4
-	}
-	if source.AppEq != nil {
-		xstring5 := *source.AppEq
-		sitedbSearchFoodIntakesParams.AppEq = &xstring5
-	}
-	if source.TypeEq != nil {
-		xstring6 := *source.TypeEq
-		sitedbSearchFoodIntakesParams.TypeEq = &xstring6
-	}
-	if source.TypeNeq != nil {
-		xstring7 := *source.TypeNeq
-		sitedbSearchFoodIntakesParams.TypeNeq = &xstring7
-	}
-	if source.TypeIn != nil {
-		xstring8 := *source.TypeIn
-		sitedbSearchFoodIntakesParams.TypeIn = &xstring8
-	}
-	if source.TypeNin != nil {
-		xstring9 := *source.TypeNin
-		sitedbSearchFoodIntakesParams.TypeNin = &xstring9
-	}
-	if source.CarbsEQ != nil {
-		xint6414 := *source.CarbsEQ
-		sitedbSearchFoodIntakesParams.CarbsEQ = &xint6414
-	}
-	if source.CarbsGTE != nil {
-		xint6415 := *source.CarbsGTE
-		sitedbSearchFoodIntakesParams.CarbsGTE = &xint6415
-	}
-	if source.CarbsGT != nil {
-		xint6416 := *source.CarbsGT
-		sitedbSearchFoodIntakesParams.CarbsGT = &xint6416
-	}
-	if source.CarbsLTE != nil {
-		xint6417 := *source.CarbsLTE
-		sitedbSearchFoodIntakesParams.CarbsLTE = &xint6417
-	}
-	if source.CarbsLT != nil {
-		xint6418 := *source.CarbsLT
-		sitedbSearchFoodIntakesParams.CarbsLT = &xint6418
-	}
-	pBool := source.IncludeDeleted
-	sitedbSearchFoodIntakesParams.IncludeDeleted = &pBool
-	sitedbSearchFoodIntakesParams.Skip = source.Skip
-	sitedbSearchFoodIntakesParams.Limit = source.Limit
-	return sitedbSearchFoodIntakesParams
 }
 func FoodPresetAll(source Query) sitedb.AllFoodPresetsParams {
 	var sitedbAllFoodPresetsParams sitedb.AllFoodPresetsParams
@@ -1061,12 +931,6 @@ func GlucoseSorted(source Query) sitedb.GlucoseReadingSortedIDsParams {
 	sitedbGlucoseReadingSortedIDsParams.Skip = source.Skip
 	sitedbGlucoseReadingSortedIDsParams.Limit = source.Limit
 	return sitedbGlucoseReadingSortedIDsParams
-}
-func ProfilePresetsAll(source Query) sitedb.AllProfilePresetsParams {
-	var sitedbAllProfilePresetsParams sitedb.AllProfilePresetsParams
-	sitedbAllProfilePresetsParams.Skip = source.Skip
-	sitedbAllProfilePresetsParams.Limit = source.Limit
-	return sitedbAllProfilePresetsParams
 }
 func ProfileStoreAscending(source Query) sitedb.ProfileStoreAscendingIDsParams {
 	var sitedbProfileStoreAscendingIDsParams sitedb.ProfileStoreAscendingIDsParams

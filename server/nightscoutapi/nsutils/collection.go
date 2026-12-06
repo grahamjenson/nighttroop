@@ -50,15 +50,6 @@ func ParseCollection(s string) (Collection, error) {
 	}
 }
 
-func (c Collection) DefaultDateField() string {
-	switch c {
-	case Entries:
-		return "date"
-	default:
-		return "created_at"
-	}
-}
-
 func (c Collection) IsTypeString(t string) bool {
 	switch c {
 	case Entries:

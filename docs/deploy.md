@@ -28,7 +28,8 @@ Both [stop](#step-3-stop-the-old-version) and [start](#step-5-start-the-new-vers
 | Site DBs | `data/db/site/<first letter>/<site>.sqlite` | Each changed site, an hour after its last backup (`SITE_BACKUP_INTERVAL_IN_SECONDS`), and on stop | The site, until restored ([5.7](#57-restore-unavailable-sites)) |
 | Jobs DB | `data/db/jobsdb.sqlite` | No | Queued jobs (they start again), history. The start makes an empty one. |
 | Logs DB: events, errors, logs | `data/db/logsdb.sqlite` | No | Control plane history. The start makes an empty one. |
-| Live DB: alarms and other running data | `data/db/livedb.sqlite` | No | Active alarms, until new readings make them again |
+| Alarms DB: alarm machines and their transitions | `data/db/alarmsdb.sqlite` | No | Alarm history of 90 days. The start makes an empty one, and the next check of each site starts its alarms again. |
+| Live DB: connections and resource checks | In memory | No | Nothing. The start makes it again. |
 | Local site backups (`.sqlite.lz4`) | `data/backup/` | Uploaded as `<host>/sites/<site>.tar.enc` | Nothing, while the DBs are there |
 | The volume | Fly | No. A Fly snapshot each day, kept 60 days. | The way back to before a release, if a snapshot was made |
 | `KEY_SETS` | A Fly secret | No. Keep it in a password manager. | Every encrypted credential and S3 backup |
@@ -39,24 +40,6 @@ Both [stop](#step-3-stop-the-old-version) and [start](#step-5-start-the-new-vers
 - Stores that accept SSE-C include AWS S3, Cloudflare R2 and Backblaze B2.
 
 ## Production deploy
-
-```mermaid
-flowchart TD
-    tag["Push a tag v*"] --> checks{"Step 1: checks pass?"}
-    checks -- No --> same["Old version continues. Fix, tag again."]
-    checks -- Yes --> build{"Step 2: image builds?"}
-    build -- No --> same
-    build -- Yes --> stop["Step 3: old version stops. Sites down."]
-    stop --> start["Steps 4 and 5: new version starts"]
-    start --> health{"Step 6: healthy in 10 minutes?"}
-    health -- No --> down["Sites down. Read fly logs."]
-    down --> cause{"Cause is the release?"}
-    cause -- "No: a secret or S3" --> fix["Fix it. Fly starts the server again."]
-    cause -- Yes --> rollback["Roll back"]
-    health -- Yes --> ready{"/ready and other checks pass?"}
-    ready -- No --> forward["New version serves. Fix forward."]
-    ready -- Yes --> good["Deploy is good"]
-```
 
 The **Deploy production** workflow (`.github/workflows/deploy-production.yml`) deploys a version tag to each
 [environment](deploy/prod_flyio/README.md#environments): the server of one datacenter, such as `syd01` at
@@ -121,23 +104,6 @@ starts the server.
 
 ### Step 5: Start the new version
 
-```mermaid
-flowchart TD
-    s1["5.1 Read the settings"] --> s2
-    subgraph starting["Each request gets 503 starting"]
-        s2["5.2 Start S3, take the lock"] --> s3["5.3 Make room"]
-        s3 --> s4["5.4 Restore control DB if missing"]
-        s4 --> s5["5.5 Open control, jobs, logs, live DBs"]
-        s5 --> s6["5.6 Open every site"]
-        s6 --> s8["5.8 Make the admin"]
-    end
-    s8 --> s9["5.9 Accept requests"]
-    s9 --> s10["5.10 Start the background jobs"]
-    s6 -. "sites that did not open" .-> s7["5.7 Restore them in the background"]
-    s4 -- "any step fails" --> exit["Server exits. Admin gets a Call."]
-    exit --> again["Fly starts the server again"]
-```
-
 - From 5.1 to 5.9 the server listens on port 3000. It answers each request, also `/health`, with 503,
   `Retry-After: 5` and `{"status":"starting"}`.
 - Each step logs `Start step`, with the step `done`, its `ms` and the `next` step. If a start does not finish, the
@@ -167,7 +133,7 @@ seconds. Then the server takes the lock `<host>/server.lock` in the bucket.
 | --- | --- | --- |
 | S3 does not work, and the volume has no control DB | Exit after about 30 seconds: `S3_URL is set but S3 is not working` | Outage: wait. Wrong keys or removed bucket: set the `S3_*` secrets. |
 | S3 does not work, and the volume has the control DB | Start without S3: `S3 is not working, so the server starts from its DBs here without backups` | The same |
-| `S3_URL` is not set | S3 is off: no restore, no backups. The control plane shows this. | |
+| `S3_URL` is not set | Production: the start stops, `production needs S3_URL`. Staging: S3 is off, with no restore and no backups. The control plane shows this. | Production: set the `S3_*` secrets. |
 | Another server holds the lock (a second machine, or a new app while the old one runs) | Waits at "Another server holds the S3 lock", not healthy, until that server stops, or 60 seconds after its last lock write | Stop the old server. After a crash or a kill, wait the 60 seconds. |
 | S3 does not refuse a conditional write (`If-None-Match`) | No lock. An error in the logs. The server starts. | |
 | Another server takes the lock of a running server (two servers on one bucket only) | `Another server took this server's S3 lock`. Replication and backups stop. Exit, then 503 `starting` while the other runs. | Stop the other server. |
@@ -210,20 +176,20 @@ archive or backup left: staging folders next to the DBs, and the temp file next 
 - After an S3 error: fix S3, and start the server again.
 - `go run cmd/keysets/restore_replica.go <path>` restores the replica manually, also while the server runs.
 
-A production server (`MODE=production`) with a new control DB starts in setup only with `ALLOW_SETUP=true`. A
-server that lost its data (such as no volume at `DATA_DIR`) looks the same as a new server. The check is after 5.5
-opens the control DB, before replication.
+A production server (`MODE=production`) always has S3. If its control DB is missing, it restores the replica. If S3
+has no replica, the server is new: it makes a new control DB and starts in setup. The check below is after 5.5 opens
+the control DB, before replication.
 
 | Problem | Result | Fix |
 | --- | --- | --- |
-| A new control DB, with no `ALLOW_SETUP` | Start stops: `the control DB in <folder> is new, with no control admin, and ALLOW_SETUP is not true` | Server that had data: mount its volume at `DATA_DIR`, or set `S3_URL`, `S3_BUCKET` and `HOST_NAME` to those of its backups, or [restore a snapshot](deploy/prod_flyio/README.md#restore-the-volume-from-a-snapshot). New server: [deploy with `ALLOW_SETUP=true`](deploy/prod_flyio/README.md#6-deploy-the-first-time), then [remove it](deploy/prod_flyio/README.md#10-remove-allow_setup). |
-| A new control DB, and site DBs are there | Start stops, also with `ALLOW_SETUP=true`: `the control DB in <folder> is new, with no control admin, and <n> site DBs are there` | Put back `data/db/controldb.sqlite` from a copy, or set S3 to restore it. To start new, move `data/db/site` away first. |
+| A new control DB, and site DBs are there | Start stops: `the control DB in <folder> is new, with no control admin, and <n> site DBs are there` | Put back `data/db/controldb.sqlite` from a copy, or set `S3_URL`, `S3_BUCKET` and `HOST_NAME` to those of its backups, to restore it. To start new, move `data/db/site` away first. |
 
 A refused start leaves the new, empty `controldb.sqlite`. The next start refuses it too, or replaces it with the
 replica when S3 has one.
 
-**Warning:** Remove `ALLOW_SETUP` after setup. While it is `true`, a server that loses its data and has no replica in
-S3 starts new. A server that is set up logs a warning at each start while it is set.
+**Warning:** If S3 settings point to a bucket or host with no replica, a server that had data starts new, in setup.
+If a server that had data shows its setup code, stop it. Then set `S3_URL`, `S3_BUCKET` and `HOST_NAME` to those of its
+backups, and start it again.
 
 #### 5.5 Open the control, jobs, logs and live DBs
 
@@ -327,7 +293,7 @@ curl -fsS https://<host>/ready
 | `control_db` | `ok`, `unavailable` | The control DB answers |
 | `sites_open`, `sites_unavailable` | Numbers | Live and disabled sites with an open DB, and without one ([5.6](#56-open-every-site)) |
 | `background_jobs` | `running`, `stopped` | The jobs are started, and not stopped |
-| `s3` | `ok`, `off`, `down` | `off`: no `S3_URL`. `down`: `S3_URL` is set, and the server runs without S3. |
+| `s3` | `ok`, `off`, `down` | `off`: no `S3_URL` (not in production). `down`: `S3_URL` is set, and the server runs without S3. |
 
 - `sites_open` of `0` with `status` `ok` is a server with no sites. For a server that had sites, that is a failure.
 - After a restore from S3, `sites_unavailable` goes to 0 as the sites are restored. Ask again for some minutes.

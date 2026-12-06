@@ -92,6 +92,7 @@ var allSettings, byName = func() ([]field, map[string]field) {
 		settingAt(AlarmLowReservoirEnabled, "alarms.low_reservoir.enabled"),
 		settingAt(AlarmLowReservoirUnits, "alarms.low_reservoir.units"),
 		settingAt(NotificationsEnabled, "notifications.enabled"),
+		settingAt(AlarmWakeUrgentEnabled, "alarms.wake_urgent.enabled"),
 	}
 	stored, values, byName := map[string][]int{}, map[string][]int{}, map[string]field{}
 	placesOf(reflect.TypeFor[Settings](), "", nil, stored)

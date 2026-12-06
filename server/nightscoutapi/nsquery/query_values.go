@@ -218,7 +218,9 @@ func ParseQueryValues(values url.Values) (QueryValues, error) {
 	qvMap := map[string]string{}
 	notEnteredBy := []string{}
 	for key, vals := range values {
-		if len(vals) == 0 {
+		// The secret is the token by its other name, which only the sign in reads. Left in, it is logged below with its
+		// value, as a parameter that is not recognized
+		if len(vals) == 0 || key == "secret" {
 			continue
 		}
 		// A key ending [] is a list, as xDrip4iOS sends find[date][$in][]
@@ -261,7 +263,8 @@ func ParseQueryValues(values url.Values) (QueryValues, error) {
 		}
 
 		if len(vals) > 1 {
-			slog.Warn("Multiple Values for Nightscout Query Key", "key", key, "values", vals)
+			// Never its values, as the key can be the token or the secret
+			slog.Warn("Multiple Values for Nightscout Query Key", "key", key, "count", len(vals))
 		}
 		qvMap[key] = vals[0]
 

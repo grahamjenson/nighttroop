@@ -33,6 +33,9 @@ func newKeySets(t *testing.T) []string {
 	return keySets
 }
 
+// productionS3 is the S3 a production config needs to start
+var productionS3 = map[string]string{"S3_URL": "https://s3.example.com", "S3_ACCESS_KEY": "an access key", "S3_SECRET_KEY": "a secret key"}
+
 // Outside development and test, the server will not start with the public dev and test keys, or the dev MinIO's
 // minioadmin S3 credentials
 func TestValidateSecrets(t *testing.T) {
@@ -41,7 +44,7 @@ func TestValidateSecrets(t *testing.T) {
 	devKeySets := strings.Split(security.DevKeySets, ",")
 	// A new key set for each but the JWT key set, which is the public one that signs control logins
 	oneDevKeySet := strings.Join([]string{fresh[0], fresh[1], devKeySets[2], fresh[3]}, ",")
-	s3 := map[string]string{"S3_URL": "https://s3.example.com", "S3_ACCESS_KEY": "an access key", "S3_SECRET_KEY": "a secret key"}
+	s3 := productionS3
 
 	tests := []struct {
 		name    string
@@ -52,13 +55,14 @@ func TestValidateSecrets(t *testing.T) {
 		{"production with the dev keys", consts.Production, map[string]string{"KEY_SETS": security.DevKeySets}, "KEY_SETS"},
 		{"staging with the dev keys", consts.Staging, map[string]string{"KEY_SETS": security.DevKeySets}, "KEY_SETS"},
 		{"production with one dev key set", consts.Production, map[string]string{"KEY_SETS": oneDevKeySet}, "KEY_SETS"},
-		{"production with new keys", consts.Production, map[string]string{"KEY_SETS": freshKeySets}, ""},
+		{"production with new keys", consts.Production, MergeMaps(map[string]string{"KEY_SETS": freshKeySets}, productionS3), ""},
 		{"development with the dev keys", consts.Development, map[string]string{"KEY_SETS": security.DevKeySets}, ""},
 		{"test with the dev keys", consts.Test, map[string]string{"KEY_SETS": security.DevKeySets}, ""},
 
 		{"production with S3 keys", consts.Production, s3, ""},
 		{"production with S3 over HTTP", consts.Production, map[string]string{"S3_URL": "http://s3.example.com", "S3_ACCESS_KEY": "an access key", "S3_SECRET_KEY": "a secret key"}, "HTTPS"},
-		{"production without S3", consts.Production, map[string]string{}, ""},
+		{"production without S3", consts.Production, map[string]string{"S3_URL": ""}, "production needs S3_URL"},
+		{"staging without S3", consts.Staging, map[string]string{"S3_URL": ""}, ""},
 		{"production with S3 and no access key", consts.Production, map[string]string{"S3_URL": "https://s3.example.com", "S3_SECRET_KEY": "a secret key"}, "S3_ACCESS_KEY"},
 		{"production with S3 and no secret key", consts.Production, map[string]string{"S3_URL": "https://s3.example.com", "S3_ACCESS_KEY": "an access key"}, "S3_SECRET_KEY"},
 		{"staging with S3 and minioadmin", consts.Staging, map[string]string{"S3_URL": "https://s3.example.com", "S3_ACCESS_KEY": "minioadmin", "S3_SECRET_KEY": "minioadmin"}, "S3_ACCESS_KEY"},

@@ -114,10 +114,7 @@ func setNestedValue(m map[string]any, parts []string, value any) {
 	m[parts[len(parts)-1]] = value
 }
 
-type Model interface {
-}
-
-func WriteModelJSON(w http.ResponseWriter, status int, model Model) {
+func WriteModelJSON(w http.ResponseWriter, status int, model any) {
 	encodeJSON(w, map[string]any{"status": status, "result": model})
 }
 

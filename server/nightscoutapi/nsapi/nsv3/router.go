@@ -14,10 +14,10 @@ import (
 func NewNightscoutV3Router(store nsutils.Store) http.Handler {
 	r := chi.NewRouter()
 
-	r.Get("/status", nsutils.Require("api:entries:read", false, Status(store)))
-	r.Get("/test", nsutils.Require("api:entries:read", false, Test(store)))
-	r.Get("/lastmodified", nsutils.Require("api:entries:read", false, LastModified(store)))
-	r.Get("/lastModified", nsutils.Require("api:entries:read", false, LastModified(store)))
+	r.Get("/status", nsutils.Require("api:entries:read", Status))
+	r.Get("/test", nsutils.Require("api:entries:read", Test))
+	r.Get("/lastmodified", nsutils.Require("api:entries:read", LastModified))
+	r.Get("/lastModified", nsutils.Require("api:entries:read", LastModified))
 
 	r.Get("/{collection}/history/{since}", History(store))
 	r.Get("/{collection}/{identifier}", Read(store))

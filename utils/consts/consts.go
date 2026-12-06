@@ -239,8 +239,6 @@ var AlarmPushApps = []PushApp{PushAppLoopFollow, PushAppT1DCarer}
 
 const PASSWORD_GARBAGE_VALUE = "********"
 
-const DEFAULT_RATE_LIMITING_IDENTITY_NAME = "defaultIdentity"
-
 // MaxBatchRecords caps the records in one socket dbAdd, and is how many records of a v1 batch POST cost one write
 const MaxBatchRecords = 100
 

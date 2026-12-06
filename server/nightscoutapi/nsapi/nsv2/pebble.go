@@ -37,50 +37,48 @@ type pebbleBG struct {
 
 // Pebble is Nightscout's /pebble, which Pebble and other watch faces read: the newest count readings (1 by default),
 // in the units asked for (mmol or mg/dl) or the settings', with no calibrations
-func Pebble() func(http.ResponseWriter, *http.Request, *nsutils.Identity) {
-	return func(w http.ResponseWriter, r *http.Request, _ *nsutils.Identity) {
-		siteContext := httputils.GetSiteContext(r.Context())
-		count, err := strconv.Atoi(r.URL.Query().Get("count"))
-		if err != nil || count < 1 {
-			count = 1
-		}
-		count = min(count, maxPebbleReadings)
-		units := siteContext.GetOwnSettings().GetUnits()
-		if asked := r.URL.Query().Get("units"); asked != "" {
-			units = consts.UnitsMGDL
-			if strings.HasPrefix(strings.ToLower(asked), "mmol") {
-				units = consts.UnitsMMOLL
-			}
-		}
-		q := siteContext.SiteDB.Queries()
-		// One more than asked for, the delta's previous reading
-		readings, _ := q.AlarmGlucoseReadings(r.Context(), sitedb.AlarmGlucoseReadingsParams{Minutes: pebbleMinutes, Limit: int64(count + 1)})
-		cutoff := time.Now().Add(-pebbleMinutes * time.Minute).UnixMilli()
-		bgs := []pebbleBG{}
-		for i, reading := range readings {
-			if i == count || reading.OccurredAt < cutoff {
-				break
-			}
-			bgs = append(bgs, pebbleBG{SGV: pebbleGlucose(units, reading.Mgdl), Trend: pebbleTrend(reading.Trend),
-				Direction: nightscoutmodels.TrendDirection(reading.Trend), Datetime: reading.OccurredAt})
-		}
-		if len(bgs) > 0 {
-			bgs[0].BGDelta = new(0.0)
-			if len(readings) > 1 {
-				bgs[0].BGDelta = new(units.FromMGDL(GetDelta(readings[0], readings[1]).Mgdl))
-				if units == consts.UnitsMMOLL {
-					*bgs[0].BGDelta = consts.Round(*bgs[0].BGDelta, 1)
-				}
-			}
-			dr := LastDeviceStatusFromPWD(q, r.Context())
-			if battery := GetUptimeBattery(LastBatteryStatus(q, r.Context())); battery.Min != nil {
-				bgs[0].Battery = new(fmt.Sprint(*battery.Min.Value))
-			}
-			bgs[0].IOB = GetIOB(dr).Display
-			bgs[0].COB = GetCOB(dr).Display
-		}
-		apiutils.WriteJSON(w, http.StatusOK, map[string]any{"status": []map[string]int64{{"now": time.Now().UnixMilli()}}, "bgs": bgs, "cals": []any{}})
+func Pebble(w http.ResponseWriter, r *http.Request, _ *nsutils.Identity) {
+	siteContext := httputils.GetSiteContext(r.Context())
+	count, err := strconv.Atoi(r.URL.Query().Get("count"))
+	if err != nil || count < 1 {
+		count = 1
 	}
+	count = min(count, maxPebbleReadings)
+	units := siteContext.GetOwnSettings().GetUnits()
+	if asked := r.URL.Query().Get("units"); asked != "" {
+		units = consts.UnitsMGDL
+		if strings.HasPrefix(strings.ToLower(asked), "mmol") {
+			units = consts.UnitsMMOLL
+		}
+	}
+	q := siteContext.SiteDB.Queries()
+	// One more than asked for, the delta's previous reading
+	readings, _ := q.AlarmGlucoseReadings(r.Context(), sitedb.AlarmGlucoseReadingsParams{Minutes: pebbleMinutes, Limit: int64(count + 1)})
+	cutoff := time.Now().Add(-pebbleMinutes * time.Minute).UnixMilli()
+	bgs := []pebbleBG{}
+	for i, reading := range readings {
+		if i == count || reading.OccurredAt < cutoff {
+			break
+		}
+		bgs = append(bgs, pebbleBG{SGV: pebbleGlucose(units, reading.Mgdl), Trend: pebbleTrend(reading.Trend),
+			Direction: nightscoutmodels.TrendDirection(reading.Trend), Datetime: reading.OccurredAt})
+	}
+	if len(bgs) > 0 {
+		bgs[0].BGDelta = new(0.0)
+		if len(readings) > 1 {
+			bgs[0].BGDelta = new(units.FromMGDL(GetDelta(readings[0], readings[1]).Mgdl))
+			if units == consts.UnitsMMOLL {
+				*bgs[0].BGDelta = consts.Round(*bgs[0].BGDelta, 1)
+			}
+		}
+		dr := LastDeviceStatusFromPWD(q, r.Context())
+		if battery := GetUptimeBattery(LastBatteryStatus(q, r.Context())); battery.Min != nil {
+			bgs[0].Battery = new(fmt.Sprint(*battery.Min.Value))
+		}
+		bgs[0].IOB = GetIOB(dr).Display
+		bgs[0].COB = GetCOB(dr).Display
+	}
+	apiutils.WriteJSON(w, http.StatusOK, map[string]any{"status": []map[string]int64{{"now": time.Now().UnixMilli()}}, "bgs": bgs, "cals": []any{}})
 }
 
 // pebbleGlucose is a glucose as /pebble writes it: whole mg/dL, or mmol/L to one decimal

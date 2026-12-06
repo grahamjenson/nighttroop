@@ -70,11 +70,22 @@ func (l leftOut) record(ctx context.Context, err *nsutils.HTTPError) {
 // rows are the rows the model data is would be stored as, with their values by row and column, false when data is not
 // one
 func (c Collection[NS, DM]) rows(data map[string]any) (map[string]sitedb.ColumnValue, bool) {
+	rows, ok := c.tableRows(data)
+	return columnValues(rows), ok
+}
+
+// tableRows are the rows the model data is would be stored as, false when data is not one
+func (c Collection[NS, DM]) tableRows(data map[string]any) ([]sitedb.TableRow, bool) {
 	var nsModel NS
 	if utils.ConvertViaJSON(data, &nsModel) != nil {
 		return nil, false
 	}
-	return columnValues(c.db.Rows(nsModel)), true
+	return c.db.Rows(nsModel), true
+}
+
+// allTaken is whether every value of the row is within its column's limits
+func allTaken(row sitedb.TableRow) bool {
+	return !slices.ContainsFunc(sitedb.ColumnValues(row), func(value sitedb.ColumnValue) bool { return !value.Taken() })
 }
 
 // columnValues are the rows' values, by their table, which of its rows, and their column, e.g. glucose_readings#0.Mgdl
@@ -185,15 +196,17 @@ func (c Collection[NS, DM]) requiredOfType(data map[string]any, path []string, o
 // sent merged into it.
 func (c Collection[NS, DM]) withinLimits(data map[string]any, nsModel NS, left *leftOut) (NS, *nsutils.HTTPError) {
 	// The rows are of a model of their own, as making them can change the model, as a profile's targets to mg/dL
-	values, _ := c.rows(data)
+	rows, _ := c.tableRows(data)
+	// Nearly every document is all within its limits, so that is checked before its values are given their keys
+	if !slices.ContainsFunc(rows, func(row sitedb.TableRow) bool { return !allTaken(row) }) {
+		return nsModel, nil
+	}
+	values := columnValues(rows)
 	var keys []string
 	for key, value := range values {
 		if !value.Taken() {
 			keys = append(keys, key)
 		}
-	}
-	if len(keys) == 0 {
-		return nsModel, nil
 	}
 	slices.Sort(keys)
 	fields := c.fieldsOf(data, keys)

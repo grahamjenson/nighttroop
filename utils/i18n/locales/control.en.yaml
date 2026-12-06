@@ -45,6 +45,7 @@ control:
     expires: "Expires"
     days: "Days"
     actions: "Actions"
+    empty: "No banners."
     add: "Add banner"
     added: "The banner was added."
     delete: "Delete"
@@ -247,7 +248,7 @@ control:
     tested: "Test push sent to {{.AppName}}"
   sent_emails:
     title: "Sent Emails"
-    intro: "The last 50 emails this server sent, as Resend has them. An address is mostly hidden: an admin shows one with Show."
+    intro: "The emails this server sent, as Resend has them, 50 on a page. An address is mostly hidden: an admin shows one with Show."
     off: "This server sends no email. Set RESEND_API_KEY and RESEND_FROM to send emails."
     none: "No email was sent yet."
     sent: "Sent"

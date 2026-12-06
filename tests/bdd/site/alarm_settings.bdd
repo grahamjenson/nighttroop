@@ -234,3 +234,31 @@ SCREENSHOT alarm_settings_device_battery
 INPUT #site--alarms--site--alarm_device_battery_low_percent 150
 CLICK #site--alarms--site--save
 ASSERT_STATUS 400
+
+// Wake When Urgent, in the Snoozes section, is off by default. The admin turns it on for themselves, so an urgent
+// alarm that starts ends their snoozes of its side.
+GOTO {{ .site_url }}/settings/alarms
+ASSERT_STATUS 200
+ASSERT_VISIBLE #alarm_settings_page h2:text-is("Snoozes")
+ASSERT_TEXT_VISIBLE Wake When Urgent
+ASSERT_TEXT_EQUALS #site--alarms--site--alarm_wake_urgent_enabled>option[value=""] Default (Off)
+INPUT #site--alarms--identity--alarm_wake_urgent_enabled true
+CLICK #site--alarms--identity--save
+ASSERT_STATUS 200
+ASSERT_TEXT_VISIBLE Settings Saved
+GOTO {{ .site_url }}/settings/alarms
+ASSERT_TEXT_EQUALS #site--alarms--identity--alarm_wake_urgent_enabled>option[selected] On
+SCREENSHOT alarm_settings_wake_urgent
+
+// Push Notifications, in the Pushes section, is on by default. The admin turns it off for themselves, so no app
+// they registered is pushed their alarms.
+ASSERT_VISIBLE #alarm_settings_page h2:text-is("Pushes")
+ASSERT_TEXT_VISIBLE Push Notifications
+ASSERT_TEXT_EQUALS #site--alarms--site--notifications_enabled>option[value=""] Default (On)
+INPUT #site--alarms--identity--notifications_enabled false
+CLICK #site--alarms--identity--save
+ASSERT_STATUS 200
+ASSERT_TEXT_VISIBLE Settings Saved
+GOTO {{ .site_url }}/settings/alarms
+ASSERT_TEXT_EQUALS #site--alarms--identity--notifications_enabled>option[selected] Off
+SCREENSHOT alarm_settings_push

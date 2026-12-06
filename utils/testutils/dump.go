@@ -32,8 +32,6 @@ func DumpOnFailure(t interface {
 			return
 		}
 
-		// Ensure output directory exists (e.g., ./debug_dumps)
-
 		utils.MkDirs(dumpFolder)
 		backupPath := filepath.Join(dumpFolder, "control.sqlite")
 		err := backup.SqliteBackup(context.Background(), controlDB.SQLiteDB, backupPath)

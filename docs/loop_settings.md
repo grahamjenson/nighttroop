@@ -3,17 +3,6 @@
 The settings of a loop app (examples: Loop's maximum bolus, Trio's remote control keys) change rarely, but apps send
 them often. `loop_settings` keeps each different set one time, and each record refers to its set.
 
-```mermaid
-flowchart LR
-    profile["Profile: Loop or Trio"] --> write["recordLoopSettings"]
-    status["Device status: AAPS"] --> write
-    write -- "ID: SHA-256 of app and settings" --> row["loop_settings row"]
-    write -- "The record keeps the ID" --> record["profile_presets or device_reports row"]
-    record -- "Nightscout read: find by ID" --> row
-    row --> page["Loop Settings page"]
-    job["Site job: thinning"] -- "Deletes sets with no record" --> row
-```
-
 | App  | Sent in | Field | How often |
 | --- | --- | --- | --- |
 | Loop | a profile (`/api/v1/profile`) | `loopSettings` | when its therapy settings are saved |

@@ -552,6 +552,9 @@ templ connectorActions(source *sitemodels.Connector, connectorType consts.Connec
 						"hx-confirm": i18n.T(ctx, "site.settings.connectors.delete_confirm", i18n.Data{"Connector": connectorLabel(ctx, connectorType)}),
 						"hx-target":  "closest form",
 						"hx-swap":    "outerHTML",
+						// Its own, as a button does not take its form's
+						"hx-status:4xx": "target:#toaster swap:beforeend",
+						"hx-status:5xx": "target:#toaster swap:beforeend",
 					},
 				}) {
 					@icon.Trash2()

@@ -243,7 +243,5 @@ func TestProductionWorkflowDeploysOnlyCheckedTags(t *testing.T) {
 	// Staging's token and target never deploy production, and production's token never deploys staging
 	require.NotContains(t, text, "secrets.FLY_API_TOKEN")
 	require.NotContains(t, strings.ToLower(text), "staging")
-	// The workflow never lets a server with no control admin start new
-	require.NotContains(t, text, "ALLOW_SETUP")
 	require.NotContains(t, withoutComments(t, stagingWorkflow), "PRODUCTION")
 }
