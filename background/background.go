@@ -27,10 +27,10 @@ type BackGroundManager struct {
 
 	BackupSiteJobManager *backup_sites.BackupSiteJobManager
 
-	// checker checks the alarms, and stopSnoozes stops its checks of snoozes, which are done once snoozesDone closes
+	// checker checks the alarms, and stopChanges stops its checks of changes, which are done once changesDone closes
 	checker     *check_alarms.Checker
-	stopSnoozes context.CancelFunc
-	snoozesDone chan struct{}
+	stopChanges context.CancelFunc
+	changesDone chan struct{}
 }
 
 func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, s3c *s3utils.S3Client) *BackGroundManager {
@@ -82,13 +82,13 @@ func (b *BackGroundManager) Start() {
 	}
 
 	b.cron.Start()
-	// A snooze is checked at once, not with the cron
+	// A new reading, device status or snooze is checked at once, not with the cron
 	if b.checker != nil {
 		ctx, stop := context.WithCancel(context.Background())
-		b.stopSnoozes, b.snoozesDone = stop, make(chan struct{})
+		b.stopChanges, b.changesDone = stop, make(chan struct{})
 		go func() {
-			defer close(b.snoozesDone)
-			b.checker.CheckSnoozes(ctx)
+			defer close(b.changesDone)
+			b.checker.CheckChanges(ctx)
 		}()
 	}
 	b.db.JobsRunning.Store(true)
@@ -120,9 +120,9 @@ func (b *BackGroundManager) Stop() {
 		slog.Error("Stopping background jobs: cron jobs are still running", "timeout", stopCronTimeout)
 	}
 
-	if b.stopSnoozes != nil {
-		b.stopSnoozes()
-		<-b.snoozesDone
+	if b.stopChanges != nil {
+		b.stopChanges()
+		<-b.changesDone
 	}
 
 	for _, consumer := range b.consumers {

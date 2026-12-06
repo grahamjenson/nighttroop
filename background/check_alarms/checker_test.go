@@ -233,34 +233,47 @@ func TestASnoozeIsTheIdentitysOwn(t *testing.T) {
 	require.Equal(t, []string{"urgent_low awake expired at 0 open", "urgent_low snoozed site at -30 lasted 30"}, r.snoozes(snoozer))
 }
 
-func TestASnoozeIsCheckedAtOnce(t *testing.T) {
+func TestAChangeIsCheckedAtOnce(t *testing.T) {
 	r := newRig(t)
 	require.NoError(t, r.control.UpdateSiteSettings(t.Context(), controldb.UpdateSiteSettingsParams{ID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
-	snoozer := r.identities()[0].ID
-	r.reading(50)
-	require.Len(t, r.check(false), 3)
+	identities := r.identities()
+	snoozer := identities[0].ID
 	checked := make(chan alarms.Checked, 10)
 	r.cfg.Events.Subscribe(r.site, func(event events.Event) {
 		if event.Name == events.Alarm {
 			checked <- event.Attributes.(alarms.Checked)
 		}
 	})
+	next := func(what string) alarms.Checked {
+		select {
+		case got := <-checked:
+			return got
+		case <-time.After(10 * time.Second):
+			t.Fatal(what, " was not checked")
+			return alarms.Checked{}
+		}
+	}
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		r.checker.CheckSnoozes(ctx)
+		r.checker.CheckChanges(ctx)
 	}()
+
+	// The reading starts each identity's urgent low with no check of the cron
+	r.reading(50)
+	started := map[int64]alarms.Checked{}
+	for range identities {
+		got := next("the reading")
+		started[got.IdentityID] = got
+	}
+	require.Equal(t, notified(alarms.Started, alarms.UrgentLow, r.now), started[snoozer].Notifications)
+	require.Len(t, started, len(identities))
 
 	// The snooze stops the alarm alerting with no check of the cron
 	r.now = r.now.Add(time.Minute)
 	r.snooze(snoozer, alarms.UrgentLow, r.now.Add(30*time.Minute))
-	select {
-	case got := <-checked:
-		require.Equal(t, alarms.Checked{IdentityID: snoozer, WasAlerting: []alarms.Type{alarms.UrgentLow}}, got)
-	case <-time.After(10 * time.Second):
-		t.Fatal("the snooze was not checked")
-	}
+	require.Equal(t, alarms.Checked{IdentityID: snoozer, WasAlerting: []alarms.Type{alarms.UrgentLow}}, next("the snooze"))
 	stop()
 	<-done
 	require.Contains(t, r.machines(), fmt.Sprint(snoozer, " urgent_low snoozed"))
