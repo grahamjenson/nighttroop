@@ -13,7 +13,7 @@ them often. `loop_settings` keeps each different set one time, and each record r
 that cycle: IOB, COB, predictions, what it enacted, and the effective ISF, CR and targets of the cycle.
 
 - They change every cycle, and stay in `device_reports.loop_status_json`.
-- After a day, the thinning of the site job removes their predictions, and keeps the other values.
+- After a day, the thinning of the site job removes their predictions and console logs, and keeps the other values.
 
 ## The table
 

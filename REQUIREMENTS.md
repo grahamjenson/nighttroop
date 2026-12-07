@@ -3453,6 +3453,7 @@ Before it backs up a site written to, at most every hour, the server thins its d
 - Loop status (`openaps` or `loop`): kept as sent for 1 day. Followers (e.g. LoopFollow) read a day of statuses.
   - If a status is more than 1 day older than now and its device's newest status, the predictions are removed.
   - Predictions are Loop's `predicted.values`, and the `predBGs` in `suggested` and `enacted`.
+  - The `consoleLog` and `consoleError` that AAPS sends in `suggested` and `enacted` are removed with the predictions.
   - All other fields stay as sent, e.g. `name`, `timestamp`, `iob`, `cob`, `recommendedBolus`, `enacted`,
     `predicted.startDate`, and `suggested.bg`, `ISF`, `eventualBG`.
   - The status does not get a new `srvModified`.
