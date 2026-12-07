@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"nighttroop.t1d.nz/server/components/ui/inputotp"
+	"nighttroop.t1d.nz/utils/i18n"
 )
 
 // Page is a login or setup page's grey, filling what the window has left, with its card in its middle
@@ -30,7 +31,7 @@ templ Title(title string) {
 }
 
 // CodeInput is a TOTP code's six boxes, id-1 to id-6, which fill the hidden input id named name, the first focused
-// when focus is set
+// when focus is set. Each box has its own name for a screen reader, as the form's label is for the hidden input.
 templ CodeInput(id, form, name string, focus bool) {
 	@inputotp.InputOTP(inputotp.Props{ID: id, Form: form, Name: name}) {
 		@inputotp.Group() {
@@ -38,7 +39,10 @@ templ CodeInput(id, form, name string, focus bool) {
 				if i == 3 {
 					@inputotp.Separator()
 				}
-				@inputotp.Slot(inputotp.SlotProps{Index: i, InputID: id + "-" + strconv.Itoa(i+1), Focus: focus && i == 0})
+				@inputotp.Slot(inputotp.SlotProps{
+					Index: i, InputID: id + "-" + strconv.Itoa(i+1), Focus: focus && i == 0,
+					Label: i18n.T(ctx, "common.code_input.digit", i18n.Data{"Digit": i + 1}),
+				})
 			}
 		}
 	}

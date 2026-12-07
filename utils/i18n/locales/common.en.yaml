@@ -44,6 +44,10 @@ common:
     title: "Success"
   toast:
     close: "Close"
+  input:
+    show_password: "Show or hide the password"
+  code_input:
+    digit: "Verification code, digit {{.Digit}} of 6"
   badge:
     live: "● Live"
   db_size:

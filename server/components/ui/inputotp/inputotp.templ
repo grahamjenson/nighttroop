@@ -31,6 +31,8 @@ type SlotProps struct {
 	Index       int
 	Type        string
 	InputID     string
+	// Label is the box's name for a screen reader, as its form's label is for the hidden input, not for each box
+	Label       string
 	Placeholder string
 	Disabled    bool
 	Focus       bool
@@ -127,6 +129,9 @@ templ Slot(props ...SlotProps) {
 				id={ p.InputID }
 			}
 			type={ p.Type }
+			if p.Label != "" {
+				aria-label={ p.Label }
+			}
 			inputmode="numeric"
 			if p.Placeholder != "" {
 				placeholder={ p.Placeholder }

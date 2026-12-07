@@ -8,6 +8,10 @@ ASSERT_NOT_VISIBLE #control--menu
 ASSERT_VISIBLE #control--login--name[autocomplete="username"]
 ASSERT_VISIBLE #control--login--password[autocomplete="current-password"]
 ASSERT_VISIBLE #control--login--otp-1[autocomplete="one-time-code"]
+// A screen reader reads a name for each box of the code, and for the button that shows the password
+ASSERT_VISIBLE #control--login--otp-1[aria-label="Verification code, digit 1 of 6"]
+ASSERT_VISIBLE #control--login--otp-6[aria-label="Verification code, digit 6 of 6"]
+ASSERT_VISIBLE #control--login--password ~ button[aria-label="Show or hide the password"]
 CLICK #control--login--name
 PRESS Tab
 ASSERT_VISIBLE #control--login--password:focus

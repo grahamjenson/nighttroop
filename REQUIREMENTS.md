@@ -3655,6 +3655,8 @@ device statuses harder:
 - Admin: password, then TOTP code. Users: password.
 - The TOTP step accepts only the pre-auth token from the same site's password step.
 - TOTP code fields (sign in, setup, a new site's code check) drop typed or pasted letters.
+- A screen reader reads a name for each box of a sign in or setup TOTP code, e.g. "Verification code, digit 1 of 6".
+- A screen reader reads a name for the button that shows or hides a password.
 - A code that is not six digits is refused as wrong.
 - A TOTP code signs an identity in once, on the site (page or API) or in control:
   - While it is still valid, it or an earlier code is refused as wrong.
