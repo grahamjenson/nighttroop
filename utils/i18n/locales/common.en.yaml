@@ -44,9 +44,6 @@ common:
     title: "Success"
   toast:
     close: "Close"
-  select_box:
-    clear_selection: "Clear selection"
-    search: "Search…"
   badge:
     live: "● Live"
   db_size:
