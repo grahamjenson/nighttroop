@@ -199,6 +199,9 @@ After the commit, the checker publishes:
   socket;
 - the `alarm_created` and `alarm_deleted` events of Logs & Events.
 
+A Nightscout client shows one alarm. Thus, when an urgent alarm clears and the alarm that it made quiet notifies, the
+`/alarm` socket sends `clear_alarm` first, and then the `alarm` of the alarm that alerts now.
+
 ## Retention
 
 - A transition is kept for 90 days from when it occurred. Then the `TrimAlarmTransitions` job deletes it.

@@ -184,8 +184,8 @@ var urgentOf = map[Type]Type{UrgentLow: UrgentLow, Low: UrgentLow, PredictedLow:
 // snooze is, else alerting. An alarm that notified clears as it goes to inactive, so what its person was last told of
 // an alerting alarm must never be that it cleared: an alarm notifies as it goes to alerting if it has not notified
 // since it became active, however short a time before that it notified, and as the louder alarm that quieted it stops,
-// whose own clear its person is told in the same step. Only the repeat of an alarm that stays alerting, or whose snooze
-// ends, waits until its repeat has passed since it last notified.
+// which clears in the same step. Only the repeat of an alarm that stays alerting, or whose snooze ends, waits until
+// its repeat has passed since it last notified.
 func Step(m Machines, in Input) (Result, error) {
 	r := Result{Machines: Machines{Alarms: maps.Clone(m.Alarms), Snoozes: maps.Clone(m.Snoozes)}}
 	if r.Machines.Alarms == nil {
