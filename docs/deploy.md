@@ -78,7 +78,8 @@ do not work with a volume. Fly sends `SIGTERM`, and kills the server after `kill
 maximum). The server:
 
 1. Stops HTTP requests and closes every Socket.IO connection. Requests in progress get 5 seconds.
-2. Stops background jobs (syncs, alarms, backups). Running jobs get up to 1 minute.
+2. Stops background jobs (syncs, alarms, backups). Running jobs get up to 1 minute. Alarm pushes in progress get up
+   to 25 seconds.
 3. Backs up and uploads each site DB that changed after its last upload.
 4. Sends the last writes of the control DB to its replica, and closes every DB.
 5. Deletes its lock in S3.

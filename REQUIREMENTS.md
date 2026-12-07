@@ -2191,6 +2191,14 @@ registrations".
   `cleared`) and `collapse_id`.
 - After the push is sent, the transition gets `push_notification_at`, and `sends` in `push_notification_json`: each
   registration (`registration_id`, `app`, never the token) and, if it was not sent, `error`.
+- A server that stops, as in a deploy, waits for the alarm pushes in progress, at most 25 seconds. It starts no new
+  alarm check and no new push while it stops.
+- A server that starts sends each alarm push that the server before it did not try, one time. See `docs/alarms.md`,
+  "Stop and start".
+  - It sends the push only if the transition occurred in the last 5 minutes and is the newest of its alarm.
+  - It does not send the push of a snoozed alarm, a disabled identity, an identity with "Push Notifications" off, or
+    a site that is not live.
+  - A check does not send the push again.
   - Example: `{"notification":"started","collapse_id":"470804ba149d6a75795ffc964143f625","sends":[{"registration_id":1,"app":"t1dcarer"}]}`.
   - A push that the push limit refuses has the `error` "the site's push limit is reached".
 - A push that fails is recorded with its error, logged, and not sent again. The registration also keeps the error.
