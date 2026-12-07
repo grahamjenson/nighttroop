@@ -1,6 +1,7 @@
 package security
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"sync"
 	"time"
@@ -35,6 +36,8 @@ type SecurityConfig struct {
 	jwtControlValidator *jwt.Validator
 	jwtUserValidator    *jwt.Validator
 	jwtPreAuthValidator *jwt.Validator
+	// verifiedUserJWTs is what each user JWT verified as, by its hash, see VerifyUserJWTToken
+	verifiedUserJWTs *expirable.LRU[[sha256.Size]byte, verifiedUserJWT]
 
 	/////
 	// Password Verifier

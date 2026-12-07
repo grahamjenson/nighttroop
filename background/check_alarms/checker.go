@@ -62,6 +62,9 @@ type Checker struct {
 	// stopping closes as the server stops (StopPushRetries): a push that fails after that is not sent again
 	stopping        chan struct{}
 	StopPushRetries func()
+	// stopped is that Stop began, under stopLock: then no check runs and no push starts, as Stop waits for pushing
+	stopLock sync.Mutex
+	stopped  bool
 }
 
 // SetupCron checks the sites whose readings changed or whose alarms were snoozed every 5 seconds, and every site with
@@ -127,6 +130,12 @@ func (c *Checker) CheckChanges(ctx context.Context) {
 // alarm turned on and every site with a machine not at rest, as one whose alarms were turned off, or that is no longer
 // live, is checked so its machines go to rest
 func (c *Checker) Check(ctx context.Context, all bool) error {
+	c.stopLock.Lock()
+	stopped := c.stopped
+	c.stopLock.Unlock()
+	if stopped {
+		return nil
+	}
 	c.pendingLock.Lock()
 	sites := c.pending
 	c.pending = map[string]bool{}
@@ -274,7 +283,7 @@ func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error
 		c.publish(ctx, siteID, change, now)
 		pushes = append(pushes, change.pushes...)
 	}
-	c.push(ctx, siteID, pushes)
+	c.send(ctx, siteID, pushes)
 	return nil
 }
 

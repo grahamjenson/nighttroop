@@ -62,9 +62,11 @@ func TestStepTransitions(t *testing.T) {
 		{minutes: 22, active: []Type{Low}, want: "low snooze snoozed>awake expired, low snoozed>alerting snooze repeated"},
 		{minutes: 37, active: []Type{Low}, want: "low alerting>alerting repeat repeated"},
 		{minutes: 40, active: []Type{Low, UrgentLow}, want: "urgent_low inactive>alerting rule started, low alerting>quiet louder"},
-		{minutes: 45, active: []Type{Low}, want: "urgent_low alerting>inactive rule cleared, low quiet>alerting louder"},
-		{minutes: 52, active: []Type{Low}, want: "low alerting>alerting repeat repeated"},
-		{minutes: 55, want: "low alerting>inactive rule cleared"},
+		{minutes: 45, active: []Type{Low}, want: "urgent_low alerting>inactive rule cleared, low quiet>alerting louder repeated"},
+		{minutes: 52, active: []Type{Low}, want: ""},
+		{minutes: 60, active: []Type{Low}, want: "low alerting>alerting repeat repeated"},
+		{minutes: 62, want: "low alerting>inactive rule cleared"},
+		{minutes: 63, active: []Type{Low}, want: "low inactive>alerting rule started"},
 	}
 	for _, step := range steps {
 		if step.snooze > 0 {
@@ -94,7 +96,7 @@ func TestStepWakeUrgent(t *testing.T) {
 			require.Equal(t, Asleep, s.machines.Snoozes[High].State)
 			_, got = s.step(10, Low)
 			if wake {
-				require.Equal(t, "urgent_low alerting>inactive rule cleared, low quiet>alerting louder", got)
+				require.Equal(t, "urgent_low alerting>inactive rule cleared, low quiet>alerting louder repeated", got)
 			} else {
 				require.Equal(t, "urgent_low alerting>inactive rule cleared, low quiet>snoozed louder", got)
 			}

@@ -527,6 +527,9 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - Example: `Stored 2 treatments and left out 1: ...`.
 - Sentry gets it as a warning, grouped by status, route and reason, with role, User-Agent, site and identity.
 - For each site: the same one at most once a minute, at most 20 a minute.
+- If a request to a site is not signed in, its client error has no site:
+  - The Errors page of the site does not show it. A person not of the site chose its method and User-Agent.
+  - It counts with the client errors that have no site, not in the 20 a minute of the site.
 - Not client errors: missing credentials, permissions or records, and rate limits.
 
 #### Request bodies on errors
@@ -2153,6 +2156,17 @@ registrations".
 
 - A push is sent when the alarm starts to alert, each time it repeats, and when it clears after it notified.
   - Urgent low and urgent high repeat every 5 minutes, device battery every 30 minutes, the others every 15 minutes.
+  - The repeat time counts from the last `started` or `repeated` notification of the alarm.
+- The last notification of an alarm that alerts is `started` or `repeated`. It is never `cleared`.
+  - An alarm that clears and starts to alert again notifies `started` at once. The repeat time does not delay it.
+    - Example: an urgent low starts, clears 1 minute later, and starts again 1 minute after that. The pushes are
+      `started`, `cleared` and `started`.
+    - An alarm that starts again while it is snoozed is silent. It notifies `started` when the snooze ends.
+  - An alarm that a louder alarm made quiet notifies at once when the louder alarm clears and it starts to alert:
+    `repeated` if it notified since it became active, `started` if not. The repeat time does not delay it.
+    - Example: an urgent low improves to a low. The pushes are "Urgent low cleared" and then "Low".
+  - An alarm whose snooze ends, and that notified since it became active, waits for its repeat time.
+  - Thus glucose that goes over and under a threshold sounds the alarm each time the alarm starts again.
 - Only the apps that show notifications get alarm pushes: `loopfollow` and `t1dcarer`. `loop` and `trio` get none,
   because they read a push as a remote command.
 - Only the identity's own registrations get its alarms. An identity with the alarm off gets none.
@@ -2191,6 +2205,14 @@ registrations".
   `cleared`) and `collapse_id`.
 - After the push is sent, the transition gets `push_notification_at`, and `sends` in `push_notification_json`: each
   registration (`registration_id`, `app`, never the token) and, if it was not sent, `error`.
+- A server that stops, as in a deploy, waits for the alarm pushes in progress, at most 25 seconds. It starts no new
+  alarm check and no new push while it stops.
+- A server that starts sends each alarm push that the server before it did not try, one time. See `docs/alarms.md`,
+  "Stop and start".
+  - It sends the push only if the transition occurred in the last 5 minutes and is the newest of its alarm.
+  - It does not send the push of a snoozed alarm, a disabled identity, an identity with "Push Notifications" off, or
+    a site that is not live.
+  - A check does not send the push again.
   - Example: `{"notification":"started","collapse_id":"470804ba149d6a75795ffc964143f625","sends":[{"registration_id":1,"app":"t1dcarer"}]}`.
   - A push that the push limit refuses has the `error` "the site's push limit is reached". It is not sent again.
   - A registration that was sent the push more than one time has `attempts`, the number of sends. Its `error` is
@@ -3450,6 +3472,7 @@ Before it backs up a site written to, at most every hour, the server thins its d
 - Loop status (`openaps` or `loop`): kept as sent for 1 day. Followers (e.g. LoopFollow) read a day of statuses.
   - If a status is more than 1 day older than now and its device's newest status, the predictions are removed.
   - Predictions are Loop's `predicted.values`, and the `predBGs` in `suggested` and `enacted`.
+  - The `consoleLog` and `consoleError` that AAPS sends in `suggested` and `enacted` are removed with the predictions.
   - All other fields stay as sent, e.g. `name`, `timestamp`, `iob`, `cob`, `recommendedBolus`, `enacted`,
     `predicted.startDate`, and `suggested.bg`, `ISF`, `eventualBG`.
   - The status does not get a new `srvModified`.
@@ -3678,6 +3701,8 @@ device statuses harder:
 - Admin: password, then TOTP code. Users: password.
 - The TOTP step accepts only the pre-auth token from the same site's password step.
 - TOTP code fields (sign in, setup, a new site's code check) drop typed or pasted letters.
+- A screen reader reads a name for each box of a sign in or setup TOTP code, e.g. "Verification code, digit 1 of 6".
+- A screen reader reads a name for the button that shows or hides a password.
 - A code that is not six digits is refused as wrong.
 - A TOTP code signs an identity in once, on the site (page or API) or in control:
   - While it is still valid, it or an earlier code is refused as wrong.
@@ -3720,6 +3745,9 @@ device statuses harder:
 - Site sign in inputs: no placeholders. Marked not valid only after a failed attempt, until the next.
 - Devices use their Nightscout token as a token, as an API secret, or for a JWT.
 - A JWT is valid from the moment the server gives it. This includes the JWT of a device that was made or reset in the same millisecond.
+- The server checks the signature of a site JWT one time, then remembers the result until the JWT expires.
+  - Each request still reads the identity: a disabled or deleted identity, or one with new credentials, is refused.
+  - A JWT that is not valid is checked each time.
 
 #### End of sessions
 

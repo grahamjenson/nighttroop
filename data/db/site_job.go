@@ -139,10 +139,10 @@ func ThinParams(since, now int64) sitedb.ThinOldDeviceReportsParams {
 	return sitedb.ThinOldDeviceReportsParams{Since: since, Now: now, KeepAllMs: thin.KeepAll.Milliseconds(), BucketMs: thin.Size.Milliseconds()}
 }
 
-// thinSite clears the predictions from each device's loop statuses over a day old, keeps its pump as sent only on
-// its newest report with one, thins its reports from before the last hour to one each 5 minutes, and deletes
-// those over DeviceReportsKeptFor old, looking at those written since since, 0 for all of them. Then it deletes the loop settings
-// no record refers to any more.
+// thinSite clears the predictions and console logs from each device's loop statuses over a day old, keeps its pump as
+// sent only on its newest report with one, thins its reports from before the last hour to one each 5 minutes, and
+// deletes those over DeviceReportsKeptFor old, looking at those written since since, 0 for all of them. Then it deletes
+// the loop settings no record refers to any more.
 func thinSite(ctx context.Context, site *SiteDB, since int64) error {
 	now := time.Now()
 	if err := site.Queries().ClearOldLoopStatuses(ctx, sitedb.ClearOldLoopStatusesParams{Since: since, Now: now.UnixMilli()}); err != nil {

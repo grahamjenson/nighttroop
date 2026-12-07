@@ -291,13 +291,14 @@ func TestHydrateSite(t *testing.T) {
 	require.Equal(t, 120.0, reading.Mgdl)
 }
 
-// A loop's status is kept whole for a day, as followers read a day of them; then only its predictions are cleared,
-// keeping the rest as sent and its updated_at: for every open site every 10 minutes, and for one site when it is
-// thinned
+// A loop's status is kept whole for a day, as followers read a day of them; then only its predictions and AAPS's
+// console log are cleared, keeping the rest as sent and its updated_at: for every open site every 10 minutes, and for
+// one site when it is thinned
 func TestThinningClearsOldLoopStatuses(t *testing.T) {
 	_, controlDB, site := testutils.NewControlDBWithSite(t)
 	ctx, q := t.Context(), site.SiteDB.Queries()
-	aaps := `{"iob":{"iob":1.2},"suggested":{"bg":110,"COB":20,"reason":"COB 20","predBGs":{"IOB":[120,118]}},"enacted":{"rate":1,"predBGs":{"ZT":[120]}}}`
+	aaps := `{"iob":{"iob":1.2},"suggested":{"bg":110,"COB":20,"reason":"COB 20","predBGs":{"IOB":[120,118]},"consoleLog":["Autosens ratio: 1.2; "],"consoleError":["CR:10"]},
+		"enacted":{"rate":1,"predBGs":{"ZT":[120]},"consoleLog":["target_bg from 100 to 92; "],"consoleError":[]}}`
 	aapsCleared := `{"iob":{"iob":1.2},"suggested":{"bg":110,"COB":20,"reason":"COB 20"},"enacted":{"rate":1}}`
 	loop := `{"name":"Loop","iob":{"iob":3},"cob":{"cob":12},"recommendedBolus":0.1,"predicted":{"startDate":"2024-01-01T00:05:00Z","values":[120,130]}}`
 	loopCleared := `{"name":"Loop","iob":{"iob":3},"cob":{"cob":12},"recommendedBolus":0.1,"predicted":{"startDate":"2024-01-01T00:05:00Z"}}`
@@ -319,6 +320,9 @@ func TestThinningClearsOldLoopStatuses(t *testing.T) {
 	create("aaps-pump-only", "aaps", nil, 1)
 	// A device that stopped two days ago keeps its last day whole
 	create("stopped-old", "stopped", &loop, 80*60)
+	// A status whose predictions an earlier release cleared, with its console log kept
+	onlyLog := `{"iob":{"iob":1.2},"suggested":{"bg":110,"consoleError":["CR:10"]}}`
+	create("aaps-only-log", "aaps", &onlyLog, 26*60)
 	create("stopped-last-day", "stopped", &loop, 60*60)
 	create("stopped-newest", "stopped", &loop, 50*60)
 	report := func(id string) *sitedb.DeviceReport {
@@ -336,6 +340,7 @@ func TestThinningClearsOldLoopStatuses(t *testing.T) {
 		require.JSONEq(t, status[0], *report(device + "-newest").LoopStatusJson, "%s's newest is kept whole", device)
 	}
 	require.Equal(t, updatedAt, report("aaps-old").UpdatedAt, "clients syncing by srvModified do not fetch it again")
+	require.JSONEq(t, `{"iob":{"iob":1.2},"suggested":{"bg":110}}`, *report("aaps-only-log").LoopStatusJson)
 	require.JSONEq(t, loopCleared, *report("stopped-old").LoopStatusJson)
 	require.JSONEq(t, loop, *report("stopped-last-day").LoopStatusJson, "a day before its device's newest is kept whole")
 	require.JSONEq(t, loop, *report("stopped-newest").LoopStatusJson)

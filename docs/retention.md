@@ -143,7 +143,7 @@ In one group, the oldest are kept first.
 | A CGM reading's exact second, raw signal, and app | When its row is deleted | The 5-minute value is what all reports and standards use |
 | The readings of a second source of the same glucose | When deleted | One reading for each 5 minutes is kept |
 | Each temp basal and automatic bolus | When deleted | The rate and the insulin of each 5 minutes are kept |
-| The loop's reasons and predictions | After 1 day | Only useful to look at the last hours |
+| The loop's predictions and console logs | After 1 day | Only useful to look at the last hours |
 | Each device status | By [Thinning](#thinning-step-6) | IOB, COB, reservoir and batteries are series |
 | The app's own IDs of a treatment | When deleted | No app we know uploads again after a month |
 | Which app and device made an event | When deleted | The identity is kept |
@@ -199,7 +199,7 @@ The site job thins after it packages:
 | What | Rule |
 | --- | --- |
 | Device statuses | Each device keeps all of the last hour, then its newest in each 5 minutes. All over 7 days old are deleted. |
-| A loop status over 1 day old | Its predictions are removed. |
+| A loop status over 1 day old | Its predictions are removed, and the `consoleLog` and `consoleError` of AAPS. |
 | A site over 1.5 times its size limit | The JSON of device statuses over 1 day old is cleared. No other record changes. |
 | Loop settings | The sets that no record refers to are deleted. |
 | The DB file | The job shrinks it when 10% or more is free pages. |

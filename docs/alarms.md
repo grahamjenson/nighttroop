@@ -37,7 +37,7 @@ The state of an alarm with a true rule is the first that applies: `quiet`, `snoo
 | `rule` | `inactive` to an active state, and an active state to `inactive`. |
 | `off` | An active state to `inactive`, because the alarm or the identity was turned off. |
 | `snooze` | Between `alerting` and `snoozed`, when a snooze starts or ends. |
-| `louder` | To or from `quiet`, when the louder alarm starts or stops. |
+| `louder` | To or from `quiet`, when the louder alarm starts or stops. From `quiet` to `alerting`, the alarm notifies. |
 | `repeat` | `alerting` to `alerting`, when the alarm notifies again. |
 
 No other transition is allowed. A machine does not go from a state to the same state, but for `repeat`.
@@ -85,8 +85,37 @@ A push is a side effect of a transition of an alarm machine.
 | `repeated` | The machine goes to `alerting`, and it notified since the alarm became active. |
 | `cleared` | The machine goes to `inactive`, and it notified since the alarm became active. |
 
-- A machine that goes to `alerting` notifies only if `RepeatMs` passed since it last notified. If not, the first
-  check after that time notifies. Then it goes from `alerting` to `alerting` with the reason `repeat`.
+The rule of the pushes: the last notification of an `alerting` alarm is `started` or `repeated`. It is never
+`cleared`.
+
+| The machine goes to `alerting` | Notification | When |
+|---|---|---|
+| From `inactive` | `started` | Always. The time of the last notification does not delay it. |
+| From `snoozed`, and it did not notify since the alarm became active | `started` | Always. |
+| From `quiet`, and it did not notify since the alarm became active | `started` | Always. |
+| From `quiet`, and it notified since the alarm became active | `repeated` | Always. The louder alarm clears in the same step. |
+| From `snoozed`, and it notified since the alarm became active | `repeated` | Only if `RepeatMs` passed since it last notified. |
+| From `alerting` (`repeat`) | `repeated` | Only if `RepeatMs` passed since it last notified. |
+
+- If a `repeated` notification must wait, the first check after `RepeatMs` notifies. Then the machine goes from
+  `alerting` to `alerting` with the reason `repeat`.
+- `RepeatMs` counts from the last `started` or `repeated` notification.
+- A machine that is `snoozed` or `quiet` does not notify. Thus an alarm that clears and starts again during its
+  snooze is silent until the snooze ends.
+
+What a phone shows and when it sounds:
+
+| Case | Pushes |
+|---|---|
+| The alarm clears for one reading, then starts again | `cleared` (no sound), then `started` (sound) with a new collapse ID. |
+| Glucose stays near the threshold, and goes over and under it | `cleared` and `started` each time. The alarm sounds each time it starts again. |
+| The alarm clears, and stays clear | `cleared` (no sound). No more pushes. |
+| An urgent low becomes a low | Urgent low `cleared`, then low `started` or `repeated` (sound), in this order. |
+
+- The low and high alarms start again only after the minutes of the alarm with no reading on the other side of the
+  threshold. Thus they do not start again more frequently than that.
+- The urgent alarms have no such minutes. With one reading each minute that goes over and under the threshold, an
+  urgent alarm starts again each 2 minutes.
 - A machine that goes to `inactive` with the reason `off` for a disabled or deleted identity does not push.
 - An identity with the setting `notifications_enabled` off does not push. The setting is on by default.
 - The `started` and `repeated` pushes of urgent low, urgent high, low and predicted low are critical alerts
@@ -111,6 +140,29 @@ A push is a side effect of a transition of an alarm machine.
   order of the checks (`Checker.turn`).
 - If a send fails and can pass (`push.RetryError`), the checker sends it again, at most 2 times (`push.Retry`). After
   that the machine does not send it again: the next push is the repeat.
+- If a push is tried and fails, the transition has `push_notification_at`, and each send has its `error`.
+- If no push is tried, `push_notification_at` stays empty. The identity has no registration, or the app has no push
+  credential, or the server stopped before the send.
+
+### Stop and start
+
+A deploy stops the server and starts a new one. A push must not be lost between the two.
+
+| When | What the checker does |
+|---|---|
+| The server stops | It starts no new check and no new push. It waits for the pushes in progress, at most 25 seconds. |
+| The server starts | It sends each push that was not tried (`PushUnsent`), one time, before its first check. |
+
+- The stop waits after the background jobs stop and before the last backup. Thus the push is recorded before the DBs
+  close. A push service that does not answer delays the stop by at most 25 seconds (`check_alarms.StopTimeout`).
+- At the start, a push is sent only if all of these are true:
+  - `push_notification_at` is empty, and the transition occurred in the last 5 minutes. An older alarm repeats.
+  - The transition is the open transition of its machine. Thus a `cleared` of an alarm that started again is not sent.
+  - The alarm is not snoozed, the identity is enabled and has "Push Notifications" on, and the site is live.
+- The push says the newest glucose reading at the start. The site's push limit and push credentials apply.
+- A check sends only the pushes of the transitions that it writes. Thus the start and a check do not send one push
+  two times.
+- The start reads the transitions of the last 5 minutes with the index of `occurred_at`. It does not read the table.
 
 ## Tables
 
@@ -184,6 +236,9 @@ After the commit, the checker publishes:
 - one `alarm` event of each identity whose notifications or alerting alarms changed, for the Nightscout `/alarm`
   socket;
 - the `alarm_created` and `alarm_deleted` events of Logs & Events.
+
+A Nightscout client shows one alarm. Thus, when an urgent alarm clears and the alarm that it made quiet notifies, the
+`/alarm` socket sends `clear_alarm` first, and then the `alarm` of the alarm that alerts now.
 
 ## Retention
 

@@ -37,6 +37,10 @@ func TestRecordServerErrors(t *testing.T) {
 				if test.panics {
 					panic("broken")
 				}
+				if test.site {
+					// A client error is its site's only when an identity of the site sent it
+					SetIdentityModelInSiteContext(r.Context(), &controldb.SiteIdentity{Name: "pwd_phone"})
+				}
 				SetErrorReason(r.Context(), test.reason)
 				w.WriteHeader(test.status)
 				w.Write([]byte("Something went wrong."))
