@@ -1,12 +1,27 @@
 package security
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"log/slog"
 	"time"
 
+	"github.com/hashicorp/golang-lru/v2/expirable"
 	"github.com/tink-crypto/tink-go/v2/jwt"
 )
+
+// userJWTLifetime is how long a user JWT lasts
+const userJWTLifetime = time.Hour
+
+// verifiedUserJWTsKept is how many verified user JWTs are remembered
+const verifiedUserJWTsKept = 10_000
+
+// verifiedUserJWT is what a user JWT verified as, and when it expires
+type verifiedUserJWT struct {
+	subdomain, identityName, role string
+	issuedAtMs                    int64
+	expiresAt                     time.Time
+}
 
 // IssuedAtMsClaim is when a control, user or pre-auth JWT was issued, in milliseconds, as iat only has seconds and a JWT
 // issued before its identity's credentials changed is refused
@@ -58,6 +73,7 @@ func (config *SecurityConfig) createJWTPrimitives() error {
 	}
 
 	config.jwtMac = mac
+	config.verifiedUserJWTs = expirable.NewLRU[[sha256.Size]byte, verifiedUserJWT](verifiedUserJWTsKept, nil, userJWTLifetime)
 	config.jwtControlValidator = controlValidator
 	config.jwtUserValidator = userValidator
 	config.jwtPreAuthValidator = preAuthValidator
@@ -144,11 +160,19 @@ func (config *SecurityConfig) VerifyControlJWTToken(tokenStr string) (string, st
 
 // GenerateUserJWTToken is a JWT for the site's identity, whose credentials last changed at credentialsChangedAt
 func (config *SecurityConfig) GenerateUserJWTToken(subdomain string, identityName string, role string, credentialsChangedAt int64) (string, time.Time, error) {
-	return config.signJWT(identityName, subdomain, UserAudience, time.Hour, credentialsChangedAt, map[string]any{"role": role})
+	return config.signJWT(identityName, subdomain, UserAudience, userJWTLifetime, credentialsChangedAt, map[string]any{"role": role})
 }
 
-// VerifyUserJWTToken is the site, identity name and role a user JWT is for, and when it was issued in milliseconds
+// VerifyUserJWTToken is the site, identity name and role a user JWT is for, and when it was issued in milliseconds. A
+// client sends the same JWT with each request for an hour, and checking its MAC and reading its claims is most of what
+// it costs, so what one verified as is remembered, by its hash, until it expires. Only that is remembered: its caller
+// still reads the identity, so one disabled, deleted or given new credentials is refused at once. A JWT that does not
+// verify is not remembered.
 func (config *SecurityConfig) VerifyUserJWTToken(tokenStr string) (string, string, string, int64, error) {
+	key := sha256.Sum256([]byte(tokenStr))
+	if kept, ok := config.verifiedUserJWTs.Get(key); ok && time.Now().Before(kept.expiresAt) {
+		return kept.subdomain, kept.identityName, kept.role, kept.issuedAtMs, nil
+	}
 
 	verifiedJWT, err := config.jwtMac.VerifyMACAndDecode(tokenStr, config.jwtUserValidator)
 	if err != nil {
@@ -176,7 +200,11 @@ func (config *SecurityConfig) VerifyUserJWTToken(tokenStr string) (string, strin
 		return "", "", "", 0, err
 	}
 
-	return subdomain, identityName, string(role), int64(issuedAtMs), nil
+	// One that never expires is not made, and is verified each time
+	if expiresAt, err := verifiedJWT.ExpiresAt(); err == nil {
+		config.verifiedUserJWTs.Add(key, verifiedUserJWT{subdomain, identityName, role, int64(issuedAtMs), expiresAt})
+	}
+	return subdomain, identityName, role, int64(issuedAtMs), nil
 }
 
 ///

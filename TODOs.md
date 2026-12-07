@@ -37,8 +37,8 @@
        as JSON and sorting its fields (`AppendJSON` in `nscollections`): read only the columns the API writes, and
        write a model's fields in their order
     1. P4: A small Nightscout request (`/api/v1/entries.json?count=1`) spends about a fifth of its CPU reading its
-       site's row from the control DB (`ControlDB.GetSite` in `serveSite`), as much again on its request log, and an
-       eighth verifying its JWT: decide whether a site's row can be kept in memory for a few seconds
+       site's row from the control DB (`ControlDB.GetSite` in `serveSite`), and as much again on its request log:
+       decide whether a site's row can be kept in memory for a few seconds
 1. Register with Resend and PagerDuty and .p8 push notifications to test all.
 1. Accounts
     1. P4: Add the icons of SugarPixel, Dexcom and FreeStyle Libre to `server/assets/static/logos`, and put them on the right pages.
