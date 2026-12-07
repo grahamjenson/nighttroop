@@ -81,6 +81,15 @@ WHERE site_id = sqlc.arg('SiteID') AND occurred_at >= sqlc.arg('From') AND occur
     AND (CAST(sqlc.narg('IdentityID') AS INTEGER) IS NULL OR identity_id = sqlc.narg('IdentityID'))
 ORDER BY occurred_at DESC, id DESC LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
 
+-- name: UnsentAlarmPushes :many
+-- The open alarm transitions of every site that occurred from Since, and have a push that was never tried: those
+-- whose push a server that stopped did not send, which the next server sends as it starts. The index of occurred_at
+-- finds them, so a start reads only the transitions from Since.
+SELECT * FROM alarm_transitions
+WHERE occurred_at >= sqlc.arg('Since') AND ended_at IS NULL
+    AND push_notification_json IS NOT NULL AND push_notification_at IS NULL
+ORDER BY occurred_at, id LIMIT 1000;
+
 -------
 -- UPDATE
 --------

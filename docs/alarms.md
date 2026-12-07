@@ -95,7 +95,29 @@ A push is a side effect of a transition of an alarm machine.
 - The push of a glucose alarm says the newest glucose reading of the check (`reading_mgdl`), in the identity's units.
 - After the commit, the checker sends the push. Then it sets `push_notification_at`, and adds what each registration
   got to `push_notification_json`.
-- If the push is not sent, `push_notification_at` stays empty. The checker does not send it again.
+- If a push is tried and fails, the transition has `push_notification_at`, and each send has its `error`.
+- If no push is tried, `push_notification_at` stays empty. The identity has no registration, or the app has no push
+  credential, or the server stopped before the send.
+
+### Stop and start
+
+A deploy stops the server and starts a new one. A push must not be lost between the two.
+
+| When | What the checker does |
+|---|---|
+| The server stops | It starts no new check and no new push. It waits for the pushes in progress, at most 25 seconds. |
+| The server starts | It sends each push that was not tried (`PushUnsent`), one time, before its first check. |
+
+- The stop waits after the background jobs stop and before the last backup. Thus the push is recorded before the DBs
+  close. A push service that does not answer delays the stop by at most 25 seconds (`check_alarms.StopTimeout`).
+- At the start, a push is sent only if all of these are true:
+  - `push_notification_at` is empty, and the transition occurred in the last 5 minutes. An older alarm repeats.
+  - The transition is the open transition of its machine. Thus a `cleared` of an alarm that started again is not sent.
+  - The alarm is not snoozed, the identity is enabled and has "Push Notifications" on, and the site is live.
+- The push says the newest glucose reading at the start. The site's push limit and push credentials apply.
+- A check sends only the pushes of the transitions that it writes. Thus the start and a check do not send one push
+  two times.
+- The start reads the transitions of the last 5 minutes with the index of `occurred_at`. It does not read the table.
 
 ## Tables
 

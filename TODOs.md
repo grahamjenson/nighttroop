@@ -143,6 +143,11 @@
 
 1. Alarm machines (`docs/alarms.md`):
     1. P4: The site's export has no alarm transitions, as they are in the alarms DB: add them to the export as a CSV
+    1. P2: The alarms DB is not backed up to S3. A deploy to a new machine or volume starts with it empty: each active
+       alarm pushes `started` again with a new collapse ID, and the snoozes are lost. Back it up and restore it as the
+       control DB is, or at least its `alarms` and `snoozes` rows
+    1. P4: An alarm push that the next start sends (`PushUnsent`) says the newest reading at the start, not the reading
+       of its check: write `reading_mgdl` with the transition
     1. P4: A change of settings through the Nightscout v3 `settings` API publishes no event, so it changes the alarms
        at the next check, up to a minute later: publish one
 

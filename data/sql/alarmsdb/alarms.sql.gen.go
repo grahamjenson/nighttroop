@@ -554,6 +554,55 @@ func (q *Queries) SnoozeTransitionsOfRange(ctx context.Context, arg SnoozeTransi
 	return items, nil
 }
 
+const unsentAlarmPushes = `-- name: UnsentAlarmPushes :many
+SELECT id, site_id, identity_id, alarm_type, state, reason, details_json, push_notification_json, push_notification_at, occurred_at, ended_at FROM alarm_transitions
+WHERE occurred_at >= ?1 AND ended_at IS NULL
+    AND push_notification_json IS NOT NULL AND push_notification_at IS NULL
+ORDER BY occurred_at, id LIMIT 1000
+`
+
+type UnsentAlarmPushesParams struct {
+	Since int64
+}
+
+// The open alarm transitions of every site that occurred from Since, and have a push that was never tried: those
+// whose push a server that stopped did not send, which the next server sends as it starts. The index of occurred_at
+// finds them, so a start reads only the transitions from Since.
+func (q *Queries) UnsentAlarmPushes(ctx context.Context, arg UnsentAlarmPushesParams) ([]*AlarmTransition, error) {
+	rows, err := q.query(ctx, q.unsentAlarmPushesStmt, unsentAlarmPushes, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*AlarmTransition
+	for rows.Next() {
+		var i AlarmTransition
+		if err := rows.Scan(
+			&i.ID,
+			&i.SiteID,
+			&i.IdentityID,
+			&i.AlarmType,
+			&i.State,
+			&i.Reason,
+			&i.DetailsJson,
+			&i.PushNotificationJson,
+			&i.PushNotificationAt,
+			&i.OccurredAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertAlarm = `-- name: UpsertAlarm :exec
 
 
