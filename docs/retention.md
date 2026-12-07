@@ -177,8 +177,8 @@ A real loop status is larger than the test's, so a real site writes more before 
 - `device_reports.loop_status_json` takes 16384 characters. If a status is larger, the server leaves out a field of
   it. If no one field is sufficient, the server leaves out the status, with its IOB and COB.
 - After the thinning, each loop phone has about 2000 statuses (7 days). At 3.5 KB each, they are about 7 MB.
-- If all are at the limit, they are about 32 MB. Then the site is over 1.5 times its size limit, and
-  [Thinning](#thinning-step-6) clears the JSON of the statuses over 1 day old: about 4.6 MB stays.
+- If all are at the limit, they are about 33 MB. Then the site is over 1.5 times its size limit, and
+  [Thinning](#thinning-step-6) clears the JSON of the statuses over 1 day old: about 4.7 MB stays.
 
 | A looping site | Size |
 | --- | --- |
