@@ -46,7 +46,7 @@ var columnLimits = map[string]map[string]ColumnLimit{
 		"LoopIobTreatment":      {Column: "loop_iob_treatment", Min: new(-1000.0), Max: new(1000.0)},
 		"LoopCob":               {Column: "loop_cob", Min: new(-1000.0), Max: new(2000.0)},
 		"ConfigurationID":       {Column: "configuration_id", MinLength: 64, MaxLength: 64},
-		"LoopStatusJson":        {Column: "loop_status_json", MaxLength: 8192},
+		"LoopStatusJson":        {Column: "loop_status_json", MaxLength: 16384},
 		"LoopName":              {Column: "loop_name"},
 		"PumpClock":             {Column: "pump_clock", Min: new(0.0), Max: new(253402300799999.0)},
 		"PumpManufacturer":      {Column: "pump_manufacturer", MaxLength: 64},

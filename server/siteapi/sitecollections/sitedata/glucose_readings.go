@@ -11,6 +11,7 @@ import (
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/site_templ/site_data_templ"
 	"nighttroop.t1d.nz/server/siteapi/siteapiutils"
+	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/httputils"
 )
 
@@ -33,10 +34,12 @@ func (s *GlucoseReadingsCollection) GetRoute() string {
 // ////
 // CreateRow adds a CGM's or a meter's reading: a treatment's glucose is only added with its Nightscout treatment
 func (s *GlucoseReadingsCollection) CreateRow(ctx context.Context, collectionTx *siteapiutils.CollectionTx, id *string, siteContext *httputils.SiteContext, model *sitemodels.SiteGlucoseReading) (*sitedb.GlucoseReading, error) {
-	if model.ReadingType == "treatment" {
+	params := sitemodels.GlucoseReadingToCreate(model, siteContext)
+	// The site DB takes any reading type, so a type the code does not know is refused here, as a treatment's is
+	if params.ReadingType == string(consts.ReadingTypeTreatment) || consts.CheckReadingType(params.ReadingType) != nil {
 		return nil, &apiutils.HTTPError{Status: http.StatusBadRequest, Message: "A reading added on the site is a sensor's or a meter's"}
 	}
-	return siteapiutils.SiteQuery(ctx, collectionTx, (*sitedb.Queries).CreateGlucoseReading, sitemodels.GlucoseReadingToCreate(model, siteContext))
+	return siteapiutils.SiteQuery(ctx, collectionTx, (*sitedb.Queries).CreateGlucoseReading, params)
 }
 
 // NewHTMXResponse is the modal to add a glucose reading in

@@ -177,7 +177,7 @@ var (
 		// A treatment's glucose is of type treatment, whatever its glucoseType, which is kept as its measurement method:
 		// it is the treatment's, as Nightscout keeps it, not an entry, and not a CGM reading
 		complete: func(source nightscoutmodels.Treatment, target *sitedb.GlucoseReading) {
-			target.ReadingType = "treatment"
+			target.ReadingType = string(consts.ReadingTypeTreatment)
 			target.Units = source.Units
 
 			if source.Glucose != nil {
@@ -192,8 +192,18 @@ var (
 			event.SensorMgdlAtPairing, event.ReadingType = stored.SensorMgdlAtPairing, stored.ReadingType
 		},
 		toTreatment: nightscoutmodels.UpdateGlucoseReadingToTreatment,
-		toCreate:    nightscoutmodels.GlucoseReadingCreate, create: (*sitedb.Queries).CreateGlucoseReading,
+		toCreate: nightscoutmodels.GlucoseReadingCreate,
+		// The site DB takes any reading type, so a treatment's glucose is written only with one the code knows
+		create: func(q *sitedb.Queries, ctx context.Context, params sitedb.CreateGlucoseReadingParams) (*sitedb.GlucoseReading, error) {
+			if err := consts.CheckReadingType(params.ReadingType); err != nil {
+				return nil, err
+			}
+			return q.CreateGlucoseReading(ctx, params)
+		},
 		rewrite: func(q *sitedb.Queries, ctx context.Context, id string, params sitedb.CreateGlucoseReadingParams) (*sitedb.GlucoseReading, error) {
+			if err := consts.CheckReadingType(params.ReadingType); err != nil {
+				return nil, err
+			}
 			params.ID = id
 			return q.RewriteGlucoseReading(ctx, sitedb.RewriteGlucoseReadingParams(params))
 		},

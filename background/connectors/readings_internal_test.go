@@ -63,6 +63,30 @@ func TestKeepReadingsKeepsOnlyNewOnes(t *testing.T) {
 	require.Equal(t, 3, published)
 }
 
+// The site DB takes any reading type, so a sync keeps only a reading of a type the code knows: one of another type is
+// refused, and the rest kept
+func TestKeepReadingsRefusesATypeTheCodeDoesNotKnow(t *testing.T) {
+	cfg, controlDB, created := testutils.NewControlDBWithSite(t)
+	siteDB, siteModel, err := controlDB.GetSite(t.Context(), created.SiteDB.Subdomain)
+	require.NoError(t, err)
+	site := &ConnectorSite{SiteModel: siteModel, SiteDB: siteDB, ControlDB: controlDB, Config: cfg}
+	toCreate := func(readingType string) sitedb.CreateGlucoseReadingParams {
+		return sitedb.CreateGlucoseReadingParams{ID: readingType, Mgdl: 100, ReadingType: readingType, OccurredAt: time.Now().UnixMilli(), CreatedByIdentityName: "libre_connector"}
+	}
+	var refused []string
+	kept, err := keepReadings(t.Context(), site, []string{"cal", "sgv"}, toCreate, func(err error, readingType string) {
+		require.ErrorContains(t, err, `unknown type "cal"`)
+		refused = append(refused, readingType)
+	})
+	require.NoError(t, err)
+	require.Equal(t, 1, kept)
+	require.Equal(t, []string{"cal"}, refused)
+	rows, err := siteDB.Queries().SearchGlucoseReadings(t.Context(), sitedb.SearchGlucoseReadingsParams{Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, "sgv", rows[0].ReadingType)
+}
+
 // A connector's copy keeps its readings as written by the connector, skips one it cannot read or keep, records only the
 // first of them as an error of the site's connector, and names the connector in an error that stops it
 func TestCopyReadingsRecordsOnlyTheFirstRefused(t *testing.T) {

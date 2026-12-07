@@ -14,9 +14,10 @@ import (
 // code here that reads the older versions: a new field does not change it.
 const Version = 1
 
-// MaxJSONBytes is the most a Settings takes as stored, as its column allows. Every setting set, with the longest
-// values each allows (10 device names of 64 characters), is under half of it.
-const MaxJSONBytes = 4096
+// MaxJSONBytes is the most a Settings takes as stored, as its column allows (sites.settings_json and
+// site_identities.settings_json). Every setting set, with the longest values each allows (10 device names of 64
+// characters), is under an eighth of it: settings only grow, and a larger column needs every control DB made again.
+const MaxJSONBytes = 16384
 
 // Settings is what the site, or an identity, has set of its own, as its settings_json column holds it. A setting that
 // is not set is nil and is left out of the JSON, so the site's value, then the default, shows through.

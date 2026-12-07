@@ -52,8 +52,9 @@ CREATE TABLE sites (
     deleted_at INTEGER,
 
     -- The site's own settings: a JSON object of each setting that is set, by its identifier (utils/settings). One not
-    -- set is not in it, so the default shows through. A new setting is a new key, not a new column.
-    settings_json TEXT NOT NULL DEFAULT '{}' CHECK(length(settings_json) <= 4096 AND json_valid(settings_json)),
+    -- set is not in it, so the default shows through. A new setting is a new key, not a new column. Settings only
+    -- grow, so the limit (settings.MaxJSONBytes) is some times what every setting set takes today.
+    settings_json TEXT NOT NULL DEFAULT '{}' CHECK(length(settings_json) <= 16384 AND json_valid(settings_json)),
 
     -- An email a site's admin may give, encrypted, to be told about the site by, and when they proved it is theirs by
     -- the link sent to it. A site needs none. One not verified is never written to.
@@ -129,7 +130,7 @@ CREATE TABLE site_identities (
     nightscout_token_digest TEXT CHECK(length(nightscout_token_digest) = 64),
 
     -- The identity's own settings, as the site's settings_json: one not set shows the site's, then the default
-    settings_json TEXT NOT NULL DEFAULT '{}' CHECK(length(settings_json) <= 4096 AND json_valid(settings_json)),
+    settings_json TEXT NOT NULL DEFAULT '{}' CHECK(length(settings_json) <= 16384 AND json_valid(settings_json)),
 
     -- Constraints
     UNIQUE(site_id, name)

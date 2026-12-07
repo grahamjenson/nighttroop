@@ -13,6 +13,7 @@ The data layer is generated code: SQLc, goverter and the scripts in `gen`. `go g
 | `jobsdb` | Jobs |
 | `logsdb` | Logs |
 | `livedb` | Live |
+| `alarmsdb` | Alarms |
 
 ## Keep a query prepared
 
