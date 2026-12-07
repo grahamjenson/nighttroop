@@ -72,7 +72,7 @@ func PushTestHandler(w http.ResponseWriter, r *http.Request) {
 			controlcollections.WriteError(w, r, acceptType, apiutils.ErrRateLimitExceeded(seconds))
 			return
 		}
-		err = push.Send(r.Context(), q, config.Security, credential, registration, push.Alert{Title: "Nighttroop", Body: "A test push from the server's control site"})
+		err = push.Send(r.Context(), q, config.Security, credential, registration, push.Alert{Title: "Nighttroop", Body: "A test push from the server's control site", ExpiresIn: push.TestExpiresIn})
 	}
 	switch {
 	case errors.Is(err, push.ErrNoCredential):

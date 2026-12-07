@@ -2176,6 +2176,13 @@ registrations".
     alert.
   - FCM gets `android.priority` `HIGH`, and the notification `notification_priority` `PRIORITY_MAX` and
     `default_sound` `true`.
+- Each alarm push has an expiry. After the expiry, the push service does not try to deliver the push to a device
+  that it cannot reach. Thus a phone that was off does not show an old alarm as new.
+  - A `started` or `repeated` push expires 2 minutes after the repeat of its alarm is due: 7 minutes after it is sent
+    for urgent low and urgent high, 32 minutes for device battery, 17 minutes for the others.
+  - A `cleared` push expires 1 hour after it is sent.
+  - APNs gets the expiry as the `apns-expiration` header (a UNIX time in seconds), with `apns-priority` `10`. FCM
+    gets it as `android.ttl` (for example `"420s"`).
 - It uses the site's push credential for the app, else the server's. With none, nothing is sent and nothing is
   recorded but the transition's `push_notification_json`.
 - Alarm pushes use the site's push limit as test pushes do: they leave half of `SITE_PUSH_PER_MINUTE_BURST` for the
@@ -3908,6 +3915,8 @@ device statuses harder:
 - `POST /settings/push-registrations/{id}/test` tests an identity's own registration, or any of the site's for an
   admin.
 - It uses the site's push credential for the app, else the server's. With none: refused, saying to add one.
+- A test push expires 5 minutes after it is sent (`apns-expiration` with `apns-priority` `10`, or `android.ttl`).
+  The control site's test push is the same.
 - A token Apple says is gone, or Firebase says is `UNREGISTERED`: the registration is deleted (410), on its own site
   only.
 - Another refusal: 502 with Apple's or Firebase's reason. If they cannot be reached: why. Never the device token.

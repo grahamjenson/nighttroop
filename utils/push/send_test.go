@@ -12,9 +12,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/db"
@@ -44,6 +46,7 @@ func TestSend(t *testing.T) {
 	// Apple's push service answers with the status a test sets, and keeps the alert pushed and the whole payload
 	status, reason, pushed := http.StatusOK, "", ""
 	var pushedPayload map[string]any
+	var pushedHeaders http.Header
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload struct {
 			APS struct {
@@ -54,7 +57,7 @@ func TestSend(t *testing.T) {
 		_ = json.Unmarshal(raw, &payload)
 		pushedPayload = nil
 		_ = json.Unmarshal(raw, &pushedPayload)
-		pushed = r.URL.Path + " " + payload.APS.Alert.Body
+		pushed, pushedHeaders = r.URL.Path+" "+payload.APS.Alert.Body, r.Header.Clone()
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(map[string]string{"reason": reason})
 	}))
@@ -97,6 +100,15 @@ func TestSend(t *testing.T) {
 	require.NotNil(t, stored()[0].LastPushedAt)
 	require.Nil(t, stored()[0].LastError)
 	require.Equal(t, map[string]any{"alert": map[string]any{"title": "Nighttroop", "body": "Test"}, "sound": "default"}, pushedPayload["aps"])
+	require.Empty(t, pushedHeaders.Values("apns-expiration"), "an alert with no expiry says none")
+	require.Empty(t, pushedHeaders.Values("apns-priority"))
+
+	// An alert that expires says when Apple stops trying to deliver it, and that it is to be delivered at once
+	require.NoError(t, sendTo(t, q, sec, registration, push.Alert{Title: "Low", ExpiresIn: 17 * time.Minute}))
+	expires, err := strconv.ParseInt(pushedHeaders.Get("apns-expiration"), 10, 64)
+	require.NoError(t, err)
+	require.InDelta(t, time.Now().Add(17*time.Minute).Unix(), expires, 5)
+	require.Equal(t, "10", pushedHeaders.Get("apns-priority"))
 
 	// An alert's data, as Loop's remote command, is at the top of the push, which wakes the app and shows in a Focus
 	command := push.Alert{Title: "Remote Bolus Entry: 1 U", Data: map[string]any{"bolus-entry": 1.0, "otp": "123456"}}
@@ -104,6 +116,8 @@ func TestSend(t *testing.T) {
 	require.Equal(t, map[string]any{"bolus-entry": 1.0, "otp": "123456", "aps": map[string]any{"sound": "default",
 		"alert": map[string]any{"title": "Remote Bolus Entry: 1 U", "body": ""}, "content-available": 1.0,
 		"interruption-level": "time-sensitive"}}, pushedPayload)
+	require.Empty(t, pushedHeaders.Values("apns-expiration"), "a remote command has its own expiry, in its data")
+	require.Empty(t, pushedHeaders.Values("apns-priority"))
 
 	// A critical alert sounds in silent mode and in a Focus
 	require.NoError(t, sendTo(t, q, sec, registration, push.Alert{Title: "Urgent low", Critical: true}))
@@ -195,6 +209,12 @@ func TestSendFCM(t *testing.T) {
 	require.NoError(t, sendTo(t, q, sec, registration, push.Alert{Title: "Low", CollapseID: "abc123", Critical: true}))
 	require.Equal(t, map[string]any{"collapse_key": "abc123", "priority": "HIGH", "notification": map[string]any{"tag": "abc123",
 		"notification_priority": "PRIORITY_MAX", "default_sound": true}}, android)
+
+	// An alert that expires says how long Firebase tries to deliver it for, in seconds
+	require.NoError(t, sendTo(t, q, sec, registration, push.Alert{Title: "Low", CollapseID: "abc123", ExpiresIn: 7 * time.Minute}))
+	require.Equal(t, map[string]any{"collapse_key": "abc123", "ttl": "420s", "notification": map[string]any{"tag": "abc123"}}, android)
+	require.NoError(t, sendTo(t, q, sec, registration, push.Alert{Title: "Nighttroop", ExpiresIn: push.TestExpiresIn}))
+	require.Equal(t, map[string]any{"ttl": "300s"}, android)
 
 	errorCode = "UNREGISTERED"
 	require.ErrorIs(t, sendTo(t, q, sec, registration, alert), push.ErrTokenGone)

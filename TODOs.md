@@ -166,6 +166,9 @@
     1. P4: Test pushes and Loop remote commands are sent once: send them again as alarm pushes are (`push.Retry`)
     1. P4: An FCM push whose OAuth token request gets no answer from Google is not sent again, as
        `golang.org/x/oauth2` does not say why it failed
+    1. P2: Check the expiry of an alarm push on a real iPhone and a real Android phone: turn the phone off, start an
+       alarm, and turn the phone on after the expiry. No test can show what Apple and Firebase do with it
+    1. P4: An FCM push to an iPhone has no collapse ID, critical sound or expiry: only its `android` part is set
     1. P2: Before any server credential (one with no site) is added: use it only for tokens its app registered itself,
        require its bundle IDs, and limit pushes across the server, as any site could otherwise push to any token. Then
        let the control site's Push Credentials (`POST /push-credentials`) add one with no `site_id`, which it refuses
