@@ -103,9 +103,13 @@ in `data/db/package.go`.
 ## Limits
 
 - `RETENTION_HOT_DAYS`: default 31, minimum 3, one number for all sites.
-- The body of a cold day is at most 16384 bytes packed: some thousands of events.
+- The body of a cold day is at most 16384 bytes packed. Measured, one day holds one of these:
+  - About 500 short events (example: a meter reading, or a manual bolus).
+  - About 270 meals, each with carbs and a bolus.
+  - About 120 to 230 notes of 200 characters. Text that repeats packs smaller.
 - If a day has more, the cold day keeps the most important, and says how many it does not have (`dropped`). The
   server logs a warning. The rows of all of them are deleted.
+- Alarm transitions are not in a cold day. They are in the alarms DB ([docs/alarms.md](alarms.md)).
 
 | Cold day | Kept first |
 | --- | --- |
@@ -143,7 +147,7 @@ In one group, the oldest are kept first.
 | Each device status | By [Thinning](#thinning-step-6) | IOB, COB, reservoir and batteries are series |
 | The app's own IDs of a treatment | When deleted | No app we know uploads again after a month |
 | Which app and device made an event | When deleted | The identity is kept |
-| The events over the [limit](#limits) of a day | When packaged | A day holds some thousands of events |
+| The events over the [limit](#limits) of a day | When packaged | A day holds some hundreds of events |
 
 Nothing a person entered is lost, unless a day is over the limit.
 
@@ -161,7 +165,20 @@ bolus each 10 minutes. Sizes are from SQLite's `dbstat`, with indexes.
 | `insulin_doses` | 152 | 192 | 29 |
 | All tables | | | **595** |
 
-A real loop status is up to 8 KB, so a real site writes more before the thinning.
+A real loop status is larger than the test's, so a real site writes more before the thinning. Measured, as stored:
+
+| Loop status | Bytes |
+| --- | --- |
+| Loop: 80 predicted glucoses | about 2200 |
+| Trio: suggested and enacted, each with 4 predictions of 48 glucoses | about 4100 |
+| AAPS: suggested, with 4 predictions of 48 glucoses and its console log | about 4100 |
+| AAPS: suggested and enacted | about 8200 |
+
+- `device_reports.loop_status_json` takes 16384 characters. If a status is larger, the server leaves out a field of
+  it. If no one field is sufficient, the server leaves out the status, with its IOB and COB.
+- After the thinning, each loop phone has about 2000 statuses (7 days). At 3.5 KB each, they are about 7 MB.
+- If all are at the limit, they are about 32 MB. Then the site is over 1.5 times its size limit, and
+  [Thinning](#thinning-step-6) clears the JSON of the statuses over 1 day old: about 4.6 MB stays.
 
 | A looping site | Size |
 | --- | --- |

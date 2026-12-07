@@ -211,6 +211,34 @@ var (
 	LoopNames           = []string{LoopNameOpenAPS, LoopNameLoop}
 )
 
+// ReadingType is what a glucose reading is of (glucose_readings.reading_type)
+type ReadingType string
+
+const (
+	// ReadingTypeSGV is a CGM's reading
+	ReadingTypeSGV ReadingType = "sgv"
+	// ReadingTypeMBG is a meter's reading
+	ReadingTypeMBG ReadingType = "mbg"
+	// ReadingTypeTreatment is the glucose of a Nightscout treatment, which is the treatment's and not an entry
+	ReadingTypeTreatment ReadingType = "treatment"
+)
+
+// ReadingTypes are every type a glucose reading can have. The site DB does not list them, so the code does: a reading
+// of another type is not stored (CheckReadingType), and one stored all the same is never read as glucose.
+var ReadingTypes = []ReadingType{ReadingTypeSGV, ReadingTypeMBG, ReadingTypeTreatment}
+
+// Known is whether the type is one the code knows
+func (r ReadingType) Known() bool { return slices.Contains(ReadingTypes, r) }
+
+// CheckReadingType is an error for a reading type the code does not know: what each writer of a glucose reading
+// checks its type with, so none is stored with another
+func CheckReadingType(readingType string) error {
+	if !ReadingType(readingType).Known() {
+		return fmt.Errorf("cannot keep a glucose reading of the unknown type %q", readingType)
+	}
+	return nil
+}
+
 // PushProvider is the service a push is sent through. The control DB does not list them: push.Check and
 // push.CheckRegistration refuse one that is not one of these, and push.Send sends through no other.
 type PushProvider string

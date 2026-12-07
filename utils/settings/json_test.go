@@ -185,7 +185,7 @@ func TestSettingsFitTheirColumn(t *testing.T) {
 	s.Alarms.DeviceBatteryLow.Devices = &devices
 	stored, err := s.JSON()
 	require.NoError(t, err)
-	assert.Less(t, len(stored), MaxJSONBytes/2, fmt.Sprint(len(stored)))
+	assert.Less(t, len(stored), MaxJSONBytes/8, fmt.Sprint(len(stored)))
 }
 
 // BenchmarkContextSettings is what a request pays for its settings: reading a site's row and an identity's once, as

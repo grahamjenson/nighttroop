@@ -11,7 +11,10 @@ CREATE TABLE glucose_readings (
     
     -- UNIT IS ALWAYS MG/DL BECAUSE IT IS HIGHER RESOLUTION
     mgdl REAL NOT NULL CHECK(mgdl > 0 AND mgdl <= 1000),
-    reading_type TEXT NOT NULL CHECK(reading_type IN ('sgv', 'mbg', 'treatment')) DEFAULT 'sgv', -- sgv a CGM's, mbg a meter's, treatment a Nightscout treatment's glucose, not an entry
+    -- consts.ReadingType: sgv a CGM's, mbg a meter's, treatment a Nightscout treatment's glucose, not an entry. The
+    -- types are not listed here, so a new type needs no migration: a reading is written only with a type the code
+    -- knows (consts.CheckReadingType, by each writer), and one of a type it does not know is never read as glucose
+    reading_type TEXT NOT NULL CHECK(length(reading_type) BETWEEN 1 AND 32) DEFAULT 'sgv',
     units TEXT CHECK(units IN ('mmol/L', 'mg/dL')), -- mg/dL, mmol/L -- the reading is always store in mgdl, but the original unit CAN also be stored
     measurement_method TEXT CHECK(length(measurement_method) <= 32), -- cgm, meter, manual, etc
 
@@ -416,8 +419,9 @@ CREATE TABLE device_reports (
     configuration_id TEXT CHECK(length(configuration_id) = 64),
 
     -- The loop's status as sent, its openaps or loop object (which loop_name says), with its IOB, COB, reason and
-    -- predicted glucoses, most of a looping site's DB. Its predictions are cleared once it is a day old.
-    loop_status_json TEXT CHECK(length(loop_status_json) <= 8192 AND json_valid(loop_status_json)),
+    -- predicted glucoses, most of a looping site's DB. Its predictions are cleared once it is a day old. The largest a
+    -- loop sends is about 8 KB: AAPS's suggested and enacted, each with 4 predictions and its console log.
+    loop_status_json TEXT CHECK(length(loop_status_json) <= 16384 AND json_valid(loop_status_json)),
     -- Which loop it is, whose status loop_status_json is: one of consts.LoopNames (openaps, loop). They are not listed
     -- here, so a new loop needs no migration: the code sets only one of them, from a device status's openaps or loop
     -- object (nscollections setOpenAPSColumns, setLoopColumns), and gives back no status of a loop it does not know

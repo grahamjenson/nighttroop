@@ -7,6 +7,7 @@ import (
 	"log/slog"
 
 	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/utils/consts"
 	utilerrors "nighttroop.t1d.nz/utils/errors"
 )
 
@@ -57,8 +58,15 @@ func keepReadings[T any](ctx context.Context, site *ConnectorSite, readings []T,
 	q := site.SiteDB.QueriesWithTx(tx)
 	kept := []*sitedb.GlucoseReading{}
 	for _, reading := range readings {
+		params := toCreate(reading)
+		// The site DB takes any reading type, so this, the one writer of a connector's readings, takes only those the
+		// code knows
+		if err := consts.CheckReadingType(params.ReadingType); err != nil {
+			refuse(err, reading)
+			continue
+		}
 		// A unique constraint fails only its own statement, so the transaction goes on
-		row, err := q.CreateGlucoseReading(ctx, toCreate(reading))
+		row, err := q.CreateGlucoseReading(ctx, params)
 		if err == nil {
 			kept = append(kept, row)
 		} else if !utilerrors.IsSQLDuplicateID(err) {

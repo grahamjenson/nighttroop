@@ -2203,6 +2203,8 @@ registrations".
 - The settings of the site and of each identity are stored as one versioned document each. A stored value that is
   out of its range, or of the wrong type, is not used: the site's value, then the fallback, shows. The other
   settings of the document are used.
+  - A document is at most 16384 bytes. Every setting set, each as long as it can be, is less than 2048 bytes.
+  - A stored document over 16384 bytes is not read: the site's values, then the fallbacks, show.
 - An admin sees two columns, on General and on Alarms. Under its title, **Site** says "For everyone on this site"
   and **Yours** says "For you only".
 - Each column has its own Save button:
@@ -2889,6 +2891,11 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
   - Other entries with a problem (e.g. unknown `type`): as the v1 batch rule.
 - Device status: an uploader battery that is not a number is left out, and the site's client errors show it.
   `uploader.battery` is the uploader battery.
+- Device status: a loop status (`openaps` or `loop`) is kept as sent up to 16384 characters. The largest that an app
+  sends is about 8200 characters (AAPS, with a suggested and an enacted result).
+  - If a loop status is over 16384 characters, one field of it is left out, if that is sufficient.
+  - If not, the loop status is left out, with its IOB and COB. The rest of the device status is kept.
+  - The site's client errors show what was left out.
 
 ### Nightscout API: device statuses
 
@@ -3587,6 +3594,11 @@ device statuses harder:
     another app, it is given with no `deviceToken`, and its changes show each number as it was sent.
   - A device status has the loop name `openaps` or `loop`, or none. If a row has another loop name, the Nightscout API
     gives it with no `openaps` and no `loop`.
+  - A glucose reading has the type `sgv`, `mbg` or `treatment`. `POST /data/glucose` with another type returns 400,
+    and a connector's sync does not keep a reading of another type. If a row has another type:
+    - The Glucose page shows the row with its type as it is stored.
+    - The summary, the graphs, the alarms and the cold days of glucose do not read the row as glucose.
+    - The Nightscout API gives the row as an entry of its type with no `sgv` and no `mbg`.
   - An alarm and snooze machine has an alarm type the code knows. If a row has another alarm type, the checker does
     not read it.
   - Push Credentials and Push Devices have a provider (`apns`, `fcm`). Another provider is refused (400). If a row has

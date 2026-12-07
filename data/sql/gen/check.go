@@ -185,6 +185,11 @@ func checkMigrateDownDB(dbi interface {
 		return fmt.Errorf("failed to migrate down %s db: %w", dbi.Name(), err)
 	}
 
+	// The down migrations undo the up migrations, so they leave nothing
+	if err := assertNoTables(dbi.GetRawDB()); err != nil {
+		return fmt.Errorf("%s db: %w", dbi.Name(), err)
+	}
+
 	return nil
 }
 
@@ -269,6 +274,8 @@ func assertJSONColumnsValid(db *sql.DB) error {
 	return nil
 }
 
+// assertNoTables fails if the DB has a table, index, view or trigger left once it is migrated down, but those
+// golang-migrate keeps its version in: a down migration that does not undo its up migration.
 func assertNoTables(db *sql.DB) error {
 	rows, err := db.Query(`
 		SELECT name

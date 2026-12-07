@@ -15,7 +15,7 @@ var columnLimits = map[string]map[string]sitedb.ColumnLimit{
 	"alarm_transitions": {
 		"ID":                   {Column: "id", Required: true, MaxLength: 36},
 		"SiteID":               {Column: "site_id", Required: true, MaxLength: 32},
-		"IdentityID":           {Column: "identity_id", Required: true},
+		"IdentityID":           {Column: "identity_id", Required: true, Min: new(0.0)},
 		"AlarmType":            {Column: "alarm_type", Required: true, MaxLength: 32},
 		"State":                {Column: "state", Required: true, MaxLength: 32},
 		"Reason":               {Column: "reason", Required: true, MaxLength: 32},
@@ -38,7 +38,7 @@ var columnLimits = map[string]map[string]sitedb.ColumnLimit{
 	"snooze_transitions": {
 		"ID":         {Column: "id", Required: true, MaxLength: 36},
 		"SiteID":     {Column: "site_id", Required: true, MaxLength: 32},
-		"IdentityID": {Column: "identity_id", Required: true},
+		"IdentityID": {Column: "identity_id", Required: true, Min: new(0.0)},
 		"AlarmType":  {Column: "alarm_type", Required: true, MaxLength: 32},
 		"State":      {Column: "state", Required: true, MaxLength: 32},
 		"Reason":     {Column: "reason", Required: true, MaxLength: 32},

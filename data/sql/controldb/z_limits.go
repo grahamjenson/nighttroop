@@ -140,7 +140,7 @@ var columnLimits = map[string]map[string]sitedb.ColumnLimit{
 		"Enabled":               {Column: "enabled", Required: true},
 		"CredentialsChangedAt":  {Column: "credentials_changed_at", Required: true},
 		"NightscoutTokenDigest": {Column: "nightscout_token_digest", MinLength: 64, MaxLength: 64},
-		"SettingsJson":          {Column: "settings_json", Required: true, MaxLength: 4096},
+		"SettingsJson":          {Column: "settings_json", Required: true, MaxLength: 16384},
 	},
 	"sites": {
 		"ID":                {Column: "id", Required: true, MaxLength: 32},
@@ -159,7 +159,7 @@ var columnLimits = map[string]map[string]sitedb.ColumnLimit{
 		"DisabledAt":        {Column: "disabled_at"},
 		"ArchivedAt":        {Column: "archived_at"},
 		"DeletedAt":         {Column: "deleted_at"},
-		"SettingsJson":      {Column: "settings_json", Required: true, MaxLength: 4096},
+		"SettingsJson":      {Column: "settings_json", Required: true, MaxLength: 16384},
 		"EmailEnc":          {Column: "email_enc", MaxLength: 512},
 		"EmailVerifiedAt":   {Column: "email_verified_at"},
 	},

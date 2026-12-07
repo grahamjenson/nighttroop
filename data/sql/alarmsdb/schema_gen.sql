@@ -13,7 +13,7 @@ CREATE INDEX snoozes_state_idx ON snoozes(state, site_id);
 CREATE TABLE alarm_transitions (
     id TEXT PRIMARY KEY CHECK(length(id) <= 36),
     site_id TEXT NOT NULL CHECK(length(site_id) <= 32 AND site_id <> ''),
-    identity_id INTEGER NOT NULL,
+    identity_id INTEGER NOT NULL CHECK(identity_id >= 0),
     alarm_type TEXT NOT NULL CHECK(length(alarm_type) <= 32 AND alarm_type <> ''),
     state TEXT NOT NULL CHECK(length(state) <= 32 AND state <> ''),
     reason TEXT NOT NULL CHECK(length(reason) <= 32 AND reason <> ''),
@@ -40,7 +40,7 @@ CREATE TABLE alarms (
 CREATE TABLE snooze_transitions (
     id TEXT PRIMARY KEY CHECK(length(id) <= 36),
     site_id TEXT NOT NULL CHECK(length(site_id) <= 32 AND site_id <> ''),
-    identity_id INTEGER NOT NULL,
+    identity_id INTEGER NOT NULL CHECK(identity_id >= 0),
     alarm_type TEXT NOT NULL CHECK(length(alarm_type) <= 32 AND alarm_type <> ''),
     state TEXT NOT NULL CHECK(length(state) <= 32 AND state <> ''),
     reason TEXT NOT NULL CHECK(length(reason) <= 32 AND reason <> ''),

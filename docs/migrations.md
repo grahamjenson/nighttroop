@@ -32,7 +32,7 @@
    - Once the migrations are frozen, CI also fails a second migration of a number the base branch has.
    - CI runs only on a push. If another migration merged meanwhile, bring the base branch in, or run the check again,
      before you merge.
-2. Add `00000N_<what>.down.sql`, empty if the change cannot be undone. `go generate` migrates down as a check.
+2. Add `00000N_<what>.down.sql`, which undoes the up migration. `go generate` migrates down as a check.
 3. Run `go generate ./...` (see [What `go generate` checks](#what-go-generate-checks)).
 4. Prefer additive changes: a new table, or a new column that can be NULL or has a default. They are the easiest to
    fix forward from, as a build cannot open a DB a newer build migrated (see
@@ -46,11 +46,13 @@
      the longest text, both ends of a range, the first and last of a list.
   2. It then migrates down a version and up again.
   3. At the end, it migrates down to nothing.
+- It also migrates each DB in memory down to nothing, and checks that no table, index, view or trigger is left.
 
 `go generate` fails:
 
 - A migration that narrows a CHECK.
 - A down migration that cannot take the rows of its version.
+- A down migration that does not undo its up migration: something is left when the DB is migrated down to nothing.
 - A step that loses rows of a table, or copies reordered columns with `SELECT *`.
 - Rows that break a CHECK it cannot read. The error names the table: teach `migration_check.go` the new form.
 
@@ -63,8 +65,8 @@ Notes:
 
 ### The DBs of the last release must migrate
 
-- `data/sql/release/<db>.sql` is the snapshot of a DB kept on disk (control, site, jobs, logs): its schema as of the
-  last production release, and the number of its last migration.
+- `data/sql/release/<db>.sql` is the snapshot of a DB kept on disk (control, site, jobs, logs, alarms): its schema as
+  of the last production release, and the number of its last migration.
 - `go test ./data/sql/release` runs in CI. For each snapshot, it:
   1. Makes a DB from the snapshot.
   2. Adds rows with every column at its limits, as `go generate` does.
