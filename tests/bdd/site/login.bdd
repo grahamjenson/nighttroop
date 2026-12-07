@@ -97,6 +97,7 @@ CLICK #site--login-button
 ASSERT_STATUS 200
 ASSERT_VISIBLE #site--login--otp-1
 ASSERT_VISIBLE #site--login--otp-1[autocomplete="one-time-code"]
+ASSERT_VISIBLE #site--login--otp-1[aria-label="Verification code, digit 1 of 6"]
 ASSERT_VISIBLE #otp h2:text-is("Nighttroop Sign In")
 ASSERT_PATH /login
 // The code says where it comes from, and is not marked invalid before one has been tried

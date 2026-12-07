@@ -65,10 +65,12 @@ func SetLeftOut(ctx context.Context, reason string) {
 }
 
 // RecordClientErrors records each request refused for what it sent, such as a 400, or taken but for a part it left
-// out, as SetLeftOut said, in the logs DB's errors, with its site when it has one, and in Sentry as a warning: its
-// route's pattern, why it was refused, as its response said, the identity that sent it, its User-Agent and what it
-// sent, its credentials redacted. Why is what the handler said with SetLeftOut or SetErrorReason, when it did. The same
-// error of a site is recorded at most every clientErrorEvery, and at most clientErrorsPerMinute of a site's.
+// out, as SetLeftOut said, in the logs DB's errors, with its site when an identity of it sent it, and in Sentry as a
+// warning: its route's pattern, why it was refused, as its response said, the identity that sent it, its User-Agent and
+// what it sent, its credentials redacted. Why is what the handler said with SetLeftOut or SetErrorReason, when it did.
+// The same error of a site is recorded at most every clientErrorEvery, and at most clientErrorsPerMinute of a site's.
+// A request that did not sign in is anyone's, so its error has no site: it is not on the site's Errors page, where its
+// method and User-Agent would be a stranger's words, and it counts with those of no site, not against the site's own.
 func RecordClientErrors(logs *db.LogsDB) func(http.Handler) http.Handler {
 	recent, _ := lru.New[string, time.Time](clientErrorsKept)
 	perSite, _ := lru.New[string, *rate.Limiter](clientErrorsKept)
@@ -92,11 +94,9 @@ func RecordClientErrors(logs *db.LogsDB) func(http.Handler) http.Handler {
 			}
 			var siteID *string
 			site := ""
-			if siteContext := GetSiteContext(r.Context()); siteContext != nil && siteContext.SiteModel != nil {
+			if siteContext := GetSiteContext(r.Context()); siteContext != nil && siteContext.SiteModel != nil && siteContext.IdentityModel != nil {
 				siteID, site = &siteContext.SiteModel.ID, siteContext.SiteModel.ID
-				if identity := siteContext.IdentityModel; identity != nil {
-					attributes.Identity, attributes.Role = identity.Name, string(identity.Role)
-				}
+				attributes.Identity, attributes.Role = siteContext.IdentityModel.Name, string(siteContext.IdentityModel.Role)
 			}
 			key := fmt.Sprint(site, attributes.Status, attributes.Method, attributes.Route, attributes.Reason)
 			if last, ok := recent.Get(key); ok && time.Since(last) < clientErrorEvery {

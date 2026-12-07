@@ -37,8 +37,8 @@
        as JSON and sorting its fields (`AppendJSON` in `nscollections`): read only the columns the API writes, and
        write a model's fields in their order
     1. P4: A small Nightscout request (`/api/v1/entries.json?count=1`) spends about a fifth of its CPU reading its
-       site's row from the control DB (`ControlDB.GetSite` in `serveSite`), as much again on its request log, and an
-       eighth verifying its JWT: decide whether a site's row can be kept in memory for a few seconds
+       site's row from the control DB (`ControlDB.GetSite` in `serveSite`), and as much again on its request log:
+       decide whether a site's row can be kept in memory for a few seconds
 1. Register with Resend and PagerDuty and .p8 push notifications to test all.
 1. Accounts
     1. P4: Add the icons of SugarPixel, Dexcom and FreeStyle Libre to `server/assets/static/logos`, and put them on the right pages.
@@ -73,8 +73,6 @@
 1. P1: Decide before the freeze: AAPS 4 sends all its synced preferences (profiles, automations, quick wizard) as a
        device status's `configuration`, which is likely over the 8192 characters `loop_settings.settings_json` takes,
        so it is not kept and an AAPS client does not get it. Measure one from a phone, and set the limit
-1. P3: A loop status keeps AAPS's `consoleLog` and `consoleError` for 7 days, about half of each status: clear them
-       after 1 day, with the predictions, so the device statuses of an AAPS site take about half the space
 1. P1: Do the Fly.io production install (`docs/deploy/prod_flyio`) one time on a second app before the release: the
        `flyio` image, `syd01.fly.toml` and the Deploy production workflow are not yet run on Fly. Include a deploy that
        fails its health check, a rollback, and a restore from S3 to an empty volume, and record how long each takes
@@ -139,8 +137,17 @@
 
 1. Alarm machines (`docs/alarms.md`):
     1. P4: The site's export has no alarm transitions, as they are in the alarms DB: add them to the export as a CSV
+    1. P2: The alarms DB is not backed up to S3. A deploy to a new machine or volume starts with it empty: each active
+       alarm pushes `started` again with a new collapse ID, and the snoozes are lost. Back it up and restore it as the
+       control DB is, or at least its `alarms` and `snoozes` rows
+    1. P4: An alarm push that the next start sends (`PushUnsent`) says the newest reading at the start, not the reading
+       of its check: write `reading_mgdl` with the transition
     1. P4: A change of settings through the Nightscout v3 `settings` API publishes no event, so it changes the alarms
        at the next check, up to a minute later: publish one
+    1. P3: Glucose that goes over and under a threshold sounds the alarm each time it starts again (an urgent alarm,
+       each 2 minutes at one reading a minute). Hold the "cleared" push until the alarm has stayed inactive for some
+       minutes, so a short clear is one alarm on the phone. The machine must keep "cleared, not yet told", which
+       needs a new column or state after the migrations freeze, and a check each minute of a site with such a machine
 
 1. Tests:
     1. P4: A browser test cannot check a text with a time of day in it that is not now, as the end of an alarm's
@@ -159,6 +166,12 @@
     1. P4: Alarm pushes share the half of the push limit that test pushes use, so many test pushes can stop an alarm
        push: give alarms their own part of the limit
     1. P4: When the apps support it, clear an alarm's notification with a silent push, not a "cleared" one
+    1. P4: Test pushes and Loop remote commands are sent once: send them again as alarm pushes are (`push.Retry`)
+    1. P4: An FCM push whose OAuth token request gets no answer from Google is not sent again, as
+       `golang.org/x/oauth2` does not say why it failed
+    1. P2: Check the expiry of an alarm push on a real iPhone and a real Android phone: turn the phone off, start an
+       alarm, and turn the phone on after the expiry. No test can show what Apple and Firebase do with it
+    1. P4: An FCM push to an iPhone has no collapse ID, critical sound or expiry: only its `android` part is set
     1. P2: Before any server credential (one with no site) is added: use it only for tokens its app registered itself,
        require its bundle IDs, and limit pushes across the server, as any site could otherwise push to any token. Then
        let the control site's Push Credentials (`POST /push-credentials`) add one with no `site_id`, which it refuses

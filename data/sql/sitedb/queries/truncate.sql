@@ -1,21 +1,27 @@
 -- name: ClearOldLoopStatuses :exec
 -- A loop's status as sent is kept whole for a day, as followers read a day of them and cache each as never changing:
 -- LoopFollow its predictions, timestamp and recommended bolus, the Nightscout web app's Loop pill its last enacted and
--- OK times. Then only its bulky predictions are cleared, Loop's predicted.values and openaps' predBGs in suggested and
--- enacted; the rest stays as sent, with Loop's predicted.startDate. A status is cleared once it is a day older than Now
--- and than its device's newest status with one, so a device that stops keeps its last day whole. Its updated_at stays,
--- so clients syncing by srvModified do not fetch it again. Only reports written since Since are looked at, by their
--- updated_at index, and those that turned a day old since then, by their occurred_at index, as those before were
--- cleared by an earlier run; 0 looks at them all. A cleared status has no predictions, so it is not written again.
+-- OK times. Then only its bulk is cleared: its predictions, Loop's predicted.values and openaps' predBGs in suggested
+-- and enacted, and AAPS's consoleLog and consoleError in them, about half of an AAPS status. The rest stays as sent,
+-- with Loop's predicted.startDate. A status is cleared once it is a day older than Now and than its device's newest
+-- status with one, so a device that stops keeps its last day whole. Its updated_at stays, so clients syncing by
+-- srvModified do not fetch it again. Only reports written since Since are looked at, by their updated_at index, and
+-- those that turned a day old since then, by their occurred_at index, as those before were cleared by an earlier run;
+-- 0 looks at them all. A cleared status has none of them, so it is not written again.
 UPDATE device_reports
-SET loop_status_json = json_remove(device_reports.loop_status_json, '$.predicted.values', '$.suggested.predBGs', '$.enacted.predBGs')
+SET loop_status_json = json_remove(device_reports.loop_status_json, '$.predicted.values', '$.suggested.predBGs', '$.enacted.predBGs',
+        '$.suggested.consoleLog', '$.suggested.consoleError', '$.enacted.consoleLog', '$.enacted.consoleError')
 WHERE device_reports.occurred_at < CAST(@now AS INTEGER) - 86400000 AND (
         device_reports.updated_at >= CAST(@since AS INTEGER)
         OR device_reports.occurred_at BETWEEN CAST(@since AS INTEGER) - 86400000 AND CAST(@now AS INTEGER) - 86400000
     )
     AND (json_type(device_reports.loop_status_json, '$.predicted.values') IS NOT NULL
         OR json_type(device_reports.loop_status_json, '$.suggested.predBGs') IS NOT NULL
-        OR json_type(device_reports.loop_status_json, '$.enacted.predBGs') IS NOT NULL)
+        OR json_type(device_reports.loop_status_json, '$.enacted.predBGs') IS NOT NULL
+        OR json_type(device_reports.loop_status_json, '$.suggested.consoleLog') IS NOT NULL
+        OR json_type(device_reports.loop_status_json, '$.suggested.consoleError') IS NOT NULL
+        OR json_type(device_reports.loop_status_json, '$.enacted.consoleLog') IS NOT NULL
+        OR json_type(device_reports.loop_status_json, '$.enacted.consoleError') IS NOT NULL)
     AND device_reports.occurred_at < (
         SELECT MAX(newest.occurred_at) FROM device_reports AS newest
         WHERE newest.created_by_device_name IS device_reports.created_by_device_name

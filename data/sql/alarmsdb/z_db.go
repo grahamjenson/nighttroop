@@ -78,6 +78,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.snoozeTransitionsOfRangeStmt, err = db.PrepareContext(ctx, snoozeTransitionsOfRange); err != nil {
 		return nil, fmt.Errorf("error preparing query SnoozeTransitionsOfRange: %w", err)
 	}
+	if q.unsentAlarmPushesStmt, err = db.PrepareContext(ctx, unsentAlarmPushes); err != nil {
+		return nil, fmt.Errorf("error preparing query UnsentAlarmPushes: %w", err)
+	}
 	if q.upsertAlarmStmt, err = db.PrepareContext(ctx, upsertAlarm); err != nil {
 		return nil, fmt.Errorf("error preparing query UpsertAlarm: %w", err)
 	}
@@ -179,6 +182,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing snoozeTransitionsOfRangeStmt: %w", cerr)
 		}
 	}
+	if q.unsentAlarmPushesStmt != nil {
+		if cerr := q.unsentAlarmPushesStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing unsentAlarmPushesStmt: %w", cerr)
+		}
+	}
 	if q.upsertAlarmStmt != nil {
 		if cerr := q.upsertAlarmStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing upsertAlarmStmt: %w", cerr)
@@ -246,6 +254,7 @@ type Queries struct {
 	siteSnoozesStmt                 *sql.Stmt
 	sitesWithMachinesOnStmt         *sql.Stmt
 	snoozeTransitionsOfRangeStmt    *sql.Stmt
+	unsentAlarmPushesStmt           *sql.Stmt
 	upsertAlarmStmt                 *sql.Stmt
 	upsertSnoozeStmt                *sql.Stmt
 }
@@ -272,6 +281,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		siteSnoozesStmt:                 q.siteSnoozesStmt,
 		sitesWithMachinesOnStmt:         q.sitesWithMachinesOnStmt,
 		snoozeTransitionsOfRangeStmt:    q.snoozeTransitionsOfRangeStmt,
+		unsentAlarmPushesStmt:           q.unsentAlarmPushesStmt,
 		upsertAlarmStmt:                 q.upsertAlarmStmt,
 		upsertSnoozeStmt:                q.upsertSnoozeStmt,
 	}

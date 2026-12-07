@@ -161,12 +161,13 @@ func TestDeletingPackagedTreatments(t *testing.T) {
 }
 
 // Packaging a site again before its old days have settled, as an admin may, packages them again unchanged, which does
-// not restart their wait, so their rows are still deleted once they settle
+// not restart their wait, so their rows are still deleted once they settle. No wait here is for a time to pass: the
+// days settle when the test says, by how long ago the day was first packaged.
 func TestPackagingAgainDoesNotHoldBackDeletingPackagedRows(t *testing.T) {
 	_, controlDB, site := testutils.NewControlDBWithSite(t)
 	settle := db.PackagedSettle
 	t.Cleanup(func() { db.PackagedSettle = settle })
-	db.PackagedSettle = 200 * time.Millisecond
+	db.PackagedSettle = time.Hour
 	ctx, q := t.Context(), site.SiteDB.Queries()
 	old := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -40)
 	_, err := q.CreateInsulinDose(ctx, sitedb.CreateInsulinDoseParams{ID: "bolus", Dose: 4, OccurredAt: old.Add(5 * time.Hour).UnixMilli(), CreatedByIdentityName: "phone"})
@@ -180,9 +181,14 @@ func TestPackagingAgainDoesNotHoldBackDeletingPackagedRows(t *testing.T) {
 	}
 
 	require.Equal(t, 1, doses(), "packaged, and not yet settled")
-	time.Sleep(120 * time.Millisecond)
+	day, err := q.GetColdDay(ctx, sitedb.GetColdDayParams{Kind: retention.EventsKind, Date: old.Format(time.DateOnly)})
+	require.NoError(t, err)
+	firstPackaged := time.UnixMilli(day.UpdatedAt)
+	// Packaged again in a later millisecond, so a wait that started again would be shorter than the first
+	require.Eventually(t, func() bool { return time.Now().UnixMilli() > day.UpdatedAt }, time.Second, time.Millisecond)
 	require.Equal(t, 1, doses(), "packaged again before it settled")
-	time.Sleep(120 * time.Millisecond)
+	// Settled since it was first packaged, and not since it was packaged again
+	db.PackagedSettle = time.Since(firstPackaged)
 	require.Equal(t, 0, doses(), "settled since it was first packaged")
 }
 

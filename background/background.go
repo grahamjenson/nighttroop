@@ -15,6 +15,7 @@ import (
 	"nighttroop.t1d.nz/background/summarise_jobs"
 	"nighttroop.t1d.nz/background/trim_logs"
 	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/utils/aslog"
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/s3utils"
 )
@@ -88,6 +89,8 @@ func (b *BackGroundManager) Start() {
 		b.stopChanges, b.changesDone = stop, make(chan struct{})
 		go func() {
 			defer close(b.changesDone)
+			// The pushes the server before this one did not send are sent first, apart from the start
+			b.checker.PushUnsent(aslog.NewJob(context.WithoutCancel(ctx), "PushUnsentAlarms"))
 			b.checker.CheckChanges(ctx)
 		}()
 	}
@@ -111,7 +114,8 @@ func (b *BackGroundManager) RunAllNow(ctx context.Context) {
 const stopCronTimeout = time.Minute
 
 // Stop stops the cron and the consumers, waiting for their running jobs, so a backup running now does not overlap
-// the final one or the DBs closing
+// the final one or the DBs closing. Then it waits for the alarm pushes being sent, which started while the jobs ran,
+// so they are sent and recorded before the DBs close: at most check_alarms.StopTimeout, if a push service hangs.
 func (b *BackGroundManager) Stop() {
 	b.db.JobsRunning.Store(false)
 	select {
@@ -124,6 +128,9 @@ func (b *BackGroundManager) Stop() {
 		b.stopChanges()
 		<-b.changesDone
 	}
+	if b.checker != nil {
+		b.checker.StopPushRetries()
+	}
 
 	for _, consumer := range b.consumers {
 		consumer.Stop()
@@ -132,5 +139,7 @@ func (b *BackGroundManager) Stop() {
 	for _, consumer := range b.consumers {
 		consumer.Wait()
 	}
-
+	if b.checker != nil {
+		b.checker.Stop(check_alarms.StopTimeout)
+	}
 }

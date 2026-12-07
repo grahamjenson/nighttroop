@@ -25,6 +25,16 @@ func Every(v settings.SettingsValues) []Alarm {
 	}
 }
 
+// RepeatMs is the RepeatMs of the type's alarm, which no setting changes, or 0 for a type the code does not know
+func (t Type) RepeatMs() int64 {
+	for _, alarm := range Every(settings.SettingsValues{}) {
+		if alarm.Type() == t {
+			return alarm.RepeatMs()
+		}
+	}
+	return 0
+}
+
 // TurnedOn is whether the settings turn a kind of alarm on
 func TurnedOn(v settings.SettingsValues, kind Type) bool {
 	on := v.Alarms

@@ -32,18 +32,28 @@ type applePush struct {
 	Token, CollapseID, Title, Body, Level string
 }
 
-// fakeApple is Apple's push service: it keeps each push, answers with status, and waits for hold, if there is one
+// fakeApple is Apple's push service: it keeps each push and its headers, answers with status, and waits for hold, if
+// there is one
 type fakeApple struct {
 	mu     sync.Mutex
 	pushes []applePush
-	status int
-	hold   chan struct{}
+	// headers are those of each push, in the order of pushes
+	headers []http.Header
+	status  int
+	hold    chan struct{}
 }
 
 func (f *fakeApple) sent() []applePush {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.pushes)
+}
+
+// headersOf are the headers of the n-th push, from 0
+func (f *fakeApple) headersOf(n int) http.Header {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.headers[n]
 }
 
 func newFakeApple(t *testing.T) *fakeApple {
@@ -63,6 +73,7 @@ func newFakeApple(t *testing.T) *fakeApple {
 		defer fake.mu.Unlock()
 		fake.pushes = append(fake.pushes, applePush{Token: strings.TrimPrefix(r.URL.Path, "/3/device/"), CollapseID: r.Header.Get("apns-collapse-id"),
 			Title: payload.APS.Alert.Title, Body: payload.APS.Alert.Body, Level: payload.APS.Level})
+		fake.headers = append(fake.headers, r.Header.Clone())
 		w.WriteHeader(fake.status)
 	}))
 	server.EnableHTTP2 = true
@@ -245,8 +256,8 @@ func TestAlarmPushesLeaveRemoteCommandsTheirPushes(t *testing.T) {
 	require.True(t, limiter.AllowN(time.Now(), half), "the half kept for remote commands is still there")
 }
 
-// A push service that refuses, or does not answer, fails and delays no check: the refusal is recorded, and a check
-// ends while its push is still being sent
+// A push service that fails, or does not answer, fails and delays no check: the push is sent again, and again, then
+// its failure is recorded with how many times it was sent, and a check ends while its push is still being sent
 func TestAFailingPushServiceDoesNotFailTheCheck(t *testing.T) {
 	apple := newFakeApple(t)
 	r, _, _ := pushRig(t)
@@ -254,16 +265,16 @@ func TestAFailingPushServiceDoesNotFailTheCheck(t *testing.T) {
 	apple.status = http.StatusInternalServerError
 	r.reading(50)
 	require.Len(t, r.check(false), 1)
-	require.Len(t, apple.sent(), 1)
+	require.Len(t, apple.sent(), 3)
 	require.Len(t, r.pushed(), 1)
-	require.Contains(t, r.pushed()[0], `"error":"Apple refused the push: 500 "`)
+	require.Contains(t, r.pushed()[0], `"error":"Apple refused the push: 500 ","attempts":3`)
 
-	apple.hold = make(chan struct{})
+	apple.status, apple.hold = http.StatusOK, make(chan struct{})
 	r.now = r.now.Add(5 * time.Minute)
 	require.NoError(t, r.checker.Check(context.Background(), true))
-	require.Len(t, apple.sent(), 1, "the check ended before its push was answered")
+	require.Len(t, apple.sent(), 3, "the check ended before its push was answered")
 	close(apple.hold)
 	r.checker.pushing.Wait()
-	require.Len(t, apple.sent(), 2)
+	require.Len(t, apple.sent(), 4)
 	require.Contains(t, r.pushed()[0], `"notification":"repeated"`)
 }

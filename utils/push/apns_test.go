@@ -7,10 +7,12 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -62,13 +64,15 @@ func TestAPNsSend(t *testing.T) {
 	signer := Signer{ID: 1, TeamID: "TEAM123456", KeyID: "ABC123DEFG", Key: key}
 
 	apns, got := fakeAPNs(t, http.StatusOK, "")
-	require.NoError(t, apns.Send(t.Context(), signer, "a1b2", "com.TEAM123456.loopkit.Loop", true, []byte(`{"aps":{}}`), ""))
+	require.NoError(t, apns.Send(t.Context(), signer, "a1b2", "com.TEAM123456.loopkit.Loop", true, []byte(`{"aps":{}}`), "", 0))
 	require.Len(t, *got, 1)
 	r := (*got)[0]
 	require.Equal(t, "/3/device/a1b2", r.URL.Path)
 	require.Equal(t, "com.TEAM123456.loopkit.Loop", r.Header.Get("apns-topic"))
 	require.Equal(t, "alert", r.Header.Get("apns-push-type"))
 	require.Empty(t, r.Header.Values("apns-collapse-id"))
+	require.Empty(t, r.Header.Values("apns-expiration"), "a push with no expiry says none")
+	require.Empty(t, r.Header.Values("apns-priority"))
 	jwt, found := strings.CutPrefix(r.Header.Get("authorization"), "bearer ")
 	require.True(t, found)
 	header, claims := verifyJWT(t, jwt, &key.PublicKey)
@@ -78,9 +82,14 @@ func TestAPNsSend(t *testing.T) {
 	require.JSONEq(t, `{"aps":{}}`, string(body))
 
 	// The provider token is used again until it is providerTokenAge old
-	require.NoError(t, apns.Send(t.Context(), signer, "a1b2", "com.TEAM123456.loopkit.Loop", true, []byte(`{}`), "abc123"))
+	require.NoError(t, apns.Send(t.Context(), signer, "a1b2", "com.TEAM123456.loopkit.Loop", true, []byte(`{}`), "abc123", 7*time.Minute))
 	require.Equal(t, r.Header.Get("authorization"), (*got)[1].Header.Get("authorization"))
 	require.Equal(t, "abc123", (*got)[1].Header.Get("apns-collapse-id"), "the push takes the place of the one shown with the same ID")
+	// A push that expires says when, as a UNIX time in seconds, and that it is to be delivered at once
+	expires, err := strconv.ParseInt((*got)[1].Header.Get("apns-expiration"), 10, 64)
+	require.NoError(t, err)
+	require.InDelta(t, time.Now().Add(7*time.Minute).Unix(), expires, 5)
+	require.Equal(t, "10", (*got)[1].Header.Get("apns-priority"))
 	again, err := apns.providerToken(signer, time.Now().Add(providerTokenAge))
 	require.NoError(t, err)
 	require.NotEqual(t, jwt, again)
@@ -97,23 +106,32 @@ func TestAPNsRefusals(t *testing.T) {
 		reason string
 		gone   bool
 		err    string
+		// retry is a refusal that can pass if the push is sent again, and newToken one that needs a new provider token
+		retry, newToken bool
 	}{
-		{"an app uninstalled", http.StatusGone, "Unregistered", true, ""},
-		{"a token of another app or server", http.StatusBadRequest, "BadDeviceToken", true, ""},
-		{"a topic the key cannot push to", http.StatusBadRequest, "TopicDisallowed", false, "400 TopicDisallowed"},
-		{"a provider token Apple refuses", http.StatusForbidden, "InvalidProviderToken", false, "403 InvalidProviderToken"},
-		{"too many pushes", http.StatusTooManyRequests, "TooManyRequests", false, "429 TooManyRequests"},
+		{"an app uninstalled", http.StatusGone, "Unregistered", true, "", false, false},
+		{"a token of another app or server", http.StatusBadRequest, "BadDeviceToken", true, "", false, false},
+		{"a topic the key cannot push to", http.StatusBadRequest, "TopicDisallowed", false, "400 TopicDisallowed", false, false},
+		{"a payload Apple cannot read", http.StatusBadRequest, "PayloadEmpty", false, "400 PayloadEmpty", false, false},
+		{"a provider token Apple refuses", http.StatusForbidden, "InvalidProviderToken", false, "403 InvalidProviderToken", false, false},
+		{"a provider token that is too old", http.StatusForbidden, "ExpiredProviderToken", false, "403 ExpiredProviderToken", true, true},
+		{"too many pushes", http.StatusTooManyRequests, "TooManyRequests", false, "429 TooManyRequests", true, false},
+		{"Apple failed", http.StatusInternalServerError, "InternalServerError", false, "500 InternalServerError", true, false},
+		{"Apple is busy", http.StatusServiceUnavailable, "ServiceUnavailable", false, "503 ServiceUnavailable", true, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			apns, _ := fakeAPNs(t, tt.status, tt.reason)
-			err := apns.Send(t.Context(), signer, "a1b2", "com.TEAM123456.loopkit.Loop", false, []byte(`{}`), "")
+			err := apns.Send(t.Context(), signer, "a1b2", "com.TEAM123456.loopkit.Loop", false, []byte(`{}`), "", 0)
 			if tt.gone {
 				require.ErrorIs(t, err, ErrTokenGone)
 				return
 			}
 			require.ErrorContains(t, err, tt.err)
 			require.NotErrorIs(t, err, ErrTokenGone)
+			retry, ok := errors.AsType[*RetryError](err)
+			require.Equal(t, tt.retry, ok)
+			require.Equal(t, tt.newToken, ok && retry.NewToken)
 			if tt.status == http.StatusForbidden {
 				require.False(t, apns.tokens.Contains(signer.ID), "a refused provider token is made again")
 			}
@@ -130,8 +148,10 @@ func TestAPNsUnreachableHidesToken(t *testing.T) {
 	apns := &APNs{Client: server.Client(), Host: server.URL}
 	token := strings.Repeat("ab", 32)
 	err = apns.Send(t.Context(), Signer{ID: 1, TeamID: "TEAM123456", KeyID: "ABC123DEFG", Key: key}, token,
-		"com.TEAM123456.loopkit.Loop", true, []byte(`{}`), "")
+		"com.TEAM123456.loopkit.Loop", true, []byte(`{}`), "", 0)
 	require.ErrorContains(t, err, "cannot reach Apple's push service")
 	require.ErrorContains(t, err, "connection refused")
+	_, retry := errors.AsType[*RetryError](err)
+	require.True(t, retry, "a push that did not reach Apple can pass if it is sent again")
 	require.NotContains(t, err.Error(), token)
 }

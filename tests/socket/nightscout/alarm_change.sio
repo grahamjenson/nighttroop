@@ -1,5 +1,5 @@
-# Nightscout's clients show one alarm, so when the loudest alerting alarm changes without a new notification, as when
-# an urgent low clears while the low it quieted still alerts, they are cleared and sent the alarm alerting now
+# Nightscout's clients show one alarm, so when an urgent low clears while the low it quieted still alerts, they are
+# cleared and sent the low, which notifies again
 
 NAME create_new_site
 POST http://localhost/site
@@ -68,7 +68,7 @@ WAIT urgent_alarm
 T 5s
 ASSERT_EQUALS "Urgent LOW" "@title"
 
-# Back over the urgent low but still low: the low notified a minute ago, so is not due, but is shown again
+# Back over the urgent low but still low: the low notified a minute ago, and notifies again as the urgent low clears
 NAME post_low_again
 POST http://{{ site }}/api/v1/entries?token={{ token }}
 B [{"type":"sgv","sgv":65,"date":{{ itime 1 }}}]
