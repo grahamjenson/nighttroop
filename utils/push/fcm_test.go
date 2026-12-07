@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -128,13 +129,18 @@ func TestFCMRefusals(t *testing.T) {
 		code   string
 		gone   bool
 		err    string
+		// retry is a refusal that can pass if the push is sent again, and newToken one that needs a new OAuth token
+		retry, newToken bool
 	}{
-		{"an app uninstalled", http.StatusNotFound, "UNREGISTERED", true, ""},
-		{"a bad message", http.StatusBadRequest, "INVALID_ARGUMENT", false, "400 INVALID_ARGUMENT"},
-		{"a token of another project", http.StatusForbidden, "SENDER_ID_MISMATCH", false, "403 SENDER_ID_MISMATCH"},
-		{"an OAuth token Firebase refuses", http.StatusUnauthorized, "THIRD_PARTY_AUTH_ERROR", false, "401 THIRD_PARTY_AUTH_ERROR"},
-		{"too many pushes", http.StatusTooManyRequests, "QUOTA_EXCEEDED", false, "429 QUOTA_EXCEEDED"},
-		{"no error code", http.StatusInternalServerError, "", false, "500 NOT_FOUND"},
+		{"an app uninstalled", http.StatusNotFound, "UNREGISTERED", true, "", false, false},
+		{"a bad message", http.StatusBadRequest, "INVALID_ARGUMENT", false, "400 INVALID_ARGUMENT", false, false},
+		{"a token of another project", http.StatusForbidden, "SENDER_ID_MISMATCH", false, "403 SENDER_ID_MISMATCH", false, false},
+		{"the app's own credential in Firebase is refused", http.StatusUnauthorized, "THIRD_PARTY_AUTH_ERROR", false, "401 THIRD_PARTY_AUTH_ERROR", false, false},
+		{"an OAuth token Firebase refuses", http.StatusUnauthorized, "UNAUTHENTICATED", false, "401 UNAUTHENTICATED", true, true},
+		{"too many pushes", http.StatusTooManyRequests, "QUOTA_EXCEEDED", false, "429 QUOTA_EXCEEDED", true, false},
+		{"Firebase is busy", http.StatusServiceUnavailable, "UNAVAILABLE", false, "503 UNAVAILABLE", true, false},
+		{"Firebase failed", http.StatusInternalServerError, "INTERNAL", false, "500 INTERNAL", true, false},
+		{"no error code", http.StatusInternalServerError, "", false, "500 NOT_FOUND", true, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -148,6 +154,9 @@ func TestFCMRefusals(t *testing.T) {
 			}
 			require.ErrorContains(t, err, tt.err)
 			require.NotErrorIs(t, err, ErrTokenGone)
+			retry, ok := errors.AsType[*RetryError](err)
+			require.Equal(t, tt.retry, ok)
+			require.Equal(t, tt.newToken, ok && retry.NewToken)
 			if tt.status != http.StatusUnauthorized {
 				require.True(t, fcm.sources.Contains(1))
 				return

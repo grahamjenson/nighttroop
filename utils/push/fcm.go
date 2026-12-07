@@ -36,7 +36,8 @@ var DefaultFCM = &FCM{Client: &http.Client{Timeout: 10 * time.Second}}
 
 // Send pushes the JSON message (`{"message":{"token":...}}`) through the project, with the service account's JSON of
 // the credential with the ID, which keeps each one's token apart. A registration token that is no longer the app's is
-// ErrTokenGone; any other refusal says Firebase's reason.
+// ErrTokenGone; any other refusal says Firebase's reason. A failure that can pass if the push is sent again is a
+// RetryError: Google or Firebase does not answer, is busy (429) or failed (5xx), or Firebase refuses the OAuth token (401).
 func (f *FCM) Send(ctx context.Context, credentialID int64, serviceAccount string, project string, message []byte) error {
 	source, err := f.tokenSource(credentialID, serviceAccount)
 	if err != nil {
@@ -48,7 +49,7 @@ func (f *FCM) Send(ctx context.Context, credentialID int64, serviceAccount strin
 			Error string `json:"error"`
 		}
 		_ = json.Unmarshal(refused.Body, &body)
-		return fmt.Errorf("Google refused the service account: %d %s", refused.Response.StatusCode, body.Error)
+		return refusal(refused.Response, fmt.Errorf("Google refused the service account: %d %s", refused.Response.StatusCode, body.Error))
 	}
 	if err != nil {
 		return fmt.Errorf("cannot get the service account's OAuth token: %w", err)
@@ -62,7 +63,7 @@ func (f *FCM) Send(ctx context.Context, credentialID int64, serviceAccount strin
 	req.Header.Set("content-type", "application/json")
 	resp, err := f.Client.Do(req)
 	if err != nil {
-		return fmt.Errorf("cannot reach Firebase's push service: %w", err)
+		return &RetryError{Err: fmt.Errorf("cannot reach Firebase's push service: %w", err)}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusOK {
@@ -84,13 +85,20 @@ func (f *FCM) Send(ctx context.Context, credentialID int64, serviceAccount strin
 	if reason == "UNREGISTERED" {
 		return ErrTokenGone
 	}
+	err = fmt.Errorf("Firebase refused the push: %d %s", resp.StatusCode, reason)
 	if resp.StatusCode == http.StatusUnauthorized {
-		// An OAuth token Firebase refuses is got again next time
+		// An OAuth token Firebase refuses is got again next time, once for the pushes sent at the same time with it
 		f.mu.Lock()
-		f.sources.Remove(credentialID)
+		if current, ok := f.sources.Peek(credentialID); ok && current == source {
+			f.sources.Remove(credentialID)
+		}
 		f.mu.Unlock()
+		// THIRD_PARTY_AUTH_ERROR is the app's own APNs or Web Push credential in Firebase, which no new token mends
+		if reason != "THIRD_PARTY_AUTH_ERROR" {
+			return &RetryError{Err: err, NewToken: true}
+		}
 	}
-	return fmt.Errorf("Firebase refused the push: %d %s", resp.StatusCode, reason)
+	return refusal(resp, err)
 }
 
 // forget drops the token source kept for the credential, if there is one

@@ -124,6 +124,9 @@ func (b *BackGroundManager) Stop() {
 		b.stopChanges()
 		<-b.changesDone
 	}
+	if b.checker != nil {
+		b.checker.StopPushRetries()
+	}
 
 	for _, consumer := range b.consumers {
 		consumer.Stop()

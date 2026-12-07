@@ -70,9 +70,18 @@ func Forget(credentialID int64) {
 
 // forget drops the provider token kept for the credential, if there is one
 func (a *APNs) forget(credentialID int64) {
+	a.forgetToken(credentialID, "")
+}
+
+// forgetToken drops the provider token kept for the credential if it is jwt, or any with no jwt. A token Apple
+// refused is dropped once, so pushes sent at the same time with it do not each drop the token made after it.
+func (a *APNs) forgetToken(credentialID int64, jwt string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.tokens != nil {
+	if a.tokens == nil {
+		return
+	}
+	if token, ok := a.tokens.Peek(credentialID); ok && (jwt == "" || token.jwt == jwt) {
 		a.tokens.Remove(credentialID)
 	}
 }
@@ -81,8 +90,10 @@ func (a *APNs) forget(credentialID int64) {
 var DefaultAPNs = &APNs{Client: &http.Client{Timeout: 10 * time.Second}}
 
 // Send pushes the JSON payload to the app with the bundle ID (its topic) on the device with the token. A device token
-// that is no longer the app's is ErrTokenGone; any other refusal says Apple's reason. With a collapseID, the device
-// shows the push in place of the one it shows with the same ID.
+// that is no longer the app's is ErrTokenGone; any other refusal says Apple's reason. A failure that can pass if the
+// push is sent again is a RetryError: Apple does not answer, is busy (429) or failed (5xx), or says the provider token
+// is too old (403 ExpiredProviderToken). With a collapseID, the device shows the push in place of the one it shows
+// with the same ID.
 func (a *APNs) Send(ctx context.Context, signer Signer, deviceToken string, topic string, production bool, payload []byte, collapseID string) error {
 	jwt, err := a.providerToken(signer, time.Now())
 	if err != nil {
@@ -108,7 +119,7 @@ func (a *APNs) Send(ctx context.Context, signer Signer, deviceToken string, topi
 	resp, err := a.Client.Do(req)
 	if err != nil {
 		// Its URL has the device token, which is never shown
-		return fmt.Errorf("cannot reach Apple's push service: %w", httputils.WithoutURL(err))
+		return &RetryError{Err: fmt.Errorf("cannot reach Apple's push service: %w", httputils.WithoutURL(err))}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusOK {
@@ -121,11 +132,15 @@ func (a *APNs) Send(ctx context.Context, signer Signer, deviceToken string, topi
 	if resp.StatusCode == http.StatusGone || refused.Reason == "BadDeviceToken" || refused.Reason == "Unregistered" {
 		return ErrTokenGone
 	}
+	err = fmt.Errorf("Apple refused the push: %d %s", resp.StatusCode, refused.Reason)
 	if resp.StatusCode == http.StatusForbidden {
 		// A provider token Apple refuses is made again next time, as the key may have been replaced
-		a.forget(signer.ID)
+		a.forgetToken(signer.ID, jwt)
+		if refused.Reason == "ExpiredProviderToken" {
+			return &RetryError{Err: err, NewToken: true}
+		}
 	}
-	return fmt.Errorf("Apple refused the push: %d %s", resp.StatusCode, refused.Reason)
+	return refusal(resp, err)
 }
 
 // providerToken is the signer's JWT that authorizes pushes, made again once it is providerTokenAge old

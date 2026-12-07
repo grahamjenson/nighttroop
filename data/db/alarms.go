@@ -54,6 +54,8 @@ type PushSend struct {
 	RegistrationID int64  `json:"registration_id"`
 	App            string `json:"app"`
 	Error          string `json:"error,omitempty"`
+	// Attempts is how many times it was sent, when more than once: the error, if there is one, is the last's
+	Attempts int `json:"attempts,omitempty"`
 }
 
 // AlarmPush is a push that a written transition sends once it is committed
@@ -226,7 +228,14 @@ func SnoozeAlarms(ctx context.Context, q *alarmsdb.Queries, siteID string, ident
 
 // RecordPush writes what a transition's push sent, and when
 func RecordPush(ctx context.Context, q *alarmsdb.Queries, siteID string, push AlarmPush, at int64) error {
-	// The sends that do not fit are left out, the newest first, as the first say what the push was
+	// Errors that do not fit are cut shorter, so the registrations that failed do not take the place of the others
+	push.Sends = slices.Clone(push.Sends)
+	for limit := 128; limit >= 32 && asJSON(push.PushNotification) == nil; limit /= 2 {
+		for i, send := range push.Sends {
+			push.Sends[i].Error = send.Error[:min(len(send.Error), limit)]
+		}
+	}
+	// The sends that still do not fit are left out, the newest first, as the first say what the push was
 	for len(push.Sends) > 0 && asJSON(push.PushNotification) == nil {
 		push.Sends = push.Sends[:len(push.Sends)-1]
 	}

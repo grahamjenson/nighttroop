@@ -19,8 +19,19 @@ import (
 	"nighttroop.t1d.nz/utils/push"
 )
 
-// pushTimeout is how long one check's pushes wait for the site's earlier ones and are sent for: the rest are failed
-const pushTimeout = 20 * time.Second
+const (
+	// pushTimeout is how long a push to one registration is sent, and sent again, for: after it, it failed. It is two
+	// sends that the push service does not answer (push.DefaultAPNs), and how long the registration's next push waits
+	// at most.
+	pushTimeout = 20 * time.Second
+	// maxSending is the most registrations one check's pushes are sent to at a time: the others wait for one to end
+	maxSending = 32
+)
+
+// pushWaits are how long a push that failed, and can pass, waits before it is sent again, and again. A push service
+// that is busy or failed, or a connection that broke, is most often well again in seconds, and after both the alarm
+// is 4 seconds late, far less than its repeat. More sends of one push ask more of a service that is failing.
+var pushWaits = []time.Duration{time.Second, 3 * time.Second}
 
 // errPushLimit is an alarm push the site's push limit refuses
 var errPushLimit = errors.New("the site's push limit is reached")
@@ -28,39 +39,59 @@ var errPushLimit = errors.New("the site's push limit is reached")
 // pushBodies are the ids of the messages a push says what its alarm did with
 var pushBodies = map[alarms.Kind]string{alarms.Started: "site.alarms.push_started", alarms.Repeated: "site.alarms.push_repeated", alarms.Cleared: "site.alarms.push_cleared"}
 
+// turn queues work on a key, a site or a push registration, after the work queued on it before: wait returns when
+// that is done, and done ends this work. It is called in the order the work must be done in.
+func (c *Checker) turn(key any) (wait func(), done func()) {
+	c.pushTurnsLock.Lock()
+	defer c.pushTurnsLock.Unlock()
+	last, mine := c.pushTurns[key], make(chan struct{})
+	c.pushTurns[key] = mine
+	wait = func() {
+		if last != nil {
+			<-last
+		}
+	}
+	return wait, func() {
+		c.pushTurnsLock.Lock()
+		defer c.pushTurnsLock.Unlock()
+		if c.pushTurns[key] == mine {
+			delete(c.pushTurns, key)
+		}
+		close(mine)
+	}
+}
+
 // push sends a site's committed pushes to their identities' devices, after the check and apart from it, so a slow or
 // failing push service delays no check. Each push is recorded on its transition: when it was sent, and what each
-// registration was sent. A push that fails is logged and recorded, and is not sent again.
+// registration was sent. The pushes of a site's checks start in the order of the checks, and a registration is sent
+// one push at a time, in that order (turn): an alarm's "cleared" is not sent to a device before its start. Each
+// registration is sent to apart from the others, so one that is slow or fails delays no other.
 func (c *Checker) push(ctx context.Context, siteID string, pushes []db.AlarmPush) {
 	if len(pushes) == 0 {
 		return
 	}
+	wait, done := c.turn(siteID)
 	c.pushing.Go(func() {
-		// What is sent is recorded after the check's context ends, and only the sends end at the timeout
+		defer done()
+		// What is sent is recorded after the check's context ends
 		ctx := context.WithoutCancel(ctx)
-		sending, cancel := context.WithTimeout(ctx, pushTimeout)
-		defer cancel()
-		// A site's pushes are sent in the order of its checks, so an alarm's "cleared" is not sent before its start
-		lock, _ := c.pushLocks.LoadOrStore(siteID, &sync.Mutex{})
-		lock.(*sync.Mutex).Lock()
-		defer lock.(*sync.Mutex).Unlock()
-		var err error
+		wait()
+		sending := make(chan struct{}, maxSending)
 		for _, p := range pushes {
-			if err == nil {
-				err = c.pushAlarm(ctx, sending, siteID, p)
+			if err := c.pushAlarm(ctx, sending, siteID, p); err != nil {
+				slog.WarnContext(ctx, "A site's alarm push is not sent", "error", err)
 			}
-		}
-		if err != nil {
-			slog.WarnContext(ctx, "A site's alarm pushes are not all sent and recorded", "error", err)
 		}
 	})
 }
 
-// pushAlarm sends one push to each app, of those that show alarms, the identity registered and the site can push to,
+// pushAlarm starts one push to each app, of those that show alarms, the identity registered and the site can push to,
 // each within the site's push limit as a test push is, and records on its transition what each was sent, with why it
-// was not sent, if it was not. The alert has its collapse ID, so each takes the place of the last on the device: a
-// repeat that of the start, and "cleared" either.
-func (c *Checker) pushAlarm(ctx, sending context.Context, siteID string, p db.AlarmPush) error {
+// was not sent, if it was not. It returns when each has its turn of its registration and a place in sending, not when
+// they are sent. A send that fails and can pass (push.RetryError) is sent again after each of the checker's pushWaits,
+// within pushTimeout and until the server stops, and spends the push limit once. The alert has its collapse ID, so
+// each takes the place of the last on the device: a repeat that of the start, and "cleared" either.
+func (c *Checker) pushAlarm(ctx context.Context, sending chan struct{}, siteID string, p db.AlarmPush) error {
 	control, alarm := c.controlDB.Queries, string(p.Notification.Type)
 	registrations, err := control.SearchPushRegistrations(ctx, controldb.SearchPushRegistrationsParams{SiteID: siteID, IdentityID: &p.IdentityID, Limit: push.MaxRegistrations})
 	if err != nil {
@@ -77,6 +108,9 @@ func (c *Checker) pushAlarm(ctx, sending context.Context, siteID string, p db.Al
 	if p.Notification.Kind == alarms.Cleared {
 		alert.Title = i18n.T(ctx, "site.alarms.push_cleared_title", i18n.Data{"AlarmName": alert.Title})
 	}
+	var sent sync.WaitGroup
+	// Each send writes its own place in the sends, which has room for all, so none moves
+	p.Sends = make([]db.PushSend, 0, len(registrations))
 	for _, registration := range registrations {
 		if !slices.Contains(consts.AlarmPushApps, registration.App) {
 			continue
@@ -85,22 +119,43 @@ func (c *Checker) pushAlarm(ctx, sending context.Context, siteID string, p db.Al
 		if errors.Is(err, push.ErrNoCredential) {
 			continue
 		}
-		if err == nil {
-			err = errPushLimit
-			if allowed, _ := httputils.SiteTestPushWithinRateLimit(c.config, siteID); allowed {
-				err = push.Send(sending, control, c.config.Security, credential, registration, alert)
+		p.Sends = append(p.Sends, db.PushSend{RegistrationID: registration.ID, App: string(registration.App)})
+		send := &p.Sends[len(p.Sends)-1]
+		sending <- struct{}{}
+		wait, done := c.turn(registration.ID)
+		sent.Go(func() {
+			defer func() { done(); <-sending }()
+			wait()
+			attempts := 0
+			if err == nil {
+				err = errPushLimit
+				if allowed, _ := httputils.SiteTestPushWithinRateLimit(c.config, siteID); allowed {
+					// The time to send it in starts now, after the registration's push before it
+					timed, cancel := context.WithTimeout(ctx, pushTimeout)
+					defer cancel()
+					attempts, err = push.Retry(timed, c.stopping, c.pushWaits, func() error {
+						return push.Send(timed, control, c.config.Security, credential, registration, alert)
+					})
+				}
 			}
-		}
-		send := db.PushSend{RegistrationID: registration.ID, App: string(registration.App)}
-		if err != nil {
-			send.Error = err.Error()[:min(len(err.Error()), 256)]
-			slog.WarnContext(ctx, "An alarm is not pushed", "alarm", alarm, "app", registration.App, "error", err)
-		}
-		p.Sends = append(p.Sends, send)
+			if attempts > 1 {
+				send.Attempts = attempts
+			}
+			if err != nil {
+				send.Error = err.Error()[:min(len(err.Error()), 256)]
+				slog.WarnContext(ctx, "An alarm is not pushed", "alarm", alarm, "app", registration.App, "attempts", attempts, "error", err)
+			}
+		})
 	}
 	// A push with no app to send to was not sent, so it records nothing
 	if len(p.Sends) == 0 {
 		return nil
 	}
-	return db.RecordPush(ctx, c.controlDB.Alarms.Queries, siteID, p, c.now().UnixMilli())
+	c.pushing.Go(func() {
+		sent.Wait()
+		if err := db.RecordPush(ctx, c.controlDB.Alarms.Queries, siteID, p, c.now().UnixMilli()); err != nil {
+			slog.WarnContext(ctx, "A site's alarm push is not recorded", "error", err)
+		}
+	})
+	return nil
 }

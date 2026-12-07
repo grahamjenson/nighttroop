@@ -245,8 +245,8 @@ func TestAlarmPushesLeaveRemoteCommandsTheirPushes(t *testing.T) {
 	require.True(t, limiter.AllowN(time.Now(), half), "the half kept for remote commands is still there")
 }
 
-// A push service that refuses, or does not answer, fails and delays no check: the refusal is recorded, and a check
-// ends while its push is still being sent
+// A push service that fails, or does not answer, fails and delays no check: the push is sent again, and again, then
+// its failure is recorded with how many times it was sent, and a check ends while its push is still being sent
 func TestAFailingPushServiceDoesNotFailTheCheck(t *testing.T) {
 	apple := newFakeApple(t)
 	r, _, _ := pushRig(t)
@@ -254,16 +254,16 @@ func TestAFailingPushServiceDoesNotFailTheCheck(t *testing.T) {
 	apple.status = http.StatusInternalServerError
 	r.reading(50)
 	require.Len(t, r.check(false), 1)
-	require.Len(t, apple.sent(), 1)
+	require.Len(t, apple.sent(), 3)
 	require.Len(t, r.pushed(), 1)
-	require.Contains(t, r.pushed()[0], `"error":"Apple refused the push: 500 "`)
+	require.Contains(t, r.pushed()[0], `"error":"Apple refused the push: 500 ","attempts":3`)
 
-	apple.hold = make(chan struct{})
+	apple.status, apple.hold = http.StatusOK, make(chan struct{})
 	r.now = r.now.Add(5 * time.Minute)
 	require.NoError(t, r.checker.Check(context.Background(), true))
-	require.Len(t, apple.sent(), 1, "the check ended before its push was answered")
+	require.Len(t, apple.sent(), 3, "the check ended before its push was answered")
 	close(apple.hold)
 	r.checker.pushing.Wait()
-	require.Len(t, apple.sent(), 2)
+	require.Len(t, apple.sent(), 4)
 	require.Contains(t, r.pushed()[0], `"notification":"repeated"`)
 }

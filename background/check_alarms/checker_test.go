@@ -45,6 +45,8 @@ func newRig(t *testing.T) *rig {
 	r := &rig{t: t, cfg: cfg, site: site.SiteDB.Subdomain, db: site.SiteDB.Queries(), alarms: controlDB.Alarms.Queries, control: controlDB.Queries, now: time.Date(2026, 10, 28, 0, 0, 0, 0, time.UTC)}
 	r.checker = NewChecker(cfg, controlDB)
 	r.checker.now = func() time.Time { return r.now }
+	// A push that failed is sent again soon, so no test waits the server's seconds
+	r.checker.pushWaits = []time.Duration{10 * time.Millisecond, 30 * time.Millisecond}
 	cfg.Events.Subscribe(r.site, func(event events.Event) {
 		if event.Name == events.Alarm {
 			r.sent = append(r.sent, event.Attributes.(alarms.Checked))

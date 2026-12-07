@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"math/big"
 	"net/http"
@@ -97,12 +98,18 @@ func TestAPNsRefusals(t *testing.T) {
 		reason string
 		gone   bool
 		err    string
+		// retry is a refusal that can pass if the push is sent again, and newToken one that needs a new provider token
+		retry, newToken bool
 	}{
-		{"an app uninstalled", http.StatusGone, "Unregistered", true, ""},
-		{"a token of another app or server", http.StatusBadRequest, "BadDeviceToken", true, ""},
-		{"a topic the key cannot push to", http.StatusBadRequest, "TopicDisallowed", false, "400 TopicDisallowed"},
-		{"a provider token Apple refuses", http.StatusForbidden, "InvalidProviderToken", false, "403 InvalidProviderToken"},
-		{"too many pushes", http.StatusTooManyRequests, "TooManyRequests", false, "429 TooManyRequests"},
+		{"an app uninstalled", http.StatusGone, "Unregistered", true, "", false, false},
+		{"a token of another app or server", http.StatusBadRequest, "BadDeviceToken", true, "", false, false},
+		{"a topic the key cannot push to", http.StatusBadRequest, "TopicDisallowed", false, "400 TopicDisallowed", false, false},
+		{"a payload Apple cannot read", http.StatusBadRequest, "PayloadEmpty", false, "400 PayloadEmpty", false, false},
+		{"a provider token Apple refuses", http.StatusForbidden, "InvalidProviderToken", false, "403 InvalidProviderToken", false, false},
+		{"a provider token that is too old", http.StatusForbidden, "ExpiredProviderToken", false, "403 ExpiredProviderToken", true, true},
+		{"too many pushes", http.StatusTooManyRequests, "TooManyRequests", false, "429 TooManyRequests", true, false},
+		{"Apple failed", http.StatusInternalServerError, "InternalServerError", false, "500 InternalServerError", true, false},
+		{"Apple is busy", http.StatusServiceUnavailable, "ServiceUnavailable", false, "503 ServiceUnavailable", true, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -114,6 +121,9 @@ func TestAPNsRefusals(t *testing.T) {
 			}
 			require.ErrorContains(t, err, tt.err)
 			require.NotErrorIs(t, err, ErrTokenGone)
+			retry, ok := errors.AsType[*RetryError](err)
+			require.Equal(t, tt.retry, ok)
+			require.Equal(t, tt.newToken, ok && retry.NewToken)
 			if tt.status == http.StatusForbidden {
 				require.False(t, apns.tokens.Contains(signer.ID), "a refused provider token is made again")
 			}
@@ -133,5 +143,7 @@ func TestAPNsUnreachableHidesToken(t *testing.T) {
 		"com.TEAM123456.loopkit.Loop", true, []byte(`{}`), "")
 	require.ErrorContains(t, err, "cannot reach Apple's push service")
 	require.ErrorContains(t, err, "connection refused")
+	_, retry := errors.AsType[*RetryError](err)
+	require.True(t, retry, "a push that did not reach Apple can pass if it is sent again")
 	require.NotContains(t, err.Error(), token)
 }
