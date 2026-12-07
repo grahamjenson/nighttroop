@@ -527,6 +527,9 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - Example: `Stored 2 treatments and left out 1: ...`.
 - Sentry gets it as a warning, grouped by status, route and reason, with role, User-Agent, site and identity.
 - For each site: the same one at most once a minute, at most 20 a minute.
+- If a request to a site is not signed in, its client error has no site:
+  - The Errors page of the site does not show it. A person not of the site chose its method and User-Agent.
+  - It counts with the client errors that have no site, not in the 20 a minute of the site.
 - Not client errors: missing credentials, permissions or records, and rate limits.
 
 #### Request bodies on errors

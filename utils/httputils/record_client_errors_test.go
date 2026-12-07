@@ -173,6 +173,7 @@ func TestRecordClientErrorsAreCappedPerSite(t *testing.T) {
 	router := chi.NewRouter()
 	AddStandardMiddleware(router, cfg, controlDB)
 	router.Get("/api/v1/entries", func(w http.ResponseWriter, r *http.Request) {
+		SetIdentityModelInSiteContext(r.Context(), &controldb.SiteIdentity{Name: "pwd_phone", Role: consts.IdentityRoleDevicePWDPhone})
 		http.Error(w, "Bad query parameters: "+r.URL.Query().Get("field"), http.StatusBadRequest)
 	})
 	for i := range clientErrorsPerMinute + 5 {
@@ -183,4 +184,35 @@ func TestRecordClientErrorsAreCappedPerSite(t *testing.T) {
 	recorded, err := controlDB.Logs.Queries.SearchErrors(t.Context(), logsdb.SearchErrorsParams{Limit: 100})
 	require.NoError(t, err)
 	require.Len(t, recorded, clientErrorsPerMinute)
+}
+
+// Anyone can send a site's host a request with no credentials, as a method no route takes, with a User-Agent of their
+// own words. Its error is not the site's: it is not on the site's Errors page, and however many are sent, the errors
+// of the site's own identities are still recorded.
+func TestRecordClientErrorsOfNoIdentityAreNotTheSites(t *testing.T) {
+	cfg, controlDB := testutils.NewControlDB(t)
+	router := chi.NewRouter()
+	AddStandardMiddleware(router, cfg, controlDB)
+	router.Get("/api/v1/entries", func(w http.ResponseWriter, r *http.Request) {
+		SetIdentityModelInSiteContext(r.Context(), &controldb.SiteIdentity{Name: "pwd_phone", Role: consts.IdentityRoleDevicePWDPhone})
+		http.Error(w, "Bad query parameters", http.StatusBadRequest)
+	})
+	send := func(method, userAgent string) {
+		r := httptest.NewRequest(method, "/api/v1/entries", nil)
+		r.Header.Set("User-Agent", userAgent)
+		r = r.WithContext(CreateSiteContext(r.Context(), cfg, controlDB, nil, &controldb.Site{ID: "somesite"}, "somesite", "", HTTPActionRead, AcceptTypeJSON, ContentTypeJSON))
+		router.ServeHTTP(httptest.NewRecorder(), r)
+	}
+	for i := range clientErrorsPerMinute + 5 {
+		send("PURGE"+strconv.Itoa(i), "a stranger's words")
+	}
+	send(http.MethodGet, "AAPS/3.3.1")
+
+	recorded, err := controlDB.Logs.Queries.SearchErrors(t.Context(), logsdb.SearchErrorsParams{Limit: 100})
+	require.NoError(t, err)
+	require.Len(t, recorded, clientErrorsPerMinute+1)
+	ofSite, err := controlDB.Logs.Queries.SearchSiteErrors(t.Context(), logsdb.SearchSiteErrorsParams{SiteID: "somesite", Limit: 100})
+	require.NoError(t, err)
+	require.Len(t, ofSite, 1)
+	require.Contains(t, *ofSite[0].Attributes, `"client":"AAPS/3.3.1"`)
 }
