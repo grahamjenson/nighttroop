@@ -3697,6 +3697,9 @@ device statuses harder:
 - Site sign in inputs: no placeholders. Marked not valid only after a failed attempt, until the next.
 - Devices use their Nightscout token as a token, as an API secret, or for a JWT.
 - A JWT is valid from the moment the server gives it. This includes the JWT of a device that was made or reset in the same millisecond.
+- The server checks the signature of a site JWT one time, then remembers the result until the JWT expires.
+  - Each request still reads the identity: a disabled or deleted identity, or one with new credentials, is refused.
+  - A JWT that is not valid is checked each time.
 
 #### End of sessions
 
