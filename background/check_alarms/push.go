@@ -66,7 +66,7 @@ func (c *Checker) pushAlarm(ctx, sending context.Context, siteID string, p db.Al
 	if err != nil {
 		return err
 	}
-	alert := push.Alert{Title: site_templ.AlarmName(ctx, alarm), CollapseID: p.CollapseID,
+	alert := push.Alert{Title: site_templ.AlarmName(ctx, alarm), CollapseID: p.CollapseID, ExpiresIn: pushExpiresIn(p.Notification),
 		Body: i18n.T(ctx, pushBodies[p.Notification.Kind], i18n.Data{"Site": siteID})}
 	if p.ReadingMgdl != nil {
 		reading := display.Glucose(ctx, p.Units.FromMGDL(*p.ReadingMgdl), &p.Units) + " " + string(p.Units)

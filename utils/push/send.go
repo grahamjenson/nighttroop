@@ -30,7 +30,14 @@ type Alert struct {
 	// Critical sounds the alert in silent mode and in a Focus: APNs's critical interruption level and sound, which the
 	// app's critical alerts entitlement lets through (else it is a usual alert), and FCM's high priority
 	Critical bool `json:"-"`
+	// ExpiresIn, when it has one, is how long after it is sent the push service stops trying to deliver the alert to a
+	// device it cannot reach, so the device is not shown old news when it is back: APNs's apns-expiration, with
+	// apns-priority 10, and FCM's ttl, in whole seconds. With none, the push service keeps it as long as it likes.
+	ExpiresIn time.Duration `json:"-"`
 }
+
+// TestExpiresIn is how long a test push is delivered for: the person who sent it looks at the device now
+const TestExpiresIn = 5 * time.Minute
 
 // CredentialFor is the credential a push to the registration's app is sent with, as PushCredentialFor finds it: the
 // site's own, else the server's. With none that can send it is ErrNoCredential. It is looked up before the site's push
@@ -91,6 +98,9 @@ func send(ctx context.Context, sec *security.SecurityConfig, credential *control
 		if alert.Critical {
 			android["priority"], notification["notification_priority"], notification["default_sound"] = "HIGH", "PRIORITY_MAX", true
 		}
+		if alert.ExpiresIn > 0 {
+			android["ttl"] = fmt.Sprintf("%ds", int64(alert.ExpiresIn.Seconds()))
+		}
 		if len(notification) > 0 {
 			android["notification"] = notification
 		}
@@ -121,5 +131,5 @@ func send(ctx context.Context, sec *security.SecurityConfig, credential *control
 	body["aps"] = aps
 	payload, _ := json.Marshal(body)
 	signer := Signer{ID: credential.ID, TeamID: credential.TeamOrProjectID, KeyID: *credential.KeyID, Key: key}
-	return DefaultAPNs.Send(ctx, signer, token, registration.BundleID, registration.Production, payload, alert.CollapseID)
+	return DefaultAPNs.Send(ctx, signer, token, registration.BundleID, registration.Production, payload, alert.CollapseID, alert.ExpiresIn)
 }

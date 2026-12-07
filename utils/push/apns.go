@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -82,8 +83,10 @@ var DefaultAPNs = &APNs{Client: &http.Client{Timeout: 10 * time.Second}}
 
 // Send pushes the JSON payload to the app with the bundle ID (its topic) on the device with the token. A device token
 // that is no longer the app's is ErrTokenGone; any other refusal says Apple's reason. With a collapseID, the device
-// shows the push in place of the one it shows with the same ID.
-func (a *APNs) Send(ctx context.Context, signer Signer, deviceToken string, topic string, production bool, payload []byte, collapseID string) error {
+// shows the push in place of the one it shows with the same ID. With an expiresIn, Apple stops trying to deliver the
+// push that long from now, and is told to deliver it at once (priority 10, which is also what Apple says it does for
+// an alert with no priority).
+func (a *APNs) Send(ctx context.Context, signer Signer, deviceToken string, topic string, production bool, payload []byte, collapseID string, expiresIn time.Duration) error {
 	jwt, err := a.providerToken(signer, time.Now())
 	if err != nil {
 		return err
@@ -104,6 +107,10 @@ func (a *APNs) Send(ctx context.Context, signer Signer, deviceToken string, topi
 	req.Header.Set("apns-push-type", "alert")
 	if collapseID != "" {
 		req.Header.Set("apns-collapse-id", collapseID)
+	}
+	if expiresIn > 0 {
+		req.Header.Set("apns-expiration", strconv.FormatInt(time.Now().Add(expiresIn).Unix(), 10))
+		req.Header.Set("apns-priority", "10")
 	}
 	resp, err := a.Client.Do(req)
 	if err != nil {

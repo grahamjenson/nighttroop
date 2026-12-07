@@ -91,6 +91,18 @@ A push is a side effect of a transition of an alarm machine.
 - An identity with the setting `notifications_enabled` off does not push. The setting is on by default.
 - The `started` and `repeated` pushes of urgent low, urgent high, low and predicted low are critical alerts
   (`alarms.Type.Critical`). They sound in silent mode and in a Focus. See REQUIREMENTS "Alarm pushes".
+- Each push has an expiry. After the expiry, the push service does not try to deliver the push to a device that it
+  cannot reach. Thus a device that was off does not show an old alarm as new.
+
+  | Notification | Expiry, from when the push is sent |
+  |---|---|
+  | `started`, `repeated` | `RepeatMs` of the alarm and 2 minutes: 7, 17 or 32 minutes. |
+  | `cleared` | 1 hour. |
+
+  - The next push of the alarm has the same collapse ID, and replaces the push before it. The 2 minutes are for the
+    check that finds the repeat (at most 1 minute late) and for the send. Thus one push of an alerting alarm is
+    always in its expiry time.
+  - A `cleared` push replaces the alarm on the device, so its expiry is longer than that of the alarm.
 - The transition record has `push_notification_json` when it is committed: the notification and its collapse ID.
 - The push of a glucose alarm says the newest glucose reading of the check (`reading_mgdl`), in the identity's units.
 - After the commit, the checker sends the push. Then it sets `push_notification_at`, and adds what each registration
