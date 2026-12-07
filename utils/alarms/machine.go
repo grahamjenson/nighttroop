@@ -84,8 +84,8 @@ type AlarmMachine struct {
 	Since int64
 	// ActiveSince is when the alarm last became active, or 0 while it is inactive
 	ActiveSince int64
-	// NotifiedAt is when it last notified. It is kept while it is inactive, so an alarm that stops and starts again
-	// is not notified sooner than it would have been had it stayed active.
+	// NotifiedAt is when it last started or repeated. One at or after ActiveSince is of the alarm as it is active now:
+	// its person was told of it, so its next notification is a repeat, or its clear.
 	NotifiedAt int64
 }
 
@@ -181,8 +181,11 @@ var urgentOf = map[Type]Type{UrgentLow: UrgentLow, Low: UrgentLow, PredictedLow:
 
 // Step moves a person's machines to their states now: first each snooze that ends, then each alarm, the louder first.
 // An alarm whose rule is true is quiet while the louder alarm that quiets it is active too, else snoozed while its
-// snooze is, else alerting. An alerting alarm notifies when its repeat has passed since it last notified, and an alarm
-// that notified clears as it goes to inactive.
+// snooze is, else alerting. An alarm that notified clears as it goes to inactive, so what its person was last told of
+// an alerting alarm must never be that it cleared: an alarm notifies as it goes to alerting if it has not notified
+// since it became active, however short a time before that it notified, and as the louder alarm that quieted it stops,
+// whose own clear its person is told in the same step. Only the repeat of an alarm that stays alerting, or whose snooze
+// ends, waits until its repeat has passed since it last notified.
 func Step(m Machines, in Input) (Result, error) {
 	r := Result{Machines: Machines{Alarms: maps.Clone(m.Alarms), Snoozes: maps.Clone(m.Snoozes)}}
 	if r.Machines.Alarms == nil {
@@ -236,11 +239,11 @@ func Step(m Machines, in Input) (Result, error) {
 			next.ActiveSince = in.Now
 		}
 		if to == Alerting {
-			if in.Now-last.NotifiedAt >= alarm.RepeatMs() {
-				kind := Started
-				if last.State != Inactive && notifiedSinceActive {
-					kind = Repeated
-				}
+			kind := Started
+			if last.State != Inactive && notifiedSinceActive {
+				kind = Repeated
+			}
+			if kind == Started || last.State == Quiet || in.Now-last.NotifiedAt >= alarm.RepeatMs() {
 				push, next.NotifiedAt = &Notification{Type: t, Kind: kind, At: in.Now}, in.Now
 			}
 		}

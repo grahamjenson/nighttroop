@@ -2153,6 +2153,17 @@ registrations".
 
 - A push is sent when the alarm starts to alert, each time it repeats, and when it clears after it notified.
   - Urgent low and urgent high repeat every 5 minutes, device battery every 30 minutes, the others every 15 minutes.
+  - The repeat time counts from the last `started` or `repeated` notification of the alarm.
+- The last notification of an alarm that alerts is `started` or `repeated`. It is never `cleared`.
+  - An alarm that clears and starts to alert again notifies `started` at once. The repeat time does not delay it.
+    - Example: an urgent low starts, clears 1 minute later, and starts again 1 minute after that. The pushes are
+      `started`, `cleared` and `started`.
+    - An alarm that starts again while it is snoozed is silent. It notifies `started` when the snooze ends.
+  - An alarm that a louder alarm made quiet notifies at once when the louder alarm clears and it starts to alert:
+    `repeated` if it notified since it became active, `started` if not. The repeat time does not delay it.
+    - Example: an urgent low improves to a low. The pushes are "Urgent low cleared" and then "Low".
+  - An alarm whose snooze ends, and that notified since it became active, waits for its repeat time.
+  - Thus glucose that goes over and under a threshold sounds the alarm each time the alarm starts again.
 - Only the apps that show notifications get alarm pushes: `loopfollow` and `t1dcarer`. `loop` and `trio` get none,
   because they read a push as a remote command.
 - Only the identity's own registrations get its alarms. An identity with the alarm off gets none.

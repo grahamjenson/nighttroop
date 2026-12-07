@@ -15,7 +15,8 @@ import (
 //   - an alarm is alerting exactly when it is active, not snoozed, and its louder alarm is not active
 //   - an alerting alarm not notified within its repeat notifies, and only alerting alarms start or repeat
 //   - each alarm's notifications go started, then repeated, then cleared, and none is left started once inactive
-//   - an alarm never notifies sooner than its repeat
+//   - the last notification of an alerting alarm is that it started or repeated, never that it cleared, or none
+//   - an alarm never repeats sooner than its repeat, but as the louder alarm that quieted it stops
 //
 // A failure prints the timeline that made it, which can be pasted into a test in alarms_test.go to debug it.
 func TestInvariants(t *testing.T) {
@@ -82,6 +83,10 @@ func TestInvariants(t *testing.T) {
 			if err != nil {
 				t.Fatalf("seed %d: %v", seed, err)
 			}
+			wasQuiet := map[Type]bool{}
+			for _, alarm := range Types {
+				wasQuiet[alarm] = state.Alarms[alarm].State == Quiet
+			}
 			state = result.Machines
 			fail := func(format string, args ...any) {
 				t.Helper()
@@ -134,15 +139,18 @@ func TestInvariants(t *testing.T) {
 				if !alerting[alarm] {
 					fail("%s %s while not alerting", alarm, notification.Kind)
 				}
-				if notifiedAt[alarm] != 0 && now-notifiedAt[alarm] < turnedOn[alarm].RepeatMs() {
-					fail("%s %s %s after it last notified", alarm, notification.Kind, since(now-notifiedAt[alarm]+start))
+				if notification.Kind == Repeated && !wasQuiet[alarm] && now-notifiedAt[alarm] < turnedOn[alarm].RepeatMs() {
+					fail("%s repeated %s after it last notified", alarm, since(now-notifiedAt[alarm]+start))
 				}
 			}
 
 			for _, alarm := range Types {
-				due := alerting[alarm] && (notifiedAt[alarm] == 0 || now-notifiedAt[alarm] >= turnedOn[alarm].RepeatMs())
+				due := alerting[alarm] && (notifiedAt[alarm] == 0 || wasQuiet[alarm] || now-notifiedAt[alarm] >= turnedOn[alarm].RepeatMs())
 				if due && !sounded[alarm] {
 					fail("%s is alerting and due, but did not notify", alarm)
+				}
+				if alerting[alarm] && !started[alarm] {
+					fail("%s is alerting, but its last notification is not that it started or repeated", alarm)
 				}
 				if sounded[alarm] {
 					notifiedAt[alarm] = now
@@ -150,6 +158,81 @@ func TestInvariants(t *testing.T) {
 				if started[alarm] && !active[alarm] {
 					fail("%s is not active, but was not cleared", alarm)
 				}
+			}
+		}
+	}
+}
+
+// TestStepInvariants steps the machines thousands of times with rules that are true or false at random, alarms turned
+// on and off, snoozes, wake when urgent, and rows in a state the code does not know, and checks after each step:
+//
+//   - the last notification of an alerting alarm is that it started or repeated, never that it cleared, or none
+//   - only a machine that goes to alerting starts or repeats, so a snoozed or quiet alarm is silent
+//   - an alarm repeats sooner than its repeat only as the louder alarm that quieted it stops
+//   - the same step again moves no machine, so a check that runs twice does not notify twice
+func TestStepInvariants(t *testing.T) {
+	every := parseConfig(t, "urgent_low 56, low 72 5m, predicted_low 72 20m, urgent_high 270, high 180 30m, fast_rise 18 15m, fast_drop 18 15m, no_data 20m")
+	for seed := range uint64(500) {
+		r := rand.New(rand.NewPCG(seed, 2))
+		state, now := Machines{}, start
+		last, notifiedAt := map[Type]Kind{}, map[Type]int64{}
+		var lines []string
+		for range 150 {
+			now += int64(1+r.IntN(8)) * minute / 2
+			line := since(now)
+			if r.IntN(6) == 0 {
+				alarm, minutes := Types[r.IntN(len(Types))], int64(r.IntN(40))
+				state = snooze(t, state, alarm, now, now+minutes*minute)
+				line += fmt.Sprintf(" snooze %s %dm", alarm, minutes)
+			}
+			if alarm := Types[r.IntN(len(Types))]; r.IntN(50) == 0 && state.Alarms != nil {
+				machine := state.Alarms[alarm]
+				machine.State = "later"
+				state.Alarms[alarm] = machine
+				line += fmt.Sprintf(" unknown %s", alarm)
+			}
+			in := Input{Active: map[Type]bool{}, Now: now, WakeUrgent: r.IntN(2) == 0}
+			repeat := map[Type]int64{}
+			for _, alarm := range every {
+				if r.IntN(8) != 0 {
+					in.Alarms = append(in.Alarms, alarm)
+					repeat[alarm.Type()] = alarm.RepeatMs()
+				}
+				if in.Active[alarm.Type()] = r.IntN(3) != 0; in.Active[alarm.Type()] && repeat[alarm.Type()] != 0 {
+					line += " " + string(alarm.Type())
+				}
+			}
+			lines = append(lines, line)
+			fail := func(format string, args ...any) {
+				t.Helper()
+				t.Fatalf("seed %d: %s\n\nstate: %s\n\n%s", seed, fmt.Sprintf(format, args...), formatState(state), strings.Join(lines, "\n"))
+			}
+			result, err := Step(state, in)
+			if err != nil {
+				fail("%v", err)
+			}
+			state = result.Machines
+			for _, tr := range result.AlarmTransitions {
+				if tr.Push == nil {
+					continue
+				}
+				if tr.Push.Kind != Cleared && tr.To != Alerting {
+					fail("%s %s as it went to %s", tr.Type, tr.Push.Kind, tr.To)
+				}
+				if tr.Push.Kind == Repeated && tr.From != Quiet && now-notifiedAt[tr.Type] < repeat[tr.Type] {
+					fail("%s repeated %s after it last notified", tr.Type, since(now-notifiedAt[tr.Type]+start))
+				}
+				if last[tr.Type] = tr.Push.Kind; tr.Push.Kind != Cleared {
+					notifiedAt[tr.Type] = now
+				}
+			}
+			for _, alarm := range result.Alerting {
+				if last[alarm] != Started && last[alarm] != Repeated {
+					fail("%s is alerting, but its last notification is %q", alarm, last[alarm])
+				}
+			}
+			if again, err := Step(state, in); err != nil || len(again.AlarmTransitions)+len(again.SnoozeTransitions) > 0 {
+				fail("the same step again moved a machine: %v %v %v", again.AlarmTransitions, again.SnoozeTransitions, err)
 			}
 		}
 	}

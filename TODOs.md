@@ -145,6 +145,10 @@
     1. P4: The site's export has no alarm transitions, as they are in the alarms DB: add them to the export as a CSV
     1. P4: A change of settings through the Nightscout v3 `settings` API publishes no event, so it changes the alarms
        at the next check, up to a minute later: publish one
+    1. P3: Glucose that goes over and under a threshold sounds the alarm each time it starts again (an urgent alarm,
+       each 2 minutes at one reading a minute). Hold the "cleared" push until the alarm has stayed inactive for some
+       minutes, so a short clear is one alarm on the phone. The machine must keep "cleared, not yet told", which
+       needs a new column or state after the migrations freeze, and a check each minute of a site with such a machine
 
 1. Tests:
     1. P4: A browser test cannot check a text with a time of day in it that is not now, as the end of an alarm's
