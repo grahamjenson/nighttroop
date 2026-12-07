@@ -32,18 +32,28 @@ type applePush struct {
 	Token, CollapseID, Title, Body, Level string
 }
 
-// fakeApple is Apple's push service: it keeps each push, answers with status, and waits for hold, if there is one
+// fakeApple is Apple's push service: it keeps each push and its headers, answers with status, and waits for hold, if
+// there is one
 type fakeApple struct {
 	mu     sync.Mutex
 	pushes []applePush
-	status int
-	hold   chan struct{}
+	// headers are those of each push, in the order of pushes
+	headers []http.Header
+	status  int
+	hold    chan struct{}
 }
 
 func (f *fakeApple) sent() []applePush {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.pushes)
+}
+
+// headersOf are the headers of the n-th push, from 0
+func (f *fakeApple) headersOf(n int) http.Header {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.headers[n]
 }
 
 func newFakeApple(t *testing.T) *fakeApple {
@@ -63,6 +73,7 @@ func newFakeApple(t *testing.T) *fakeApple {
 		defer fake.mu.Unlock()
 		fake.pushes = append(fake.pushes, applePush{Token: strings.TrimPrefix(r.URL.Path, "/3/device/"), CollapseID: r.Header.Get("apns-collapse-id"),
 			Title: payload.APS.Alert.Title, Body: payload.APS.Alert.Body, Level: payload.APS.Level})
+		fake.headers = append(fake.headers, r.Header.Clone())
 		w.WriteHeader(fake.status)
 	}))
 	server.EnableHTTP2 = true

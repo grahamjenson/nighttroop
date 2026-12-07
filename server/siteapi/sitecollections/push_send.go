@@ -76,7 +76,7 @@ func PushTestHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = push.Send(r.Context(), q, siteContext.Config.Security, credential, registration, push.Alert{Title: "Nighttroop",
-			Body: "Pushes from " + siteContext.SiteDB.URL() + " reach this device"})
+			Body: "Pushes from " + siteContext.SiteDB.URL() + " reach this device", ExpiresIn: push.TestExpiresIn})
 	}
 	switch {
 	case errors.Is(err, push.ErrNoCredential):
