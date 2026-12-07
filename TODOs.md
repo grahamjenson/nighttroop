@@ -73,8 +73,6 @@
 1. P1: Decide before the freeze: AAPS 4 sends all its synced preferences (profiles, automations, quick wizard) as a
        device status's `configuration`, which is likely over the 8192 characters `loop_settings.settings_json` takes,
        so it is not kept and an AAPS client does not get it. Measure one from a phone, and set the limit
-1. P3: A loop status keeps AAPS's `consoleLog` and `consoleError` for 7 days, about half of each status: clear them
-       after 1 day, with the predictions, so the device statuses of an AAPS site take about half the space
 1. P1: Freeze the migrations at the production deploy, after every schema change before it: merge pull request
        #1570, which adds `data/sql/MIGRATIONS_FROZEN` and the first release's snapshots (first run
        `go run ./cmd/release_snapshot` again), so CI refuses a change to a migration on main, and add numbered
