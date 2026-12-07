@@ -1,7 +1,9 @@
 package db_test
 
 import (
+	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -172,4 +174,26 @@ func TestAnAlarmInAStateTheCodeDoesNotKnowIsInactive(t *testing.T) {
 	found, err := db.IdentityAlarms(ctx, q, "a", 1, true, 2)
 	require.NoError(t, err)
 	require.Equal(t, []*db.IdentityAlarm{{IdentityID: 1, Type: alarms.High, State: alarms.Alerting}}, found)
+}
+
+// The registrations that failed do not take the place of those that were sent in what a transition keeps of its
+// push: their errors are cut shorter until every registration fits
+func TestRecordPushKeepsEveryRegistration(t *testing.T) {
+	_, controlDB, _ := testutils.NewControlDBWithSite(t)
+	q := controlDB.Alarms.Queries
+	writeTransitions(t, q, transition{id: "a", site: "site1", at: time.Now()})
+	push := db.AlarmPush{TransitionID: "a", PushNotification: db.PushNotification{Notification: "started", CollapseID: strings.Repeat("c", 32)}}
+	for i := range int64(9) {
+		push.Sends = append(push.Sends, db.PushSend{RegistrationID: i, App: "t1dcarer", Error: strings.Repeat("e", 256), Attempts: 3})
+	}
+	push.Sends = append(push.Sends, db.PushSend{RegistrationID: 9, App: "t1dcarer"})
+	require.NoError(t, db.RecordPush(t.Context(), q, "site1", push, time.Now().UnixMilli()))
+	rows, err := db.AlarmTransitions(t.Context(), q, "site1", 0, time.Now().UnixMilli()+1, nil, 100)
+	require.NoError(t, err)
+	var kept db.PushNotification
+	require.NoError(t, json.Unmarshal([]byte(*rows[0].PushNotificationJson), &kept))
+	require.Len(t, kept.Sends, 10)
+	require.Equal(t, db.PushSend{RegistrationID: 9, App: "t1dcarer"}, kept.Sends[9], "the registration that was sent is kept")
+	require.Equal(t, db.PushSend{RegistrationID: 0, App: "t1dcarer", Error: strings.Repeat("e", 128), Attempts: 3}, kept.Sends[0])
+	require.Len(t, push.Sends[0].Error, 256, "the caller's sends are not changed")
 }

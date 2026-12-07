@@ -170,6 +170,9 @@
     1. P4: Alarm pushes share the half of the push limit that test pushes use, so many test pushes can stop an alarm
        push: give alarms their own part of the limit
     1. P4: When the apps support it, clear an alarm's notification with a silent push, not a "cleared" one
+    1. P4: Test pushes and Loop remote commands are sent once: send them again as alarm pushes are (`push.Retry`)
+    1. P4: An FCM push whose OAuth token request gets no answer from Google is not sent again, as
+       `golang.org/x/oauth2` does not say why it failed
     1. P2: Check the expiry of an alarm push on a real iPhone and a real Android phone: turn the phone off, start an
        alarm, and turn the phone on after the expiry. No test can show what Apple and Firebase do with it
     1. P4: An FCM push to an iPhone has no collapse ID, critical sound or expiry: only its `android` part is set

@@ -53,8 +53,15 @@ type Checker struct {
 
 	// pushing are the checks' alarm pushes still being sent, which no check waits for
 	pushing sync.WaitGroup
-	// pushLocks has a *sync.Mutex for each site that pushed, held while one check's pushes are sent
-	pushLocks sync.Map
+	// pushTurns has, for each site and each push registration with pushes not all sent, a channel that closes when
+	// the last of them queued is done (see turn)
+	pushTurnsLock sync.Mutex
+	pushTurns     map[any]chan struct{}
+	// pushWaits are how long a push that failed, and can pass, waits before it is sent again, and again
+	pushWaits []time.Duration
+	// stopping closes as the server stops (StopPushRetries): a push that fails after that is not sent again
+	stopping        chan struct{}
+	StopPushRetries func()
 	// stopped is that Stop began, under stopLock: then no check runs and no push starts, as Stop waits for pushing
 	stopLock sync.Mutex
 	stopped  bool
@@ -79,7 +86,9 @@ func NewChecker(config *config.ServerConfig, controlDB *db.ControlDB) *Checker {
 	checker := &Checker{
 		controlDB: controlDB, config: config, events: config.Events, now: time.Now,
 		pending: map[string]bool{}, changed: make(chan struct{}, 1),
+		pushTurns: map[any]chan struct{}{}, pushWaits: pushWaits, stopping: make(chan struct{}),
 	}
+	checker.StopPushRetries = sync.OnceFunc(func() { close(checker.stopping) })
 	// A handler must not block its publisher, so it only notes the site, and signals CheckChanges
 	config.Events.SubscribeAll(func(event events.Event) {
 		switch event.Model.(type) {

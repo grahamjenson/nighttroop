@@ -2214,11 +2214,27 @@ registrations".
     a site that is not live.
   - A check does not send the push again.
   - Example: `{"notification":"started","collapse_id":"470804ba149d6a75795ffc964143f625","sends":[{"registration_id":1,"app":"t1dcarer"}]}`.
-  - A push that the push limit refuses has the `error` "the site's push limit is reached".
-- A push that fails is recorded with its error, logged, and not sent again. The registration also keeps the error.
+  - A push that the push limit refuses has the `error` "the site's push limit is reached". It is not sent again.
+  - A registration that was sent the push more than one time has `attempts`, the number of sends. Its `error` is
+    that of the last send. Example: `{"registration_id":1,"app":"t1dcarer","attempts":2}`.
+  - If the errors make the JSON too long, each `error` is cut to 128, 64 or 32 characters, so every registration
+    stays.
+- A send that fails and can pass is sent again after 1 second, and again after 3 more seconds: 3 sends at most.
+  - These failures can pass: no answer or a network error, 429, and 5xx.
+  - APNs 403 `ExpiredProviderToken` and FCM 401 get a new token and one more send at once.
+  - These failures are not sent again: 400, other 403 answers, and a token that is gone (410, `Unregistered`,
+    `BadDeviceToken`, `UNREGISTERED`). A token that is gone is deleted, as before.
+  - If the push service gives `Retry-After` in seconds, the next send waits that long, if that is longer.
+  - All the sends of one push to one registration spend the site's push limit one time.
+  - The sends to one registration stop after 20 seconds. One send waits 10 seconds at most for an answer.
+  - After the server starts to stop, a failed send is not sent again.
+- A push that fails is recorded with its last error and logged. The registration also keeps the error. The next
+  push is the repeat of the alarm.
 - Pushes are sent after the check, apart from it. A slow or failing push service does not delay or fail a check.
-  - The pushes of one check of a site stop after 20 seconds. Those not sent by then are recorded as failed.
-  - The pushes of one site are sent in the order of its checks.
+  - Each registration is sent to at the same time as the others. A slow or failing one does not delay another.
+  - One registration gets one push at a time, in the order of the site's checks. Thus `cleared` does not come
+    before `started`.
+  - One check sends to 32 registrations at most at the same time. The others wait for a free place.
 - Push text is in English.
 
 ### Settings

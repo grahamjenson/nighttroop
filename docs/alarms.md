@@ -136,6 +136,10 @@ What a phone shows and when it sounds:
 - The push of a glucose alarm says the newest glucose reading of the check (`reading_mgdl`), in the identity's units.
 - After the commit, the checker sends the push. Then it sets `push_notification_at`, and adds what each registration
   got to `push_notification_json`.
+- The checker sends the push to each registration at the same time. A registration gets one push at a time, in the
+  order of the checks (`Checker.turn`).
+- If a send fails and can pass (`push.RetryError`), the checker sends it again, at most 2 times (`push.Retry`). After
+  that the machine does not send it again: the next push is the repeat.
 - If a push is tried and fails, the transition has `push_notification_at`, and each send has its `error`.
 - If no push is tried, `push_notification_at` stays empty. The identity has no registration, or the app has no push
   credential, or the server stopped before the send.
