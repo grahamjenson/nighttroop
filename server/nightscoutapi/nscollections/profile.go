@@ -38,10 +38,6 @@ func (c ProfileCollection) Validate(nsModel nightscoutmodels.ProfileStore, dbMod
 	if len(nsModel.Store) == 0 {
 		return nsutils.BadDataBodyErrorWithHint("store must have at least one profile")
 	}
-	if dbModel == nil {
-		return nil
-	}
-
 	return nil
 }
 

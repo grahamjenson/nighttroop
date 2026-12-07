@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/utils/consts"
 )
 
 const (
@@ -71,9 +72,10 @@ type Clean struct {
 
 // CleanReadings is the readings with each glucose read by more than one source kept once, by the order of priority,
 // newest first as a search gives them. Readings are the same glucose when they are within SameWithinMs and
-// SameWithinMgdl of the first of them; two CGMs that read differently are both kept.
+// SameWithinMgdl of the first of them; two CGMs that read differently are both kept. A reading of a type the code does
+// not know, as a later version of the server could keep, is left out: it is not known to be glucose.
 func CleanReadings(rows []*sitedb.GlucoseReading) []*Clean {
-	rows = slices.Clone(rows)
+	rows = slices.DeleteFunc(slices.Clone(rows), func(row *sitedb.GlucoseReading) bool { return !consts.ReadingType(row.ReadingType).Known() })
 	slices.SortStableFunc(rows, func(a, b *sitedb.GlucoseReading) int { return cmp.Compare(a.OccurredAt, b.OccurredAt) })
 	var groups [][]*sitedb.GlucoseReading
 	for _, row := range rows {

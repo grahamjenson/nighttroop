@@ -90,15 +90,18 @@ func TestGraphTicks(t *testing.T) {
 // The next week or fortnight is its 7 or 14 days after, or the days to today when fewer are over, with none after
 // today's; the next day or month is the one after
 func TestNext(t *testing.T) {
-	today := time.Now().UTC()
+	// The last millisecond of a day, so a today read from the clock again, a day on, would give other links
+	today := time.Date(2026, 11, 10, 23, 59, 59, 999_000_000, time.UTC)
 	date := func(days int) string { return today.AddDate(0, 0, days).Format(time.DateOnly) }
 	week, fortnight := &sitemodels.SiteSummaryPeriod{Period: "week"}, &sitemodels.SiteSummaryPeriod{Period: "fortnight"}
-	require.Equal(t, "/reports/agp/week-"+date(-13), next("agp", week, today.AddDate(0, 0, -20)))
-	require.Equal(t, "/reports/overview/week-"+date(0), next("overview", week, today.AddDate(0, 0, -3)))
-	require.Equal(t, "/reports/agp/fortnight-"+date(-6), next("agp", fortnight, today.AddDate(0, 0, -20)))
-	require.Equal(t, "", next("agp", week, today))
-	require.Equal(t, "/reports/agp/day-"+date(-1), next("agp", &sitemodels.SiteSummaryPeriod{Period: "day"}, today.AddDate(0, 0, -2)))
-	require.Equal(t, "", next("agp", &sitemodels.SiteSummaryPeriod{Period: "day"}, today))
+	require.Equal(t, "/reports/agp/week-"+date(-13), next("agp", week, today.AddDate(0, 0, -20), today))
+	require.Equal(t, "/reports/overview/week-"+date(0), next("overview", week, today.AddDate(0, 0, -3), today))
+	require.Equal(t, "/reports/agp/fortnight-"+date(-6), next("agp", fortnight, today.AddDate(0, 0, -20), today))
+	require.Equal(t, "", next("agp", week, today, today))
+	require.Equal(t, "/reports/agp/day-"+date(-1), next("agp", &sitemodels.SiteSummaryPeriod{Period: "day"}, today.AddDate(0, 0, -2), today))
+	require.Equal(t, "", next("agp", &sitemodels.SiteSummaryPeriod{Period: "day"}, today, today))
+	// A report from before the year of reports that now has, has no link
+	require.Equal(t, "", next("agp", week, today.AddDate(0, 0, -400), today))
 }
 
 // A number's change from the report before is up or down by how much, to its decimal places, or none when the same

@@ -83,7 +83,7 @@ func TestGetEventGroupToEventGroupsBundle(t *testing.T) {
 
 	// A row that joined no events has none
 	empty := sitedb.GetEventGroupToEventGroupsBundle(sitedb.GetEventGroupRow{EventGroup: row.EventGroup})
-	require.Empty(t, empty.GetAllSubEvents())
+	require.Equal(t, sitedb.EventGroupsBundle{EventGroup: row.EventGroup}, empty)
 }
 
 // A meal bolus's group, its insulin dose and food intake, as each treatment a search finds is made a bundle

@@ -192,17 +192,6 @@ WHERE id = sqlc.arg('ID') AND deleted_at IS NULL;
 -- name: HardDeleteFoodIntake :execresult
 DELETE FROM food_intakes WHERE id = ?;
 
-
--- name: SoftDeleteFoodIntakesByType :execresult
-UPDATE food_intakes SET 
-    deleted_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
-    updated_at = MAX(updated_at + 1, CAST(unixepoch('subsec') * 1000 AS INTEGER)),
-    updated_by_identity_name = ?
-WHERE food_type = ? AND deleted_at IS NULL;
-
--- name: HardDeleteFoodIntakesByType :execresult
-DELETE FROM food_intakes WHERE food_type = ?;
-
 -- name: FoodIntakeDurations :many
 -- The minutes each food since Since is given over, as AAPS's extended carbs are, from its treatment's duration
 SELECT CAST(food_intake_id AS TEXT) AS food_intake_id, CAST(duration_minutes AS INTEGER) AS duration_minutes FROM event_groups

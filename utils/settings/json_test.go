@@ -75,7 +75,7 @@ func TestARowOfVersion1IsStillRead(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, settingsV1, again)
 	// The settings that came after version 1, which a row of it has not got
-	later := []string{"alarm_device_battery_low_device"}
+	later := []string{"alarm_device_battery_low_device", "alarm_wake_urgent_enabled"}
 	for _, f := range allSettings {
 		_, set := f.own(&s)
 		assert.Equal(t, !slices.Contains(later, f.identifier), set, f.identifier)
@@ -185,7 +185,7 @@ func TestSettingsFitTheirColumn(t *testing.T) {
 	s.Alarms.DeviceBatteryLow.Devices = &devices
 	stored, err := s.JSON()
 	require.NoError(t, err)
-	assert.Less(t, len(stored), MaxJSONBytes/2, fmt.Sprint(len(stored)))
+	assert.Less(t, len(stored), MaxJSONBytes/8, fmt.Sprint(len(stored)))
 }
 
 // BenchmarkContextSettings is what a request pays for its settings: reading a site's row and an identity's once, as

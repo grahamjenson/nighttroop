@@ -27,6 +27,9 @@ type Alert struct {
 	// CollapseID, when it has one, has the device show this alert in place of the one it shows with the same ID:
 	// APNs's apns-collapse-id, at most 64 bytes, and FCM's collapse key and notification tag
 	CollapseID string `json:"-"`
+	// Critical sounds the alert in silent mode and in a Focus: APNs's critical interruption level and sound, which the
+	// app's critical alerts entitlement lets through (else it is a usual alert), and FCM's high priority
+	Critical bool `json:"-"`
 }
 
 // CredentialFor is the credential a push to the registration's app is sent with, as PushCredentialFor finds it: the
@@ -81,9 +84,18 @@ func send(ctx context.Context, sec *security.SecurityConfig, credential *control
 		return fmt.Errorf("cannot decrypt the push token: %w", err)
 	}
 	if credential.Provider == consts.PushProviderFCM {
-		message := map[string]any{"token": token, "notification": alert}
+		message, android, notification := map[string]any{"token": token, "notification": alert}, map[string]any{}, map[string]any{}
 		if alert.CollapseID != "" {
-			message["android"] = map[string]any{"collapse_key": alert.CollapseID, "notification": map[string]any{"tag": alert.CollapseID}}
+			android["collapse_key"], notification["tag"] = alert.CollapseID, alert.CollapseID
+		}
+		if alert.Critical {
+			android["priority"], notification["notification_priority"], notification["default_sound"] = "HIGH", "PRIORITY_MAX", true
+		}
+		if len(notification) > 0 {
+			android["notification"] = notification
+		}
+		if len(android) > 0 {
+			message["android"] = android
 		}
 		packed, _ := json.Marshal(map[string]any{"message": message})
 		return DefaultFCM.Send(ctx, credential.ID, secret, credential.TeamOrProjectID, packed)
@@ -98,6 +110,9 @@ func send(ctx context.Context, sec *security.SecurityConfig, credential *control
 	aps := map[string]any{"alert": alert, "sound": "default"}
 	if alert.Data != nil {
 		aps["content-available"], aps["interruption-level"] = 1, "time-sensitive"
+	}
+	if alert.Critical {
+		aps["interruption-level"], aps["sound"] = "critical", map[string]any{"critical": 1, "name": "default", "volume": 1.0}
 	}
 	body := maps.Clone(alert.Data)
 	if body == nil {

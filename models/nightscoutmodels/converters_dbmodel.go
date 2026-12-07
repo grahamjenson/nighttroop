@@ -109,10 +109,11 @@ type DBModelConverter interface {
 // //
 
 // SGVGlucoseReadingTypeToValue is the sgv of any reading but a meter's. As in Nightscout an entry has one of sgv and
-// mbg, as followers like Nightguard take any entry with an sgv as a CGM reading
+// mbg, as followers like Nightguard take any entry with an sgv as a CGM reading. A reading of a type the code does not
+// know, as a later version of the server could keep, has neither, so no follower or loop takes it for glucose.
 // goverter:context siteContext
 func SGVGlucoseReadingTypeToValue(source *sitedb.GlucoseReading, siteContext *httputils.SiteContext) *types.FlexibleFloat64 {
-	if source.ReadingType == string(MBGType) {
+	if source.ReadingType == string(MBGType) || !consts.ReadingType(source.ReadingType).Known() {
 		return nil
 	}
 	_, value := GetUnitsAndValue(source.Mgdl, siteContext)

@@ -35,7 +35,7 @@ templ ControlBase() {
 			// Signed out, the login and setup pages fill it, edge to edge
 			<div
 				id="main-content"
-				class={ "flex-1", templ.KV("container center-container d-flex align-items-center justify-content-center py-4 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8", signedIn), templ.KV("flex flex-col", !signedIn) }
+				class={ "flex-1", templ.KV("container py-4 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8", signedIn), templ.KV("flex flex-col", !signedIn) }
 			>
 				{ children... }
 			</div>

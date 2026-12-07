@@ -69,22 +69,27 @@ func title(ctx context.Context, p *sitemodels.SiteSummaryPeriod) string {
 }
 
 // next is the path of the report after p, whose last day is last: for a week or fortnight its ReportDays after, or to
-// today when fewer are over, and for a day or month the one after its end; "" after today's
-func next(report string, p *sitemodels.SiteSummaryPeriod, last time.Time) string {
+// today when fewer are over, and for a day or month the one after its end; "" after today's, the day of now
+func next(report string, p *sitemodels.SiteSummaryPeriod, last, now time.Time) string {
 	end := last.AddDate(0, 0, 1)
-	today := time.Now().In(last.Location()).Format(time.DateOnly)
+	today := now.In(last.Location()).Format(time.DateOnly)
 	if n, ok := sitemodels.ReportDays[p.Period]; ok && last.Format(time.DateOnly) < today {
 		if end = last.AddDate(0, 0, n); end.Format(time.DateOnly) > today {
-			end = time.Now().In(last.Location())
+			end = now.In(last.Location())
 		}
 	}
-	return link(report, p.Period, end)
+	return linkAt(report, p.Period, end, now)
 }
 
 // link is the path of the report, as agp, of period with date in it, from today back a year, or "" for one out of that
 // range
 func link(report, period string, date time.Time) string {
-	now := time.Now().In(date.Location())
+	return linkAt(report, period, date, time.Now())
+}
+
+// linkAt is link with today the day of now
+func linkAt(report, period string, date, now time.Time) string {
+	now = now.In(date.Location())
 	if day := date.Format(time.DateOnly); day <= now.Format(time.DateOnly) && day >= now.AddDate(0, 0, -366).Format(time.DateOnly) {
 		return "/reports/" + report + "/" + period + "-" + day
 	}
@@ -97,7 +102,7 @@ templ periodHeader(report, name string, p *sitemodels.SiteSummaryPeriod) {
 	{{ first, last := days(ctx, p) }}
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		@periodNav(name, "site--reports", "site--reports--title", title(ctx, p), link(report, p.Period, first.AddDate(0, 0, -1)),
-			next(report, p, time.UnixMilli(p.End).In(first.Location()).AddDate(0, 0, -1)), p.Period)
+			next(report, p, time.UnixMilli(p.End).In(first.Location()).AddDate(0, 0, -1), time.Now()), p.Period)
 		<div class="segmented">
 			for _, kind := range periodsOf(report) {
 				@nav.Toggle("site--reports--period-"+kind.Period, link(report, kind.Period, last), button.SizeSm, kind.Period == p.Period) {

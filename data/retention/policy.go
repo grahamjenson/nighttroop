@@ -1,5 +1,6 @@
 // Package retention is how a site's old data becomes small without the person losing what they look back for. See
-// docs/retention.md. Only glucose is packaged yet (data/db/package.go); the other policies are the plan.
+// docs/retention.md. Glucose, events, treatments and device statuses are packaged (packageDays in data/db/package.go).
+// The alarm machines are not in the site DB, but in the alarms DB, which keeps each transition 90 days (docs/alarms.md).
 //
 // A site's data is in two forms. Hot rows are what the tables hold: one row a record, indexed, as the apps sent it,
 // for the days the apps and pages read row by row. A cold day is everything of one kind for one UTC day in one row
@@ -51,11 +52,15 @@ type Series struct {
 	Step time.Duration
 	// Scale is what a value is multiplied by to be kept as a whole number: 1 keeps whole mg/dL, 100 keeps 0.01 U
 	Scale float64
-	// Sum is whether a step holds the total of its rows (insulin delivered); else it holds the newest (glucose)
+	// Sum is whether a step holds the total of its rows (insulin delivered); else it holds the newest (glucose). It is
+	// documentation: no code reads it. The code that packages each series does the sum or takes the newest.
 	Sum bool
 }
 
-// Policy is what packaging a day does with one table's rows of that day
+// Policy is what packaging a day does with one table's rows of that day. Only Keep drives code: eventOf in
+// data/db/package_events.go keeps those columns. Shape, Series and Lost are documentation that
+// TestEveryTableHasAPolicy checks. Where is documentation only: the filter that runs is eventSources in
+// data/db/package_events.go.
 type Policy struct {
 	// Shape is the form most of its rows take. A table can give both: its Series, and the rows in Keep as events.
 	Shape Shape
@@ -105,14 +110,6 @@ const (
 // EventsKind is the kind of the cold day that holds a day's events
 const EventsKind = "events"
 
-// AlarmEventsKind is the kind of the cold day that holds a day's alarm events: its own, so the alarms of a day take no
-// room from what a person did in it
-const AlarmEventsKind = "alarm_events"
-
-// AlarmEventsHotDays is how many days an alarm event is a row, as a device status is, or the site's hot days when
-// they are fewer
-const AlarmEventsHotDays = 7
-
 // who, when and why are what every event keeps
 var common = []string{"id", "occurred_at", "utc_offset_minutes", "notes", "reason", "created_by_identity_name"}
 
@@ -144,9 +141,6 @@ var Policies = map[string]Policy{
 	"event_groups": {Shape: EventsShape, Keep: keep("group_type", "entered_by", "duration_minutes", "duration_ms", "sensor_code", "transmitter_id",
 		"mode", "auto_forced", "reasons", "original_duration_ms"),
 		Lost: "The app's own IDs of a treatment (uuid, sent_hash, pump_id, sync_identifier) and its bolus calculator. A group's kept columns move onto its event; a group with no event (a site change) is an event."},
-	// An alarm event has no person's notes, so it keeps its own columns, all of them but when it was last written
-	"alarm_events": {Shape: EventsShape, Keep: []string{"id", "occurred_at", "identity_id", "alarm_type", "kind", "duration_ms", "details_json"},
-		Lost: "Nothing, unless a day has more alarm events than a cold day holds: then the pushes first, then the events of the quieter alarms."},
 	"device_reports": {Shape: SeriesShape,
 		Series: []Series{IOB, IOBBasal, COB, PumpReservoir, PumpBattery, PhoneBattery, PumpSuspended},
 		Lost:   "The loop's reasons and predictions, and each report."},

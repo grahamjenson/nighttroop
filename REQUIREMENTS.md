@@ -64,11 +64,11 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 #### First control admin
 
-- Production with no control admin does not start, and says what to do, unless `ALLOW_SETUP=true`. Test: start
-  production with an empty `DATA_DIR`. It exits with `ALLOW_SETUP is not true`. A second start exits the same.
-  - With `ALLOW_SETUP=true` it starts in setup. After setup, a start logs a warning to remove `ALLOW_SETUP`.
-  - With S3 and a replica of the control DB, an empty `DATA_DIR` is restored, and the server starts set up.
-  - With a site DB in `DATA_DIR` and no control admin, it does not start, with `ALLOW_SETUP=true` too.
+- Production does not start without `S3_URL`, and says so. Staging, development and test can start without it.
+- Production with an empty `DATA_DIR` restores the control DB from its replica in S3, and starts set up.
+  - If S3 has no replica, the server is new: it starts in setup. There is no setting to permit setup.
+  - With a site DB in `DATA_DIR` and no control admin, it does not start, and says what to do. A second start exits
+    the same. It replicates nothing.
   - A server with a control admin always starts. Development, test and staging are never refused.
 - With no control admin, every page goes to `control.<host>/setup`, the APIs reply "not set up", and only the health
   and readiness checks work.
@@ -99,13 +99,23 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 #### Production deploy (Fly.io)
 
+- Production is one server for each datacenter. Each server is an environment, with its own Fly app, host, DBs and
+  sites.
+  - The name of an environment is its Fly region and a number. Its config is
+    `docs/deploy/prod_flyio/<environment>.fly.toml`.
+  - Its Fly app is `nighttroop-<environment>`, and its host is `<environment>.nighttroop.nz`. A test fails if not.
+  - `syd01` is in Sydney, at `syd01.nighttroop.nz`. The public can create 1000 sites on it (`MAX_SITES`).
 - The Deploy production workflow deploys a pushed version tag (`v1.2.3`), or a tag named in a manual run from `main`.
-  - It does nothing without the repository variable `PRODUCTION_FLYIO_APP`.
-  - It uses only the secret `PRODUCTION_FLY_API_TOKEN`, never staging's `FLY_API_TOKEN`.
+  - It does nothing without the repository variable `PRODUCTION_FLYIO_ENVIRONMENTS`, a JSON list such as `["syd01"]`.
+  - It deploys to one environment after another, in the order of the list. If a deploy fails, it does not deploy
+    to the environments after it.
+  - It refuses an environment with no config, or whose config has another app.
+  - It uses only the secret `PRODUCTION_FLY_API_TOKEN` of the GitHub environment `production-<environment>`, never
+    staging's `FLY_API_TOKEN`.
   - It refuses a tag whose commit is not on `main`, or has no CI run on `main` that passed.
   - It refuses a `fly.toml` with a `CHANGE_ME` value, and an app without the `KEY_SETS` and `S3_*` secrets.
-  - One deploy runs at a time.
-  - It builds the image with the tag as its version, and never sets `ALLOW_SETUP`.
+  - One deploy of an environment runs at a time.
+  - It builds the image with the tag as its version.
   - After the deploy it fails unless `/health` is ok, `/ready` says `ok` with the version of the tag, the jobs
     running and S3 ok, the public page and control sign in page answer, the site and
     Nightscout API wildcard certificates are valid, and Fly has exactly one machine, started.
@@ -491,8 +501,15 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - An ID that is not a number matches no row. A blank ID matches all rows.
   - The details of an event, error or log show **Identity** (the name) and **Identity ID** or **Control admin ID**.
 - Logs waiting to be written are capped at 1 MB. Past that, they are dropped and the logs say how many.
+- The `TrimLogsDB` job deletes old logs, events and errors, as often as `UPKEEP_INTERVAL_IN_SECONDS`:
+  - It keeps the newest `LOGS_DB_MAX_ROWS_PER_TABLE` rows of each (100,000), all sites together.
+  - It deletes a row older than `LOGS_DB_MAX_DAYS` days (90). The age of an event is from when it started.
 - Request logs and Sentry show `REDACTED` for the query's `token`, `secret`, Socket.IO `sid`, and the `key` of an
   emailed link (recover a control password, verify an email).
+  - The `Referer` of a request shows `REDACTED` for the same credentials. Each file that a page loads sends the
+    address of the page as its `Referer`.
+- The log of a Nightscout query that has a parameter more than once shows the name of the parameter and how many, not
+  its values. The log of the parameters that are not recognized does not show `secret`.
 - The log of a request refused before its router (server busy, site unavailable, country not allowed) or of a
   Nightscout 404 shows `REDACTED` for the token at the end of a `/authorization/request/` path.
 
@@ -620,6 +637,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 - Site Banners (user menu) lists every banner, newest first: its message, how it is shown, its sites and when it
   expires. A banner is a message for sites to show at the top of their pages until it expires.
+  - If there is no banner, the list shows **No banners.** The line goes when a banner is added, and shows again
+    when the last banner is deleted.
 - An admin adds a banner: a message, **Information** or **Warning**, the IDs of its sites, and its days.
   - With no site IDs, the banner is for every site.
   - Site IDs have commas or spaces between. A site ID given two times is kept one time.
@@ -672,8 +691,12 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 ### Sent emails
 
-- Sent Emails (user menu) lists the last 50 emails the server sent, newest first, read from the Resend API: the
-  verification links and the emails to sites.
+- Sent Emails (user menu) lists the emails the server sent, newest first, 50 on a page, read from the Resend API:
+  the verification links and the emails to sites.
+  - If Resend has older emails, **Older** shows the page of the emails older than the last email of the page
+    (`GET /sent-emails?after={id}`). The last page has no **Older**.
+  - A page that is not the first has **Newest**, which shows the first page.
+  - If `after` is not shaped as the ID of an email, the list is 404.
 - Each email shows when it was sent, its subject, its status from Resend (example: `delivered`, `bounced`), its site
   and its address.
   - The site is a link to the site's page. It shows when a live site has that address as its email. If not, it shows `-`.
@@ -1029,7 +1052,12 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 #### Alarm periods
 
-- One thin bar below the times of the graph's axis shows when the condition of an alarm was true in the graph's time.
+- One thin bar below the times of the graph's axis shows the alarm periods of the graph's time.
+  - The period of an alarm that is on is a time that the alarm check found the alarm active. It is from the
+    `alarm_transitions` of the signed in identity. See "Alarm transitions".
+  - Thus readings that arrive late, after the time that they are of, do not make a period of an alarm that is on.
+  - If the alarms DB is empty after a deploy, the alarms that are on have no periods before it.
+  - The period of an alarm that is off is a time that its condition was true, with the settings of the identity now.
   - A part of the bar is below its time on the graph, on a laptop and on a phone.
   - If no condition was true, the bar does not show.
   - The device battery alarm with no device is not on the bar.
@@ -1044,20 +1072,17 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - The tooltip of a time lists each alarm whose condition was true then, the most important first: its colour, its
   name, how long the period was, and its start and end. For an alarm that is off, "(off)" follows the name.
   - An alarm that the bar does not show at that time, because a more important alarm is over it, is in the tooltip.
-- A part of a period is quiet while the louder alarm that quiets the alarm is on and its condition was true too.
+- A part of a period is quiet while the alarm check had the alarm `quiet`: the louder alarm that quiets it was active.
   - The rule is that of the alarm check: the urgent low quiets the low, the low quiets the low predicted, and the
     urgent high quiets the high.
   - An alarm that is off is not quiet, and quiets no alarm.
   - At a time in a quiet part, the alarm's line in the tooltip has a lighter colour, and ends with the start and end
     of that part and the louder alarm's name, as ", quiet 14:05–14:20 (Urgent low)".
   - The bar does not change: the louder alarm is over the quiet part.
-- A part of a period is snoozed while the signed in identity had the alarm snoozed.
-  - The snoozes are the `snoozed` events of the identity in the site's alarm events. See "Alarm events".
-  - A snoozed part starts when the identity snoozed the alarm (`occurred_at`). It ends when the snooze ends
-    (`occurred_at` plus `duration_ms`), or when the period ends.
-  - A snooze made during another snooze of the alarm replaces it: the two are one snoozed part.
+- A part of a period is snoozed while the alarm check had the alarm `snoozed` for the signed in identity.
+  - It starts at the first check after the identity snoozed the alarm. It ends when the snooze ends, when the period
+    ends, or when the alarm becomes quiet.
   - The snooze of one identity does not show for another identity.
-  - A snooze made before snoozes were recorded does not show.
   - On the bar, a snoozed part is a part of its own, in the alarm's colour made lighter.
   - At a time in a snoozed part, the alarm's line in the tooltip has a lighter colour, and ends with the start and end
     of that part, as ", snoozed 23:52–00:22".
@@ -1072,8 +1097,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   `from` and `to` in milliseconds.
   - Each period has `quiet`: its quiet parts, each with `from`, `to`, and `by`, the `type` of the louder alarm.
   - Each period has `snoozed`: its snoozed parts, each with `from` and `to`.
-- The summary reads the alarm events one time for all the alarms: those of the identity, from 24 hours, the longest
-  snooze, before its start.
+- The summary reads the snooze transitions one time for all the alarms: those of the identity, from 24 hours, the
+  longest snooze, before its start.
 - The summary reads the readings and device statuses for the periods one time each, and only if a rule uses them.
 
 #### Periods and time in range
@@ -1279,9 +1304,10 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
 - A record with no reason is not counted. "Records with no reason" shows how many the period has, with a link to
   the Review page.
 - An alarm that started and a snooze are each counted beside the interventions. A person must act on each of them.
-  - The alarms are the `alarm` events, and the snoozes the `snoozed` events, of the signed in identity in the
-    site's alarm events. See "Alarm events".
-  - An alarm of each type is counted, on the day and in the hour that it started. A `pushed` event is not counted.
+  - The alarms are the alarm transitions of the signed in identity with the reason `rule` to a state that is not
+    `inactive`. The snoozes are its `snoozed` snooze transitions. See "Alarm transitions".
+  - A transition is kept for 90 days. Thus a period that starts more than 90 days ago counts fewer alarms and snoozes.
+  - An alarm of each type is counted, on the day and in the hour that it started. A repeat is not counted.
   - The alarms and snoozes of one identity do not show for another identity.
   - They are not in **Where interventions come back** or **Each intervention**.
 - **Interventions and time in range** shows, as the AGP report's metrics:
@@ -1939,6 +1965,9 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - Copies the current profile store when Nightscout profiles change, however long ago it started. An edit in the
   Nightscout profile editor replaces the copy, whoever saved it, whatever its uploader's identifier (for example
   AAPS). A new one is added beside it.
+- URL refused on save, on a host that is `nighttroop.nz` or ends in `.nighttroop.nz`, with capitals or a trailing
+  dot too. Each Nighttroop server is under that domain, and two sites that sync from each other copy each record
+  in a circle.
 - URL refused on save and on connect, on:
   - This server's host.
   - Private, local or shared (carrier-grade NAT, Tailscale) addresses.
@@ -1962,6 +1991,13 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
   - A switch that is changed sets the alarm to On or to Off. The alarm does not follow the level above after that.
   - While an alarm is off in a column, its other settings in that column are dimmed. They can still be changed.
     They are not dimmed as soon as the switch is turned on.
+- "Wake When Urgent", in the Snoozes section of the alarms page, is off by default. If it is on, an urgent alarm
+  that starts ends the snoozes of its side, low or high. See "Alarm transitions".
+- "Push Notifications", in the Pushes section of the alarms page, is on by default. If it is off, no app that the
+  identity registered gets a push of its alarms. Its alarms still alert and notify its clients. See "Alarm pushes".
+- The server checks a site's alarms at once after a glucose reading, a device status or a snooze, and each minute
+  while an alarm is on (see "Alarm checks").
+- A snooze stops the alarm alerting at its check, for the identity's other clients too.
 - The condition of each alarm is a SugarQL rule (`docs/sugarql.md`, "Alarms"). An alarm is active while its rule is
   true.
   - A setting that is not a value its rule can have is an error of the check, not an alarm that stays quiet.
@@ -2014,93 +2050,101 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - The alarms page says that every alarm is off until it is turned on, and that an alarm that goes off shows in a
   banner at the top of every page, where it can be snoozed for 30 minutes.
 
-#### Alarm events
+#### Alarm transitions
 
-The site's DB records what happens to each alarm of each identity, in `alarm_events`. See `docs/retention.md`,
-"Alarm events".
+Each alarm of each identity is a state machine, and so is its snooze. See `docs/alarms.md`.
 
-- An event has when it started (`occurred_at`) and how long it lasted (`duration_ms`). There are 3 kinds:
-  - `alarm`: the alarm was active from `occurred_at` for `duration_ms`.
-  - `snoozed`: the identity had the alarm snoozed from `occurred_at` for `duration_ms`.
-  - `pushed`: the server pushed the alarm at `occurred_at`. It has no `duration_ms`.
-- When the alarm check finds that an alarm of an identity became active, it records one `alarm` event.
-  - The event has the identity, the alarm, the time the alarm became active, the alarm's rule as text, and the
-    value of each variable of the rule. The values are the settings in effect for that identity then.
-  - Example: `last(glucose) < $urgent_low` with `urgent_low` 56.
-  - The event has no `duration_ms` while the alarm is active: it is open.
-- When the alarm stops being active, the check closes that event: it sets `duration_ms` to the time the alarm was
-  active. It writes no second event.
-  - The close is one update. The check does not read the event.
-  - An alarm that its identity turned off while it was active is closed too, at the check that finds it.
-  - The alarm of an identity that is disabled is closed too, at the check that finds it.
-- A check that finds an alarm as it was writes nothing and reads no alarm event. A repeat, and a change of whether
-  the alarm alerts, write nothing.
-- The cleanup closes an `alarm` event that stayed open while its alarm was not active.
-  - An event stays open if the server stops while the alarm is active, or if the close fails.
-  - When an alarm starts, the check first closes each open event of that identity and that alarm. Their end is the
-    start of the new event. This is one update, with no read.
-  - At the first check of a site after the server starts, the check reads the site's open events. It closes each
-    event whose alarm is not active. Its end is the time of that check.
-  - After a check of a site fails, the next check of the site that does not fail does the same.
-  - An event that the cleanup closed has `"closed":"cleanup"` in `details_json`. Its end is not exact: it is the
-    first time the server knew that the alarm was not active.
-  - An alarm that lasts more than 366 days is recorded as 366 days.
-- Each identity has its own events. Two identities with different settings can have different events for the same
-  glucose.
-- If the event cannot be written, the check gives the error, and the identity is notified as before.
-- When an identity snoozes an alarm, the site records one `snoozed` event for that identity and that alarm.
-  - The event has the time of the snooze, and how long the snooze is (`duration_ms`).
-  - A snooze replaces the snooze before it of the same identity and alarm. If that snooze has not ended, the site
-    sets its `duration_ms` to end at the new snooze.
-  - No other thing ends a snooze before its time: not the alarm when it stops, and not a louder alarm. A louder
-    alarm makes the alarm quiet, which is not a snooze.
-  - The Snooze button of the alarm banner (`DELETE /data/alarms/{type}`) records one event.
-  - A Nightscout ack (`/api/v1/notifications/ack`, or the `ack` of the `/alarm` socket) records one event for each
-    alarm that it snoozes.
-  - If the event cannot be written, the alarm is snoozed all the same, and the server logs an error.
+- The alarms DB keeps each machine's state (`alarms`, `snoozes`) and each state it was in (`alarm_transitions`,
+  `snooze_transitions`), with the site of each row. It is not the site's DB.
+  - The alarms DB is on disk, and is not backed up. If it does not open, the server makes it again, empty.
+  - A restore of a site does not change its machines.
+- An alarm machine is `inactive`, `alerting`, `snoozed` or `quiet`.
+  - `alerting`: the rule is true, and nothing stops it.
+  - `snoozed`: the rule is true, and the identity snoozed the alarm.
+  - `quiet`: the rule is true, and the louder alarm that quiets it is active too.
+- A snooze machine is `awake` or `snoozed`. A `snoozed` snooze has an `until`.
+- A transition has the state, the reason, when it started (`occurred_at`) and when it ended (`ended_at`).
+  - A transition closes the machine's open transition and opens a new one with no `ended_at`.
+  - The machine's row and its transitions are written in one transaction.
+- The reasons of an alarm transition:
+  - `rule`: the rule became true, or false.
+  - `off`: the alarm, or its identity, was turned off while the alarm was active.
+  - `snooze`: a snooze started or ended.
+  - `louder`: the louder alarm started or stopped.
+  - `repeat`: an `alerting` alarm notified again. This is the only transition to the same state.
+- The reasons of a snooze transition: `site` and `nightscout` to `snoozed`; `expired` and `woken` to `awake`.
+- A transition from `inactive` has `details_json`: the alarm's rule as text, and the value of each variable of the
+  rule. Example: `last(glucose) < $urgent_low` with `urgent_low` 56.
+- A transition that pushes has `push_notification_json`. See "Alarm pushes".
+- If a JSON value is more than 2048 bytes, the transition is written without it.
+- A check that finds each machine as it was writes nothing.
+- An alarm that its identity turned off while it was active goes to `inactive` (`off`), and clears.
+- The alarm of an identity that is disabled goes to `inactive` (`off`), with no push.
+- Each identity has its own machines. Two identities with different settings can have different transitions for the
+  same glucose.
+- When an identity snoozes an alarm, its snooze machine goes to `snoozed` at once, in its own transaction.
+  - The snooze is at most 24 hours.
+  - A snooze replaces the snooze before it of the same identity and alarm, which then ends.
+  - The Snooze button of the alarm banner (`DELETE /data/alarms/{type}`) snoozes one alarm (`site`).
+  - A Nightscout ack (`/api/v1/notifications/ack`, or the `ack` of the `/alarm` socket) snoozes each alarm that it
+    acks (`nightscout`).
+  - The checker then moves the alarm to `snoozed`, some milliseconds later.
   - The `alarm_snoozed` event of Logs & Events does not change.
-- Each alarm push records one `pushed` event. See "Alarm pushes".
+- A snooze ends at its `until` (`expired`).
+- If "Wake When Urgent" is on, an urgent alarm that starts ends the snoozes of its side (`woken`).
+  - The low side: urgent low, low, low predicted, fast drop. The high side: urgent high, high, fast rise.
+  - It ends only the snoozes made before the urgent alarm became active.
 - The summary shows the snoozes of the signed in identity. See "Alarm periods".
-- The Alarm Events page shows the events of every identity to an admin. See "Alarm Events page".
-- The Interventions report counts the `alarm` and `snoozed` events of the signed in identity. See "Interventions
-  report".
-- No page and no API shows the other events yet, but Cold Storage, to an admin, after their day is packaged.
-- An alarm event is a row for 7 days. If `RETENTION_HOT_DAYS` is less than 7, it is a row for that number of days.
-  - An open `alarm` event is a row until it is closed, for any number of days.
-- An event is of the UTC day that it started in.
-- After each UTC day ends, the server packages the day's alarm events into one `cold_days` row of the kind
-  `alarm_events`, the oldest first. This is not the day's `events` cold day.
-  - When an event of a day changes, the server packages that day again.
-- Unless `RETENTION_DELETE_ROWS` is `false`, the server then deletes the rows older than those days. It deletes
-  only a row whose cold day was written after the row was last written, and never an open `alarm` event.
-  - When an open event older than those days is closed, its cold day keeps its other events, and has the event as
-    closed. Then the row is deleted.
-- If a day has more alarm events than a cold day holds (16 KB packed), the cold day keeps the most important, as
-  many as fit, and says how many it does not have (`dropped`). The server logs a warning.
-  - The order: the `alarm` and `snoozed` events, those of the loudest alarm first, in the order of the alarm
-    banner; then the `pushed` events.
-  - In one group, the oldest are kept first.
-- A read of the alarm events of a time range gives the rows and the events of the cold days, each one time, the
-  newest first, for the site or for one identity. It gives at most 1000.
-  - The events are those that started in the time range.
-  - A cold day written before events had `duration_ms` has events of other kinds. The read does not give them.
+- The Alarm Events page shows the transitions of every identity to an admin. See "Alarm Events page".
+- The Interventions report counts the alarms that started and the snoozes of the signed in identity. See
+  "Interventions report".
+- A transition is kept for 90 days from when it started. Then the `TrimAlarmTransitions` job deletes it, as often as
+  `UPKEEP_INTERVAL_IN_SECONDS`.
+  - An open transition is kept until it is closed, for any number of days.
+  - The transitions are not packaged into cold days.
+- When a site is deleted, its machines and transitions are deleted.
+- When an identity is deleted, its machines and transitions are deleted. This includes the identity that a site
+  recovery removes because it has the name of the admin. The Alarm Events page does not show them.
+- A read of the transitions of a time range gives the newest first, for the site or for one identity. It gives at
+  most 1000.
+  - The transitions are those that started in the time range.
+
+#### Alarm checks
+
+- Each 5 seconds, the `CheckAlarmsOfNewReadings` job checks each site with a new glucose reading, a new device
+  status or a new snooze since the last check.
+- A new glucose reading, a new device status or a snooze starts a check at once, with no job, when the server's
+  background jobs run. Thus an alarm starts with the reading that sets it off, and a snoozed alarm stops alerting on
+  each client of the identity, and stops its pushes, at once. Many changes during a check make one more check.
+- Each minute, the `CheckAlarms` job checks those sites, each live site with an alarm on, and each site with a machine
+  that is not `inactive` or `awake`. It finds them with one query of the control DB and one of the alarms DB.
+  - Thus a repeat, the end of a snooze, a change of settings, and a rule that becomes true with no new data (no data)
+    occur in at most 1 minute.
+- One check runs at a time. It checks one site on each CPU core at a time. A check that fails is logged. The next
+  check of the site tries again.
+- The alarms of a site that is not live go to `inactive` (`off`), with no push.
+- A machine in a state that the code does not know is `inactive` or `awake`. The check moves it on from there.
+- The alarms DB is not backed up, so it can be empty after a deploy. Then the next check starts each active alarm
+  again, and pushes `started` again. The snoozes are lost.
 
 #### Alarm Events page
 
 - Alarm Events is a Data page: a side tab under **Storage**, after Cold Storage. The page search also finds it.
 - It is for a site's admins. Other identities do not see its tab (403 from the API).
 - It is at `/data/alarm-events`.
-- It lists the alarm events of every identity of the site in a table, the newest first.
-- Each row shows the time it started, the name of the identity, the alarm (example: `urgent_high`), the kind
-  (`alarm`, `snoozed` or `pushed`), its duration, and the details as JSON.
-  - An alarm that is still active, and a push, show no duration.
+- It lists the alarm and snooze transitions of every identity of the site in a table, the newest first.
+- Each row shows the time it started, the name of the identity, the alarm (example: `urgent_high`), the machine and
+  its state (example: `alarm alerting`, `snooze snoozed`), the reason, its duration, and the details.
+  - A transition that is still open shows no duration.
+  - The details are the rule and its values, the push and when it was sent, and the `until` of a snooze.
   - If the site no longer has the identity, the row shows the ID of the identity.
-- It shows the rows and the events of the cold days, each one time.
-- It shows 50 events. The pager moves through them (`limit`, at most 1000, and `skip`).
-- It pages through the newest 1000 events. After them, a page is empty.
-- If the site has no alarm event, the page says so.
-- As JSON, it gives the same events, each with `identity_name`, `duration_ms` and `details`.
-- The page is read only. There is no API to create, change or delete an alarm event.
+- It shows the transitions of the last 90 days.
+- It shows 50 transitions. The pager moves through them (`limit`, at most 1000, and `skip`).
+- It pages through the newest 1000 transitions of each machine. After them, a page is empty.
+- If the site has no transition, the page says so.
+- As JSON, it gives the same transitions, each with `identity_name`, `machine`, `state`, `reason`, `ended_at` and
+  `details`.
+- The page is read only. There is no API to create, change or delete a transition.
 
 #### Alarm pushes
 
@@ -2112,21 +2156,35 @@ registrations".
 - Only the apps that show notifications get alarm pushes: `loopfollow` and `t1dcarer`. `loop` and `trio` get none,
   because they read a push as a remote command.
 - Only the identity's own registrations get its alarms. An identity with the alarm off gets none.
+- An identity with "Push Notifications" (`notifications_enabled`) off gets no alarm push on any app. It is one
+  setting for all the identity's apps. The transition keeps its `push_notification_json`, with no sends.
 - A snoozed alarm, an alarm that a louder alarm quiets, and a disabled identity get no push.
 - The title is the name of the alarm, as the banner has it (for example "Urgent low"). The body says that the alarm
   started, is still active, or cleared, and the site. A cleared alarm has the title "Urgent low cleared".
+- The body of a push of a glucose alarm starts with the newest glucose reading of the check that pushed, in the
+  identity's units: "Glucose 2.8 mmol/L. The alarm started on alice." The no data and device battery alarms have no
+  reading. The transition's `push_notification_json` has the reading as `reading_mgdl`.
 - Each push of one alarm, from its start to its clear, has the same collapse ID. Thus the device shows a repeat, and
   then "cleared", in the place of the notification before it. The alarm's next start has a new collapse ID.
   - The collapse ID is 32 hex characters, made from the site, the identity, the alarm and when it became active.
   - APNs gets it as the `apns-collapse-id` header. FCM gets it as `android.collapse_key` and the notification `tag`.
+- The `started` and `repeated` pushes of urgent low, urgent high, low and predicted low are critical alerts. A
+  critical alert sounds in silent mode and in a Focus. A `cleared` push and the pushes of the other alarms are usual
+  alerts.
+  - APNs gets `interruption-level` `critical` and the sound `{"critical":1,"name":"default","volume":1.0}`. iOS
+    sounds it through silent mode only if Apple gave the app the critical alerts entitlement. If not, it is a usual
+    alert.
+  - FCM gets `android.priority` `HIGH`, and the notification `notification_priority` `PRIORITY_MAX` and
+    `default_sound` `true`.
 - It uses the site's push credential for the app, else the server's. With none, nothing is sent and nothing is
-  recorded.
+  recorded but the transition's `push_notification_json`.
 - Alarm pushes use the site's push limit as test pushes do: they leave half of `SITE_PUSH_PER_MINUTE_BURST` for the
   site's Loop remote commands. If only that half is left, the alarm push is not sent.
-- Each push records one `pushed` alarm event at the time of the notification, with no `duration_ms`. Its
-  `details_json` has the registration (`registration_id`, `app`, never the token), `notification` (`started`,
-  `repeated` or `cleared`), `collapse_id` and, if it was not sent, `error`.
-  - Example: `{"registration_id":1,"app":"t1dcarer","notification":"started","collapse_id":"470804ba149d6a75795ffc964143f625"}`.
+- The transition that pushes is written with `push_notification_json`: `notification` (`started`, `repeated` or
+  `cleared`) and `collapse_id`.
+- After the push is sent, the transition gets `push_notification_at`, and `sends` in `push_notification_json`: each
+  registration (`registration_id`, `app`, never the token) and, if it was not sent, `error`.
+  - Example: `{"notification":"started","collapse_id":"470804ba149d6a75795ffc964143f625","sends":[{"registration_id":1,"app":"t1dcarer"}]}`.
   - A push that the push limit refuses has the `error` "the site's push limit is reached".
 - A push that fails is recorded with its error, logged, and not sent again. The registration also keeps the error.
 - Pushes are sent after the check, apart from it. A slow or failing push service does not delay or fail a check.
@@ -2145,6 +2203,8 @@ registrations".
 - The settings of the site and of each identity are stored as one versioned document each. A stored value that is
   out of its range, or of the wrong type, is not used: the site's value, then the fallback, shows. The other
   settings of the document are used.
+  - A document is at most 16384 bytes. Every setting set, each as long as it can be, is less than 2048 bytes.
+  - A stored document over 16384 bytes is not read: the site's values, then the fallbacks, show.
 - An admin sees two columns, on General and on Alarms. Under its title, **Site** says "For everyone on this site"
   and **Yours** says "For you only".
 - Each column has its own Save button:
@@ -2235,6 +2295,8 @@ registrations".
   failed" prefix.
 - The toast shows the reason in the page's language. The API's message stays in English.
 - Toasts show above an open modal, so its form's errors can be read and their links clicked.
+- A refused Delete or Remove shows an error toast, and its page stays as it was: a connector's Delete, and the
+  Remove of a passkey and of the email on My Account.
 
 #### Sign in events
 
@@ -2829,6 +2891,11 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
   - Other entries with a problem (e.g. unknown `type`): as the v1 batch rule.
 - Device status: an uploader battery that is not a number is left out, and the site's client errors show it.
   `uploader.battery` is the uploader battery.
+- Device status: a loop status (`openaps` or `loop`) is kept as sent up to 16384 characters. The largest that an app
+  sends is about 8200 characters (AAPS, with a suggested and an enacted result).
+  - If a loop status is over 16384 characters, one field of it is left out, if that is sufficient.
+  - If not, the loop status is left out, with its IOB and COB. The rest of the device status is kept.
+  - The site's client errors show what was left out.
 
 ### Nightscout API: device statuses
 
@@ -2981,7 +3048,7 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
 
 #### S3
 
-- Without `S3_URL`: no restore on start and no backups.
+- Without `S3_URL`: no restore on start and no backups. Production does not start without it.
 - With `S3_URL`:
   - If no test upload works for about 30 seconds, and the control DB is not on the server, the server does not start.
   - If no test upload works for about 30 seconds, and the control DB is on the server, the server starts without S3:
@@ -3485,8 +3552,11 @@ device statuses harder:
   Past either: 429.
 - A Nightscout API delete of a treatment or entry type deletes at most 1000, newest first, and says how many.
 - A body over `MAX_REQUEST_BODY_BYTES`: 413. With no length given, reading stops at the limit and it is a bad body.
+- A body up to `MAX_REQUEST_BODY_BYTES` is read in full on each router. Example: a v1 upload of 5000 readings (about
+  1 MB) stores all 5000.
 - A form field name with dots, as `a.b`, nests to 8 levels at most. Dots after the 8th level stay in the last name.
-- A site DB uploaded to the control site (`POST /sites/{id}/db`) can be up to 512 MB.
+- A site DB uploaded to the control site (`POST /sites/{id}/db`) can be up to 512 MB. A site DB larger than
+  `MAX_REQUEST_BODY_BYTES` uploads, and the site has its data.
 - Headers over 64 KiB: 431.
 
 #### Security headers
@@ -3524,12 +3594,17 @@ device statuses harder:
     another app, it is given with no `deviceToken`, and its changes show each number as it was sent.
   - A device status has the loop name `openaps` or `loop`, or none. If a row has another loop name, the Nightscout API
     gives it with no `openaps` and no `loop`.
-  - An alarm event has a kind (`alarm`, `snoozed`, `pushed`) and an alarm type the code knows. If a row has another
-    kind, a read of the alarm events does not give it.
+  - A glucose reading has the type `sgv`, `mbg` or `treatment`. `POST /data/glucose` with another type returns 400,
+    and a connector's sync does not keep a reading of another type. If a row has another type:
+    - The Glucose page shows the row with its type as it is stored.
+    - The summary, the graphs, the alarms and the cold days of glucose do not read the row as glucose.
+    - The Nightscout API gives the row as an entry of its type with no `sgv` and no `mbg`.
+  - An alarm and snooze machine has an alarm type the code knows. If a row has another alarm type, the checker does
+    not read it.
   - Push Credentials and Push Devices have a provider (`apns`, `fcm`). Another provider is refused (400). If a row has
     another provider, no push is sent, and the push fails with an error.
-  - The live DB does not list the alarm types or the connection kinds. The site API snoozes only an active alarm
-    (404 for another).
+  - The alarms DB does not list the alarm types, and the live DB does not list the connection kinds. The site API
+    snoozes only an active alarm (404 for another).
 - A Caregiver device is for a carer's or follower's app, such as LoopFollow, Nightguard or T1D Carer. On the
   Nightscout API:
   - It reads everything.

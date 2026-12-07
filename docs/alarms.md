@@ -1,0 +1,189 @@
+# Alarms
+
+This page is the design of the alarms. Each alarm of each identity is a state machine. Each snooze of each identity
+is a state machine too. The two kinds of machine use the same terms and the same rules.
+
+The code is in `utils/alarms` (the machines, with no I/O), `data/db/alarms.go` (the tables) and
+`background/check_alarms` (the checker).
+
+## Terms
+
+| Term | Meaning |
+|---|---|
+| Rule | The SugarQL condition of an alarm (`docs/sugarql.md`). The alarm is active while its rule is true. |
+| Machine | One alarm, or one snooze, of one identity and one alarm type. |
+| State | Where a machine is now. A machine is in one state at a time. |
+| Transition | A change of state. It closes the open record of the machine and opens a new record. |
+| Reason | Why a transition occurred. Each record has the reason it was opened. |
+| Side effect | Work that a transition starts after it is committed, such as a push. |
+
+## Machines
+
+### Alarm machine
+
+Each alarm type of each identity has one alarm machine. All alarm types (`alarms.Types`) use the same machine.
+
+| State | Meaning |
+|---|---|
+| `inactive` | The rule is false, or the alarm is off. |
+| `alerting` | The rule is true, and nothing stops the alarm. The identity hears it. |
+| `snoozed` | The rule is true, and the identity snoozed the alarm. |
+| `quiet` | The rule is true, and a louder alarm is active too (`QuietedBy`). |
+
+The state of an alarm with a true rule is the first that applies: `quiet`, `snoozed`, `alerting`.
+
+| Reason | Transitions |
+|---|---|
+| `rule` | `inactive` to an active state, and an active state to `inactive`. |
+| `off` | An active state to `inactive`, because the alarm or the identity was turned off. |
+| `snooze` | Between `alerting` and `snoozed`, when a snooze starts or ends. |
+| `louder` | To or from `quiet`, when the louder alarm starts or stops. |
+| `repeat` | `alerting` to `alerting`, when the alarm notifies again. |
+
+No other transition is allowed. A machine does not go from a state to the same state, but for `repeat`.
+
+### Snooze machine
+
+Each alarm type of each identity has one snooze machine. A snooze is of one alarm type.
+
+| State | Meaning |
+|---|---|
+| `awake` | The alarm is not snoozed. |
+| `snoozed` | The alarm is snoozed until `until`. |
+
+| Reason | Transitions |
+|---|---|
+| `site` | To `snoozed`, from the Snooze button of the alarm banner. |
+| `nightscout` | To `snoozed`, from a Nightscout ack. |
+| `expired` | `snoozed` to `awake`, at `until`. |
+| `woken` | `snoozed` to `awake`, because an urgent alarm of the same side started. |
+
+- A new snooze while the alarm is snoozed goes from `snoozed` to `snoozed`. The new snooze replaces the old one.
+- A snooze is at most 24 hours (`alarms.MaxSnooze`).
+- A snooze can start while the alarm is `inactive`. Then the alarm starts as `snoozed`.
+
+### Wake when urgent
+
+The setting `alarm_wake_urgent_enabled` is off by default. If it is on, an urgent alarm ends the snoozes of its side.
+
+| Side | Urgent alarm | Snoozes that it ends |
+|---|---|---|
+| Low | `urgent_low` | `urgent_low`, `low`, `predicted_low`, `fast_drop` |
+| High | `urgent_high` | `urgent_high`, `high`, `fast_rise` |
+
+- The urgent alarm must be on, and its rule must be true.
+- A snooze ends only if it started before the urgent alarm became active. Thus a snooze of the urgent alarm stays.
+- The snooze goes to `awake` with the reason `woken`. Then the alarm goes from `snoozed` to `alerting`.
+
+## Pushes
+
+A push is a side effect of a transition of an alarm machine.
+
+| Notification | When |
+|---|---|
+| `started` | The machine goes to `alerting`, and it did not notify since the alarm became active. |
+| `repeated` | The machine goes to `alerting`, and it notified since the alarm became active. |
+| `cleared` | The machine goes to `inactive`, and it notified since the alarm became active. |
+
+- A machine that goes to `alerting` notifies only if `RepeatMs` passed since it last notified. If not, the first
+  check after that time notifies. Then it goes from `alerting` to `alerting` with the reason `repeat`.
+- A machine that goes to `inactive` with the reason `off` for a disabled or deleted identity does not push.
+- An identity with the setting `notifications_enabled` off does not push. The setting is on by default.
+- The `started` and `repeated` pushes of urgent low, urgent high, low and predicted low are critical alerts
+  (`alarms.Type.Critical`). They sound in silent mode and in a Focus. See REQUIREMENTS "Alarm pushes".
+- The transition record has `push_notification_json` when it is committed: the notification and its collapse ID.
+- The push of a glucose alarm says the newest glucose reading of the check (`reading_mgdl`), in the identity's units.
+- After the commit, the checker sends the push. Then it sets `push_notification_at`, and adds what each registration
+  got to `push_notification_json`.
+- If the push is not sent, `push_notification_at` stays empty. The checker does not send it again.
+
+## Tables
+
+The four tables are in the alarms DB (`data/db/alarmsdb.sqlite`), not in the site DB.
+
+- The alarms DB is on disk. Thus the state of every machine stays when the server restarts.
+- The alarms DB is not backed up. It can be empty after a deploy to a new machine, or if it does not open (the server
+  makes it again, empty).
+  - Then the next check of each site starts its active alarms again, from `inactive`. Each pushes `started` again.
+  - The snoozes and the transitions before it are lost. A snooze that is lost does not stop its alarm.
+- Each row has its `site_id`. The code always gets the `site_id` from the site's context, never from a request.
+- Thus the checker finds the sites to check with one query. It does not open each site DB.
+
+| Table | Rows |
+|---|---|
+| `alarms` | The current state of each alarm machine: one row for each identity and alarm type. |
+| `alarm_transitions` | Each state of each alarm machine: one row for each transition. |
+| `snoozes` | The current state of each snooze machine: one row for each identity and alarm type. |
+| `snooze_transitions` | Each state of each snooze machine: one row for each transition. |
+
+- A row of `alarms` or `snoozes` has the ID of its open transition (`transition_id`).
+- A transition has its `state`, its `reason`, when it occurred (`occurred_at`) and when it ended (`ended_at`).
+- The open transition of a machine has no `ended_at`. Each machine has at most one open transition.
+- A transition of an alarm to an active state has the rule as text and its values (`details_json`).
+- A machine with no row is `inactive` or `awake`, and has no transition.
+- A row with a state that the code does not know is read as `inactive` or `awake`. A later version of the server, or
+  a damaged row, can write one. Thus it does not stop the checks of the site, and the alarm banner does not show it.
+
+### Atomic transitions
+
+1. Start one write transaction on the alarms DB. SQLite lets one write transaction run at a time.
+2. Read the rows of the machines.
+3. Calculate the transitions from the rows and the rules.
+4. Close each open transition (`ended_at`), write each new transition, and write each row.
+5. Commit.
+6. Publish the events, and start the side effects.
+
+- A snooze from a request does steps 1 to 6 for the snooze machines only. It does not change an alarm machine. Its
+  transaction is not the transaction of the request.
+- The checker does steps 1 to 6 for the alarm machines, and for the snooze machines that expire or wake.
+- The checker asks the rules before step 1. Thus a write transaction does not wait for the series.
+- The checker first does steps 2 and 3 with no transaction. If no machine changes, it does not start the write
+  transaction. Most checks change no machine, so they do not make the other writes wait.
+
+## Checker
+
+The checker is the only writer of the alarm machines. Two cron jobs and the changes run it. One check runs at a time.
+A check checks one site on each CPU core at a time.
+
+| Job | Each | Sites |
+|---|---|---|
+| `CheckAlarmsOfNewReadings` | 5 seconds | Each site with a new glucose reading, a new device status or a new snooze since the last check. |
+| `CheckAlarmsOfChanges` | Change | The same sites, at once after a reading, a device status or a snooze. It is not a cron job. |
+| `CheckAlarms` | Minute | Those sites, each live site with an alarm on, and each site with a machine that is not `inactive` or `awake`. |
+
+- The event handler only marks the site. It does not block the publisher. Many marks make one check.
+- Thus a new reading, a new device status or a snooze changes the alarms at once.
+- The event also signals `CheckAlarmsOfChanges`. Many signals during a check make one more check.
+- `CheckAlarmsOfNewReadings` checks the same sites if `CheckAlarmsOfChanges` does not run, as in the tests.
+- `CheckAlarms` changes the alarms that wait on time in at most 1 minute: a repeat, the end of a snooze, a rule that
+  becomes true with no new data (no data), a change of settings, and an identity turned on or off.
+- A check that fails is logged. The next check of the site tries again.
+- A site that is not live (disabled, archived or deleted) has its alarm machines moved to `inactive`, with no push.
+
+### Events
+
+After the commit, the checker publishes:
+
+- a model change of each alarm row that became active (`created`), changed state (`updated`) or became inactive
+  (`deleted`), for the alarm banner and the summary;
+- one `alarm` event of each identity whose notifications or alerting alarms changed, for the Nightscout `/alarm`
+  socket;
+- the `alarm_created` and `alarm_deleted` events of Logs & Events.
+
+## Retention
+
+- A transition is kept for 90 days from when it occurred. Then the `TrimAlarmTransitions` job deletes it.
+- An open transition is not deleted, because it is the state of its machine.
+- The transitions are not packaged into cold days.
+- When a site is deleted, its machines and transitions are deleted.
+- When an identity is deleted, its machines and transitions are deleted. This includes the identity that a site
+  recovery removes because it has the name of the admin.
+
+## Reads
+
+| Reader | What it reads |
+|---|---|
+| Alarm banner (`/data/alarms`) | The rows of `alarms` that are not `inactive`, with their snoozes. |
+| Summary | The periods of the alarms that are on, with their quiet and snoozed parts, from `alarm_transitions`. The periods of the alarms that are off from the rules. |
+| Interventions report | The alarms that started (`rule`, to an active state) and the snoozes, of the last 90 days. |
+| Alarm Events page | The transitions of both tables, the newest first, of the last 90 days. |

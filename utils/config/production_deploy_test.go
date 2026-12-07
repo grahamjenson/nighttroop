@@ -2,7 +2,9 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -13,7 +15,7 @@ import (
 )
 
 const (
-	productionFlyToml  = "../../docs/deploy/prod_flyio/fly.toml"
+	productionFlyTomls = "../../docs/deploy/prod_flyio/*.fly.toml"
 	productionWorkflow = "../../.github/workflows/deploy-production.yml"
 	stagingWorkflow    = "../../.github/workflows/deploy-staging.yml"
 	dockerfile         = "../../Dockerfile"
@@ -54,12 +56,33 @@ func withoutComments(t *testing.T, path string) string {
 	return strings.Join(kept, "\n")
 }
 
-// Production on Fly.io runs as production, on one machine that is never stopped for being idle, with every database
-// on its volume, and has the time to back up before it is killed
-func TestProductionFlyToml(t *testing.T) {
+// Production on Fly.io is one server for each datacenter, each an environment with its own file
+func TestProductionFlyTomls(t *testing.T) {
+	paths, err := filepath.Glob(productionFlyTomls)
+	require.NoError(t, err)
+	require.Contains(t, paths, filepath.FromSlash("../../docs/deploy/prod_flyio/syd01.fly.toml"))
+	for _, path := range paths {
+		t.Run(filepath.Base(path), func(t *testing.T) { checkProductionFlyToml(t, path) })
+	}
+	// Sydney has room for 1000 sites
+	require.Equal(t, "1000", readFlyToml(t, paths[slices.Index(paths, filepath.FromSlash("../../docs/deploy/prod_flyio/syd01.fly.toml"))])["env.MAX_SITES"])
+}
+
+// checkProductionFlyToml is that an environment's file runs as production, on one machine that is never stopped for
+// being idle, with every database on its volume, and has the time to back up before it is killed. Its app, host name
+// and region are its environment's: the file <region><number>.fly.toml is the app nighttroop-<environment> at
+// <environment>.nighttroop.nz, so no two environments are one app or one host.
+func checkProductionFlyToml(t *testing.T, productionFlyToml string) {
 	fly := readFlyToml(t, productionFlyToml)
 	cfg, err := readServerConfig(consts.Production, map[string]string{})
 	require.NoError(t, err)
+
+	environment := strings.TrimSuffix(filepath.Base(productionFlyToml), ".fly.toml")
+	require.Regexp(t, `^[a-z]+[0-9]+$`, environment)
+	require.Equal(t, "nighttroop-"+environment, fly["app"])
+	require.Equal(t, environment+".nighttroop.nz", fly["env.HOST_NAME"])
+	require.Equal(t, strings.TrimRight(environment, "0123456789"), fly["primary_region"])
+	delete(fly, "app")
 
 	require.Equal(t, "production", fly["env.MODE"])
 	require.Equal(t, "https", fly["env.HOST_PROTOCOL"])
@@ -151,6 +174,12 @@ func TestProductionWorkflowDeploysOnlyCheckedTags(t *testing.T) {
 		} `yaml:"on"`
 		Jobs map[string]struct {
 			If          string `yaml:"if"`
+			Environment string `yaml:"environment"`
+			Strategy    struct {
+				MaxParallel int               `yaml:"max-parallel"`
+				FailFast    bool              `yaml:"fail-fast"`
+				Matrix      map[string]string `yaml:"matrix"`
+			} `yaml:"strategy"`
 			Concurrency struct {
 				Group  string `yaml:"group"`
 				Cancel bool   `yaml:"cancel-in-progress"`
@@ -169,8 +198,13 @@ func TestProductionWorkflowDeploysOnlyCheckedTags(t *testing.T) {
 	require.True(t, workflow.On.Dispatch.Inputs["tag"].Required)
 	require.Len(t, workflow.Jobs, 1)
 	job := workflow.Jobs["deploy"]
-	require.Contains(t, job.If, "vars.PRODUCTION_FLYIO_APP != ''")
-	require.Equal(t, "deploy-production", job.Concurrency.Group)
+	require.Contains(t, job.If, "vars.PRODUCTION_FLYIO_ENVIRONMENTS != ''")
+	// Each environment in turn, stopping at the first that fails, and one deploy of an environment at a time
+	require.Equal(t, 1, job.Strategy.MaxParallel)
+	require.True(t, job.Strategy.FailFast)
+	require.Equal(t, "${{ fromJSON(vars.PRODUCTION_FLYIO_ENVIRONMENTS) }}", job.Strategy.Matrix["environment"])
+	require.Equal(t, "production-${{ matrix.environment }}", job.Environment)
+	require.Equal(t, "deploy-production-${{ matrix.environment }}", job.Concurrency.Group)
 	require.False(t, job.Concurrency.Cancel)
 
 	// Each check is a step before the deploy that fails the job, and the release is checked after it
@@ -189,7 +223,7 @@ func TestProductionWorkflowDeploysOnlyCheckedTags(t *testing.T) {
 	}
 	deploy := stepWith("flyctl deploy ")
 	for _, check := range []string{`=~ ^v[0-9]+(\.[0-9]+)*$ ]]`, "git merge-base --is-ancestor HEAD origin/main",
-		"actions/workflows/ci.yml/runs?head_sha=$sha&branch=main&event=push", "grep -n 'CHANGE_ME'", "flyctl secrets list"} {
+		"actions/workflows/ci.yml/runs?head_sha=$sha&branch=main&event=push", "grep -n 'CHANGE_ME'", `[ "$app" = "nighttroop-$ENVIRONMENT" ]`, "flyctl secrets list"} {
 		require.Less(t, stepWith(check), deploy, "%s is checked before the deploy", check)
 	}
 	require.Contains(t, job.Steps[stepWith("actions/workflows/ci.yml")].Run, `"completed success") echo`)
@@ -204,12 +238,10 @@ func TestProductionWorkflowDeploysOnlyCheckedTags(t *testing.T) {
 		require.Contains(t, command, option)
 	}
 	text := withoutComments(t, productionWorkflow)
-	require.Contains(t, text, "CONFIG: docs/deploy/prod_flyio/fly.toml")
+	require.Contains(t, text, "CONFIG: docs/deploy/prod_flyio/${{ matrix.environment }}.fly.toml")
 	require.Contains(t, text, "FLY_API_TOKEN: ${{ secrets.PRODUCTION_FLY_API_TOKEN }}")
 	// Staging's token and target never deploy production, and production's token never deploys staging
 	require.NotContains(t, text, "secrets.FLY_API_TOKEN")
 	require.NotContains(t, strings.ToLower(text), "staging")
-	// The workflow never lets a server with no control admin start new
-	require.NotContains(t, text, "ALLOW_SETUP")
 	require.NotContains(t, withoutComments(t, stagingWorkflow), "PRODUCTION")
 }

@@ -337,7 +337,7 @@ func (c *S3Client) UploadFilesToS3(ctx context.Context, key string, retention Re
 	pr, pw := io.Pipe()
 	defer pr.Close()
 
-	// Create a goroutine to write to the pipe the zip
+	// A goroutine writes the tar to the pipe, as the upload reads it
 	go func() {
 		defer pw.Close()
 		// An upload logs only when it fails, as every backup is one
@@ -355,7 +355,6 @@ func (c *S3Client) UploadFilesToS3(ctx context.Context, key string, retention Re
 		return fmt.Errorf("cannot upload stream to s3: %w", err)
 	}
 
-	//wg.Wait() // Wait for all uploads to finish
 	return nil
 }
 

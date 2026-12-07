@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-// HTTPFile is a parsed .sio file
+// HTTPFile is the parsed HTTP and socket steps of a file, or of a run of such lines in a flow
 type HTTPFile struct {
 	Path  string
 	Steps []*HTTPStep
@@ -31,7 +31,7 @@ type HTTPStep struct {
 	// Path and Line are where the step is, which is an INCLUDEd file for its steps
 	Path   string
 	Line   int
-	Verb   string // CONNECT, EMIT, WAIT, COLLECT, DISCONNECT, RUN_BACKGROUND_JOBS or an HTTP method
+	Verb   string // CONNECT, EMIT, WAIT, COLLECT, DISCONNECT, STREAM, RUN_BACKGROUND_JOBS, SLEEP or an HTTP method
 	Target string // the URL for CONNECT and HTTP, the event for EMIT, WAIT and COLLECT
 	NS     string // the namespace CONNECT joins
 	Body   *string

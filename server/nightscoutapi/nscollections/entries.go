@@ -83,6 +83,10 @@ func (c EntriesCollection) CreateModel(q *sitedb.Queries, ctx context.Context, n
 	if overrideIdentifier != nil {
 		createParams.ID = *overrideIdentifier
 	}
+	// The site DB takes any reading type, so an entry is written only with one the code knows
+	if err := consts.CheckReadingType(createParams.ReadingType); err != nil {
+		return nil, err
+	}
 	return q.CreateGlucoseReading(ctx, createParams)
 }
 
@@ -138,6 +142,9 @@ func (c EntriesCollection) HardDeleteType(q *sitedb.Queries, ctx context.Context
 func (c EntriesCollection) RewriteModel(q *sitedb.Queries, ctx context.Context, nsModel nightscoutmodels.Entry, _ map[string]any, stored *sitedb.GlucoseReading, cc nightscoutmodels.ConverterContext) (*sitedb.GlucoseReading, error) {
 	params := nightscoutmodels.EntryToCreate(nsModel, cc)
 	params.ID, params.Notes, params.Reason, params.MeasurementMethod = stored.ID, stored.Notes, stored.Reason, stored.MeasurementMethod
+	if err := consts.CheckReadingType(params.ReadingType); err != nil {
+		return nil, err
+	}
 	return q.RewriteGlucoseReading(ctx, sitedb.RewriteGlucoseReadingParams(params))
 }
 

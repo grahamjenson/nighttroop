@@ -118,10 +118,11 @@ DELETE FROM site_identities
 WHERE site_id = sqlc.arg('SiteID') AND id = sqlc.arg('ID');
 
 -- A recovery makes the site's admin again under its name, so an identity that is not an admin and took the name of a
--- deleted admin goes, with its credentials, and cannot block the recovery
--- name: DeleteSiteIdentityNamedNotAdmin :exec
+-- deleted admin goes, with its credentials, and cannot block the recovery. It is the IDs deleted, whose alarms go too.
+-- name: DeleteSiteIdentityNamedNotAdmin :many
 DELETE FROM site_identities
-WHERE site_id = sqlc.arg('SiteID') AND name = sqlc.arg('Name') AND role != 'admin';
+WHERE site_id = sqlc.arg('SiteID') AND name = sqlc.arg('Name') AND role != 'admin'
+RETURNING id;
 
 -- name: DeleteAllSiteIdentities :exec
 -- Hard deletes all a site's identities, with their credentials and push registrations, as when it is deleted for good

@@ -332,8 +332,8 @@
     "/data/alarm-events": {
       "get": {
         "operationId": "ListAlarmEvents", "tags": ["Site"],
-        "summary": "Alarm Events, what happened to the alarms of each identity of the site, the newest first; admins only. Read only.",
-        "description": "It pages through the newest 1000 events: after them, a page is empty.",
+        "summary": "Alarm Events, the transitions of the alarm and snooze machines of each identity of the site, the newest first; admins only. Read only.",
+        "description": "It pages through the newest 1000 transitions of each machine: after them, a page is empty.",
         "parameters": [{ "$ref": "#/components/parameters/Limit" }, { "$ref": "#/components/parameters/Skip" }],
         "responses": { "200": { "$ref": "#/components/responses/AlarmEventList" }, "default": { "$ref": "#/components/responses/Error" } }
       }
@@ -723,7 +723,7 @@
       "ReviewResult": { "description": "The records to give a reason", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/Review" } } } } } },
       "ReviewReasonResult": { "description": "The reason given", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/ReviewReason" } } } } } },
       "InterventionsResult": { "description": "The interventions of the last days", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/Interventions" } } } } } },
-      "AlarmEventList": { "description": "A page of the site's alarm events", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "type": "array", "items": { "$ref": "#/components/schemas/AlarmEvent" } } } } } } },
+      "AlarmEventList": { "description": "A page of the site's alarm and snooze transitions", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "type": "array", "items": { "$ref": "#/components/schemas/AlarmEvent" } } } } } } },
       "ColdDaysResult": { "description": "A page of the site's cold days", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/ColdDays" } } } } } },
       "ColdDayResult": { "description": "One cold day, with its points", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/ColdDay" } } } } } },
       "SiteUsageResult": { "description": "The site's storage", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "$ref": "#/components/schemas/SiteUsage" } } } } } },
@@ -1051,7 +1051,7 @@
       },
       "SummaryAlarmPeriods": {
         "type": "object",
-        "description": "When the condition of one kind of alarm was true in the summary's hours, with the identity's settings as they are now, the oldest first. A snooze and a repeat do not change them",
+        "description": "The periods of one kind of alarm in the summary's hours, the oldest first: for an alarm that is on, each time the alarm check found it active, from the identity's alarm transitions; for one that is off, when its condition was true, with the identity's settings as they are now",
         "properties": {
           "type": { "type": "string", "description": "The kind of alarm, as urgent_low" },
           "urgent": { "type": "boolean" },
@@ -1066,12 +1066,12 @@
           "to": { "type": "integer", "format": "int64" },
           "quiet": {
             "type": "array",
-            "description": "The parts of the period the alarm did not sound for, as the louder alarm that quiets it was active too, the oldest first; none for an alarm that is off",
+            "description": "The parts of the period the alarm check had the alarm quiet, as the louder alarm that quiets it was active, the oldest first; none for an alarm that is off",
             "items": { "type": "object", "properties": { "from": { "type": "integer", "format": "int64" }, "to": { "type": "integer", "format": "int64" }, "by": { "type": "string", "description": "The kind of the louder alarm, as urgent_low" } } }
           },
           "snoozed": {
             "type": "array",
-            "description": "The parts of the period the signed in identity had the alarm snoozed for, the oldest first, from the snoozes recorded in the site's alarm events",
+            "description": "The parts of the period the alarm check had the alarm snoozed for the signed in identity, the oldest first; none for an alarm that is off",
             "items": { "type": "object", "properties": { "from": { "type": "integer", "format": "int64" }, "to": { "type": "integer", "format": "int64" } } }
           }
         }
@@ -1228,17 +1228,22 @@
       },
       "AlarmEvent": {
         "type": "object",
-        "description": "One thing that happened to an alarm of an identity",
-        "required": ["id", "identity_id", "identity_name", "alarm_type", "kind", "duration_ms", "details", "occurred_at"],
+        "description": "One state of an identity's alarm machine, or of its snooze machine (docs/alarms.md): a transition",
+        "required": ["id", "identity_id", "identity_name", "alarm_type", "machine", "state", "reason", "until", "details", "push_notification", "push_notification_at", "occurred_at", "ended_at"],
         "properties": {
           "id": { "type": "string" },
           "identity_id": { "type": "integer", "format": "int64" },
           "identity_name": { "type": "string", "nullable": true, "description": "The name of the identity, null if the site no longer has it" },
           "alarm_type": { "type": "string", "description": "The alarm, e.g. urgent_low" },
-          "kind": { "type": "string", "enum": ["alarm", "snoozed", "pushed"], "description": "alarm: the alarm was active. snoozed: it was snoozed. pushed: it was pushed to a device." },
-          "duration_ms": { "type": "integer", "format": "int64", "nullable": true, "description": "How long the alarm was active, or the snooze lasts, in ms. Null for an alarm that is still active, and for a push." },
-          "details": { "type": "object", "nullable": true, "additionalProperties": true, "description": "Of alarm: the rule and the value of each of its variables, and closed, cleanup when its end is not exact. Of pushed: the registration, its app, the notification, and the error if it was not sent." },
-          "occurred_at": { "type": "integer", "format": "int64", "description": "When it started, or happened, in ms" }
+          "machine": { "type": "string", "enum": ["alarm", "snooze"] },
+          "state": { "type": "string", "description": "Of an alarm: inactive, alerting, snoozed or quiet. Of a snooze: awake or snoozed." },
+          "reason": { "type": "string", "description": "Of an alarm: rule, off, snooze, louder or repeat. Of a snooze: site, nightscout, expired or woken." },
+          "until": { "type": "integer", "format": "int64", "nullable": true, "description": "When a snoozed snooze ends, if nothing ends it first, in ms" },
+          "details": { "type": "object", "nullable": true, "additionalProperties": true, "description": "Of an alarm from inactive: the rule and the value of each of its variables" },
+          "push_notification": { "type": "object", "nullable": true, "additionalProperties": true, "description": "Of an alarm that pushes: the notification, the collapse ID and, once sent, each registration it was sent to, its app, and the error if it was not sent" },
+          "push_notification_at": { "type": "integer", "format": "int64", "nullable": true, "description": "When the push was sent, in ms" },
+          "occurred_at": { "type": "integer", "format": "int64", "description": "When the machine went to the state, in ms" },
+          "ended_at": { "type": "integer", "format": "int64", "nullable": true, "description": "When it left the state, in ms. Null while it is in it." }
         }
       },
       "ColdDays": {

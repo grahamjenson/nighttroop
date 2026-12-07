@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/jobsdb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
@@ -85,6 +86,8 @@ var openers = map[string]opener{
 		func(ctx context.Context, db *sql.DB) (*controldb.Queries, error) { return controldb.Prepare(ctx, db) }),
 	"jobsdb": open(&kind{openDB: jobsdb.OpenSqliteDB, openNewDB: jobsdb.OpenInMemorySqliteDB, migrate: jobsdb.MigrateUp, schema: jobsdb.Schema},
 		func(ctx context.Context, db *sql.DB) (*jobsdb.Queries, error) { return jobsdb.Prepare(ctx, db) }),
+	"alarmsdb": open(&kind{openDB: alarmsdb.OpenSqliteDB, openNewDB: alarmsdb.OpenInMemorySqliteDB, migrate: alarmsdb.MigrateUp, schema: alarmsdb.Schema},
+		func(ctx context.Context, db *sql.DB) (*alarmsdb.Queries, error) { return alarmsdb.Prepare(ctx, db) }),
 	"logsdb": open(&kind{openDB: logsdb.OpenSqliteDB, openNewDB: logsdb.OpenInMemorySqliteDB, migrate: logsdb.MigrateUp, schema: logsdb.Schema},
 		func(ctx context.Context, db *sql.DB) (*logsdb.Queries, error) { return logsdb.Prepare(ctx, db) }),
 	"sitedb": open(&kind{openDB: sitedb.OpenSqliteDB, openNewDB: sitedb.OpenInMemorySqliteDB, migrate: sitedb.MigrateUp, schema: sitedb.Schema},

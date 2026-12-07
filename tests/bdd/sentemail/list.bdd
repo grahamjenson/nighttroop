@@ -29,6 +29,26 @@ ASSERT_STATUS 200
 ASSERT_VISIBLE #control--sent-email--e1--to >> text=pat@other.example.org
 ASSERT_NOT_VISIBLE #control--sent-emails >> text=sam@example.com
 
+// Older is the page of the emails older than the last one listed, and Newest goes back to the first page
+ASSERT_NOT_VISIBLE #control--sent-emails--newest
+CLICK #control--sent-emails--next
+ASSERT_STATUS 200
+ASSERT_PATH /sent-emails
+ASSERT_VISIBLE #control--sent-email--e0 >> text=opened
+ASSERT_NOT_VISIBLE #control--sent-email--e2
+// The last page has no Older
+ASSERT_NOT_VISIBLE #control--sent-emails--next
+SCREENSHOT sent_emails_older
+CLICK #control--sent-emails--newest
+ASSERT_STATUS 200
+ASSERT_VISIBLE #control--sent-email--e2
+ASSERT_NOT_VISIBLE #control--sent-email--e0
+// An ID that is not an email's is not found
+GOTO {{ .control_url }}/sent-emails?after=not%20an%20id
+ASSERT_STATUS 404
+GOTO {{ .control_url }}/sent-emails
+ASSERT_STATUS 200
+
 // The link opens the site's page
 CLICK #control--sent-email--e2--site
 ASSERT_PATH /sites/emailsit

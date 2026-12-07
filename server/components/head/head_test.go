@@ -20,7 +20,7 @@ func TestHeadLinksStyleAndScripts(t *testing.T) {
 		require.Contains(t, common.String(), static.URL(path))
 	}
 	require.Contains(t, common.String(), `name="viewport"`)
-	for _, script := range []string{"input", "label", "dropdown", "inputotp", "checkbox", "selectbox", "toast"} {
+	for _, script := range []string{"input", "label", "dropdown", "inputotp", "checkbox", "toast"} {
 		require.Contains(t, components.String(), "/"+script+".min.js")
 	}
 }

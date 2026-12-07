@@ -70,10 +70,6 @@ func (d DateInt) Time() time.Time {
 	return time.UnixMilli(int64(d))
 }
 
-func (d DateInt) TimeString() string {
-	return time.UnixMilli(int64(d)).UTC().Format(time.RFC3339Nano)
-}
-
 func (d *DateInt) Int64() int64 {
 	if d == nil {
 		return 0
@@ -180,15 +176,6 @@ func (d *DateString) Time() time.Time {
 	// This should have errored on unmarshal or assignment
 	t, _ := time.Parse(time.RFC3339Nano, string(*d))
 	return t
-}
-
-func (d *DateString) Timep() *time.Time {
-	if d == nil {
-		return nil
-	}
-	// This should have errored on unmarshal or assignment
-	t, _ := time.Parse(time.RFC3339Nano, string(*d))
-	return &t
 }
 
 func (d *DateString) UnixMillip() *int64 {

@@ -134,12 +134,17 @@ var ownServers = []ownServer{
 		resend := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 		c.ResendAPIKey, c.ResendFrom, c.ResendAPIURL = "re_key", "Nighttroop <hello@nt.example.com>", resend.URL
 	}, seedVerifiedSite},
-	// A server whose Resend has two sent emails: one to emailsit's address, and one to an address no site has
+	// A server whose Resend has two sent emails: one to emailsit's address, and one to an address no site has, and an
+	// older one after them
 	{"sentemail/list.bdd", "192.0.2.24", func(c *config.ServerConfig) {
 		resend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
 			case "/emails":
-				_, _ = w.Write([]byte(`{"data": [{"id": "e2", "to": ["sam@example.com"], "subject": "Your Nighttroop site will be archived", "created_at": "2026-11-25 22:13:42.674981+00", "last_event": "delivered"},
+				if r.URL.Query().Get("after") == "e1" {
+					_, _ = w.Write([]byte(`{"has_more": false, "data": [{"id": "e0", "to": ["sam@example.com"], "subject": "Verify the email of your Nighttroop site", "created_at": "2026-11-20T10:00:00Z", "last_event": "opened"}]}`))
+					return
+				}
+				_, _ = w.Write([]byte(`{"has_more": true, "data": [{"id": "e2", "to": ["sam@example.com"], "subject": "Your Nighttroop site will be archived", "created_at": "2026-11-25 22:13:42.674981+00", "last_event": "delivered"},
 					{"id": "e1", "to": ["pat@other.example.org"], "subject": "Verify the email of your Nighttroop site", "created_at": "2026-11-24T10:00:00Z", "last_event": "bounced"}]}`))
 			case "/emails/e1":
 				_, _ = w.Write([]byte(`{"id": "e1", "to": ["pat@other.example.org"]}`))
@@ -155,6 +160,8 @@ var ownServers = []ownServer{
 		require.NoError(t, controlDB.Queries.UpdateSiteDBSize(t.Context(), controldb.UpdateSiteDBSizeParams{ID: "nearlimt", EstimatedDbSizeKb: new(int64(19000))}))
 		return map[string]any{"admin_password": site.AdminPassword}
 	}},
+	// A server with no site banners
+	{"banners/empty.bdd", "192.0.2.28", nil, seedDevAdmin},
 	// A server run by another operator, with its own support email
 	{"operator/legal.bdd", "192.0.2.15", func(c *config.ServerConfig) {
 		c.OperatorName, c.SupportEmail = "Example Health Trust", "help@example.org"
@@ -242,7 +249,7 @@ func runOnOwnServer(t *testing.T, browser playwright.Browser, root string, own o
 	controlDB, err := db.NewControlDB(context.Background(), &config)
 	require.NoError(t, err)
 	values := own.prepare(t, controlDB)
-	backgroundJobs := background.NewBackGroundManager(context.Background(), controlDB, &config, s3utils.NewS3Client(&config))
+	backgroundJobs := background.NewBackGroundManager(controlDB, &config, s3utils.NewS3Client(&config))
 
 	ts := httptest.NewServer(server.WithCrossOriginProtection(server.GetMainHandler(controlDB, &config)))
 	t.Cleanup(ts.Close)

@@ -20,19 +20,20 @@ import (
 )
 
 type BackGroundManager struct {
-	db     *db.ControlDB
-	config *config.ServerConfig
-	cron   *cron.ACron
-	queue  *liteq.JobQueue
+	db   *db.ControlDB
+	cron *cron.ACron
 
 	consumers []*liteq.ConsumerSupervisor
 
 	BackupSiteJobManager *backup_sites.BackupSiteJobManager
-	SummariseJobManager  *summarise_jobs.SummariseJobManager
-	ConnectorJobManager  *connectors.ConnectorJobManager
+
+	// checker checks the alarms, and stopChanges stops its checks of changes, which are done once changesDone closes
+	checker     *check_alarms.Checker
+	stopChanges context.CancelFunc
+	changesDone chan struct{}
 }
 
-func NewBackGroundManager(ctx context.Context, controlDB *db.ControlDB, config *config.ServerConfig, s3c *s3utils.S3Client) *BackGroundManager {
+func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, s3c *s3utils.S3Client) *BackGroundManager {
 	queue := liteq.New(controlDB)
 
 	cron := cron.NewCron(controlDB.Jobs)
@@ -54,7 +55,7 @@ func NewBackGroundManager(ctx context.Context, controlDB *db.ControlDB, config *
 	trim_logs.SetupCron(cron, config, controlDB.Logs)
 
 	// Check each identity's alarms on new readings, and periodically
-	check_alarms.SetupCron(cron, config, controlDB)
+	checker := check_alarms.SetupCron(cron, config, controlDB)
 	site_banners.SetupCron(cron, controlDB)
 
 	// Watch the server's CPU, memory and disk, warning the control site when one gets high
@@ -67,13 +68,10 @@ func NewBackGroundManager(ctx context.Context, controlDB *db.ControlDB, config *
 
 	return &BackGroundManager{
 		db:                   controlDB,
-		config:               config,
 		cron:                 cron,
-		queue:                queue,
 		consumers:            consumers,
 		BackupSiteJobManager: backupSiteJobManager,
-		SummariseJobManager:  summariseManager,
-		ConnectorJobManager:  connectorJobManager,
+		checker:              checker,
 	}
 }
 
@@ -84,6 +82,15 @@ func (b *BackGroundManager) Start() {
 	}
 
 	b.cron.Start()
+	// A new reading, device status or snooze is checked at once, not with the cron
+	if b.checker != nil {
+		ctx, stop := context.WithCancel(context.Background())
+		b.stopChanges, b.changesDone = stop, make(chan struct{})
+		go func() {
+			defer close(b.changesDone)
+			b.checker.CheckChanges(ctx)
+		}()
+	}
 	b.db.JobsRunning.Store(true)
 }
 
@@ -111,6 +118,11 @@ func (b *BackGroundManager) Stop() {
 	case <-b.cron.Stop().Done():
 	case <-time.After(stopCronTimeout):
 		slog.Error("Stopping background jobs: cron jobs are still running", "timeout", stopCronTimeout)
+	}
+
+	if b.stopChanges != nil {
+		b.stopChanges()
+		<-b.changesDone
 	}
 
 	for _, consumer := range b.consumers {

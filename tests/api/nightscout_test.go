@@ -46,8 +46,8 @@ func TestNS(t *testing.T) {
 	}
 
 	router := server.GetMainHandler(controlDB, config)
-	// Background jobs are run after every request instead of on their timers
-	backgroundJobs := background.NewBackGroundManager(context.Background(), controlDB, config, s3utils.NewS3Client(config))
+	// Background jobs run only on a RUN_BACKGROUND_JOBS step, not on their timers
+	backgroundJobs := background.NewBackGroundManager(controlDB, config, s3utils.NewS3Client(config))
 
 	testutils.DumpOnFailure(t, controlDB, "test_ns")
 	ts := httptest.NewServer(router)

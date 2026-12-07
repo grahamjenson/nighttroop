@@ -78,6 +78,7 @@ templ MyAccount(name, role string, passkeys []*controldb.Passkey, most int, path
 								@button.Button(button.Props{ID: fmt.Sprintf("site--account--remove-passkey-%d", passkey.ID), Variant: button.VariantOutline, Size: button.SizeSm,
 									Attributes: templ.Attributes{"hx-delete": fmt.Sprintf("%s/passkeys/%d", path, passkey.ID), "hx-target": "#site--account",
 										"hx-swap": "outerHTML", "hx-confirm": i18n.T(ctx, "site.settings.account.remove_confirm"),
+										"hx-status:4xx": "target:#toaster swap:beforeend", "hx-status:5xx": "target:#toaster swap:beforeend",
 										"data-confirm-delete": i18n.T(ctx, "site.settings.account.remove")}}) {
 									{ i18n.T(ctx, "site.settings.account.remove") }
 								}
@@ -132,6 +133,7 @@ templ EmailCard(email *SiteEmail) {
 				if email.Email != "" {
 					@button.Button(button.Props{ID: "site--account--email-remove", Type: button.TypeButton, Variant: button.VariantOutline, Size: button.SizeSm,
 						Attributes: templ.Attributes{"hx-delete": path, "hx-target": "#site--account--email", "hx-swap": "outerHTML",
+							"hx-status:4xx": "target:#toaster swap:beforeend", "hx-status:5xx": "target:#toaster swap:beforeend",
 							"hx-confirm": remove, "data-confirm-delete": i18n.T(ctx, "site.settings.account.remove")}}) {
 						{ i18n.T(ctx, "site.settings.account.remove") }
 					}
