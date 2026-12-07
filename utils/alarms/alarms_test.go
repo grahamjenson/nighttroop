@@ -23,7 +23,7 @@ func TestNight(t *testing.T) {
 				55m   220
 				70m   240   -> high started               // which has lasted 30 minutes
 				75m   280   -> urgent_high started        // over 15
-				80m   260   -> urgent_high cleared        active: high   alerting: high   // the high notified 10 minutes ago, so waits
+				80m   260   -> urgent_high cleared, high repeated   active: high   alerting: high   // the high says it is still high
 				85m   150   -> high cleared
 				90m   140                                 // the sensor stops sending
 				109m  check
@@ -129,8 +129,9 @@ func TestLow(t *testing.T) {
 				3m     72     -> low cleared   active:
 				4m     70     active:
 				7m59s  check  active:
-				8m     check  active: low      // it notified 8 minutes ago, so waits for its repeat
-				15m    70     -> low started
+				8m     check  -> low started   active: low   // it notified 8 minutes ago, and cleared, so it starts again
+				15m    70
+				23m    check  -> low repeated
 			`,
 		},
 		{
@@ -168,7 +169,7 @@ func TestLow(t *testing.T) {
 				5m     70
 				6m     80 at 2m    -> low cleared   active:
 				6m59s  check       active:
-				7m     check       active: low
+				7m     check       -> low started   active: low
 			`,
 		},
 	})
@@ -534,18 +535,105 @@ func TestSnooze(t *testing.T) {
 	})
 }
 
+// What a person was last told of an alerting alarm is never that it cleared (docs/alarms.md, "Pushes")
 func TestFlapping(t *testing.T) {
 	runTimelines(t, []timeline{
 		{
-			name:   "going over and under it notifies no more often than staying under would",
+			name:   "going over and under it clears it, and starts it again each time it comes back",
 			config: "urgent_low 56",
 			timeline: `
 				0m  55  -> urgent_low started
 				1m  57  -> urgent_low cleared
-				2m  55                          active: urgent_low   alerting: urgent_low   // alerting, but notified a minute ago
-				3m  57                          active:   // it did not notify while active, so there is nothing to clear
-				4m  55
-				5m  55  -> urgent_low started
+				2m  55  -> urgent_low started   active: urgent_low   alerting: urgent_low   // though it notified 2 minutes ago
+				3m  57  -> urgent_low cleared   active:
+				4m  55  -> urgent_low started
+				5m  55
+				9m  55  -> urgent_low repeated  // its repeat is from when it last started
+			`,
+		},
+		{
+			name:   "a low that comes back in its repeat starts again",
+			config: "low 72 0m",
+			timeline: `
+				0m   70   -> low started
+				5m   75   -> low cleared
+				10m  60   -> low started
+				25m  60   -> low repeated
+			`,
+		},
+		{
+			name:   "an urgent low that improves to a low says the low, though the low notified in its repeat",
+			config: "urgent_low 56, low 72 0m",
+			timeline: `
+				0m   70   -> low started
+				5m   50   -> urgent_low started                 alerting: urgent_low
+				10m  60   -> urgent_low cleared, low repeated   alerting: low
+				15m  60
+				25m  60   -> low repeated                       // its repeat is from when it said the urgent low stopped
+			`,
+		},
+		{
+			name:   "an urgent low that starts under the low and improves to it starts the low",
+			config: "urgent_low 56, low 72 0m",
+			timeline: `
+				0m   50   -> urgent_low started                active: urgent_low, low   alerting: urgent_low
+				5m   60   -> urgent_low cleared, low started   alerting: low
+			`,
+		},
+		{
+			name:   "going over and under the urgent low says the low each time the urgent low clears",
+			config: "urgent_low 56, low 72 0m",
+			timeline: `
+				0m   60   -> low started
+				5m   50   -> urgent_low started
+				6m   60   -> urgent_low cleared, low repeated
+				7m   50   -> urgent_low started
+				8m   60   -> urgent_low cleared, low repeated   alerting: low
+			`,
+		},
+		{
+			name:   "a snoozed alarm that clears and comes back stays silent, then starts as its snooze ends",
+			config: "urgent_low 56",
+			timeline: `
+				0m   50                    -> urgent_low started
+				1m   snooze urgent_low 10m    active: urgent_low   alerting:
+				2m   60                    -> urgent_low cleared   active:
+				3m   50                    active: urgent_low   alerting:
+				8m   50                    active: urgent_low   alerting:
+				10m59s check               alerting:
+				11m  check                 -> urgent_low started   alerting: urgent_low   // it was last told "cleared", so it does not wait
+			`,
+		},
+		{
+			name:   "an alarm snoozed after it cleared starts snoozed and silent when it comes back",
+			config: "urgent_low 56",
+			timeline: `
+				0m     50                     -> urgent_low started
+				1m     57                     -> urgent_low cleared
+				1m30s  snooze urgent_low 2m
+				2m     50                     active: urgent_low   alerting:
+				3m29s  check                  alerting:
+				3m30s  check                  -> urgent_low started   alerting: urgent_low   // it was last told "cleared", so it does not wait for its repeat
+			`,
+		},
+		{
+			name:   "a snooze that ends on an alarm that notified since it became active waits for its repeat",
+			config: "urgent_low 56",
+			timeline: `
+				0m   50                     -> urgent_low started
+				1m   snooze urgent_low 2m   alerting:
+				3m   check                  alerting: urgent_low   // it was last told "started", 3 minutes ago
+				5m   check                  -> urgent_low repeated
+			`,
+		},
+		{
+			name:   "a quiet alarm that is snoozed stays silent as its louder alarm clears",
+			config: "urgent_low 56, low 72 0m",
+			timeline: `
+				0m   70               -> low started
+				5m   50               -> urgent_low started
+				6m   snooze low 30m
+				10m  60               -> urgent_low cleared   active: low   alerting:
 			`,
 		},
 	})

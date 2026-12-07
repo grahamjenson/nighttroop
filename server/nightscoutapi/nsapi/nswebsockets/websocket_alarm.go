@@ -172,19 +172,13 @@ var alarmTitles = map[alarms.Type][2]string{
 
 // sendAlarms sends an identity's checked alarms to its /alarm sockets as Nightscout does: an alarm, or urgent_alarm
 // when urgent, for each that starts or repeats, and clear_alarm once none is alerting. Nightscout's clients show one
-// alarm, so when the loudest alerting one changes without notifying, as when an urgent alarm clears or is snoozed
-// while the one it quieted still alerts, they are cleared and sent the one alerting now.
+// alarm, so they are cleared first when an urgent alarm clears and the one it quieted says it alerts, and when the
+// loudest alerting one changes without notifying, as when an urgent alarm is snoozed while another still alerts: then
+// they are sent the one alerting now.
 func (ws *Websocket) sendAlarms(namespace *socketio.Namespace, checked alarms.Checked) {
 	// The sockets were last sent the loudest of the alarms alerting before the check
 	room, loudest, showing := alarmRoom(checked.IdentityID), loudestOf(checked.Alerting), loudestOf(checked.WasAlerting)
-
-	sounded := false
-	for _, notification := range checked.Notifications {
-		if notification.Kind != alarms.Cleared {
-			sendAlarm(namespace, room, notification.Type, notification.At)
-			sounded = true
-		}
-	}
+	sounds := slices.ContainsFunc(checked.Notifications, func(n alarms.Notification) bool { return n.Kind != alarms.Cleared })
 	clear := func() {
 		namespace.EmitTo(room, "clear_alarm", alarmNotification{Title: "All Clear", Message: "No alarm is sounding",
 			Group: "default", Timestamp: time.Now().UnixMilli(), Clear: true})
@@ -192,9 +186,16 @@ func (ws *Websocket) sendAlarms(namespace *socketio.Namespace, checked alarms.Ch
 	switch {
 	case loudest == "":
 		clear()
-	case !sounded && loudest != showing:
+	case !sounds && loudest != showing:
 		clear()
 		sendAlarm(namespace, room, loudest, time.Now().UnixMilli())
+	case showing != "" && showing.Level() > loudest.Level():
+		clear()
+	}
+	for _, notification := range checked.Notifications {
+		if notification.Kind != alarms.Cleared {
+			sendAlarm(namespace, room, notification.Type, notification.At)
+		}
 	}
 }
 
