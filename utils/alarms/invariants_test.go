@@ -170,6 +170,7 @@ func TestInvariants(t *testing.T) {
 //   - only a machine that goes to alerting starts or repeats, so a snoozed or quiet alarm is silent
 //   - an alarm repeats sooner than its repeat only as the louder alarm that quieted it stops
 //   - the same step again moves no machine, so a check that runs twice does not notify twice
+//   - a held step starts and clears no alarm of the readings, but one turned off
 func TestStepInvariants(t *testing.T) {
 	every := parseConfig(t, "urgent_low 56, low 72 5m, predicted_low 72 20m, urgent_high 270, high 180 30m, fast_rise 18 15m, fast_drop 18 15m, no_data 20m")
 	for seed := range uint64(500) {
@@ -191,7 +192,10 @@ func TestStepInvariants(t *testing.T) {
 				state.Alarms[alarm] = machine
 				line += fmt.Sprintf(" unknown %s", alarm)
 			}
-			in := Input{Active: map[Type]bool{}, Now: now, WakeUrgent: r.IntN(2) == 0}
+			in := Input{Active: map[Type]bool{}, Now: now, WakeUrgent: r.IntN(2) == 0, Held: r.IntN(5) == 0}
+			if in.Held {
+				line += " held"
+			}
 			repeat := map[Type]int64{}
 			for _, alarm := range every {
 				if r.IntN(8) != 0 {
@@ -213,6 +217,10 @@ func TestStepInvariants(t *testing.T) {
 			}
 			state = result.Machines
 			for _, tr := range result.AlarmTransitions {
+				// A held step starts and clears no alarm of the readings that is on
+				if started, cleared := tr.From == Inactive, tr.To == Inactive && tr.Reason != ByOff; in.Held && tr.Type != DeviceBattery && (started || cleared) {
+					fail("%s went from %s to %s in a held step", tr.Type, tr.From, tr.To)
+				}
 				if tr.Push == nil {
 					continue
 				}

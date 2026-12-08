@@ -46,6 +46,8 @@ type PushNotification struct {
 	Sends        []PushSend `json:"sends,omitempty"`
 	// ReadingMgdl is the newest glucose reading of the check that pushed, in mg/dL, for an alarm of glucose
 	ReadingMgdl *float64 `json:"reading_mgdl,omitempty"`
+	// ReadingMinutes is how many minutes old that reading was, if it was too old to be glucose now: the push says it
+	ReadingMinutes int64 `json:"reading_minutes,omitempty"`
 }
 
 // PushSend is one push registration that a transition's push was sent to and its app, never its token, and why it

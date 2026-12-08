@@ -2125,6 +2125,27 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
     occur in at most 1 minute.
 - One check runs at a time. It checks one site on each CPU core at a time. A check that fails is logged. The next
   check of the site tries again.
+- A backlog of old readings does not start an alarm. An uploader that was offline sends its old readings first.
+  - A request or a sync that writes many readings is one change. The check reads all its readings, not the first
+    ones. This is true for a Nightscout API v1 batch, a socket `dbAdd` of a list, and a sync of a connector.
+    - The server publishes the readings after it stores the last one. It publishes at most 100 at a time.
+    - Example: one batch has an urgent low of 20 minutes ago and a reading in range of now. No alarm starts, and
+      the server sends no push.
+  - A check holds the alarms of a site if both of these are true:
+    - the newest reading of the site is more than 12 minutes old (the time that a reading is glucose);
+    - a new reading of the site arrived in the last 30 seconds.
+  - A check that holds the alarms does not start or clear an alarm of the readings: all alarms but the device
+    battery alarm. An active alarm stays active. It repeats, and a snooze applies to it.
+    - Example: an uploader sends each old reading in its own request. A low of 20 minutes ago starts no alarm. If
+      the newest reading is in range, the server sends no push. If it is low, the alarm starts one time.
+    - Example: an urgent low alerts, and a backlog arrives. An old reading over the urgent low does not clear it.
+  - A newest reading that is 12 minutes old or less is never held. Thus a low of now starts its alarm at once.
+  - Each 5 seconds, the server checks a held site again. When no reading arrived for 30 seconds, the hold ends.
+    - Example: the newest reading is an urgent low of 20 minutes ago, and no newer reading comes. The alarm starts
+      30 to 35 seconds after the reading arrived.
+  - A hold is at most 5 minutes from its first reading. Thus readings that always arrive old do not stop an alarm.
+  - A low of the last 12 minutes that is over, sent in its own request before the newest reading, can start and
+    clear the alarm.
 - The alarms of a site that is not live go to `inactive` (`off`), with no push.
 - A machine in a state that the code does not know is `inactive` or `awake`. The check moves it on from there.
 - The alarms DB is not backed up, so it can be empty after a deploy. Then the next check starts each active alarm
@@ -2178,6 +2199,10 @@ registrations".
 - The body of a push of a glucose alarm starts with the newest glucose reading of the check that pushed, in the
   identity's units: "Glucose 2.8 mmol/L. The alarm started on alice." The no data and device battery alarms have no
   reading. The transition's `push_notification_json` has the reading as `reading_mgdl`.
+  - If the reading is more than 12 minutes old, the body says its age in minutes: "Glucose 2.5 mmol/L, 20 minutes
+    ago. The alarm started on alice." The transition has the age as `reading_minutes`.
+  - Example: an urgent low starts, and the readings stop. Its repeat 15 minutes later says "15 minutes ago".
+  - A check reads the readings of the last 4 hours. For an older reading, the body says "more than 240 minutes ago".
 - Each push of one alarm, from its start to its clear, has the same collapse ID. Thus the device shows a repeat, and
   then "cleared", in the place of the notification before it. The alarm's next start has a new collapse ID.
   - The collapse ID is 32 hex characters, made from the site, the identity, the alarm and when it became active.

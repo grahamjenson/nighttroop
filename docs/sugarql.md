@@ -277,6 +277,8 @@ How the rules behave:
   - `at last glucose_reading`: the range is from the newest reading, not from the time now.
   - The alarm stops when the newest reading is about 4 hours old.
 - `urgent_low`, `urgent_high` and `no_data` stay active when no reading comes.
+- A check does not ask the rules of the readings while a backlog of old readings arrives. See "Backlog of old
+  readings" in `docs/alarms.md`.
 - `device_battery`:
   - It uses the newest battery that a status had.
   - It is for one device, which a person sets. With none set, it is for the first of the list.

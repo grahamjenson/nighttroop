@@ -94,6 +94,8 @@ func (ws *Websocket) dbAdd(ctx context.Context, collection nsutils.Collection, _
 	if allowed, _ := httputils.FlaggedSiteWritesWithinRateLimit(httputils.GetSiteContext(ctx), len(documents)-1); !allowed {
 		return ackResult(httputils.SiteOverStorageMessage)
 	}
+	// A list is one change: its records are published once the last is stored
+	defer httputils.GetSiteContext(ctx).HoldModelChanges()()
 	stored := []map[string]any{}
 	for _, document := range documents {
 		if _, ok := document["eventType"]; collection == nsutils.Treatments && !ok {
