@@ -1,10 +1,10 @@
 # The production Nighttroop on Fly.io in Sydney: real sites, whose data is never deleted by a deploy. See README.md.
 # Production is one server for each datacenter, each with its own app, host name, sites and file: <environment>.fly.toml,
-# where the environment is the Fly region and a number, as syd01. To add one, copy this file and change its app,
+# where the environment is a short name of the area it serves, as aus. To add one, copy this file and change its app,
 # primary_region, HOST_NAME and the health check's Host (README.md, "Add an environment").
 
 # The Fly app, nighttroop-<environment>. The Deploy production workflow deploys this file to it.
-app = "nighttroop-syd01"
+app = "nighttroop-aus"
 
 # The Fly region of this environment. The volume, and so the machine, stay in it.
 primary_region = "syd"
@@ -32,9 +32,9 @@ swap_size_mb = 512
   MODE = "production"
   # Its name in Sentry and its startup log; a deploy names it after its Fly app (--env DEPLOYMENT=<app>)
   DEPLOYMENT = "production"
-  # The domain, <environment>.nighttroop.nz. Sites are <site>.<HOST_NAME>, their Nightscout API <site>.ns.<HOST_NAME>,
+  # The domain, <environment>.ntr.nz. Sites are <site>.<HOST_NAME>, their Nightscout API <site>.ns.<HOST_NAME>,
   # and the control plane control.<HOST_NAME>. The health check's Host below must be the same.
-  HOST_NAME = "syd01.nighttroop.nz"
+  HOST_NAME = "aus.ntr.nz"
   HOST_PROTOCOL = "https"
   # Who runs this server and how its users contact them, named in its terms and privacy policy
   OPERATOR_NAME = "T1DNZ"
@@ -71,7 +71,7 @@ swap_size_mb = 512
     method = "GET"
     path = "/health"
     [http_service.checks.headers]
-      Host = "syd01.nighttroop.nz"
+      Host = "aus.ntr.nz"
 
 # The server exits on purpose for Fly to start it again (S3 works again, or another server took its S3
 # lock), and on a failed start, so Fly starts it again whatever its exit code

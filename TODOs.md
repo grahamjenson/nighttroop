@@ -78,12 +78,12 @@
        `go run ./cmd/release_snapshot` again), so CI refuses a change to a migration on main, and add numbered
        migrations from then on (docs/migrations.md)
 1. P1: Do the Fly.io production install (`docs/deploy/prod_flyio`) one time on a second app before the release: the
-       `flyio` image, `syd01.fly.toml` and the Deploy production workflow are not yet run on Fly. Include a deploy that
+       `flyio` image, `aus.fly.toml` and the Deploy production workflow are not yet run on Fly. Include a deploy that
        fails its health check, a rollback, and a restore from S3 to an empty volume, and record how long each takes
 1. P2: Production environments (one server for each datacenter, `docs/deploy/prod_flyio`): the home page of one
        does not send a person to the environment nearest them, a site cannot move from one environment to another,
        and the Deploy production workflow cannot deploy a tag to only one environment
-1. P3: The Nightscout connector refuses `nighttroop.nz` by its name in the code (`utils/httputils`): a server on
+1. P3: The Nightscout connector refuses `ntr.nz` and `nighttroop.nz` by their names in the code (`utils/httputils`): a server on
        another domain does not refuse it, and does not refuse its own other servers
 1. P2: Make a volume snapshot in the Deploy production workflow before each deploy, and wait until it is created
 1. P3: Test Tigris as the S3 store of a Fly.io server (SSE-C, conditional writes, versioning, lifecycle rules)
