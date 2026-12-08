@@ -148,6 +148,14 @@
        of its check: write `reading_mgdl` with the transition
     1. P4: A change of settings through the Nightscout v3 `settings` API publishes no event, so it changes the alarms
        at the next check, up to a minute later: publish one
+    1. P3: An uploader that sends one request for each reading of its backlog, the oldest first, still starts and
+       clears an alarm for a low of the last 12 minutes that is over: the check cannot know that a newer reading
+       comes. The item below (hold the "cleared" push) would make it one alarm; or check which uploaders send a
+       backlog this way, and ask them for one batch
+    1. P4: A check holds the alarms while a backlog of old readings arrives (`Checker.held`) from arrival times kept
+       in memory: a server that restarts during a backlog checks its first readings as before. An old reading that
+       starts an alarm has no oldest age: an urgent low of 3 hours ago with no newer reading still pushes, and says
+       its age
     1. P3: Glucose that goes over and under a threshold sounds the alarm each time it starts again (an urgent alarm,
        each 2 minutes at one reading a minute). Hold the "cleared" push until the alarm has stayed inactive for some
        minutes, so a short clear is one alarm on the phone. The machine must keep "cleared, not yet told", which

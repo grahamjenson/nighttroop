@@ -35,6 +35,9 @@ type SiteContext struct {
 	AcceptType  AcceptType
 	ContentType ContentType
 
+	// held are the model changes kept to be published together, while they are held (HoldModelChanges)
+	held *[]events.Event
+
 	// settings are the site's settings and the identity's, built once from their rows
 	settings *settings.ContextSettings
 	// mgdl is whether glucose is always in mg/dL, whatever the identity's or site's units, and mgdlSettings the
@@ -91,8 +94,42 @@ func CreateSiteContext(ctx context.Context, config *config.ServerConfig, control
 // PublishModelChange sends the event of a committed change to one of the site's models, the sitedb row, through the
 // server's events
 func (s *SiteContext) PublishModelChange(action events.Action, model any) {
-	if s.Config != nil && s.Config.Events != nil {
-		s.Config.Events.Publish(s.SiteID, events.ModelChange(s.SiteID, action, model))
+	if s.Config == nil || s.Config.Events == nil {
+		return
+	}
+	event := events.ModelChange(s.SiteID, action, model)
+	if s.held == nil {
+		s.Config.Events.Publish(s.SiteID, event)
+	} else if *s.held = append(*s.held, event); len(*s.held) >= consts.MaxBatchRecords {
+		s.publishHeld()
+	}
+}
+
+// HoldModelChanges keeps the model changes of the context from now, and publishes them in their order when the func
+// it returns is called. One request or sync that writes many documents, each committed on its own, holds them until
+// the last is committed: a subscriber that the first wakes, as the check of the alarms, then reads them all, not the
+// first of a backlog of old readings. At most consts.MaxBatchRecords are held, then published, so a long batch does
+// not make its subscribers wait for all of it.
+func (s *SiteContext) HoldModelChanges() (publish func()) {
+	if s.held != nil {
+		return func() {} // they are held already, by the caller that publishes them
+	}
+	s.held = &[]events.Event{}
+	return func() {
+		s.publishHeld()
+		s.held = nil
+	}
+}
+
+// publishHeld publishes the model changes held, if they are held, and holds none
+func (s *SiteContext) publishHeld() {
+	if s.held == nil {
+		return
+	}
+	held := *s.held
+	*s.held = nil
+	for _, event := range held {
+		s.Config.Events.Publish(s.SiteID, event)
 	}
 }
 

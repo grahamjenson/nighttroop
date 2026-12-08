@@ -176,6 +176,7 @@ site:
     snooze: "Snooze 30 min"
     snoozed_until: "Snoozed until {{.Until}}"
     push_reading: "Glucose {{.Reading}}."
+    push_old_reading: "Glucose {{.Reading}}, {{.Minutes}} minutes ago."
     push_started: "The alarm started on {{.Site}}."
     push_repeated: "The alarm is still active on {{.Site}}."
     push_cleared_title: "{{.AlarmName}} cleared"

@@ -142,6 +142,7 @@ func virtualBackfillDocuments(from, to time.Time) []virtualDoc {
 // writeVirtualDocuments writes the documents into the site, but no device statuses older than deviceStatusBackfillAge,
 // returning how many were new
 func writeVirtualDocuments(ctx context.Context, store *nightscoutapi.NightTroopAPIStore, siteContext *httputils.SiteContext, docs []virtualDoc) (int, error) {
+	defer siteContext.HoldModelChanges()() // the documents of a sync are one change, published once the last is stored
 	added, oldestStatus := 0, time.Now().Add(-deviceStatusBackfillAge).UnixMilli()
 	for _, doc := range docs {
 		// As a Nightscout backfill copies, no device status older than deviceStatusBackfillAge

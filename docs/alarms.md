@@ -134,6 +134,7 @@ What a phone shows and when it sounds:
   - A `cleared` push replaces the alarm on the device, so its expiry is longer than that of the alarm.
 - The transition record has `push_notification_json` when it is committed: the notification and its collapse ID.
 - The push of a glucose alarm says the newest glucose reading of the check (`reading_mgdl`), in the identity's units.
+  If the reading is more than 12 minutes old, the push also says its age in minutes (`reading_minutes`).
 - After the commit, the checker sends the push. Then it sets `push_notification_at`, and adds what each registration
   got to `push_notification_json`.
 - The checker sends the push to each registration at the same time. A registration gets one push at a time, in the
@@ -218,7 +219,8 @@ A check checks one site on each CPU core at a time.
 | `CheckAlarmsOfChanges` | Change | The same sites, at once after a reading, a device status or a snooze. It is not a cron job. |
 | `CheckAlarms` | Minute | Those sites, each live site with an alarm on, and each site with a machine that is not `inactive` or `awake`. |
 
-- The event handler only marks the site. It does not block the publisher. Many marks make one check.
+- The event handler only marks the site, and the time of a new reading. It does not block the publisher. Many marks
+  make one check.
 - Thus a new reading, a new device status or a snooze changes the alarms at once.
 - The event also signals `CheckAlarmsOfChanges`. Many signals during a check make one more check.
 - `CheckAlarmsOfNewReadings` checks the same sites if `CheckAlarmsOfChanges` does not run, as in the tests.
@@ -226,6 +228,52 @@ A check checks one site on each CPU core at a time.
   becomes true with no new data (no data), a change of settings, and an identity turned on or off.
 - A check that fails is logged. The next check of the site tries again.
 - A site that is not live (disabled, archived or deleted) has its alarm machines moved to `inactive`, with no push.
+
+### Backlog of old readings
+
+An uploader that was offline sends its backlog: often the oldest reading first, as one request or as one request
+for each reading. A check that reads only the first readings must not start an alarm for a low that is over.
+
+One request is one change:
+
+- A Nightscout API v1 batch, a socket `dbAdd` of a list and a sync of a connector hold their model changes
+  (`SiteContext.HoldModelChanges`). They publish them after the last document is stored.
+- Thus the check that the request wakes reads all the readings of the request. It starts with no delay.
+- Each document is still stored in its own transaction, and each change is still published, in the same order.
+- At most 100 changes are held (`consts.MaxBatchRecords`). Then they are published, and the next are held. Thus a
+  batch of 5000 readings does not make an alarm wait for all of it.
+- A sync of Dexcom or Libre stores its readings in one transaction, and publishes them after it.
+
+A check holds the alarms of a site (`Checker.held`, `alarms.Input.Held`):
+
+| Condition | Value |
+|---|---|
+| The newest reading is older than | 12 minutes (`staleAfter`, the hold of `glucose` in SugarQL) |
+| A new reading arrived in the last | 30 seconds (`settle`) |
+| The first reading of those that arrive was less than | 5 minutes ago (`maxHold`) |
+
+- All 3 conditions must be true. The times of the arrivals are in memory, for each site.
+- A check that holds does not ask the rules of the alarms of the readings: all alarms but `device_battery`. An
+  alarm that is `inactive` stays `inactive`. An alarm that is active stays active.
+- An active alarm still repeats, and still goes to `snoozed`, `quiet` and `inactive` (`off`).
+- A site that is held stays marked. `CheckAlarmsOfNewReadings` checks it again each 5 seconds.
+- When no reading arrived for 30 seconds, the next check asks the rules. Thus an old urgent low with no newer
+  reading starts its alarm 30 to 35 seconds after it arrived. Its push says the age of the reading.
+- A newest reading that is 12 minutes old or less is never held. Thus the alarm of a reading of now starts at once.
+- The hold is at most 5 minutes, so readings that always arrive old (a clock that is behind) do not stop the alarms.
+
+What a backlog does, with the urgent low on:
+
+| Backlog, the oldest first | One request | One request for each reading |
+|---|---|---|
+| A low 20 minutes ago, in range now | No push | No push |
+| A low 20 minutes ago, low now | `started`, one time, at once | `started`, one time, at the newest reading |
+| Under the urgent low 3 times, in range now | No push | No push |
+| A low 6 minutes ago, in range now | No push | `started`, then `cleared` |
+| The newest reading is a low 20 minutes ago | `started` after 30 to 35 seconds | `started` after 30 to 35 seconds |
+
+- The fourth row is not fixed for one request for each reading. A reading of 6 minutes ago with none newer can be
+  the reading of now of a slow uploader. The server cannot know that a newer reading comes without a delay.
 
 ### Events
 

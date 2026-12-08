@@ -91,6 +91,10 @@ func Create(store nsutils.Store) http.HandlerFunc {
 			return
 		}
 
+		// A batch is one change: its documents are published once the last is stored, before the answer is written,
+		// and however the batch ends
+		publish := httputils.GetSiteContext(r.Context()).HoldModelChanges()
+		defer publish()
 		var created []nsutils.Document
 		var left leftOut
 		for _, document := range documents {
@@ -109,6 +113,7 @@ func Create(store nsutils.Store) http.HandlerFunc {
 			}
 			created = append(created, record)
 		}
+		publish()
 		if err := left.reported(r, collection, len(created)); err != nil {
 			nsutils.WriteError(w, err)
 			return

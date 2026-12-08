@@ -15,6 +15,8 @@ type stepper struct {
 	alarms   []Alarm
 	wake     bool
 	silent   bool
+	// held is that the next steps are held (Input.Held)
+	held bool
 }
 
 // step is a check at minutes after start with the rules of the alarms listed true, and the transitions it made, as
@@ -25,7 +27,7 @@ func (s *stepper) step(minutes int64, active ...Type) (Result, string) {
 	for _, t := range active {
 		rules[t] = true
 	}
-	r, err := Step(s.machines, Input{Alarms: s.alarms, Active: rules, Now: start + minutes*minute, WakeUrgent: s.wake, Silent: s.silent})
+	r, err := Step(s.machines, Input{Alarms: s.alarms, Active: rules, Now: start + minutes*minute, WakeUrgent: s.wake, Silent: s.silent, Held: s.held})
 	require.NoError(s.t, err)
 	s.machines = r.Machines
 	var items []string
@@ -183,4 +185,53 @@ func TestStepAnUnknownStateIsAtRest(t *testing.T) {
 	s.snooze(4, Low, 10)
 	_, got = s.step(4, Low)
 	require.Equal(t, "low inactive>snoozed rule", got)
+}
+
+// A held step, of a backlog of old readings that still arrives, starts and clears no alarm of the readings, whatever
+// the rules say of the readings so far. An alarm that is active repeats, is snoozed and is turned off as before, and
+// the device battery alarm, which is not of the readings, follows its rule.
+func TestAHeldStepKeepsEachAlarmOfTheReadingsAsItIs(t *testing.T) {
+	s := &stepper{t: t, alarms: []Alarm{UrgentLowAlarm{Mgdl: 56}, LowAlarm{Mgdl: 72}, FastDropAlarm{Mgdl: 30, Minutes: 15},
+		NoDataAlarm{Minutes: 20}, DeviceBatteryAlarm{Percent: 20, Minutes: 30, Device: "phone"}}}
+	steps := []struct {
+		minutes int64
+		held    bool
+		snooze  int64
+		active  []Type
+		want    string
+	}{
+		// Nothing starts while held, but the device battery
+		{minutes: 0, held: true, active: []Type{UrgentLow, Low, FastDrop, NoData, DeviceBattery}, want: "device_battery inactive>alerting rule started"},
+		{minutes: 1, held: true, active: []Type{UrgentLow, DeviceBattery}, want: ""},
+		// Nothing was active, so nothing clears
+		{minutes: 2, held: true, active: []Type{DeviceBattery}, want: ""},
+		// Not held, the urgent low starts at once
+		{minutes: 3, active: []Type{UrgentLow, DeviceBattery}, want: "urgent_low inactive>alerting rule started"},
+		// Held, it does not clear though its rule is false of the readings so far, and the low does not start
+		{minutes: 4, held: true, active: []Type{Low, DeviceBattery}, want: ""},
+		// It repeats while held, and is snoozed
+		{minutes: 8, held: true, active: []Type{DeviceBattery}, want: "urgent_low alerting>alerting repeat repeated"},
+		{minutes: 9, held: true, snooze: 2, active: []Type{DeviceBattery}, want: "urgent_low alerting>snoozed snooze"},
+		{minutes: 11, held: true, active: []Type{DeviceBattery}, want: "urgent_low snooze snoozed>awake expired, urgent_low snoozed>alerting snooze"},
+		// The device battery clears while held, as its rule says
+		{minutes: 12, held: true, want: "device_battery alerting>inactive rule cleared"},
+		// Not held, the urgent low clears
+		{minutes: 13, want: "urgent_low alerting>inactive rule cleared"},
+	}
+	for _, step := range steps {
+		if step.snooze > 0 {
+			s.snooze(step.minutes, UrgentLow, step.snooze)
+		}
+		s.held = step.held
+		_, got := s.step(step.minutes, step.active...)
+		require.Equal(t, step.want, got, "at %d minutes", step.minutes)
+	}
+
+	// An alarm turned off while held goes to inactive
+	s.held = false
+	_, got := s.step(20, UrgentLow)
+	require.Equal(t, "urgent_low inactive>alerting rule started", got)
+	s.held, s.alarms = true, nil
+	_, got = s.step(21, UrgentLow)
+	require.Equal(t, "urgent_low alerting>inactive off cleared", got)
 }

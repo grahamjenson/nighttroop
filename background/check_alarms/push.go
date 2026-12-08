@@ -101,7 +101,11 @@ func (c *Checker) pushAlarm(ctx context.Context, sending chan struct{}, siteID s
 		Body: i18n.T(ctx, pushBodies[p.Notification.Kind], i18n.Data{"Site": siteID})}
 	if p.ReadingMgdl != nil {
 		reading := display.Glucose(ctx, p.Units.FromMGDL(*p.ReadingMgdl), &p.Units) + " " + string(p.Units)
-		alert.Body = i18n.T(ctx, "site.alarms.push_reading", i18n.Data{"Reading": reading}) + " " + alert.Body
+		said := i18n.T(ctx, "site.alarms.push_reading", i18n.Data{"Reading": reading})
+		if p.ReadingMinutes > 0 {
+			said = i18n.T(ctx, "site.alarms.push_old_reading", i18n.Data{"Reading": reading, "Minutes": p.ReadingMinutes})
+		}
+		alert.Body = said + " " + alert.Body
 	}
 	// A cleared alarm is not critical, so it does not sound through silent mode
 	alert.Critical = p.Notification.Kind != alarms.Cleared && p.Notification.Type.Critical()

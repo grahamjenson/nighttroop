@@ -162,6 +162,8 @@ func (b *ConnectorJobManager) createNightscoutDocuments(ctx context.Context, job
 		return 0, fmt.Errorf("Nightscout: %s collection not found", collection)
 	}
 	siteContext := jobInfo.Site.siteContext("nightscout_connector")
+	// The documents of a sync are one change: they are published once the last is stored
+	defer siteContext.HoldModelChanges()()
 	added, skipped, reason := 0, 0, ""
 	for i, doc := range docs {
 		var duplicateFound bool
