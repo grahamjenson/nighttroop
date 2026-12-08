@@ -15,12 +15,12 @@ func Summary(w http.ResponseWriter, r *http.Request, identity *nsutils.Identity)
 
 	dr := LastDeviceStatusFromPWD(siteContext.SiteDB.Queries(), r.Context())
 
-	q := siteContext.SiteDB.Queries()
+	last := LastOfTypes(siteContext.SiteDB.Queries(), r.Context(), "Insulin Change", "Sensor Change")
 	summary := SummaryStr{
 		IOB:           GetIOBFloat(dr),
 		COB:           GetCOBFloat(dr),
-		CannulaChange: occurredAt(LastOfType(q, r.Context(), "Insulin Change")),
-		SensorChange:  occurredAt(LastOfType(q, r.Context(), "Sensor Change")),
+		CannulaChange: occurredAt(last["Insulin Change"]),
+		SensorChange:  occurredAt(last["Sensor Change"]),
 	}
 
 	apiutils.WriteJSON(w, http.StatusOK, summary)

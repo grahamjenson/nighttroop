@@ -48,6 +48,15 @@ func BenchmarkTypeLookups(b *testing.B) {
 			}
 		})
 	}
+	// The newest of each of the five change types in one query, as a Nightscout properties request reads them
+	b.Run("newest of five types", func(b *testing.B) {
+		types := `["Site Change", "Insulin Change", "Pump Battery Change", "Sensor Start", "Sensor Change"]`
+		for b.Loop() {
+			groups, err := q.NewestEventGroupOfEachType(b.Context(), sitedb.NewestEventGroupOfEachTypeParams{GroupTypes: &types})
+			require.NoError(b, err)
+			require.Len(b, groups, 2)
+		}
+	})
 	b.Run("newest 1000 temp basals", func(b *testing.B) {
 		for b.Loop() {
 			groups, err := q.GetEventGroupOfTypeWithoutJoins(b.Context(), sitedb.GetEventGroupOfTypeWithoutJoinsParams{GroupType: "Temp Basal", Limit: 1000})

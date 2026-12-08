@@ -92,9 +92,9 @@ func TestPropertiesAskedFor(t *testing.T) {
 	}
 	now, before := time.Now(), queries()
 	all := Properties(ctx, q, now)
-	require.Equal(t, int64(8), queries()-before)
+	require.Equal(t, int64(4), queries()-before)
 	require.Len(t, all, 13)
-	for names, reads := range map[string]int64{"dbsize": 0, "cage": 1, "sage": 2, "upbat": 1, "delta": 1,
+	for names, reads := range map[string]int64{"dbsize": 0, "cage": 1, "sage": 1, "cage,iage,bage,sage": 1, "upbat": 1, "delta": 1,
 		"bgnow,delta,direction": 1, "iob,cob,pump,openaps,loop": 1, "cage,notaproperty,bgnow": 2, ",": 0} {
 		want := map[string]any{}
 		for _, name := range strings.Split(names, ",") {
@@ -106,6 +106,28 @@ func TestPropertiesAskedFor(t *testing.T) {
 		require.Equal(t, want, Properties(ctx, q, now, strings.Split(names, ",")...), names)
 		require.Equal(t, reads, queries()-before, names)
 	}
+}
+
+// The newest treatment of each type is read without one that is deleted, a type with none has none, and one type or
+// several give the same treatments
+func TestLastOfTypes(t *testing.T) {
+	ctx, q := seedProperties(t)
+	now := time.Now()
+	for id, hoursAgo := range map[string]int{"older": 48, "newest": 2, "deleted": 1} {
+		_, err := q.CreateEventGroup(ctx, sitedb.CreateEventGroupParams{ID: id, GroupType: "Site Change",
+			OccurredAt: now.Add(-time.Duration(hoursAgo) * time.Hour).UnixMilli(), CreatedByIdentityName: "test"})
+		require.NoError(t, err)
+	}
+	_, err := q.SoftDeleteEventGroup(ctx, sitedb.SoftDeleteEventGroupParams{ID: "deleted"})
+	require.NoError(t, err)
+
+	last := LastOfTypes(q, ctx, "Site Change", "Pump Battery Change", "Sensor Start", "Site Change")
+	require.Len(t, last, 2)
+	require.Equal(t, "newest", last["Site Change"].ID)
+	require.Equal(t, "g3", last["Sensor Start"].ID)
+	require.Equal(t, map[string]*sitedb.EventGroup{"Site Change": last["Site Change"]}, LastOfTypes(q, ctx, "Site Change"))
+	require.Empty(t, LastOfTypes(q, ctx, "Pump Battery Change"))
+	require.Empty(t, LastOfTypes(q, ctx))
 }
 
 // Each run of a loop status has its own moment, and the status is shown as it was sent

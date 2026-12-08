@@ -2,6 +2,7 @@ package nsv2
 
 import (
 	"context"
+	"encoding/json"
 
 	"nighttroop.t1d.nz/data/sql/sitedb"
 )
@@ -25,11 +26,21 @@ func LastBatteryStatus(q *sitedb.Queries, ctx context.Context) *sitedb.DeviceRep
 	return ret
 }
 
-// LastOfType is the newest treatment of a type not deleted, like a Sensor Change, nil when there is none
-func LastOfType(q *sitedb.Queries, ctx context.Context, groupType string) *sitedb.EventGroup {
-	groups, err := q.GetEventGroupOfTypeWithoutJoins(ctx, sitedb.GetEventGroupOfTypeWithoutJoinsParams{GroupType: groupType, Limit: 1})
-	if err != nil || len(groups) == 0 {
-		return nil
+// LastOfTypes are the newest treatment not deleted of each of the types, like a Sensor Change, by its type, read in
+// one query. A type with none has no treatment, and no types are no query.
+func LastOfTypes(q *sitedb.Queries, ctx context.Context, groupTypes ...string) map[string]*sitedb.EventGroup {
+	last := map[string]*sitedb.EventGroup{}
+	var groups []*sitedb.EventGroup
+	switch len(groupTypes) {
+	case 0:
+	case 1: // one type is read faster with no list
+		groups, _ = q.GetEventGroupOfTypeWithoutJoins(ctx, sitedb.GetEventGroupOfTypeWithoutJoinsParams{GroupType: groupTypes[0], Limit: 1})
+	default:
+		list, _ := json.Marshal(groupTypes)
+		groups, _ = q.NewestEventGroupOfEachType(ctx, sitedb.NewestEventGroupOfEachTypeParams{GroupTypes: new(string(list))})
 	}
-	return groups[0]
+	for _, group := range groups {
+		last[group.GroupType] = group
+	}
+	return last
 }

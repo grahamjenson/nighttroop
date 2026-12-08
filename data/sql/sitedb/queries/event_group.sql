@@ -97,6 +97,14 @@ SELECT * from event_groups WHERE group_type = CAST(sqlc.arg('GroupType') AS TEXT
 ORDER BY occurred_at DESC
 LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
 
+-- name: NewestEventGroupOfEachType :many
+-- The newest group not deleted of each type in GroupTypes, a JSON list, each from the index on group_type and
+-- occurred_at, so several types are one query
+SELECT event_groups.* FROM json_each(CAST(sqlc.narg('GroupTypes') AS TEXT)) AS types
+JOIN event_groups ON event_groups.id = (
+    SELECT newest.id FROM event_groups AS newest WHERE newest.group_type = types.value AND newest.deleted_at IS NULL
+    ORDER BY newest.occurred_at DESC LIMIT 1);
+
 -- The joins name the _vw views so sqlc types their columns as nullable, but the generated queries join the tables
 -- themselves (see joinTablesNotViews in data/sql/gen/sqlc.go), so SQLite does not copy each table for every query
 -- name: AllEventGroups :many

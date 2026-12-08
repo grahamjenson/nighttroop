@@ -1576,6 +1576,85 @@ func (q *Queries) HardDeleteEventGroup(ctx context.Context, arg HardDeleteEventG
 	return &i, err
 }
 
+const newestEventGroupOfEachType = `-- name: NewestEventGroupOfEachType :many
+SELECT event_groups.id, event_groups.group_type, event_groups.glucose_reading_id, event_groups.insulin_dose_id, event_groups.food_intake_id, event_groups.temp_basal_id, event_groups.temp_target_id, event_groups.profile_switch_id, event_groups.activity_id, event_groups.notification_event_id, event_groups.entered_by, event_groups.uuid, event_groups.mode, event_groups.auto_forced, event_groups.reasons, event_groups.original_duration_ms, event_groups.sent_hash, event_groups.pump_id, event_groups.pump_serial, event_groups.pump_type, event_groups.ending_pump_id, event_groups.sensor_code, event_groups.transmitter_id, event_groups.bolus_calculator_result_json, event_groups.sync_identifier, event_groups.client_created_at, event_groups.emulated_treatment_json, event_groups.notes, event_groups.reason, event_groups.duration_minutes, event_groups.duration_ms, event_groups.deleted_at, event_groups.utc_offset_minutes, event_groups.occurred_at, event_groups.created_at, event_groups.updated_at, event_groups.created_by_app_name, event_groups.created_by_device_name, event_groups.updated_by_identity_id, event_groups.updated_by_identity_name, event_groups.created_by_identity_id, event_groups.created_by_identity_name FROM json_each(CAST(?1 AS TEXT)) AS types
+JOIN event_groups ON event_groups.id = (
+    SELECT newest.id FROM event_groups AS newest WHERE newest.group_type = types.value AND newest.deleted_at IS NULL
+    ORDER BY newest.occurred_at DESC LIMIT 1)
+`
+
+type NewestEventGroupOfEachTypeParams struct {
+	GroupTypes *string
+}
+
+// The newest group not deleted of each type in GroupTypes, a JSON list, each from the index on group_type and
+// occurred_at, so several types are one query
+func (q *Queries) NewestEventGroupOfEachType(ctx context.Context, arg NewestEventGroupOfEachTypeParams) ([]*EventGroup, error) {
+	rows, err := q.query(ctx, q.newestEventGroupOfEachTypeStmt, newestEventGroupOfEachType, arg.GroupTypes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*EventGroup
+	for rows.Next() {
+		var i EventGroup
+		if err := rows.Scan(
+			&i.ID,
+			&i.GroupType,
+			&i.GlucoseReadingID,
+			&i.InsulinDoseID,
+			&i.FoodIntakeID,
+			&i.TempBasalID,
+			&i.TempTargetID,
+			&i.ProfileSwitchID,
+			&i.ActivityID,
+			&i.NotificationEventID,
+			&i.EnteredBy,
+			&i.Uuid,
+			&i.Mode,
+			&i.AutoForced,
+			&i.Reasons,
+			&i.OriginalDurationMs,
+			&i.SentHash,
+			&i.PumpID,
+			&i.PumpSerial,
+			&i.PumpType,
+			&i.EndingPumpID,
+			&i.SensorCode,
+			&i.TransmitterID,
+			&i.BolusCalculatorResultJson,
+			&i.SyncIdentifier,
+			&i.ClientCreatedAt,
+			&i.EmulatedTreatmentJson,
+			&i.Notes,
+			&i.Reason,
+			&i.DurationMinutes,
+			&i.DurationMs,
+			&i.DeletedAt,
+			&i.UtcOffsetMinutes,
+			&i.OccurredAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CreatedByAppName,
+			&i.CreatedByDeviceName,
+			&i.UpdatedByIdentityID,
+			&i.UpdatedByIdentityName,
+			&i.CreatedByIdentityID,
+			&i.CreatedByIdentityName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const regroupEventGroup = `-- name: RegroupEventGroup :one
 UPDATE event_groups SET
     group_type = COALESCE(?1, group_type),
