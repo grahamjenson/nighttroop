@@ -432,6 +432,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.markColdDaysStaleStmt, err = db.PrepareContext(ctx, markColdDaysStale); err != nil {
 		return nil, fmt.Errorf("error preparing query MarkColdDaysStale: %w", err)
 	}
+	if q.newestEventGroupOfEachTypeStmt, err = db.PrepareContext(ctx, newestEventGroupOfEachType); err != nil {
+		return nil, fmt.Errorf("error preparing query NewestEventGroupOfEachType: %w", err)
+	}
 	if q.notificationEventTotalsStmt, err = db.PrepareContext(ctx, notificationEventTotals); err != nil {
 		return nil, fmt.Errorf("error preparing query NotificationEventTotals: %w", err)
 	}
@@ -1312,6 +1315,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing markColdDaysStaleStmt: %w", cerr)
 		}
 	}
+	if q.newestEventGroupOfEachTypeStmt != nil {
+		if cerr := q.newestEventGroupOfEachTypeStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing newestEventGroupOfEachTypeStmt: %w", cerr)
+		}
+	}
 	if q.notificationEventTotalsStmt != nil {
 		if cerr := q.notificationEventTotalsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing notificationEventTotalsStmt: %w", cerr)
@@ -1812,6 +1820,7 @@ type Queries struct {
 	lastModifiedCollectionsStmt                 *sql.Stmt
 	lastWrittenOfDayStmt                        *sql.Stmt
 	markColdDaysStaleStmt                       *sql.Stmt
+	newestEventGroupOfEachTypeStmt              *sql.Stmt
 	notificationEventTotalsStmt                 *sql.Stmt
 	oldestGlucoseReadingAtStmt                  *sql.Stmt
 	profileStoreAscendingIDsStmt                *sql.Stmt
@@ -2019,6 +2028,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		lastModifiedCollectionsStmt:                 q.lastModifiedCollectionsStmt,
 		lastWrittenOfDayStmt:                        q.lastWrittenOfDayStmt,
 		markColdDaysStaleStmt:                       q.markColdDaysStaleStmt,
+		newestEventGroupOfEachTypeStmt:              q.newestEventGroupOfEachTypeStmt,
 		notificationEventTotalsStmt:                 q.notificationEventTotalsStmt,
 		oldestGlucoseReadingAtStmt:                  q.oldestGlucoseReadingAtStmt,
 		profileStoreAscendingIDsStmt:                q.profileStoreAscendingIDsStmt,

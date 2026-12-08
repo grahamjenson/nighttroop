@@ -40,15 +40,23 @@ func Properties(ctx context.Context, q *sitedb.Queries, now time.Time, names ...
 	asked := func(name string) bool { return len(names) == 0 || slices.Contains(names, name) }
 	// The loop's newest device status, read once, and only when a property asked for is from it
 	dr := sync.OnceValue(func() *sitedb.DeviceReport { return LastDeviceStatusFromPWD(q, ctx) })
-	last := func(groupType string) *sitedb.EventGroup { return LastOfType(q, ctx, groupType) }
+	// The newest treatment of each type an age asked for is made from, all read in one query
+	var ageTypes []string
+	for name, types := range map[string][]string{"cage": {"Site Change"}, "iage": {"Insulin Change"}, "bage": {"Pump Battery Change"},
+		"sage": {"Sensor Start", "Sensor Change"}} {
+		if asked(name) {
+			ageTypes = append(ageTypes, types...)
+		}
+	}
+	last := LastOfTypes(q, ctx, ageTypes...)
 	readers := map[string]func() any{
 		"upbat": func() any { return GetUptimeBattery(LastBatteryStatus(q, ctx)) },
 		"iob":   func() any { return GetIOB(dr()) },
 		"cob":   func() any { return GetCOB(dr()) },
-		"cage":  func() any { return GetAge(last("Site Change"), now) },
-		"iage":  func() any { return GetAge(last("Insulin Change"), now) },
-		"bage":  func() any { return GetAge(last("Pump Battery Change"), now) },
-		"sage":  func() any { return GetSensorAge(last("Sensor Start"), last("Sensor Change"), now) },
+		"cage":  func() any { return GetAge(last["Site Change"], now) },
+		"iage":  func() any { return GetAge(last["Insulin Change"], now) },
+		"bage":  func() any { return GetAge(last["Pump Battery Change"], now) },
+		"sage":  func() any { return GetSensorAge(last["Sensor Start"], last["Sensor Change"], now) },
 		// Watch faces show the pump and the loop, from the loop's newest device status
 		"pump":    func() any { return GetPump(ctx, dr(), now) },
 		"openaps": func() any { return GetOpenAPS(dr(), now) },
