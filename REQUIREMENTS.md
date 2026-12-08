@@ -2202,6 +2202,7 @@ registrations".
   - If the reading is more than 12 minutes old, the body says its age in minutes: "Glucose 2.5 mmol/L, 20 minutes
     ago. The alarm started on alice." The transition has the age as `reading_minutes`.
   - Example: an urgent low starts, and the readings stop. Its repeat 15 minutes later says "15 minutes ago".
+  - A check reads the readings of the last 4 hours. For an older reading, the body says "more than 240 minutes ago".
 - Each push of one alarm, from its start to its clear, has the same collapse ID. Thus the device shows a repeat, and
   then "cleared", in the place of the notification before it. The alarm's next start has a new collapse ID.
   - The collapse ID is 32 hex characters, made from the site, the identity, the alarm and when it became active.

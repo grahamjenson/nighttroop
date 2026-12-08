@@ -102,7 +102,10 @@ func (c *Checker) pushAlarm(ctx context.Context, sending chan struct{}, siteID s
 	if p.ReadingMgdl != nil {
 		reading := display.Glucose(ctx, p.Units.FromMGDL(*p.ReadingMgdl), &p.Units) + " " + string(p.Units)
 		said := i18n.T(ctx, "site.alarms.push_reading", i18n.Data{"Reading": reading})
-		if p.ReadingMinutes > 0 {
+		if p.ReadingMinutes >= int64(seriesLength/time.Minute) {
+			// A reading from before the check's series is at its start, so only that it is older is known
+			said = i18n.T(ctx, "site.alarms.push_oldest_reading", i18n.Data{"Reading": reading, "Minutes": p.ReadingMinutes})
+		} else if p.ReadingMinutes > 0 {
 			said = i18n.T(ctx, "site.alarms.push_old_reading", i18n.Data{"Reading": reading, "Minutes": p.ReadingMinutes})
 		}
 		alert.Body = said + " " + alert.Body

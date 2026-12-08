@@ -173,6 +173,12 @@ func TestAnAlarmThatStartedKeepsRepeatingWhenReadingsStopAndThroughABacklog(t *t
 	r.now = r.now.Add(3 * time.Minute)
 	r.check(true)
 	require.Equal(t, append(want, "Urgent low"), apple.titles())
+
+	// A reading from before the 4 hours that a check reads is only known to be older than them
+	r.now = r.now.Add(5 * time.Hour)
+	r.check(true)
+	sent := apple.sent()
+	require.Equal(t, "Glucose 2.7 mmol/L, more than 240 minutes ago. The alarm is still active on "+r.site+".", sent[len(sent)-1].Body)
 }
 
 // Readings that always arrive old, as from an uploader whose clock is 15 minutes behind, are not a backlog: the
