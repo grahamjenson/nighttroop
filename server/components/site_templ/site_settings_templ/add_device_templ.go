@@ -591,7 +591,8 @@ func roleChoices(id, legend string, roles []consts.IdentityRole, checked consts.
 }
 
 // nameStep is the step to name the identity, with a name of the kind to use as its placeholder. Typing in it marks it
-// typed, so the device modal keeps the name when another app is picked.
+// typed, so the device modal keeps the name when another app is picked. The name is what a person signs in with, so
+// a phone does not start it with a capital letter or correct it, as the sign in form does not.
 func nameStep(id, legend, placeholder, help string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -621,7 +622,8 @@ func nameStep(id, legend, placeholder, help string) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = input.Input(input.Props{ID: id + "--name", Type: "text", Name: "name", Required: true, Placeholder: placeholder, Attributes: templ.Attributes{"oninput": templ.JSUnsafeFuncCall("this.dataset.typed = 1")}}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = input.Input(input.Props{ID: id + "--name", Type: "text", Name: "name", Required: true, Placeholder: placeholder, Attributes: templ.Attributes{
+				"oninput": templ.JSUnsafeFuncCall("this.dataset.typed = 1"), "autocapitalize": "none", "autocorrect": "off", "autocomplete": "off"}}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -632,7 +634,7 @@ func nameStep(id, legend, placeholder, help string) templ.Component {
 			var templ_7745c5c3_Var30 string
 			templ_7745c5c3_Var30, templ_7745c5c3_Err = templ.JoinStringErrs(help)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_settings_templ/add_device.templ`, Line: 133, Col: 62}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_settings_templ/add_device.templ`, Line: 135, Col: 62}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var30))
 			if templ_7745c5c3_Err != nil {
@@ -692,7 +694,7 @@ func addIdentitySubmit(id, label string) templ.Component {
 			var templ_7745c5c3_Var33 string
 			templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.JoinStringErrs(label)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_settings_templ/add_device.templ`, Line: 140, Col: 9}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_settings_templ/add_device.templ`, Line: 142, Col: 9}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var33))
 			if templ_7745c5c3_Err != nil {

@@ -126,10 +126,12 @@ templ roleChoices(id, legend string, roles []consts.IdentityRole, checked consts
 }
 
 // nameStep is the step to name the identity, with a name of the kind to use as its placeholder. Typing in it marks it
-// typed, so the device modal keeps the name when another app is picked.
+// typed, so the device modal keeps the name when another app is picked. The name is what a person signs in with, so
+// a phone does not start it with a capital letter or correct it, as the sign in form does not.
 templ nameStep(id, legend, placeholder, help string) {
 	@field.Field(id+"--name", legend, "[&>label]:text-base [&>label]:font-semibold [&>label]:text-inherit") {
-		@input.Input(input.Props{ID: id + "--name", Type: "text", Name: "name", Required: true, Placeholder: placeholder, Attributes: templ.Attributes{"oninput": templ.JSUnsafeFuncCall("this.dataset.typed = 1")}})
+		@input.Input(input.Props{ID: id + "--name", Type: "text", Name: "name", Required: true, Placeholder: placeholder, Attributes: templ.Attributes{
+			"oninput": templ.JSUnsafeFuncCall("this.dataset.typed = 1"), "autocapitalize": "none", "autocorrect": "off", "autocomplete": "off"}})
 		<p class="mt-1 hidden text-xs text-gray-500 sm:block">{ help }</p>
 	}
 }
