@@ -39,14 +39,17 @@ func TestNightscoutURLBlockedForAddressesNotOnTheInternet(t *testing.T) {
 		{"abcdefgh.ns.nighttroop.example.", true},
 		{"ABCDEFGH.NS.NightTroop.Example.", true},
 		{"localhost.", true},
-		// Every Nighttroop server is under nighttroop.nz, one for each datacenter: a site of one does not sync from a
-		// site of another, as two would sync each other in a circle
+		// Every Nighttroop server is under ntr.nz, one for each datacenter, or is staging under nighttroop.nz: a site of
+		// one does not sync from a site of another, as two would sync each other in a circle
+		{"ntr.nz", true},
+		{"aus.ntr.nz", true},
+		{"abcdefgh.ns.aus.ntr.nz", true},
+		{"ABCDEFGH.NS.AUS.NTR.NZ.", true},
 		{"nighttroop.nz", true},
-		{"syd01.nighttroop.nz", true},
-		{"abcdefgh.ns.syd01.nighttroop.nz", true},
 		{"abcdefgh.staging.nighttroop.nz", true},
-		{"ABCDEFGH.NS.LHR01.NightTroop.NZ.", true},
+		{"ABCDEFGH.NS.Staging.NightTroop.NZ.", true},
 		// A domain that only ends in the same letters is not one
+		{"notntr.nz", false},
 		{"notnighttroop.nz", false},
 		{"8.8.8.8.", false},
 		// "This network", which Linux connects to as the local host

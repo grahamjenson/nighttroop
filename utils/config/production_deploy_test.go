@@ -60,28 +60,28 @@ func withoutComments(t *testing.T, path string) string {
 func TestProductionFlyTomls(t *testing.T) {
 	paths, err := filepath.Glob(productionFlyTomls)
 	require.NoError(t, err)
-	require.Contains(t, paths, filepath.FromSlash("../../docs/deploy/prod_flyio/syd01.fly.toml"))
+	require.Contains(t, paths, filepath.FromSlash("../../docs/deploy/prod_flyio/aus.fly.toml"))
 	for _, path := range paths {
 		t.Run(filepath.Base(path), func(t *testing.T) { checkProductionFlyToml(t, path) })
 	}
-	// Sydney has room for 1000 sites
-	require.Equal(t, "1000", readFlyToml(t, paths[slices.Index(paths, filepath.FromSlash("../../docs/deploy/prod_flyio/syd01.fly.toml"))])["env.MAX_SITES"])
+	// aus, in Sydney, has room for 1000 sites
+	require.Equal(t, "1000", readFlyToml(t, paths[slices.Index(paths, filepath.FromSlash("../../docs/deploy/prod_flyio/aus.fly.toml"))])["env.MAX_SITES"])
 }
 
 // checkProductionFlyToml is that an environment's file runs as production, on one machine that is never stopped for
 // being idle, with every database on its volume, and has the time to back up before it is killed. Its app, host name
-// and region are its environment's: the file <region><number>.fly.toml is the app nighttroop-<environment> at
-// <environment>.nighttroop.nz, so no two environments are one app or one host.
+// are its environment's: the file <environment>.fly.toml is the app nighttroop-<environment> at <environment>.ntr.nz,
+// so no two environments are one app or one host.
 func checkProductionFlyToml(t *testing.T, productionFlyToml string) {
 	fly := readFlyToml(t, productionFlyToml)
 	cfg, err := readServerConfig(consts.Production, map[string]string{})
 	require.NoError(t, err)
 
 	environment := strings.TrimSuffix(filepath.Base(productionFlyToml), ".fly.toml")
-	require.Regexp(t, `^[a-z]+[0-9]+$`, environment)
+	require.Regexp(t, `^[a-z]+[0-9]*$`, environment)
 	require.Equal(t, "nighttroop-"+environment, fly["app"])
-	require.Equal(t, environment+".nighttroop.nz", fly["env.HOST_NAME"])
-	require.Equal(t, strings.TrimRight(environment, "0123456789"), fly["primary_region"])
+	require.Equal(t, environment+".ntr.nz", fly["env.HOST_NAME"])
+	require.Regexp(t, `^[a-z]{3}$`, fly["primary_region"])
 	delete(fly, "app")
 
 	require.Equal(t, "production", fly["env.MODE"])

@@ -101,12 +101,12 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 - Production is one server for each datacenter. Each server is an environment, with its own Fly app, host, DBs and
   sites.
-  - The name of an environment is its Fly region and a number. Its config is
+  - The name of an environment is a short name of the area it serves. Its config is
     `docs/deploy/prod_flyio/<environment>.fly.toml`.
-  - Its Fly app is `nighttroop-<environment>`, and its host is `<environment>.nighttroop.nz`. A test fails if not.
-  - `syd01` is in Sydney, at `syd01.nighttroop.nz`. The public can create 1000 sites on it (`MAX_SITES`).
+  - Its Fly app is `nighttroop-<environment>`, and its host is `<environment>.ntr.nz`. A test fails if not.
+  - `aus` is in Sydney, at `aus.ntr.nz`. The public can create 1000 sites on it (`MAX_SITES`).
 - The Deploy production workflow deploys a pushed version tag (`v1.2.3`), or a tag named in a manual run from `main`.
-  - It does nothing without the repository variable `PRODUCTION_FLYIO_ENVIRONMENTS`, a JSON list such as `["syd01"]`.
+  - It does nothing without the repository variable `PRODUCTION_FLYIO_ENVIRONMENTS`, a JSON list such as `["aus"]`.
   - It deploys to one environment after another, in the order of the list. If a deploy fails, it does not deploy
     to the environments after it.
   - It refuses an environment with no config, or whose config has another app.
@@ -1968,9 +1968,9 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - Copies the current profile store when Nightscout profiles change, however long ago it started. An edit in the
   Nightscout profile editor replaces the copy, whoever saved it, whatever its uploader's identifier (for example
   AAPS). A new one is added beside it.
-- URL refused on save, on a host that is `nighttroop.nz` or ends in `.nighttroop.nz`, with capitals or a trailing
-  dot too. Each Nighttroop server is under that domain, and two sites that sync from each other copy each record
-  in a circle.
+- URL refused on save, on a host that is `ntr.nz` or `nighttroop.nz` or ends in `.ntr.nz` or `.nighttroop.nz`, with
+  capitals or a trailing dot too. Each production Nighttroop server is under `ntr.nz`, and staging is under
+  `nighttroop.nz`. Two sites that sync from each other copy each record in a circle.
 - URL refused on save and on connect, on:
   - This server's host.
   - Private, local or shared (carrier-grade NAT, Tailscale) addresses.

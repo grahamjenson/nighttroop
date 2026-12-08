@@ -14,24 +14,24 @@ volume, S3 bucket, keys, control admin and sites. The environments share nothing
 
 | Environment | Fly region | Fly app | Host | Site limit | Config |
 | --- | --- | --- | --- | --- | --- |
-| `syd01` | `syd` (Sydney) | `nighttroop-syd01` | `syd01.nighttroop.nz` | 1000 | [`syd01.fly.toml`](syd01.fly.toml) |
+| `aus` | `syd` (Sydney) | `nighttroop-aus` | `aus.ntr.nz` | 1000 | [`aus.fly.toml`](aus.fly.toml) |
 
-- The name is the Fly region and a number. The app is `nighttroop-<environment>`, and the host is
-  `<environment>.nighttroop.nz`. A test fails if they are not.
+- The name is a short name of the area it serves. The app is `nighttroop-<environment>`, and the host is
+  `<environment>.ntr.nz`. A test fails if they are not.
 - A site cannot sync from a site of another Nighttroop server: the Nightscout connector refuses each URL below
-  `nighttroop.nz`.
+  `ntr.nz` or `nighttroop.nz` (staging).
 - For one more environment, see [Add an environment](#add-an-environment).
 
 ## Values to choose
 
 | Name | Value | Where it goes |
 | --- | --- | --- |
-| `<environment>` | Such as `syd01` | The name of its config, the `PRODUCTION_FLYIO_ENVIRONMENTS` variable |
+| `<environment>` | Such as `aus` | The name of its config, the `PRODUCTION_FLYIO_ENVIRONMENTS` variable |
 | `<app>` | `nighttroop-<environment>` | `app` in the config, each `fly` command |
 | `<region>` | The Fly [region](https://fly.io/docs/reference/regions/), such as `syd` | `primary_region` in the config, the volume |
-| `<host>` | `<environment>.nighttroop.nz` | `HOST_NAME` and the health check `Host` in the config, DNS |
+| `<host>` | `<environment>.ntr.nz` | `HOST_NAME` and the health check `Host` in the config, DNS |
 | Operator | The operator name and the support email address | `OPERATOR_NAME`, `SUPPORT_EMAIL` in the config |
-| Site limit | The maximum number of public sites. `syd01` has `1000`. | `MAX_SITES` in the config |
+| Site limit | The maximum number of public sites. `aus` has `1000`. | `MAX_SITES` in the config |
 | `<bucket>` | The S3 store, its bucket and its access key | The `S3_*` secrets |
 | Optional | Sentry, PagerDuty and Resend accounts | Secrets |
 
@@ -113,7 +113,7 @@ stored credentials. To move to new keys, [roll `KEY_SETS`](../roll_keys.md).
 
 ### 5. Check the config
 
-1. Open `<environment>.fly.toml`. [`syd01.fly.toml`](syd01.fly.toml) is complete, and its comments give the reason
+1. Open `<environment>.fly.toml`. [`aus.fly.toml`](aus.fly.toml) is complete, and its comments give the reason
    for each setting.
 2. Make sure that `app` is `<app>`, `primary_region` is `<region>`, and `HOST_NAME` and the check `Host` are `<host>`.
 3. Change `MAX_SITES` if necessary.
@@ -170,12 +170,12 @@ workflow reads `FLY_API_TOKEN`.
    ```
 
 2. In the repository **Settings → Environments**, make the environment `production-<environment>`, such as
-   `production-syd01`.
+   `production-aus`.
 3. Add the environment secret **`PRODUCTION_FLY_API_TOKEN`**: the full token, with its `FlyV1 ` prefix.
 4. In **Deployment branches and tags** of the environment, permit only the branch `main` and the tags `v*`.
 5. Optional: add yourself as a required reviewer. Each deploy then waits for your approval.
 6. In **Settings → Secrets and variables → Actions**, add `<environment>` to the variable
-   **`PRODUCTION_FLYIO_ENVIRONMENTS`**. It is a JSON list, such as `["syd01"]`.
+   **`PRODUCTION_FLYIO_ENVIRONMENTS`**. It is a JSON list, such as `["aus"]`.
 
 ## Check that it works
 
@@ -325,8 +325,8 @@ the newer backups for 30 days (sites) or 90 days (control DB).
 **Warning:** Give each environment its own S3 bucket and its own `KEY_SETS`. Two servers on one bucket take the S3
 lock from each other, and each replaces the backups of the other.
 
-1. Choose its name: the Fly region and a number, such as `lhr01`.
-2. Copy [`syd01.fly.toml`](syd01.fly.toml) to `<environment>.fly.toml`.
+1. Choose its name: a short name of the area it serves, such as `uk`.
+2. Copy [`aus.fly.toml`](aus.fly.toml) to `<environment>.fly.toml`.
 3. In the copy, change `app`, `primary_region`, `HOST_NAME`, the check `Host` and `MAX_SITES`.
 4. Add the environment to the table in [Environments](#environments).
 5. Merge the change to `main`. Wait for CI to pass.

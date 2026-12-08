@@ -42,8 +42,8 @@ Both [stop](#step-3-stop-the-old-version) and [start](#step-5-start-the-new-vers
 ## Production deploy
 
 The **Deploy production** workflow (`.github/workflows/deploy-production.yml`) deploys a version tag to each
-[environment](deploy/prod_flyio/README.md#environments): the server of one datacenter, such as `syd01` at
-`syd01.nighttroop.nz`. `<app>` is the Fly app name of the environment.
+[environment](deploy/prod_flyio/README.md#environments): the server of one datacenter, such as `aus` at
+`aus.ntr.nz`. `<app>` is the Fly app name of the environment.
 
 ### Step 1: The workflow checks the tag
 
