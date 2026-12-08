@@ -236,7 +236,7 @@ PagerDuty selects who to page and how, not Nighttroop. To set it up:
 | `SITE_DOWNLOAD_PER_MINUTE_LIMIT` / `_BURST` | `1` / `3` | A site's data downloads. Each reads its whole DB. |
 | `SITE_REPORT_PRINT_PER_MINUTE_LIMIT` / `_BURST` | `5` / `10` | A site's printable reports. Each builds four months of reports. |
 | `SITE_BACKFILL_PER_MINUTE_LIMIT` / `_BURST` | `1` / `2` | A site's connector backfills, all its connectors' together. Each can use a connector worker for 50 seconds and 200 requests to the host. |
-| `SITE_PUSH_PER_MINUTE_LIMIT` / `_BURST` | `10` / `30` | A site's pushes to its devices' apps. Test pushes and alarm pushes leave half the burst for Loop remote commands. |
+| `SITE_PUSH_PER_MINUTE_LIMIT` / `_BURST` | `10` / `30` | A site's pushes to its devices' apps. Test pushes leave three quarters of the burst for alarm pushes and Loop remote commands. Alarm pushes leave half the burst for Loop remote commands. |
 | `CONNECTOR_SYNC_PER_MINUTE_LIMIT` / `_BURST` | `6` / `1` | Syncs from one Nightscout host (all sites together), or of one Dexcom or LibreLinkUp connector. A sync over the limit waits. A backfill does not use it. |
 
 ## Socket.IO live updates
