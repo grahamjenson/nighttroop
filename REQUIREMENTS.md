@@ -3783,6 +3783,8 @@ device statuses harder:
   - The device's Last Seen in the table changes at the same time.
   - The page checks every 3 seconds, for at most 10 minutes, and only while the credentials show.
   - A new user's credentials do not have the line.
+- On a phone, the name box of Add User and of Add Device does not start the name with a capital letter and does not
+  correct it, as the sign in form does not. A username must be typed at sign in exactly as it was added.
 - If the server refuses the person or the device, such as for a name the site has, the modal stays open to fix it.
 - `/settings/identities/events` sends a new identity as `{}`, so another admin or tab does not get its credentials.
 - The server refuses an identity with no role.
