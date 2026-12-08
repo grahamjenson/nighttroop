@@ -78,6 +78,16 @@ func TestReportLinkOpensTheReportWithNoSignIn(t *testing.T) {
 	require.Equal(t, "no-store", rr.Header().Get("Cache-Control"))
 	require.Empty(t, rr.Header().Values("Set-Cookie"), "no sign in is kept")
 
+	// The opening is a "Signed in" event of the clinician, after the admin's
+	signIns := func() int {
+		status, answer := call("GET", siteID, "/logs/events?type=signed_in", admin.Token, "")
+		require.Equal(t, http.StatusOK, status, answer)
+		var found struct{ Result struct{ Items []any } }
+		require.NoError(t, json.Unmarshal([]byte(answer), &found))
+		return len(found.Result.Items)
+	}
+	require.Equal(t, 2, signIns())
+
 	// It does not work on another site, or changed
 	status, _ := call("GET", other.SiteDB.Subdomain, link, "", "")
 	require.Equal(t, http.StatusUnauthorized, status)
@@ -100,6 +110,16 @@ func TestReportLinkOpensTheReportWithNoSignIn(t *testing.T) {
 	require.NoError(t, controlDB.Queries.UpdateSiteIdentityEnabled(ctx, controldb.UpdateSiteIdentityEnabledParams{SiteID: siteID, ID: clinicianID, Enabled: true}))
 	status, _ = call("GET", siteID, link, "", "")
 	require.Equal(t, http.StatusOK, status)
+
+	// A request the report does not open for is no "Signed in" event, so such requests cannot fill the site's events:
+	// a request for JSON, and a request the site's report limit refuses
+	opened := signIns()
+	status, _ = call("GET", siteID, link, "x", "")
+	require.Equal(t, http.StatusNotFound, status, "the report has no JSON")
+	cfg.RateLimiters.SiteReportPrintLimiter(siteID).SetBurst(0)
+	status, _ = call("GET", siteID, link, "", "")
+	require.Equal(t, http.StatusTooManyRequests, status)
+	require.Equal(t, opened, signIns(), "only a report that opened is a sign in")
 
 	// Deleting the clinician stops its links
 	require.NoError(t, controlDB.Queries.DeleteSiteIdentity(ctx, controldb.DeleteSiteIdentityParams{SiteID: siteID, ID: clinicianID}))

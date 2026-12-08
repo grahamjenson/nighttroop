@@ -3693,6 +3693,8 @@ device statuses harder:
   - A link of one site does not work on another site. A changed link is refused.
   - The report has Print, and no Sign out. The page sets no cookie, is not cached, and sends no referrer.
   - Each opening is a "Signed in" event of the clinician. The link's token is redacted from the logs.
+  - A request that does not open the report is not an event: a request for JSON (404), and a request over the
+    site's report limit (429).
 
 ### Signing in
 
