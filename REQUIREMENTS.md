@@ -2224,8 +2224,10 @@ registrations".
     gets it as `android.ttl` (for example `"420s"`).
 - It uses the site's push credential for the app, else the server's. With none, nothing is sent and nothing is
   recorded but the transition's `push_notification_json`.
-- Alarm pushes use the site's push limit as test pushes do: they leave half of `SITE_PUSH_PER_MINUTE_BURST` for the
-  site's Loop remote commands. If only that half is left, the alarm push is not sent.
+- Alarm pushes use the site's push limit: they leave half of `SITE_PUSH_PER_MINUTE_BURST` for the site's Loop remote
+  commands. If only that half is left, the alarm push is not sent.
+  - Test pushes do not use the part of the limit for alarm pushes: if the limit refuses a test push, an alarm push
+    is sent. See "Push devices".
 - The transition that pushes is written with `push_notification_json`: `notification` (`started`, `repeated` or
   `cleared`) and `collapse_id`.
 - After the push is sent, the transition gets `push_notification_at`, and `sends` in `push_notification_json`: each
@@ -3977,8 +3979,11 @@ device statuses harder:
   upload) keeps them.
 - A site sends at most `SITE_PUSH_PER_MINUTE_LIMIT` pushes a minute. More are refused (429).
 - A push with no credential to send it with does not use the limit.
-- Test pushes and alarm pushes leave half of `SITE_PUSH_PER_MINUTE_BURST` for the site's Loop remote commands. If only that half is
-  left, a test push is refused (429) and a command is sent.
+- Test pushes leave three quarters of `SITE_PUSH_PER_MINUTE_BURST` for the site's alarm pushes and Loop remote
+  commands. If only three quarters are left, a test push is refused (429), and an alarm push and a command are sent.
+- Alarm pushes leave half of `SITE_PUSH_PER_MINUTE_BURST` for the site's Loop remote commands. If only that half is
+  left, an alarm push is not sent and a command is sent.
+  - Example: with the default burst of 30, test pushes use 8, alarm pushes use those and 7 more, and commands use all.
 
 #### Loop remote commands
 

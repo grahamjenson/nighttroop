@@ -175,8 +175,6 @@
        (`/data/alarm-events`) shows them only to an admin
     1. P4: Alarm Events page: filter by identity, alarm, machine and state, page past the newest 1000 by date, and show
        the alarm's name in the identity's language
-    1. P4: Alarm pushes share the half of the push limit that test pushes use, so many test pushes can stop an alarm
-       push: give alarms their own part of the limit
     1. P4: When the apps support it, clear an alarm's notification with a silent push, not a "cleared" one
     1. P4: Test pushes and Loop remote commands are sent once: send them again as alarm pushes are (`push.Retry`)
     1. P4: An FCM push whose OAuth token request gets no answer from Google is not sent again, as
