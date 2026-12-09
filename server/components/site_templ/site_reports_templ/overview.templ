@@ -88,7 +88,7 @@ templ overviewCards(p *sitemodels.SiteSummaryPeriod, daily []*sitemodels.SiteSum
 				if p.Period == "day" {
 					{ i18n.T(ctx, "site.reports.overview.day_averaged") }
 				} else {
-					{ i18n.T(ctx, "site.reports.overview.days_averaged", i18n.Data{"Days": periodDays(p, now, location)}) }
+					{ i18n.N(ctx, "site.reports.overview.days_averaged", periodDays(p, now, location)) }
 				}
 			</p>
 			if hasGlucose(p) {
