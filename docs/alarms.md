@@ -60,6 +60,8 @@ Each alarm type of each identity has one snooze machine. A snooze is of one alar
 
 - A new snooze while the alarm is snoozed goes from `snoozed` to `snoozed`. The new snooze replaces the old one.
 - A snooze is at most 24 hours (`alarms.MaxSnooze`).
+- A site has at most 2000 snooze transitions in 24 hours (`db.MaxSnoozeTransitionsADay`). A snooze over that is
+  refused with 429. The alarms DB is not in the size limit of a site.
 - A snooze can start while the alarm is `inactive`. Then the alarm starts as `snoozed`.
 
 ### Wake when urgent

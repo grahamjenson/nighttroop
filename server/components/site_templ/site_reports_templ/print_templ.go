@@ -404,10 +404,10 @@ func sheet(p sheetProps) templ.Component {
 }
 
 // sheetDates are a page's report's days, how many and its first and last, as "10 days • Sun 1 Nov 2026 – Tue 10 Nov
-// 2026", this month's to today
+// 2026", this month's to today, or "1 day • Tue 1 Dec 2026" on the first day of a month
 func sheetDates(ctx context.Context, p *sitemodels.SiteSummaryPeriod) string {
 	first, last := days(ctx, p)
-	return i18n.T(ctx, "site.reports.print.dates", i18n.Data{"Days": periodDays(p, time.Now(), first.Location()), "First": first.Format(display.DayLayout), "Last": last.Format(display.DayLayout)})
+	return i18n.N(ctx, "site.reports.print.dates", periodDays(p, time.Now(), first.Location()), i18n.Data{"First": first.Format(display.DayLayout), "Last": last.Format(display.DayLayout)})
 }
 
 // clinician is whether the signed in identity is a clinician, whose only page is the printable report, signed in to

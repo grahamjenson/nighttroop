@@ -1,7 +1,6 @@
 package site_settings_templ
 
 import (
-	"net/url"
 	"nighttroop.t1d.nz/utils/can"
 	"nighttroop.t1d.nz/server/components/addmodal"
 	"context"
@@ -420,12 +419,12 @@ templ identityActions(identity *sitemodels.UserIdentity) {
 					}
 				}
 				// What the identity did and what was refused it, to see why its app does not work: the site's events and
-				// errors, searched for its name
+				// errors of its ID, so another identity whose name has its name in it is not in them
 				@dropdown.Separator()
-				@dropdown.Item(dropdown.ItemProps{ID: id + "--events", Attributes: nav.Attributes("/logs/events?search=" + url.QueryEscape(identity.Name))}) {
+				@dropdown.Item(dropdown.ItemProps{ID: id + "--events", Attributes: nav.Attributes("/logs/events?identity_id=" + strconv.FormatInt(identity.ID, 10))}) {
 					@menuLabel(icon.Activity, i18n.T(ctx, "site.settings.identities.its_events"))
 				}
-				@dropdown.Item(dropdown.ItemProps{ID: id + "--errors", Attributes: nav.Attributes("/logs/errors?search=" + url.QueryEscape(identity.Name))}) {
+				@dropdown.Item(dropdown.ItemProps{ID: id + "--errors", Attributes: nav.Attributes("/logs/errors?identity_id=" + strconv.FormatInt(identity.ID, 10))}) {
 					@menuLabel(icon.TriangleAlert, i18n.T(ctx, "site.settings.identities.its_errors"))
 				}
 				@dropdown.Separator()

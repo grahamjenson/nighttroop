@@ -197,3 +197,37 @@ func TestRecordPushKeepsEveryRegistration(t *testing.T) {
 	require.Equal(t, db.PushSend{RegistrationID: 0, App: "t1dcarer", Error: strings.Repeat("e", 128), Attempts: 3}, kept.Sends[0])
 	require.Len(t, push.Sends[0].Error, 256, "the caller's sends are not changed")
 }
+
+// A site's snoozes are refused once it has its most snooze transitions of a day, as the alarms DB is every site's and
+// in no site's size limit: a client that acks without end, as a GET of /api/v1/notifications/ack is, writes no more.
+// A refused snooze writes nothing, another site's are not counted, and the site snoozes again a day later.
+func TestSnoozeAlarmsAreCappedForASiteADay(t *testing.T) {
+	_, controlDB, site := testutils.NewControlDBWithSite(t)
+	ctx, siteID, now := t.Context(), site.SiteDB.Subdomain, time.Now().UnixMilli()
+	count := func(of string) int64 {
+		n, err := controlDB.Alarms.Queries.CountSnoozeTransitionsSince(ctx, alarmsdb.CountSnoozeTransitionsSinceParams{SiteID: of, Since: 0})
+		require.NoError(t, err)
+		return n
+	}
+	snooze := func(of string, at int64) error {
+		return controlDB.WriteAlarms(ctx, func(q *alarmsdb.Queries) error {
+			_, err := db.SnoozeAlarms(ctx, q, of, 7, []alarms.Type{alarms.UrgentLow, alarms.Low}, at, at+1, alarms.ByNightscout)
+			return err
+		})
+	}
+	require.NoError(t, controlDB.WriteAlarms(ctx, func(q *alarmsdb.Queries) error {
+		for i := range int64(db.MaxSnoozeTransitionsADay / 2) {
+			if _, err := db.SnoozeAlarms(ctx, q, siteID, 7, []alarms.Type{alarms.UrgentLow, alarms.Low}, now+i, now+i+1, alarms.ByNightscout); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	require.EqualValues(t, db.MaxSnoozeTransitionsADay, count(siteID))
+
+	require.ErrorIs(t, snooze(siteID, now+time.Hour.Milliseconds()), db.ErrTooManySnoozes)
+	require.EqualValues(t, db.MaxSnoozeTransitionsADay, count(siteID), "nothing was written")
+	require.NoError(t, snooze("other", now+time.Hour.Milliseconds()))
+	require.NoError(t, snooze(siteID, now+25*time.Hour.Milliseconds()))
+	require.EqualValues(t, db.MaxSnoozeTransitionsADay+2, count(siteID))
+}

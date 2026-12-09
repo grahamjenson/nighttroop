@@ -1117,12 +1117,19 @@ func (c Collection[NS, DM]) stored(ctx context.Context, dbModel *DM, err error, 
 }
 
 // withUtcOffset is the model with the offset at its date when it was sent with a date but no utcOffset, which
-// would otherwise be stored as 0
+// would otherwise be stored as 0. The data has it too, for what reads the data after. A model that can be given its
+// offset, as an entry and a device status, the most sent of all, is not decoded again for it: the offset is all
+// that a second decode changes. A treatment is decoded again, as it keeps what was sent, with the offset.
 func withUtcOffset[NS SharedNSFields](data map[string]any, nsModel NS, offset func(date int64) int64) (NS, error) {
 	if nsModel.GetUtcOffsetMinutes() != nil || nsModel.GetDate() == nil {
 		return nsModel, nil
 	}
-	data["utcOffset"] = offset(*nsModel.GetDate())
+	minutes := offset(*nsModel.GetDate())
+	data["utcOffset"] = minutes
+	if settable, ok := any(&nsModel).(interface{ GiveUtcOffset(int64) }); ok {
+		settable.GiveUtcOffset(minutes)
+		return nsModel, nil
+	}
 	var withOffset NS
 	err := utils.ConvertViaJSON(data, &withOffset)
 	return withOffset, err

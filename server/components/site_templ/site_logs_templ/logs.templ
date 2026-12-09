@@ -1,6 +1,8 @@
 package site_logs_templ
 
 import (
+	"context"
+
 	"nighttroop.t1d.nz/data/db"
 	dataevents "nighttroop.t1d.nz/data/events"
 	"nighttroop.t1d.nz/server/components/filter"
@@ -29,12 +31,17 @@ func logRow(l *sitemodels.SiteLog) logview.Row {
 	return logview.Row{ID: l.ID, Name: l.Level, Message: l.Message, At: l.CreatedAt, RequestID: l.RequestID, JobID: l.JobID, IdentityID: l.IdentityID, IdentityName: l.IdentityName, Attributes: l.Attributes}
 }
 
+// ids is the identity a page's rows can be narrowed to, as an identity's Manage menu does
+func ids(ctx context.Context, identityID *int64) []filter.ID {
+	return []filter.ID{{Name: "identity_id", Label: i18n.T(ctx, "common.log_view.identity_id"), Value: logview.IDText(identityID)}}
+}
+
 // EventsTable shows one page of the site's events, the newest first
-templ EventsTable(events []*sitemodels.SiteEvent, skip int64, limit int64, eventType *string, search *string) {
+templ EventsTable(events []*sitemodels.SiteEvent, skip int64, limit int64, eventType *string, search *string, identityID *int64) {
 	// Sign ins are from where DB-IP estimates
 	@footer.DBIPCredit()
-	@logview.Page(logview.PageProps{ID: "events_table", Title: i18n.T(ctx, "site.logs.events.title"), Description: i18n.T(ctx, "site.logs.events.explanation"), Pager: "site--events", Path: filter.PagePath("/logs/events", eventType, search), Count: len(events), Skip: skip, Limit: limit}) {
-		@filter.Filter(filter.Props{ID: "site--events--filter", Path: "/logs/events", All: i18n.T(ctx, "site.logs.events.all"), Types: dataevents.PersistedNames(), Stored: "events", Selected: eventType, Search: search})
+	@logview.Page(logview.PageProps{ID: "events_table", Title: i18n.T(ctx, "site.logs.events.title"), Description: i18n.T(ctx, "site.logs.events.explanation"), Pager: "site--events", Path: filter.PagePath("/logs/events", eventType, search, ids(ctx, identityID)...), Count: len(events), Skip: skip, Limit: limit}) {
+		@filter.Filter(filter.Props{ID: "site--events--filter", Path: "/logs/events", All: i18n.T(ctx, "site.logs.events.all"), Types: dataevents.PersistedNames(), Stored: "events", Selected: eventType, Search: search, IDs: ids(ctx, identityID)})
 		@logview.EventsTable(view, "siteEventsTable", logview.Rows(events, eventRow))
 	}
 }
@@ -44,9 +51,9 @@ templ EventModal(event *sitemodels.SiteEvent) {
 }
 
 // ErrorsTable shows one page of the site's errors, the newest first
-templ ErrorsTable(errors []*sitemodels.SiteError, skip int64, limit int64, kind *string, search *string) {
-	@logview.Page(logview.PageProps{ID: "errors_table", Title: i18n.T(ctx, "site.logs.errors.title"), Description: i18n.T(ctx, "site.logs.errors.explanation"), Pager: "site--errors", Path: filter.PagePath("/logs/errors", kind, search), Count: len(errors), Skip: skip, Limit: limit}) {
-		@filter.Filter(filter.Props{ID: "site--errors--filter", Path: "/logs/errors", All: i18n.T(ctx, "site.logs.errors.all"), Types: db.ErrorKinds, Stored: "error_kinds", Selected: kind, Search: search})
+templ ErrorsTable(errors []*sitemodels.SiteError, skip int64, limit int64, kind *string, search *string, identityID *int64) {
+	@logview.Page(logview.PageProps{ID: "errors_table", Title: i18n.T(ctx, "site.logs.errors.title"), Description: i18n.T(ctx, "site.logs.errors.explanation"), Pager: "site--errors", Path: filter.PagePath("/logs/errors", kind, search, ids(ctx, identityID)...), Count: len(errors), Skip: skip, Limit: limit}) {
+		@filter.Filter(filter.Props{ID: "site--errors--filter", Path: "/logs/errors", All: i18n.T(ctx, "site.logs.errors.all"), Types: db.ErrorKinds, Stored: "error_kinds", Selected: kind, Search: search, IDs: ids(ctx, identityID)})
 		@logview.ErrorsTable(view, "siteErrorsTable", logview.Rows(errors, errorRow))
 	}
 }
@@ -56,9 +63,9 @@ templ ErrorModal(e *sitemodels.SiteError) {
 }
 
 // LogsTable shows one page of the site's logs, the newest first
-templ LogsTable(logs []*sitemodels.SiteLog, skip int64, limit int64, search *string) {
-	@logview.Page(logview.PageProps{ID: "logs_table", Title: i18n.T(ctx, "site.logs.logs.title"), Description: i18n.T(ctx, "site.logs.logs.explanation"), Pager: "site--logs", Path: filter.PagePath("/logs/logs", nil, search), Count: len(logs), Skip: skip, Limit: limit}) {
-		@filter.Filter(filter.Props{ID: "site--logs--filter", Path: "/logs/logs", Search: search})
+templ LogsTable(logs []*sitemodels.SiteLog, skip int64, limit int64, search *string, identityID *int64) {
+	@logview.Page(logview.PageProps{ID: "logs_table", Title: i18n.T(ctx, "site.logs.logs.title"), Description: i18n.T(ctx, "site.logs.logs.explanation"), Pager: "site--logs", Path: filter.PagePath("/logs/logs", nil, search, ids(ctx, identityID)...), Count: len(logs), Skip: skip, Limit: limit}) {
+		@filter.Filter(filter.Props{ID: "site--logs--filter", Path: "/logs/logs", Search: search, IDs: ids(ctx, identityID)})
 		@logview.LogsTable(view, "siteLogsTable", logview.Rows(logs, logRow))
 	}
 }

@@ -27,6 +27,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.alarmTransitionsOfRangeStmt, err = db.PrepareContext(ctx, alarmTransitionsOfRange); err != nil {
 		return nil, fmt.Errorf("error preparing query AlarmTransitionsOfRange: %w", err)
 	}
+	if q.countSnoozeTransitionsSinceStmt, err = db.PrepareContext(ctx, countSnoozeTransitionsSince); err != nil {
+		return nil, fmt.Errorf("error preparing query CountSnoozeTransitionsSince: %w", err)
+	}
 	if q.createAlarmTransitionStmt, err = db.PrepareContext(ctx, createAlarmTransition); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateAlarmTransition: %w", err)
 	}
@@ -95,6 +98,11 @@ func (q *Queries) Close() error {
 	if q.alarmTransitionsOfRangeStmt != nil {
 		if cerr := q.alarmTransitionsOfRangeStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing alarmTransitionsOfRangeStmt: %w", cerr)
+		}
+	}
+	if q.countSnoozeTransitionsSinceStmt != nil {
+		if cerr := q.countSnoozeTransitionsSinceStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing countSnoozeTransitionsSinceStmt: %w", cerr)
 		}
 	}
 	if q.createAlarmTransitionStmt != nil {
@@ -237,6 +245,7 @@ type Queries struct {
 	db                              DBTX
 	tx                              *sql.Tx
 	alarmTransitionsOfRangeStmt     *sql.Stmt
+	countSnoozeTransitionsSinceStmt *sql.Stmt
 	createAlarmTransitionStmt       *sql.Stmt
 	createSnoozeTransitionStmt      *sql.Stmt
 	deleteOldAlarmTransitionsStmt   *sql.Stmt
@@ -264,6 +273,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		db:                              tx,
 		tx:                              tx,
 		alarmTransitionsOfRangeStmt:     q.alarmTransitionsOfRangeStmt,
+		countSnoozeTransitionsSinceStmt: q.countSnoozeTransitionsSinceStmt,
 		createAlarmTransitionStmt:       q.createAlarmTransitionStmt,
 		createSnoozeTransitionStmt:      q.createSnoozeTransitionStmt,
 		deleteOldAlarmTransitionsStmt:   q.deleteOldAlarmTransitionsStmt,
