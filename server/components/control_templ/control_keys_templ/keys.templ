@@ -68,7 +68,7 @@ templ Keys(keys controlmodels.Keys) {
 				<div id="control--keys--bar" class="h-full rounded-full bg-primary" style={ fmt.Sprintf("width: %d%%", keys.All.Percent()) }></div>
 			</div>
 			if keys.UnreadableSecrets > 0 {
-				<p id="control--keys--unreadable" class="text-amber-700">{ i18n.T(ctx, "control.keys.unreadable", i18n.Data{"Count": keys.UnreadableSecrets}) }</p>
+				<p id="control--keys--unreadable" class="text-amber-800">{ i18n.T(ctx, "control.keys.unreadable", i18n.Data{"Count": keys.UnreadableSecrets}) }</p>
 			}
 			if keys.Migration != nil {
 				{{ what := strings.TrimSpace(i18n.Stored(ctx, "key_migration_scope", migration.Scope) + " " + migration.Site) }}

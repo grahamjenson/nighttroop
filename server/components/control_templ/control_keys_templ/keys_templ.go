@@ -270,7 +270,7 @@ func Keys(keys controlmodels.Keys) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if keys.UnreadableSecrets > 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<p id=\"control--keys--unreadable\" class=\"text-amber-700\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<p id=\"control--keys--unreadable\" class=\"text-amber-800\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

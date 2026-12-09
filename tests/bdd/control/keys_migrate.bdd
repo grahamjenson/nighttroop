@@ -82,7 +82,7 @@ GOTO {{ .control_url }}/events?type=key_set_migrated
 ASSERT_VISIBLE #controlEventsTable >> text=Stored secrets moved to the primary generation of keys >> nth=2
 
 // On a phone the page is no wider than the window
-WINDOW 390x900
+WINDOW 390x1200
 GOTO {{ .control_url }}/keys
 ASSERT_STATUS 200
 ASSERT_VISIBLE #control--keys--secrets--control
