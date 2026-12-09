@@ -4,7 +4,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
+	"slices"
 
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/utils/config"
@@ -67,4 +70,56 @@ func (db *ControlDB) LoadKeySets(ctx context.Context) error {
 			"primary", cmp.Or(record.Primary, security.FirstGeneration), "replica", cmp.Or(record.Replica, security.FirstGeneration))
 	}
 	return sec.UseKeySets(sec.Generations(), record)
+}
+
+// Why PromoteKeySet refuses a generation of keys
+var (
+	ErrKeySetNotLoaded = errors.New("the server has no generation of keys with that name")
+	ErrKeySetDisabled  = errors.New("the generation of keys is disabled")
+	ErrKeySetIsPrimary = errors.New("the generation of keys is the primary")
+)
+
+// PromoteKeySet makes the generation of keys with name, one the server has, the primary: new secrets, backups and
+// sign ins use it at once, and each generation still reads what it made. It changes nothing else of the record, so the
+// replica generation stays, and is the primary before. It is undone by promoting that one again.
+//
+// The record is written first, then the server uses it. The record is what the next start uses, so the server never
+// encrypts with a primary that a restart would take back. A server that stops between the two has lost nothing: it
+// made nothing with the new primary, and its next start uses it. If the keys cannot be used the same is so, and the
+// error says it.
+func (db *ControlDB) PromoteKeySet(ctx context.Context, name, by string) (string, error) {
+	db.keySetsLock.Lock()
+	defer db.keySetsLock.Unlock()
+	sec := db.ServerConfig.Security
+	generations, primary, _ := sec.InUse()
+	settings, err := db.Queries.GetServerSettings(ctx)
+	if err != nil {
+		return "", err
+	}
+	record, err := security.ParseKeySets(settings.KeySetsJson)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case !slices.ContainsFunc(generations, func(g *security.Generation) bool { return g.Name == name }):
+		return "", ErrKeySetNotLoaded
+	case slices.Contains(record.Disabled, name):
+		return "", ErrKeySetDisabled
+	case name == primary.Name:
+		return "", ErrKeySetIsPrimary
+	}
+	record.Primary = name
+	raw, err := json.Marshal(record)
+	if err != nil {
+		return "", err
+	}
+	if err := db.Queries.UpdateKeySets(ctx, controldb.UpdateKeySetsParams{KeySetsJson: string(raw), UpdatedByIdentityName: &by}); err != nil {
+		return "", err
+	}
+	if err := sec.UseKeySets(generations, record); err != nil {
+		return "", fmt.Errorf("the control DB records %s as the primary generation of keys, and the server uses it only from its next start: %w", name, err)
+	}
+	slog.InfoContext(ctx, "Promoted a generation of keys to the primary", "from", primary.Name, "to", name, "by", by)
+	db.Logs.KeySetPromotedEvent(ctx, by, primary.Name, name)
+	return primary.Name, nil
 }

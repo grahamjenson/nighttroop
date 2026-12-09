@@ -40,7 +40,7 @@ func TestDecryptForOnlyItsPurposeAndSite(t *testing.T) {
 		})
 	}
 
-	unbound, err := aead.New(cfg.EncryptionKeySet)
+	unbound, err := aead.New(cfg.EncryptionKeySet())
 	require.NoError(t, err)
 	older, err := unbound.Encrypt([]byte("older password"), nil)
 	require.NoError(t, err)

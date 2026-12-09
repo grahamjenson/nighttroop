@@ -1,9 +1,11 @@
 package db_test
 
 import (
+	"fmt"
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -31,6 +33,12 @@ func TestEveryEncryptedColumnIsMovedByAKeyRoll(t *testing.T) {
 	slices.Sort(columns)
 	require.Len(t, columns, 8)
 	require.Equal(t, columns, db.StoredSecretKinds())
+	// and one that the start checks, and counts for each generation
+	queries, err := os.ReadFile("../sql/controldb/queries/key_roll.sql")
+	require.NoError(t, err)
+	for _, column := range columns {
+		require.Equal(t, 2, strings.Count(string(queries), "'"+column+"'"), "CountSecretsByKeyPrefix and GetSecretsByKeyPrefix read %s", column)
+	}
 }
 
 // A key roll moves the emails of a site and of a control admin to the new primary generation's key, and changes
@@ -69,10 +77,31 @@ func TestReEncryptSecretsChangesOnlyTheCiphertext(t *testing.T) {
 	require.Zero(t, kept)
 
 	require.NoError(t, sec.UseKeySets(generations, security.KeySets{Primary: "2028A"}))
+	// A promote moves nothing: each secret is counted with the generation that encrypted it
+	counts, lost, err := controlDB.StoredSecretsByGeneration(t.Context())
+	require.NoError(t, err)
+	require.Empty(t, lost)
+	require.Equal(t, map[string]int64{"2027A": 4}, counts)
+	// Without 2027A the four are counted with no generation, and named
+	require.NoError(t, sec.UseKeySets([]*security.Generation{generations[0], generations[2]}, security.KeySets{Primary: "2028A"}))
+	counts, lost, err = controlDB.StoredSecretsByGeneration(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, map[string]int64{"": 4}, counts)
+	require.Equal(t, []string{
+		fmt.Sprintf(`control_identities.email_enc (site "", row %d, connector "")`, admin.ID),
+		fmt.Sprintf(`control_identities.totp_secret_enc (site "", row %d, connector "")`, admin.ID),
+		fmt.Sprintf(`site_identities.totp_secret_enc (site %q, row %d, connector "")`, siteID, identity.ID),
+		fmt.Sprintf(`sites.email_enc (site %q, row 0, connector "")`, siteID),
+	}, lost)
+
+	require.NoError(t, sec.UseKeySets(generations, security.KeySets{Primary: "2028A"}))
 	moved, unreadable, err := controlDB.ReEncryptSecrets(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, unreadable)
 	require.Equal(t, 4, moved, "the emails of the site and the control admin, and the TOTP secrets of both admins")
+	counts, _, err = controlDB.StoredSecretsByGeneration(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, map[string]int64{"2028A": 4}, counts)
 	// Without 2027A, so what is read below is encrypted with 2028A
 	require.NoError(t, sec.UseKeySets([]*security.Generation{generations[0], generations[2]}, security.KeySets{Primary: "2028A"}))
 

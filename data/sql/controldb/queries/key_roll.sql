@@ -1,5 +1,27 @@
--- name: GetSecretsNotUnderKey :many
--- Each stored secret whose ciphertext does not start as one of the primary generation's key does, to encrypt it again:
+-- The first 6 characters of a stored secret's ciphertext say which encryption key made it (security.PrimaryKeyPrefix).
+-- A new encrypted column is added to both queries, and to storedSecrets in data/db/key_roll.go.
+
+-- name: CountSecretsByKeyPrefix :many
+-- How many stored secrets each column has under each encryption key. The start reads it to find secrets that no
+-- generation of keys the server has decrypts, and it is how far the stored secrets have moved to the primary
+-- generation: those under its prefix, of all.
+SELECT CAST(kind AS TEXT) AS kind, CAST(substr(enc, 1, 6) AS TEXT) AS prefix, COUNT(*) AS secrets
+FROM (
+    SELECT 'control_identities.totp_secret_enc' AS kind, totp_secret_enc AS enc FROM control_identities
+    UNION ALL SELECT 'control_identities.email_enc', email_enc FROM control_identities
+    UNION ALL SELECT 'sites.email_enc', email_enc FROM sites
+    UNION ALL SELECT 'site_identities.totp_secret_enc', totp_secret_enc FROM site_identities
+    UNION ALL SELECT 'push_credentials.secret_enc', secret_enc FROM push_credentials
+    UNION ALL SELECT 'push_registrations.token_enc', token_enc FROM push_registrations
+    UNION ALL SELECT 'site_connectors.url_or_username_enc', url_or_username_enc FROM site_connectors
+    UNION ALL SELECT 'site_connectors.password_enc', password_enc FROM site_connectors
+)
+WHERE enc IS NOT NULL AND enc != ''
+GROUP BY kind, prefix
+ORDER BY kind, prefix;
+
+-- name: GetSecretsByKeyPrefix :many
+-- Each stored secret whose ciphertext starts with the prefix (Under), to name it, or does not, to encrypt it again:
 -- the column it is in, and the site, row ID or connector type that find its row
 SELECT CAST(kind AS TEXT) AS kind, CAST(site_id AS TEXT) AS site_id, CAST(row_id AS INTEGER) AS row_id,
     CAST(type AS TEXT) AS type, CAST(enc AS TEXT) AS enc
@@ -13,7 +35,8 @@ FROM (
     UNION ALL SELECT 'site_connectors.url_or_username_enc', site_id, 0, type, url_or_username_enc FROM site_connectors
     UNION ALL SELECT 'site_connectors.password_enc', site_id, 0, type, password_enc FROM site_connectors
 )
-WHERE enc IS NOT NULL AND enc != '' AND substr(enc, 1, 6) != CAST(sqlc.arg('Prefix') AS TEXT)
+WHERE enc IS NOT NULL AND enc != ''
+    AND (substr(enc, 1, 6) = CAST(sqlc.arg('Prefix') AS TEXT)) = CAST(sqlc.arg('Under') AS BOOLEAN)
 ORDER BY kind, site_id, row_id, type
 LIMIT 1000;
 

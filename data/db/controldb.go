@@ -28,6 +28,8 @@ type ControlDB struct {
 	sites openSites
 	// createSiteLock serialises CreateSite and HydrateSite so two calls never pick, open or delete the same subdomain's DB
 	createSiteLock sync.Mutex
+	// keySetsLock makes one promote of a generation of keys at a time, see PromoteKeySet
+	keySetsLock sync.Mutex
 
 	Jobs *JobsDB
 	Logs *LogsDB

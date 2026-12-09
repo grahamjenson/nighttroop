@@ -407,7 +407,7 @@ func openControlDB(ctx context.Context, serverConfig *config.ServerConfig, s3Cli
 		// The control DB is open, so the sites are served from it, without S3
 		turnS3Off(serverConfig, admin, config.S3OffReplication, "The control DB's replication could not start, so S3 is off: nothing is replicated or backed up", err)
 	}
-	reEncryptSecrets(ctx, controlDB, admin)
+	checkStoredSecrets(ctx, controlDB, admin)
 	// A site whose DB is missing or does not open is unavailable, so the server starts without it and serves the rest
 	// while it is restored from its backup, tried again for about an hour, then the admin is paged
 	go controlDB.KeepRestoringUnavailableSites(ctx, s3Client.DownloadFilesFromS3, db.RestoreRetries, setupPagerDuty(serverConfig).Admin)
@@ -429,17 +429,17 @@ func openControlDB(ctx context.Context, serverConfig *config.ServerConfig, s3Cli
 	return controlDB, nil
 }
 
-// reEncryptSecrets moves the stored secrets another generation of keys encrypted to the primary generation's key,
-// and logs how many, so the start after the primary changes finishes the move (docs/deploy/roll_keys.md). Secrets no
-// generation decrypts page the admin, by name: the server serves without them, and reads them again once the
-// KEY_SET_<NAME> that has their key is back.
-func reEncryptSecrets(ctx context.Context, controlDB *db.ControlDB, admin page.Func) {
-	moved, unreadable, err := controlDB.ReEncryptSecrets(ctx)
+// checkStoredSecrets pages the admin, naming them, if the control DB has secrets that no generation of keys the
+// server has decrypts: the server serves without them, and reads them again once the KEY_SET_<NAME> that has their key
+// is back. It moves no secret to the primary generation: a promote is followed by a paced move, not by a start
+// (docs/deploy/roll_keys.md). It logs how many secrets each generation encrypted.
+func checkStoredSecrets(ctx context.Context, controlDB *db.ControlDB, admin page.Func) {
+	counts, unreadable, err := controlDB.StoredSecretsByGeneration(ctx)
 	if err != nil || len(unreadable) > 0 {
-		admin(ctx, page.SMS, "No generation of keys decrypts some stored secrets: set again the KEY_SET_<NAME> that has their key", "re-encrypted", moved, "unreadable", len(unreadable), "secrets", unreadable, "error", err)
+		admin(ctx, page.SMS, "No generation of keys decrypts some stored secrets: set again the KEY_SET_<NAME> that has their key", "unreadable", counts[""], "secrets", unreadable, "error", err)
 		return
 	}
-	slog.Info("Stored secrets are all encrypted with the primary generation of keys", "re-encrypted", moved)
+	slog.Info("A generation of keys decrypts each stored secret", "secrets", counts)
 }
 
 // shutdown stops serving HTTP, within 5 seconds, then the background jobs, backs the sites up to S3 a last time, and

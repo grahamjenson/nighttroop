@@ -66,11 +66,10 @@
 
 ## Before Prod Deployment
 
-1. P1: Key generations, promote: a control admin page records a `KEY_SET_<NAME>` as the primary generation in
-       `server_settings.key_sets_json` (docs/deploy/roll_keys.md, Next releases). Until then an added generation
-       changes nothing
-1. P2: Key generations, migrate: a paced job in place of the start's `ReEncryptSecrets`, which makes every site
-       backup and archive in S3 again and copies the control DB replica to the new generation's SSE-C key
+1. P1: Key generations, migrate: a paced job that calls `ReEncryptSecrets`, which has no caller since a start no
+       longer moves secrets, makes every site backup and archive in S3 again, and copies the control DB replica to
+       the new generation's SSE-C key. The Keys page shows how far it is, from `StoredSecretsByGeneration`. Until
+       then a generation that was the primary must stay set (docs/deploy/roll_keys.md)
 1. P3: Key generations, verify and deprecate: show that nothing needs an old generation, then stop reading it
 1. P3: Roll the keys of the staging server one time with docs/deploy/roll_keys.md, as only tests have rolled keys
 1. P1: Decide before the freeze: AAPS 4 sends all its synced preferences (profiles, automations, quick wizard) as a

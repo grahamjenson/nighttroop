@@ -174,7 +174,7 @@ func TestBackupBoundToItsKey(t *testing.T) {
 	require.NoError(t, c.ExtractTar(bytes.NewReader(backup.Bytes()), t.TempDir(), "another.host/backup/a.tar.enc"))
 	require.Error(t, c.ExtractTar(bytes.NewReader(backup.Bytes()), t.TempDir(), "example.org/backup/b.tar.enc"))
 
-	unbound, err := streamingaead.New(c.ServerConfig.Security.StreamEncryptionKeySet)
+	unbound, err := streamingaead.New(c.ServerConfig.Security.StreamEncryptionKeySet())
 	require.NoError(t, err)
 	var archive bytes.Buffer
 	enc, err := unbound.NewEncryptingWriter(&archive, nil)

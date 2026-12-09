@@ -97,7 +97,7 @@ func associatedData(purpose Purpose, siteID string) []byte {
 
 // EncryptFor encrypts plaintext for its purpose and site, "" where it has none, as a control admin's TOTP secret
 func (config *SecurityConfig) EncryptFor(purpose Purpose, siteID, plaintext string) (string, error) {
-	ciphertext, err := config.aeadEnc.Encrypt([]byte(plaintext), associatedData(purpose, siteID))
+	ciphertext, err := config.keys.Load().aeadEnc.Encrypt([]byte(plaintext), associatedData(purpose, siteID))
 	if err != nil {
 		return "", fmt.Errorf("failed to encrypt: %w", err)
 	}
@@ -107,7 +107,7 @@ func (config *SecurityConfig) EncryptFor(purpose Purpose, siteID, plaintext stri
 // MACFor is a MAC of the data for its purpose, as hex: the same data gives the same MAC for ever, so equal values can
 // be found without keeping them. It is made with the index key, which is KEY_SETS' whichever generation is primary.
 func (config *SecurityConfig) MACFor(purpose Purpose, data string) (string, error) {
-	tag, err := config.index.ComputeMAC(associatedData(purpose, data))
+	tag, err := config.keys.Load().index.ComputeMAC(associatedData(purpose, data))
 	if err != nil {
 		return "", fmt.Errorf("failed to compute MAC: %w", err)
 	}
@@ -120,7 +120,7 @@ func (config *SecurityConfig) DecryptFor(purpose Purpose, siteID, ciphertext str
 	if err != nil {
 		return "", fmt.Errorf("failed to decode base64 ciphertext: %w", err)
 	}
-	plaintext, err := config.aeadEnc.Decrypt(ciphertextBytes, associatedData(purpose, siteID))
+	plaintext, err := config.keys.Load().aeadEnc.Decrypt(ciphertextBytes, associatedData(purpose, siteID))
 	if err != nil {
 		return "", fmt.Errorf("failed to decrypt: %w", err)
 	}
@@ -136,26 +136,26 @@ func backupAssociatedData(objectKey string) []byte {
 
 // EncryptingWriterFor encrypts a backup to be kept at the object key
 func (config *SecurityConfig) EncryptingWriterFor(writer io.Writer, objectKey string) (io.WriteCloser, error) {
-	return config.streamEnc.NewEncryptingWriter(writer, backupAssociatedData(objectKey))
+	return config.keys.Load().streamEnc.NewEncryptingWriter(writer, backupAssociatedData(objectKey))
 }
 
 // DecryptingReaderFor decrypts a backup kept at the object key, and no other
 func (config *SecurityConfig) DecryptingReaderFor(reader io.Reader, objectKey string) (io.Reader, error) {
-	return config.streamEnc.NewDecryptingReader(reader, backupAssociatedData(objectKey))
+	return config.keys.Load().streamEnc.NewDecryptingReader(reader, backupAssociatedData(objectKey))
 }
 
 // ReplicaKey is the base64 SSE-C key of the replica of the DB with name, such as "control": an HMAC-SHA256 of its
 // name with the replica generation's replica key. It is sent to S3 with each request, so it is never a key that
 // encrypts anything here. Another generation makes another key, which cannot read the replica.
 func (config *SecurityConfig) ReplicaKey(name string) (string, error) {
-	return replicaKey(config.replicaMACs[0], name)
+	return replicaKey(config.keys.Load().replicaMACs[0], name)
 }
 
 // ReplicaKeys are ReplicaKey, then the key each other generation makes. A restore tries each: which generation the
 // replica is encrypted with is recorded in the control DB, which is what is restored.
 func (config *SecurityConfig) ReplicaKeys(name string) ([]string, error) {
 	keys := []string{}
-	for _, replicaMAC := range config.replicaMACs {
+	for _, replicaMAC := range config.keys.Load().replicaMACs {
 		key, err := replicaKey(replicaMAC, name)
 		if err != nil {
 			return nil, err

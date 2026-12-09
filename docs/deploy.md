@@ -195,7 +195,8 @@ backups, and start it again.
 
 #### 5.5 Open the control, jobs, logs and live DBs
 
-The server opens each DB and runs its new migrations.
+The server opens each DB and runs its new migrations. It then makes sure that a generation of keys decrypts each
+stored secret. It does not encrypt a stored secret again ([Roll the keys](deploy/roll_keys.md)).
 
 | Problem | Result | Fix |
 | --- | --- | --- |
@@ -350,8 +351,8 @@ Failures with no fix, or with no fix except a shell on the server. Choose the de
 5. **Client behaviour during the stop**: which apps send again, how far back syncs fetch
    ([step 3](#step-3-stop-the-old-version)).
 6. **Fix forward is the only way back** ([fix forward](#after-a-version-serves-fix-forward)).
-8. **The keys cannot be replaced yet** ([Roll the keys](deploy/roll_keys.md#next-releases)). The server reads a new
-   generation of keys, `KEY_SET_<NAME>`, but no release makes it the primary yet.
+8. **The keys cannot be replaced yet** ([Roll the keys](deploy/roll_keys.md#next-releases)). A control admin can
+   promote a new generation of keys, `KEY_SET_<NAME>`, but no release migrates to it or removes the old one yet.
 11. **A deploy that is not healthy stays down**: no automatic rollback, and no copy of the volume before the
     deploy ([step 6](#step-6-wait-for-a-healthy-server)).
 13. **One machine on one host**, with a restore that is not measured or tested

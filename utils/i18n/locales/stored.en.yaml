@@ -67,6 +67,7 @@ stored:
     site_db_downloaded_by_control: "Site db downloaded by control"
     resource_high: "Resource high"
     resource_recovered: "Resource recovered"
+    key_set_promoted: "Generation of keys promoted"
   # What failed in an error
   error_kinds:
     server: "Server"

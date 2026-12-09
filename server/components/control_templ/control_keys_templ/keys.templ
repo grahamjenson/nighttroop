@@ -1,0 +1,108 @@
+package control_keys_templ
+
+import (
+	"strings"
+
+	"nighttroop.t1d.nz/models/controlmodels"
+	"nighttroop.t1d.nz/server/components/heading"
+	"nighttroop.t1d.nz/server/components/successtoast"
+	"nighttroop.t1d.nz/server/components/ui/badge"
+	"nighttroop.t1d.nz/server/components/ui/button"
+	"nighttroop.t1d.nz/server/components/ui/table"
+	"nighttroop.t1d.nz/utils/httputils"
+	"nighttroop.t1d.nz/utils/i18n"
+)
+
+// rollKeysDoc is where the steps to add a generation of keys are, in the repository
+const rollKeysDoc = "docs/deploy/roll_keys.md"
+
+// Keys is each generation of keys the server has, KEY_SETS first: its name and variable, whether it is the primary or
+// has the replica key in use, and how the secrets its encryption key encrypted start, which is not a secret. It shows
+// no key. An admin promotes a generation that is not the primary.
+templ Keys(generations []controlmodels.KeyGeneration) {
+	{{ primary := "" }}
+	for _, generation := range generations {
+		if generation.Primary {
+			{{ primary = generation.Name }}
+		}
+	}
+	<div id="control--keys" class="mx-auto max-w-5xl space-y-6">
+		@heading.Page(i18n.T(ctx, "control.keys.title")) {
+			{ i18n.T(ctx, "control.keys.intro") }
+		}
+		@table.Table(table.Props{ID: "control--keys--table"}) {
+			@table.Header() {
+				@table.Row() {
+					for _, head := range []string{"control.keys.generation", "control.keys.use", "control.keys.encryption_key"} {
+						@table.Head() {
+							{ i18n.T(ctx, head) }
+						}
+					}
+					@table.Head() {
+						<span class="sr-only">{ i18n.T(ctx, "control.keys.actions") }</span>
+					}
+				}
+			}
+			@table.Body() {
+				for _, generation := range generations {
+					@row(generation, primary)
+				}
+			}
+		}
+		<p id="control--keys--note" class="text-sm text-gray-600">
+			if len(generations) > 1 {
+				{ i18n.T(ctx, "control.keys.promote_note") }
+			} else {
+				{ i18n.T(ctx, "control.keys.none", i18n.Data{"Doc": rollKeysDoc}) }
+			}
+		</p>
+	</div>
+}
+
+// row is one generation, with a button an admin promotes it by unless it is the primary or disabled
+templ row(generation controlmodels.KeyGeneration, primary string) {
+	@table.Row(table.RowProps{ID: "control--keys--" + generation.Name}) {
+		@table.Cell() {
+			<div class="font-medium text-gray-900">{ generation.Name }</div>
+			<div class="font-mono text-xs text-gray-500">{ generation.EnvVar }</div>
+		}
+		@table.Cell() {
+			<div class="flex flex-wrap gap-1">
+				if generation.Primary {
+					@badge.Badge(badge.Props{ID: "control--keys--" + generation.Name + "--primary", Variant: badge.VariantPrimary}) {
+						{ i18n.T(ctx, "control.keys.primary") }
+					}
+				}
+				if generation.Replica {
+					@badge.Badge(badge.Props{ID: "control--keys--" + generation.Name + "--replica", Variant: badge.VariantNeutral}) {
+						{ i18n.T(ctx, "control.keys.replica") }
+					}
+				}
+				if generation.Disabled {
+					@badge.Badge(badge.Props{ID: "control--keys--" + generation.Name + "--disabled", Variant: badge.VariantWarning}) {
+						{ i18n.T(ctx, "control.keys.disabled") }
+					}
+				}
+			</div>
+		}
+		@table.Cell(table.CellProps{Class: "font-mono"}) {
+			{ strings.Join(generation.EncryptionKeyPrefixes, ", ") }
+		}
+		@table.Cell(table.CellProps{Class: "text-right"}) {
+			if httputils.IsControlAdmin(ctx) && !generation.Primary && !generation.Disabled {
+				@button.Button(button.Props{ID: "control--keys--" + generation.Name + "--promote", Variant: button.VariantOutline, Size: button.SizeSm,
+					Attributes: templ.Attributes{"hx-post": "/keys/" + generation.Name + "/promote", "hx-target": "#control--keys", "hx-swap": "outerHTML",
+						"hx-confirm": i18n.T(ctx, "control.keys.promote_confirm", i18n.Data{"Name": generation.Name, "Primary": primary}),
+						"hx-status:4xx": "target:#toaster swap:beforeend", "hx-status:5xx": "target:#toaster swap:beforeend"}}) {
+					{ i18n.T(ctx, "control.keys.promote") }
+				}
+			}
+		}
+	}
+}
+
+// Promoted is the generations with the promoted one the primary, and a toast saying so
+templ Promoted(generations []controlmodels.KeyGeneration, name string) {
+	@Keys(generations)
+	@successtoast.OOB(i18n.T(ctx, "control.keys.promoted", i18n.Data{"Name": name}))
+}
