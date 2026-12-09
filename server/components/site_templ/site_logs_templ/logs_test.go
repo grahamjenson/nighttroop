@@ -22,11 +22,11 @@ func TestSiteLogsShowNoSiteOrControlLinks(t *testing.T) {
 		component templ.Component
 		ids       bool
 	}{
-		{name: "events", component: EventsTable([]*sitemodels.SiteEvent{event}, 0, 100, nil, nil)},
+		{name: "events", component: EventsTable([]*sitemodels.SiteEvent{event}, 0, 100, nil, nil, nil)},
 		{name: "event", component: EventModal(event), ids: true},
-		{name: "errors", component: ErrorsTable([]*sitemodels.SiteError{siteError}, 0, 100, nil, nil)},
+		{name: "errors", component: ErrorsTable([]*sitemodels.SiteError{siteError}, 0, 100, nil, nil, nil)},
 		{name: "error", component: ErrorModal(siteError), ids: true},
-		{name: "logs", component: LogsTable([]*sitemodels.SiteLog{log}, 0, 100, nil)},
+		{name: "logs", component: LogsTable([]*sitemodels.SiteLog{log}, 0, 100, nil, nil)},
 		{name: "log", component: LogModal(log), ids: true},
 	}
 	for _, tt := range tests {
@@ -42,6 +42,27 @@ func TestSiteLogsShowNoSiteOrControlLinks(t *testing.T) {
 				require.Contains(t, html, `<dd id="site--`+tt.name+`--request-id" class="break-all">request-1</dd>`)
 				require.Contains(t, html, `<dd id="site--`+tt.name+`--job-id" class="break-all">job-1</dd>`)
 			}
+		})
+	}
+}
+
+// TestSiteLogsKeepTheirIdentity checks each of a site's logs pages narrowed to one identity shows its ID in the
+// filter, and keeps it on the page before
+func TestSiteLogsKeepTheirIdentity(t *testing.T) {
+	identity := int64(7)
+	tests := map[string]templ.Component{
+		"events": EventsTable(nil, 100, 100, nil, nil, &identity),
+		"errors": ErrorsTable(nil, 100, 100, nil, nil, &identity),
+		"logs":   LogsTable(nil, 100, 100, nil, &identity),
+	}
+	for name, component := range tests {
+		t.Run(name, func(t *testing.T) {
+			var buf bytes.Buffer
+			require.NoError(t, component.Render(context.Background(), &buf))
+			html := buf.String()
+			require.Regexp(t, `<input id="site--`+name+`--filter--identity-id" name="identity_id"[^>]* value="7"`, html)
+			require.Contains(t, html, `hx-get="/logs/`+name+`?identity_id=7&amp;skip=0&amp;limit=100"`)
+			require.Contains(t, html, `id="site--`+name+`--filter--clear"`)
 		})
 	}
 }

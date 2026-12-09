@@ -231,7 +231,5 @@
        settings, a connector's sync), which `TestSiteDataLimits` and `TestControlDataLimits` leave out
 
 1. Site pages:
-    1. P3: Narrow a site's Events, Errors and Logs pages to one identity: the API takes `identity_id`, the pages
-       have no field for it, and Manage's **Its events** and **Its errors** still search by name
     1. P4: The details of a profile, a device status and a loop's settings have no Delete button, as they have no
        `addmodal` edit form: add one, so they too are deleted on a phone with no scroll of the table to the row's icon
