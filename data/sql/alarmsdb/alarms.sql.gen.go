@@ -66,6 +66,23 @@ func (q *Queries) AlarmTransitionsOfRange(ctx context.Context, arg AlarmTransiti
 	return items, nil
 }
 
+const countSnoozeTransitionsSince = `-- name: CountSnoozeTransitionsSince :one
+SELECT COUNT(*) FROM snooze_transitions WHERE site_id = ?1 AND occurred_at >= ?2
+`
+
+type CountSnoozeTransitionsSinceParams struct {
+	SiteID string
+	Since  int64
+}
+
+// How many snooze transitions of a site occurred from Since, to cap how many a site writes
+func (q *Queries) CountSnoozeTransitionsSince(ctx context.Context, arg CountSnoozeTransitionsSinceParams) (int64, error) {
+	row := q.queryRow(ctx, q.countSnoozeTransitionsSinceStmt, countSnoozeTransitionsSince, arg.SiteID, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createAlarmTransition = `-- name: CreateAlarmTransition :exec
 INSERT INTO alarm_transitions (id, site_id, identity_id, alarm_type, state, reason, details_json, push_notification_json, occurred_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,

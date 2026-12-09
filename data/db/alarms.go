@@ -28,7 +28,14 @@ const (
 	maxTransitions = 1000
 	// TransitionDays is how many days a closed transition is kept from when it started
 	TransitionDays = 90
+	// MaxSnoozeTransitionsADay is the most snooze transitions a site has of a day before a snooze of it is refused. The
+	// alarms DB is every site's, and is in no site's size limit, so a client that acks without end must not fill it.
+	// 10 identities that each snooze all their alarms 10 times a day write fewer.
+	MaxSnoozeTransitionsADay = 2000
 )
+
+// ErrTooManySnoozes is that a site has its most snooze transitions of a day, so a snooze of it is not written
+var ErrTooManySnoozes = errors.New("too many snoozes of the site in a day")
 
 // AlarmDetails are the details of an alarm's transition to an active state from inactive: its rule as text, and the
 // settings that made it true, as the values of the rule's variables
@@ -202,8 +209,14 @@ func asJSON(value any) *string {
 // SnoozeAlarms snoozes an identity's alarms of types from now until until, in ms, by reason (alarms.BySite or
 // alarms.ByNightscout), in q's transaction, which must be a write's (ControlDB.WriteAlarms), so the snoozes it reads are not changed before it
 // commits. Each snooze machine goes to snoozed, and the checker then moves the alarms. It is the snoozes written, to
-// publish once committed.
+// publish once committed. It is ErrTooManySnoozes, and writes nothing, when the site's snooze transitions of the day
+// before now would be more than MaxSnoozeTransitionsADay.
 func SnoozeAlarms(ctx context.Context, q *alarmsdb.Queries, siteID string, identityID int64, types []alarms.Type, now, until int64, reason alarms.Reason) ([]*alarmsdb.Snooze, error) {
+	if count, err := q.CountSnoozeTransitionsSince(ctx, alarmsdb.CountSnoozeTransitionsSinceParams{SiteID: siteID, Since: now - 24*time.Hour.Milliseconds()}); err != nil {
+		return nil, err
+	} else if count+int64(len(types)) > MaxSnoozeTransitionsADay {
+		return nil, ErrTooManySnoozes
+	}
 	rows, err := q.IdentitySnoozes(ctx, alarmsdb.IdentitySnoozesParams{SiteID: siteID, IdentityID: identityID})
 	if err != nil {
 		return nil, err
