@@ -1,0 +1,20 @@
+// A server that never rolled its keys has one generation, KEY_SETS
+GOTO {{ .control_url }}/login
+INPUT #control--login--name admin
+INPUT #control--login--password password
+TYPE #control--login--otp-1 123123
+ASSERT_VISIBLE #controlSitesTable
+
+// The Keys page shows it as the primary, with the replica key, and nothing to promote
+CLICK #control--menu
+CLICK #control--keys-button
+ASSERT_STATUS 200
+ASSERT_PATH /keys
+ASSERT_COUNT #control--keys--table tbody tr 1
+ASSERT_VISIBLE #control--keys--KEY_SETS--primary
+ASSERT_VISIBLE #control--keys--KEY_SETS--replica
+ASSERT_COUNT #control--keys [id$="--promote"] 0
+// It says so, and where the steps to add a generation are
+ASSERT_VISIBLE #control--keys--note >> text=This server has only KEY_SETS, so there is nothing to promote.
+ASSERT_VISIBLE #control--keys--note >> text="Add a generation on Fly.io" in docs/deploy/roll_keys.md
+SCREENSHOT keys_first

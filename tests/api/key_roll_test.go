@@ -209,7 +209,7 @@ func (s *rollSite) works(stage string) {
 
 // underOldKeys are the stored secrets not encrypted with the primary generation's key
 func (s *rollSite) underOldKeys() []string {
-	rows, err := s.controlDB.Queries.GetSecretsNotUnderKey(s.t.Context(), controldb.GetSecretsNotUnderKeyParams{Prefix: s.config.Security.PrimaryKeyPrefix()})
+	rows, err := s.controlDB.Queries.GetSecretsByKeyPrefix(s.t.Context(), controldb.GetSecretsByKeyPrefixParams{Prefix: s.config.Security.PrimaryKeyPrefix()})
 	require.NoError(s.t, err)
 	kinds := []string{}
 	for _, row := range rows {
@@ -242,7 +242,7 @@ func TestRollingKeySets(t *testing.T) {
 	moved, unreadable, err := s.controlDB.ReEncryptSecrets(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, unreadable)
-	require.Zero(t, moved, "a start with a generation added moves nothing")
+	require.Zero(t, moved, "with a generation added there is nothing to move")
 	s.works("the new generation added")
 
 	// 2028A is the primary: it encrypts and signs, and the old generation still decrypts and verifies
@@ -254,7 +254,7 @@ func TestRollingKeySets(t *testing.T) {
 	s.created(consts.FIRST_ADMIN_NAME, consts.IdentityRoleAdmin, "/settings/identities", `{"name": "papa", "role": "admin"}`)
 	require.Equal(t, rollSiteSecrets, s.underOldKeys())
 
-	// The stored secrets are encrypted again, as a start does: all of them, once
+	// The stored secrets are encrypted again: all of them, once
 	moved, unreadable, err = s.controlDB.ReEncryptSecrets(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, unreadable)

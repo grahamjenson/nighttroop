@@ -33,7 +33,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - The server decrypts secrets and backups, and verifies sign-ins, with each generation.
   - The primary generation encrypts and signs. It is the one that `server_settings.key_sets_json` in the control DB
     records. If it records none, it is `KEY_SETS`. Thus an added generation changes nothing, whatever its name.
-  - No page changes the record yet.
+  - A control admin changes the recorded primary on the Keys page (Control pages, Keys).
   - The index key makes the host MACs. It is always the MAC key of `KEY_SETS`.
   - The replica generation makes the SSE-C key of the control DB replica. It is the recorded one, or `KEY_SETS`.
     A restore of the control DB, also by `cmd/keysets/restore_replica.go`, tries the replica key of each generation.
@@ -47,17 +47,15 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
     - there are more than 16 `KEY_SET_<NAME>` variables;
     - the control DB records a primary or replica generation that is not set.
   - No such error contains a key.
-  - Each start encrypts again, with the primary generation, each stored secret that a different generation
-    encrypted: connector credentials, Push Credentials, push tokens, TOTP secrets, and emails. It logs the count.
-    - It changes only the ciphertext. No identity is signed out. A verified email stays verified.
-    - A second start moves nothing. A start that stops part way leaves each secret readable.
-    - A start with an added generation that is not the primary moves nothing.
+  - A start does not encrypt a stored secret again. A restart after a promote moves no stored secret.
+  - Each start counts the stored secrets of each generation, by the first 6 characters of each ciphertext, and logs
+    the counts.
   - With an old and a new primary generation, and after the old one is removed: sign in, TOTP, connectors and pushes
     work.
   - A sign-in from before the primary changed works until its generation is removed. Then the person signs in again.
   - A backup is read only while the generation that encrypted it is set.
   - A Nightscout token works after its generation is removed, as a token and as its SHA1.
-  - If no generation decrypts a stored secret, the start pages the admin with an SMS and names each secret
+  - If a stored secret has the key of no generation, the start pages the admin with an SMS and names each secret
     (column, site, row, connector). The secret is not changed. When its generation is set again, it works.
 - If the jobs DB or the logs DB does not open, the server removes it, makes an empty one, logs an error, and starts.
 - If the DBs' disk has less than 100 MB free at start, the server makes room from what it makes again:
@@ -659,6 +657,34 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - At the top of the usage page, a control admin has two buttons, Profiles (pprof) and Runtime stats (vars).
   - Each opens its page in a new tab.
   - A read only admin does not see them.
+
+### Keys
+
+- Keys (user menu, Security) lists each generation of keys that the server has, `KEY_SETS` first.
+  - Each row: the name, the variable, **Primary** on the primary generation, **Replica key** on the replica
+    generation, and the first 6 characters of the stored secrets that its encryption key encrypts.
+  - The page and its JSON show no key.
+  - With `KEY_SETS` only, the page says that there is nothing to promote, and names `docs/deploy/roll_keys.md`.
+  - With more than one generation, the page says what a promote does and how to undo it.
+- An admin sees **Promote** on each generation that is not the primary and not disabled.
+  - Promote asks to confirm. Cancel changes nothing.
+  - After the confirm, the generation is the primary immediately, with no restart. A toast says so.
+  - The control DB records it (`server_settings.key_sets_json`, `updated_by_identity_name`). The other fields of
+    the record, also the replica generation, do not change.
+  - A `Generation of keys promoted` event has the admin, the old primary and the new primary. One log line has the
+    same.
+- After a promote:
+  - a saved secret has the prefix of the new primary. A stored secret from before is not changed and still decrypts;
+  - a sign-in has a JWT that the new primary signs. A sign-in and a report link from before still work;
+  - a backup is encrypted with the file key of the new primary. A backup from before is still read;
+  - the replica key and the host MACs do not change;
+  - no admin or identity is signed out.
+- A promote of the generation that was the primary before undoes it. All that was made between the two still works.
+- A promote during requests fails no request: each request uses one primary from start to end.
+- Refused, with nothing changed: a generation that the server does not have (400), a disabled generation (400), the
+  primary (400), and a read only admin (403). A read only admin sees the page with no **Promote**.
+- If the server stops after it writes the record and before it uses the new primary, the next start uses the
+  recorded primary.
 
 ### Site banners
 

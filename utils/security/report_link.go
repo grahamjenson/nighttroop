@@ -25,7 +25,7 @@ func (config *SecurityConfig) VerifyReportJWTToken(tokenStr, subdomain string) (
 	if err != nil {
 		return "", 0, err
 	}
-	verified, err := config.jwtMac.VerifyMACAndDecode(tokenStr, validator)
+	verified, err := config.keys.Load().jwtMac.VerifyMACAndDecode(tokenStr, validator)
 	if err != nil {
 		return "", 0, err
 	}

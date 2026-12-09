@@ -54,6 +54,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.countPushRegistrationsStmt, err = db.PrepareContext(ctx, countPushRegistrations); err != nil {
 		return nil, fmt.Errorf("error preparing query CountPushRegistrations: %w", err)
 	}
+	if q.countSecretsByKeyPrefixStmt, err = db.PrepareContext(ctx, countSecretsByKeyPrefix); err != nil {
+		return nil, fmt.Errorf("error preparing query CountSecretsByKeyPrefix: %w", err)
+	}
 	if q.countSiteBannersStmt, err = db.PrepareContext(ctx, countSiteBanners); err != nil {
 		return nil, fmt.Errorf("error preparing query CountSiteBanners: %w", err)
 	}
@@ -186,8 +189,8 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getPushRegistrationStmt, err = db.PrepareContext(ctx, getPushRegistration); err != nil {
 		return nil, fmt.Errorf("error preparing query GetPushRegistration: %w", err)
 	}
-	if q.getSecretsNotUnderKeyStmt, err = db.PrepareContext(ctx, getSecretsNotUnderKey); err != nil {
-		return nil, fmt.Errorf("error preparing query GetSecretsNotUnderKey: %w", err)
+	if q.getSecretsByKeyPrefixStmt, err = db.PrepareContext(ctx, getSecretsByKeyPrefix); err != nil {
+		return nil, fmt.Errorf("error preparing query GetSecretsByKeyPrefix: %w", err)
 	}
 	if q.getServerSettingsStmt, err = db.PrepareContext(ctx, getServerSettings); err != nil {
 		return nil, fmt.Errorf("error preparing query GetServerSettings: %w", err)
@@ -457,6 +460,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing countPushRegistrationsStmt: %w", cerr)
 		}
 	}
+	if q.countSecretsByKeyPrefixStmt != nil {
+		if cerr := q.countSecretsByKeyPrefixStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing countSecretsByKeyPrefixStmt: %w", cerr)
+		}
+	}
 	if q.countSiteBannersStmt != nil {
 		if cerr := q.countSiteBannersStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing countSiteBannersStmt: %w", cerr)
@@ -677,9 +685,9 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing getPushRegistrationStmt: %w", cerr)
 		}
 	}
-	if q.getSecretsNotUnderKeyStmt != nil {
-		if cerr := q.getSecretsNotUnderKeyStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing getSecretsNotUnderKeyStmt: %w", cerr)
+	if q.getSecretsByKeyPrefixStmt != nil {
+		if cerr := q.getSecretsByKeyPrefixStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getSecretsByKeyPrefixStmt: %w", cerr)
 		}
 	}
 	if q.getServerSettingsStmt != nil {
@@ -1086,6 +1094,7 @@ type Queries struct {
 	countControlAdminsStmt                  *sql.Stmt
 	countPushCredentialsStmt                *sql.Stmt
 	countPushRegistrationsStmt              *sql.Stmt
+	countSecretsByKeyPrefixStmt             *sql.Stmt
 	countSiteBannersStmt                    *sql.Stmt
 	countSiteIdentitiesStmt                 *sql.Stmt
 	countSitesByStateStmt                   *sql.Stmt
@@ -1130,7 +1139,7 @@ type Queries struct {
 	getLiveAndDisabledSitesStmt             *sql.Stmt
 	getPushCredentialStmt                   *sql.Stmt
 	getPushRegistrationStmt                 *sql.Stmt
-	getSecretsNotUnderKeyStmt               *sql.Stmt
+	getSecretsByKeyPrefixStmt               *sql.Stmt
 	getServerSettingsStmt                   *sql.Stmt
 	getSiteStmt                             *sql.Stmt
 	getSiteConnectorFailuresStmt            *sql.Stmt
@@ -1218,6 +1227,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		countControlAdminsStmt:                  q.countControlAdminsStmt,
 		countPushCredentialsStmt:                q.countPushCredentialsStmt,
 		countPushRegistrationsStmt:              q.countPushRegistrationsStmt,
+		countSecretsByKeyPrefixStmt:             q.countSecretsByKeyPrefixStmt,
 		countSiteBannersStmt:                    q.countSiteBannersStmt,
 		countSiteIdentitiesStmt:                 q.countSiteIdentitiesStmt,
 		countSitesByStateStmt:                   q.countSitesByStateStmt,
@@ -1262,7 +1272,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getLiveAndDisabledSitesStmt:             q.getLiveAndDisabledSitesStmt,
 		getPushCredentialStmt:                   q.getPushCredentialStmt,
 		getPushRegistrationStmt:                 q.getPushRegistrationStmt,
-		getSecretsNotUnderKeyStmt:               q.getSecretsNotUnderKeyStmt,
+		getSecretsByKeyPrefixStmt:               q.getSecretsByKeyPrefixStmt,
 		getServerSettingsStmt:                   q.getServerSettingsStmt,
 		getSiteStmt:                             q.getSiteStmt,
 		getSiteConnectorFailuresStmt:            q.getSiteConnectorFailuresStmt,

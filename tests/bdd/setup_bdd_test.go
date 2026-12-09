@@ -25,6 +25,7 @@ import (
 	"nighttroop.t1d.nz/server"
 	"nighttroop.t1d.nz/tests/dsl/flow"
 	"nighttroop.t1d.nz/utils/config"
+	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/s3utils"
 	"nighttroop.t1d.nz/utils/security"
 	"nighttroop.t1d.nz/utils/testutils"
@@ -159,6 +160,14 @@ var ownServers = []ownServer{
 		require.NoError(t, err)
 		require.NoError(t, controlDB.Queries.UpdateSiteDBSize(t.Context(), controldb.UpdateSiteDBSizeParams{ID: "nearlimt", EstimatedDbSizeKb: new(int64(19000))}))
 		return map[string]any{"admin_password": site.AdminPassword}
+	}},
+	// A server with keys of its own, as a promote changes them: KEY_SETS and one added generation, KEY_SET_2027A
+	{"control/keys.bdd", "192.0.2.40", func(c *config.ServerConfig) {
+		c.Security = security.NewSecurityConfig("", consts.Test, c.HostName, false)
+	}, func(t *testing.T, controlDB *db.ControlDB) map[string]any {
+		seedDevAdmin(t, controlDB)
+		require.NoError(t, controlDB.ServerConfig.Security.UseKeySets(testutils.KeyGenerations(t, "2027A"), security.KeySets{}))
+		return nil
 	}},
 	// A server with no site banners
 	{"banners/empty.bdd", "192.0.2.28", nil, seedDevAdmin},

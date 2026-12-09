@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/hashicorp/golang-lru/v2/expirable"
 	"github.com/tink-crypto/tink-go/v2/jwt"
+	"github.com/tink-crypto/tink-go/v2/keyset"
 )
 
 // userJWTLifetime is how long a user JWT lasts
@@ -35,9 +35,9 @@ var PreAuthAudience = "preauth"
 // //
 // Creating the primitives
 // //
-func (config *SecurityConfig) createJWTPrimitives() error {
+func (k *keys) createJWTPrimitives(jwtKeySet *keyset.Handle) error {
 
-	mac, err := jwt.NewMAC(config.JWTKeySet)
+	mac, err := jwt.NewMAC(jwtKeySet)
 	if err != nil {
 		return fmt.Errorf("failed to create JWT MAC primitive: %w", err)
 	}
@@ -72,11 +72,10 @@ func (config *SecurityConfig) createJWTPrimitives() error {
 		return fmt.Errorf("failed to create JWT pre-auth validator: %w", err)
 	}
 
-	config.jwtMac = mac
-	config.verifiedUserJWTs = expirable.NewLRU[[sha256.Size]byte, verifiedUserJWT](verifiedUserJWTsKept, nil, userJWTLifetime)
-	config.jwtControlValidator = controlValidator
-	config.jwtUserValidator = userValidator
-	config.jwtPreAuthValidator = preAuthValidator
+	k.jwtMac = mac
+	k.jwtControlValidator = controlValidator
+	k.jwtUserValidator = userValidator
+	k.jwtPreAuthValidator = preAuthValidator
 
 	return nil
 }
@@ -102,7 +101,7 @@ func (config *SecurityConfig) signJWT(subject, issuer, audience string, lifetime
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	tokenString, err := config.jwtMac.ComputeMACAndEncode(rawJWT)
+	tokenString, err := config.keys.Load().jwtMac.ComputeMACAndEncode(rawJWT)
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -123,7 +122,8 @@ func (config *SecurityConfig) GenerateControlJWTToken(userName string, role stri
 // VerifyControlJWTToken is the control admin name and role a control JWT is for, and when it was issued in milliseconds
 func (config *SecurityConfig) VerifyControlJWTToken(tokenStr string) (string, string, int64, error) {
 	// Verify and parse in one step
-	verifiedJWT, err := config.jwtMac.VerifyMACAndDecode(tokenStr, config.jwtControlValidator)
+	k := config.keys.Load()
+	verifiedJWT, err := k.jwtMac.VerifyMACAndDecode(tokenStr, k.jwtControlValidator)
 	if err != nil {
 		return "", "", 0, err
 	}
@@ -169,12 +169,12 @@ func (config *SecurityConfig) GenerateUserJWTToken(subdomain string, identityNam
 // still reads the identity, so one disabled, deleted or given new credentials is refused at once. A JWT that does not
 // verify is not remembered.
 func (config *SecurityConfig) VerifyUserJWTToken(tokenStr string) (string, string, string, int64, error) {
-	key := sha256.Sum256([]byte(tokenStr))
-	if kept, ok := config.verifiedUserJWTs.Get(key); ok && time.Now().Before(kept.expiresAt) {
+	k, key := config.keys.Load(), sha256.Sum256([]byte(tokenStr))
+	if kept, ok := k.verifiedUserJWTs.Get(key); ok && time.Now().Before(kept.expiresAt) {
 		return kept.subdomain, kept.identityName, kept.role, kept.issuedAtMs, nil
 	}
 
-	verifiedJWT, err := config.jwtMac.VerifyMACAndDecode(tokenStr, config.jwtUserValidator)
+	verifiedJWT, err := k.jwtMac.VerifyMACAndDecode(tokenStr, k.jwtUserValidator)
 	if err != nil {
 		slog.Info("Failed to VerifyMACAndDecode user JWT token ", "error", err)
 		return "", "", "", 0, err
@@ -202,7 +202,7 @@ func (config *SecurityConfig) VerifyUserJWTToken(tokenStr string) (string, strin
 
 	// One that never expires is not made, and is verified each time
 	if expiresAt, err := verifiedJWT.ExpiresAt(); err == nil {
-		config.verifiedUserJWTs.Add(key, verifiedUserJWT{subdomain, identityName, role, int64(issuedAtMs), expiresAt})
+		k.verifiedUserJWTs.Add(key, verifiedUserJWT{subdomain, identityName, role, int64(issuedAtMs), expiresAt})
 	}
 	return subdomain, identityName, role, int64(issuedAtMs), nil
 }
@@ -219,7 +219,8 @@ func (config *SecurityConfig) GeneratePreAuthJWTToken(subdomain string, deviceNa
 
 // VerifyPreAuthJWTToken is the identity name a pre-auth JWT for the site is for, and when it was issued in milliseconds
 func (config *SecurityConfig) VerifyPreAuthJWTToken(tokenStr string, subdomain string) (string, int64, error) {
-	verifiedJWT, err := config.jwtMac.VerifyMACAndDecode(tokenStr, config.jwtPreAuthValidator)
+	k := config.keys.Load()
+	verifiedJWT, err := k.jwtMac.VerifyMACAndDecode(tokenStr, k.jwtPreAuthValidator)
 	if err != nil {
 		return "", 0, err
 	}

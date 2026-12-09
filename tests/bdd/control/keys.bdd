@@ -1,0 +1,75 @@
+// This server has two generations of keys: KEY_SETS, and KEY_SET_2027A, which was added
+GOTO {{ .control_url }}/login
+INPUT #control--login--name admin
+INPUT #control--login--password password
+TYPE #control--login--otp-1 123123
+ASSERT_VISIBLE #controlSitesTable
+
+// The Keys page lists each generation, KEY_SETS first, with its variable and how the secrets it encrypted start
+CLICK #control--menu
+CLICK #control--keys-button
+ASSERT_STATUS 200
+ASSERT_PATH /keys
+ASSERT_VISIBLE #control--keys h1 >> text=Keys
+ASSERT_COUNT #control--keys--table tbody tr 2
+ASSERT_VISIBLE #control--keys--table tbody tr:nth-child(1)#control--keys--KEY_SETS
+ASSERT_VISIBLE #control--keys--2027A >> text=KEY_SET_2027A
+// The development KEY_SETS' stored secrets start with AceG5X. It is not a secret, and no key is shown.
+ASSERT_VISIBLE #control--keys--KEY_SETS td:nth-child(3):text-is("AceG5X")
+// KEY_SETS is the primary and has the replica key, until a generation is promoted
+ASSERT_VISIBLE #control--keys--KEY_SETS--primary >> text=Primary
+ASSERT_VISIBLE #control--keys--KEY_SETS--replica >> text=Replica key
+ASSERT_NOT_VISIBLE #control--keys--2027A--primary
+ASSERT_NOT_VISIBLE #control--keys--2027A--replica
+// Only a generation that is not the primary can be promoted
+ASSERT_NOT_VISIBLE #control--keys--KEY_SETS--promote
+ASSERT_VISIBLE #control--keys--2027A--promote
+// It says what a promote does, and how to undo it
+ASSERT_VISIBLE #control--keys--note >> text=Promote makes a generation the primary at once, with no restart.
+ASSERT_VISIBLE #control--keys--note >> text=To undo it, promote the earlier generation again.
+SCREENSHOT keys
+
+// Promote asks first, and Cancel changes nothing
+CLICK_ASKS #control--keys--2027A--promote
+ASSERT_VISIBLE #confirm--message >> text=Make 2027A the primary generation of keys?
+ASSERT_VISIBLE #confirm--message >> text=To undo it, promote KEY_SETS again.
+CLICK #confirm--cancel
+ASSERT_VISIBLE #control--keys--KEY_SETS--primary
+ASSERT_NOT_VISIBLE #control--keys--2027A--primary
+
+// Promoted, 2027A is the primary at once. The replica key stays with KEY_SETS, which can now be promoted again.
+CLICK_ASKS #control--keys--2027A--promote
+CLICK #confirm--ok
+ASSERT_TEXT_VISIBLE 2027A is now the primary generation of keys.
+ASSERT_VISIBLE #control--keys--2027A--primary
+ASSERT_NOT_VISIBLE #control--keys--KEY_SETS--primary
+ASSERT_VISIBLE #control--keys--KEY_SETS--replica
+ASSERT_NOT_VISIBLE #control--keys--2027A--promote
+ASSERT_VISIBLE #control--keys--KEY_SETS--promote
+SCREENSHOT keys_promoted
+
+// It is recorded: the page shows it when opened again, and the admin who signed in with KEY_SETS is still signed in
+GOTO {{ .control_url }}/keys
+ASSERT_STATUS 200
+ASSERT_VISIBLE #control--keys--2027A--primary
+// and it is an event of the server's
+GOTO {{ .control_url }}/events?type=key_set_promoted
+ASSERT_VISIBLE #controlEventsTable >> text=Generation of keys promoted >> nth=0
+
+// Promoting KEY_SETS again undoes it
+GOTO {{ .control_url }}/keys
+CLICK_ASKS #control--keys--KEY_SETS--promote
+ASSERT_VISIBLE #confirm--message >> text=To undo it, promote 2027A again.
+CLICK #confirm--ok
+ASSERT_TEXT_VISIBLE KEY_SETS is now the primary generation of keys.
+ASSERT_VISIBLE #control--keys--KEY_SETS--primary
+ASSERT_NOT_VISIBLE #control--keys--2027A--primary
+ASSERT_VISIBLE #control--keys--2027A--promote
+
+// On a phone the page is no wider than the window
+WINDOW 390x900
+GOTO {{ .control_url }}/keys
+ASSERT_STATUS 200
+ASSERT_VISIBLE #control--keys--KEY_SETS--primary
+ASSERT_FITS
+SCREENSHOT keys_phone
