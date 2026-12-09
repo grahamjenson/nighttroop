@@ -11,11 +11,12 @@ import (
 	"nighttroop.t1d.nz/utils/testutils"
 )
 
-// Test pushes spend a site's push limit until half its burst is left, which stays for its other pushes, as Loop's
-// remote commands. A refused test push spends nothing and says when one is let through again.
-func TestSiteTestPushLeavesHalfThePushLimit(t *testing.T) {
+// Test pushes spend a site's push limit until three quarters of its burst are left, and alarm pushes until half is
+// left, which stays for its other pushes, as Loop's remote commands. A refused push spends nothing and says when one
+// is let through again.
+func TestSitePushesLeavePartsOfThePushLimit(t *testing.T) {
 	cfg := testutils.GetTestServerConfig()
-	for _, test := range []struct{ burst, testPushes int }{{30, 15}, {7, 4}, {2, 1}, {1, 1}} {
+	for _, test := range []struct{ burst, testPushes, alarmPushes int }{{30, 8, 7}, {7, 2, 2}, {2, 1, 0}, {1, 1, 0}} {
 		t.Run(fmt.Sprintf("burst %d", test.burst), func(t *testing.T) {
 			site := fmt.Sprintf("testpush%d", test.burst)
 			limiter := cfg.RateLimiters.SitePushLimiter(site)
@@ -27,9 +28,22 @@ func TestSiteTestPushLeavesHalfThePushLimit(t *testing.T) {
 				require.True(t, allowed, "test push %d", i)
 				require.Zero(t, wait)
 			}
-			left := test.burst - test.testPushes
 			for range 3 {
 				allowed, wait := httputils.SiteTestPushWithinRateLimit(cfg, site)
+				require.False(t, allowed)
+				require.InDelta(t, 60, wait, 1)
+			}
+			require.InDelta(t, test.burst-test.testPushes, limiter.Tokens(), 0.1)
+
+			// The next are for the site's alarm pushes, which the test pushes did not spend
+			for i := range test.alarmPushes {
+				allowed, wait := httputils.SiteAlarmPushWithinRateLimit(cfg, site)
+				require.True(t, allowed, "alarm push %d", i)
+				require.Zero(t, wait)
+			}
+			left := test.burst - test.testPushes - test.alarmPushes
+			for range 3 {
+				allowed, wait := httputils.SiteAlarmPushWithinRateLimit(cfg, site)
 				require.False(t, allowed)
 				require.InDelta(t, 60, wait, 1)
 			}

@@ -34,16 +34,17 @@ Both [stop](#step-3-stop-the-old-version) and [start](#step-5-start-the-new-vers
 | The volume | Fly | No. A Fly snapshot each day, kept 60 days. | The way back to before a release, if a snapshot was made |
 | `KEY_SETS` | A Fly secret | No. Keep it in a password manager. | Every encrypted credential and S3 backup |
 
-- The MAC key of `KEY_SETS` makes the SSE-C key of the control DB replica. A new primary MAC key cannot read the
-  old replica. To move to new keys, [roll `KEY_SETS`](deploy/roll_keys.md).
+- The MAC key of `KEY_SETS` makes the SSE-C key of the control DB replica. A different key cannot read the
+  replica. To move to new keys, [roll the keys](deploy/roll_keys.md): add a `KEY_SET_<NAME>` secret, and keep it in
+  the password manager too.
 - With bucket versioning, S3 keeps replaced files 90 days (control DB) or 30 days (sites).
 - Stores that accept SSE-C include AWS S3, Cloudflare R2 and Backblaze B2.
 
 ## Production deploy
 
 The **Deploy production** workflow (`.github/workflows/deploy-production.yml`) deploys a version tag to each
-[environment](deploy/prod_flyio/README.md#environments): the server of one datacenter, such as `syd01` at
-`syd01.nighttroop.nz`. `<app>` is the Fly app name of the environment.
+[environment](deploy/prod_flyio/README.md#environments): the server of one datacenter, such as `aus` at
+`aus.ntr.nz`. `<app>` is the Fly app name of the environment.
 
 ### Step 1: The workflow checks the tag
 
@@ -321,7 +322,7 @@ restore, the S3 lock stops the second server: destroy the old machine and volume
 | Problem | Result | Fix |
 | --- | --- | --- |
 | `KEY_SETS` is cut short | The server does not start: `KEY_SETS cannot be read` | Set the full value from the password manager. |
-| `KEY_SETS` is replaced or lost, or its old keys are removed too early | The server starts and pages the admin with an SMS: `KEY_SETS cannot decrypt stored secrets`, with each secret named. Connectors, pushes and TOTP sign-ins stop. Nightscout tokens of apps work. S3 backups of a lost file key, and the control DB replica of a lost MAC key, cannot be read. | Put back the old value from the password manager. Nothing is lost. To move to new keys, [roll `KEY_SETS`](deploy/roll_keys.md). |
+| `KEY_SETS` is replaced or lost, or a `KEY_SET_<NAME>` is removed too early | The server starts and pages the admin with an SMS: `No generation of keys decrypts some stored secrets`, with each secret named. Connectors, pushes and TOTP sign-ins stop. Nightscout tokens of apps work. S3 backups of a lost file key, and the control DB replica of a lost MAC key, cannot be read. | Put back the old value from the password manager. Nothing is lost. To move to new keys, [roll the keys](deploy/roll_keys.md). |
 | A migration on `main` was edited, not added, after the first production deploy | DBs past it never get the change. Old and new DBs differ. | CI refuses it: `data/sql/MIGRATIONS_FROZEN` exists ([docs/migrations.md](migrations.md)). Put the migration back, and add a new one. |
 | A migration is slow on big tables | The start takes more than `wait_timeout` (10 minutes), and the workflow fails. The sites are down until the start finishes. | Before the release, measure it on a large site DB ([docs/migrations.md](migrations.md#measure-a-migration-on-a-large-site-db)). Make the migration cheaper, or increase `wait_timeout` in `fly.toml`. |
 
@@ -349,8 +350,8 @@ Failures with no fix, or with no fix except a shell on the server. Choose the de
 5. **Client behaviour during the stop**: which apps send again, how far back syncs fetch
    ([step 3](#step-3-stop-the-old-version)).
 6. **Fix forward is the only way back** ([fix forward](#after-a-version-serves-fix-forward)).
-8. **The MAC key set and old file keys of `KEY_SETS` cannot be replaced** ([Roll `KEY_SETS`](deploy/roll_keys.md#limits)).
-   The encryption and JWT keys can.
+8. **The keys cannot be replaced yet** ([Roll the keys](deploy/roll_keys.md#next-releases)). The server reads a new
+   generation of keys, `KEY_SET_<NAME>`, but no release makes it the primary yet.
 11. **A deploy that is not healthy stays down**: no automatic rollback, and no copy of the volume before the
     deploy ([step 6](#step-6-wait-for-a-healthy-server)).
 13. **One machine on one host**, with a restore that is not measured or tested

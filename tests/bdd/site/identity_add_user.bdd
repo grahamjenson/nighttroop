@@ -14,6 +14,9 @@ ASSERT_VISIBLE #site--identities--add-user--form label:has(#site--identities--ad
 ASSERT_VISIBLE #site--identities--add-user--form label:has(#site--identities--add-user--role-admin) >> text=Manages the site
 // The whole modal shows with no scrolling
 ASSERT_VISIBLE #site--identities--add-user--name
+// The name is the username, which sign in takes exactly: a phone does not start it with a capital letter or correct
+// it, as the sign in form does not
+ASSERT_VISIBLE #site--identities--add-user--name[autocapitalize="none"][autocorrect="off"]
 ASSERT_VISIBLE #site--identities--add-user--submit
 SCREENSHOT add_user
 
@@ -30,3 +33,4 @@ ASSERT_VISIBLE #usersTable tr:has(td:text-is("clinician")) >> text="Clinician"
 // A device's modal still opens from its own button
 CLICK #site--identities--add-device-button
 ASSERT_VISIBLE #site--identities--add-device--form label:has(#site--identities--add-device--client-aaps)
+ASSERT_VISIBLE #site--identities--add-device--name[autocapitalize="none"][autocorrect="off"]

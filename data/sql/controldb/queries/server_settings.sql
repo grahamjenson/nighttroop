@@ -14,3 +14,10 @@ UPDATE server_settings SET
     updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
     updated_by_identity_name = sqlc.arg('UpdatedByIdentityName')
 WHERE id = 1;
+
+-- name: UpdateKeySets :exec
+UPDATE server_settings SET
+    key_sets_json = sqlc.arg('KeySetsJson'),
+    updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
+    updated_by_identity_name = sqlc.arg('UpdatedByIdentityName')
+WHERE id = 1;

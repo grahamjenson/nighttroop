@@ -33,6 +33,20 @@ import (
 // that waits its longest is known for as long again after the newest reading
 const seriesLength = 2 * settings.MaxAlarmMinutes * time.Minute
 
+const (
+	// settle is how long after a site's last new reading its readings are still arriving: an uploader that was
+	// offline sends its backlog as many requests, the oldest first, some milliseconds apart
+	settle = 30 * time.Second
+	// maxHold is the longest a site's alarms are held for from the first reading of those arriving, so readings that
+	// never stop arriving old, as from a clock that is behind, are checked as before
+	maxHold = 5 * time.Minute
+)
+
+// staleAfter is how old the newest reading is when it is no longer glucose now (the hold of SugarQL's glucose): a
+// check of readings that are arriving does not start or clear an alarm on one older, as it may be the first of a
+// backlog
+var staleAfter = sugarql.Catalog[sugarql.Glucose].Hold
+
 type Checker struct {
 	controlDB *db.ControlDB
 	config    *config.ServerConfig
@@ -43,6 +57,9 @@ type Checker struct {
 	// last checked
 	pendingLock sync.Mutex
 	pending     map[string]bool
+	// arriving is, of each site with a new reading in the last settle, when the first and the last of its readings
+	// that arrive less than settle apart were published, in ms (see held)
+	arriving map[string][2]int64
 
 	// changed is signalled when a site's readings or device statuses change, or its alarms are snoozed, so
 	// CheckChanges checks the site at once
@@ -85,7 +102,7 @@ func SetupCron(c cron.CronScheduler, config *config.ServerConfig, controlDB *db.
 func NewChecker(config *config.ServerConfig, controlDB *db.ControlDB) *Checker {
 	checker := &Checker{
 		controlDB: controlDB, config: config, events: config.Events, now: time.Now,
-		pending: map[string]bool{}, changed: make(chan struct{}, 1),
+		pending: map[string]bool{}, arriving: map[string][2]int64{}, changed: make(chan struct{}, 1),
 		pushTurns: map[any]chan struct{}{}, pushWaits: pushWaits, stopping: make(chan struct{}),
 	}
 	checker.StopPushRetries = sync.OnceFunc(func() { close(checker.stopping) })
@@ -98,6 +115,13 @@ func NewChecker(config *config.ServerConfig, controlDB *db.ControlDB) *Checker {
 		}
 		checker.pendingLock.Lock()
 		checker.pending[event.SiteID] = true
+		if _, reading := event.Model.(*sitedb.GlucoseReading); reading {
+			now, at := checker.now().UnixMilli(), checker.arriving[event.SiteID]
+			if now-at[1] >= settle.Milliseconds() {
+				at[0] = now
+			}
+			checker.arriving[event.SiteID] = [2]int64{at[0], now}
+		}
 		checker.pendingLock.Unlock()
 		select {
 		case checker.changed <- struct{}{}:
@@ -175,6 +199,26 @@ func (c *Checker) Check(ctx context.Context, all bool) error {
 	return errors.Join(errs...)
 }
 
+// held is whether a check at now, in ms, of a site whose newest reading is of newest holds the site's alarms of the
+// readings as they are: the reading is older than staleAfter, and readings of the site are arriving, so it may be the
+// first of a backlog whose newer readings are not written yet. A site held is checked again by the next
+// CheckAlarmsOfNewReadings, until its readings stop arriving for settle: then an alarm starts on an old reading that
+// has none newer, as before. A newest reading that is not old is never held, so a reading of now is checked at once.
+func (c *Checker) held(siteID string, now, newest int64) bool {
+	c.pendingLock.Lock()
+	defer c.pendingLock.Unlock()
+	at, arriving := c.arriving[siteID]
+	if arriving && now-at[1] >= settle.Milliseconds() {
+		delete(c.arriving, siteID)
+		arriving = false
+	}
+	if !arriving || now-newest <= staleAfter.Milliseconds() || now-at[0] >= maxHold.Milliseconds() {
+		return false
+	}
+	c.pending[siteID] = true
+	return true
+}
+
 // person is what a check asks of an identity before it writes: its alarms turned on, their rules, whether its
 // urgent alarms wake its snoozes, and whether its alarms are pushed
 type person struct {
@@ -185,6 +229,19 @@ type person struct {
 	// reading is the site's newest glucose reading, in mg/dL, if it has one, and units the identity's
 	reading *float64
 	units   consts.Units
+	// readingMinutes is how many minutes old the reading is, if it is older than staleAfter
+	readingMinutes int64
+	// held is that the site's alarms of the readings stay as they are (Checker.held)
+	held bool
+}
+
+// says gives a push the identity's units and, for an alarm of glucose, the reading that set it off, repeated it or
+// cleared it, with how old it is if it is old
+func (p person) says(push *db.AlarmPush) {
+	push.Units = p.units
+	if t := push.Notification.Type; t != alarms.NoData && t != alarms.DeviceBattery {
+		push.ReadingMgdl, push.ReadingMinutes = p.reading, p.readingMinutes
+	}
 }
 
 // changed is what a check wrote for an identity, published and pushed once it is committed
@@ -241,7 +298,7 @@ func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error
 			}
 			p, enabled := people[id]
 			before := rows.Of(id)
-			r, err := alarms.Step(before, alarms.Input{Alarms: p.on, Active: p.active, Now: now, WakeUrgent: p.wakeUrgent, Silent: !enabled})
+			r, err := alarms.Step(before, alarms.Input{Alarms: p.on, Active: p.active, Now: now, WakeUrgent: p.wakeUrgent, Silent: !enabled, Held: p.held})
 			if err != nil {
 				return err
 			}
@@ -258,11 +315,7 @@ func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error
 				pushes = nil // the identity turned its alarm pushes off, so its transitions record no sends
 			}
 			for i := range pushes {
-				// The push of an alarm of glucose says the reading that set it off, repeated it or cleared it
-				if t := pushes[i].Notification.Type; t != alarms.NoData && t != alarms.DeviceBattery {
-					pushes[i].ReadingMgdl = p.reading
-				}
-				pushes[i].Units = p.units
+				p.says(&pushes[i])
 			}
 			changes = append(changes, changed{identityID: id, transitions: r.AlarmTransitions, machines: r.Machines, pushes: pushes,
 				checked: alarms.Checked{IdentityID: id, Notifications: r.Notifications, Alerting: r.Alerting, WasAlerting: alerting(before)}})
@@ -294,6 +347,8 @@ func (c *Checker) people(ctx context.Context, siteDB *db.SiteDB, site *controldb
 	people, skipped, ofSite := map[int64]person{}, map[int64]bool{}, settings.NewContextSettings(site, nil)
 	var series *sugarql.Series
 	var reading *float64
+	var held bool
+	var readingMinutes int64
 	var errs []error
 	for _, identity := range identities {
 		if !identity.Enabled {
@@ -307,10 +362,14 @@ func (c *Checker) people(ctx context.Context, siteDB *db.SiteDB, site *controldb
 			if series == nil {
 				series = siteseries.Last(ctx, siteDB.Queries(), seriesLength, time.UnixMilli(now), time.UTC)
 				if points := series.Points(sugarql.GlucoseReading); len(points) > 0 {
-					reading = &points[len(points)-1].Value
+					newest := points[len(points)-1]
+					reading, held = &newest.Value, c.held(site.ID, now, newest.At.UnixMilli())
+					if age := time.UnixMilli(now).Sub(newest.At); age > staleAfter {
+						readingMinutes = int64(age / time.Minute)
+					}
 				}
 			}
-			p.reading = reading
+			p.reading, p.held, p.readingMinutes = reading, held, readingMinutes
 			var err error
 			if p.active, err = alarms.Rules(p.on, series, now); err != nil {
 				skipped[identity.ID] = true

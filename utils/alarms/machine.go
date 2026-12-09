@@ -160,6 +160,9 @@ type Input struct {
 	WakeUrgent bool
 	// Silent sends no notification, for a person turned off or gone
 	Silent bool
+	// Held is that the rules were asked of a backlog of old readings that still arrives, so they are not known yet:
+	// each alarm of the readings stays active, or inactive, as it is. It does not start or clear.
+	Held bool
 }
 
 // Result is what a step did
@@ -185,7 +188,9 @@ var urgentOf = map[Type]Type{UrgentLow: UrgentLow, Low: UrgentLow, PredictedLow:
 // an alerting alarm must never be that it cleared: an alarm notifies as it goes to alerting if it has not notified
 // since it became active, however short a time before that it notified, and as the louder alarm that quieted it stops,
 // which clears in the same step. Only the repeat of an alarm that stays alerting, or whose snooze ends, waits until
-// its repeat has passed since it last notified.
+// its repeat has passed since it last notified. While the step is held (Input.Held), an alarm of the readings stays
+// active or inactive whatever its rule says: it repeats, and is snoozed, quieted and turned off, as one whose rule
+// did not change.
 func Step(m Machines, in Input) (Result, error) {
 	r := Result{Machines: Machines{Alarms: maps.Clone(m.Alarms), Snoozes: maps.Clone(m.Snoozes)}}
 	if r.Machines.Alarms == nil {
@@ -198,7 +203,12 @@ func Step(m Machines, in Input) (Result, error) {
 	for _, alarm := range in.Alarms {
 		on[alarm.Type()] = alarm
 	}
-	active := func(t Type) bool { return on[t] != nil && in.Active[t] }
+	active := func(t Type) bool {
+		if in.Held && t != DeviceBattery {
+			return on[t] != nil && m.alarm(t).State != Inactive
+		}
+		return on[t] != nil && in.Active[t]
+	}
 
 	for _, t := range Types {
 		s := m.snooze(t)

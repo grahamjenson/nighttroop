@@ -195,18 +195,30 @@ func IdentityCreateWithinRateLimit(siteContext *SiteContext) (bool, int) {
 	return WithinRateLimitAll(siteContext.Config.RateLimiters.SiteIdentityCreateLimiter(siteContext.SiteID))
 }
 
-// testPushLock is held while a test push is checked against its site's push limit and spent from it
-var testPushLock sync.Mutex
+// sitePushLock is held while a push is checked against its site's push limit and spent from it
+var sitePushLock sync.Mutex
 
-// SiteTestPushWithinRateLimit spends a test push, or an alarm's, from the site's push limit, and none unless half the
-// burst is left after it. That half is kept for the site's other pushes, as Loop's remote commands, so the test pushes
-// any identity with a registration sends cannot use them up. It is when to try again if refused, in seconds.
+// SiteTestPushWithinRateLimit spends a test push from the site's push limit, and none unless three quarters of the
+// burst are left after it. They are kept for the site's other pushes, so the test pushes any identity with a
+// registration sends cannot use up an alarm's. It is when to try again if refused, in seconds.
 func SiteTestPushWithinRateLimit(serverConfig *config.ServerConfig, siteID string) (bool, int) {
+	return sitePushLeaving(serverConfig, siteID, 3)
+}
+
+// SiteAlarmPushWithinRateLimit spends an alarm's push from the site's push limit, and none unless half the burst is
+// left after it. That half is kept for Loop's remote commands. It is when to try again if refused, in seconds.
+func SiteAlarmPushWithinRateLimit(serverConfig *config.ServerConfig, siteID string) (bool, int) {
+	return sitePushLeaving(serverConfig, siteID, 2)
+}
+
+// sitePushLeaving spends a push from the site's push limit, and none unless that many quarters of its burst are left
+// after it
+func sitePushLeaving(serverConfig *config.ServerConfig, siteID string, quarters int) (bool, int) {
 	limiter := serverConfig.RateLimiters.SitePushLimiter(siteID)
-	testPushLock.Lock()
-	defer testPushLock.Unlock()
+	sitePushLock.Lock()
+	defer sitePushLock.Unlock()
 	now := time.Now()
-	short := float64(1+limiter.Burst()/2) - limiter.TokensAt(now)
+	short := float64(1+limiter.Burst()*quarters/4) - limiter.TokensAt(now)
 	if short <= 0 && limiter.AllowN(now, 1) {
 		return true, 0
 	}

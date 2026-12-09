@@ -1,6 +1,8 @@
 package controldb_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"testing"
@@ -45,10 +47,14 @@ func TestControlDataLimits(t *testing.T) {
 			return controldb.UpsertPushRegistrationParams{SiteID: siteID, IdentityID: identity.ID, App: "loop",
 				Provider: "apns", BundleID: "bundle", TokenEnc: "token", TokenHash: fmt.Sprintf("%064d", i)}
 		}, testutils.NoResult(q.UpsertPushRegistration), "LastError"),
-		// There is one row of server settings, so its limits are written by its update
-		"server_settings": testutils.Recipe(func(int) controldb.UpdateRateLimitsParams {
-			return controldb.UpdateRateLimitsParams{RateLimitsJson: "{}"}
-		}, q.UpdateRateLimits),
+		// There is one row of server settings, so its limits are written by its updates
+		"server_settings": testutils.Recipe(func(int) serverSettings {
+			return serverSettings{RateLimitsJson: "{}", KeySetsJson: "{}"}
+		}, func(ctx context.Context, row serverSettings) error {
+			return errors.Join(
+				q.UpdateRateLimits(ctx, controldb.UpdateRateLimitsParams{RateLimitsJson: row.RateLimitsJson, UpdatedByIdentityName: row.UpdatedByIdentityName}),
+				q.UpdateKeySets(ctx, controldb.UpdateKeySetsParams{KeySetsJson: row.KeySetsJson, UpdatedByIdentityName: row.UpdatedByIdentityName}))
+		}),
 		// A site has one connector of a type, so each is of a site of its own
 		"site_connectors": testutils.Recipe(func(i int) controldb.CreateConnectorParams {
 			_, err := q.CreateSite(ctx, controldb.CreateSiteParams{ID: "connector" + id(i), BackupKeyHash: "hash"})
@@ -63,4 +69,10 @@ func TestControlDataLimits(t *testing.T) {
 			return controldb.CreateSiteParams{ID: id(i), BackupKeyHash: "hash"}
 		}, testutils.NoResult(q.CreateSite), append(settings, "TableSizesJson", "AbuseScore", "EmailEnc")...),
 	})
+}
+
+// serverSettings are the columns of the server settings that its updates write
+type serverSettings struct {
+	RateLimitsJson, KeySetsJson string
+	UpdatedByIdentityName       *string
 }

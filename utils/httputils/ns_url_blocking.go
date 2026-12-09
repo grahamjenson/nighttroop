@@ -26,9 +26,10 @@ var blockedPrefixes = []netip.Prefix{
 	netip.MustParsePrefix("64:ff9b:1::/48"), // local-use NAT64, only ever routed inside a network
 }
 
-// nighttroopDomain is the domain of the Nighttroop servers, one for each datacenter, as syd01.nighttroop.nz. A site
-// of one cannot sync from a site of another, or two sites would sync each other's records in a circle for ever.
-const nighttroopDomain = "nighttroop.nz"
+// nighttroopDomains are the domains of the Nighttroop servers: production, one for each datacenter, as aus.ntr.nz, and
+// staging, staging.nighttroop.nz. A site of one cannot sync from a site of another, or two sites would sync each
+// other's records in a circle for ever.
+var nighttroopDomains = []string{"ntr.nz", "nighttroop.nz"}
 
 // nat64Prefix is the well-known NAT64 prefix, which reaches the IPv4 address in its last 4 bytes
 var nat64Prefix = netip.MustParsePrefix("64:ff9b::/96")
@@ -56,8 +57,10 @@ func IsNightscoutURLBlocked(host string, cfg *config.ServerConfig) error {
 	}
 
 	// Cant be another Nighttroop server, of any datacenter
-	if host == nighttroopDomain || strings.HasSuffix(host, "."+nighttroopDomain) {
-		return fmt.Errorf("Nightscout cannot be a Nighttroop site.")
+	for _, domain := range nighttroopDomains {
+		if host == domain || strings.HasSuffix(host, "."+domain) {
+			return fmt.Errorf("Nightscout cannot be a Nighttroop site.")
+		}
 	}
 
 	// Check if the URL is in the blocked list

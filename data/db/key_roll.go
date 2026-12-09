@@ -11,7 +11,7 @@ import (
 
 type secretRow = controldb.GetSecretsNotUnderKeyRow
 
-// storedSecrets are the columns that hold a secret encrypted with KEY_SETS, as GetSecretsNotUnderKey names them: what
+// storedSecrets are the columns that hold a secret encrypted with the server's keys, as GetSecretsNotUnderKey names them: what
 // each is encrypted for, and the query that gives its row the secret encrypted again. A new encrypted column is added
 // here and to that query, or a key roll leaves it under the old key.
 var storedSecrets = map[string]struct {
@@ -44,10 +44,11 @@ var storedSecrets = map[string]struct {
 	}},
 }
 
-// ReEncryptSecrets encrypts again, with the primary key of KEY_SETS, each stored secret an older key of KEY_SETS
+// ReEncryptSecrets encrypts again, with the primary generation's key, each stored secret another generation of keys
 // encrypted, and is how many it moved. Each row is moved by itself and stays readable, so it can stop part way and run
-// again, and with nothing to move it changes nothing. unreadable names each secret no key of KEY_SETS decrypts, as
-// after a key was removed too early: it is left as it is, for the key to be put back. It names at most 1000.
+// again, and with nothing to move, as while the primary is the same, it changes nothing. unreadable names each secret
+// no generation decrypts, as after a KEY_SET_<NAME> was removed too early: it is left as it is, for the key to be put
+// back. It names at most 1000.
 func (db *ControlDB) ReEncryptSecrets(ctx context.Context) (moved int, unreadable []string, err error) {
 	sec := db.ServerConfig.Security
 	for {

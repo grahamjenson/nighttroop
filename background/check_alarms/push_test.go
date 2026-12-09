@@ -22,6 +22,7 @@ import (
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/consts"
+	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/push"
 	"nighttroop.t1d.nz/utils/security"
 	"nighttroop.t1d.nz/utils/settings"
@@ -254,6 +255,22 @@ func TestAlarmPushesLeaveRemoteCommandsTheirPushes(t *testing.T) {
 	require.Contains(t, r.pushed()[0], `"notification":"started"`)
 	require.Contains(t, r.pushed()[0], `"error":"the site's push limit is reached"`)
 	require.True(t, limiter.AllowN(time.Now(), half), "the half kept for remote commands is still there")
+}
+
+// Test pushes do not use up the alarms' part of the site's push limit: when the limit refuses a test push, an alarm
+// is still pushed
+func TestTestPushesLeaveAlarmsTheirPushes(t *testing.T) {
+	apple := newFakeApple(t)
+	r, _, _ := pushRig(t)
+	r.credential()
+	for allowed := true; allowed; {
+		allowed, _ = httputils.SiteTestPushWithinRateLimit(r.cfg, r.site)
+	}
+
+	r.reading(50)
+	require.Len(t, r.check(false), 1)
+	require.Len(t, apple.sent(), 1)
+	require.NotContains(t, r.pushed()[0], `"error"`)
 }
 
 // A push service that fails, or does not answer, fails and delays no check: the push is sent again, and again, then

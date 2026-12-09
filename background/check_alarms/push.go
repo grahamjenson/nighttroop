@@ -86,7 +86,7 @@ func (c *Checker) push(ctx context.Context, siteID string, pushes []db.AlarmPush
 }
 
 // pushAlarm starts one push to each app, of those that show alarms, the identity registered and the site can push to,
-// each within the site's push limit as a test push is, and records on its transition what each was sent, with why it
+// each within the alarms' part of the site's push limit, and records on its transition what each was sent, with why it
 // was not sent, if it was not. It returns when each has its turn of its registration and a place in sending, not when
 // they are sent. A send that fails and can pass (push.RetryError) is sent again after each of the checker's pushWaits,
 // within pushTimeout and until the server stops, and spends the push limit once. The alert has its collapse ID, so
@@ -101,7 +101,14 @@ func (c *Checker) pushAlarm(ctx context.Context, sending chan struct{}, siteID s
 		Body: i18n.T(ctx, pushBodies[p.Notification.Kind], i18n.Data{"Site": siteID})}
 	if p.ReadingMgdl != nil {
 		reading := display.Glucose(ctx, p.Units.FromMGDL(*p.ReadingMgdl), &p.Units) + " " + string(p.Units)
-		alert.Body = i18n.T(ctx, "site.alarms.push_reading", i18n.Data{"Reading": reading}) + " " + alert.Body
+		said := i18n.T(ctx, "site.alarms.push_reading", i18n.Data{"Reading": reading})
+		if p.ReadingMinutes >= int64(seriesLength/time.Minute) {
+			// A reading from before the check's series is at its start, so only that it is older is known
+			said = i18n.T(ctx, "site.alarms.push_oldest_reading", i18n.Data{"Reading": reading, "Minutes": p.ReadingMinutes})
+		} else if p.ReadingMinutes > 0 {
+			said = i18n.T(ctx, "site.alarms.push_old_reading", i18n.Data{"Reading": reading, "Minutes": p.ReadingMinutes})
+		}
+		alert.Body = said + " " + alert.Body
 	}
 	// A cleared alarm is not critical, so it does not sound through silent mode
 	alert.Critical = p.Notification.Kind != alarms.Cleared && p.Notification.Type.Critical()
@@ -129,7 +136,7 @@ func (c *Checker) pushAlarm(ctx context.Context, sending chan struct{}, siteID s
 			attempts := 0
 			if err == nil {
 				err = errPushLimit
-				if allowed, _ := httputils.SiteTestPushWithinRateLimit(c.config, siteID); allowed {
+				if allowed, _ := httputils.SiteAlarmPushWithinRateLimit(c.config, siteID); allowed {
 					// The time to send it in starts now, after the registration's push before it
 					timed, cancel := context.WithTimeout(ctx, pushTimeout)
 					defer cancel()

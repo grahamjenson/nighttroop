@@ -1,6 +1,7 @@
 package sitecollections
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 
@@ -34,10 +35,15 @@ func ReportLinkHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, i18n.T(r.Context(), "errors.identities.report_link"), http.StatusUnauthorized)
 		return
 	}
-	siteContext.ControlDB.Logs.SignedInEvent(r.Context(), siteContext.SiteID, identity.Name, siteContext.Config.GeoIP.Locate(siteContext.IPAddress))
 	ctx := httputils.SetIdentityModelInSiteContext(r.Context(), identity)
 	own := httputils.GetSiteContext(ctx).GetOwnSettings()
 	ctx = i18n.WithLanguages(ctx, own.GetLanguage(), r.Header.Get("Accept-Language"))
 	ctx = display.WithNumberFormat(ctx, own.GetNumberFormat())
-	PrintReportHandler(w, r.WithContext(site_reports_templ.ByLink(ctx)))
+	opened := &httputils.StatusResponseWriter{ResponseWriter: w, Status: http.StatusOK}
+	PrintReportHandler(opened, r.WithContext(site_reports_templ.ByLink(ctx)))
+	// Only a report that opened is an event, so the requests the site's report limit refuses cannot fill its events.
+	// A client that goes away once it has the report does not stop its event.
+	if opened.Status == http.StatusOK {
+		siteContext.ControlDB.Logs.SignedInEvent(context.WithoutCancel(r.Context()), siteContext.SiteID, identity.Name, siteContext.Config.GeoIP.Locate(siteContext.IPAddress))
+	}
 }

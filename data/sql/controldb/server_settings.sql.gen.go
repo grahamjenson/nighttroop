@@ -10,7 +10,7 @@ import (
 )
 
 const getServerSettings = `-- name: GetServerSettings :one
-SELECT id, public_site_creation, rate_limits_json, updated_at, updated_by_identity_name FROM server_settings WHERE id = 1
+SELECT id, public_site_creation, rate_limits_json, key_sets_json, updated_at, updated_by_identity_name FROM server_settings WHERE id = 1
 `
 
 func (q *Queries) GetServerSettings(ctx context.Context) (*ServerSetting, error) {
@@ -20,10 +20,29 @@ func (q *Queries) GetServerSettings(ctx context.Context) (*ServerSetting, error)
 		&i.ID,
 		&i.PublicSiteCreation,
 		&i.RateLimitsJson,
+		&i.KeySetsJson,
 		&i.UpdatedAt,
 		&i.UpdatedByIdentityName,
 	)
 	return &i, err
+}
+
+const updateKeySets = `-- name: UpdateKeySets :exec
+UPDATE server_settings SET
+    key_sets_json = ?1,
+    updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
+    updated_by_identity_name = ?2
+WHERE id = 1
+`
+
+type UpdateKeySetsParams struct {
+	KeySetsJson           string
+	UpdatedByIdentityName *string
+}
+
+func (q *Queries) UpdateKeySets(ctx context.Context, arg UpdateKeySetsParams) error {
+	_, err := q.exec(ctx, q.updateKeySetsStmt, updateKeySets, arg.KeySetsJson, arg.UpdatedByIdentityName)
+	return err
 }
 
 const updatePublicSiteCreation = `-- name: UpdatePublicSiteCreation :exec

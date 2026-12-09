@@ -101,6 +101,9 @@ CREATE TABLE server_settings (
     public_site_creation INTEGER NOT NULL DEFAULT 1 CHECK(public_site_creation IN (0, 1)),
     -- The rate limits a control admin set, by name, each {"per_minute": n, "burst": n}, used in place of the env's
     rate_limits_json TEXT NOT NULL DEFAULT '{}' CHECK(length(rate_limits_json) <= 4096 AND json_valid(rate_limits_json)),
+    -- Which generation of keys (KEY_SETS, or a KEY_SET_<NAME>) is the primary and which the replica generation, and how
+    -- far the move to it is: security.KeySets. {} is KEY_SETS for both. Room for 16 generations.
+    key_sets_json TEXT NOT NULL DEFAULT '{}' CHECK(length(key_sets_json) <= 16384 AND json_valid(key_sets_json)),
 
     updated_at INTEGER,
     updated_by_identity_name TEXT CHECK(length(updated_by_identity_name) <= 32)

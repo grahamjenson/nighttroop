@@ -3,11 +3,11 @@ package security_test
 import (
 	"bytes"
 	"encoding/base64"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
-	"github.com/tink-crypto/tink-go/v2/keyset"
+	"nighttroop.t1d.nz/utils/security"
 	"nighttroop.t1d.nz/utils/testutils"
 )
 
@@ -16,8 +16,10 @@ import (
 func TestReplicaKey(t *testing.T) {
 	sec := testutils.GetTestServerConfig().Security
 	keysets := bytes.Buffer{}
-	for _, handle := range []*keyset.Handle{sec.EncryptionKeySet, sec.StreamEncryptionKeySet, sec.JWTKeySet, sec.MACKeySet} {
-		require.NoError(t, insecurecleartextkeyset.Write(handle, keyset.NewBinaryWriter(&keysets)))
+	for _, rawKeySet := range strings.Split(security.DevKeySets, ",") {
+		keySet, err := base64.RawStdEncoding.DecodeString(rawKeySet)
+		require.NoError(t, err)
+		keysets.Write(keySet)
 	}
 	keys := map[string]bool{}
 	for _, name := range []string{"control", "site/aaaaaaaa", "site/aaaaaaab"} {

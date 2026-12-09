@@ -66,20 +66,23 @@
 
 ## Before Prod Deployment
 
-1. P3: Roll the MAC key set of `KEY_SETS`: copy the control DB replica in S3 to the new SSE-C key, and make the
-       Nightscout host MACs again (docs/deploy/roll_keys.md, Limits)
-1. P4: Make every site backup and archive in S3 again after a key roll, so an old file key of `KEY_SETS` can be removed
+1. P1: Key generations, promote: a control admin page records a `KEY_SET_<NAME>` as the primary generation in
+       `server_settings.key_sets_json` (docs/deploy/roll_keys.md, Next releases). Until then an added generation
+       changes nothing
+1. P2: Key generations, migrate: a paced job in place of the start's `ReEncryptSecrets`, which makes every site
+       backup and archive in S3 again and copies the control DB replica to the new generation's SSE-C key
+1. P3: Key generations, verify and deprecate: show that nothing needs an old generation, then stop reading it
 1. P3: Roll the keys of the staging server one time with docs/deploy/roll_keys.md, as only tests have rolled keys
 1. P1: Decide before the freeze: AAPS 4 sends all its synced preferences (profiles, automations, quick wizard) as a
        device status's `configuration`, which is likely over the 8192 characters `loop_settings.settings_json` takes,
        so it is not kept and an AAPS client does not get it. Measure one from a phone, and set the limit
 1. P1: Do the Fly.io production install (`docs/deploy/prod_flyio`) one time on a second app before the release: the
-       `flyio` image, `syd01.fly.toml` and the Deploy production workflow are not yet run on Fly. Include a deploy that
+       `flyio` image, `aus.fly.toml` and the Deploy production workflow are not yet run on Fly. Include a deploy that
        fails its health check, a rollback, and a restore from S3 to an empty volume, and record how long each takes
 1. P2: Production environments (one server for each datacenter, `docs/deploy/prod_flyio`): the home page of one
        does not send a person to the environment nearest them, a site cannot move from one environment to another,
        and the Deploy production workflow cannot deploy a tag to only one environment
-1. P3: The Nightscout connector refuses `nighttroop.nz` by its name in the code (`utils/httputils`): a server on
+1. P3: The Nightscout connector refuses `ntr.nz` and `nighttroop.nz` by their names in the code (`utils/httputils`): a server on
        another domain does not refuse it, and does not refuse its own other servers
 1. P2: Make a volume snapshot in the Deploy production workflow before each deploy, and wait until it is created
 1. P3: Test Tigris as the S3 store of a Fly.io server (SSE-C, conditional writes, versioning, lifecycle rules)
@@ -144,6 +147,14 @@
        of its check: write `reading_mgdl` with the transition
     1. P4: A change of settings through the Nightscout v3 `settings` API publishes no event, so it changes the alarms
        at the next check, up to a minute later: publish one
+    1. P3: An uploader that sends one request for each reading of its backlog, the oldest first, still starts and
+       clears an alarm for a low of the last 12 minutes that is over: the check cannot know that a newer reading
+       comes. The item below (hold the "cleared" push) would make it one alarm; or check which uploaders send a
+       backlog this way, and ask them for one batch
+    1. P4: A check holds the alarms while a backlog of old readings arrives (`Checker.held`) from arrival times kept
+       in memory: a server that restarts during a backlog checks its first readings as before. An old reading that
+       starts an alarm has no oldest age: an urgent low of 3 hours ago with no newer reading still pushes, and says
+       its age
     1. P3: Glucose that goes over and under a threshold sounds the alarm each time it starts again (an urgent alarm,
        each 2 minutes at one reading a minute). Hold the "cleared" push until the alarm has stayed inactive for some
        minutes, so a short clear is one alarm on the phone. The machine must keep "cleared, not yet told", which
@@ -163,8 +174,6 @@
        (`/data/alarm-events`) shows them only to an admin
     1. P4: Alarm Events page: filter by identity, alarm, machine and state, page past the newest 1000 by date, and show
        the alarm's name in the identity's language
-    1. P4: Alarm pushes share the half of the push limit that test pushes use, so many test pushes can stop an alarm
-       push: give alarms their own part of the limit
     1. P4: When the apps support it, clear an alarm's notification with a silent push, not a "cleared" one
     1. P4: Test pushes and Loop remote commands are sent once: send them again as alarm pushes are (`push.Retry`)
     1. P4: An FCM push whose OAuth token request gets no answer from Google is not sent again, as

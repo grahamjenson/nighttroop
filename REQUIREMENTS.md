@@ -20,22 +20,45 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - `development`: all passwords `password`, all TOTP codes `123123`. Does not start over `https`.
 - Not test mode: does not start if `KEY_SETS` is empty, does not have four key sets, or has one that cannot be read.
   Prints `cannot create server config` with why, and does not panic.
-- Production or staging: does not start if `KEY_SETS` holds a public key from `.env.dev` or `.env.test`. Says to make
-  new keys with `cmd/keysets/create_keysets.go`.
-- Key roll (`docs/deploy/roll_keys.md`): each key set of `KEY_SETS` can hold more than one key.
-  - The primary key encrypts and signs. Each key decrypts and verifies.
-  - `cmd/keysets/roll_keysets.go` prints `KEY_SETS` with a new primary key in the encryption, file and JWT key sets.
-    The MAC key set does not change: host MACs and the control DB replica key stay the same.
-  - With `-drop-old` it prints `KEY_SETS` without the old encryption and JWT keys. The file key set keeps each key.
-  - Each start encrypts again, with the primary key, each stored secret that an older key encrypted: connector
-    credentials, Push Credentials, push tokens, TOTP secrets, and emails. It logs the count.
+- Production or staging: does not start if `KEY_SETS` or a `KEY_SET_<NAME>` holds a public key from `.env.dev` or
+  `.env.test`. Says to make new keys with `cmd/keysets/create_keysets.go`.
+- Generations of keys (`docs/deploy/roll_keys.md`):
+  - `KEY_SETS` is the first generation, in its four key set format. A server must have it.
+  - Each `KEY_SET_<NAME>` variable, in the environment or the `.env` file, adds a generation. A set secret is never
+    edited.
+  - A `KEY_SET_<NAME>` has one key for each of the jobs `encryption`, `file`, `jwt` and `replica`. It has no `index`
+    key.
+  - `cmd/keysets/create_keysets.go` prints a new `KEY_SETS`. With a name, it prints the line `KEY_SET_<NAME>=<value>`
+    of a new generation, and what to do with it.
+  - The server decrypts secrets and backups, and verifies sign-ins, with each generation.
+  - The primary generation encrypts and signs. It is the one that `server_settings.key_sets_json` in the control DB
+    records. If it records none, it is `KEY_SETS`. Thus an added generation changes nothing, whatever its name.
+  - No page changes the record yet.
+  - The index key makes the host MACs. It is always the MAC key of `KEY_SETS`.
+  - The replica generation makes the SSE-C key of the control DB replica. It is the recorded one, or `KEY_SETS`.
+    A restore of the control DB, also by `cmd/keysets/restore_replica.go`, tries the replica key of each generation.
+  - With `KEY_SETS` only, each MAC, the replica key, and what the server decrypts are the same as before generations.
+  - The server does not start, and names the variable, if:
+    - a `KEY_SET_<NAME>` is set and `KEY_SETS` is not;
+    - a name is not 1 to 32 of `A-Z`, `0-9` and `_`, or is `KEY_SETS`;
+    - a value is empty, is cut short, or has a version that the release does not know;
+    - a value has an unknown job, no key for a job, more than one key for a job, or a key of the wrong type;
+    - two generations have a key with the same Tink key ID for one job;
+    - there are more than 16 `KEY_SET_<NAME>` variables;
+    - the control DB records a primary or replica generation that is not set.
+  - No such error contains a key.
+  - Each start encrypts again, with the primary generation, each stored secret that a different generation
+    encrypted: connector credentials, Push Credentials, push tokens, TOTP secrets, and emails. It logs the count.
     - It changes only the ciphertext. No identity is signed out. A verified email stays verified.
     - A second start moves nothing. A start that stops part way leaves each secret readable.
-  - With both keys, and after the old keys are removed: sign in, TOTP, connectors, pushes and backups work.
-  - A sign-in from before the roll works until the old JWT key is removed. Then the person signs in again.
-  - A Nightscout token from before the roll works after the old keys are removed, as a token and as its SHA1.
-  - If no key of `KEY_SETS` decrypts a stored secret, the start pages the admin with an SMS and names each secret
-    (column, site, row, connector). The secret is not changed. When `KEY_SETS` has the key again, it works.
+    - A start with an added generation that is not the primary moves nothing.
+  - With an old and a new primary generation, and after the old one is removed: sign in, TOTP, connectors and pushes
+    work.
+  - A sign-in from before the primary changed works until its generation is removed. Then the person signs in again.
+  - A backup is read only while the generation that encrypted it is set.
+  - A Nightscout token works after its generation is removed, as a token and as its SHA1.
+  - If no generation decrypts a stored secret, the start pages the admin with an SMS and names each secret
+    (column, site, row, connector). The secret is not changed. When its generation is set again, it works.
 - If the jobs DB or the logs DB does not open, the server removes it, makes an empty one, logs an error, and starts.
 - If the DBs' disk has less than 100 MB free at start, the server makes room from what it makes again:
   - It removes its local copies of the backups. If the disk is still short, it removes the logs DB.
@@ -101,12 +124,12 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
 - Production is one server for each datacenter. Each server is an environment, with its own Fly app, host, DBs and
   sites.
-  - The name of an environment is its Fly region and a number. Its config is
+  - The name of an environment is a short name of the area it serves. Its config is
     `docs/deploy/prod_flyio/<environment>.fly.toml`.
-  - Its Fly app is `nighttroop-<environment>`, and its host is `<environment>.nighttroop.nz`. A test fails if not.
-  - `syd01` is in Sydney, at `syd01.nighttroop.nz`. The public can create 1000 sites on it (`MAX_SITES`).
+  - Its Fly app is `nighttroop-<environment>`, and its host is `<environment>.ntr.nz`. A test fails if not.
+  - `aus` is in Sydney, at `aus.ntr.nz`. The public can create 1000 sites on it (`MAX_SITES`).
 - The Deploy production workflow deploys a pushed version tag (`v1.2.3`), or a tag named in a manual run from `main`.
-  - It does nothing without the repository variable `PRODUCTION_FLYIO_ENVIRONMENTS`, a JSON list such as `["syd01"]`.
+  - It does nothing without the repository variable `PRODUCTION_FLYIO_ENVIRONMENTS`, a JSON list such as `["aus"]`.
   - It deploys to one environment after another, in the order of the list. If a deploy fails, it does not deploy
     to the environments after it.
   - It refuses an environment with no config, or whose config has another app.
@@ -427,7 +450,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
     site.
   - A host with more than three connectors is amber.
   - Never the host, URL or token. If no host is shared, it does not show.
-- The MAC uses the MAC key set in `KEY_SETS`. It is of the host in lower case, and its port if not the default.
+- The MAC uses the MAC key set in `KEY_SETS`, whichever generation of keys is the primary. It is of the host in lower
+  case, and its port if not the default.
   - A Nightscout connector save sets it. A delete clears it.
   - `https://NS.example/`, `http://ns.example:80` and `https://ns.example:443` give the same MAC.
 
@@ -1968,9 +1992,9 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - Copies the current profile store when Nightscout profiles change, however long ago it started. An edit in the
   Nightscout profile editor replaces the copy, whoever saved it, whatever its uploader's identifier (for example
   AAPS). A new one is added beside it.
-- URL refused on save, on a host that is `nighttroop.nz` or ends in `.nighttroop.nz`, with capitals or a trailing
-  dot too. Each Nighttroop server is under that domain, and two sites that sync from each other copy each record
-  in a circle.
+- URL refused on save, on a host that is `ntr.nz` or `nighttroop.nz` or ends in `.ntr.nz` or `.nighttroop.nz`, with
+  capitals or a trailing dot too. Each production Nighttroop server is under `ntr.nz`, and staging is under
+  `nighttroop.nz`. Two sites that sync from each other copy each record in a circle.
 - URL refused on save and on connect, on:
   - This server's host.
   - Private, local or shared (carrier-grade NAT, Tailscale) addresses.
@@ -2125,6 +2149,27 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
     occur in at most 1 minute.
 - One check runs at a time. It checks one site on each CPU core at a time. A check that fails is logged. The next
   check of the site tries again.
+- A backlog of old readings does not start an alarm. An uploader that was offline sends its old readings first.
+  - A request or a sync that writes many readings is one change. The check reads all its readings, not the first
+    ones. This is true for a Nightscout API v1 batch, a socket `dbAdd` of a list, and a sync of a connector.
+    - The server publishes the readings after it stores the last one. It publishes at most 100 at a time.
+    - Example: one batch has an urgent low of 20 minutes ago and a reading in range of now. No alarm starts, and
+      the server sends no push.
+  - A check holds the alarms of a site if both of these are true:
+    - the newest reading of the site is more than 12 minutes old (the time that a reading is glucose);
+    - a new reading of the site arrived in the last 30 seconds.
+  - A check that holds the alarms does not start or clear an alarm of the readings: all alarms but the device
+    battery alarm. An active alarm stays active. It repeats, and a snooze applies to it.
+    - Example: an uploader sends each old reading in its own request. A low of 20 minutes ago starts no alarm. If
+      the newest reading is in range, the server sends no push. If it is low, the alarm starts one time.
+    - Example: an urgent low alerts, and a backlog arrives. An old reading over the urgent low does not clear it.
+  - A newest reading that is 12 minutes old or less is never held. Thus a low of now starts its alarm at once.
+  - Each 5 seconds, the server checks a held site again. When no reading arrived for 30 seconds, the hold ends.
+    - Example: the newest reading is an urgent low of 20 minutes ago, and no newer reading comes. The alarm starts
+      30 to 35 seconds after the reading arrived.
+  - A hold is at most 5 minutes from its first reading. Thus readings that always arrive old do not stop an alarm.
+  - A low of the last 12 minutes that is over, sent in its own request before the newest reading, can start and
+    clear the alarm.
 - The alarms of a site that is not live go to `inactive` (`off`), with no push.
 - A machine in a state that the code does not know is `inactive` or `awake`. The check moves it on from there.
 - The alarms DB is not backed up, so it can be empty after a deploy. Then the next check starts each active alarm
@@ -2178,6 +2223,10 @@ registrations".
 - The body of a push of a glucose alarm starts with the newest glucose reading of the check that pushed, in the
   identity's units: "Glucose 2.8 mmol/L. The alarm started on alice." The no data and device battery alarms have no
   reading. The transition's `push_notification_json` has the reading as `reading_mgdl`.
+  - If the reading is more than 12 minutes old, the body says its age in minutes: "Glucose 2.5 mmol/L, 20 minutes
+    ago. The alarm started on alice." The transition has the age as `reading_minutes`.
+  - Example: an urgent low starts, and the readings stop. Its repeat 15 minutes later says "15 minutes ago".
+  - A check reads the readings of the last 4 hours. For an older reading, the body says "more than 240 minutes ago".
 - Each push of one alarm, from its start to its clear, has the same collapse ID. Thus the device shows a repeat, and
   then "cleared", in the place of the notification before it. The alarm's next start has a new collapse ID.
   - The collapse ID is 32 hex characters, made from the site, the identity, the alarm and when it became active.
@@ -2199,8 +2248,10 @@ registrations".
     gets it as `android.ttl` (for example `"420s"`).
 - It uses the site's push credential for the app, else the server's. With none, nothing is sent and nothing is
   recorded but the transition's `push_notification_json`.
-- Alarm pushes use the site's push limit as test pushes do: they leave half of `SITE_PUSH_PER_MINUTE_BURST` for the
-  site's Loop remote commands. If only that half is left, the alarm push is not sent.
+- Alarm pushes use the site's push limit: they leave half of `SITE_PUSH_PER_MINUTE_BURST` for the site's Loop remote
+  commands. If only that half is left, the alarm push is not sent.
+  - Test pushes do not use the part of the limit for alarm pushes: if the limit refuses a test push, an alarm push
+    is sent. See "Push devices".
 - The transition that pushes is written with `push_notification_json`: `notification` (`started`, `repeated` or
   `cleared`) and `collapse_id`.
 - After the push is sent, the transition gets `push_notification_at`, and `sends` in `push_notification_json`: each
@@ -3177,7 +3228,8 @@ With `S3_URL`:
 - With S3, the control DB is replicated by Litestream, with its defaults, as it is written.
   - Its writes are in S3 within about a second, at `<host>/litestream/control`.
   - Its last writes are sent when the server stops.
-- Over HTTPS, S3 encrypts the replica with SSE-C, with a key made from the MAC key set.
+- Over HTTPS, S3 encrypts the replica with SSE-C, with a key made from the replica key of the replica generation of
+  keys: the MAC key set of `KEY_SETS`, unless the control DB records a different generation.
 - Production and staging refuse an `S3_URL` that is not `https://`.
 - A start with no `data/db/controldb.sqlite` restores it from the replica; with no replica, it starts a new server.
 - The start logs which it does: keeps the control DB there, restores it from the replica, or starts a new one, as
@@ -3693,6 +3745,8 @@ device statuses harder:
   - A link of one site does not work on another site. A changed link is refused.
   - The report has Print, and no Sign out. The page sets no cookie, is not cached, and sends no referrer.
   - Each opening is a "Signed in" event of the clinician. The link's token is redacted from the logs.
+  - A request that does not open the report is not an event: a request for JSON (404), and a request over the
+    site's report limit (429).
 
 ### Signing in
 
@@ -3783,6 +3837,8 @@ device statuses harder:
   - The device's Last Seen in the table changes at the same time.
   - The page checks every 3 seconds, for at most 10 minutes, and only while the credentials show.
   - A new user's credentials do not have the line.
+- On a phone, the name box of Add User and of Add Device does not start the name with a capital letter and does not
+  correct it, as the sign in form does not. A username must be typed at sign in exactly as it was added.
 - If the server refuses the person or the device, such as for a name the site has, the modal stays open to fix it.
 - `/settings/identities/events` sends a new identity as `{}`, so another admin or tab does not get its credentials.
 - The server refuses an identity with no role.
@@ -3952,8 +4008,11 @@ device statuses harder:
   upload) keeps them.
 - A site sends at most `SITE_PUSH_PER_MINUTE_LIMIT` pushes a minute. More are refused (429).
 - A push with no credential to send it with does not use the limit.
-- Test pushes and alarm pushes leave half of `SITE_PUSH_PER_MINUTE_BURST` for the site's Loop remote commands. If only that half is
-  left, a test push is refused (429) and a command is sent.
+- Test pushes leave three quarters of `SITE_PUSH_PER_MINUTE_BURST` for the site's alarm pushes and Loop remote
+  commands. If only three quarters are left, a test push is refused (429), and an alarm push and a command are sent.
+- Alarm pushes leave half of `SITE_PUSH_PER_MINUTE_BURST` for the site's Loop remote commands. If only that half is
+  left, an alarm push is not sent and a command is sent.
+  - Example: with the default burst of 30, test pushes use 8, alarm pushes use those and 7 more, and commands use all.
 
 #### Loop remote commands
 
