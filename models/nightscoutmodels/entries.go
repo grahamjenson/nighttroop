@@ -248,6 +248,11 @@ func (t Entry) GetUtcOffsetMinutes() *int64 {
 	return t.UtcOffsetMinutes.Int64p()
 }
 
+// SetUtcOffsetMinutes gives an entry sent with no offset one, as decoding it again with the offset would
+func (t *Entry) SetUtcOffsetMinutes(minutes int64) {
+	t.UtcOffsetMinutes = new(types.FlexibleInt64(minutes))
+}
+
 func (t Entry) GetIdentifier() *string {
 	return t.Identifier.Stringp()
 }
