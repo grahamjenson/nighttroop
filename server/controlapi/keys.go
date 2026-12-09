@@ -2,6 +2,7 @@ package controlapi
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -16,13 +17,14 @@ import (
 	"nighttroop.t1d.nz/utils/apiutils"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/i18n"
+	"nighttroop.t1d.nz/utils/s3utils"
 	"nighttroop.t1d.nz/utils/security"
 )
 
 // keyGenerations are the generations of keys the server has, KEY_SETS first, as it uses them now, with how many
 // stored secrets each encrypted, and how far those of no site and of the sites have moved to the primary
 func keyGenerations(ctx context.Context, controlDB *db.ControlDB) (controlmodels.Keys, error) {
-	keys := controlmodels.Keys{Generations: []controlmodels.KeyGeneration{}, Migration: controlDB.KeyMigration.Load()}
+	keys := controlmodels.Keys{Generations: []controlmodels.KeyGeneration{}, Migration: controlDB.KeyMigration.Load(), S3: controlDB.ServerConfig.Status.S3Working}
 	settings, err := controlDB.Queries.GetServerSettings(ctx)
 	if err != nil {
 		return keys, err
@@ -105,18 +107,37 @@ func PromoteKeySetHandler(w http.ResponseWriter, r *http.Request) {
 	controlcollections.WriteResponse(w, r, acceptType, http.StatusOK, generations, control_keys_templ.Promoted(generations, name))
 }
 
-// MigrateSecretsHandler starts a move of stored secrets to the primary generation of keys (db.MigrateSecrets): those
-// of no site, of the site in the path, or of each site, as the scope says. It is the Keys page, which shows how far
-// the move is. Only admins can, and only one move runs at a time.
-func MigrateSecretsHandler(scope string) http.HandlerFunc {
+// MigrateHandler starts a move to the primary generation of keys, as the scope says: of stored secrets
+// (db.MigrateSecrets), those of no site, of the site in the path, or of each site, or of backups in S3
+// (db.MigrateBackups), that of the site in the path, or of each site. It is the Keys page, which shows how far the
+// move is. Only admins can, only one move runs at a time, and a site that is not there is not found.
+func MigrateHandler(scope string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		controlContext := httputils.GetControlContext(r.Context())
-		err := controlContext.ControlDB.MigrateSecrets(r.Context(), controlContext.IdentityModel.Name, scope, chi.URLParam(r, "id"))
+		controlContext, id := httputils.GetControlContext(r.Context()), chi.URLParam(r, "id")
+		controlDB, by := controlContext.ControlDB, controlContext.IdentityModel.Name
+		var err error
+		if scope == db.MigrateSite || scope == db.MigrateBackup {
+			var site *controldb.Site
+			if site, err = controlDB.Queries.GetSiteInAnyState(r.Context(), controldb.GetSiteInAnyStateParams{ID: id}); err == nil && site.State == "deleted" {
+				err = sql.ErrNoRows
+			}
+		}
 		switch {
+		case err != nil:
+		case scope == db.MigrateBackup || scope == db.MigrateBackups:
+			err = controlDB.MigrateBackups(r.Context(), by, scope, id, s3utils.NewS3Client(controlDB.ServerConfig))
+		default:
+			err = controlDB.MigrateSecrets(r.Context(), by, scope, id)
+		}
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			controlcollections.WriteError(w, r, httputils.GetAcceptType(r), apiutils.ErrNotFound)
 		case errors.Is(err, db.ErrKeyMigrationRunning):
 			controlcollections.WriteError(w, r, httputils.GetAcceptType(r), apiutils.ErrBadBodyWithHint(i18n.NewError("errors.control.key_migration_running")))
+		case errors.Is(err, db.ErrS3Off):
+			controlcollections.WriteError(w, r, httputils.GetAcceptType(r), apiutils.ErrBadBodyWithHint(i18n.NewError("errors.control.key_backups_s3_off")))
 		case err != nil:
-			slog.ErrorContext(r.Context(), "Unable to move the stored secrets to the primary generation of keys", "error", err)
+			slog.ErrorContext(r.Context(), "Unable to start a move to the primary generation of keys", "error", err)
 			controlcollections.WriteError(w, r, httputils.GetAcceptType(r), apiutils.ErrInternalServerError)
 		default:
 			KeysHandler(w, r)

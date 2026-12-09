@@ -353,8 +353,8 @@ Failures with no fix, or with no fix except a shell on the server. Choose the de
 6. **Fix forward is the only way back** ([fix forward](#after-a-version-serves-fix-forward)).
 7. **The migrations are not frozen**, because there is no production deploy yet.
 8. **The keys cannot be replaced yet** ([Roll the keys](deploy/roll_keys.md#next-releases)). A control admin can
-   promote a new generation of keys, `KEY_SET_<NAME>`, and move the stored secrets to it. No release makes the
-   backups again or removes the old one yet.
+   promote a new generation of keys, `KEY_SET_<NAME>`, and move the stored secrets and the site backups to it. No
+   release moves the control DB replica or removes the old one yet.
 11. **A deploy that is not healthy stays down**: no automatic rollback, and no copy of the volume before the
     deploy ([step 6](#step-6-wait-for-a-healthy-server)).
 13. **One machine on one host**, with a restore that is not measured or tested

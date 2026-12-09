@@ -2,9 +2,11 @@ package s3utils
 
 import (
 	"archive/tar"
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -467,6 +469,89 @@ func moveInto(dir string, outpath string) error {
 		}
 	}
 	return nil
+}
+
+// getBackup is the backup at key, or the one kept before at its legacy key, with the key it is at, or nil with none
+func (c *S3Client) getBackup(ctx context.Context, key string) (io.ReadCloser, string, error) {
+	var noSuchKey *types.NoSuchKey
+	for _, key := range []string{key, LegacyKey(key)} {
+		out, err := c.s3.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(c.Bucket), Key: aws.String(key)})
+		if err == nil {
+			return out.Body, key, nil
+		} else if !errors.As(err, &noSuchKey) {
+			return nil, key, fmt.Errorf("cannot get object from s3: %w", err)
+		}
+	}
+	return nil, key, nil
+}
+
+// BackupUnderPrimary is whether S3 has a backup at key, and whether the primary generation of keys encrypted it: its
+// start decrypts with that generation's key alone. A backup does not say its key, so this is the only way to know.
+func (c *S3Client) BackupUnderPrimary(ctx context.Context, key string) (found, under bool, err error) {
+	ctx, cancel := c.short(ctx)
+	defer cancel()
+	body, key, err := c.getBackup(ctx, key)
+	if err != nil || body == nil {
+		return false, false, err
+	}
+	defer body.Close()
+	plain, err := c.ServerConfig.Security.PrimaryDecryptingReaderFor(body, key)
+	if err == nil {
+		_, err = io.ReadFull(plain, make([]byte, 1))
+	}
+	return true, err == nil, nil
+}
+
+// ReEncryptBackup writes the backup at key again, encrypted with the primary generation of keys, for a site with no
+// DB here to back up, as an archived one. The new copy is made in a temp file beside the path, named as a backup's,
+// and read back with the primary generation's key alone: only one that holds what the old one holds is uploaded. It
+// then replaces the old one at once, which S3 keeps as an old version.
+func (c *S3Client) ReEncryptBackup(ctx context.Context, key string, beside string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), transferTimeout)
+	defer cancel()
+	body, key, err := c.getBackup(ctx, key)
+	if err != nil || body == nil {
+		return errors.Join(err, fmt.Errorf("there is no backup at %s to encrypt again", key))
+	}
+	defer body.Close()
+	if err := utils.MkParentDirs(beside); err != nil {
+		return err
+	}
+	staged, err := os.CreateTemp(filepath.Dir(beside), "."+filepath.Base(beside)+"-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(staged.Name())
+	defer staged.Close()
+	sec, old, copied := c.ServerConfig.Security, sha256.New(), sha256.New()
+	plain, err := sec.DecryptingReaderFor(body, key)
+	if err != nil {
+		return err
+	}
+	enc, err := sec.EncryptingWriterFor(staged, key)
+	if err != nil {
+		return err
+	}
+	if _, err = io.Copy(enc, io.TeeReader(plain, old)); err == nil {
+		err = enc.Close()
+	}
+	if err != nil {
+		return fmt.Errorf("cannot encrypt %s again: %w", key, err)
+	}
+	if _, err = staged.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	check, err := sec.PrimaryDecryptingReaderFor(staged, key)
+	if err == nil {
+		_, err = io.Copy(copied, check)
+	}
+	if err != nil || !bytes.Equal(old.Sum(nil), copied.Sum(nil)) {
+		return fmt.Errorf("the new copy of %s does not read back as the old one, which is kept: %w", key, err)
+	}
+	if _, err = staged.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	return c.uploadStreamToS3(ctx, key, SiteRetention, staged)
 }
 
 ////

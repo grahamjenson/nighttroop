@@ -34,6 +34,7 @@ type keys struct {
 	replicaMACs         []tink.MAC // each generation's, the replica generation's first, for ReplicaKeys
 	aeadEnc             tink.AEAD
 	streamEnc           tink.StreamingAEAD
+	primaryStream       tink.StreamingAEAD // the primary generation's file key alone, for PrimaryDecryptingReaderFor
 	jwtMac              jwt.MAC
 	jwtControlValidator *jwt.Validator
 	jwtUserValidator    *jwt.Validator

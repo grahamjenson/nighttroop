@@ -210,6 +210,34 @@ func (q *Queries) GetSecretsByKeyPrefix(ctx context.Context, arg GetSecretsByKey
 	return items, nil
 }
 
+const getSiteIDsWithBackups = `-- name: GetSiteIDsWithBackups :many
+SELECT id FROM sites WHERE state != 'deleted' ORDER BY id
+`
+
+// The sites that can have a backup or an archive in S3: each one that is not deleted
+func (q *Queries) GetSiteIDsWithBackups(ctx context.Context) ([]string, error) {
+	rows, err := q.query(ctx, q.getSiteIDsWithBackupsStmt, getSiteIDsWithBackups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const moveConnectorPassword = `-- name: MoveConnectorPassword :execrows
 UPDATE site_connectors SET password_enc = ?1
 WHERE site_id = ?2 AND type = ?3 AND password_enc = ?4

@@ -144,6 +144,12 @@ func (config *SecurityConfig) DecryptingReaderFor(reader io.Reader, objectKey st
 	return config.keys.Load().streamEnc.NewDecryptingReader(reader, backupAssociatedData(objectKey))
 }
 
+// PrimaryDecryptingReaderFor decrypts a backup kept at the object key only with the primary generation's key: one it
+// reads needs no other generation
+func (config *SecurityConfig) PrimaryDecryptingReaderFor(reader io.Reader, objectKey string) (io.Reader, error) {
+	return config.keys.Load().primaryStream.NewDecryptingReader(reader, backupAssociatedData(objectKey))
+}
+
 // ReplicaKey is the base64 SSE-C key of the replica of the DB with name, such as "control": an HMAC-SHA256 of its
 // name with the replica generation's replica key. It is sent to S3 with each request, so it is never a key that
 // encrypts anything here. Another generation makes another key, which cannot read the replica.

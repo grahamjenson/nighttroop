@@ -6,10 +6,12 @@ import (
 	"strings"
 
 	"nighttroop.t1d.nz/models/controlmodels"
+	"nighttroop.t1d.nz/server/components/field"
 	"nighttroop.t1d.nz/server/components/heading"
 	"nighttroop.t1d.nz/server/components/successtoast"
 	"nighttroop.t1d.nz/server/components/ui/badge"
 	"nighttroop.t1d.nz/server/components/ui/button"
+	"nighttroop.t1d.nz/server/components/ui/input"
 	"nighttroop.t1d.nz/server/components/ui/table"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/i18n"
@@ -110,6 +112,9 @@ templ Keys(keys controlmodels.Keys) {
 		if more := keys.SitesTotal - keys.SitesDone - int64(len(keys.SitesToMove)); len(keys.SitesToMove) > 50 || more > 0 {
 			<p id="control--keys--more" class="text-sm text-gray-600">{ i18n.T(ctx, "control.keys.more_sites") }</p>
 		}
+		if keys.S3 {
+			@backups(primary, httputils.IsControlAdmin(ctx) && !migration.Running)
+		}
 		<p id="control--keys--note" class="text-sm text-gray-600">
 			if len(generations) > 1 {
 				{ i18n.T(ctx, "control.keys.promote_note") }
@@ -188,6 +193,40 @@ templ secrets(id, name string, group controlmodels.KeySecrets, canMigrate bool, 
 			}
 		}
 	}
+}
+
+// backups is what an admin moves the backups in S3 to the primary generation with: that of the site whose ID is
+// typed, which goes on the end of the path, or that of every site
+templ backups(primary string, canMigrate bool) {
+	{{ attributes := func(post, confirm string) templ.Attributes {
+	return templ.Attributes{"hx-post": post, "hx-confirm": i18n.T(ctx, confirm, i18n.Data{"Primary": primary}), "hx-target": "#control--keys", "hx-swap": "outerHTML",
+		"hx-status:4xx": "target:#toaster swap:beforeend", "hx-status:5xx": "target:#toaster swap:beforeend"}
+} }}
+	<div id="control--keys--backups" class="space-y-2 text-sm text-gray-600">
+		<h2 class="font-medium text-gray-900">{ i18n.T(ctx, "control.keys.backups") }</h2>
+		<p>{ i18n.T(ctx, "control.keys.backups_note", i18n.Data{"Primary": primary}) }</p>
+		if canMigrate {
+			<div class="flex flex-wrap items-end gap-2">
+				<form
+					id="control--keys--backups--site"
+					class="flex flex-wrap items-end gap-2"
+					hx-on::config:request="ctx.request.action += encodeURIComponent(this.elements.site.value)"
+					{ attributes("/keys/backups/sites/", "control.keys.migrate_backup_confirm")... }
+				>
+					@field.Field("control--keys--backups--site--id", i18n.T(ctx, "control.keys.backup_site"), "w-40") {
+						@input.Input(input.Props{ID: "control--keys--backups--site--id", Name: "site", Required: true})
+					}
+					@button.Button(button.Props{ID: "control--keys--backups--site--migrate", Variant: button.VariantOutline, Type: button.TypeSubmit}) {
+						{ i18n.T(ctx, "control.keys.migrate_backup") }
+					}
+				</form>
+				@button.Button(button.Props{ID: "control--keys--backups--sites--migrate", Variant: button.VariantOutline,
+					Attributes: attributes("/keys/backups/sites", "control.keys.migrate_backups_confirm")}) {
+					{ i18n.T(ctx, "control.keys.migrate_backups") }
+				}
+			</div>
+		}
+	</div>
 }
 
 // Promoted is the generations with the promoted one the primary, and a toast saying so

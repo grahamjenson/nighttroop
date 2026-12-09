@@ -82,6 +82,13 @@ control:
     migrating: "Moving {{.What}} to {{.To}}: {{.Moved}} moved so far, {{.Done}} of {{.Total}} finished."
     migrated: "The last move ended: {{.What}}, to {{.To}}. It moved {{.Moved}}, and finished {{.Done}} of {{.Total}}."
     migrate_stopped: "The last move stopped: {{.What}}, to {{.To}}. It moved {{.Moved}}, and finished {{.Done}} of {{.Total}}. The primary changed, or the log has an error. Migrate again to move the rest."
+    backups: "Backups in S3"
+    backups_note: "A backup or an archive in S3 is read only with the generation that encrypted it. A move makes a new backup of each site with {{.Primary}}, and encrypts the archive of an archived site again. A backup that {{.Primary}} encrypted is left. The control DB replica is not moved."
+    backup_site: "Site ID"
+    migrate_backup: "Move one backup"
+    migrate_backups: "Move all backups"
+    migrate_backup_confirm: "Write the backup of this site again with {{.Primary}}? No other site is moved. S3 keeps the old backup as an old version."
+    migrate_backups_confirm: "Write the backup of every site again with {{.Primary}}? The server moves one site at a time. S3 keeps each old backup as an old version."
     none: "This server has only KEY_SETS, so there is nothing to promote. To roll the keys, first add a generation: see \"Add a generation on Fly.io\" in {{.Doc}}."
   menu:
     open: "Open user menu"

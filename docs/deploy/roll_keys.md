@@ -6,8 +6,8 @@ and most servers never have a different one. To roll the keys, you add a generat
 
 A roll has four stages: add a generation, promote it, migrate to it, then verify and deprecate the old one.
 
-**Warning:** Do not remove a generation that is or was the primary. This release migrates the stored secrets only:
-backups, archives and the control DB replica still need the old generation.
+**Warning:** Do not remove a generation that is or was the primary. This release migrates the stored secrets and
+the site backups. The control DB replica and the old versions of backups in S3 still need the old generation.
 
 ## Generations
 
@@ -135,7 +135,7 @@ moves the secrets of a different group.
 11. Do the [checks](#checks).
 
 **Warning:** Do not remove the old `KEY_SET_<NAME>` after a migrate. Backups, archives and the control DB replica
-still need it.
+still need it. Next, [move the backups](#move-the-backups).
 
 - A move changes only ciphertexts. No person is signed out, and a verified email stays verified.
 - A move encrypts 100 secrets, then waits 1 second. Thus 5000 sites take about 90 minutes.
@@ -151,6 +151,53 @@ still need it.
 | The page shows `No generation of keys decrypts ...` | Those secrets are not moved. The percent stays below 100. | Set the `KEY_SET_<NAME>` that has their key again. Then migrate again. |
 | A second move is started while one runs | Refused (400). Nothing changes. | Wait until the first move ends. |
 | A read only admin sends a migrate | Refused (403). Nothing changes. | Sign in as an admin. |
+| A migrate names a site that is not there | Not found (404). Nothing changes. | Use the ID of a site. |
+
+## Move the backups
+
+A move makes sure that the primary generation encrypted the backup that each site restores from. There are two
+separate actions. The page shows them only if S3 is on.
+
+| Action | What it moves |
+| --- | --- |
+| **Move one backup** | The backup of the site whose ID you type |
+| **Move all backups** | The backup of each site that is not deleted, one site at a time |
+
+1. [Promote the generation](#promote-a-generation).
+2. Open **Keys**, and find **Backups in S3**.
+3. Type the ID of one site in **Site ID**. Select **Move one backup**, then **Continue**.
+4. Wait until the page shows `The last move ended: the backup of the site <ID>`, and `It moved 1`.
+5. Select **Move all backups**, then **Continue**.
+6. Wait until the page shows `The last move ended: the backups of every site`.
+7. Make sure that the two numbers in `finished <done> of <total>` are the same.
+8. Select **Move all backups** again. Check: the page shows `It moved 0`, and the two numbers are the same.
+
+**Warning:** Do not remove the old `KEY_SET_<NAME>` after a move. The control DB replica and the old versions of
+backups in S3 still need it.
+
+| Site | What a move does |
+| --- | --- |
+| Live or disabled | Makes a new backup of the DB and uploads it, as the backup job does |
+| Archived | Decrypts the archive from S3 and encrypts it again. Reads the new copy with the key of the primary only. Uploads it only if it holds what the old one holds. |
+| No backup in S3, or a backup that the primary encrypted | Nothing. The site is finished. |
+
+- A backup does not say which key encrypted it. The server reads the start of each backup with the key of the
+  primary only. Thus step 8 is also the check that each backup is moved.
+- A move waits 1 second after each backup that it writes. It does not wait after a backup that it leaves.
+- Only one move runs at a time, of backups or of stored secrets.
+- Each move is a `Backups moved to the primary generation of keys` event, with the admin, the scope, the primary and
+  the counts. The log has the line `Moved backups to the primary generation of keys`.
+- S3 keeps the backup that a move replaces as an old version for `SITE_BACKUP_RETENTION_DAYS`. Only the old
+  generation reads an old version.
+- A restore of an archived site, and a new site, wait while the archive of one site is encrypted again.
+
+| Problem | Result | Fix |
+| --- | --- | --- |
+| The server restarts during a move | The move ends. Each backup stays readable. | Select the action again. It leaves each backup that is moved. |
+| A promote during a move | The move stops. The page shows `The last move stopped`. Each backup stays readable. | Select the action again. It moves to the new primary. |
+| A backup cannot be moved: an archive that is damaged, or a live site that is unavailable | That backup does not change. The move continues, then the page shows `The last move stopped`. The log has `Cannot move a site's backup` with the site. | Repair the site, then select the action again. |
+| A move is started while one runs | Refused (400). Nothing changes. | Wait until the first move ends. |
+| A read only admin sends a move, a site is not there, or S3 is off | Refused (403, 404, 400). Nothing changes. | Sign in as an admin. Use the ID of a site. |
 
 ## Go back
 
@@ -159,6 +206,7 @@ still need it.
 | Added, not promoted | Remove the secret: `fly secrets unset --app <app> KEY_SET_2027A`. Nothing is encrypted with it, so nothing is lost. |
 | Promoted | On **Keys**, promote the earlier generation again. Each generation reads what it encrypted and signed. |
 | Migrated | Promote the earlier generation again, then migrate again. The stored secrets move to it. |
+| Backups moved | Promote the earlier generation again, then move the backups again. |
 
 **Warning:** After a promote, do not remove the secret of a generation that was the primary. It encrypted secrets
 and backups that only it can read.
@@ -195,8 +243,14 @@ A start does not encrypt a stored secret again. Thus a restart after a promote m
 
 | Step | What it does |
 | --- | --- |
-| Migrate backups and replica (not built) | A paced job makes each backup and archive again, and copies the control DB replica to the new replica key. |
+| Move the replica (not built) | An action copies the control DB replica to the replica key of the primary generation, and records it as the replica generation. |
 | Verify and deprecate (not built) | The server shows that nothing needs an old generation. Then you remove its `KEY_SET_<NAME>`. |
+
+What still needs an old generation after each move of this release:
+
+- the control DB replica, until its key moves;
+- the old versions that S3 keeps of each backup, until they expire;
+- the archive that S3 still has of a site that was restored. No restore reads it.
 
 `KEY_SETS` stays: the index job always uses it.
 
@@ -209,9 +263,10 @@ What the code does with each job.
 | Read and merge the generations | `utils/security/generations.go`: `ReadGenerations`, `UseKeySets`. `data/db/server_settings.go`: `LoadKeySets`. |
 | Promote | `data/db/server_settings.go`: `PromoteKeySet`. `server/controlapi/keys.go`. `utils/security/generations.go`: `UseKeySets` |
 | Stored secrets of each generation | `data/db/key_roll.go`: `StoredSecretsByGeneration` |
-| Migrate the stored secrets | `data/db/key_roll.go`: `MigrateSecrets`. `server/controlapi/keys.go`: `MigrateSecretsHandler`. Queries: `data/sql/controldb/queries/key_roll.sql` |
+| Migrate the stored secrets | `data/db/key_roll.go`: `MigrateSecrets`. `server/controlapi/keys.go`: `MigrateHandler`. Queries: `data/sql/controldb/queries/key_roll.sql` |
 | EncryptFor, DecryptFor | `utils/security/encryption.go`: `EncryptFor`, `DecryptFor`, `Purpose`, `associatedData` |
 | Backups and archives | `utils/security/encryption.go`: `EncryptingWriterFor`, `DecryptingReaderFor`. `utils/s3utils/s3.go`: `createTar`, `ExtractTar` |
+| Move the backups | `data/db/key_roll.go`: `MigrateBackups`. `utils/s3utils/s3.go`: `BackupUnderPrimary`, `ReEncryptBackup`. `server/controlapi/keys.go`: `MigrateHandler` |
 | signJWT | `utils/security/jwt.go`: `signJWT`, `createJWTPrimitives`. `assume.go`, `report_link.go` |
 | ReplicaKey, MACFor | `utils/security/encryption.go`: `ReplicaKey`, `ReplicaKeys`, `MACFor` |
 

@@ -717,7 +717,32 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - A promote during a move stops the move. Each secret stays readable. The page says that the move stopped.
   - A restart ends a move. Each secret stays readable. The admin starts the move again.
   - A read only admin is refused (403) and sees no **Migrate**.
+  - **Migrate** for a site that is not there, or is deleted, is not found (404).
 - After all three moves, with no secret that no generation decrypts, each percent is 100.
+- If S3 is on, the page has **Backups in S3**, and an admin moves backups to the primary with two separate actions.
+  Each asks to confirm, and Cancel moves nothing:
+  - **Move one backup** moves only the backup of the site whose ID the admin types;
+  - **Move all backups** moves the backup of each site that is not deleted, one site at a time.
+  - Each action leaves the object of every other site in S3 unchanged.
+- A move of backups makes sure that the primary generation encrypted the backup that a site restores from:
+  - It reads the start of the backup with the key of the primary only. If that decrypts, it leaves the backup.
+  - For a live or disabled site, it makes a new backup of the DB and uploads it.
+  - For an archived site, it decrypts the archive from S3, encrypts it again, and reads the new copy with the key
+    of the primary only. It uploads the new copy only if it holds what the old one holds. An archive at its legacy
+    key stays at that key, in its format.
+  - Afterwards a server that has only `KEY_SETS` and the primary generation restores each site.
+  - It waits 1 second after each backup that it writes. A site with no backup in S3 is finished with nothing written.
+  - It shares the one move at a time with the stored secrets: a move of either refuses a second move (400).
+  - While it runs, the page shows the backups written and the sites finished, and shows no action.
+  - A `Backups moved to the primary generation of keys` event has the admin, the scope (`backup` or `backups`), the
+    site, the primary, the backups written, and the sites finished. One log line has the same.
+  - A backup that cannot be moved (an archive cut short, a live site with no DB open) is not changed. The log names
+    the site, the move continues, and the page says that the move stopped.
+  - A promote during a move stops the move. Each backup stays readable. A restart ends a move. The admin starts the
+    move again, and it leaves each backup that the primary encrypted.
+  - Refused, with nothing changed: a read only admin (403), a site that is not there or is deleted (404), and a
+    server with S3 off (400).
+  - It does not move the control DB replica, or the old versions that S3 keeps of a backup.
 
 ### Site banners
 

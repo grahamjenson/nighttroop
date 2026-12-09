@@ -237,12 +237,13 @@ type KeySetMigration struct {
 	VerifiedAt    int64  `json:"verified_at,omitempty"`     // nothing was found that only this generation reads
 }
 
-// KeyMigration is one move of stored secrets to the primary generation since the server started, which is also its
-// event's attributes
+// KeyMigration is one move of stored secrets, or of backups in S3, to the primary generation since the server started,
+// which is also its event's attributes
 type KeyMigration struct {
 	By string `json:"by"`
 	// Scope is whose secrets it moves: "control", those of no site, "site", those of Site, or "sites", those of each
-	// site that has some to move, a site at a time
+	// site that has some to move, a site at a time. Or whose backup: "backup", that of Site, or "backups", that of
+	// each site. Moved is then how many backups it wrote again, and From is empty: a backup does not say its key.
 	Scope string `json:"scope"`
 	Site  string `json:"site,omitempty"`
 	// From are the generations that had stored secrets to move, and To the primary generation when it started
@@ -339,6 +340,9 @@ func (config *SecurityConfig) UseKeySets(generations []*Generation, record KeySe
 	}
 	if k.streamEnc, err = streamingaead.New(k.fileKeySet); err != nil {
 		return fmt.Errorf("failed to create StreamingAEAD primitive: %w", err)
+	}
+	if k.primaryStream, err = streamingaead.New(primary.keys[JobFile]); err != nil {
+		return fmt.Errorf("failed to create the primary generation's StreamingAEAD primitive: %w", err)
 	}
 	if k.index, err = mac.New(generations[0].keys[JobIndex]); err != nil {
 		return fmt.Errorf("failed to create MAC primitive: %w", err)

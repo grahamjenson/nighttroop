@@ -96,3 +96,7 @@ WHERE site_id = sqlc.arg('SiteID') AND type = sqlc.arg('Type') AND url_or_userna
 -- name: MoveConnectorPassword :execrows
 UPDATE site_connectors SET password_enc = sqlc.arg('New')
 WHERE site_id = sqlc.arg('SiteID') AND type = sqlc.arg('Type') AND password_enc = sqlc.arg('Old');
+
+-- name: GetSiteIDsWithBackups :many
+-- The sites that can have a backup or an archive in S3: each one that is not deleted
+SELECT id FROM sites WHERE state != 'deleted' ORDER BY id;

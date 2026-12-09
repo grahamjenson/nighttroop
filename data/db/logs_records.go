@@ -166,10 +166,15 @@ func (l *LogsDB) KeySetPromotedEvent(ctx context.Context, by string, from string
 	l.event(ctx, "", events.KeySetPromoted, SiteTimezoneChangedAttributes{By: by, From: from, To: to})
 }
 
-// KeySetMigratedEvent records a move of the stored secrets to the primary generation of keys ending: the control
-// identity who started it, the generations it moved from and to, and how many it moved, an event of no one site
+// KeySetMigratedEvent records a move of the stored secrets, or of the backups in S3, to the primary generation of keys
+// ending: the control identity who started it, the generations it moved from and to, and how many it moved, an event
+// of no one site
 func (l *LogsDB) KeySetMigratedEvent(ctx context.Context, migration security.KeyMigration) {
-	l.event(ctx, "", events.KeySetMigrated, migration)
+	name := events.KeySetMigrated
+	if migration.Scope == MigrateBackup || migration.Scope == MigrateBackups {
+		name = events.KeySetBackupsMigrated
+	}
+	l.event(ctx, "", name, migration)
 }
 
 type SitePackagedAttributes struct {

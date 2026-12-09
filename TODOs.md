@@ -66,13 +66,17 @@
 
 ## Before Prod Deployment
 
-1. P1: Key generations, migrate backups and the replica: make every site backup and archive in S3 again with the
-       primary generation, and copy the control DB replica to the new generation's SSE-C key. The Keys page moves
-       only the stored secrets. Until then a generation that was the primary must stay set (docs/deploy/roll_keys.md)
+1. P1: Key generations, move the replica: copy the control DB replica to the primary generation's SSE-C key and
+       record it as the replica generation. The Keys page moves the stored secrets and the site backups only. Until
+       then a generation that was the primary must stay set (docs/deploy/roll_keys.md)
+1. P3: Keys page: show how many backups in S3 the primary generation encrypted, for all sites and each site. A
+       backup does not say its key, so a count reads the start of each one. The page shows only the last move
 1. P3: Key generations: a move of stored secrets is in memory, so a restart ends it and the admin starts it again.
        Start it again at the start, from `key_sets_json`'s `migrations`, if a roll of many sites needs it
 1. P3: Keys page: show every site that has stored secrets to move in pages, and find one site. It lists the first 50
-1. P3: Key generations, verify and deprecate: show that nothing needs an old generation, then stop reading it
+1. P3: Key generations, verify and deprecate: show that nothing needs an old generation, then stop reading it.
+       It must also see the old versions that S3 keeps of a backup, which only the old generation reads until they
+       expire, and the archive left in S3 of a site that was restored
 1. P3: Roll the keys of the staging server one time with docs/deploy/roll_keys.md, as only tests have rolled keys
 1. P1: Decide before the freeze: AAPS 4 sends all its synced preferences (profiles, automations, quick wizard) as a
        device status's `configuration`, which is likely over the 8192 characters `loop_settings.settings_json` takes,

@@ -34,7 +34,9 @@ type Keys struct {
 	SitesToMove []KeySecrets `json:"sites_to_move"`
 	// UnreadableSecrets are the stored secrets that no generation decrypts, which are not moved
 	UnreadableSecrets int64 `json:"unreadable_secrets"`
-	// Migration is the last move of stored secrets to the primary since the server started, nil with none
+	// S3 is whether S3 is on, so the server has backups to move to the primary
+	S3 bool `json:"s3"`
+	// Migration is the last move of stored secrets or of backups to the primary since the server started, nil with none
 	Migration *security.KeyMigration `json:"migration"`
 }
 

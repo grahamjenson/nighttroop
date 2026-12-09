@@ -19,6 +19,7 @@ import (
 	"github.com/mxschmitt/playwright-go"
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/background"
+	"nighttroop.t1d.nz/background/backup_sites"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/migrateup"
@@ -181,6 +182,23 @@ var ownServers = []ownServer{
 		}
 		require.NoError(t, controlDB.ServerConfig.Security.UseKeySets(testutils.KeyGenerations(t, "2027A"), security.KeySets{}))
 		db.KeyMigrateBatch, db.KeyMigratePause = 1, time.Second
+		return nil
+	}},
+	// The same, with S3 in memory, and a backup in S3 of each of two sites that KEY_SETS encrypted: alphasit is live,
+	// and betasite is archived. A move of backups waits a second after each one it writes again.
+	{"control/keys_backups.bdd", "192.0.2.42", func(c *config.ServerConfig) {
+		c.Security = security.NewSecurityConfig("", consts.Test, c.HostName, false)
+	}, func(t *testing.T, controlDB *db.ControlDB) map[string]any {
+		seedDevAdmin(t, controlDB)
+		s3 := testutils.FakeS3(t, controlDB.ServerConfig)
+		for _, site := range []string{"alphasit", "betasite"} {
+			_, err := controlDB.CreateSiteWithID(t.Context(), site)
+			require.NoError(t, err)
+		}
+		require.NoError(t, controlDB.ServerConfig.Security.UseKeySets(testutils.KeyGenerations(t, "2027A"), security.KeySets{}))
+		backup_sites.SetupBackupSiteJob(controlDB, controlDB.ServerConfig, s3).BackupSitesNotUploaded(t.Context())
+		require.NoError(t, controlDB.ArchiveSite(t.Context(), "betasite", s3.UploadFilesToS3))
+		db.KeyMigratePause = time.Second
 		return nil
 	}},
 	// A server with no site banners

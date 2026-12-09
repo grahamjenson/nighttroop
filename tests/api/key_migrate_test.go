@@ -181,7 +181,7 @@ func TestMigrateSecrets(t *testing.T) {
 		refused("a read only admin", consts.ControlRoleRead, "reader", http.StatusForbidden, "")
 		require.Nil(t, s.controlDB.KeyMigration.Load())
 		s.controlDB.KeyMigration.Store(&security.KeyMigration{To: "2028A", Running: true})
-		refused("a move while one runs", consts.ControlRoleAdmin, admin, http.StatusBadRequest, "the stored secrets are already being moved to the primary generation")
+		refused("a move while one runs", consts.ControlRoleAdmin, admin, http.StatusBadRequest, "a move to the primary generation is already running")
 		s.controlDB.KeyMigration.Store(nil)
 	}
 

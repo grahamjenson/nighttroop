@@ -1,0 +1,70 @@
+// This server has S3, two generations of keys, KEY_SETS and the added KEY_SET_2027A, and two sites with a backup in S3
+// that KEY_SETS encrypted: alphasit is live, and betasite is archived
+GOTO {{ .control_url }}/login
+INPUT #control--login--name admin
+INPUT #control--login--password password
+TYPE #control--login--otp-1 123123
+ASSERT_VISIBLE #controlSitesTable
+
+// The Keys page has the two actions that move backups: one site, and all sites
+GOTO {{ .control_url }}/keys
+ASSERT_STATUS 200
+ASSERT_VISIBLE #control--keys--backups >> text=Backups in S3
+ASSERT_VISIBLE #control--keys--backups >> text=A backup or an archive in S3 is read only with the generation that encrypted it.
+ASSERT_VISIBLE #control--keys--backups >> text=The control DB replica is not moved.
+ASSERT_VISIBLE #control--keys--backups--site--migrate >> text=Move one backup
+ASSERT_VISIBLE #control--keys--backups--sites--migrate >> text=Move all backups
+
+// 2027A is promoted: KEY_SETS encrypted each backup
+CLICK_ASKS #control--keys--2027A--promote
+CLICK #confirm--ok
+ASSERT_TEXT_VISIBLE 2027A is now the primary generation of keys.
+ASSERT_VISIBLE #control--keys--backups >> text=A move makes a new backup of each site with 2027A, and encrypts the archive of an archived site again.
+SCREENSHOT keys_backups
+
+// A site that is not there is not found, and nothing moves
+INPUT #control--keys--backups--site--id nosuchsi
+CLICK_ASKS #control--keys--backups--site--migrate
+ASSERT_VISIBLE #confirm--message >> text=Write the backup of this site again with 2027A? No other site is moved.
+CLICK #confirm--ok
+ASSERT_TEXT_VISIBLE Not found
+ASSERT_NOT_VISIBLE #control--keys--migrated
+
+// Move one backup asks first, and Cancel moves nothing
+INPUT #control--keys--backups--site--id alphasit
+CLICK_ASKS #control--keys--backups--site--migrate
+CLICK #confirm--cancel
+ASSERT_NOT_VISIBLE #control--keys--migrated
+
+// It moves the backup of alphasit. While it runs the page shows how far it is, and has no action.
+CLICK_ASKS #control--keys--backups--site--migrate
+CLICK #confirm--ok
+ASSERT_VISIBLE #control--keys--migrated >> text=Moving the backup of the site alphasit to 2027A:
+ASSERT_COUNT #control--keys [id$="--migrate"] 0
+ASSERT_VISIBLE #control--keys--migrated >> text=The last move ended: the backup of the site alphasit, to 2027A. It moved 1, and finished 1 of 1.
+
+// Move all backups moves the archive of betasite, and leaves the backup of alphasit, which 2027A encrypted
+CLICK_ASKS #control--keys--backups--sites--migrate
+ASSERT_VISIBLE #confirm--message >> text=Write the backup of every site again with 2027A? The server moves one site at a time.
+CLICK #confirm--ok
+ASSERT_VISIBLE #control--keys--migrated >> text=Moving the backups of every site to 2027A:
+SCREENSHOT keys_backups_moving
+ASSERT_VISIBLE #control--keys--migrated >> text=The last move ended: the backups of every site, to 2027A. It moved 1, and finished 2 of 2.
+
+// With nothing left to move, a move writes no backup
+CLICK_ASKS #control--keys--backups--sites--migrate
+CLICK #confirm--ok
+ASSERT_VISIBLE #control--keys--migrated >> text=The last move ended: the backups of every site, to 2027A. It moved 0, and finished 2 of 2.
+SCREENSHOT keys_backups_moved
+
+// Each move is an event of the server's
+GOTO {{ .control_url }}/events?type=key_set_backups_migrated
+ASSERT_VISIBLE #controlEventsTable >> text=Backups moved to the primary generation of keys >> nth=2
+
+// On a phone the page is no wider than the window
+WINDOW 390x1600
+GOTO {{ .control_url }}/keys
+ASSERT_STATUS 200
+ASSERT_VISIBLE #control--keys--backups--sites--migrate
+ASSERT_FITS
+SCREENSHOT keys_backups_phone

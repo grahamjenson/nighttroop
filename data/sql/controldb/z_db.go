@@ -213,6 +213,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getSiteIDsWithAlarmsStmt, err = db.PrepareContext(ctx, getSiteIDsWithAlarms); err != nil {
 		return nil, fmt.Errorf("error preparing query GetSiteIDsWithAlarms: %w", err)
 	}
+	if q.getSiteIDsWithBackupsStmt, err = db.PrepareContext(ctx, getSiteIDsWithBackups); err != nil {
+		return nil, fmt.Errorf("error preparing query GetSiteIDsWithBackups: %w", err)
+	}
 	if q.getSiteIdentityStmt, err = db.PrepareContext(ctx, getSiteIdentity); err != nil {
 		return nil, fmt.Errorf("error preparing query GetSiteIdentity: %w", err)
 	}
@@ -728,6 +731,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing getSiteIDsWithAlarmsStmt: %w", cerr)
 		}
 	}
+	if q.getSiteIDsWithBackupsStmt != nil {
+		if cerr := q.getSiteIDsWithBackupsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getSiteIDsWithBackupsStmt: %w", cerr)
+		}
+	}
 	if q.getSiteIdentityStmt != nil {
 		if cerr := q.getSiteIdentityStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getSiteIdentityStmt: %w", cerr)
@@ -1155,6 +1163,7 @@ type Queries struct {
 	getSiteDBSizeLimitsStmt                 *sql.Stmt
 	getSiteEmailsStmt                       *sql.Stmt
 	getSiteIDsWithAlarmsStmt                *sql.Stmt
+	getSiteIDsWithBackupsStmt               *sql.Stmt
 	getSiteIdentityStmt                     *sql.Stmt
 	getSiteIdentityByIDStmt                 *sql.Stmt
 	getSiteIdentityByTokenDigestStmt        *sql.Stmt
@@ -1289,6 +1298,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getSiteDBSizeLimitsStmt:                 q.getSiteDBSizeLimitsStmt,
 		getSiteEmailsStmt:                       q.getSiteEmailsStmt,
 		getSiteIDsWithAlarmsStmt:                q.getSiteIDsWithAlarmsStmt,
+		getSiteIDsWithBackupsStmt:               q.getSiteIDsWithBackupsStmt,
 		getSiteIdentityStmt:                     q.getSiteIdentityStmt,
 		getSiteIdentityByIDStmt:                 q.getSiteIdentityByIDStmt,
 		getSiteIdentityByTokenDigestStmt:        q.getSiteIdentityByTokenDigestStmt,

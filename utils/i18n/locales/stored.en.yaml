@@ -69,12 +69,15 @@ stored:
     resource_recovered: "Resource recovered"
     key_set_promoted: "Generation of keys promoted"
     key_set_migrated: "Stored secrets moved to the primary generation of keys"
+    key_set_backups_migrated: "Backups moved to the primary generation of keys"
   # What failed in an error
-  # Whose stored secrets a move to the primary generation of keys moves
+  # Whose stored secrets, or whose backup in S3, a move to the primary generation of keys moves
   key_migration_scope:
     control: "the stored secrets of the control plane"
     site: "the stored secrets of the site"
     sites: "the stored secrets of every site"
+    backup: "the backup of the site"
+    backups: "the backups of every site"
   error_kinds:
     server: "Server"
     client: "Client"
