@@ -42,6 +42,7 @@ func TestControlReadOnlyIdentityCannotChangeTheServer(t *testing.T) {
 		{http.MethodPost, "/sites/" + siteID + "/identities/1/totp", http.StatusForbidden},
 		{http.MethodPost, "/sites/" + siteID + "/identities/1/assume", http.StatusForbidden},
 		{http.MethodPost, "/rate-limits", http.StatusForbidden},
+		{http.MethodPost, "/keys/KEY_SETS/promote", http.StatusForbidden},
 		{http.MethodGet, "/logs-db", http.StatusForbidden},
 		// and its push credentials and devices
 		{http.MethodGet, "/push-credentials/new", http.StatusForbidden},
@@ -62,6 +63,7 @@ func TestControlReadOnlyIdentityCannotChangeTheServer(t *testing.T) {
 		{http.MethodGet, "/push-credentials", http.StatusOK},
 		{http.MethodGet, "/push-devices", http.StatusOK},
 		{http.MethodGet, "/rate-limits", http.StatusOK},
+		{http.MethodGet, "/keys", http.StatusOK},
 		{http.MethodGet, "/admins", http.StatusOK},
 	}
 	for _, tt := range tests {

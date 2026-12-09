@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hashicorp/golang-lru/v2/expirable"
@@ -19,18 +20,15 @@ import (
 // sign control logins, and decrypt secrets and backups, made with them: only development and test may use them
 const DevKeySets = "CPrKm7wMEmQKWAowdHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUuY3J5cHRvLnRpbmsuQWVzR2NtS2V5EiIaIEPeianjuFWmWBX0ZPsUWPIcG7VwyKUko2WSzyPDZEPNGAEQARj6ypu8DCAB,COC0mZcNEnoKbgo9dHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUuY3J5cHRvLnRpbmsuQWVzR2NtSGtkZlN0cmVhbWluZ0tleRIrEgcIgCAQIBgDGiBAAlF6GIXYVKqNpOzDqeCHAAuQ2P2uUnlpHWdajhjzBBgBEAEY4LSZlw0gAw,CN2im5oDEmcKWwoxdHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUuY3J5cHRvLnRpbmsuSnd0SG1hY0tleRIkEAEaIAL9oiEoyOMBd/tk4joXYbELpOdygdRSg+5u+/VbertXGAEQARjdopuaAyAB,CP7I64IGEmgKXAoudHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUuY3J5cHRvLnRpbmsuSG1hY0tleRIoEgQIAxAgGiBaXWmgBYmmFu7Jn0GtCF1OlU5MrZuWEGdPwyzf6kjddBgBEAEY/sjrggYgAQ"
 
-type SecurityConfig struct {
-	Mode     consts.ServerMode
-	HTTPS    bool
-	HostName string
-
-	// Each holds the keys of every generation, and the primary generation's as its primary key, see UseKeySets
-	EncryptionKeySet       *keyset.Handle
-	StreamEncryptionKeySet *keyset.Handle // for files
-	JWTKeySet              *keyset.Handle
-
+// keys are the server's keys, made from its generations and from which of them is the primary and which the replica
+// generation. One is never changed once it is made: a promote makes another and swaps it in (UseKeySets), so a request
+// that reads the keys once sees one primary all through, with no lock.
+type keys struct {
 	generations      []*Generation
 	primary, replica *Generation
+
+	// Each holds the keys of every generation, and the primary generation's as its primary key
+	encKeySet, fileKeySet *keyset.Handle
 
 	index               tink.MAC   // KEY_SETS' MAC key, for MACFor
 	replicaMACs         []tink.MAC // each generation's, the replica generation's first, for ReplicaKeys
@@ -40,8 +38,17 @@ type SecurityConfig struct {
 	jwtControlValidator *jwt.Validator
 	jwtUserValidator    *jwt.Validator
 	jwtPreAuthValidator *jwt.Validator
-	// verifiedUserJWTs is what each user JWT verified as, by its hash, see VerifyUserJWTToken
+	// verifiedUserJWTs is what each user JWT verified as with these generations, by its hash, see VerifyUserJWTToken
 	verifiedUserJWTs *expirable.LRU[[sha256.Size]byte, verifiedUserJWT]
+}
+
+type SecurityConfig struct {
+	Mode     consts.ServerMode
+	HTTPS    bool
+	HostName string
+
+	// keys are the server's keys now. UseKeySets swaps them, all at once, so every method reads them once.
+	keys atomic.Pointer[keys]
 
 	/////
 	// Password Verifier

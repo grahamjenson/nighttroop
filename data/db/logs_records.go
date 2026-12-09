@@ -159,6 +159,12 @@ func (l *LogsDB) SiteWeekStartChangedEvent(ctx context.Context, siteID string, b
 	l.event(ctx, siteID, events.SiteWeekStartChanged, SiteTimezoneChangedAttributes{By: by, From: from, To: to})
 }
 
+// KeySetPromotedEvent records by, a control identity, making a generation of keys the primary, from one to another,
+// an event of no one site
+func (l *LogsDB) KeySetPromotedEvent(ctx context.Context, by string, from string, to string) {
+	l.event(ctx, "", events.KeySetPromoted, SiteTimezoneChangedAttributes{By: by, From: from, To: to})
+}
+
 type SitePackagedAttributes struct {
 	By           string `json:"by"`
 	BeforeSizeKB *int64 `json:"before_size_kb"`

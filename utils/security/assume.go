@@ -30,7 +30,7 @@ func (config *SecurityConfig) GenerateAssumeJWTToken(subdomain string, identityN
 	if err != nil {
 		return "", err
 	}
-	return config.jwtMac.ComputeMACAndEncode(rawJWT)
+	return config.keys.Load().jwtMac.ComputeMACAndEncode(rawJWT)
 }
 
 // VerifyAssumeJWTToken is the identity name and control admin of a link token for the site, refusing one for another
@@ -40,7 +40,7 @@ func (config *SecurityConfig) VerifyAssumeJWTToken(tokenStr string, subdomain st
 	if err != nil {
 		return "", "", err
 	}
-	verified, err := config.jwtMac.VerifyMACAndDecode(tokenStr, validator)
+	verified, err := config.keys.Load().jwtMac.VerifyMACAndDecode(tokenStr, validator)
 	if err != nil {
 		return "", "", err
 	}

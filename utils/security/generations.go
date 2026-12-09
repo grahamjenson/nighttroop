@@ -2,6 +2,7 @@ package security
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/hashicorp/golang-lru/v2/expirable"
 	"github.com/tink-crypto/tink-go/v2/aead"
 	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
 	"github.com/tink-crypto/tink-go/v2/jwt"
@@ -17,7 +19,6 @@ import (
 	"github.com/tink-crypto/tink-go/v2/mac"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 	"github.com/tink-crypto/tink-go/v2/streamingaead"
-	"github.com/tink-crypto/tink-go/v2/tink"
 
 	"nighttroop.t1d.nz/utils/consts"
 )
@@ -220,7 +221,8 @@ type KeySets struct {
 	Primary string `json:"primary,omitempty"`
 	// Replica is the generation whose key S3 encrypts the control DB's replica with. "" is KEY_SETS.
 	Replica string `json:"replica,omitempty"`
-	// Disabled are the generations no longer read, before their variables are removed. No release reads it yet.
+	// Disabled are the generations no longer read, before their variables are removed. One is not promoted. No
+	// release writes it yet.
 	Disabled []string `json:"disabled,omitempty"`
 	// Migrations is how far what each generation encrypted has moved to the primary. No release writes it yet.
 	Migrations map[string]KeySetMigration `json:"migrations,omitempty"`
@@ -272,12 +274,20 @@ func mergedKeySet(generations []*Generation, primary *Generation, job string) (*
 
 // Generations are the generations of keys the server has, KEY_SETS first
 func (config *SecurityConfig) Generations() []*Generation {
-	return config.generations
+	return config.keys.Load().generations
+}
+
+// InUse are the generations of keys the server has, KEY_SETS first, and which of them is the primary and which the
+// replica generation now, read together
+func (config *SecurityConfig) InUse() (generations []*Generation, primary, replica *Generation) {
+	k := config.keys.Load()
+	return k.generations, k.primary, k.replica
 }
 
 // UseKeySets makes the server's keys from its generations and the control DB's record of which is the primary and
-// which the replica generation. It changes nothing when they are the ones in use. It is called as the server starts,
-// before it serves: it is not safe while requests use the keys.
+// which the replica generation. It changes nothing when they are the ones in use. It makes the keys apart and swaps
+// them in all at once, so it is safe while requests use the keys: each sees the keys of before or of after, never
+// some of each. Two calls at once are not ordered, so a promote makes its calls one at a time (db.PromoteKeySet).
 func (config *SecurityConfig) UseKeySets(generations []*Generation, record KeySets) error {
 	primary, err := chosen(generations, record.Primary, "primary")
 	if err != nil {
@@ -287,58 +297,83 @@ func (config *SecurityConfig) UseKeySets(generations []*Generation, record KeySe
 	if err != nil {
 		return err
 	}
-	if slices.Equal(config.generations, generations) && config.primary == primary && config.replica == replica {
+	old := config.keys.Load()
+	sameGenerations := old != nil && slices.Equal(old.generations, generations)
+	if sameGenerations && old.primary == primary && old.replica == replica {
 		return nil
 	}
 
-	encKeySet, err := mergedKeySet(generations, primary, JobEncryption)
-	if err != nil {
+	k := &keys{generations: generations, primary: primary, replica: replica}
+	if k.encKeySet, err = mergedKeySet(generations, primary, JobEncryption); err != nil {
 		return fmt.Errorf("failed to merge the encryption key sets: %w", err)
 	}
-	fileKeySet, err := mergedKeySet(generations, primary, JobFile)
-	if err != nil {
+	if k.fileKeySet, err = mergedKeySet(generations, primary, JobFile); err != nil {
 		return fmt.Errorf("failed to merge the file key sets: %w", err)
 	}
 	jwtKeySet, err := mergedKeySet(generations, primary, JobJWT)
 	if err != nil {
 		return fmt.Errorf("failed to merge the JWT key sets: %w", err)
 	}
-	aeadEnc, err := aead.New(encKeySet)
-	if err != nil {
+	if k.aeadEnc, err = aead.New(k.encKeySet); err != nil {
 		return fmt.Errorf("failed to create AEAD primitive: %w", err)
 	}
-	streamEnc, err := streamingaead.New(fileKeySet)
-	if err != nil {
+	if k.streamEnc, err = streamingaead.New(k.fileKeySet); err != nil {
 		return fmt.Errorf("failed to create StreamingAEAD primitive: %w", err)
 	}
-	index, err := mac.New(generations[0].keys[JobIndex])
-	if err != nil {
+	if k.index, err = mac.New(generations[0].keys[JobIndex]); err != nil {
 		return fmt.Errorf("failed to create MAC primitive: %w", err)
 	}
 	// The replica generation's first, then the others', which a restore tries when the first cannot read the replica
-	replicaMACs := []tink.MAC{}
 	others := slices.DeleteFunc(slices.Clone(generations), func(g *Generation) bool { return g == replica })
 	for _, g := range append([]*Generation{replica}, others...) {
 		replicaMAC, err := mac.New(g.keys[JobReplica])
 		if err != nil {
 			return fmt.Errorf("failed to create MAC primitive: %w", err)
 		}
-		replicaMACs = append(replicaMACs, replicaMAC)
+		k.replicaMACs = append(k.replicaMACs, replicaMAC)
 	}
-
-	config.EncryptionKeySet, config.StreamEncryptionKeySet, config.JWTKeySet = encKeySet, fileKeySet, jwtKeySet
-	config.aeadEnc, config.streamEnc, config.index, config.replicaMACs = aeadEnc, streamEnc, index, replicaMACs
-	if err := config.createJWTPrimitives(); err != nil {
+	if err := k.createJWTPrimitives(jwtKeySet); err != nil {
 		return err
 	}
-	config.generations, config.primary, config.replica = generations, primary, replica
+	// A JWT that verified with these generations still does, whichever of them is the primary
+	if sameGenerations {
+		k.verifiedUserJWTs = old.verifiedUserJWTs
+	} else {
+		k.verifiedUserJWTs = expirable.NewLRU[[sha256.Size]byte, verifiedUserJWT](verifiedUserJWTsKept, nil, userJWTLifetime)
+	}
+	config.keys.Store(k)
 	return nil
 }
 
-// PrimaryKeyPrefix is how every ciphertext EncryptFor makes starts while the primary generation is the same: Tink's
-// start byte and its encryption key's ID, as far as whole base64 characters hold them. A ciphertext that starts with
-// anything else is encrypted with another generation's key, or one the server does not have.
-func (config *SecurityConfig) PrimaryKeyPrefix() string {
-	id := config.EncryptionKeySet.KeysetInfo().GetPrimaryKeyId()
+// keyPrefix is how a ciphertext made with the encryption key with the Tink ID starts: Tink's start byte and the ID, as
+// far as whole base64 characters hold them. It is not a secret: every stored secret shows it.
+func keyPrefix(id uint32) string {
 	return base64.RawStdEncoding.EncodeToString([]byte{1, byte(id >> 24), byte(id >> 16), byte(id >> 8), byte(id)})[:6]
+}
+
+// PrimaryKeyPrefix is how every ciphertext EncryptFor makes starts while the primary generation is the same. A
+// ciphertext that starts with anything else is encrypted with another generation's key, or one the server does not
+// have.
+func (config *SecurityConfig) PrimaryKeyPrefix() string {
+	return keyPrefix(config.keys.Load().encKeySet.KeysetInfo().GetPrimaryKeyId())
+}
+
+// EncryptionKeyPrefixes are how the ciphertexts made with the generation's encryption key start. KEY_SETS can hold
+// more than one key, and has one for each that still decrypts.
+func (g *Generation) EncryptionKeyPrefixes() []string {
+	prefixes := []string{}
+	for _, key := range g.keys[JobEncryption].KeysetInfo().GetKeyInfo() {
+		if key.GetStatus() == tinkpb.KeyStatusType_ENABLED {
+			prefixes = append(prefixes, keyPrefix(key.GetKeyId()))
+		}
+	}
+	return prefixes
+}
+
+// EncryptionKeySet and StreamEncryptionKeySet hold the keys of every generation that encrypt secrets and files, and
+// the primary generation's as their primary key
+func (config *SecurityConfig) EncryptionKeySet() *keyset.Handle { return config.keys.Load().encKeySet }
+
+func (config *SecurityConfig) StreamEncryptionKeySet() *keyset.Handle {
+	return config.keys.Load().fileKeySet
 }

@@ -74,6 +74,9 @@ func NewControlRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.
 		r.Get("/connectors/shared-hosts", (&controlcollections.ConnectorsCollection{}).SharedHostsHandler)
 		r.Get("/rate-limits", controlapi.RateLimitsHandler)
 		admin.Post("/rate-limits", controlapi.SetRateLimitsHandler)
+		// The generations of keys the server has, one of which an admin promotes to the primary
+		r.Get("/keys", controlapi.KeysHandler)
+		admin.Post("/keys/{name}/promote", controlapi.PromoteKeySetHandler)
 		r.Get("/push-devices", controlapi.PushDevicesHandler)
 		admin.Get(httputils.ControlLogsDBPath, controlapi.LogsDBHandler)
 		admin.Post("/push-devices/{id}/test", controlapi.PushTestHandler)

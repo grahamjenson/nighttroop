@@ -19,14 +19,14 @@ func TestVerifiedUserJWTIsRemembered(t *testing.T) {
 	cfg := NewSecurityConfig("", consts.Test, "localhost", false)
 	token, _, err := cfg.GenerateUserJWTToken("somesite", "phone", "admin", 0)
 	require.NoError(t, err)
-	require.Zero(t, cfg.verifiedUserJWTs.Len(), "a JWT made is not remembered until it verifies")
+	require.Zero(t, cfg.keys.Load().verifiedUserJWTs.Len(), "a JWT made is not remembered until it verifies")
 
 	for range 2 {
 		subdomain, name, role, issuedAtMs, err := cfg.VerifyUserJWTToken(token)
 		require.NoError(t, err)
 		require.Equal(t, []string{"somesite", "phone", "admin"}, []string{subdomain, name, role})
 		require.InDelta(t, time.Now().UnixMilli(), issuedAtMs, 5000)
-		require.Equal(t, 1, cfg.verifiedUserJWTs.Len())
+		require.Equal(t, 1, cfg.keys.Load().verifiedUserJWTs.Len())
 	}
 
 	// The first character of its MAC, all of whose bits count
@@ -34,7 +34,7 @@ func TestVerifiedUserJWTIsRemembered(t *testing.T) {
 	other := token[:at] + string(map[bool]byte{true: 'B', false: 'A'}[token[at] == 'A']) + token[at+1:]
 	_, _, _, _, err = cfg.VerifyUserJWTToken(other)
 	require.Error(t, err)
-	require.Equal(t, 1, cfg.verifiedUserJWTs.Len(), "a JWT that does not verify is not remembered")
+	require.Equal(t, 1, cfg.keys.Load().verifiedUserJWTs.Len(), "a JWT that does not verify is not remembered")
 }
 
 // A remembered user JWT is refused once it expires, as one that is not remembered is
@@ -44,10 +44,10 @@ func TestRememberedUserJWTIsRefusedOnceExpired(t *testing.T) {
 	raw, err := jwt.NewRawJWT(&jwt.RawJWTOptions{Subject: &subject, Issuer: &issuer, Audience: &UserAudience, ExpiresAt: &expired,
 		CustomClaims: map[string]any{"role": "admin", IssuedAtMsClaim: time.Now().Add(-time.Hour).UnixMilli()}})
 	require.NoError(t, err)
-	token, err := cfg.jwtMac.ComputeMACAndEncode(raw)
+	token, err := cfg.keys.Load().jwtMac.ComputeMACAndEncode(raw)
 	require.NoError(t, err)
 	// As it was remembered while it was valid
-	cfg.verifiedUserJWTs.Add(sha256.Sum256([]byte(token)), verifiedUserJWT{"somesite", "phone", "admin", 1, expired})
+	cfg.keys.Load().verifiedUserJWTs.Add(sha256.Sum256([]byte(token)), verifiedUserJWT{"somesite", "phone", "admin", 1, expired})
 
 	_, _, _, _, err = cfg.VerifyUserJWTToken(token)
 	require.ErrorContains(t, err, "expired")
