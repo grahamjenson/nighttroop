@@ -1126,8 +1126,8 @@ func withUtcOffset[NS SharedNSFields](data map[string]any, nsModel NS, offset fu
 	}
 	minutes := offset(*nsModel.GetDate())
 	data["utcOffset"] = minutes
-	if settable, ok := any(&nsModel).(interface{ SetUtcOffsetMinutes(int64) }); ok {
-		settable.SetUtcOffsetMinutes(minutes)
+	if settable, ok := any(&nsModel).(interface{ GiveUtcOffset(int64) }); ok {
+		settable.GiveUtcOffset(minutes)
 		return nsModel, nil
 	}
 	var withOffset NS
