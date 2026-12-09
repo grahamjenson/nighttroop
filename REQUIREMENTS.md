@@ -2176,6 +2176,9 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
     acks (`nightscout`).
   - The checker then moves the alarm to `snoozed`, some milliseconds later.
   - The `alarm_snoozed` event of Logs & Events does not change.
+  - A site has at most 2000 snooze transitions in 24 hours. If a snooze goes over that, the API returns 429, and
+    writes no transition and no event. The alarms DB is not in the size limit of a site, so a client that sends
+    acks without end cannot fill it.
 - A snooze ends at its `until` (`expired`).
 - If "Wake When Urgent" is on, an urgent alarm that starts ends the snoozes of its side (`woken`).
   - The low side: urgent low, low, low predicted, fast drop. The high side: urgent high, high, fast rise.
@@ -2491,6 +2494,7 @@ registrations".
 - `notifications/ack?level=&group=&time=`:
   - Snoozes the identity's alarms in that group, up to that level, for `time` ms, as the `/alarm` socket's ack does.
   - Answers `OK`. Any identity that can read can ack its own.
+  - If the site is over its write limit, or has its most snooze transitions of 24 hours, the API returns 429.
 - `adminnotifies`: always empty.
 - `experiments/test`: `{"status":"ok"}` for an identity that can upload readings, else 401. The Loop and xDrip4iOS
   connection tests pass with a PWD phone's token.

@@ -3,6 +3,7 @@ package sitedata
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/a-h/templ"
@@ -80,6 +81,9 @@ func (s *AlarmsCollection) DeleteRow(ctx context.Context, collectionTx *siteapiu
 		snoozed, err = db.SnoozeAlarms(ctx, q, siteContext.SiteID, identityID, []alarms.Type{alarms.Type(id)}, now.UnixMilli(), now.Add(snoozeFor).UnixMilli(), alarms.BySite)
 		return err
 	})
+	if errors.Is(err, db.ErrTooManySnoozes) {
+		return apiutils.ErrRateLimitExceeded(3600)
+	}
 	if err != nil {
 		return err
 	}
