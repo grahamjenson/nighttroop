@@ -342,6 +342,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.updateControlPasskeyUsedStmt, err = db.PrepareContext(ctx, updateControlPasskeyUsed); err != nil {
 		return nil, fmt.Errorf("error preparing query UpdateControlPasskeyUsed: %w", err)
 	}
+	if q.updateKeySetsStmt, err = db.PrepareContext(ctx, updateKeySets); err != nil {
+		return nil, fmt.Errorf("error preparing query UpdateKeySets: %w", err)
+	}
 	if q.updatePublicSiteCreationStmt, err = db.PrepareContext(ctx, updatePublicSiteCreation); err != nil {
 		return nil, fmt.Errorf("error preparing query UpdatePublicSiteCreation: %w", err)
 	}
@@ -934,6 +937,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing updateControlPasskeyUsedStmt: %w", cerr)
 		}
 	}
+	if q.updateKeySetsStmt != nil {
+		if cerr := q.updateKeySetsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing updateKeySetsStmt: %w", cerr)
+		}
+	}
 	if q.updatePublicSiteCreationStmt != nil {
 		if cerr := q.updatePublicSiteCreationStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing updatePublicSiteCreationStmt: %w", cerr)
@@ -1174,6 +1182,7 @@ type Queries struct {
 	updateControlIdentityRoleStmt           *sql.Stmt
 	updateControlIdentityTOTPStmt           *sql.Stmt
 	updateControlPasskeyUsedStmt            *sql.Stmt
+	updateKeySetsStmt                       *sql.Stmt
 	updatePublicSiteCreationStmt            *sql.Stmt
 	updateRateLimitsStmt                    *sql.Stmt
 	updateSiteAbuseScoreStmt                *sql.Stmt
@@ -1305,6 +1314,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		updateControlIdentityRoleStmt:           q.updateControlIdentityRoleStmt,
 		updateControlIdentityTOTPStmt:           q.updateControlIdentityTOTPStmt,
 		updateControlPasskeyUsedStmt:            q.updateControlPasskeyUsedStmt,
+		updateKeySetsStmt:                       q.updateKeySetsStmt,
 		updatePublicSiteCreationStmt:            q.updatePublicSiteCreationStmt,
 		updateRateLimitsStmt:                    q.updateRateLimitsStmt,
 		updateSiteAbuseScoreStmt:                q.updateSiteAbuseScoreStmt,

@@ -41,7 +41,7 @@ type GetSecretsNotUnderKeyRow struct {
 	Enc    string
 }
 
-// Each stored secret whose ciphertext does not start as one of the primary key of KEY_SETS does, to encrypt it again:
+// Each stored secret whose ciphertext does not start as one of the primary generation's key does, to encrypt it again:
 // the column it is in, and the site, row ID or connector type that find its row
 func (q *Queries) GetSecretsNotUnderKey(ctx context.Context, arg GetSecretsNotUnderKeyParams) ([]*GetSecretsNotUnderKeyRow, error) {
 	rows, err := q.query(ctx, q.getSecretsNotUnderKeyStmt, getSecretsNotUnderKey, arg.Prefix)

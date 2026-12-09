@@ -73,6 +73,7 @@ var columnLimits = map[string]map[string]sitedb.ColumnLimit{
 		"ID":                    {Column: "id", Required: true},
 		"PublicSiteCreation":    {Column: "public_site_creation", Required: true},
 		"RateLimitsJson":        {Column: "rate_limits_json", Required: true, MaxLength: 4096},
+		"KeySetsJson":           {Column: "key_sets_json", Required: true, MaxLength: 16384},
 		"UpdatedAt":             {Column: "updated_at"},
 		"UpdatedByIdentityName": {Column: "updated_by_identity_name", MaxLength: 32},
 	},

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,14 +24,17 @@ import (
 	"nighttroop.t1d.nz/utils/testutils"
 )
 
-// rollSite is a site on a server with keys of its own, which a test rolls, and S3 in memory. The site has all that
-// KEY_SETS encrypts or signs: an admin with TOTP, a carer with a password, the Nightscout tokens of the PWD phone and of followers, a Nightscout
+// rollSite is a site on a server with keys of its own, which a test rolls, and S3 in memory: KEY_SETS, and the
+// generations 2027A, the primary when the site is made, and 2028A, which a test adds. The site has all that the keys
+// encrypt or sign: an admin with TOTP, a carer with a password, the Nightscout tokens of the PWD phone and of followers, a Nightscout
 // connector, a push credential and the phone's registration, and a backup in S3.
 type rollSite struct {
 	*eventsSite
 	s3           *s3utils.S3Client
 	registration int64
 	backups      map[string]string // each backup's object key, and what it holds
+	// KEY_SETS, 2027A and 2028A
+	generations []*security.Generation
 }
 
 func newRollSite(t *testing.T) *rollSite {
@@ -41,6 +45,8 @@ func newRollSite(t *testing.T) *rollSite {
 	s3 := testutils.FakeS3(t, &cfg)
 	controlDB, err := db.NewControlDB(t.Context(), &cfg)
 	require.NoError(t, err)
+	generations := testutils.KeyGenerations(t, "2027A", "2028A")
+	require.NoError(t, cfg.Security.UseKeySets(generations[:2], security.KeySets{Primary: "2027A"}))
 	require.NoError(t, controlDB.SeedDevAdmin(t.Context()))
 	site, err := controlDB.CreateSite(t.Context())
 	require.NoError(t, err)
@@ -48,7 +54,7 @@ func newRollSite(t *testing.T) *rollSite {
 	ts := httptest.NewServer(router)
 	t.Cleanup(ts.Close)
 	s := &rollSite{eventsSite: &eventsSite{t: t, config: &cfg, controlDB: controlDB, site: site, router: router, client: testutils.HostClient(ts)},
-		s3: s3, backups: map[string]string{}}
+		s3: s3, backups: map[string]string{}, generations: generations}
 
 	s.created(consts.FIRST_ADMIN_NAME, consts.IdentityRoleAdmin, "/settings/identities", `{"name": "nana", "role": "user"}`)
 	resp := s.request(consts.FIRST_ADMIN_NAME, consts.IdentityRoleAdmin, http.MethodPost, "/settings/connectors/nightscout",
@@ -77,7 +83,7 @@ func (s *rollSite) created(identity string, role consts.IdentityRole, path, body
 	return created.Result.ID
 }
 
-// backup uploads a backup holding content, encrypted with the file key set's primary key, as a site's backup is
+// backup uploads a backup holding content, encrypted with the primary generation's file key, as a site's backup is
 func (s *rollSite) backup(content string) {
 	key := sitedb.GetS3SitePath(fmt.Sprintf("backup%03d", len(s.backups)), s.config)
 	path := filepath.Join(s.t.TempDir(), "site.sqlite")
@@ -86,9 +92,25 @@ func (s *rollSite) backup(content string) {
 	s.backups[key] = content
 }
 
-// useKeySets gives the server the key sets, as a start with a new KEY_SETS does
-func (s *rollSite) useKeySets(keySets string) {
-	require.NoError(s.t, s.config.Security.ConfigCreateEncryptionKeys(keySets))
+// useKeySets gives the server KEY_SETS and the generations with the names, the last of them the primary, as a start
+// with those KEY_SET_<NAME> does when the control DB records that primary
+func (s *rollSite) useKeySets(names ...string) {
+	generations := []*security.Generation{s.generations[0]}
+	for _, generation := range s.generations[1:] {
+		if slices.Contains(names, generation.Name) {
+			generations = append(generations, generation)
+		}
+	}
+	require.NoError(s.t, s.config.Security.UseKeySets(generations, security.KeySets{Primary: names[len(names)-1]}))
+}
+
+// backupsNotRead checks that no backup made so far is read, as its generation's file key is not there, and forgets them
+func (s *rollSite) backupsNotRead() {
+	for key := range s.backups {
+		_, _, err := s.s3.DownloadFilesFromS3(s.t.Context(), key, filepath.Join(s.t.TempDir(), "restored"))
+		require.Error(s.t, err, "a backup is read only with the generation that encrypted it")
+	}
+	s.backups = map[string]string{}
 }
 
 // status is the status of a request to the URL, with the body and headers if any
@@ -143,7 +165,7 @@ func (s *rollSite) followerStatus() int {
 	return s.status(http.MethodGet, nightscout+"v1/entries.json", "", "Authorization", "Bearer "+authorization.Token)
 }
 
-// works checks all of the site that KEY_SETS encrypts or signs works, at stage
+// works checks all of the site that the keys encrypt or sign works, at stage
 func (s *rollSite) works(stage string) {
 	t, site := s.t, "http://"+s.site.SiteDB.Subdomain+".localhost"
 	status, _ := s.signIn(consts.FIRST_ADMIN_NAME, s.site.AdminPassword, "123123")
@@ -185,7 +207,7 @@ func (s *rollSite) works(stage string) {
 	}
 }
 
-// underOldKeys are the stored secrets not encrypted with the primary key
+// underOldKeys are the stored secrets not encrypted with the primary generation's key
 func (s *rollSite) underOldKeys() []string {
 	rows, err := s.controlDB.Queries.GetSecretsNotUnderKey(s.t.Context(), controldb.GetSecretsNotUnderKeyParams{Prefix: s.config.Security.PrimaryKeyPrefix()})
 	require.NoError(s.t, err)
@@ -200,12 +222,13 @@ func (s *rollSite) underOldKeys() []string {
 var rollSiteSecrets = []string{"control_identities.totp_secret_enc", "push_credentials.secret_enc", "push_registrations.token_enc",
 	"site_connectors.password_enc", "site_connectors.url_or_username_enc", "site_identities.totp_secret_enc"}
 
-// Rolling to a new key set (docs/deploy/roll_keys.md) takes nothing away. Sign in, the Nightscout tokens of the phone and of followers, the
-// connector, pushes and backups work with the old keys, with the new key added, once the stored secrets are encrypted
-// again, and once the old keys are removed. Only a sign in from before the roll ends, when its key is removed.
+// Rolling to a new generation of keys (docs/deploy/roll_keys.md) takes nothing away. Sign in, the Nightscout tokens of
+// the phone and of followers, the connector, pushes and backups work with the old generation, with the new one added,
+// with it the primary, once the stored secrets are encrypted again, and once the old generation is removed. Only a
+// sign in from before the roll ends, and a backup that was not made again is not read, when their generation is removed.
 func TestRollingKeySets(t *testing.T) {
 	s := newRollSite(t)
-	s.works("the old keys")
+	s.works("the old generation")
 	status, before := s.signIn(consts.FIRST_ADMIN_NAME, s.site.AdminPassword, "123123")
 	require.Equal(t, http.StatusOK, status)
 	signedIn := func(jwt string) int {
@@ -213,20 +236,26 @@ func TestRollingKeySets(t *testing.T) {
 	}
 	require.Empty(t, s.underOldKeys())
 
-	// The new key is added: it encrypts and signs, and the old keys still decrypt and verify
-	both, err := security.RollKeySets(security.DevKeySets)
+	// KEY_SET_2028A is added, and 2027A is still the primary: nothing changes
+	s.useKeySets("2028A", "2027A")
+	require.Empty(t, s.underOldKeys())
+	moved, unreadable, err := s.controlDB.ReEncryptSecrets(t.Context())
 	require.NoError(t, err)
-	s.useKeySets(both)
+	require.Empty(t, unreadable)
+	require.Zero(t, moved, "a start with a generation added moves nothing")
+	s.works("the new generation added")
+
+	// 2028A is the primary: it encrypts and signs, and the old generation still decrypts and verifies
+	s.useKeySets("2027A", "2028A")
 	require.Equal(t, rollSiteSecrets, s.underOldKeys())
-	s.works("the new key added")
+	s.works("the new generation the primary")
 	require.Equal(t, http.StatusOK, signedIn(before), "a sign in from before the roll is still good")
-	// What is saved now is encrypted with the new key, beside the rest under the old one
+	// What is saved now is encrypted with the new generation, beside the rest under the old one
 	s.created(consts.FIRST_ADMIN_NAME, consts.IdentityRoleAdmin, "/settings/identities", `{"name": "papa", "role": "admin"}`)
-	s.backup("made with the new key")
 	require.Equal(t, rollSiteSecrets, s.underOldKeys())
 
 	// The stored secrets are encrypted again, as a start does: all of them, once
-	moved, unreadable, err := s.controlDB.ReEncryptSecrets(t.Context())
+	moved, unreadable, err = s.controlDB.ReEncryptSecrets(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, unreadable)
 	require.Equal(t, len(rollSiteSecrets), moved)
@@ -238,15 +267,15 @@ func TestRollingKeySets(t *testing.T) {
 	s.works("the stored secrets encrypted again")
 	require.Equal(t, http.StatusOK, signedIn(before))
 
-	// The old encryption and JWT keys are removed. The backup made before the roll is still read, as the file key set
-	// keeps its keys, and the phone's token still works, though the server can no longer decrypt it
-	newOnly, err := security.DropOldKeySets(both)
-	require.NoError(t, err)
-	s.useKeySets(newOnly)
+	// KEY_SET_2027A is removed. The backup it encrypted is no longer read: nothing makes the backups again yet. The
+	// phone's token still works, though the server can no longer decrypt it
+	s.useKeySets("2028A")
+	s.backupsNotRead()
+	s.backup("made with the new generation")
 	_, _, _, _, err = s.config.Security.SplitNightscoutTokenForIdentity(s.site.PwdNSToken)
-	require.Error(t, err, "the phone's token was encrypted with the removed key")
-	s.works("the old keys removed")
-	require.Equal(t, http.StatusUnauthorized, signedIn(before), "a sign in from before the roll ends with its key")
+	require.Error(t, err, "the phone's token was encrypted with the removed generation")
+	s.works("the old generation removed")
+	require.Equal(t, http.StatusUnauthorized, signedIn(before), "a sign in from before the roll ends with its generation")
 
 	// A token an identity no longer has is still refused
 	_, err = s.controlDB.ResetSiteIdentityPassword(t.Context(), s.pwdPhone(), "test")
@@ -263,17 +292,13 @@ func (s *rollSite) pwdPhone() *controldb.SiteIdentity {
 	return identity
 }
 
-// The old keys removed before the stored secrets were encrypted again, or KEY_SETS replaced with new keys, loses
-// nothing: each secret that cannot be read is named and left as it is, and is read again, and moved, once KEY_SETS has
-// the old keys back. The phone's Nightscout token works all the while.
+// A generation removed before the stored secrets were encrypted again loses nothing: each secret that cannot be read
+// is named and left as it is, and is read again, and moved, once its KEY_SET_<NAME> is back. The phone's Nightscout
+// token works all the while.
 func TestOldKeysRemovedTooEarly(t *testing.T) {
 	s := newRollSite(t)
-	both, err := security.RollKeySets(security.DevKeySets)
-	require.NoError(t, err)
-	newOnly, err := security.DropOldKeySets(both)
-	require.NoError(t, err)
 
-	s.useKeySets(newOnly)
+	s.useKeySets("2028A")
 	moved, unreadable, err := s.controlDB.ReEncryptSecrets(t.Context())
 	require.NoError(t, err)
 	require.Zero(t, moved)
@@ -288,17 +313,14 @@ func TestOldKeysRemovedTooEarly(t *testing.T) {
 	require.Equal(t, http.StatusOK, token, "the phone's Nightscout token")
 	require.Equal(t, http.StatusOK, sha1)
 	require.Equal(t, http.StatusOK, s.followerStatus(), "a follower's app")
-	for key := range s.backups {
-		_, _, err := s.s3.DownloadFilesFromS3(t.Context(), key, filepath.Join(t.TempDir(), "restored"))
-		require.NoError(t, err, "the file key set kept its old key")
-	}
 
-	s.useKeySets(both)
+	s.useKeySets("2027A", "2028A")
 	moved, unreadable, err = s.controlDB.ReEncryptSecrets(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, unreadable)
 	require.Equal(t, len(rollSiteSecrets), moved)
-	s.works("the old keys put back")
-	s.useKeySets(newOnly)
-	s.works("the old keys removed after the secrets were encrypted again")
+	s.works("the old generation put back")
+	s.useKeySets("2028A")
+	s.backupsNotRead()
+	s.works("the old generation removed after the secrets were encrypted again")
 }

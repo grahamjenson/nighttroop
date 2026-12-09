@@ -112,6 +112,9 @@ func (i IdentityRole) GetType() IdentityType {
 
 const KEY_SETS_ENV_KEY = "KEY_SETS"
 
+// KEY_SET_ENV_PREFIX starts the name of each variable that adds a generation of keys, as KEY_SET_2027A
+const KEY_SET_ENV_PREFIX = "KEY_SET_"
+
 /// Connector Types
 
 type DexcomRegion string

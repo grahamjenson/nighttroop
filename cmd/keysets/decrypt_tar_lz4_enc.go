@@ -15,16 +15,21 @@ import (
 
 // something like cat a.tar.enc | go run decrypt_tar_lz4_enc.go <its object key>, as host/backup/a.tar.enc, which it was
 // encrypted for. It writes each DB in it decompressed, as a.sqlite. A backup kept before at host/backup/a.tar.lz4.enc
-// decrypts with that key; without a key, only a backup from before backups were bound decrypts.
+// decrypts with that key; without a key, only a backup from before backups were bound decrypts. The keys are KEY_SETS
+// and each KEY_SET_<NAME> of the environment: give every one the server has.
 func main() {
 	// Create Empty Config and
 	configs := config.ServerConfig{}
-	keysetRaw, ok := os.LookupEnv(consts.KEY_SETS_ENV_KEY)
-	if !ok {
-		log.Fatal(fmt.Errorf("KEY_SETS not set in environment"))
+	// Every generation of keys in the environment decrypts: KEY_SETS, and each KEY_SET_<NAME>
+	keysetRaw := os.Getenv(consts.KEY_SETS_ENV_KEY)
+	generations, err := security.ReadGenerations(keysetRaw, config.NamedKeySets(nil))
+	if err != nil {
+		log.Fatal(err)
 	}
-
-	sc := security.NewSecurityConfig(keysetRaw, consts.Production, "localhost", false) // This will create the keysets and store them in the config struct
+	sc := security.NewSecurityConfig(keysetRaw, consts.Production, "localhost", false)
+	if err := sc.UseKeySets(generations, security.KeySets{}); err != nil {
+		log.Fatal(err)
+	}
 	configs.Security = sc
 
 	s3Client := &s3utils.S3Client{ServerConfig: &configs}

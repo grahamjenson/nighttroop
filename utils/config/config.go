@@ -302,6 +302,10 @@ type ServerConfig struct {
 	// This has the option to add additional keys
 	Security   *security.SecurityConfig
 	RawKeySets string
+	// RawNamedKeySets is the value of each KEY_SET_<NAME>, by its name: a generation of keys added to roll the keys
+	RawNamedKeySets map[string]string
+	// keyGenerations are the keys read from both, KEY_SETS' first. Test mode has its own keys, and none here.
+	keyGenerations []*security.Generation
 
 	// TrustedProxies are the reverse proxies, such as Fly's in front of the server, whose X-Forwarded-For is believed
 	TrustedProxies []netip.Prefix
@@ -342,8 +346,10 @@ func NewServerConfig() (*ServerConfig, error) {
 	}
 
 	// Before the keys are made from it, which panics
-	if err := security.CheckKeySets(serverConfig.RawKeySets, serverConfig.Mode); err != nil {
-		return nil, fmt.Errorf("KEY_SETS cannot be read: %w", err)
+	if serverConfig.Mode != consts.Test {
+		if serverConfig.keyGenerations, err = security.ReadGenerations(serverConfig.RawKeySets, serverConfig.RawNamedKeySets); err != nil {
+			return nil, err
+		}
 	}
 
 	serverConfig.setHostURLs()
@@ -428,7 +434,8 @@ func readServerConfig(mode consts.ServerMode, dotenv map[string]string) (ServerC
 		GeoIPDBPath:            configStringSelect(dotenv, "GEOIP_DB_PATH", ""),
 
 		// security
-		RawKeySets: configStringSelect(dotenv, consts.KEY_SETS_ENV_KEY, ""),
+		RawKeySets:      configStringSelect(dotenv, consts.KEY_SETS_ENV_KEY, ""),
+		RawNamedKeySets: NamedKeySets(dotenv),
 
 		// RATE LIMITERS, from estimates of real use rather than measured traffic
 
@@ -566,6 +573,12 @@ func (config *ServerConfig) startServices() {
 	config.Usage = usage.New()
 
 	config.Security = security.NewSecurityConfig(config.RawKeySets, config.Mode, config.HostName, config.IsHTTPS())
+	if len(config.keyGenerations) > 1 {
+		// KEY_SETS is the primary until the control DB is open, and says which is (db.LoadKeySets)
+		if err := config.Security.UseKeySets(config.keyGenerations, security.KeySets{}); err != nil {
+			panic(fmt.Sprintf("Failed to create encryption keys: %v", err))
+		}
+	}
 }
 
 func (config *ServerConfig) IsDev() bool {
@@ -644,7 +657,7 @@ func (config *ServerConfig) ValidateClean() error {
 	}
 
 	if !config.IsDevOrTest() {
-		if err := validateSecrets(config.RawKeySets, config.S3URL, config.S3AccessKeyID, config.S3AccessSecretKey); err != nil {
+		if err := validateSecrets(config.RawKeySets, config.RawNamedKeySets, config.S3URL, config.S3AccessKeyID, config.S3AccessSecretKey); err != nil {
 			return err
 		}
 		if config.S3URL != "" && config.S3Bucket == "" {
@@ -666,9 +679,9 @@ func (config *ServerConfig) ValidateClean() error {
 
 // validateSecrets refuses the public keys and S3 credentials of .env.dev, .env.test and the docker-compose MinIO, which
 // anyone could use to sign control logins, and read secrets and backups, on a server outside development and test
-func validateSecrets(keySets, s3URL, s3AccessKey, s3SecretKey string) error {
-	if security.UsesDevKeySets(keySets) {
-		return fmt.Errorf("KEY_SETS has the public development and test keys: make new ones with cmd/keysets/create_keysets.go")
+func validateSecrets(keySets string, namedKeySets map[string]string, s3URL, s3AccessKey, s3SecretKey string) error {
+	if security.UsesDevKeySets(keySets, namedKeySets) {
+		return fmt.Errorf("KEY_SETS or a KEY_SET_<NAME> has the public development and test keys: make new ones with cmd/keysets/create_keysets.go")
 	}
 	if s3URL == "" {
 		return nil
@@ -733,6 +746,25 @@ func configSelect[T any](dotenv map[string]string, envVar string, defaultValue T
 		return defaultValue
 	}
 	return value
+}
+
+// NamedKeySets is the value of each KEY_SET_<NAME> variable, by its name, from the environment, then dotenv, which
+// they are removed from
+func NamedKeySets(dotenv map[string]string) map[string]string {
+	named := map[string]string{}
+	for key, value := range dotenv {
+		if name, ok := strings.CutPrefix(key, consts.KEY_SET_ENV_PREFIX); ok {
+			named[name] = value
+			delete(dotenv, key)
+		}
+	}
+	for _, variable := range os.Environ() {
+		key, value, _ := strings.Cut(variable, "=")
+		if name, ok := strings.CutPrefix(key, consts.KEY_SET_ENV_PREFIX); ok {
+			named[name] = value
+		}
+	}
+	return named
 }
 
 func configStringSelect(dotenv map[string]string, envVar string, defaultValue string) string {

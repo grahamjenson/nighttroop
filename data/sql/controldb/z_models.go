@@ -75,6 +75,7 @@ type ServerSetting struct {
 	ID                    int64
 	PublicSiteCreation    bool
 	RateLimitsJson        string
+	KeySetsJson           string
 	UpdatedAt             *int64
 	UpdatedByIdentityName *string
 }

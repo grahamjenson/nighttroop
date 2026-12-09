@@ -24,12 +24,16 @@ type SecurityConfig struct {
 	HTTPS    bool
 	HostName string
 
+	// Each holds the keys of every generation, and the primary generation's as its primary key, see UseKeySets
 	EncryptionKeySet       *keyset.Handle
 	StreamEncryptionKeySet *keyset.Handle // for files
 	JWTKeySet              *keyset.Handle
-	MACKeySet              *keyset.Handle
 
-	mac                 tink.MAC
+	generations      []*Generation
+	primary, replica *Generation
+
+	index               tink.MAC   // KEY_SETS' MAC key, for MACFor
+	replicaMACs         []tink.MAC // each generation's, the replica generation's first, for ReplicaKeys
 	aeadEnc             tink.AEAD
 	streamEnc           tink.StreamingAEAD
 	jwtMac              jwt.MAC
@@ -65,6 +69,7 @@ type SecurityConfig struct {
 	DevelopmentDangerousHardcodedAdminTOTPCode   *string
 }
 
+// NewSecurityConfig is a server's security with the keys of KEY_SETS. UseKeySets gives it the other generations.
 func NewSecurityConfig(keysRaw string, mode consts.ServerMode, hostname string, https bool) *SecurityConfig {
 	cfg := &SecurityConfig{
 		Mode:             mode,
@@ -80,7 +85,10 @@ func NewSecurityConfig(keysRaw string, mode consts.ServerMode, hostname string, 
 		keysRaw = DevKeySets
 	}
 
-	err := cfg.ConfigCreateEncryptionKeys(keysRaw)
+	generations, err := ReadGenerations(keysRaw, nil)
+	if err == nil {
+		err = cfg.UseKeySets(generations, KeySets{})
+	}
 	if err != nil {
 		panic(fmt.Sprintf("Failed to create encryption keys: %v", err))
 	}

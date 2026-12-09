@@ -1,5 +1,5 @@
 # The server is one static binary, as its SQLite is pure Go. It runs on Alpine for its CA certificates. The keyset
-# tools are built beside it, so a server needs no Go to make or roll keys, and try_migrate_or_delete, which the staging
+# tools are built beside it, so a server needs no Go to make keys, and try_migrate_or_delete, which the staging
 # server opens its databases with before it starts. Fly.io builds and runs the staging and flyio targets below, and
 # checks the server's health as their fly.toml says, so the image has no HEALTHCHECK of its own.
 FROM golang:1.27-alpine AS build
@@ -11,7 +11,6 @@ COPY . .
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X nighttroop.t1d.nz/utils/consts.Version=${VERSION}" -o /out/nighttroop main.go && \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/create_keysets cmd/keysets/create_keysets.go && \
-    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/roll_keysets cmd/keysets/roll_keysets.go && \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/try_migrate_or_delete ./cmd/try_migrate_or_delete
 
 # DB-IP's free IP to City Lite (CC BY 4.0), this month's or last month's, for the city each sign in is from. If it

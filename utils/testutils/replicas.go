@@ -13,6 +13,7 @@ import (
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/s3utils"
+	"nighttroop.t1d.nz/utils/security"
 )
 
 // FakeS3 is the client of an S3 in memory, which cfg is changed to use, and working. It takes no SSE-C, as it is
@@ -57,4 +58,25 @@ func ControlReplicaFiles(t testing.TB, cfg *config.ServerConfig, s3 *s3utils.S3C
 		}
 	}
 	return files
+}
+
+// KeyGenerations are the test keys as KEY_SETS, then a new generation of keys for each name, as a server that has a
+// KEY_SET_<NAME> for each reads them
+func KeyGenerations(t testing.TB, names ...string) []*security.Generation {
+	t.Helper()
+	named := map[string]string{}
+	for _, name := range names {
+		generation, err := security.NewGeneration(name)
+		if err == nil {
+			named[name], err = generation.Encode()
+		}
+		if err != nil {
+			t.Fatalf("cannot make the generation %s: %v", name, err)
+		}
+	}
+	generations, err := security.ReadGenerations(security.DevKeySets, named)
+	if err != nil {
+		t.Fatalf("cannot read the generations: %v", err)
+	}
+	return generations
 }

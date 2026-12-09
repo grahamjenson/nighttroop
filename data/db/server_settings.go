@@ -1,12 +1,14 @@
 package db
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"log/slog"
 
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/utils/config"
+	"nighttroop.t1d.nz/utils/security"
 )
 
 // PublicSiteCreation is whether the public can create sites from the home page, which a control admin can turn off.
@@ -42,4 +44,27 @@ func (db *ControlDB) SetRateLimits(ctx context.Context, rates map[string]config.
 		return err
 	}
 	return db.Queries.UpdateRateLimits(ctx, controldb.UpdateRateLimitsParams{RateLimitsJson: string(set), UpdatedByIdentityName: &by})
+}
+
+// LoadKeySets uses the generation of keys the server settings record as the primary, and as the replica generation,
+// in place of KEY_SETS. A recorded generation that is not in the environment is an error, which stops the start.
+func (db *ControlDB) LoadKeySets(ctx context.Context) error {
+	settings, err := db.Queries.GetServerSettings(ctx)
+	if err != nil {
+		return err
+	}
+	record, err := security.ParseKeySets(settings.KeySetsJson)
+	if err != nil {
+		return err
+	}
+	sec := db.ServerConfig.Security
+	if len(sec.Generations()) > 1 {
+		names := []string{}
+		for _, generation := range sec.Generations() {
+			names = append(names, generation.Name)
+		}
+		slog.InfoContext(ctx, "Generations of keys", "generations", names,
+			"primary", cmp.Or(record.Primary, security.FirstGeneration), "replica", cmp.Or(record.Replica, security.FirstGeneration))
+	}
+	return sec.UseKeySets(sec.Generations(), record)
 }

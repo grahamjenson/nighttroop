@@ -66,9 +66,12 @@
 
 ## Before Prod Deployment
 
-1. P3: Roll the MAC key set of `KEY_SETS`: copy the control DB replica in S3 to the new SSE-C key, and make the
-       Nightscout host MACs again (docs/deploy/roll_keys.md, Limits)
-1. P4: Make every site backup and archive in S3 again after a key roll, so an old file key of `KEY_SETS` can be removed
+1. P1: Key generations, promote: a control admin page records a `KEY_SET_<NAME>` as the primary generation in
+       `server_settings.key_sets_json` (docs/deploy/roll_keys.md, Next releases). Until then an added generation
+       changes nothing
+1. P2: Key generations, migrate: a paced job in place of the start's `ReEncryptSecrets`, which makes every site
+       backup and archive in S3 again and copies the control DB replica to the new generation's SSE-C key
+1. P3: Key generations, verify and deprecate: show that nothing needs an old generation, then stop reading it
 1. P3: Roll the keys of the staging server one time with docs/deploy/roll_keys.md, as only tests have rolled keys
 1. P1: Decide before the freeze: AAPS 4 sends all its synced preferences (profiles, automations, quick wizard) as a
        device status's `configuration`, which is likely over the 8192 characters `loop_settings.settings_json` takes,
