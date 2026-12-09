@@ -149,6 +149,11 @@ func (t DeviceStatus) GetUtcOffsetMinutes() *int64 {
 	return t.UtcOffsetMinutes.Int64p()
 }
 
+// GiveUtcOffset gives a device status sent with no offset one, as decoding it again with the offset would
+func (t *DeviceStatus) GiveUtcOffset(minutes int64) {
+	t.UtcOffsetMinutes = new(types.FlexibleInt64(minutes))
+}
+
 func (t DeviceStatus) GetIdentifier() *string {
 	return t.Identifier.Stringp()
 }
