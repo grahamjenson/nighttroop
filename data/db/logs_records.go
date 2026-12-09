@@ -13,6 +13,7 @@ import (
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/geoip"
+	"nighttroop.t1d.nz/utils/security"
 )
 
 // Every event and error the server records has its own method here, with typed attributes, so what is in the logs
@@ -163,6 +164,12 @@ func (l *LogsDB) SiteWeekStartChangedEvent(ctx context.Context, siteID string, b
 // an event of no one site
 func (l *LogsDB) KeySetPromotedEvent(ctx context.Context, by string, from string, to string) {
 	l.event(ctx, "", events.KeySetPromoted, SiteTimezoneChangedAttributes{By: by, From: from, To: to})
+}
+
+// KeySetMigratedEvent records a move of the stored secrets to the primary generation of keys ending: the control
+// identity who started it, the generations it moved from and to, and how many it moved, an event of no one site
+func (l *LogsDB) KeySetMigratedEvent(ctx context.Context, migration security.KeyMigration) {
+	l.event(ctx, "", events.KeySetMigrated, migration)
 }
 
 type SitePackagedAttributes struct {

@@ -37,11 +37,11 @@ func (s *rollSite) control(role consts.ControlRole, name, method, path string) (
 
 // secrets are the stored secrets whose ciphertexts start with the prefix, by where each is
 func (s *rollSite) secrets(prefix string) map[string]string {
-	rows, err := s.controlDB.Queries.GetSecretsByKeyPrefix(s.t.Context(), controldb.GetSecretsByKeyPrefixParams{Prefix: prefix, Under: true})
+	rows, err := s.controlDB.Queries.GetSecretsByKeyPrefix(s.t.Context(), controldb.GetSecretsByKeyPrefixParams{Prefix: prefix, Under: true, Limit: 1000})
 	require.NoError(s.t, err)
 	secrets := map[string]string{}
 	for _, row := range rows {
-		secrets[fmt.Sprint(row.Kind, row.SiteID, row.RowID, row.Type)] = row.Enc
+		secrets[fmt.Sprint(row.Kind, " ", row.SiteID, " ", row.RowID, " ", row.Type)] = row.Enc
 	}
 	return secrets
 }
@@ -120,11 +120,12 @@ func TestPromoteKeySet(t *testing.T) {
 	// The Keys page lists the generations, and no key
 	status, body := s.control(consts.ControlRoleAdmin, admin, http.MethodGet, "/keys")
 	require.Equal(t, http.StatusOK, status, body)
-	var listed struct{ Result []controlmodels.KeyGeneration }
-	require.NoError(t, json.Unmarshal([]byte(body), &listed), body)
+	var page struct{ Result controlmodels.Keys }
+	require.NoError(t, json.Unmarshal([]byte(body), &page), body)
+	listed := struct{ Result []controlmodels.KeyGeneration }{page.Result.Generations}
 	require.Equal(t, []controlmodels.KeyGeneration{
 		{Name: "KEY_SETS", EnvVar: "KEY_SETS", Replica: true, EncryptionKeyPrefixes: s.generations[0].EncryptionKeyPrefixes()},
-		{Name: "2027A", EnvVar: "KEY_SET_2027A", Primary: true, EncryptionKeyPrefixes: []string{prefix2027}},
+		{Name: "2027A", EnvVar: "KEY_SET_2027A", Primary: true, EncryptionKeyPrefixes: []string{prefix2027}, Secrets: int64(len(rollSiteSecrets))},
 		{Name: "2028A", EnvVar: "KEY_SET_2028A", EncryptionKeyPrefixes: []string{prefix2028}},
 	}, listed.Result)
 
@@ -163,7 +164,8 @@ func TestPromoteKeySet(t *testing.T) {
 	// 2028A is promoted
 	status, body = s.control(consts.ControlRoleAdmin, admin, http.MethodPost, "/keys/2028A/promote")
 	require.Equal(t, http.StatusOK, status, body)
-	require.NoError(t, json.Unmarshal([]byte(body), &listed), body)
+	require.NoError(t, json.Unmarshal([]byte(body), &page), body)
+	listed.Result = page.Result.Generations
 	require.Equal(t, []bool{false, false, true}, []bool{listed.Result[0].Primary, listed.Result[1].Primary, listed.Result[2].Primary})
 	require.True(t, listed.Result[0].Replica, "the replica generation does not move")
 	now, by := s.record()

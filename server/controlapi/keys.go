@@ -2,12 +2,14 @@ package controlapi
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
 
 	"github.com/go-chi/chi/v5"
 	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/models/controlmodels"
 	"nighttroop.t1d.nz/server/components/control_templ/control_keys_templ"
 	"nighttroop.t1d.nz/server/controlapi/controlcollections"
@@ -17,23 +19,49 @@ import (
 	"nighttroop.t1d.nz/utils/security"
 )
 
-// keyGenerations are the generations of keys the server has, KEY_SETS first, as it uses them now
-func keyGenerations(ctx context.Context, controlDB *db.ControlDB) ([]controlmodels.KeyGeneration, error) {
+// keyGenerations are the generations of keys the server has, KEY_SETS first, as it uses them now, with how many
+// stored secrets each encrypted, and how far those of no site and of the sites have moved to the primary
+func keyGenerations(ctx context.Context, controlDB *db.ControlDB) (controlmodels.Keys, error) {
+	keys := controlmodels.Keys{Generations: []controlmodels.KeyGeneration{}, Migration: controlDB.KeyMigration.Load()}
 	settings, err := controlDB.Queries.GetServerSettings(ctx)
 	if err != nil {
-		return nil, err
+		return keys, err
 	}
 	record, err := security.ParseKeySets(settings.KeySetsJson)
 	if err != nil {
-		return nil, err
+		return keys, err
+	}
+	counts, _, err := controlDB.StoredSecretsByGeneration(ctx)
+	if err != nil {
+		return keys, err
 	}
 	generations, primary, replica := controlDB.ServerConfig.Security.InUse()
-	models := []controlmodels.KeyGeneration{}
 	for _, generation := range generations {
-		models = append(models, controlmodels.KeyGeneration{Name: generation.Name, EnvVar: generation.EnvVar(), Primary: generation == primary,
-			Replica: generation == replica, Disabled: slices.Contains(record.Disabled, generation.Name), EncryptionKeyPrefixes: generation.EncryptionKeyPrefixes()})
+		keys.Generations = append(keys.Generations, controlmodels.KeyGeneration{Name: generation.Name, EnvVar: generation.EnvVar(), Primary: generation == primary,
+			Replica: generation == replica, Disabled: slices.Contains(record.Disabled, generation.Name), EncryptionKeyPrefixes: generation.EncryptionKeyPrefixes(),
+			Secrets: counts[generation.Name]})
 	}
-	return models, nil
+	keys.UnreadableSecrets = counts[""]
+	// Each row has the totals of them all, with the secrets of no site counted as a site, which is the first row
+	sites, err := controlDB.Queries.GetSecretSitesByKeyPrefix(ctx, controldb.GetSecretSitesByKeyPrefixParams{Prefix: controlDB.ServerConfig.Security.PrimaryKeyPrefix(), Limit: 51})
+	for _, site := range sites {
+		group := controlmodels.KeySecrets{SiteID: site.SiteID, Secrets: site.Secrets, UnderPrimary: site.Under}
+		keys.All = controlmodels.KeySecrets{Secrets: site.AllSecrets, UnderPrimary: site.AllUnder}
+		keys.SitesTotal, keys.SitesDone = site.Sites, site.SitesDone
+		if site.SiteID == "" {
+			keys.Control = group
+		} else if site.Under < site.Secrets {
+			keys.SitesToMove = append(keys.SitesToMove, group)
+		}
+	}
+	if keys.Control.Secrets > 0 {
+		keys.SitesTotal--
+	}
+	if keys.Control.Secrets > 0 && keys.Control.UnderPrimary == keys.Control.Secrets {
+		keys.SitesDone--
+	}
+	keys.Sites = controlmodels.KeySecrets{Secrets: keys.All.Secrets - keys.Control.Secrets, UnderPrimary: keys.All.UnderPrimary - keys.Control.UnderPrimary}
+	return keys, err
 }
 
 // KeysHandler is each generation of keys the server has, and which is the primary. It shows no key.
@@ -65,7 +93,7 @@ func PromoteKeySetHandler(w http.ResponseWriter, r *http.Request) {
 		controlcollections.WriteError(w, r, acceptType, apiutils.ErrBadBodyWithHint(i18n.NewError(id)))
 		return
 	}
-	var generations []controlmodels.KeyGeneration
+	var generations controlmodels.Keys
 	if err == nil {
 		generations, err = keyGenerations(r.Context(), controlContext.ControlDB)
 	}
@@ -75,4 +103,23 @@ func PromoteKeySetHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	controlcollections.WriteResponse(w, r, acceptType, http.StatusOK, generations, control_keys_templ.Promoted(generations, name))
+}
+
+// MigrateSecretsHandler starts a move of stored secrets to the primary generation of keys (db.MigrateSecrets): those
+// of no site, of the site in the path, or of each site, as the scope says. It is the Keys page, which shows how far
+// the move is. Only admins can, and only one move runs at a time.
+func MigrateSecretsHandler(scope string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		controlContext := httputils.GetControlContext(r.Context())
+		err := controlContext.ControlDB.MigrateSecrets(r.Context(), controlContext.IdentityModel.Name, scope, chi.URLParam(r, "id"))
+		switch {
+		case errors.Is(err, db.ErrKeyMigrationRunning):
+			controlcollections.WriteError(w, r, httputils.GetAcceptType(r), apiutils.ErrBadBodyWithHint(i18n.NewError("errors.control.key_migration_running")))
+		case err != nil:
+			slog.ErrorContext(r.Context(), "Unable to move the stored secrets to the primary generation of keys", "error", err)
+			controlcollections.WriteError(w, r, httputils.GetAcceptType(r), apiutils.ErrInternalServerError)
+		default:
+			KeysHandler(w, r)
+		}
+	}
 }

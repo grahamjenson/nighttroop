@@ -1,0 +1,90 @@
+// This server has two generations of keys, KEY_SETS and the added KEY_SET_2027A, and two sites, alphasit and betasite
+GOTO {{ .control_url }}/login
+INPUT #control--login--name admin
+INPUT #control--login--password password
+TYPE #control--login--otp-1 123123
+ASSERT_VISIBLE #controlSitesTable
+
+// KEY_SETS, the primary, encrypted every stored secret: there is nothing to move
+GOTO {{ .control_url }}/keys
+ASSERT_STATUS 200
+ASSERT_VISIBLE #control--keys--percent >> text=100% of the stored secrets are encrypted with the primary generation, KEY_SETS.
+ASSERT_VISIBLE #control--keys--KEY_SETS td:nth-child(4):text-is("3")
+ASSERT_VISIBLE #control--keys--2027A td:nth-child(4):text-is("0")
+ASSERT_VISIBLE #control--keys--secrets--control >> text=The control plane (no site)
+ASSERT_VISIBLE #control--keys--secrets--control td:nth-child(3):text-is("100%")
+ASSERT_VISIBLE #control--keys--secrets--sites >> text=All sites (2 of 2 done)
+ASSERT_COUNT #control--keys--secrets tbody tr 2
+ASSERT_COUNT #control--keys [id$="--migrate"] 0
+ASSERT_NOT_VISIBLE #control--keys--migrated
+
+// 2027A is promoted: no stored secret is under it, and each site that has secrets to move is listed
+CLICK_ASKS #control--keys--2027A--promote
+CLICK #confirm--ok
+ASSERT_TEXT_VISIBLE 2027A is now the primary generation of keys.
+ASSERT_VISIBLE #control--keys--percent >> text=0% of the stored secrets are encrypted with the primary generation, 2027A.
+ASSERT_VISIBLE #control--keys--secrets--control td:nth-child(3):text-is("0%")
+ASSERT_VISIBLE #control--keys--secrets--sites >> text=All sites (0 of 2 done)
+ASSERT_VISIBLE #control--keys--secrets--site--alphasit td:nth-child(3):text-is("0%")
+ASSERT_VISIBLE #control--keys--secrets--site--betasite td:nth-child(3):text-is("0%")
+// The three actions: the control plane, all sites, and one site
+ASSERT_VISIBLE #control--keys--secrets--control--migrate >> text=Migrate control
+ASSERT_VISIBLE #control--keys--secrets--sites--migrate >> text=Migrate all sites
+ASSERT_VISIBLE #control--keys--secrets--site--alphasit--migrate >> text=Migrate
+ASSERT_VISIBLE #control--keys--secrets--site--betasite--migrate
+SCREENSHOT keys_migrate
+
+// Migrate on one site asks first, and Cancel moves nothing
+CLICK_ASKS #control--keys--secrets--site--alphasit--migrate
+ASSERT_VISIBLE #confirm--message >> text=Encrypt the stored secrets of the site alphasit again with 2027A? No other site is moved.
+CLICK #confirm--cancel
+ASSERT_NOT_VISIBLE #control--keys--migrated
+ASSERT_VISIBLE #control--keys--secrets--site--alphasit td:nth-child(3):text-is("0%")
+
+// It moves the secrets of alphasit, and no other. While it runs the page shows how far it is, and has no Migrate.
+CLICK_ASKS #control--keys--secrets--site--alphasit--migrate
+CLICK #confirm--ok
+ASSERT_VISIBLE #control--keys--migrated >> text=Moving the stored secrets of the site alphasit to 2027A:
+ASSERT_COUNT #control--keys [id$="--migrate"] 0
+ASSERT_VISIBLE #control--keys--migrated >> text=The last move ended: the stored secrets of the site alphasit, to 2027A. It moved 1, and finished 1 of 1.
+ASSERT_NOT_VISIBLE #control--keys--secrets--site--alphasit
+ASSERT_VISIBLE #control--keys--secrets--sites >> text=All sites (1 of 2 done)
+ASSERT_VISIBLE #control--keys--secrets--sites td:nth-child(3):text-is("50%")
+ASSERT_VISIBLE #control--keys--secrets--site--betasite td:nth-child(3):text-is("0%")
+ASSERT_VISIBLE #control--keys--secrets--control td:nth-child(3):text-is("0%")
+
+// Migrate all sites moves the sites that are left, one at a time, and not the control plane
+CLICK_ASKS #control--keys--secrets--sites--migrate
+ASSERT_VISIBLE #confirm--message >> text=The server moves one site at a time, a few secrets at a time. The secrets of the control plane are not moved.
+CLICK #confirm--ok
+ASSERT_VISIBLE #control--keys--migrated >> text=Moving the stored secrets of every site to 2027A:
+SCREENSHOT keys_migrating
+ASSERT_VISIBLE #control--keys--migrated >> text=The last move ended: the stored secrets of every site, to 2027A. It moved 1, and finished 1 of 1.
+ASSERT_VISIBLE #control--keys--secrets--sites >> text=All sites (2 of 2 done)
+ASSERT_VISIBLE #control--keys--secrets--sites td:nth-child(3):text-is("100%")
+ASSERT_NOT_VISIBLE #control--keys--secrets--sites--migrate
+ASSERT_COUNT #control--keys--secrets tbody tr 2
+ASSERT_VISIBLE #control--keys--secrets--control td:nth-child(3):text-is("0%")
+
+// Migrate control moves the secrets of no site
+CLICK_ASKS #control--keys--secrets--control--migrate
+ASSERT_VISIBLE #confirm--message >> text=Encrypt the stored secrets of the control plane again with 2027A? No secret of a site is moved.
+CLICK #confirm--ok
+ASSERT_VISIBLE #control--keys--migrated >> text=The last move ended: the stored secrets of the control plane, to 2027A. It moved 1, and finished 1 of 1.
+ASSERT_VISIBLE #control--keys--percent >> text=100% of the stored secrets are encrypted with the primary generation, 2027A.
+ASSERT_VISIBLE #control--keys--KEY_SETS td:nth-child(4):text-is("0")
+ASSERT_VISIBLE #control--keys--2027A td:nth-child(4):text-is("3")
+ASSERT_COUNT #control--keys [id$="--migrate"] 0
+SCREENSHOT keys_migrated
+
+// Each move is an event of the server's, and the admin is still signed in
+GOTO {{ .control_url }}/events?type=key_set_migrated
+ASSERT_VISIBLE #controlEventsTable >> text=Stored secrets moved to the primary generation of keys >> nth=2
+
+// On a phone the page is no wider than the window
+WINDOW 390x1200
+GOTO {{ .control_url }}/keys
+ASSERT_STATUS 200
+ASSERT_VISIBLE #control--keys--secrets--control
+ASSERT_FITS
+SCREENSHOT keys_migrate_phone

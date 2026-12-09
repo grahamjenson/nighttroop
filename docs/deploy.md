@@ -352,7 +352,8 @@ Failures with no fix, or with no fix except a shell on the server. Choose the de
    ([step 3](#step-3-stop-the-old-version)).
 6. **Fix forward is the only way back** ([fix forward](#after-a-version-serves-fix-forward)).
 8. **The keys cannot be replaced yet** ([Roll the keys](deploy/roll_keys.md#next-releases)). A control admin can
-   promote a new generation of keys, `KEY_SET_<NAME>`, but no release migrates to it or removes the old one yet.
+   promote a new generation of keys, `KEY_SET_<NAME>`, and move the stored secrets to it. No release makes the
+   backups again or removes the old one yet.
 11. **A deploy that is not healthy stays down**: no automatic rollback, and no copy of the volume before the
     deploy ([step 6](#step-6-wait-for-a-healthy-server)).
 13. **One machine on one host**, with a restore that is not measured or tested

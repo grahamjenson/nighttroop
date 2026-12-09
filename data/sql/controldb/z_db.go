@@ -189,6 +189,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getPushRegistrationStmt, err = db.PrepareContext(ctx, getPushRegistration); err != nil {
 		return nil, fmt.Errorf("error preparing query GetPushRegistration: %w", err)
 	}
+	if q.getSecretSitesByKeyPrefixStmt, err = db.PrepareContext(ctx, getSecretSitesByKeyPrefix); err != nil {
+		return nil, fmt.Errorf("error preparing query GetSecretSitesByKeyPrefix: %w", err)
+	}
 	if q.getSecretsByKeyPrefixStmt, err = db.PrepareContext(ctx, getSecretsByKeyPrefix); err != nil {
 		return nil, fmt.Errorf("error preparing query GetSecretsByKeyPrefix: %w", err)
 	}
@@ -685,6 +688,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing getPushRegistrationStmt: %w", cerr)
 		}
 	}
+	if q.getSecretSitesByKeyPrefixStmt != nil {
+		if cerr := q.getSecretSitesByKeyPrefixStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getSecretSitesByKeyPrefixStmt: %w", cerr)
+		}
+	}
 	if q.getSecretsByKeyPrefixStmt != nil {
 		if cerr := q.getSecretsByKeyPrefixStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getSecretsByKeyPrefixStmt: %w", cerr)
@@ -1139,6 +1147,7 @@ type Queries struct {
 	getLiveAndDisabledSitesStmt             *sql.Stmt
 	getPushCredentialStmt                   *sql.Stmt
 	getPushRegistrationStmt                 *sql.Stmt
+	getSecretSitesByKeyPrefixStmt           *sql.Stmt
 	getSecretsByKeyPrefixStmt               *sql.Stmt
 	getServerSettingsStmt                   *sql.Stmt
 	getSiteStmt                             *sql.Stmt
@@ -1272,6 +1281,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getLiveAndDisabledSitesStmt:             q.getLiveAndDisabledSitesStmt,
 		getPushCredentialStmt:                   q.getPushCredentialStmt,
 		getPushRegistrationStmt:                 q.getPushRegistrationStmt,
+		getSecretSitesByKeyPrefixStmt:           q.getSecretSitesByKeyPrefixStmt,
 		getSecretsByKeyPrefixStmt:               q.getSecretsByKeyPrefixStmt,
 		getServerSettingsStmt:                   q.getServerSettingsStmt,
 		getSiteStmt:                             q.getSiteStmt,

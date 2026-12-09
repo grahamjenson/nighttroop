@@ -237,6 +237,26 @@ type KeySetMigration struct {
 	VerifiedAt    int64  `json:"verified_at,omitempty"`     // nothing was found that only this generation reads
 }
 
+// KeyMigration is one move of stored secrets to the primary generation since the server started, which is also its
+// event's attributes
+type KeyMigration struct {
+	By string `json:"by"`
+	// Scope is whose secrets it moves: "control", those of no site, "site", those of Site, or "sites", those of each
+	// site that has some to move, a site at a time
+	Scope string `json:"scope"`
+	Site  string `json:"site,omitempty"`
+	// From are the generations that had stored secrets to move, and To the primary generation when it started
+	From string `json:"from"`
+	To   string `json:"to"`
+	// Moved is how many stored secrets it encrypted again, of SitesDone of its Sites, so far while Running
+	Moved     int  `json:"moved"`
+	Sites     int  `json:"sites"`
+	SitesDone int  `json:"sites_done"`
+	Running   bool `json:"running,omitempty"`
+	// Stopped is whether it ended before it read every secret: the primary changed, or an error that the log has
+	Stopped bool `json:"stopped,omitempty"`
+}
+
 // ParseKeySets reads server_settings.key_sets_json
 func ParseKeySets(raw string) (KeySets, error) {
 	var record KeySets

@@ -2,7 +2,13 @@ package db
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
+	"maps"
+	"slices"
+	"strings"
+	"time"
 
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/utils/consts"
@@ -44,43 +50,116 @@ var storedSecrets = map[string]struct {
 	}},
 }
 
-// ReEncryptSecrets encrypts again, with the primary generation's key, each stored secret another generation of keys
-// encrypted, and is how many it moved. Each row is moved by itself and stays readable, so it can stop part way and run
-// again, and with nothing to move, as while the primary is the same, it changes nothing. unreadable names each secret
-// no generation decrypts, as after a KEY_SET_<NAME> was removed too early: it is left as it is, for the key to be put
-// back. It names at most 1000.
-func (db *ControlDB) ReEncryptSecrets(ctx context.Context) (moved int, unreadable []string, err error) {
-	sec := db.ServerConfig.Security
-	for {
-		rows, err := db.Queries.GetSecretsByKeyPrefix(ctx, controldb.GetSecretsByKeyPrefixParams{Prefix: sec.PrimaryKeyPrefix()})
-		if err != nil {
-			return moved, nil, err
-		}
-		movedNow := 0
-		unreadable = nil
+// KeyMigrateBatch is how many stored secrets a move to the primary generation reads at a time, and KeyMigratePause how
+// long it waits between two batches, so the server answers requests while it moves them
+var KeyMigrateBatch, KeyMigratePause = int64(100), time.Second
+
+// ErrKeyMigrationRunning is why MigrateSecrets starts no second move
+var ErrKeyMigrationRunning = errors.New("the stored secrets are being moved to the primary generation of keys")
+
+// The scopes of a move of stored secrets: those of no site, those of one site, and those of every site
+const (
+	MigrateControl = "control"
+	MigrateSite    = "site"
+	MigrateSites   = "sites"
+)
+
+// MigrateSecrets starts a move of stored secrets to the primary generation of keys, for by: those of no site, of the
+// one site, or of each site, a site at a time. It encrypts again each one that another generation encrypted, a batch
+// at a time with a pause after each. One runs at a time, and db.KeyMigration is how far it is. Each row is moved by
+// itself, only while it holds what was read, and stays readable, so a move that a restart ends loses nothing, and is
+// started again. It ends with an event.
+func (db *ControlDB) MigrateSecrets(ctx context.Context, by, scope, site string) error {
+	db.keySetsLock.Lock()
+	defer db.keySetsLock.Unlock()
+	if last := db.KeyMigration.Load(); last != nil && last.Running {
+		return ErrKeyMigrationRunning
+	}
+	counts, _, err := db.StoredSecretsByGeneration(ctx)
+	if err != nil {
+		return err
+	}
+	_, primary, _ := db.ServerConfig.Security.InUse()
+	delete(counts, primary.Name)
+	delete(counts, "")
+	state := security.KeyMigration{By: by, Scope: scope, Site: site, From: strings.Join(slices.Sorted(maps.Keys(counts)), ", "), To: primary.Name, Sites: 1, Running: true}
+	db.KeyMigration.Store(&state)
+	go db.reEncryptSecrets(context.WithoutCancel(ctx), state)
+	return nil
+}
+
+// reEncryptSecrets is the move MigrateSecrets starts: one site, or the secrets of no site, after another. It stops
+// if a promote changed the primary: the admin starts a move to the new one.
+func (db *ControlDB) reEncryptSecrets(ctx context.Context, state security.KeyMigration) {
+	sites, err := []string{state.Site}, error(nil)
+	if state.Scope == MigrateSites {
+		var rows []*controldb.GetSecretSitesByKeyPrefixRow
+		rows, err = db.Queries.GetSecretSitesByKeyPrefix(ctx, controldb.GetSecretSitesByKeyPrefixParams{Prefix: db.ServerConfig.Security.PrimaryKeyPrefix(), Limit: -1})
+		sites = nil
 		for _, row := range rows {
-			secret := storedSecrets[row.Kind]
-			plaintext, err := sec.DecryptFor(secret.purpose, row.SiteID, row.Enc)
-			if err != nil {
-				unreadable = append(unreadable, secretName(row))
-				continue
+			if row.SiteID != "" && row.Under < row.Secrets {
+				sites = append(sites, row.SiteID)
 			}
-			enc, err := sec.EncryptFor(secret.purpose, row.SiteID, plaintext)
-			if err != nil {
-				return moved, unreadable, err
-			}
-			n, err := secret.move(ctx, db.Queries, row, enc)
-			if err != nil {
-				return moved, unreadable, fmt.Errorf("cannot keep %s encrypted again: %w", row.Kind, err)
-			}
-			movedNow += int(n)
 		}
-		moved += movedNow
-		// A full page has more after it, unless nothing in it moved: then what is left cannot be read, or has changed
-		if movedNow == 0 || len(rows) < 1000 {
-			return moved, unreadable, nil
+		state.Sites = len(sites)
+	}
+	for _, site := range sites {
+		if err = db.reEncryptSite(ctx, &state, site); err != nil {
+			break
+		}
+		state.SitesDone++
+	}
+	state.Running, state.Stopped = false, err != nil
+	db.KeyMigration.Store(&state)
+	slog.InfoContext(ctx, "Moved stored secrets to the primary generation of keys", "migration", state, "error", err)
+	db.Logs.KeySetMigratedEvent(ctx, state)
+}
+
+// reEncryptSite moves the stored secrets of one site, or with "" of no site. A secret that no generation decrypts, or
+// that was saved since it was read, is left and paged past. Rows saved or removed meanwhile shift the pages after
+// those, so it then reads from the top again until it moves nothing.
+func (db *ControlDB) reEncryptSite(ctx context.Context, state *security.KeyMigration, site string) error {
+	skip, movedInPass := int64(0), 0
+	for {
+		moved, read, err := db.reEncryptBatch(ctx, state.To, site, skip)
+		state.Moved, movedInPass, skip = state.Moved+moved, movedInPass+moved, skip+int64(read-moved)
+		db.KeyMigration.Store(new(*state))
+		time.Sleep(KeyMigratePause)
+		if last := int64(read) < KeyMigrateBatch; err != nil || last && (movedInPass == 0 || skip == 0) {
+			return err
+		} else if last {
+			skip, movedInPass = 0, 0
 		}
 	}
+}
+
+// reEncryptBatch encrypts again, with the primary generation's key, the next stored secrets of the site after skip
+// that another generation encrypted, and is how many it moved and read. No promote runs during it.
+func (db *ControlDB) reEncryptBatch(ctx context.Context, to, site string, skip int64) (moved, read int, err error) {
+	db.keySetsLock.Lock()
+	defer db.keySetsLock.Unlock()
+	sec := db.ServerConfig.Security
+	if _, primary, _ := sec.InUse(); primary.Name != to {
+		return 0, 0, errors.New("a promote changed the primary generation of keys")
+	}
+	rows, err := db.Queries.GetSecretsByKeyPrefix(ctx, controldb.GetSecretsByKeyPrefixParams{Prefix: sec.PrimaryKeyPrefix(), SiteID: &site, Limit: KeyMigrateBatch, Skip: skip})
+	for _, row := range rows {
+		secret := storedSecrets[row.Kind]
+		plaintext, err := sec.DecryptFor(secret.purpose, row.SiteID, row.Enc)
+		if err != nil {
+			continue
+		}
+		enc, err := sec.EncryptFor(secret.purpose, row.SiteID, plaintext)
+		if err != nil {
+			return moved, len(rows), err
+		}
+		n, err := secret.move(ctx, db.Queries, row, enc)
+		if err != nil {
+			return moved, len(rows), fmt.Errorf("cannot keep %s encrypted again: %w", row.Kind, err)
+		}
+		moved += int(n)
+	}
+	return moved, len(rows), err
 }
 
 // secretName names a stored secret by where it is, with none of it
@@ -113,7 +192,7 @@ func (db *ControlDB) StoredSecretsByGeneration(ctx context.Context) (counts map[
 			continue
 		}
 		named[row.Prefix] = true
-		lost, err := db.Queries.GetSecretsByKeyPrefix(ctx, controldb.GetSecretsByKeyPrefixParams{Prefix: row.Prefix, Under: true})
+		lost, err := db.Queries.GetSecretsByKeyPrefix(ctx, controldb.GetSecretsByKeyPrefixParams{Prefix: row.Prefix, Under: true, Limit: 1000})
 		if err != nil {
 			return counts, unreadable, err
 		}

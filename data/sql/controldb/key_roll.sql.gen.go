@@ -36,7 +36,7 @@ type CountSecretsByKeyPrefixRow struct {
 }
 
 // The first 6 characters of a stored secret's ciphertext say which encryption key made it (security.PrimaryKeyPrefix).
-// A new encrypted column is added to both queries, and to storedSecrets in data/db/key_roll.go.
+// A new encrypted column is added to the three queries that read them all, and to storedSecrets in data/db/key_roll.go.
 // How many stored secrets each column has under each encryption key. The start reads it to find secrets that no
 // generation of keys the server has decrypts, and it is how far the stored secrets have moved to the primary
 // generation: those under its prefix, of all.
@@ -50,6 +50,78 @@ func (q *Queries) CountSecretsByKeyPrefix(ctx context.Context) ([]*CountSecretsB
 	for rows.Next() {
 		var i CountSecretsByKeyPrefixRow
 		if err := rows.Scan(&i.Kind, &i.Prefix, &i.Secrets); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getSecretSitesByKeyPrefix = `-- name: GetSecretSitesByKeyPrefix :many
+SELECT CAST(site_id AS TEXT) AS site_id, CAST(COUNT(*) AS INTEGER) AS secrets,
+    CAST(SUM(substr(enc, 1, 6) = CAST(?1 AS TEXT)) AS INTEGER) AS under,
+    CAST(COUNT(*) OVER () AS INTEGER) AS sites,
+    CAST(SUM(COUNT(*) = SUM(substr(enc, 1, 6) = CAST(?1 AS TEXT))) OVER () AS INTEGER) AS sites_done,
+    CAST(SUM(COUNT(*)) OVER () AS INTEGER) AS all_secrets,
+    CAST(SUM(SUM(substr(enc, 1, 6) = CAST(?1 AS TEXT))) OVER () AS INTEGER) AS all_under
+FROM (
+    SELECT 'control_identities.totp_secret_enc' AS kind, '' AS site_id, totp_secret_enc AS enc FROM control_identities
+    UNION ALL SELECT 'control_identities.email_enc', '', email_enc FROM control_identities
+    UNION ALL SELECT 'sites.email_enc', id, email_enc FROM sites
+    UNION ALL SELECT 'site_identities.totp_secret_enc', site_id, totp_secret_enc FROM site_identities
+    UNION ALL SELECT 'push_credentials.secret_enc', COALESCE(site_id, ''), secret_enc FROM push_credentials
+    UNION ALL SELECT 'push_registrations.token_enc', site_id, token_enc FROM push_registrations
+    UNION ALL SELECT 'site_connectors.url_or_username_enc', site_id, url_or_username_enc FROM site_connectors
+    UNION ALL SELECT 'site_connectors.password_enc', site_id, password_enc FROM site_connectors
+)
+WHERE enc IS NOT NULL AND enc != ''
+GROUP BY site_id
+ORDER BY site_id != '', under = secrets, site_id
+LIMIT CAST(?2 AS INTEGER)
+`
+
+type GetSecretSitesByKeyPrefixParams struct {
+	Prefix string
+	Limit  int64
+}
+
+type GetSecretSitesByKeyPrefixRow struct {
+	SiteID     string
+	Secrets    int64
+	Under      int64
+	Sites      int64
+	SitesDone  int64
+	AllSecrets int64
+	AllUnder   int64
+}
+
+// How many stored secrets each site has, and how many of them start with the prefix: those of no site first, as the
+// site ”, then the sites that have some that do not, to move them, then the rest. Each row also has how many sites
+// there are, how many have all under the prefix, and the secrets of them all, the site ” counted as one.
+func (q *Queries) GetSecretSitesByKeyPrefix(ctx context.Context, arg GetSecretSitesByKeyPrefixParams) ([]*GetSecretSitesByKeyPrefixRow, error) {
+	rows, err := q.query(ctx, q.getSecretSitesByKeyPrefixStmt, getSecretSitesByKeyPrefix, arg.Prefix, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GetSecretSitesByKeyPrefixRow
+	for rows.Next() {
+		var i GetSecretSitesByKeyPrefixRow
+		if err := rows.Scan(
+			&i.SiteID,
+			&i.Secrets,
+			&i.Under,
+			&i.Sites,
+			&i.SitesDone,
+			&i.AllSecrets,
+			&i.AllUnder,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, &i)
@@ -78,13 +150,17 @@ FROM (
 )
 WHERE enc IS NOT NULL AND enc != ''
     AND (substr(enc, 1, 6) = CAST(?1 AS TEXT)) = CAST(?2 AS BOOLEAN)
+    AND site_id = COALESCE(CAST(?3 AS TEXT), site_id)
 ORDER BY kind, site_id, row_id, type
-LIMIT 1000
+LIMIT CAST(?5 AS INTEGER) OFFSET CAST(?4 AS INTEGER)
 `
 
 type GetSecretsByKeyPrefixParams struct {
 	Prefix string
 	Under  bool
+	SiteID *string
+	Skip   int64
+	Limit  int64
 }
 
 type GetSecretsByKeyPrefixRow struct {
@@ -96,9 +172,17 @@ type GetSecretsByKeyPrefixRow struct {
 }
 
 // Each stored secret whose ciphertext starts with the prefix (Under), to name it, or does not, to encrypt it again:
-// the column it is in, and the site, row ID or connector type that find its row
+// the column it is in, and the site, row ID or connector type that find its row. With a SiteID, only those of that
+// site, or with ” those of no site. Skip is how many of the first to leave out: those that a move to the primary
+// generation read and did not move.
 func (q *Queries) GetSecretsByKeyPrefix(ctx context.Context, arg GetSecretsByKeyPrefixParams) ([]*GetSecretsByKeyPrefixRow, error) {
-	rows, err := q.query(ctx, q.getSecretsByKeyPrefixStmt, getSecretsByKeyPrefix, arg.Prefix, arg.Under)
+	rows, err := q.query(ctx, q.getSecretsByKeyPrefixStmt, getSecretsByKeyPrefix,
+		arg.Prefix,
+		arg.Under,
+		arg.SiteID,
+		arg.Skip,
+		arg.Limit,
+	)
 	if err != nil {
 		return nil, err
 	}

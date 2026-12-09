@@ -50,7 +50,7 @@ func (db *ControlDB) PackageDays(ctx context.Context, site *SiteDB, since int64,
 	return db.packageDays(ctx, site, since, now)
 }
 
-// StoredSecretKinds are the columns ReEncryptSecrets moves to the primary key
+// StoredSecretKinds are the columns MigrateSecrets moves to the primary key
 func StoredSecretKinds() []string {
 	return slices.Sorted(maps.Keys(storedSecrets))
 }
