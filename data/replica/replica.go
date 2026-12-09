@@ -24,7 +24,10 @@ const Name = "control"
 
 // Replica is the control DB's replica. Nil, as when S3 is off, replicates and restores nothing.
 type Replica struct {
-	client litestream.ReplicaClient
+	cfg    *config.ServerConfig
+	bucket *s3utils.S3Client
+	// encrypted is whether S3 encrypts the replica with the server's key (SSE-C)
+	encrypted bool
 	// mu guards store, which Abandon ends while the server runs
 	mu    sync.Mutex
 	store *litestream.Store
@@ -43,8 +46,8 @@ func New(cfg *config.ServerConfig, bucket *s3utils.S3Client) *Replica {
 	if !encrypted {
 		slog.Warn("S3_URL is not HTTPS, so the control DB's replica is not encrypted")
 	}
-	client := Client(cfg, bucket, encrypted)
-	return &Replica{client: client, location: client.Endpoint + "/" + client.Bucket + "/" + client.Path}
+	client := Client(cfg, bucket, false)
+	return &Replica{cfg: cfg, bucket: bucket, encrypted: encrypted, location: client.Endpoint + "/" + client.Bucket + "/" + client.Path}
 }
 
 // ownerFile is the file beside the control DB at path that names the replica it was restored from or replicates to
@@ -132,20 +135,42 @@ func (r *Replica) RestoreOver(ctx context.Context, path string) (bool, error) {
 
 // Client is the Litestream S3 client of the control DB's replica, encrypted with its key when encrypted
 func Client(cfg *config.ServerConfig, bucket *s3utils.S3Client, encrypted bool) *s3.ReplicaClient {
+	if !encrypted {
+		return clientWithKey(bucket, "")
+	}
+	key, err := cfg.Security.ReplicaKey(Name)
+	if err != nil {
+		// Not a key, so the client refuses to start rather than replicate unencrypted
+		slog.Error("Cannot make the replica's key", "error", err)
+		key = "none"
+	}
+	return clientWithKey(bucket, key)
+}
+
+// clientWithKey is the Litestream S3 client of the control DB's replica, which S3 encrypts with the SSE-C key, if any
+func clientWithKey(bucket *s3utils.S3Client, key string) *s3.ReplicaClient {
 	client := s3.NewReplicaClient()
 	client.AccessKeyID, client.SecretAccessKey = bucket.AccessKeyID, bucket.SecretAccessKey
 	client.Bucket, client.Region, client.Endpoint, client.ForcePathStyle = bucket.Bucket, bucket.Region, bucket.Endpoint, bucket.ForcePathStyle
 	client.Path = bucket.ReplicaPrefix() + Name
-	if encrypted {
-		key, err := cfg.Security.ReplicaKey(Name)
-		if err != nil {
-			// Not a key, so the client refuses to start rather than replicate unencrypted
-			slog.Error("Cannot make the replica's key", "error", err)
-			key = "none"
-		}
+	if key != "" {
 		client.SSECustomerAlgorithm, client.SSECustomerKey = "AES256", key
 	}
 	return client
+}
+
+// restoreClients are the clients a restore tries in turn: one for each generation of keys' replica key, the replica
+// generation's first. Which generation encrypts the replica is recorded in the control DB, which is not here yet.
+func (r *Replica) restoreClients() ([]*s3.ReplicaClient, error) {
+	if !r.encrypted {
+		return []*s3.ReplicaClient{clientWithKey(r.bucket, "")}, nil
+	}
+	keys, err := r.cfg.Security.ReplicaKeys(Name)
+	clients := []*s3.ReplicaClient{}
+	for _, key := range keys {
+		clients = append(clients, clientWithKey(r.bucket, key))
+	}
+	return clients, err
 }
 
 // Start replicates the control DB at path with Litestream's defaults: its writes are sent within a second
@@ -154,7 +179,8 @@ func (r *Replica) Start(ctx context.Context, path string) error {
 		return nil
 	}
 	db := litestream.NewDB(path)
-	db.Replica = litestream.NewReplicaWithClient(db, r.client)
+	// Made now, not with the replica: the control DB is open, so the keys are those it records (db.LoadKeySets)
+	db.Replica = litestream.NewReplicaWithClient(db, Client(r.cfg, r.bucket, r.encrypted))
 	if err := r.own(path); err != nil {
 		return err
 	}
@@ -237,14 +263,24 @@ func (r *Replica) Restore(ctx context.Context, path string) (bool, error) {
 	defer cancel()
 	opt := litestream.NewRestoreOptions()
 	opt.OutputPath = path
-	err := litestream.NewReplicaWithClient(nil, r.client).Restore(ctx, opt)
-	if errors.Is(err, litestream.ErrTxNotAvailable) || errors.Is(err, litestream.ErrNoSnapshots) {
-		return false, nil
+	clients, err := r.restoreClients()
+	if err != nil {
+		return false, err
 	}
-	if err == nil {
-		err = r.own(path)
+	// S3 lists a replica with any key, and sends its files only with the key that encrypted them
+	failed := []error{}
+	for _, client := range clients {
+		err := litestream.NewReplicaWithClient(nil, client).Restore(ctx, opt)
+		if errors.Is(err, litestream.ErrTxNotAvailable) || errors.Is(err, litestream.ErrNoSnapshots) {
+			return false, nil
+		}
+		if err == nil {
+			err = r.own(path)
+			return err == nil, err
+		}
+		failed = append(failed, err)
 	}
-	return err == nil, err
+	return false, errors.Join(failed...)
 }
 
 // RestoreByHand restores the control DB from its replica to path, which must not be there, for a person with the

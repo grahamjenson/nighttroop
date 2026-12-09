@@ -1,5 +1,5 @@
 -- name: GetSecretsNotUnderKey :many
--- Each stored secret whose ciphertext does not start as one of the primary key of KEY_SETS does, to encrypt it again:
+-- Each stored secret whose ciphertext does not start as one of the primary generation's key does, to encrypt it again:
 -- the column it is in, and the site, row ID or connector type that find its row
 SELECT CAST(kind AS TEXT) AS kind, CAST(site_id AS TEXT) AS site_id, CAST(row_id AS INTEGER) AS row_id,
     CAST(type AS TEXT) AS type, CAST(enc AS TEXT) AS enc

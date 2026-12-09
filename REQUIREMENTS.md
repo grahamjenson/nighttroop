@@ -20,22 +20,45 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - `development`: all passwords `password`, all TOTP codes `123123`. Does not start over `https`.
 - Not test mode: does not start if `KEY_SETS` is empty, does not have four key sets, or has one that cannot be read.
   Prints `cannot create server config` with why, and does not panic.
-- Production or staging: does not start if `KEY_SETS` holds a public key from `.env.dev` or `.env.test`. Says to make
-  new keys with `cmd/keysets/create_keysets.go`.
-- Key roll (`docs/deploy/roll_keys.md`): each key set of `KEY_SETS` can hold more than one key.
-  - The primary key encrypts and signs. Each key decrypts and verifies.
-  - `cmd/keysets/roll_keysets.go` prints `KEY_SETS` with a new primary key in the encryption, file and JWT key sets.
-    The MAC key set does not change: host MACs and the control DB replica key stay the same.
-  - With `-drop-old` it prints `KEY_SETS` without the old encryption and JWT keys. The file key set keeps each key.
-  - Each start encrypts again, with the primary key, each stored secret that an older key encrypted: connector
-    credentials, Push Credentials, push tokens, TOTP secrets, and emails. It logs the count.
+- Production or staging: does not start if `KEY_SETS` or a `KEY_SET_<NAME>` holds a public key from `.env.dev` or
+  `.env.test`. Says to make new keys with `cmd/keysets/create_keysets.go`.
+- Generations of keys (`docs/deploy/roll_keys.md`):
+  - `KEY_SETS` is the first generation, in its four key set format. A server must have it.
+  - Each `KEY_SET_<NAME>` variable, in the environment or the `.env` file, adds a generation. A set secret is never
+    edited.
+  - A `KEY_SET_<NAME>` has one key for each of the jobs `encryption`, `file`, `jwt` and `replica`. It has no `index`
+    key.
+  - `cmd/keysets/create_keysets.go` prints a new `KEY_SETS`. With a name, it prints the line `KEY_SET_<NAME>=<value>`
+    of a new generation, and what to do with it.
+  - The server decrypts secrets and backups, and verifies sign-ins, with each generation.
+  - The primary generation encrypts and signs. It is the one that `server_settings.key_sets_json` in the control DB
+    records. If it records none, it is `KEY_SETS`. Thus an added generation changes nothing, whatever its name.
+  - No page changes the record yet.
+  - The index key makes the host MACs. It is always the MAC key of `KEY_SETS`.
+  - The replica generation makes the SSE-C key of the control DB replica. It is the recorded one, or `KEY_SETS`.
+    A restore of the control DB, also by `cmd/keysets/restore_replica.go`, tries the replica key of each generation.
+  - With `KEY_SETS` only, each MAC, the replica key, and what the server decrypts are the same as before generations.
+  - The server does not start, and names the variable, if:
+    - a `KEY_SET_<NAME>` is set and `KEY_SETS` is not;
+    - a name is not 1 to 32 of `A-Z`, `0-9` and `_`, or is `KEY_SETS`;
+    - a value is empty, is cut short, or has a version that the release does not know;
+    - a value has an unknown job, no key for a job, more than one key for a job, or a key of the wrong type;
+    - two generations have a key with the same Tink key ID for one job;
+    - there are more than 16 `KEY_SET_<NAME>` variables;
+    - the control DB records a primary or replica generation that is not set.
+  - No such error contains a key.
+  - Each start encrypts again, with the primary generation, each stored secret that a different generation
+    encrypted: connector credentials, Push Credentials, push tokens, TOTP secrets, and emails. It logs the count.
     - It changes only the ciphertext. No identity is signed out. A verified email stays verified.
     - A second start moves nothing. A start that stops part way leaves each secret readable.
-  - With both keys, and after the old keys are removed: sign in, TOTP, connectors, pushes and backups work.
-  - A sign-in from before the roll works until the old JWT key is removed. Then the person signs in again.
-  - A Nightscout token from before the roll works after the old keys are removed, as a token and as its SHA1.
-  - If no key of `KEY_SETS` decrypts a stored secret, the start pages the admin with an SMS and names each secret
-    (column, site, row, connector). The secret is not changed. When `KEY_SETS` has the key again, it works.
+    - A start with an added generation that is not the primary moves nothing.
+  - With an old and a new primary generation, and after the old one is removed: sign in, TOTP, connectors and pushes
+    work.
+  - A sign-in from before the primary changed works until its generation is removed. Then the person signs in again.
+  - A backup is read only while the generation that encrypted it is set.
+  - A Nightscout token works after its generation is removed, as a token and as its SHA1.
+  - If no generation decrypts a stored secret, the start pages the admin with an SMS and names each secret
+    (column, site, row, connector). The secret is not changed. When its generation is set again, it works.
 - If the jobs DB or the logs DB does not open, the server removes it, makes an empty one, logs an error, and starts.
 - If the DBs' disk has less than 100 MB free at start, the server makes room from what it makes again:
   - It removes its local copies of the backups. If the disk is still short, it removes the logs DB.
@@ -427,7 +450,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
     site.
   - A host with more than three connectors is amber.
   - Never the host, URL or token. If no host is shared, it does not show.
-- The MAC uses the MAC key set in `KEY_SETS`. It is of the host in lower case, and its port if not the default.
+- The MAC uses the MAC key set in `KEY_SETS`, whichever generation of keys is the primary. It is of the host in lower
+  case, and its port if not the default.
   - A Nightscout connector save sets it. A delete clears it.
   - `https://NS.example/`, `http://ns.example:80` and `https://ns.example:443` give the same MAC.
 
@@ -3204,7 +3228,8 @@ With `S3_URL`:
 - With S3, the control DB is replicated by Litestream, with its defaults, as it is written.
   - Its writes are in S3 within about a second, at `<host>/litestream/control`.
   - Its last writes are sent when the server stops.
-- Over HTTPS, S3 encrypts the replica with SSE-C, with a key made from the MAC key set.
+- Over HTTPS, S3 encrypts the replica with SSE-C, with a key made from the replica key of the replica generation of
+  keys: the MAC key set of `KEY_SETS`, unless the control DB records a different generation.
 - Production and staging refuse an `S3_URL` that is not `https://`.
 - A start with no `data/db/controldb.sqlite` restores it from the replica; with no replica, it starts a new server.
 - The start logs which it does: keeps the control DB there, restores it from the replica, or starts a new one, as

@@ -87,7 +87,7 @@ the SSE-C headers and does not apply them. The control DB replica is then not en
 ### 4. Set the secrets
 
 **Warning:** Never replace `KEY_SETS` with new keys after the first deploy. New keys cannot read the backups and the
-stored credentials. To move to new keys, [roll `KEY_SETS`](../roll_keys.md).
+stored credentials. To move to new keys, add a generation: [roll the keys](../roll_keys.md).
 
 1. Make the keys and show them:
 
@@ -268,6 +268,9 @@ bucket:
 ```sh
 KEY_SETS="<value>" go run cmd/keysets/decrypt_tar_lz4_enc.go "<object key>" < <site>.tar.enc
 ```
+
+If the server has `KEY_SET_<NAME>` secrets ([roll the keys](../roll_keys.md)), set each of them in the environment
+too, for this tool and the next one.
 
 To read the control DB replica without the server, set `MODE=production`, `HOST_NAME`, `HOST_PROTOCOL`,
 `OPERATOR_NAME`, `SUPPORT_EMAIL`, `KEY_SETS` and the `S3_*` values in the environment. Then:

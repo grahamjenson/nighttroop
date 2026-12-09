@@ -1,132 +1,135 @@
-# Roll `KEY_SETS` to new keys
+# Roll the keys: generations
 
-A key roll gives the server new keys and keeps every stored secret readable. No person or app gets new credentials.
+A **generation** is one set of keys that are made together. `KEY_SETS` is the first generation. Each server has it,
+and most servers never have a different one. To roll the keys, you add a generation as a new secret,
+`KEY_SET_<NAME>`. You never edit a secret that is set.
 
-## When to roll
+**Warning:** This release only reads a new generation. Promote, migrate and deprecate come in the next releases.
+Until then, a generation that you add changes nothing: `KEY_SETS` encrypts and signs.
 
-- A person who knows `KEY_SETS` must not know it any more.
-- `KEY_SETS` was shown: in a log, a screen share, a commit or a message. Then also change the S3 keys
-  (`S3_ACCESS_KEY`, `S3_SECRET_KEY`): a roll does not change the MAC key set, and the old file key still reads old
-  backups.
-- Your policy gives a time limit for keys.
+## Generations
 
-Do not roll during the deploy of a new version.
+| | `KEY_SETS` | `KEY_SET_<NAME>` |
+| --- | --- | --- |
+| What it is | The first generation | A generation that you add to roll the keys |
+| Necessary | Yes. Without it the server does not start: `KEY_SETS is not set`. | No |
+| Made by | `go run cmd/keysets/create_keysets.go` | `go run cmd/keysets/create_keysets.go <NAME>` |
+| Format | Four key sets in one line, with a comma between them: encryption, file, JWT, MAC | One word: base64 of JSON with a `version` and one key for each job |
+| Keys | Encryption, file, JWT, index, replica. The MAC key set does the index job and the replica job. | Encryption, file, JWT, replica. No index key. |
 
-## Procedure on Fly.io
+`<NAME>` is 1 to 32 characters of `A-Z`, `0-9` and `_`, and is not `KEY_SETS`. Use the year and a letter, for
+example `2027A`. The server reads at most 16 `KEY_SET_<NAME>` variables.
 
-`<app>` is the name of the Fly app. Each `fly secrets set` restarts the server: it does not answer for some seconds.
+## Jobs
 
-### Add the new keys
+| Job | Use | Which generation does it |
+| --- | --- | --- |
+| `encryption` | Secrets in the control DB, Nightscout tokens | The primary encrypts. Each generation decrypts. |
+| `file` | Backups and archives of sites in S3 | The primary encrypts. Each generation decrypts. |
+| `jwt` | Sign-ins | The primary signs. Each generation verifies. |
+| `index` | Nightscout host MACs (`site_connectors.url_host_mac`) | Always `KEY_SETS`. It never moves, because a stored MAC cannot be made again without the host. |
+| `replica` | The SSE-C key of the control DB replica in S3 | The replica generation. A restore tries the key of each generation. |
 
-1. Get the current `KEY_SETS` from the password manager. Put it in your shell:
+- The **primary** generation and the **replica** generation are not in the environment. The control DB records them
+  (`server_settings.key_sets_json`).
+- If the control DB records none, `KEY_SETS` is both. Thus a new `KEY_SET_<NAME>` never makes itself the primary,
+  whatever its name.
+- No page changes the record yet. That is the promote step of the next release.
 
-   ```sh
-   read -rs KEY_SETS && export KEY_SETS
-   ```
+## Add a generation on Fly.io
 
-2. Make the value that has the old keys and the new keys:
+`<app>` is the name of the Fly app. `fly secrets set` restarts the server: it does not answer for some seconds.
 
-   ```sh
-   BOTH="$(go run cmd/keysets/roll_keysets.go)"
-   ```
-
-3. Save `$BOTH` in the password manager as a new entry. Keep the old entry.
-4. Give it to the server:
-
-   ```sh
-   fly secrets set --app <app> KEY_SETS="$BOTH"
-   ```
-
-5. Read the logs. At its start, the server encrypts each stored secret again with the new key.
-
-   ```sh
-   fly logs --app <app> --no-tail | grep "Stored secrets"
-   ```
-
-   Check: the line `Stored secrets are all encrypted with the primary key of KEY_SETS` shows `re-encrypted=<count>`.
-6. Do the [checks](#checks).
-
-**Warning:** After step 4, do not use the old entry again. It cannot read what the new key encrypted.
-
-### Remove the old keys
-
-If you do not do steps 7 to 13, the server works with the value of step 2 permanently. The old keys can then still
-read the stored secrets of a copy of the control DB made before the roll.
-
-7. Wait 1 hour or more after step 4. Each sign in from before the roll has then ended.
-8. Make the value that has only the new encryption and JWT keys:
+1. Make the generation:
 
    ```sh
-   NEW="$(KEY_SETS="$BOTH" go run cmd/keysets/roll_keysets.go -drop-old)"
+   go run cmd/keysets/create_keysets.go 2027A
    ```
 
-9. Save `$NEW` in the password manager as a new entry. Keep the entry of step 3.
-10. Give it to the server:
+   It prints one line: `KEY_SET_2027A=<value>`.
+2. Save that line in the password manager as a new entry. Do not change the entry of `KEY_SETS` or of a different
+   generation.
+3. Give it to the server:
 
-    ```sh
-    fly secrets set --app <app> KEY_SETS="$NEW"
-    ```
+   ```sh
+   fly secrets set --app <app> KEY_SET_2027A='<value>'
+   ```
 
-11. Read the logs as in step 5. Check: the line shows `re-encrypted=0`.
-12. Do the [checks](#checks) again.
-13. After a week with no problem, delete the old entry and the entry of step 3 from the password manager.
+4. Read the logs:
+
+   ```sh
+   fly logs --app <app> --no-tail | grep "Generations of keys"
+   ```
+
+   Check: the line shows `generations="[KEY_SETS 2027A]"` and `primary=KEY_SETS`.
+5. Do the [checks](#checks).
+
+**Warning:** Keep each generation's entry while a backup or a secret that it encrypted exists. If a generation is
+lost, nothing can read them.
+
+If `KEY_SETS` and each `KEY_SET_<NAME>` of the server are in your environment, step 1 also makes sure that the new
+keys do not have the Tink key ID of a key that the server has.
 
 ## Checks
 
-1. Make sure that the logs have the line of step 5, and no line `KEY_SETS cannot decrypt stored secrets`.
+1. Make sure that the logs have no line `No generation of keys decrypts some stored secrets`.
 2. Sign in to the control plane with your password and TOTP code.
 3. Sign in to a site with a password and a TOTP code.
 4. On the control plane, open **Connectors**. Make sure that connectors sync, and no connector shows a new failed sync.
-5. On a site with a phone, make sure that the device status of the phone continues to arrive.
-6. On a site with Push Credentials, send a test push from **Push Devices**.
-7. Write to a site. After an hour, make sure that its control page shows a **Backup uploaded** time after the roll.
+5. On a site with Push Credentials, send a test push from **Push Devices**.
 
 ## Go back
 
-| When | What to do |
-| --- | --- |
-| After step 4, before step 10 | Nothing. The value of step 2 reads all that the old and new keys made. |
-| After step 10 | Set `KEY_SETS` to the entry of step 3. It reads all that the value of step 8 reads. |
-| You set the old entry after step 4 | Set the entry of step 3. No secret was changed or lost. |
+Remove the secret: `fly secrets unset --app <app> KEY_SET_2027A`. While `KEY_SETS` is the primary, nothing is
+encrypted with the new generation, so nothing is lost.
 
 ## Failures
 
 | Problem | Result | Fix |
 | --- | --- | --- |
-| Old keys removed before a start with both values (step 4 not done), or `KEY_SETS` replaced with new keys | Server starts. SMS to the admin: `KEY_SETS cannot decrypt stored secrets`. The log names each secret: column, site, row, connector. No connector sync, no push, no sign in with TOTP. Nightscout tokens of apps work. No data lost. | Set the value that has the old keys (entry of step 3, or the old entry). The start reads the secrets, and encrypts them again if the value has a new primary key. |
-| `KEY_SETS` has no file key that made a backup | A restore of that site fails with a decrypt error | Set a value that has that key. `roll_keysets.go` never removes a file key. |
-| `KEY_SETS` has a new MAC key set | The control DB replica cannot be read. Nightscout host MACs change. | Put back the old MAC key set. `roll_keysets.go` never changes it. |
-| The server stops while it encrypts the secrets again | Some secrets have the new key, some the old. Both can be read. | None. The next start continues. |
-| The value is cut short when you paste it | No start: `KEY_SETS cannot be read` | Set the full value from the password manager. |
+| `KEY_SETS` is not set, also when a `KEY_SET_<NAME>` is | No start: `KEY_SETS cannot be read: KEY_SETS is not set` | Set `KEY_SETS` from the password manager. |
+| A value is empty, cut short, or not made by `create_keysets.go` | No start: `KEY_SET_<NAME> cannot be read`, with the cause | Set the full value from the password manager. |
+| A name that is not permitted, more than 16 generations, a missing or unknown job, or a key of the wrong type | No start. The error gives the variable. | Make the generation again with `create_keysets.go`. |
+| Two generations have a key with the same Tink key ID for one job (example: one value set with two names) | No start: `... have encryption keys with the same Tink key ID` | Remove the second secret. Make the generation again. |
+| The control DB records a primary or replica generation that is not set | No start: `the control DB records <NAME> as the primary generation of keys, and KEY_SET_<NAME> is not set`. The server never encrypts with a different key. | Set `KEY_SET_<NAME>` from the password manager. |
+| A generation that is not the primary is removed while it still has stored secrets | Server starts. SMS to the admin: `No generation of keys decrypts some stored secrets`. The log names each secret: column, site, row, connector. No data lost. | Set the `KEY_SET_<NAME>` again. |
+| A generation is removed while S3 has a backup that it encrypted | A restore of that site fails with a decrypt error | Set the `KEY_SET_<NAME>` again. |
+| A public key of `.env.dev` is in `KEY_SETS` or a `KEY_SET_<NAME>` (not development) | No start | Make new keys. |
 
-## How `KEY_SETS` works
+No error message contains a key.
 
-`KEY_SETS` is four key sets in one line, with a comma between them. The **primary key** of a key set encrypts and
-signs. Every key of a key set decrypts and verifies.
+## What the server does at each start
 
-| Key set | Use | A roll adds a new primary key | The old keys are removed |
-| --- | --- | --- | --- |
-| 1. Encryption | Secrets in the control DB, Nightscout tokens | Yes | Yes, in step 8 |
-| 2. File | Backups and archives of sites in S3 | Yes | No, never |
-| 3. JWT | Sign-ins | Yes | Yes, in step 8 |
-| 4. MAC | The SSE-C key of the control DB replica, Nightscout host MACs | No | No |
+1. It reads `KEY_SETS` and each `KEY_SET_<NAME>`, and refuses the values of the table above.
+2. If the control DB is missing, it restores it from the replica. It tries the replica key of each generation.
+3. It opens the control DB, and uses the primary generation and the replica generation that the DB records.
+4. It encrypts again, with the primary generation, each stored secret that a different generation encrypted. It logs
+   `Stored secrets are all encrypted with the primary generation of keys` with `re-encrypted=<count>`. While the
+   primary does not change, the count is 0.
 
-`cmd/keysets/roll_keysets.go` reads `KEY_SETS` from the environment and prints the new value. `-drop-old` removes
-the old encryption and JWT keys. The server image has it as `roll_keysets`.
+## Next releases
+
+| Step | What it does |
+| --- | --- |
+| Promote | A control admin page makes a generation the primary. New secrets, backups and sign-ins then use it. |
+| Migrate | A paced job encrypts the stored secrets again, makes each backup again, and copies the control DB replica to the new replica key. |
+| Verify and deprecate | The server shows that nothing needs an old generation. Then you remove its `KEY_SET_<NAME>`. |
+
+`KEY_SETS` stays: the index job always uses it.
 
 ## Key uses
 
-What the code does with each key set, by its position in `KEY_SETS`.
+What the code does with each job.
 
 | Use | File and function |
 | --- | --- |
-| KEY_SETS | `utils/security/encryption.go`: `ConfigCreateEncryptionKeys`. `cmd/keysets/create_keysets.go` makes a new value. |
+| Read and merge the generations | `utils/security/generations.go`: `ReadGenerations`, `UseKeySets`. `data/db/server_settings.go`: `LoadKeySets`. |
 | EncryptFor, DecryptFor | `utils/security/encryption.go`: `EncryptFor`, `DecryptFor`, `Purpose`, `associatedData` |
 | Backups and archives | `utils/security/encryption.go`: `EncryptingWriterFor`, `DecryptingReaderFor`. `utils/s3utils/s3.go`: `createTar`, `ExtractTar` |
 | signJWT | `utils/security/jwt.go`: `signJWT`, `createJWTPrimitives`. `assume.go`, `report_link.go` |
-| ReplicaKey, MACFor | `utils/security/encryption.go`: `ReplicaKey`, `MACFor` |
+| ReplicaKey, MACFor | `utils/security/encryption.go`: `ReplicaKey`, `ReplicaKeys`, `MACFor` |
 
-### 1. Encryption key set
+### Encryption
 
 Each ciphertext has its purpose and its site in its associated data. It decrypts only for that purpose and site.
 
@@ -141,9 +144,9 @@ Each ciphertext has its purpose and its site in its associated data. It decrypts
 | `nightscout_token` | The Nightscout token of an identity | In the app. The control DB has only a digest of it. |
 | `welcome_passkey` | The site of a passkey offer on a new site (15 minutes) | A cookie |
 
-`nightscout_host` is also a `Purpose`, but it is for `MACFor` (key set 4), not for encryption.
+`nightscout_host` is also a `Purpose`, but it is for `MACFor` (the index job), not for encryption.
 
-### 3. JWT key set
+### JWT
 
 | Audience | Use | Lifetime | Made by |
 | --- | --- | --- | --- |
@@ -153,35 +156,10 @@ Each ciphertext has its purpose and its site in its associated data. It decrypts
 | `assume` | The link of a control admin to sign in as an identity | 1 minute | `GenerateAssumeJWTToken` |
 | `report` | The report link of a clinician | No end | `GenerateReportJWTToken` |
 
-### What a roll and a drop change
+## What does not use a key
 
-| Key set | `RollKeySets` (steps 2 to 4) | `DropOldKeySets` (step 8) | What the drop removes |
-| --- | --- | --- | --- |
-| 1. Encryption | Adds a key and makes it primary. The start encrypts the 6 stored purposes again (`ReEncryptSecrets`, `data/db/key_roll.go`). | Deletes each key that is not primary | An old Nightscout token no longer decrypts: the server finds it by its digest. A welcome passkey cookie ends. A stored secret that the start did not encrypt again cannot be read. |
-| 2. File | Adds a key and makes it primary | No change | Nothing |
-| 3. JWT | Adds a key and makes it primary | Deletes each key that is not primary | Each JWT that an old key signed: sign-ins, and each `report` link made before the roll. |
-| 4. MAC | No change | No change | Nothing |
-
-Both functions are in `utils/security/roll.go`. `cmd/keysets/roll_keysets.go` calls them.
-
-## What a roll does to each secret
-
-| Secret | Rolled? | What a person must do |
-| --- | --- | --- |
-| In the control DB: connector URL, username and password; Push Credentials and push tokens; TOTP secrets; emails | Yes: the start encrypts each again | Nothing |
-| Nightscout token in an app (AAPS, Loop, Trio, xDrip+, followers) | No: the server finds it by a digest made with no key | Nothing |
-| Passwords, backup keys, passkeys, push token hashes | No: made with no key | Nothing |
-| Sign in of a browser | Ends when the old keys are removed | Sign in again |
-| JWT of an app (1 hour) | Ends when the old keys are removed | Nothing: the app gets a new JWT with its Nightscout token |
-| In progress: TOTP step of a sign in (5 minutes), link to sign in as an identity (1 minute), passkey offer on a new site (15 minutes) | Ends when the old keys are removed | Start it again |
-| Site backups and archives in S3 | New backups use the new key. Old backups stay readable. | Nothing |
-| Control DB replica in S3, Nightscout host MACs (MAC key set) | No | Nothing |
-| Email verification links (in memory) | Each restart of the server ends them | Send the link again |
-
-## Limits
-
-- The MAC key set does not roll. Its primary key makes the SSE-C key of the control DB replica, and S3 can read the
-  replica only with that key. To protect the replica, change the S3 keys.
-- The file key set keeps its old keys. A site with no writes, and an archived site, keep the backup that an old key
-  made. To remove an old file key safely, every backup and archive must first be made again. No tool does this.
-- The server encrypts at most 1000 secrets in each read of the control DB, and continues until none is left.
+| Secret | Why |
+| --- | --- |
+| Nightscout token in an app (AAPS, Loop, Trio, xDrip+, followers) | The server finds it by a digest made with no key, also when it cannot decrypt it |
+| Passwords, backup keys, passkeys, push token hashes | Made with no key |
+| Email verification links | In memory. Each restart of the server ends them. |

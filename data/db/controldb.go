@@ -108,6 +108,11 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 		return nil, fmt.Errorf("cannot check for the control admin: %w", err)
 	}
 
+	// Before anything is encrypted or replicated
+	if err := controlDB.LoadKeySets(ctx); err != nil {
+		return nil, fmt.Errorf("cannot use the keys: %w", err)
+	}
+
 	if err := controlDB.LoadRateLimits(ctx); err != nil {
 		return nil, fmt.Errorf("cannot load the rate limits: %w", err)
 	}

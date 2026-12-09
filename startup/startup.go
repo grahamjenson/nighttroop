@@ -429,16 +429,17 @@ func openControlDB(ctx context.Context, serverConfig *config.ServerConfig, s3Cli
 	return controlDB, nil
 }
 
-// reEncryptSecrets moves the stored secrets an older key of KEY_SETS encrypted to its primary key, and logs how many,
-// so a start after a key roll (docs/deploy/roll_keys.md) finishes it. Secrets no key of KEY_SETS decrypts page the
-// admin, by name: the server serves without them, and reads them again once KEY_SETS has their key back.
+// reEncryptSecrets moves the stored secrets another generation of keys encrypted to the primary generation's key,
+// and logs how many, so the start after the primary changes finishes the move (docs/deploy/roll_keys.md). Secrets no
+// generation decrypts page the admin, by name: the server serves without them, and reads them again once the
+// KEY_SET_<NAME> that has their key is back.
 func reEncryptSecrets(ctx context.Context, controlDB *db.ControlDB, admin page.Func) {
 	moved, unreadable, err := controlDB.ReEncryptSecrets(ctx)
 	if err != nil || len(unreadable) > 0 {
-		admin(ctx, page.SMS, "KEY_SETS cannot decrypt stored secrets: put back the KEY_SETS that has their key", "re-encrypted", moved, "unreadable", len(unreadable), "secrets", unreadable, "error", err)
+		admin(ctx, page.SMS, "No generation of keys decrypts some stored secrets: set again the KEY_SET_<NAME> that has their key", "re-encrypted", moved, "unreadable", len(unreadable), "secrets", unreadable, "error", err)
 		return
 	}
-	slog.Info("Stored secrets are all encrypted with the primary key of KEY_SETS", "re-encrypted", moved)
+	slog.Info("Stored secrets are all encrypted with the primary generation of keys", "re-encrypted", moved)
 }
 
 // shutdown stops serving HTTP, within 5 seconds, then the background jobs, backs the sites up to S3 a last time, and

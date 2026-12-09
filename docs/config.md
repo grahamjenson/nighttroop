@@ -89,12 +89,16 @@ The server keeps every request and response as a `Captured <method> <path>` log 
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `KEY_SETS` | Empty | Required, except in test mode (fixed keys). The four key sets that encrypt secrets in the DBs and backups, and sign each sign in. |
+| `KEY_SETS` | Empty | Required, except in test mode (fixed keys). The first generation of keys: the four key sets that encrypt secrets in the DBs and backups, and sign each sign in. |
+| `KEY_SET_<NAME>` | Not set | Optional. One more generation of keys, to roll the keys. `<NAME>` is 1 to 32 of `A-Z`, `0-9` and `_`. At most 16. |
 
 - The keys in `.env.dev` and `.env.test` are public. Production and staging do not start with them.
-- Make the keys with `cmd/keysets/create_keysets.go`.
-- Each key set can hold more than one key. Its primary key encrypts and signs. Each of its keys decrypts and verifies.
-- To move to new keys, see [Roll `KEY_SETS`](deploy/roll_keys.md). Do not replace the value with new keys.
+- Make `KEY_SETS` with `cmd/keysets/create_keysets.go`, and a `KEY_SET_<NAME>` with
+  `cmd/keysets/create_keysets.go <NAME>`.
+- The server decrypts and verifies with each generation. It encrypts and signs with the primary generation, which
+  the control DB records. If it records none, `KEY_SETS` is the primary.
+- The server does not start if a value cannot be read, or if the control DB records a generation that is not set.
+- To move to new keys, see [Roll the keys](deploy/roll_keys.md). Do not replace a value with new keys.
 - **Caution:** Keep a copy in a safe place. Without the keys, no one can read the backups.
 
 ## Request load
@@ -258,4 +262,4 @@ Only the scripts in `cmd/keysets` read these, not the server.
 
 | Variable | Meaning |
 | --- | --- |
-| `KEY_SETS` | The keys to decrypt with, or for `roll_keysets.go` the keys to change |
+| `KEY_SETS`, `KEY_SET_<NAME>` | The keys to decrypt with. Set each one that the server has. For `create_keysets.go <NAME>`, optional: the keys that the new keys must not have a Tink key ID of. |

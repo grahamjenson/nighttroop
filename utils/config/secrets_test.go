@@ -3,6 +3,8 @@ package config
 import (
 	"bytes"
 	"encoding/base64"
+	"flag"
+	"os"
 	"strings"
 	"testing"
 
@@ -110,5 +112,57 @@ func TestValidateTimesAreAtLeastOne(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Each KEY_SET_<NAME> is read from the environment, then the .env file, by its name, and is then not an unknown
+// variable. KEY_SETS is not one of them.
+func TestNamedKeySets(t *testing.T) {
+	t.Setenv("KEY_SET_2027A", "from the environment")
+	dotenv := map[string]string{"KEY_SET_2027A": "from .env", "KEY_SET_2028A": "only in .env", "KEY_SETS": "the first", "HOST_NAME": "a host"}
+	require.Equal(t, map[string]string{"2027A": "from the environment", "2028A": "only in .env"}, NamedKeySets(dotenv))
+	require.Equal(t, map[string]string{"KEY_SETS": "the first", "HOST_NAME": "a host"}, dotenv)
+}
+
+// A production server starts with KEY_SETS and a KEY_SET_<NAME>, and has both generations of keys. It does not start
+// with a KEY_SET_<NAME> that cannot be read, or without KEY_SETS, and says which variable is wrong.
+func TestServerReadsEachGenerationOfKeys(t *testing.T) {
+	args, flags := os.Args, flag.CommandLine
+	t.Cleanup(func() { os.Args, flag.CommandLine = args, flags })
+	os.Args = []string{args[0], "-MODE=production"}
+	for name, value := range MergeMaps(productionS3, map[string]string{"HOST_PROTOCOL": "https", "OPERATOR_NAME": "Example Health", "SUPPORT_EMAIL": "help@example.org"}) {
+		t.Setenv(name, value)
+	}
+	generation, err := security.NewGeneration("2027A")
+	require.NoError(t, err)
+	added, err := generation.Encode()
+	require.NoError(t, err)
+	keySets := strings.Join(newKeySets(t), ",")
+
+	tests := []struct {
+		name               string
+		keySets, name2027A string
+		wantErr            string
+	}{
+		{"KEY_SETS and a generation", keySets, added, ""},
+		{"a generation that is empty", keySets, "", "KEY_SET_2027A cannot be read: it is empty"},
+		{"a generation cut short", keySets, added[:len(added)-21], "KEY_SET_2027A cannot be read"},
+		{"a generation without KEY_SETS", "", added, "KEY_SETS cannot be read: KEY_SETS is not set"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("KEY_SETS", tt.keySets)
+			t.Setenv("KEY_SET_2027A", tt.name2027A)
+			// Each start defines its flags, which one process does one time
+			flag.CommandLine = flag.NewFlagSet(args[0], flag.ContinueOnError)
+			cfg, err := NewServerConfig()
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, cfg.Security.Generations(), 2)
+			require.Equal(t, "KEY_SET_2027A", cfg.Security.Generations()[1].EnvVar())
+		})
 	}
 }

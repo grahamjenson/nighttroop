@@ -33,13 +33,17 @@ func TestEveryEncryptedColumnIsMovedByAKeyRoll(t *testing.T) {
 	require.Equal(t, columns, db.StoredSecretKinds())
 }
 
-// A key roll moves the emails of a site and of a control admin to the new key, and changes nothing else of a row: a
-// verified email stays verified, and no identity is signed out, as one whose credentials changed is
+// A key roll moves the emails of a site and of a control admin to the new primary generation's key, and changes
+// nothing else of a row: a verified email stays verified, and no identity is signed out, as one whose credentials
+// changed is
 func TestReEncryptSecretsChangesOnlyTheCiphertext(t *testing.T) {
 	cfg := *testutils.GetTestServerConfig()
 	cfg.Security = security.NewSecurityConfig("", consts.Test, cfg.HostName, false)
 	controlDB, err := db.NewControlDB(t.Context(), &cfg)
 	require.NoError(t, err)
+	// The secrets are first encrypted with the generation 2027A, then moved to 2028A
+	generations := testutils.KeyGenerations(t, "2027A", "2028A")
+	require.NoError(t, cfg.Security.UseKeySets(generations[:2], security.KeySets{Primary: "2027A"}))
 	require.NoError(t, controlDB.SeedDevAdmin(t.Context()))
 	site, err := controlDB.CreateSite(t.Context())
 	require.NoError(t, err)
@@ -64,16 +68,13 @@ func TestReEncryptSecretsChangesOnlyTheCiphertext(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, kept)
 
-	both, err := security.RollKeySets(security.DevKeySets)
-	require.NoError(t, err)
-	require.NoError(t, sec.ConfigCreateEncryptionKeys(both))
+	require.NoError(t, sec.UseKeySets(generations, security.KeySets{Primary: "2028A"}))
 	moved, unreadable, err := controlDB.ReEncryptSecrets(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, unreadable)
 	require.Equal(t, 4, moved, "the emails of the site and the control admin, and the TOTP secrets of both admins")
-	newOnly, err := security.DropOldKeySets(both)
-	require.NoError(t, err)
-	require.NoError(t, sec.ConfigCreateEncryptionKeys(newOnly))
+	// Without 2027A, so what is read below is encrypted with 2028A
+	require.NoError(t, sec.UseKeySets([]*security.Generation{generations[0], generations[2]}, security.KeySets{Primary: "2028A"}))
 
 	row, err := q.GetSite(t.Context(), controldb.GetSiteParams{ID: siteID})
 	require.NoError(t, err)

@@ -154,7 +154,8 @@ the data in the backups did not leak ([S3 objects](#s3-objects)).
    machine. These files are not encrypted, and hold glucose and treatments.
 
 - **Gap:** No tool puts such a file into a new server.
-- To change `KEY_SETS` on purpose, see [Roll `KEY_SETS`](deploy/roll_keys.md).
+- A `KEY_SET_<NAME>` secret that is lost cannot be recovered either. Keep each one as you keep `KEY_SETS`.
+- To move to new keys on purpose, see [Roll the keys](deploy/roll_keys.md).
 
 ## The control admin loses their password or TOTP
 
