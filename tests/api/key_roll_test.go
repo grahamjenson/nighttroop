@@ -11,13 +11,16 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/clients/nightscout_client"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/models/controlmodels"
 	"nighttroop.t1d.nz/server"
+	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/s3utils"
 	"nighttroop.t1d.nz/utils/security"
@@ -42,6 +45,8 @@ func newRollSite(t *testing.T) *rollSite {
 	cfg := *testutils.GetTestServerConfig()
 	// Its own keys, as the config's are every test's: test mode starts with the development keys
 	cfg.Security = security.NewSecurityConfig("", consts.Test, cfg.HostName, false)
+	// Its own rate limiters, so that its many sign ins do not spend those of the tests after it
+	cfg.RateLimiters = config.NewRateLimiters(cfg)
 	s3 := testutils.FakeS3(t, &cfg)
 	controlDB, err := db.NewControlDB(t.Context(), &cfg)
 	require.NoError(t, err)
@@ -207,9 +212,43 @@ func (s *rollSite) works(stage string) {
 	}
 }
 
+// A move of the stored secrets reads two at a time, so that a test's few secrets are more than one batch
+func init() { db.KeyMigrateBatch, db.KeyMigratePause = 2, time.Millisecond }
+
+// keys is the Keys page as the control admin reads it
+func (s *rollSite) keys() controlmodels.Keys {
+	status, body := s.control(consts.ControlRoleAdmin, consts.FIRST_ADMIN_NAME, http.MethodGet, "/keys")
+	require.Equal(s.t, http.StatusOK, status, body)
+	var keys struct{ Result controlmodels.Keys }
+	require.NoError(s.t, json.Unmarshal([]byte(body), &keys), body)
+	return keys.Result
+}
+
+// migrate is a move of stored secrets to the primary generation, which the control admin starts on the Keys page with
+// the button that posts to the path, once it has ended
+func (s *rollSite) migrate(path string) security.KeyMigration {
+	status, body := s.control(consts.ControlRoleAdmin, consts.FIRST_ADMIN_NAME, http.MethodPost, path)
+	require.Equal(s.t, http.StatusOK, status, body)
+	var migration *security.KeyMigration
+	require.Eventually(s.t, func() bool {
+		migration = s.keys().Migration
+		return !migration.Running
+	}, 20*time.Second, 5*time.Millisecond)
+	return *migration
+}
+
+// migrated is how many stored secrets Migrate control and then Migrate all sites moved, and the secrets that no
+// generation decrypts, which they leave
+func (s *rollSite) migrated() (int, []string, error) {
+	control, sites := s.migrate("/keys/migrate/control"), s.migrate("/keys/migrate/sites")
+	require.False(s.t, control.Stopped || sites.Stopped)
+	_, unreadable, err := s.controlDB.StoredSecretsByGeneration(s.t.Context())
+	return control.Moved + sites.Moved, unreadable, err
+}
+
 // underOldKeys are the stored secrets not encrypted with the primary generation's key
 func (s *rollSite) underOldKeys() []string {
-	rows, err := s.controlDB.Queries.GetSecretsByKeyPrefix(s.t.Context(), controldb.GetSecretsByKeyPrefixParams{Prefix: s.config.Security.PrimaryKeyPrefix()})
+	rows, err := s.controlDB.Queries.GetSecretsByKeyPrefix(s.t.Context(), controldb.GetSecretsByKeyPrefixParams{Prefix: s.config.Security.PrimaryKeyPrefix(), Limit: 1000})
 	require.NoError(s.t, err)
 	kinds := []string{}
 	for _, row := range rows {
@@ -239,7 +278,7 @@ func TestRollingKeySets(t *testing.T) {
 	// KEY_SET_2028A is added, and 2027A is still the primary: nothing changes
 	s.useKeySets("2028A", "2027A")
 	require.Empty(t, s.underOldKeys())
-	moved, unreadable, err := s.controlDB.ReEncryptSecrets(t.Context())
+	moved, unreadable, err := s.migrated()
 	require.NoError(t, err)
 	require.Empty(t, unreadable)
 	require.Zero(t, moved, "with a generation added there is nothing to move")
@@ -255,12 +294,12 @@ func TestRollingKeySets(t *testing.T) {
 	require.Equal(t, rollSiteSecrets, s.underOldKeys())
 
 	// The stored secrets are encrypted again: all of them, once
-	moved, unreadable, err = s.controlDB.ReEncryptSecrets(t.Context())
+	moved, unreadable, err = s.migrated()
 	require.NoError(t, err)
 	require.Empty(t, unreadable)
 	require.Equal(t, len(rollSiteSecrets), moved)
 	require.Empty(t, s.underOldKeys())
-	moved, unreadable, err = s.controlDB.ReEncryptSecrets(t.Context())
+	moved, unreadable, err = s.migrated()
 	require.NoError(t, err)
 	require.Empty(t, unreadable)
 	require.Zero(t, moved, "a second run has nothing to move")
@@ -299,7 +338,7 @@ func TestOldKeysRemovedTooEarly(t *testing.T) {
 	s := newRollSite(t)
 
 	s.useKeySets("2028A")
-	moved, unreadable, err := s.controlDB.ReEncryptSecrets(t.Context())
+	moved, unreadable, err := s.migrated()
 	require.NoError(t, err)
 	require.Zero(t, moved)
 	require.Len(t, unreadable, len(rollSiteSecrets))
@@ -315,7 +354,7 @@ func TestOldKeysRemovedTooEarly(t *testing.T) {
 	require.Equal(t, http.StatusOK, s.followerStatus(), "a follower's app")
 
 	s.useKeySets("2027A", "2028A")
-	moved, unreadable, err = s.controlDB.ReEncryptSecrets(t.Context())
+	moved, unreadable, err = s.migrated()
 	require.NoError(t, err)
 	require.Empty(t, unreadable)
 	require.Equal(t, len(rollSiteSecrets), moved)

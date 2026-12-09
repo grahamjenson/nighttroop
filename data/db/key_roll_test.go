@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/db"
@@ -17,7 +18,7 @@ import (
 )
 
 // Every column of the control DB that holds a ciphertext, named with _enc, is one a key roll moves to the new key: a
-// new one not added to ReEncryptSecrets would be lost when the old key is removed
+// new one not added to storedSecrets would be lost when the old key is removed
 func TestEveryEncryptedColumnIsMovedByAKeyRoll(t *testing.T) {
 	schema, err := os.ReadFile("../sql/controldb/schema_gen.sql")
 	require.NoError(t, err)
@@ -37,14 +38,14 @@ func TestEveryEncryptedColumnIsMovedByAKeyRoll(t *testing.T) {
 	queries, err := os.ReadFile("../sql/controldb/queries/key_roll.sql")
 	require.NoError(t, err)
 	for _, column := range columns {
-		require.Equal(t, 2, strings.Count(string(queries), "'"+column+"'"), "CountSecretsByKeyPrefix and GetSecretsByKeyPrefix read %s", column)
+		require.Equal(t, 3, strings.Count(string(queries), "'"+column+"'"), "CountSecretsByKeyPrefix, GetSecretsByKeyPrefix and GetSecretSitesByKeyPrefix read %s", column)
 	}
 }
 
 // A key roll moves the emails of a site and of a control admin to the new primary generation's key, and changes
 // nothing else of a row: a verified email stays verified, and no identity is signed out, as one whose credentials
 // changed is
-func TestReEncryptSecretsChangesOnlyTheCiphertext(t *testing.T) {
+func TestMigrateSecretsChangesOnlyTheCiphertext(t *testing.T) {
 	cfg := *testutils.GetTestServerConfig()
 	cfg.Security = security.NewSecurityConfig("", consts.Test, cfg.HostName, false)
 	controlDB, err := db.NewControlDB(t.Context(), &cfg)
@@ -95,10 +96,14 @@ func TestReEncryptSecretsChangesOnlyTheCiphertext(t *testing.T) {
 	}, lost)
 
 	require.NoError(t, sec.UseKeySets(generations, security.KeySets{Primary: "2028A"}))
-	moved, unreadable, err := controlDB.ReEncryptSecrets(t.Context())
-	require.NoError(t, err)
-	require.Empty(t, unreadable)
-	require.Equal(t, 4, moved, "the emails of the site and the control admin, and the TOTP secrets of both admins")
+	// The secrets of no site, then those of the sites: the emails and the TOTP secrets of the control admin and of the site
+	db.KeyMigratePause = time.Millisecond
+	t.Cleanup(func() { db.KeyMigratePause = time.Second })
+	for _, scope := range []string{db.MigrateControl, db.MigrateSites} {
+		require.NoError(t, controlDB.MigrateSecrets(t.Context(), "admin", scope, ""))
+		require.Eventually(t, func() bool { return !controlDB.KeyMigration.Load().Running }, 20*time.Second, time.Millisecond)
+		require.Equal(t, security.KeyMigration{By: "admin", Scope: scope, From: "2027A", To: "2028A", Moved: 2, Sites: 1, SitesDone: 1}, *controlDB.KeyMigration.Load())
+	}
 	counts, _, err = controlDB.StoredSecretsByGeneration(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, map[string]int64{"2028A": 4}, counts)

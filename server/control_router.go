@@ -77,6 +77,9 @@ func NewControlRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.
 		// The generations of keys the server has, one of which an admin promotes to the primary
 		r.Get("/keys", controlapi.KeysHandler)
 		admin.Post("/keys/{name}/promote", controlapi.PromoteKeySetHandler)
+		admin.Post("/keys/migrate/control", controlapi.MigrateSecretsHandler(db.MigrateControl))
+		admin.Post("/keys/migrate/sites", controlapi.MigrateSecretsHandler(db.MigrateSites))
+		admin.Post("/keys/migrate/sites/{id}", controlapi.MigrateSecretsHandler(db.MigrateSite))
 		r.Get("/push-devices", controlapi.PushDevicesHandler)
 		admin.Get(httputils.ControlLogsDBPath, controlapi.LogsDBHandler)
 		admin.Post("/push-devices/{id}/test", controlapi.PushTestHandler)

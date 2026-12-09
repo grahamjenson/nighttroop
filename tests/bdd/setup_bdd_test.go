@@ -169,6 +169,20 @@ var ownServers = []ownServer{
 		require.NoError(t, controlDB.ServerConfig.Security.UseKeySets(testutils.KeyGenerations(t, "2027A"), security.KeySets{}))
 		return nil
 	}},
+	// The same, with two sites, to move the stored secrets of each and of the control plane to a promoted generation.
+	// A move reads one secret at a time and waits a second after each, so the page shows it running.
+	{"control/keys_migrate.bdd", "192.0.2.41", func(c *config.ServerConfig) {
+		c.Security = security.NewSecurityConfig("", consts.Test, c.HostName, false)
+	}, func(t *testing.T, controlDB *db.ControlDB) map[string]any {
+		seedDevAdmin(t, controlDB)
+		for _, site := range []string{"alphasit", "betasite"} {
+			_, err := controlDB.CreateSiteWithID(t.Context(), site)
+			require.NoError(t, err)
+		}
+		require.NoError(t, controlDB.ServerConfig.Security.UseKeySets(testutils.KeyGenerations(t, "2027A"), security.KeySets{}))
+		db.KeyMigrateBatch, db.KeyMigratePause = 1, time.Second
+		return nil
+	}},
 	// A server with no site banners
 	{"banners/empty.bdd", "192.0.2.28", nil, seedDevAdmin},
 	// A server run by another operator, with its own support email

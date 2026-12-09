@@ -47,7 +47,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
     - there are more than 16 `KEY_SET_<NAME>` variables;
     - the control DB records a primary or replica generation that is not set.
   - No such error contains a key.
-  - A start does not encrypt a stored secret again. A restart after a promote moves no stored secret.
+  - A start does not encrypt a stored secret again. A restart after a promote moves no stored secret. A control
+    admin moves the stored secrets on the Keys page (Control pages, Keys).
   - Each start counts the stored secrets of each generation, by the first 6 characters of each ciphertext, and logs
     the counts.
   - With an old and a new primary generation, and after the old one is removed: sign in, TOTP, connectors and pushes
@@ -685,6 +686,38 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   primary (400), and a read only admin (403). A read only admin sees the page with no **Promote**.
 - If the server stops after it writes the record and before it uses the new primary, the next start uses the
   recorded primary.
+- The page shows how far the stored secrets are moved to the primary generation:
+  - each generation row has the number of stored secrets that it encrypts;
+  - one line and a bar show the percent of all stored secrets that the primary encrypts;
+  - a table has a row for the control plane (the secrets of no site), a row for all sites with `<done> of <total>
+    done`, and a row for each site that has secrets to move (the first 50). Each row has its number of stored
+    secrets and its percent with the primary;
+  - if no generation decrypts some stored secrets, the page shows their number.
+- An admin moves stored secrets to the primary with three separate actions. Each asks to confirm, and Cancel moves
+  nothing:
+  - **Migrate control** moves only the secrets of no site: TOTP secrets and emails of control admins, and Push
+    Credentials for every site;
+  - **Migrate** on a site row moves only the secrets of that site;
+  - **Migrate all sites** moves each site that has secrets to move, one site at a time. It does not move the
+    secrets of the control plane.
+  - Each action leaves every other ciphertext unchanged.
+- A move encrypts again each stored secret that a different generation encrypted: connector credentials, Push
+  Credentials, push tokens, TOTP secrets, and emails.
+  - It changes only the ciphertext. No identity is signed out. A verified email stays verified.
+  - Each secret decrypts to the same value. Sign in, TOTP, connectors and pushes work during and after a move.
+  - It moves 100 secrets, then waits 1 second, so the server answers requests.
+  - Only one move runs at a time. A second move is refused (400) until the first ends.
+  - While a move runs, the page shows the secrets moved and the sites finished, reads them again each 2 seconds, and
+    shows no **Migrate**. When the move ends, the page shows the result.
+  - A `Stored secrets moved to the primary generation of keys` event has the admin, the scope (`control`, `site`
+    or `sites`), the site, the generations, the secrets moved, and the sites finished. One log line has the same.
+  - A second move moves nothing.
+  - A secret saved during the move is kept: a row changes only while it has the ciphertext that the move read.
+  - A secret that no generation decrypts is not changed, and does not stop the move.
+  - A promote during a move stops the move. Each secret stays readable. The page says that the move stopped.
+  - A restart ends a move. Each secret stays readable. The admin starts the move again.
+  - A read only admin is refused (403) and sees no **Migrate**.
+- After all three moves, with no secret that no generation decrypts, each percent is 100.
 
 ### Site banners
 
