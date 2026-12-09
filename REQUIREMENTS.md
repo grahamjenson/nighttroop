@@ -2411,6 +2411,8 @@ registrations".
 - Admins see events (for example created, alarms, recoveries, credential changes), errors and logs of their site
   only.
   - They filter them by type, and search them.
+  - They narrow each of the three pages to one identity with the **Identity ID** box. The pages before and after
+    keep it, and **Clear** removes it.
   - They do not see the backups of all sites.
 - Errors include requests refused for what they sent (kind `client`), with why, and the identity and app.
 - The events table has a **Details** column, for example "mum · Wellington, NZ" or "dexcom · 12 records". It says,
@@ -3946,7 +3948,8 @@ device statuses harder:
   apart.
 - Actions that do not apply (e.g. to reset or delete yourself) are greyed out. An identity cannot lock itself out.
 - Each identity's Manage menu has **Its events** and **Its errors**. Each opens the site's Events or Errors page
-  searched for the identity's name, to see what it did and what was refused it.
+  narrowed to the identity's ID, to see what it did and what was refused it. The rows of another identity with the
+  same text in its name are not shown.
 - Each identity lists the clients (browsers and apps) that used it. It shows as shared when several did.
 - A shared device says to give each device its own identity, with a link that opens the Add Device modal.
 - From a row, an admin changes the identity's own settings and alarms. A device's units go to followers in its

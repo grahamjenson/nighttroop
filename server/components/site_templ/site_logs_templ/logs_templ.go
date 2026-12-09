@@ -8,6 +8,8 @@ import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
 import (
+	"context"
+
 	"nighttroop.t1d.nz/data/db"
 	dataevents "nighttroop.t1d.nz/data/events"
 	"nighttroop.t1d.nz/server/components/filter"
@@ -36,8 +38,13 @@ func logRow(l *sitemodels.SiteLog) logview.Row {
 	return logview.Row{ID: l.ID, Name: l.Level, Message: l.Message, At: l.CreatedAt, RequestID: l.RequestID, JobID: l.JobID, IdentityID: l.IdentityID, IdentityName: l.IdentityName, Attributes: l.Attributes}
 }
 
+// ids is the identity a page's rows can be narrowed to, as an identity's Manage menu does
+func ids(ctx context.Context, identityID *int64) []filter.ID {
+	return []filter.ID{{Name: "identity_id", Label: i18n.T(ctx, "common.log_view.identity_id"), Value: logview.IDText(identityID)}}
+}
+
 // EventsTable shows one page of the site's events, the newest first
-func EventsTable(events []*sitemodels.SiteEvent, skip int64, limit int64, eventType *string, search *string) templ.Component {
+func EventsTable(events []*sitemodels.SiteEvent, skip int64, limit int64, eventType *string, search *string, identityID *int64) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -70,7 +77,7 @@ func EventsTable(events []*sitemodels.SiteEvent, skip int64, limit int64, eventT
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = filter.Filter(filter.Props{ID: "site--events--filter", Path: "/logs/events", All: i18n.T(ctx, "site.logs.events.all"), Types: dataevents.PersistedNames(), Stored: "events", Selected: eventType, Search: search}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = filter.Filter(filter.Props{ID: "site--events--filter", Path: "/logs/events", All: i18n.T(ctx, "site.logs.events.all"), Types: dataevents.PersistedNames(), Stored: "events", Selected: eventType, Search: search, IDs: ids(ctx, identityID)}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -80,7 +87,7 @@ func EventsTable(events []*sitemodels.SiteEvent, skip int64, limit int64, eventT
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = logview.Page(logview.PageProps{ID: "events_table", Title: i18n.T(ctx, "site.logs.events.title"), Description: i18n.T(ctx, "site.logs.events.explanation"), Pager: "site--events", Path: filter.PagePath("/logs/events", eventType, search), Count: len(events), Skip: skip, Limit: limit}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = logview.Page(logview.PageProps{ID: "events_table", Title: i18n.T(ctx, "site.logs.events.title"), Description: i18n.T(ctx, "site.logs.events.explanation"), Pager: "site--events", Path: filter.PagePath("/logs/events", eventType, search, ids(ctx, identityID)...), Count: len(events), Skip: skip, Limit: limit}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -114,7 +121,7 @@ func EventModal(event *sitemodels.SiteEvent) templ.Component {
 }
 
 // ErrorsTable shows one page of the site's errors, the newest first
-func ErrorsTable(errors []*sitemodels.SiteError, skip int64, limit int64, kind *string, search *string) templ.Component {
+func ErrorsTable(errors []*sitemodels.SiteError, skip int64, limit int64, kind *string, search *string, identityID *int64) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -143,7 +150,7 @@ func ErrorsTable(errors []*sitemodels.SiteError, skip int64, limit int64, kind *
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = filter.Filter(filter.Props{ID: "site--errors--filter", Path: "/logs/errors", All: i18n.T(ctx, "site.logs.errors.all"), Types: db.ErrorKinds, Stored: "error_kinds", Selected: kind, Search: search}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = filter.Filter(filter.Props{ID: "site--errors--filter", Path: "/logs/errors", All: i18n.T(ctx, "site.logs.errors.all"), Types: db.ErrorKinds, Stored: "error_kinds", Selected: kind, Search: search, IDs: ids(ctx, identityID)}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -153,7 +160,7 @@ func ErrorsTable(errors []*sitemodels.SiteError, skip int64, limit int64, kind *
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = logview.Page(logview.PageProps{ID: "errors_table", Title: i18n.T(ctx, "site.logs.errors.title"), Description: i18n.T(ctx, "site.logs.errors.explanation"), Pager: "site--errors", Path: filter.PagePath("/logs/errors", kind, search), Count: len(errors), Skip: skip, Limit: limit}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var5), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = logview.Page(logview.PageProps{ID: "errors_table", Title: i18n.T(ctx, "site.logs.errors.title"), Description: i18n.T(ctx, "site.logs.errors.explanation"), Pager: "site--errors", Path: filter.PagePath("/logs/errors", kind, search, ids(ctx, identityID)...), Count: len(errors), Skip: skip, Limit: limit}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var5), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -187,7 +194,7 @@ func ErrorModal(e *sitemodels.SiteError) templ.Component {
 }
 
 // LogsTable shows one page of the site's logs, the newest first
-func LogsTable(logs []*sitemodels.SiteLog, skip int64, limit int64, search *string) templ.Component {
+func LogsTable(logs []*sitemodels.SiteLog, skip int64, limit int64, search *string, identityID *int64) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -216,7 +223,7 @@ func LogsTable(logs []*sitemodels.SiteLog, skip int64, limit int64, search *stri
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = filter.Filter(filter.Props{ID: "site--logs--filter", Path: "/logs/logs", Search: search}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = filter.Filter(filter.Props{ID: "site--logs--filter", Path: "/logs/logs", Search: search, IDs: ids(ctx, identityID)}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -226,7 +233,7 @@ func LogsTable(logs []*sitemodels.SiteLog, skip int64, limit int64, search *stri
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = logview.Page(logview.PageProps{ID: "logs_table", Title: i18n.T(ctx, "site.logs.logs.title"), Description: i18n.T(ctx, "site.logs.logs.explanation"), Pager: "site--logs", Path: filter.PagePath("/logs/logs", nil, search), Count: len(logs), Skip: skip, Limit: limit}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var8), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = logview.Page(logview.PageProps{ID: "logs_table", Title: i18n.T(ctx, "site.logs.logs.title"), Description: i18n.T(ctx, "site.logs.logs.explanation"), Pager: "site--logs", Path: filter.PagePath("/logs/logs", nil, search, ids(ctx, identityID)...), Count: len(logs), Skip: skip, Limit: limit}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var8), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

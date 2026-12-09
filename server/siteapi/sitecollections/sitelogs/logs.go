@@ -36,7 +36,7 @@ func (s *EventsCollection) SearchRows(ctx context.Context, _ *siteapiutils.Colle
 }
 
 func (s *EventsCollection) SearchHTMXResponse(models []*sitemodels.SiteEvent, query *apiutils.Query) templ.Component {
-	return site_logs_templ.EventsTable(models, query.Skip, query.Limit, query.Type, query.Search)
+	return site_logs_templ.EventsTable(models, query.Skip, query.Limit, query.Type, query.Search, query.IdentityID)
 }
 
 func (s *EventsCollection) GetRow(ctx context.Context, _ *siteapiutils.CollectionTx, id string, siteContext *httputils.SiteContext) (*logsdb.Event, error) {
@@ -65,7 +65,7 @@ func (s *ErrorsCollection) SearchRows(ctx context.Context, _ *siteapiutils.Colle
 }
 
 func (s *ErrorsCollection) SearchHTMXResponse(models []*sitemodels.SiteError, query *apiutils.Query) templ.Component {
-	return site_logs_templ.ErrorsTable(models, query.Skip, query.Limit, query.Type, query.Search)
+	return site_logs_templ.ErrorsTable(models, query.Skip, query.Limit, query.Type, query.Search, query.IdentityID)
 }
 
 func (s *ErrorsCollection) GetRow(ctx context.Context, _ *siteapiutils.CollectionTx, id string, siteContext *httputils.SiteContext) (*logsdb.Error, error) {
@@ -94,7 +94,7 @@ func (s *LogsCollection) SearchRows(ctx context.Context, _ *siteapiutils.Collect
 }
 
 func (s *LogsCollection) SearchHTMXResponse(models []*sitemodels.SiteLog, query *apiutils.Query) templ.Component {
-	return site_logs_templ.LogsTable(models, query.Skip, query.Limit, query.Search)
+	return site_logs_templ.LogsTable(models, query.Skip, query.Limit, query.Search, query.IdentityID)
 }
 
 func (s *LogsCollection) GetRow(ctx context.Context, _ *siteapiutils.CollectionTx, id string, siteContext *httputils.SiteContext) (*logsdb.Log, error) {
