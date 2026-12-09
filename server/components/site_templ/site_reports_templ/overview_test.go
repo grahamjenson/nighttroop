@@ -1,6 +1,7 @@
 package site_reports_templ
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/utils/consts"
+	"nighttroop.t1d.nz/utils/i18n"
 )
 
 // A report whose glucose has no units, as one built without a site's settings, shows its numbers without them, as
@@ -73,6 +75,21 @@ func TestPeriodDays(t *testing.T) {
 	require.Equal(t, 7, periodDays(week, start.AddDate(0, 1, 0), location))
 	require.Equal(t, 3, periodDays(week, start.AddDate(0, 0, 2).Add(time.Hour), location))
 	require.Equal(t, 0, periodDays(week, start.Add(-time.Hour), location))
+}
+
+// A report of 1 day, as this month's on the first day of the month, says "1 day" and "this day", not "1 days", and
+// its printed page has the day one time
+func TestAReportOfOneDaySaysDay(t *testing.T) {
+	ctx, start := context.Background(), time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	month := func(days int) *sitemodels.SiteSummaryPeriod {
+		return &sitemodels.SiteSummaryPeriod{Period: "month", Start: start.UnixMilli(), End: start.AddDate(0, 0, days).UnixMilli()}
+	}
+	require.Equal(t, "1 day • Sun 1 Nov 2026", sheetDates(ctx, month(1)))
+	require.Equal(t, "10 days • Sun 1 Nov 2026 – Tue 10 Nov 2026", sheetDates(ctx, month(10)))
+	require.Equal(t, "This day, from midnight.", i18n.N(ctx, "site.reports.overview.days_averaged", 1))
+	require.Equal(t, "These 2 days averaged into one day from midnight.", i18n.N(ctx, "site.reports.overview.days_averaged", 2))
+	require.Equal(t, "The median (50%) and other percentiles of this day's glucose.", i18n.N(ctx, "site.reports.agp.profile_of_days", 1))
+	require.Equal(t, "The median (50%) and other percentiles of these 2 days' glucose, overlaid as one day.", i18n.N(ctx, "site.reports.agp.profile_of_days", 2))
 }
 
 // A graph marks every 50 mg/dL or 2.5 mmol/L, from 40 mg/dL to at least 300 mg/dL

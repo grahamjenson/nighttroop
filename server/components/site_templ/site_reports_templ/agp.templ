@@ -63,7 +63,7 @@ templ agpCards(p *sitemodels.SiteSummaryPeriod, daily []*sitemodels.SiteSummaryD
 				if p.Period == "day" {
 					{ i18n.T(ctx, "site.reports.agp.profile_of_day") }
 				} else {
-					{ i18n.T(ctx, "site.reports.agp.profile_of_days", i18n.Data{"Days": periodDays(p, time.Now(), reportLocation(ctx))}) }
+					{ i18n.N(ctx, "site.reports.agp.profile_of_days", periodDays(p, time.Now(), reportLocation(ctx))) }
 				}
 			</p>
 			if hasGlucose(p) {
