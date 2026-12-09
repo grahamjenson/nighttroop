@@ -1,6 +1,8 @@
 package control_keys_templ
 
 import (
+	"cmp"
+	"fmt"
 	"strings"
 
 	"nighttroop.t1d.nz/models/controlmodels"
@@ -11,6 +13,7 @@ import (
 	"nighttroop.t1d.nz/server/components/ui/table"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/i18n"
+	"nighttroop.t1d.nz/utils/security"
 )
 
 // rollKeysDoc is where the steps to add a generation of keys are, in the repository
@@ -19,21 +22,29 @@ const rollKeysDoc = "docs/deploy/roll_keys.md"
 // Keys is each generation of keys the server has, KEY_SETS first: its name and variable, whether it is the primary or
 // has the replica key in use, and how the secrets its encryption key encrypted start, which is not a secret. It shows
 // no key. An admin promotes a generation that is not the primary.
-templ Keys(generations []controlmodels.KeyGeneration) {
-	{{ primary := "" }}
+templ Keys(keys controlmodels.Keys) {
+	{{ primary, generations, migration := "", keys.Generations, cmp.Or(keys.Migration, &security.KeyMigration{}) }}
 	for _, generation := range generations {
 		if generation.Primary {
 			{{ primary = generation.Name }}
 		}
 	}
-	<div id="control--keys" class="mx-auto max-w-5xl space-y-6">
+	<div
+		id="control--keys"
+		class="mx-auto max-w-5xl space-y-6"
+		if migration.Running {
+			hx-get="/keys"
+			hx-trigger="every 2s"
+			hx-swap="outerHTML"
+		}
+	>
 		@heading.Page(i18n.T(ctx, "control.keys.title")) {
 			{ i18n.T(ctx, "control.keys.intro") }
 		}
 		@table.Table(table.Props{ID: "control--keys--table"}) {
 			@table.Header() {
 				@table.Row() {
-					for _, head := range []string{"control.keys.generation", "control.keys.use", "control.keys.encryption_key"} {
+					for _, head := range []string{"control.keys.generation", "control.keys.use", "control.keys.encryption_key", "control.keys.secrets"} {
 						@table.Head() {
 							{ i18n.T(ctx, head) }
 						}
@@ -48,6 +59,56 @@ templ Keys(generations []controlmodels.KeyGeneration) {
 					@row(generation, primary)
 				}
 			}
+		}
+		<div id="control--keys--migration" class="space-y-2 text-sm text-gray-600">
+			<p id="control--keys--percent" class="font-medium text-gray-900">
+				{ i18n.T(ctx, "control.keys.percent", i18n.Data{"Percent": keys.All.Percent(), "Primary": primary}) }
+			</p>
+			<div class="h-2 overflow-hidden rounded-full bg-gray-200">
+				<div id="control--keys--bar" class="h-full rounded-full bg-primary" style={ fmt.Sprintf("width: %d%%", keys.All.Percent()) }></div>
+			</div>
+			if keys.UnreadableSecrets > 0 {
+				<p id="control--keys--unreadable" class="text-amber-700">{ i18n.T(ctx, "control.keys.unreadable", i18n.Data{"Count": keys.UnreadableSecrets}) }</p>
+			}
+			if keys.Migration != nil {
+				{{ what := strings.TrimSpace(i18n.Stored(ctx, "key_migration_scope", migration.Scope) + " " + migration.Site) }}
+				{{ moved := i18n.Data{"What": what, "To": migration.To, "Moved": migration.Moved, "Done": migration.SitesDone, "Total": migration.Sites} }}
+				<p id="control--keys--migrated">
+					switch {
+						case migration.Running:
+							{ i18n.T(ctx, "control.keys.migrating", moved) }
+						case migration.Stopped:
+							{ i18n.T(ctx, "control.keys.migrate_stopped", moved) }
+						default:
+							{ i18n.T(ctx, "control.keys.migrated", moved) }
+					}
+				</p>
+			}
+		</div>
+		@table.Table(table.Props{ID: "control--keys--secrets"}) {
+			@table.Header() {
+				@table.Row() {
+					for _, head := range []string{"control.keys.secrets_of", "control.keys.secrets", "control.keys.with_primary", "control.keys.actions"} {
+						@table.Head() {
+							{ i18n.T(ctx, head) }
+						}
+					}
+				}
+			}
+			@table.Body() {
+				{{ canMigrate := httputils.IsControlAdmin(ctx) && !migration.Running }}
+				@secrets("control", i18n.T(ctx, "control.keys.control"), keys.Control, canMigrate, "/keys/migrate/control", i18n.T(ctx, "control.keys.migrate_control"),
+					i18n.T(ctx, "control.keys.migrate_control_confirm", i18n.Data{"Primary": primary}))
+				@secrets("sites", i18n.T(ctx, "control.keys.all_sites", i18n.Data{"Done": keys.SitesDone, "Total": keys.SitesTotal}), keys.Sites, canMigrate, "/keys/migrate/sites",
+					i18n.T(ctx, "control.keys.migrate_sites"), i18n.T(ctx, "control.keys.migrate_sites_confirm", i18n.Data{"Primary": primary}))
+				for _, site := range keys.SitesToMove[:min(len(keys.SitesToMove), 50)] {
+					@secrets("site--"+site.SiteID, site.SiteID, site, canMigrate, "/keys/migrate/sites/"+site.SiteID, i18n.T(ctx, "control.keys.migrate"),
+						i18n.T(ctx, "control.keys.migrate_site_confirm", i18n.Data{"Site": site.SiteID, "Primary": primary}))
+				}
+			}
+		}
+		if more := keys.SitesTotal - keys.SitesDone - int64(len(keys.SitesToMove)); len(keys.SitesToMove) > 50 || more > 0 {
+			<p id="control--keys--more" class="text-sm text-gray-600">{ i18n.T(ctx, "control.keys.more_sites") }</p>
 		}
 		<p id="control--keys--note" class="text-sm text-gray-600">
 			if len(generations) > 1 {
@@ -88,6 +149,9 @@ templ row(generation controlmodels.KeyGeneration, primary string) {
 		@table.Cell(table.CellProps{Class: "font-mono"}) {
 			{ strings.Join(generation.EncryptionKeyPrefixes, ", ") }
 		}
+		@table.Cell() {
+			{ generation.Secrets }
+		}
 		@table.Cell(table.CellProps{Class: "text-right"}) {
 			if httputils.IsControlAdmin(ctx) && !generation.Primary && !generation.Disabled {
 				@button.Button(button.Props{ID: "control--keys--" + generation.Name + "--promote", Variant: button.VariantOutline, Size: button.SizeSm,
@@ -101,8 +165,33 @@ templ row(generation controlmodels.KeyGeneration, primary string) {
 	}
 }
 
+// secrets is a row of the stored secrets of no site, of every site or of one site: how many, the share that the
+// primary generation encrypted, and a button an admin moves the rest to it with
+templ secrets(id, name string, group controlmodels.KeySecrets, canMigrate bool, post, label, confirm string) {
+	@table.Row(table.RowProps{ID: "control--keys--secrets--" + id}) {
+		@table.Cell(table.CellProps{Class: "font-medium text-gray-900"}) {
+			{ name }
+		}
+		@table.Cell() {
+			{ group.Secrets }
+		}
+		@table.Cell() {
+			{ group.Percent() }%
+		}
+		@table.Cell(table.CellProps{Class: "text-right"}) {
+			if canMigrate && group.UnderPrimary < group.Secrets {
+				@button.Button(button.Props{ID: "control--keys--secrets--" + id + "--migrate", Variant: button.VariantOutline, Size: button.SizeSm,
+					Attributes: templ.Attributes{"hx-post": post, "hx-target": "#control--keys", "hx-swap": "outerHTML", "hx-confirm": confirm,
+						"hx-status:4xx": "target:#toaster swap:beforeend", "hx-status:5xx": "target:#toaster swap:beforeend"}}) {
+					{ label }
+				}
+			}
+		}
+	}
+}
+
 // Promoted is the generations with the promoted one the primary, and a toast saying so
-templ Promoted(generations []controlmodels.KeyGeneration, name string) {
-	@Keys(generations)
+templ Promoted(keys controlmodels.Keys, name string) {
+	@Keys(keys)
 	@successtoast.OOB(i18n.T(ctx, "control.keys.promoted", i18n.Data{"Name": name}))
 }

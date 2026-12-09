@@ -6,8 +6,8 @@ and most servers never have a different one. To roll the keys, you add a generat
 
 A roll has four stages: add a generation, promote it, migrate to it, then verify and deprecate the old one.
 
-**Warning:** Do not remove a generation that is or was the primary. This release adds and promotes only: it does
-not migrate, so stored secrets and backups still need the old generation.
+**Warning:** Do not remove a generation that is or was the primary. This release migrates the stored secrets only:
+backups, archives and the control DB replica still need the old generation.
 
 ## Generations
 
@@ -111,12 +111,54 @@ A promote makes one generation the primary. The server does not restart, and no 
 - The server writes the record, then uses the new primary. If it stops between the two, the next start uses the
   recorded primary. Nothing is lost.
 
+## Migrate the stored secrets
+
+A migrate encrypts stored secrets again with the primary generation. There are three separate actions. No action
+moves the secrets of a different group.
+
+| Action | What it moves |
+| --- | --- |
+| **Migrate** in the row of a site | The stored secrets of that site |
+| **Migrate all sites** | The stored secrets of each site, one site at a time. Not the control plane. |
+| **Migrate control** | The stored secrets of no site: TOTP secrets and emails of control admins, and Push Credentials for every site |
+
+1. [Promote the generation](#promote-a-generation).
+2. Open **Keys**. The table **Stored secrets of** shows each site that has secrets to move.
+3. In the row of one site, select **Migrate**, then **Continue**.
+4. Wait until the page shows `The last move ended`.
+5. Make sure that the row of the site is not in the table.
+6. Sign in to that site. Make sure that its connectors sync and a test push arrives.
+7. Select **Migrate all sites**, then **Continue**.
+8. Wait until the page shows `The last move ended` and **All sites** shows 100%.
+9. Select **Migrate control**, then **Continue**.
+10. Wait until the page shows `The last move ended` and the top line shows 100%.
+11. Do the [checks](#checks).
+
+**Warning:** Do not remove the old `KEY_SET_<NAME>` after a migrate. Backups, archives and the control DB replica
+still need it.
+
+- A move changes only ciphertexts. No person is signed out, and a verified email stays verified.
+- A move encrypts 100 secrets, then waits 1 second. Thus 5000 sites take about 90 minutes.
+- Only one move runs at a time. While it runs, the page shows the secrets moved and the sites finished.
+- Each move is a `Stored secrets moved to the primary generation of keys` event, with the admin, the scope, the
+  generations and the counts. The log has the line `Moved stored secrets to the primary generation of keys`.
+- The table shows the first 50 sites that have secrets to move.
+
+| Problem | Result | Fix |
+| --- | --- | --- |
+| The server restarts during a move | The move ends. Each secret stays readable. The page shows a percent below 100. | Select the action again. |
+| A promote during a move | The move stops. The page shows `The last move stopped`. Each secret stays readable. | Select the action again. It moves to the new primary. |
+| The page shows `No generation of keys decrypts ...` | Those secrets are not moved. The percent stays below 100. | Set the `KEY_SET_<NAME>` that has their key again. Then migrate again. |
+| A second move is started while one runs | Refused (400). Nothing changes. | Wait until the first move ends. |
+| A read only admin sends a migrate | Refused (403). Nothing changes. | Sign in as an admin. |
+
 ## Go back
 
 | Stage | Instruction |
 | --- | --- |
 | Added, not promoted | Remove the secret: `fly secrets unset --app <app> KEY_SET_2027A`. Nothing is encrypted with it, so nothing is lost. |
 | Promoted | On **Keys**, promote the earlier generation again. Each generation reads what it encrypted and signed. |
+| Migrated | Promote the earlier generation again, then migrate again. The stored secrets move to it. |
 
 **Warning:** After a promote, do not remove the secret of a generation that was the primary. It encrypted secrets
 and backups that only it can read.
@@ -153,7 +195,7 @@ A start does not encrypt a stored secret again. Thus a restart after a promote m
 
 | Step | What it does |
 | --- | --- |
-| Migrate (not built) | A paced job encrypts the stored secrets again, makes each backup again, and copies the control DB replica to the new replica key. |
+| Migrate backups and replica (not built) | A paced job makes each backup and archive again, and copies the control DB replica to the new replica key. |
 | Verify and deprecate (not built) | The server shows that nothing needs an old generation. Then you remove its `KEY_SET_<NAME>`. |
 
 `KEY_SETS` stays: the index job always uses it.
@@ -166,7 +208,8 @@ What the code does with each job.
 | --- | --- |
 | Read and merge the generations | `utils/security/generations.go`: `ReadGenerations`, `UseKeySets`. `data/db/server_settings.go`: `LoadKeySets`. |
 | Promote | `data/db/server_settings.go`: `PromoteKeySet`. `server/controlapi/keys.go`. `utils/security/generations.go`: `UseKeySets` |
-| Stored secrets of each generation | `data/db/key_roll.go`: `StoredSecretsByGeneration`, `ReEncryptSecrets` (no caller until migrate) |
+| Stored secrets of each generation | `data/db/key_roll.go`: `StoredSecretsByGeneration` |
+| Migrate the stored secrets | `data/db/key_roll.go`: `MigrateSecrets`. `server/controlapi/keys.go`: `MigrateSecretsHandler`. Queries: `data/sql/controldb/queries/key_roll.sql` |
 | EncryptFor, DecryptFor | `utils/security/encryption.go`: `EncryptFor`, `DecryptFor`, `Purpose`, `associatedData` |
 | Backups and archives | `utils/security/encryption.go`: `EncryptingWriterFor`, `DecryptingReaderFor`. `utils/s3utils/s3.go`: `createTar`, `ExtractTar` |
 | signJWT | `utils/security/jwt.go`: `signJWT`, `createJWTPrimitives`. `assume.go`, `report_link.go` |

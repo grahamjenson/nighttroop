@@ -20,6 +20,7 @@ import (
 	"nighttroop.t1d.nz/utils"
 	"nighttroop.t1d.nz/utils/aslog"
 	"nighttroop.t1d.nz/utils/config"
+	"nighttroop.t1d.nz/utils/security"
 )
 
 type ControlDB struct {
@@ -28,8 +29,11 @@ type ControlDB struct {
 	sites openSites
 	// createSiteLock serialises CreateSite and HydrateSite so two calls never pick, open or delete the same subdomain's DB
 	createSiteLock sync.Mutex
-	// keySetsLock makes one promote of a generation of keys at a time, see PromoteKeySet
+	// keySetsLock makes one promote of a generation of keys, or one batch of a move of the stored secrets to the
+	// primary, at a time, see PromoteKeySet and MigrateSecrets
 	keySetsLock sync.Mutex
+	// KeyMigration is the last move of the stored secrets to the primary generation since the start, see MigrateSecrets
+	KeyMigration atomic.Pointer[security.KeyMigration]
 
 	Jobs *JobsDB
 	Logs *LogsDB
