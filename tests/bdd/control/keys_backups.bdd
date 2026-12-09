@@ -47,7 +47,7 @@ ASSERT_VISIBLE #control--keys--migrated >> text=The last move ended: the backup 
 CLICK_ASKS #control--keys--backups--sites--migrate
 ASSERT_VISIBLE #confirm--message >> text=Write the backup of every site again with 2027A? The server moves one site at a time.
 CLICK #confirm--ok
-ASSERT_VISIBLE #control--keys--migrated >> text=Moving the backups of every site to 2027A:
+ASSERT_VISIBLE #control--keys--migrated >> text=/Moving the backups of every site to 2027A: \d moved so far, \d of 2 finished\./
 SCREENSHOT keys_backups_moving
 ASSERT_VISIBLE #control--keys--migrated >> text=The last move ended: the backups of every site, to 2027A. It moved 1, and finished 2 of 2.
 

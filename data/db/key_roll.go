@@ -110,21 +110,24 @@ func (db *ControlDB) MigrateBackups(ctx context.Context, by, scope, site string,
 	if !db.ServerConfig.Status.S3Working {
 		return ErrS3Off
 	}
+	sites := []string{site}
+	if scope == MigrateBackups {
+		var err error
+		if sites, err = db.Queries.GetSiteIDsWithBackups(ctx); err != nil {
+			return err
+		}
+	}
 	_, primary, _ := db.ServerConfig.Security.InUse()
-	state := security.KeyMigration{By: by, Scope: scope, Site: site, To: primary.Name, Sites: 1, Running: true}
+	state := security.KeyMigration{By: by, Scope: scope, Site: site, To: primary.Name, Sites: len(sites), Running: true}
 	db.KeyMigration.Store(&state)
-	go db.moveBackups(context.WithoutCancel(ctx), state, s3)
+	go db.moveBackups(context.WithoutCancel(ctx), state, sites, s3)
 	return nil
 }
 
 // moveBackups is the move MigrateBackups starts. A site whose backup cannot be moved is logged and passed, and the
 // move then ends as stopped. It stops if a promote changed the primary: the admin starts a move to the new one.
-func (db *ControlDB) moveBackups(ctx context.Context, state security.KeyMigration, s3 *s3utils.S3Client) {
-	sites, err := []string{state.Site}, error(nil)
-	if state.Scope == MigrateBackups {
-		sites, err = db.Queries.GetSiteIDsWithBackups(ctx)
-		state.Sites = len(sites)
-	}
+func (db *ControlDB) moveBackups(ctx context.Context, state security.KeyMigration, sites []string, s3 *s3utils.S3Client) {
+	var err error
 	for _, site := range sites {
 		if _, primary, _ := db.ServerConfig.Security.InUse(); primary.Name != state.To || !db.ServerConfig.Status.S3Working {
 			err = errors.New("a promote changed the primary generation of keys, or S3 went off")
