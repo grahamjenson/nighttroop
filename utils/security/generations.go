@@ -219,10 +219,11 @@ func ReadGenerations(keySetsRaw string, named map[string]string) ([]*Generation,
 type KeySets struct {
 	// Primary is the generation that encrypts and signs; every generation decrypts and verifies. "" is KEY_SETS.
 	Primary string `json:"primary,omitempty"`
-	// Replica is the generation whose key S3 encrypts the control DB's replica with. "" is KEY_SETS.
+	// Replica is the generation whose key S3 encrypts the control DB's replica with, at that generation's path. "" is
+	// KEY_SETS. A start moves the replica to the primary, and then records it here (db.Replicate).
 	Replica string `json:"replica,omitempty"`
-	// Disabled are the generations no longer read, before their variables are removed. One is not promoted. No
-	// release writes it yet.
+	// Disabled are the generations the server no longer uses. Their variables are kept for ever. One is not promoted.
+	// No release writes it yet.
 	Disabled []string `json:"disabled,omitempty"`
 	// Migrations is how far what each generation encrypted has moved to the primary. No release writes it yet.
 	Migrations map[string]KeySetMigration `json:"migrations,omitempty"`
@@ -342,15 +343,6 @@ func (config *SecurityConfig) UseKeySets(generations []*Generation, record KeySe
 	}
 	if k.index, err = mac.New(generations[0].keys[JobIndex]); err != nil {
 		return fmt.Errorf("failed to create MAC primitive: %w", err)
-	}
-	// The replica generation's first, then the others', which a restore tries when the first cannot read the replica
-	others := slices.DeleteFunc(slices.Clone(generations), func(g *Generation) bool { return g == replica })
-	for _, g := range append([]*Generation{replica}, others...) {
-		replicaMAC, err := mac.New(g.keys[JobReplica])
-		if err != nil {
-			return fmt.Errorf("failed to create MAC primitive: %w", err)
-		}
-		k.replicaMACs = append(k.replicaMACs, replicaMAC)
 	}
 	if err := k.createJWTPrimitives(jwtKeySet); err != nil {
 		return err

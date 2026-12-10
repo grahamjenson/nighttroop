@@ -14,6 +14,7 @@ import (
 
 	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
 	"github.com/tink-crypto/tink-go/v2/keyset"
+	"github.com/tink-crypto/tink-go/v2/mac"
 	"github.com/tink-crypto/tink-go/v2/tink"
 )
 
@@ -144,25 +145,21 @@ func (config *SecurityConfig) DecryptingReaderFor(reader io.Reader, objectKey st
 	return config.keys.Load().streamEnc.NewDecryptingReader(reader, backupAssociatedData(objectKey))
 }
 
-// ReplicaKey is the base64 SSE-C key of the replica of the DB with name, such as "control": an HMAC-SHA256 of its
-// name with the replica generation's replica key. It is sent to S3 with each request, so it is never a key that
-// encrypts anything here. Another generation makes another key, which cannot read the replica.
+// ReplicaKey is the base64 SSE-C key of the replica of the DB with name, such as "control", that the recorded replica
+// generation makes. See Generation.ReplicaKey.
 func (config *SecurityConfig) ReplicaKey(name string) (string, error) {
-	return replicaKey(config.keys.Load().replicaMACs[0], name)
+	return config.keys.Load().replica.ReplicaKey(name)
 }
 
-// ReplicaKeys are ReplicaKey, then the key each other generation makes. A restore tries each: which generation the
-// replica is encrypted with is recorded in the control DB, which is what is restored.
-func (config *SecurityConfig) ReplicaKeys(name string) ([]string, error) {
-	keys := []string{}
-	for _, replicaMAC := range config.keys.Load().replicaMACs {
-		key, err := replicaKey(replicaMAC, name)
-		if err != nil {
-			return nil, err
-		}
-		keys = append(keys, key)
+// ReplicaKey is the base64 SSE-C key the generation makes for the replica of the DB with name: an HMAC-SHA256 of the
+// name with the generation's replica key. It is sent to S3 with each request, so it is never a key that encrypts
+// anything here. Another generation makes another key, which cannot read the replica.
+func (g *Generation) ReplicaKey(name string) (string, error) {
+	replicaMAC, err := mac.New(g.keys[JobReplica])
+	if err != nil {
+		return "", fmt.Errorf("failed to create MAC primitive: %w", err)
 	}
-	return keys, nil
+	return replicaKey(replicaMAC, name)
 }
 
 func replicaKey(replicaMAC tink.MAC, name string) (string, error) {

@@ -23,10 +23,13 @@ const rollKeysDoc = "docs/deploy/roll_keys.md"
 // has the replica key in use, and how the secrets its encryption key encrypted start, which is not a secret. It shows
 // no key. An admin promotes a generation that is not the primary.
 templ Keys(keys controlmodels.Keys) {
-	{{ primary, generations, migration := "", keys.Generations, cmp.Or(keys.Migration, &security.KeyMigration{}) }}
+	{{ primary, replica, generations, migration := "", "", keys.Generations, cmp.Or(keys.Migration, &security.KeyMigration{}) }}
 	for _, generation := range generations {
 		if generation.Primary {
 			{{ primary = generation.Name }}
+		}
+		if generation.Replica {
+			{{ replica = generation.Name }}
 		}
 	}
 	<div
@@ -59,6 +62,9 @@ templ Keys(keys controlmodels.Keys) {
 					@row(generation, primary)
 				}
 			}
+		}
+		if replica != primary {
+			<p id="control--keys--replica-moves" class="text-sm text-gray-600">{ i18n.T(ctx, "control.keys.replica_moves", i18n.Data{"Replica": replica, "Primary": primary}) }</p>
 		}
 		<div id="control--keys--migration" class="space-y-2 text-sm text-gray-600">
 			<p id="control--keys--percent" class="font-medium text-gray-900">

@@ -52,7 +52,7 @@ unavailable, do [One site DB is corrupt or unavailable](#one-site-db-is-corrupt-
 
 | Log line | Cause | Fix |
 | --- | --- | --- |
-| `Control DB has no replica in S3, so the server starts with a new control DB` | Wrong `HOST_NAME` or `S3_BUCKET`. Replica: `<HOST_NAME>/litestream/control`. | Correct the setting. Start again. |
+| `Control DB has no replica in S3, so the server starts with a new control DB` | Wrong `HOST_NAME` or `S3_BUCKET`. Replica: `<HOST_NAME>/litestream/control`, or `control-<NAME>` after a [roll of the keys](deploy/roll_keys.md). | Correct the setting. Start again. |
 | `Control DB is missing and S3 is off, so the server starts with a new control DB` | `S3_URL` not set | Set it. Start again. |
 | `S3_URL is set but S3 is not working` | Wrong S3 keys or URL, or S3 is down | Correct them. Start again. |
 | `cannot restore the control DB from its replica` | S3 failed, or wrong `KEY_SETS` | Read the error. Put back the correct `KEY_SETS`, or start again. |

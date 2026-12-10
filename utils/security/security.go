@@ -30,8 +30,7 @@ type keys struct {
 	// Each holds the keys of every generation, and the primary generation's as its primary key
 	encKeySet, fileKeySet *keyset.Handle
 
-	index               tink.MAC   // KEY_SETS' MAC key, for MACFor
-	replicaMACs         []tink.MAC // each generation's, the replica generation's first, for ReplicaKeys
+	index               tink.MAC // KEY_SETS' MAC key, for MACFor
 	aeadEnc             tink.AEAD
 	streamEnc           tink.StreamingAEAD
 	jwtMac              jwt.MAC
