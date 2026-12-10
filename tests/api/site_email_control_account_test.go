@@ -89,6 +89,11 @@ func TestControlAdminEmailIsVerifiedByItsLink(t *testing.T) {
 		status, _ = call("POST", "/account/email", token, `{"email": "`+bad+`"}`)
 		require.Equal(t, http.StatusBadRequest, status, bad)
 	}
+	// A body that is empty, or has no field, is a bad request, not an error of the server
+	for _, body := range []string{"", "{}", "[]"} {
+		status, _ = call("POST", "/account/email", token, body)
+		require.Equal(t, http.StatusBadRequest, status, body)
+	}
 	require.Empty(t, sent)
 
 	// An email Resend did not take does not count, so the link can be sent again at once
