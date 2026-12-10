@@ -2184,7 +2184,11 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
   - A snooze replaces the snooze before it of the same identity and alarm, which then ends.
   - The Snooze button of the alarm banner (`DELETE /data/alarms/{type}`) snoozes one alarm (`site`).
   - A Nightscout ack (`/api/v1/notifications/ack`, or the `ack` of the `/alarm` socket) snoozes each alarm that it
-    acks (`nightscout`).
+    acks (`nightscout`): each alarm of its group that is `alerting` and is at or below its level.
+    - Level 1 is warn. Level 2 is urgent: only the urgent low and the urgent high are urgent.
+    - An ack does not snooze an alarm that is `inactive`, `quiet` or `snoozed`. If no alarm is `alerting`, the ack
+      snoozes nothing, and writes no transition and no event.
+    - Thus an alarm that starts after the ack notifies. Example: an urgent low after an ack of a high.
   - The checker then moves the alarm to `snoozed`, some milliseconds later.
   - The `alarm_snoozed` event of Logs & Events does not change.
   - A site has at most 2000 snooze transitions in 24 hours. If a snooze goes over that, the API returns 429, and
@@ -2505,7 +2509,8 @@ registrations".
 - `echo`: the request's method, URL, query, headers (Authorization, Cookie, api-secret, token as `REDACTED`) and
   how the API reads the search.
 - `notifications/ack?level=&group=&time=`:
-  - Snoozes the identity's alarms in that group, up to that level, for `time` ms, as the `/alarm` socket's ack does.
+  - Snoozes the identity's alarms in that group that are `alerting`, up to that level, for `time` ms, as the `/alarm`
+    socket's ack does. See "Alarm transitions".
   - Answers `OK`. Any identity that can read can ack its own.
   - If the site is over its write limit, or has its most snooze transitions of 24 hours, the API returns 429.
 - `adminnotifies`: always empty.
