@@ -72,7 +72,7 @@
 ## Before Prod Deployment
 
 1. P3: Key generations: a move of stored secrets is in memory, so a restart ends it and the admin starts it again.
-       Start it again at the start, from `key_sets_json`'s `migrations`, if a roll of many sites needs it
+       Start it again at the start, from a record of how far it is, if a roll of many sites needs it
 1. P3: Keys page: show every site that has stored secrets to move in pages, and find one site. It lists the first 50
 1. P4: Key generations: stop using a generation (`disabled` in `key_sets_json`). Its variable is still kept forever
 1. P3: Roll the keys of the staging server one time with docs/deploy/roll_keys.md, as only tests have rolled keys
