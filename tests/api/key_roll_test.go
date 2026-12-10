@@ -263,8 +263,9 @@ var rollSiteSecrets = []string{"control_identities.totp_secret_enc", "push_crede
 
 // Rolling to a new generation of keys (docs/deploy/roll_keys.md) takes nothing away. Sign in, the Nightscout tokens of
 // the phone and of followers, the connector, pushes and backups work with the old generation, with the new one added,
-// with it the primary, once the stored secrets are encrypted again, and once the old generation is removed. Only a
-// sign in from before the roll ends, and a backup that was not made again is not read, when their generation is removed.
+// with it the primary, and once the stored secrets are encrypted again. Every generation is kept forever. If the old
+// one is lost by mistake after that, only a sign in from before the roll ends, and a backup the old one encrypted is
+// not read until it is set again: no job writes a backup again.
 func TestRollingKeySets(t *testing.T) {
 	s := newRollSite(t)
 	s.works("the old generation")
@@ -306,14 +307,14 @@ func TestRollingKeySets(t *testing.T) {
 	s.works("the stored secrets encrypted again")
 	require.Equal(t, http.StatusOK, signedIn(before))
 
-	// KEY_SET_2027A is removed. The backup it encrypted is no longer read: nothing makes the backups again yet. The
+	// KEY_SET_2027A is lost by mistake. The backup it encrypted is not read: no job writes a backup again. The
 	// phone's token still works, though the server can no longer decrypt it
 	s.useKeySets("2028A")
 	s.backupsNotRead()
 	s.backup("made with the new generation")
 	_, _, _, _, err = s.config.Security.SplitNightscoutTokenForIdentity(s.site.PwdNSToken)
-	require.Error(t, err, "the phone's token was encrypted with the removed generation")
-	s.works("the old generation removed")
+	require.Error(t, err, "the phone's token was encrypted with the lost generation")
+	s.works("the old generation lost")
 	require.Equal(t, http.StatusUnauthorized, signedIn(before), "a sign in from before the roll ends with its generation")
 
 	// A token an identity no longer has is still refused
@@ -331,10 +332,10 @@ func (s *rollSite) pwdPhone() *controldb.SiteIdentity {
 	return identity
 }
 
-// A generation removed before the stored secrets were encrypted again loses nothing: each secret that cannot be read
-// is named and left as it is, and is read again, and moved, once its KEY_SET_<NAME> is back. The phone's Nightscout
-// token works all the while.
-func TestOldKeysRemovedTooEarly(t *testing.T) {
+// A generation lost by mistake before the stored secrets were encrypted again loses nothing: each secret that cannot
+// be read is named and left as it is, and is read again, and moved, once its KEY_SET_<NAME> is back. The phone's
+// Nightscout token works all the while.
+func TestOldKeysLostByMistake(t *testing.T) {
 	s := newRollSite(t)
 
 	s.useKeySets("2028A")
@@ -361,5 +362,5 @@ func TestOldKeysRemovedTooEarly(t *testing.T) {
 	s.works("the old generation put back")
 	s.useKeySets("2028A")
 	s.backupsNotRead()
-	s.works("the old generation removed after the secrets were encrypted again")
+	s.works("the old generation lost after the secrets were encrypted again")
 }

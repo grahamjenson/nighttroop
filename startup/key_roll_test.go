@@ -51,7 +51,7 @@ func TestStartChecksStoredSecretsAndMovesNone(t *testing.T) {
 	require.Equal(t, secret, stored(), "a start moves no secret to the primary generation")
 	require.Empty(t, pages)
 
-	// KEY_SET_2027A was removed while it still has a secret
+	// KEY_SET_2027A was lost by mistake while it still has a secret
 	logs.Reset()
 	require.NoError(t, cfg.Security.UseKeySets(with2028, promoted))
 	checkStoredSecrets(t.Context(), controlDB, admin)

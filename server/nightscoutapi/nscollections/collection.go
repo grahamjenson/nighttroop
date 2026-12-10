@@ -572,8 +572,12 @@ type coldSearcher[DM any] interface {
 func (c Collection[NS, DM]) History(ctx context.Context, siteContext *httputils.SiteContext, since int64, query nsquery.Query) ([]nsutils.Document, *nsutils.HTTPError) {
 	q := siteContext.SiteDB.Queries()
 	ids, err := c.db.HistoryIDs(q, ctx, since, query.Limit)
+	if err == nil && len(ids) == 0 {
+		// Nothing changed, as most of a client's requests find, so there is no record to read
+		return []nsutils.Document{}, nil
+	}
 	models := make([]*DM, 0, len(ids))
-	if err == nil && query.HasFilters && len(ids) > 0 {
+	if err == nil && query.HasFilters {
 		idIn, _ := json.Marshal(ids)
 		query.IDIn, query.Skip, query.IncludeDeleted = new(string(idIn)), 0, true
 		models, err = c.db.SearchModels(q, ctx, query)

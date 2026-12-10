@@ -16,6 +16,7 @@ import (
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/listpage"
 	"nighttroop.t1d.nz/server/components/pager"
+	"nighttroop.t1d.nz/server/components/site_templ"
 	"nighttroop.t1d.nz/server/components/ui/table"
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/i18n"
@@ -27,6 +28,15 @@ func alarmEventIdentity(event *sitemodels.AlarmEvent) string {
 		return fmt.Sprint(event.IdentityID)
 	}
 	return *event.IdentityName
+}
+
+// alarmEventName is the event's alarm as the site's pages name it, in the reader's language, or its code for an
+// alarm they do not name
+func alarmEventName(ctx context.Context, event *sitemodels.AlarmEvent) string {
+	if name := site_templ.AlarmName(ctx, event.AlarmType); name != "" {
+		return name
+	}
+	return event.AlarmType
 }
 
 // alarmDetails shows the <, > and & of an event's details, as its rule has, which JSON writes as codes
@@ -48,8 +58,8 @@ func alarmEventDetails(ctx context.Context, event *sitemodels.AlarmEvent) string
 }
 
 // AlarmEvents is one page of each state of the alarm and snooze machines of the site's identities, the newest first,
-// for its admins to look at: each as it was recorded, its alarm, machine, state and reason as the code names them,
-// how long it lasted, and its details
+// for its admins to look at: each as it was recorded, its alarm by its name, its machine, state and reason as the code
+// names them, how long it lasted, and its details
 func AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -107,7 +117,7 @@ func AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) templ
 						var templ_7745c5c3_Var5 string
 						templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(formatReadingDate(ctx, event.OccurredAt))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 68, Col: 47}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 78, Col: 47}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 						if templ_7745c5c3_Err != nil {
@@ -134,7 +144,7 @@ func AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) templ
 						var templ_7745c5c3_Var7 string
 						templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(alarmEventIdentity(event))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 71, Col: 32}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 81, Col: 32}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 						if templ_7745c5c3_Err != nil {
@@ -159,9 +169,9 @@ func AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) templ
 						}
 						ctx = templ.InitializeContext(ctx)
 						var templ_7745c5c3_Var9 string
-						templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(event.AlarmType)
+						templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(alarmEventName(ctx, event))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 74, Col: 22}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 84, Col: 33}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 						if templ_7745c5c3_Err != nil {
@@ -188,7 +198,7 @@ func AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) templ
 						var templ_7745c5c3_Var11 string
 						templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(event.Machine + " " + event.State)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 77, Col: 40}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 87, Col: 40}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 						if templ_7745c5c3_Err != nil {
@@ -215,7 +225,7 @@ func AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) templ
 						var templ_7745c5c3_Var13 string
 						templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(event.Reason)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 80, Col: 19}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 90, Col: 19}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 						if templ_7745c5c3_Err != nil {
@@ -243,7 +253,7 @@ func AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) templ
 							var templ_7745c5c3_Var15 string
 							templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(display.Duration(ctx, *event.EndedAt-event.OccurredAt))
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 84, Col: 62}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 94, Col: 62}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
 							if templ_7745c5c3_Err != nil {
@@ -271,7 +281,7 @@ func AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) templ
 						var templ_7745c5c3_Var17 string
 						templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(alarmEventDetails(ctx, event))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 88, Col: 36}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `site_templ/site_data_templ/alarm_events.templ`, Line: 98, Col: 36}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 						if templ_7745c5c3_Err != nil {

@@ -183,7 +183,8 @@ func TestARecordedGenerationThatIsMissingIsRefused(t *testing.T) {
 	require.ErrorContains(t, sec.UseKeySets(generations[1:], security.KeySets{}), "KEY_SETS is not set")
 }
 
-// server_settings.key_sets_json reads as nothing recorded when {}, and ignores a field a later release adds
+// server_settings.key_sets_json reads as nothing recorded when {}, and ignores a field a later release adds, or one
+// that no release reads, as "migrations" is
 func TestParseKeySets(t *testing.T) {
 	record, err := security.ParseKeySets(`{}`)
 	require.NoError(t, err)
@@ -191,18 +192,14 @@ func TestParseKeySets(t *testing.T) {
 	record, err = security.ParseKeySets(`{"primary": "2027A", "replica": "KEY_SETS", "disabled": ["2026A"], "later": {"a": 1},
 		"migrations": {"2026A": {"secrets_done_at": 5, "backups_after": "sitea", "later": true}}}`)
 	require.NoError(t, err)
-	require.Equal(t, security.KeySets{Primary: "2027A", Replica: "KEY_SETS", Disabled: []string{"2026A"},
-		Migrations: map[string]security.KeySetMigration{"2026A": {SecretsDoneAt: 5, BackupsAfter: "sitea"}}}, record)
+	require.Equal(t, security.KeySets{Primary: "2027A", Replica: "KEY_SETS", Disabled: []string{"2026A"}}, record)
 	_, err = security.ParseKeySets(`not JSON`)
 	require.Error(t, err)
 
-	// The column's limit holds 16 generations with the longest names, each disabled and wholly migrated
-	full := security.KeySets{Primary: strings.Repeat("P", 32), Replica: strings.Repeat("R", 32), Migrations: map[string]security.KeySetMigration{}}
+	// The column's limit holds 16 generations with the longest names, each disabled
+	full := security.KeySets{Primary: strings.Repeat("P", 32), Replica: strings.Repeat("R", 32)}
 	for i := range 16 {
-		name := fmt.Sprintf("%032d", i)
-		full.Disabled = append(full.Disabled, name)
-		full.Migrations[name] = security.KeySetMigration{SecretsDoneAt: 253402300799999, BackupsAfter: strings.Repeat("s", 64),
-			BackupsDoneAt: 253402300799999, ReplicaDoneAt: 253402300799999, VerifiedAt: 253402300799999}
+		full.Disabled = append(full.Disabled, fmt.Sprintf("%032d", i))
 	}
 	encoded, err := json.Marshal(full)
 	require.NoError(t, err)

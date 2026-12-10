@@ -42,8 +42,6 @@
     1. P4: A Nightscout create still decodes each document two times: to its model, and again for its rows, to check
        its limits (`tableRows` in `nscollections/limits.go`). Make the rows of an entry and of a device status from
        the model, as making them does not change it
-    1. P4: An API v3 history with no change (`History` in `nscollections/collection.go`) still runs the query that
-       reads records by their IDs, with no IDs, which for treatments is the widest query of a site: return before it
 1. Register with Resend and PagerDuty and .p8 push notifications to test all.
 1. Accounts
     1. P4: Add the icons of SugarPixel, Dexcom and FreeStyle Libre to `server/assets/static/logos`, and put them on the right pages.
@@ -72,7 +70,7 @@
 ## Before Prod Deployment
 
 1. P3: Key generations: a move of stored secrets is in memory, so a restart ends it and the admin starts it again.
-       Start it again at the start, from `key_sets_json`'s `migrations`, if a roll of many sites needs it
+       Start it again at the start, from a record of how far it is, if a roll of many sites needs it
 1. P3: Keys page: show every site that has stored secrets to move in pages, and find one site. It lists the first 50
 1. P4: Key generations: stop using a generation (`disabled` in `key_sets_json`). Its variable is still kept forever
 1. P3: Roll the keys of the staging server one time with docs/deploy/roll_keys.md, as only tests have rolled keys
@@ -175,8 +173,7 @@
     1. P3: Alarm pushes in the identity's language (`settings.Language`)
     1. P3: Show an identity its own alarm transitions, with the pushes and why one was not sent: the Alarm Events page
        (`/data/alarm-events`) shows them only to an admin
-    1. P4: Alarm Events page: filter by identity, alarm, machine and state, page past the newest 1000 by date, and show
-       the alarm's name in the identity's language
+    1. P4: Alarm Events page: filter by identity, alarm, machine and state, and page past the newest 1000 by date
     1. P4: When the apps support it, clear an alarm's notification with a silent push, not a "cleared" one
     1. P4: Test pushes and Loop remote commands are sent once: send them again as alarm pushes are (`push.Retry`)
     1. P4: An FCM push whose OAuth token request gets no answer from Google is not sent again, as
