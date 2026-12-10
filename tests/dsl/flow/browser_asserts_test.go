@@ -311,6 +311,37 @@ func TestStatusAssertChecksThePageNotItsScripts(t *testing.T) {
 	require.NoError(t, (&BrowserAssertStatus{Code: http.StatusOK}).Execute(t, map[string]any{}, page, resps))
 }
 
+// A CLICK with an ASSERT_STATUS waits for the response of its htmx request, not for the first response of any kind:
+// an image the click loads is answered first, and is not a response ASSERT_STATUS checks
+func TestClickWaitsForItsStatusResponseAfterAnImage(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/pixel.png":
+			w.Header().Set("Content-Type", "image/png")
+		case "/slow":
+			// Longer than the wait every action has, as a request to a busy server takes
+			time.Sleep(400 * time.Millisecond)
+		default:
+			_, _ = w.Write([]byte(`<html><body><button id="save" onclick="new Image().src='/pixel.png'; fetch('/slow')">Save</button></body></html>`))
+		}
+	}))
+	t.Cleanup(server.Close)
+	pw, err := playwright.Run()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = pw.Stop() })
+	browser, err := pw.Chromium.Launch()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = browser.Close() })
+
+	page, err := browser.NewPage()
+	require.NoError(t, err)
+	_, err = page.Goto(server.URL, playwright.PageGotoOptions{WaitUntil: playwright.WaitUntilStateNetworkidle})
+	require.NoError(t, err)
+	click := &Click{Locator: "#save", Asserts: []BrowserAssert{&BrowserAssertStatus{Code: http.StatusOK}}}
+	_, err = click.Execute(t, page, map[string]any{})
+	require.NoError(t, err)
+}
+
 // An input typed into a key at a time takes as long as its keys do, however many there are: actionWait is for the
 // input to be ready, not for typing, which a busy runner can take longer than actionWait to do for a long value
 func TestInputTypesALongValueOnASlowRunner(t *testing.T) {

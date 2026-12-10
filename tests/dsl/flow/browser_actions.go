@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -246,6 +247,8 @@ func (r *Click) onLocator() bool {
 
 // clickEffects are what an action caused, captured from the browser for its asserts to check
 type clickEffects struct {
+	// captured guards responses, which the browser's events add to while the action waits for them
+	captured  sync.Mutex
 	responses []playwright.Response
 	newPages  []playwright.Page
 	// oldURL is the page's URL before the action and newURL after it, which differ when it went to a new URL
@@ -259,9 +262,20 @@ func watchEffects(page playwright.Page) *clickEffects {
 		e.newPages = append(e.newPages, p)
 	})
 	page.Context().On("response", func(resp playwright.Response) {
+		e.captured.Lock()
+		defer e.captured.Unlock()
 		e.responses = append(e.responses, resp)
 	})
 	return e
+}
+
+// hasStatusResponse is whether a response ASSERT_STATUS checks, a page's or htmx's, has been captured
+func (e *clickEffects) hasStatusResponse() bool {
+	e.captured.Lock()
+	defer e.captured.Unlock()
+	return slices.ContainsFunc(e.responses, func(resp playwright.Response) bool {
+		return statusResourceTypes[resp.Request().ResourceType()]
+	})
 }
 
 // perform does the one thing this action is for: a CLICK by default, or the action its fields ask for instead
@@ -308,8 +322,9 @@ func (r *Click) perform(page playwright.Page, locator playwright.Locator, ctx ma
 	return err
 }
 
-// waitForEffects waits until each effect the asserts check for has been captured: a response, a new page or a new
-// URL. On a busy CI runner this can take well over 50ms, so it keeps waiting, bounded, until they arrive.
+// waitForEffects waits until each effect the asserts check for has been captured: a page's or htmx's response, a new
+// page or a new URL. On a busy CI runner this can take well over 50ms, so it keeps waiting, bounded, until they
+// arrive. An image or a font is not the response waited for, as one can arrive before the action's own.
 func (r *Click) waitForEffects(page playwright.Page, e *clickEffects) {
 	time.Sleep(50 * time.Millisecond)
 	needsResponse, needsPage, needsURL := false, false, false
@@ -324,7 +339,7 @@ func (r *Click) waitForEffects(page playwright.Page, e *clickEffects) {
 		}
 	}
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline) &&
-		((needsResponse && len(e.responses) == 0) || (needsPage && len(e.newPages) == 0) || (needsURL && page.URL() == e.oldURL)); {
+		((needsResponse && !e.hasStatusResponse()) || (needsPage && len(e.newPages) == 0) || (needsURL && page.URL() == e.oldURL)); {
 		time.Sleep(20 * time.Millisecond)
 	}
 	e.newURL = page.URL()
