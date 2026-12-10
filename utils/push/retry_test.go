@@ -69,13 +69,14 @@ func TestRetryStops(t *testing.T) {
 	busy := &RetryError{Err: errors.New("busy")}
 	always := func(sent *int) func() error { return func() error { *sent++; return busy } }
 
+	// The push's time is long, so a slow runner does not take a send at once for one that waited until its time is over
 	sent, start := 0, time.Now()
-	timed, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	timed, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	attempts, err := Retry(timed, nil, []time.Duration{time.Hour}, always(&sent))
 	require.Equal(t, 1, attempts, "a wait that ends after the push's time is not waited")
 	require.Equal(t, busy, err)
-	require.Less(t, time.Since(start), 50*time.Millisecond)
+	require.Less(t, time.Since(start), time.Second)
 
 	sent = 0
 	timed, cancel = context.WithTimeout(t.Context(), 100*time.Millisecond)
