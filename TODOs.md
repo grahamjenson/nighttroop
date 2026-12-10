@@ -42,8 +42,6 @@
     1. P4: A Nightscout create still decodes each document two times: to its model, and again for its rows, to check
        its limits (`tableRows` in `nscollections/limits.go`). Make the rows of an entry and of a device status from
        the model, as making them does not change it
-    1. P4: An API v3 history with no change (`History` in `nscollections/collection.go`) still runs the query that
-       reads records by their IDs, with no IDs, which for treatments is the widest query of a site: return before it
 1. Register with Resend and PagerDuty and .p8 push notifications to test all.
 1. Accounts
     1. P4: Add the icons of SugarPixel, Dexcom and FreeStyle Libre to `server/assets/static/logos`, and put them on the right pages.

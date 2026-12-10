@@ -1,8 +1,10 @@
 package nscollections
 
 import (
+	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/sql/controldb"
@@ -90,6 +92,39 @@ func TestByKey(t *testing.T) {
 	stores, err := profiles.byKey(q, t.Context(), []string{"missing"}, true)
 	require.NoError(t, err)
 	require.Empty(t, stores)
+}
+
+// keyReadsCounted is the treatments, counting the queries that read records by their identifiers
+type keyReadsCounted struct {
+	TreatmentCollection
+	reads *int
+}
+
+func (c keyReadsCounted) GetModels(q *sitedb.Queries, ctx context.Context, ids []string, includeDeleted bool) ([]*sitedb.EventGroupsBundle, error) {
+	*c.reads++
+	return c.TreatmentCollection.GetModels(q, ctx, ids, includeDeleted)
+}
+
+// A history with no change, as most of a client's requests for it are, is empty and reads no record by its
+// identifier; one with a change reads them in one query
+func TestHistoryWithNoChangeReadsNoRecord(t *testing.T) {
+	siteContext := siteWithPages(t, 2)
+	reads := 0
+	treatments := NewCollection[nightscoutmodels.Treatment, sitedb.EventGroupsBundle](keyReadsCounted{
+		NewTreatmentCollection().(Collection[nightscoutmodels.Treatment, sitedb.EventGroupsBundle]).db.(TreatmentCollection), &reads})
+	future := time.Now().Add(time.Hour).UnixMilli()
+	for _, query := range []nsquery.Query{{Limit: 1000}, {Limit: 1000, HasFilters: true}} {
+		docs, herr := treatments.History(t.Context(), siteContext, future, query)
+		require.Nil(t, herr)
+		require.NotNil(t, docs, "an empty history is [], not null")
+		require.Empty(t, docs)
+	}
+	require.Zero(t, reads)
+
+	docs, herr := treatments.History(t.Context(), siteContext, 0, nsquery.Query{Limit: 1000})
+	require.Nil(t, herr)
+	require.Len(t, docs, 2)
+	require.Equal(t, 1, reads)
 }
 
 // A page of 1000 entries, device statuses and treatments AAPS reads, sorted by date and from API v3 history, each read by its
