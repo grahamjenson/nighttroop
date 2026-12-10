@@ -24,7 +24,9 @@ ASSERT_STATUS 200
 ASSERT_VISIBLE #site--alarm-events section.panel #site--alarm-events--table
 ASSERT_COUNT #site--alarm-events--table tbody tr[data-machine] 1
 ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text="admin"
-ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text="urgent_high"
+// The alarm has the name the banner gives it, not its code, which the row keeps as data
+ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"][data-alarm="urgent_high"] >> text="Urgent high"
+ASSERT_NOT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text="urgent_high"
 ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text="rule"
 ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text=/"rule":"last\(glucose\) > \$urgent_high"/
 ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text=/"urgent_high":/

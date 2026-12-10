@@ -2252,8 +2252,10 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
 - It is for a site's admins. Other identities do not see its tab (403 from the API).
 - It is at `/data/alarm-events`.
 - It lists the alarm and snooze transitions of every identity of the site in a table, the newest first.
-- Each row shows the time it started, the name of the identity, the alarm (example: `urgent_high`), the machine and
-  its state (example: `alarm alerting`, `snooze snoozed`), the reason, its duration, and the details.
+- Each row shows the time it started, the name of the identity, the alarm, the machine and its state (example:
+  `alarm alerting`, `snooze snoozed`), the reason, its duration, and the details.
+  - The alarm has the name the alarm banner gives it (example: "Urgent high"), in the language of the reader. As
+    JSON, `alarm_type` is its code (example: `urgent_high`).
   - A transition that is still open shows no duration.
   - The details are the rule and its values, the push and when it was sent, and the `until` of a snooze.
   - If the site no longer has the identity, the row shows the ID of the identity.
