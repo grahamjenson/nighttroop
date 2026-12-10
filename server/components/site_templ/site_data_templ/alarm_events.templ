@@ -9,6 +9,7 @@ import (
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/listpage"
 	"nighttroop.t1d.nz/server/components/pager"
+	"nighttroop.t1d.nz/server/components/site_templ"
 	"nighttroop.t1d.nz/server/components/ui/table"
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/i18n"
@@ -20,6 +21,15 @@ func alarmEventIdentity(event *sitemodels.AlarmEvent) string {
 		return fmt.Sprint(event.IdentityID)
 	}
 	return *event.IdentityName
+}
+
+// alarmEventName is the event's alarm as the site's pages name it, in the reader's language, or its code for an
+// alarm they do not name
+func alarmEventName(ctx context.Context, event *sitemodels.AlarmEvent) string {
+	if name := site_templ.AlarmName(ctx, event.AlarmType); name != "" {
+		return name
+	}
+	return event.AlarmType
 }
 
 // alarmDetails shows the <, > and & of an event's details, as its rule has, which JSON writes as codes
@@ -41,8 +51,8 @@ func alarmEventDetails(ctx context.Context, event *sitemodels.AlarmEvent) string
 }
 
 // AlarmEvents is one page of each state of the alarm and snooze machines of the site's identities, the newest first,
-// for its admins to look at: each as it was recorded, its alarm, machine, state and reason as the code names them,
-// how long it lasted, and its details
+// for its admins to look at: each as it was recorded, its alarm by its name, its machine, state and reason as the code
+// names them, how long it lasted, and its details
 templ AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) {
 	@listpage.Page(listpage.Props{
 		ID:          "site--alarm-events",
@@ -71,7 +81,7 @@ templ AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) {
 					{ alarmEventIdentity(event) }
 				}
 				@table.Cell() {
-					{ event.AlarmType }
+					{ alarmEventName(ctx, event) }
 				}
 				@table.Cell() {
 					{ event.Machine + " " + event.State }
