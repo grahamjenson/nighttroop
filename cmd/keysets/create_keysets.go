@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	"github.com/tink-crypto/tink-go/v2/aead"
 	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
 	"github.com/tink-crypto/tink-go/v2/jwt"
 	"github.com/tink-crypto/tink-go/v2/keyset"
 	"github.com/tink-crypto/tink-go/v2/mac"
+	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 	"github.com/tink-crypto/tink-go/v2/streamingaead"
 
 	"nighttroop.t1d.nz/utils/config"
@@ -31,79 +33,23 @@ func main() {
 		newGeneration(os.Args[1])
 		return
 	}
-	// 1. Create the handle
-	aesKS, err := createBase64AESGCMKeyset()
-	if err != nil {
-		log.Fatal(fmt.Errorf("failed to create AES-GCM keyset: %w", err))
+	// KEY_SETS is four key sets, in the order security.ReadGenerations reads them: encryption, file, JWT, MAC
+	keySets := []string{}
+	for _, template := range []*tinkpb.KeyTemplate{aead.AES256GCMKeyTemplate(), streamingaead.AES256GCMHKDF4KBKeyTemplate(),
+		jwt.HS256Template(), mac.HMACSHA256Tag256KeyTemplate()} {
+		handle, err := keyset.NewHandle(template)
+		if err != nil {
+			log.Fatal(fmt.Errorf("failed to create a keyset: %w", err))
+		}
+		written := new(bytes.Buffer)
+		if err := insecurecleartextkeyset.Write(handle, keyset.NewBinaryWriter(written)); err != nil {
+			log.Fatal(fmt.Errorf("failed to create a keyset: %w", err))
+		}
+		keySets = append(keySets, base64.RawStdEncoding.EncodeToString(written.Bytes()))
 	}
-
-	streamKS, err := createBase64StreamingAEADKeyset()
-	if err != nil {
-		log.Fatal(fmt.Errorf("failed to create streaming AEAD keyset: %w", err))
-	}
-
-	jwtKS, err := createBase64JWTKeyset()
-	if err != nil {
-		log.Fatal(fmt.Errorf("failed to create JWT keyset: %w", err))
-	}
-
-	macKS, err := createBase64MACKeyset()
-	if err != nil {
-		log.Fatal(fmt.Errorf("failed to create MAC keyset: %w", err))
-	}
-
-	if _, err := fmt.Printf("%s,%s,%s,%s", aesKS, streamKS, jwtKS, macKS); err != nil {
+	if _, err := fmt.Print(strings.Join(keySets, ",")); err != nil {
 		log.Fatal(fmt.Errorf("failed to write keysets: %w", err))
 	}
-}
-
-func createBase64StreamingAEADKeyset() (string, error) {
-	// 1. Create the handle
-	nkh, err := keyset.NewHandle(streamingaead.AES256GCMHKDF4KBKeyTemplate())
-	if err != nil {
-		return "", err
-	}
-	return base64AKeySet(nkh)
-}
-
-func createBase64AESGCMKeyset() (string, error) {
-	// 1. Create the handle
-	nkh, err := keyset.NewHandle(aead.AES256GCMKeyTemplate())
-	if err != nil {
-		return "", err
-	}
-
-	return base64AKeySet(nkh)
-}
-
-func createBase64JWTKeyset() (string, error) {
-	// 1. Create the handle
-	nkh, err := keyset.NewHandle(jwt.HS256Template())
-	if err != nil {
-		return "", err
-	}
-
-	return base64AKeySet(nkh)
-}
-
-func createBase64MACKeyset() (string, error) {
-	// 1. Create the handle
-	nkh, err := keyset.NewHandle(mac.HMACSHA256Tag256KeyTemplate())
-	if err != nil {
-		return "", err
-	}
-
-	return base64AKeySet(nkh)
-}
-func base64AKeySet(handle *keyset.Handle) (string, error) {
-	// 2. Export to Binary (for the Base64 string)
-	binBuf := new(bytes.Buffer)
-	binWr := keyset.NewBinaryWriter(binBuf)
-	if err := insecurecleartextkeyset.Write(handle, binWr); err != nil {
-		return "", err
-	}
-	keySetString := base64.RawStdEncoding.EncodeToString(binBuf.Bytes())
-	return keySetString, nil
 }
 
 // newGeneration prints the line that sets the generation with name, and on stderr what to do with it. It changes and
