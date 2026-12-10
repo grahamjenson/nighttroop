@@ -224,6 +224,11 @@ A check checks one site on each CPU core at a time.
 - The event handler only marks the site, and the time of a new reading. It does not block the publisher. Many marks
   make one check.
 - Thus a new reading, a new device status or a snooze changes the alarms at once.
+- A check reads the newest reading of each glucose. Readings within 60 seconds and 10 mg/dL are one glucose
+  (`glucose.CleanReadings`), and a summary shows the first of them. The check uses the newest of them
+  (`Clean.Newest`), so a sensor that reads each minute starts its alarm at each reading.
+- If two sources read one glucose, the check uses only the source that the summary keeps. A later reading of the
+  other source does not change the alarms. Thus a difference between two sensors is not a rise or a drop.
 - The event also signals `CheckAlarmsOfChanges`. Many signals during a check make one more check.
 - `CheckAlarmsOfNewReadings` checks the same sites if `CheckAlarmsOfChanges` does not run, as in the tests.
 - `CheckAlarms` changes the alarms that wait on time in at most 1 minute: a repeat, the end of a snooze, a rule that

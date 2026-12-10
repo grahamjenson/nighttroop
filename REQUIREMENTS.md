@@ -2102,6 +2102,15 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
     metrics that the rules ask of.
     - The series is of the past. A glucose reading or a device status with a time after now, from a clock that is
       ahead, is in the series at the time now.
+    - Readings from more than one source within 60 seconds and 10 mg/dL are one glucose. The series has the reading
+      of the source that the summary keeps.
+    - If that source reads again in the 60 seconds, the series has its newest reading. Thus the alarm of a new
+      reading starts at once, and does not wait for the next reading.
+      - Example: the urgent low is 70 mg/dL. A reading of 72 comes, then a reading of 68 after 30 seconds. The
+        urgent low starts at the reading of 68.
+      - Example: a sensor reads each minute. Each reading is in the series when it arrives.
+    - A reading of a source that is not kept does not change the series. Thus a difference between two sensors is
+      not a fast rise or a fast drop.
     - The device statuses of the series are those in its time. A device with none in its time has its newest
       status of the 24 hours before the series, at the start of the series.
     - The series looks for the status before it of at most 100 devices, the first by name. It reads one status of
