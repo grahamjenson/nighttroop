@@ -96,7 +96,7 @@ func TestMigrateSecrets(t *testing.T) {
 	third, err := s.controlDB.CreateSite(t.Context())
 	require.NoError(t, err)
 	secondID, thirdID := second.SiteDB.Subdomain, third.SiteDB.Subdomain
-	// Three control admins have emails that a generation the server does not have encrypted, as one removed too early.
+	// Three control admins have emails that a generation the server does not have encrypted, as one lost by mistake.
 	// control_identities.email_enc is the first column a move reads, and a move reads two secrets at a time.
 	lost := security.NewSecurityConfig("", consts.Test, s.config.HostName, false)
 	require.NoError(t, lost.UseKeySets(testutils.KeyGenerations(t, "2026A"), security.KeySets{Primary: "2026A"}))
@@ -265,11 +265,11 @@ func TestMigrateSecrets(t *testing.T) {
 	require.EqualValues(t, 100, keys.Control.Percent())
 	require.Zero(t, keys.UnreadableSecrets)
 
-	// 2027A is removed: 2028A reads every stored secret
+	// 2027A is lost by mistake: 2028A reads every stored secret
 	s.useKeySets("2028A")
 	s.backupsNotRead()
 	require.Equal(t, plaintexts, s.plaintexts())
-	s.works("2027A removed after the move")
+	s.works("2027A lost after the move")
 }
 
 // A promote during a move of stored secrets stops the move: it moves nothing more, and each secret is read, some

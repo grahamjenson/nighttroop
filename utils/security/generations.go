@@ -213,9 +213,9 @@ func ReadGenerations(keySetsRaw string, named map[string]string) ([]*Generation,
 }
 
 // KeySets is server_settings.key_sets_json: which generation of keys does each job that one generation does at a
-// time, and how far the move to a new generation is. {} is a server that never rolled its keys: KEY_SETS does all.
-// It is not in the environment, so adding a KEY_SET_<NAME> changes nothing until a control admin promotes it.
-// A field a later release adds is ignored by this one. The index key is not here: it is always KEY_SETS'.
+// time. {} is a server that never rolled its keys: KEY_SETS does all. It is not in the environment, so adding a
+// KEY_SET_<NAME> changes nothing until a control admin promotes it. A field a later release adds is ignored by this
+// one. The index key is not here: it is always KEY_SETS'.
 type KeySets struct {
 	// Primary is the generation that encrypts and signs; every generation decrypts and verifies. "" is KEY_SETS.
 	Primary string `json:"primary,omitempty"`
@@ -225,17 +225,6 @@ type KeySets struct {
 	// Disabled are the generations the server no longer uses. Their variables are kept for ever. One is not promoted.
 	// No release writes it yet.
 	Disabled []string `json:"disabled,omitempty"`
-	// Migrations is how far what each generation encrypted has moved to the primary. No release writes it yet.
-	Migrations map[string]KeySetMigration `json:"migrations,omitempty"`
-}
-
-// KeySetMigration is how far what one generation encrypted has moved to the primary generation, times in milliseconds
-type KeySetMigration struct {
-	SecretsDoneAt int64  `json:"secrets_done_at,omitempty"` // every stored secret is encrypted again
-	BackupsAfter  string `json:"backups_after,omitempty"`   // the last site whose backup is written again
-	BackupsDoneAt int64  `json:"backups_done_at,omitempty"` // every backup and archive is written again
-	ReplicaDoneAt int64  `json:"replica_done_at,omitempty"` // the control DB's replica is copied to the new key
-	VerifiedAt    int64  `json:"verified_at,omitempty"`     // nothing was found that only this generation reads
 }
 
 // KeyMigration is one move of stored secrets to the primary generation since the server started, which is also its
