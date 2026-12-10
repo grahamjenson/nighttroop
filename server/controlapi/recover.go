@@ -48,12 +48,16 @@ func POSTRecover(controlDB *db.ControlDB, cfg *config.ServerConfig) http.Handler
 		form, herr := apiutils.ExtractModelFromRequest[struct {
 			Email string `json:"email"`
 		}](httputils.GetContentType(r), r)
+		if herr != nil {
+			// A body that is empty or not read has no form
+			herr.Write(acceptType, w)
+			return
+		}
 		email := strings.TrimSpace(form.Email)
 		allowed, _ := httputils.ControlLoginAttemptsWithinRateLimit(cfg, r, recoverLimit+strings.ToLower(email))
 		switch {
 		case !cfg.EmailWorking():
 			herr = apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.control.email_off"))
-		case herr != nil:
 		case !mail.Address(email):
 			herr = apiutils.ErrBadBodyWithHint(i18n.NewError("errors.site.email_bad"))
 		case !allowed:

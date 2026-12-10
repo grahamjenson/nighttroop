@@ -80,6 +80,11 @@ func TestControlAdminRecoversTheirPasswordByTheirVerifiedEmail(t *testing.T) {
 	}
 	status, _ = call("POST", "/login/recover", "", `{"email": "sam"}`)
 	require.Equal(t, http.StatusBadRequest, status)
+	// A body that is empty, or has no field, is a bad request, not an error of the server
+	for _, body := range []string{"", "{}", "[]"} {
+		status, _ = call("POST", "/login/recover", "", body)
+		require.Equal(t, http.StatusBadRequest, status, body)
+	}
 
 	// Verified, it is sent a link, once an hour
 	verified, err := controlDB.Queries.VerifyControlIdentityEmail(t.Context(), controldb.VerifyControlIdentityEmailParams{ID: admin.ID, EmailEnc: &emailEnc})
