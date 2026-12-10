@@ -3719,6 +3719,14 @@ device statuses harder:
 - Past `REQUESTS_IN_FLIGHT_PER_CPU` requests at once and a `REQUESTS_BACKLOG_PER_CPU` queue (up to 5 seconds):
   503 at once, with `Retry-After`.
   - A quarter of each is kept for Nightscout API uploads.
+  - New glucose readings have a share before those: a `POST` to the Nightscout API `entries` (v1 or v3) of at most
+    16 KiB that gives its `Content-Length`.
+    - The share is `REQUESTS_IN_FLIGHT_PER_CPU` divided by 8 more requests at once, with a queue of
+      `REQUESTS_BACKLOG_PER_CPU` of its own.
+    - When bulk uploads (a backfill, treatments, device statuses) fill the uploads' share, another site's new reading
+      is stored at once.
+    - A site has one request in this share at a time. Its other uploads use the uploads' share.
+    - If this share and its queue are full, a new reading gets 503 with `Retry-After: 5`.
   - Never refused this way, known by route only: `/health`, `/socket.io/` and `/<section>/<collection>/events`.
   - Other requests with `Accept: text/event-stream` are still refused when busy, and time out after 30 seconds.
 - Each DB serves many reads at once. One slow read does not stop the others. Writes take turns and do not fail.
