@@ -20,9 +20,7 @@ import (
 	"nighttroop.t1d.nz/data/replica"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/utils/config"
-	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/s3utils"
-	"nighttroop.t1d.nz/utils/security"
 	"nighttroop.t1d.nz/utils/testutils"
 )
 
@@ -338,65 +336,4 @@ func sseS3(t *testing.T, cfg *config.ServerConfig) (*s3utils.S3Client, *atomic.I
 	t.Cleanup(server.Close)
 	cfg.S3URL = server.URL
 	return s3utils.NewS3Client(cfg), refused
-}
-
-// A restore of the control DB, by the server or by cmd/keysets/restore_replica.go, tries the replica key of each
-// generation of keys: the replica made with KEY_SETS' restores when another generation is there, and when another
-// is the replica generation, as the record of which one is in the control DB that is restored
-func TestRestoreTriesEachGenerationsReplicaKey(t *testing.T) {
-	cfg, _ := testutils.ReplicatedConfig(t)
-	cfg.Security = security.NewSecurityConfig("", consts.Test, cfg.HostName, false)
-	s3, refused := sseS3(t, cfg)
-	generations := testutils.KeyGenerations(t, "2027A")
-	control, err := controldb.NewDB(t.Context(), cfg)
-	require.NoError(t, err)
-	t.Cleanup(func() { control.Close() })
-	r := replica.New(cfg, s3)
-	replica.EncryptOverHTTP(r)
-	require.NoError(t, r.Start(t.Context(), control.Path))
-	_, err = control.Queries.CreateSite(t.Context(), controldb.CreateSiteParams{ID: "replicat", BackupKeyHash: "hash"})
-	require.NoError(t, err)
-	require.NoError(t, r.Close(context.Background()))
-
-	for name, record := range map[string]security.KeySets{"another generation is there": {}, "another is the replica generation": {Replica: "2027A"}} {
-		t.Run(name, func(t *testing.T) {
-			require.NoError(t, cfg.Security.UseKeySets(generations, record))
-			refusedBefore := refused.Load()
-			restored := filepath.Join(t.TempDir(), "controldb.sqlite")
-			found, err := r.Restore(t.Context(), restored)
-			require.NoError(t, err)
-			require.True(t, found)
-			db, err := controldb.OpenSqliteDB(restored, 0)
-			require.NoError(t, err)
-			defer db.Close()
-			_, err = controldb.New(db).GetSiteInAnyState(t.Context(), controldb.GetSiteInAnyStateParams{ID: "replicat"})
-			require.NoError(t, err)
-			require.Equal(t, record.Replica != "", refused.Load() > refusedBefore, "S3 refused the other generation's key first")
-		})
-	}
-}
-
-// A replica is encrypted with the key of the replica generation the control DB records, which the server knows only
-// once the control DB is open, after the replica is made
-func TestReplicaIsEncryptedWithTheRecordedGeneration(t *testing.T) {
-	cfg, _ := testutils.ReplicatedConfig(t)
-	cfg.Security = security.NewSecurityConfig("", consts.Test, cfg.HostName, false)
-	s3, refused := sseS3(t, cfg)
-	generations := testutils.KeyGenerations(t, "2027A")
-	require.NoError(t, cfg.Security.UseKeySets(generations, security.KeySets{}))
-	r := replica.New(cfg, s3)
-	replica.EncryptOverHTTP(r)
-	control, err := controldb.NewDB(t.Context(), cfg)
-	require.NoError(t, err)
-	t.Cleanup(func() { control.Close() })
-	require.NoError(t, cfg.Security.UseKeySets(generations, security.KeySets{Replica: "2027A"}))
-	require.NoError(t, r.Start(t.Context(), control.Path))
-	require.NoError(t, r.Close(context.Background()))
-
-	// KEY_SETS' key, tried first when nothing is recorded, is refused, and the generation's restores
-	require.NoError(t, cfg.Security.UseKeySets(generations, security.KeySets{}))
-	found, err := r.Restore(t.Context(), filepath.Join(t.TempDir(), "controldb.sqlite"))
-	require.NoError(t, err)
-	require.True(t, found)
-	require.Positive(t, refused.Load())
 }

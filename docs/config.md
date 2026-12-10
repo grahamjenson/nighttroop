@@ -99,6 +99,10 @@ The server keeps every request and response as a `Captured <method> <path>` log 
   the control DB records. If it records none, `KEY_SETS` is the primary.
 - The server does not start if a value cannot be read, or if the control DB records a generation that is not set.
 - To move to new keys, see [Roll the keys](deploy/roll_keys.md). Do not replace a value with new keys.
+- Keep `KEY_SETS` and every `KEY_SET_<NAME>` forever. Each one reads the backups, archives, replica and secrets
+  that it encrypted.
+- Each generation has its own control DB replica: `<host>/litestream/control` for `KEY_SETS`, and
+  `<host>/litestream/control-<NAME>` for `KEY_SET_<NAME>`.
 - **Caution:** Keep a copy in a safe place. Without the keys, no one can read the backups.
 
 ## Request load

@@ -26,6 +26,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - `KEY_SETS` is the first generation, in its four key set format. A server must have it.
   - Each `KEY_SET_<NAME>` variable, in the environment or the `.env` file, adds a generation. A set secret is never
     edited.
+  - `KEY_SETS` and each `KEY_SET_<NAME>` are kept forever. No doc or page tells the admin to remove one.
   - A `KEY_SET_<NAME>` has one key for each of the jobs `encryption`, `file`, `jwt` and `replica`. It has no `index`
     key.
   - `cmd/keysets/create_keysets.go` prints a new `KEY_SETS`. With a name, it prints the line `KEY_SET_<NAME>=<value>`
@@ -36,7 +37,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - A control admin changes the recorded primary on the Keys page (Control pages, Keys).
   - The index key makes the host MACs. It is always the MAC key of `KEY_SETS`.
   - The replica generation makes the SSE-C key of the control DB replica. It is the recorded one, or `KEY_SETS`.
-    A restore of the control DB, also by `cmd/keysets/restore_replica.go`, tries the replica key of each generation.
+    A start makes it the primary (Control DB replica).
   - With `KEY_SETS` only, each MAC, the replica key, and what the server decrypts are the same as before generations.
   - The server does not start, and names the variable, if:
     - a `KEY_SET_<NAME>` is set and `KEY_SETS` is not;
@@ -51,11 +52,12 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
     admin moves the stored secrets on the Keys page (Control pages, Keys).
   - Each start counts the stored secrets of each generation, by the first 6 characters of each ciphertext, and logs
     the counts.
-  - With an old and a new primary generation, and after the old one is removed: sign in, TOTP, connectors and pushes
-    work.
-  - A sign-in from before the primary changed works until its generation is removed. Then the person signs in again.
-  - A backup is read only while the generation that encrypted it is set.
-  - A Nightscout token works after its generation is removed, as a token and as its SHA1.
+  - With an old and a new primary generation: sign in, TOTP, connectors and pushes work.
+  - If a generation is lost by mistake:
+    - sign in, TOTP, connectors and pushes work for what a different generation encrypted;
+    - a sign-in that it signed does not work. The person signs in again;
+    - a backup, an archive and a control DB replica that it encrypted are not read until it is set again;
+    - a Nightscout token works, as a token and as its SHA1.
   - If a stored secret has the key of no generation, the start pages the admin with an SMS and names each secret
     (column, site, row, connector). The secret is not changed. When its generation is set again, it works.
 - If the jobs DB or the logs DB does not open, the server removes it, makes an empty one, logs an error, and starts.
@@ -666,19 +668,23 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
     generation, and the first 6 characters of the stored secrets that its encryption key encrypts.
   - The page and its JSON show no key.
   - With `KEY_SETS` only, the page says that there is nothing to promote, and names `docs/deploy/roll_keys.md`.
-  - With more than one generation, the page says what a promote does and how to undo it.
+  - With more than one generation, the page says what a promote does, how to undo it, and to keep the variable of
+    every generation forever.
+  - If the replica generation is not the primary, the page says that the replica moves to the primary when the
+    server next starts. If not, the page does not show this line.
 - An admin sees **Promote** on each generation that is not the primary and not disabled.
   - Promote asks to confirm. Cancel changes nothing.
   - After the confirm, the generation is the primary immediately, with no restart. A toast says so.
   - The control DB records it (`server_settings.key_sets_json`, `updated_by_identity_name`). The other fields of
-    the record, also the replica generation, do not change.
+    the record, also the replica generation, do not change. The next start moves the replica.
   - A `Generation of keys promoted` event has the admin, the old primary and the new primary. One log line has the
     same.
 - After a promote:
   - a saved secret has the prefix of the new primary. A stored secret from before is not changed and still decrypts;
   - a sign-in has a JWT that the new primary signs. A sign-in and a report link from before still work;
-  - a backup is encrypted with the file key of the new primary. A backup from before is still read;
-  - the replica key and the host MACs do not change;
+  - a backup or an archive that is written is encrypted with the file key of the new primary. No action writes an
+    old backup or archive again: it stays with its generation and is still read;
+  - the replica key and the host MACs do not change. The replica moves at the next start;
   - no admin or identity is signed out.
 - A promote of the generation that was the primary before undoes it. All that was made between the two still works.
 - A promote during requests fails no request: each request uses one primary from start to end.
@@ -717,6 +723,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - A promote during a move stops the move. Each secret stays readable. The page says that the move stopped.
   - A restart ends a move. Each secret stays readable. The admin starts the move again.
   - A read only admin is refused (403) and sees no **Migrate**.
+  - **Migrate** on a site that does not exist, or is deleted, is not found (404) and starts no move.
 - After all three moves, with no secret that no generation decrypts, each percent is 100.
 
 ### Site banners
@@ -3297,6 +3304,20 @@ With `S3_URL`:
   - Its last writes are sent when the server stops.
 - Over HTTPS, S3 encrypts the replica with SSE-C, with a key made from the replica key of the replica generation of
   keys: the MAC key set of `KEY_SETS`, unless the control DB records a different generation.
+- Each generation of keys has its own replica: `KEY_SETS` at `<host>/litestream/control`, and `KEY_SET_<NAME>` at
+  `<host>/litestream/control-<NAME>`. A server that never promotes a generation has the same path and key as before.
+- A start whose primary generation is not the recorded replica generation moves the replica, with no admin action:
+  - it deletes the old files at the primary's path, and removes Litestream's files next to the control DB;
+  - it sends the full control DB to the primary's path, with the primary's key, before the server serves;
+  - then it records the primary as the replica generation, and logs the move.
+  - It does not change the replica of the generation before.
+  - A promote back, then a start, moves the replica back the same way.
+- If the server stops during a move, a replica always restores:
+  - before the full control DB is at the new path, the record is unchanged and the replica before restores;
+  - after that and before the record, the new replica restores. The next start moves the replica again.
+- If S3 fails during a move, the start continues with S3 off, and pages the admin.
+- A restore needs only the environment: it reads the replica of each generation that is set, restores the one that
+  was written last, and logs its generation. If that one does not restore, it tries the one before.
 - Production and staging refuse an `S3_URL` that is not `https://`.
 - A start with no `data/db/controldb.sqlite` restores it from the replica; with no replica, it starts a new server.
 - The start logs which it does: keeps the control DB there, restores it from the replica, or starts a new one, as

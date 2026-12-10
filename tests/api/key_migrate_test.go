@@ -185,6 +185,11 @@ func TestMigrateSecrets(t *testing.T) {
 		s.controlDB.KeyMigration.Store(nil)
 	}
 
+	// A site that is not there is not found, and starts no move
+	status, body := s.control(consts.ControlRoleAdmin, admin, http.MethodPost, "/keys/migrate/sites/nosuchsi")
+	require.Equal(t, http.StatusNotFound, status, body)
+	require.Nil(t, s.controlDB.KeyMigration.Load())
+
 	// Migrate on one site moves that site's secrets, and no other
 	require.Equal(t, security.KeyMigration{By: admin, Scope: "site", Site: secondID, From: "2027A", To: "2028A", Moved: int(inSecond), Sites: 1, SitesDone: 1},
 		s.migrate("/keys/migrate/sites/"+secondID))
