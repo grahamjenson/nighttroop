@@ -4,3 +4,6 @@ package replica
 func EncryptOverHTTP(r *Replica) {
 	r.encrypted = true
 }
+
+// ClientOf is the Litestream S3 client of the replica a generation of keys makes
+var ClientOf = clientOf

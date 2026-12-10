@@ -104,16 +104,18 @@ func TestTwoGenerations(t *testing.T) {
 	require.True(t, strings.HasPrefix(fromPromoted.ciphertext, promoted.PrimaryKeyPrefix()))
 	require.Len(t, fromPromoted.ciphertext, len(fromFirst.ciphertext), "a ciphertext is as long with any key, so it fits its column")
 
-	// The replica key moves only with the record of the replica generation, and a restore still has the one before
+	// The replica key moves only with the record of the replica generation, and each generation still makes its own
 	moved := keys(t, security.KeySets{Primary: "2027A", Replica: "2027A"}, generations...)
-	movedKeys, err := moved.ReplicaKeys("control")
+	movedKey, err := moved.ReplicaKey("control")
 	require.NoError(t, err)
-	require.Len(t, movedKeys, 2)
-	require.NotEqual(t, fromFirst.replicaKey, movedKeys[0])
-	require.Equal(t, fromFirst.replicaKey, movedKeys[1])
-	addedKeys, err := added.ReplicaKeys("control")
-	require.NoError(t, err)
-	require.Equal(t, []string{movedKeys[1], movedKeys[0]}, addedKeys, "the replica generation's key is first")
+	require.NotEqual(t, fromFirst.replicaKey, movedKey)
+	ownKeys := []string{}
+	for _, generation := range generations {
+		key, err := generation.ReplicaKey("control")
+		require.NoError(t, err)
+		ownKeys = append(ownKeys, key)
+	}
+	require.Equal(t, []string{fromFirst.replicaKey, movedKey}, ownKeys)
 	require.Equal(t, fromFirst.mac, makeWith(t, moved).mac)
 }
 

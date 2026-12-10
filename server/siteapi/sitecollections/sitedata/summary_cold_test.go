@@ -25,6 +25,10 @@ func TestSummaryDayFromColdDays(t *testing.T) {
 	// The local day that started 4 midnights ago in Auckland is in two UTC days, both over
 	now := time.Now().In(auckland)
 	day := time.Date(now.Year(), now.Month(), now.Day()-4, 0, 0, 0, 0, auckland)
+	// The day the clocks change is 23 or 25 hours, with fewer or more readings than the counts below: the day before it
+	for day.AddDate(0, 0, 1).Sub(day) != 24*time.Hour {
+		day = day.AddDate(0, 0, -1)
+	}
 	date := day.Format(time.DateOnly)
 	at := func(hour, minute int) int64 {
 		return day.Add(time.Duration(hour)*time.Hour + time.Duration(minute)*time.Minute).UnixMilli()

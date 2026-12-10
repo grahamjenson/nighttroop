@@ -72,6 +72,33 @@ func (db *ControlDB) LoadKeySets(ctx context.Context) error {
 	return sec.UseKeySets(sec.Generations(), record)
 }
 
+// recordReplicaKeySet records the generation with name as the one the control DB's replica is made with, and uses it
+func (db *ControlDB) recordReplicaKeySet(ctx context.Context, name string) error {
+	db.keySetsLock.Lock()
+	defer db.keySetsLock.Unlock()
+	generations, _, recorded := db.ServerConfig.Security.InUse()
+	if name == "" || name == recorded.Name {
+		return nil
+	}
+	settings, err := db.Queries.GetServerSettings(ctx)
+	if err != nil {
+		return err
+	}
+	record, err := security.ParseKeySets(settings.KeySetsJson)
+	if err != nil {
+		return err
+	}
+	record.Replica = name
+	raw, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	if err := db.Queries.UpdateKeySets(ctx, controldb.UpdateKeySetsParams{KeySetsJson: string(raw), UpdatedByIdentityName: settings.UpdatedByIdentityName}); err != nil {
+		return err
+	}
+	return db.ServerConfig.Security.UseKeySets(generations, record)
+}
+
 // Why PromoteKeySet refuses a generation of keys
 var (
 	ErrKeySetNotLoaded = errors.New("the server has no generation of keys with that name")
@@ -81,7 +108,8 @@ var (
 
 // PromoteKeySet makes the generation of keys with name, one the server has, the primary: new secrets, backups and
 // sign ins use it at once, and each generation still reads what it made. It changes nothing else of the record, so the
-// replica generation stays, and is the primary before. It is undone by promoting that one again.
+// replica generation stays until the next start moves the replica to the primary (Replicate). It is undone by
+// promoting the one before again.
 //
 // The record is written first, then the server uses it. The record is what the next start uses, so the server never
 // encrypts with a primary that a restart would take back. A server that stops between the two has lost nothing: it

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/benbjohnson/litestream/s3"
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/s3utils"
+	"nighttroop.t1d.nz/utils/security"
 )
 
 // Name is the name of the control DB's replica, under the bucket's replica prefix
@@ -32,8 +34,11 @@ type Replica struct {
 	mu    sync.Mutex
 	store *litestream.Store
 	path  string
-	// location is where the replica is in S3, which the control DB it is of keeps beside it, see Owns
+	// location is where the replica is in S3, which the control DB it is of keeps beside it, see Owns. It is KEY_SETS'
+	// path whichever generation makes the replica, so a move to another generation's path keeps the DB the replica's.
 	location string
+	// generation is the generation of keys the replica is made with, once it has started
+	generation string
 }
 
 // New is the replica of the control DB in the server's S3 bucket, or nil when S3 is off. Over HTTPS S3 encrypts it
@@ -46,8 +51,7 @@ func New(cfg *config.ServerConfig, bucket *s3utils.S3Client) *Replica {
 	if !encrypted {
 		slog.Warn("S3_URL is not HTTPS, so the control DB's replica is not encrypted")
 	}
-	client := Client(cfg, bucket, false)
-	return &Replica{cfg: cfg, bucket: bucket, encrypted: encrypted, location: client.Endpoint + "/" + client.Bucket + "/" + client.Path}
+	return &Replica{cfg: cfg, bucket: bucket, encrypted: encrypted, location: bucket.Endpoint + "/" + bucket.Bucket + "/" + bucket.ReplicaPrefix() + Name}
 }
 
 // ownerFile is the file beside the control DB at path that names the replica it was restored from or replicates to
@@ -133,54 +137,62 @@ func (r *Replica) RestoreOver(ctx context.Context, path string) (bool, error) {
 	return true, os.RemoveAll(litestream.NewDB(path).MetaPath())
 }
 
-// Client is the Litestream S3 client of the control DB's replica, encrypted with its key when encrypted
+// Client is the Litestream S3 client of the control DB's replica that the recorded replica generation makes
 func Client(cfg *config.ServerConfig, bucket *s3utils.S3Client, encrypted bool) *s3.ReplicaClient {
-	if !encrypted {
-		return clientWithKey(bucket, "")
-	}
-	key, err := cfg.Security.ReplicaKey(Name)
-	if err != nil {
-		// Not a key, so the client refuses to start rather than replicate unencrypted
-		slog.Error("Cannot make the replica's key", "error", err)
-		key = "none"
-	}
-	return clientWithKey(bucket, key)
+	_, _, recorded := cfg.Security.InUse()
+	return clientOf(bucket, recorded, encrypted)
 }
 
-// clientWithKey is the Litestream S3 client of the control DB's replica, which S3 encrypts with the SSE-C key, if any
-func clientWithKey(bucket *s3utils.S3Client, key string) *s3.ReplicaClient {
+// clientOf is the Litestream S3 client of the replica the generation makes, which S3 encrypts with the generation's
+// SSE-C key when encrypted. KEY_SETS' is at the replica's path, and each other generation's at that path with
+// "-<name>": a restore reads a path with one key, so two generations never write to one path.
+func clientOf(bucket *s3utils.S3Client, generation *security.Generation, encrypted bool) *s3.ReplicaClient {
 	client := s3.NewReplicaClient()
 	client.AccessKeyID, client.SecretAccessKey = bucket.AccessKeyID, bucket.SecretAccessKey
 	client.Bucket, client.Region, client.Endpoint, client.ForcePathStyle = bucket.Bucket, bucket.Region, bucket.Endpoint, bucket.ForcePathStyle
 	client.Path = bucket.ReplicaPrefix() + Name
-	if key != "" {
+	if generation.Name != security.FirstGeneration {
+		client.Path += "-" + generation.Name
+	}
+	if encrypted {
+		key, err := generation.ReplicaKey(Name)
+		if err != nil {
+			// Not a key, so the client refuses to start rather than replicate unencrypted
+			slog.Error("Cannot make the replica's key", "error", err)
+			key = "none"
+		}
 		client.SSECustomerAlgorithm, client.SSECustomerKey = "AES256", key
 	}
 	return client
 }
 
-// restoreClients are the clients a restore tries in turn: one for each generation of keys' replica key, the replica
-// generation's first. Which generation encrypts the replica is recorded in the control DB, which is not here yet.
-func (r *Replica) restoreClients() ([]*s3.ReplicaClient, error) {
-	if !r.encrypted {
-		return []*s3.ReplicaClient{clientWithKey(r.bucket, "")}, nil
+// Generation is the generation of keys the replica is made with since Start, or "" when nothing is replicated
+func (r *Replica) Generation() string {
+	if r == nil {
+		return ""
 	}
-	keys, err := r.cfg.Security.ReplicaKeys(Name)
-	clients := []*s3.ReplicaClient{}
-	for _, key := range keys {
-		clients = append(clients, clientWithKey(r.bucket, key))
-	}
-	return clients, err
+	return r.generation
 }
 
-// Start replicates the control DB at path with Litestream's defaults: its writes are sent within a second
+// Start replicates the control DB at path with Litestream's defaults: its writes are sent within a second. The
+// replica is made with the primary generation of keys. When that is not the generation the control DB records, the
+// replica moves: what an earlier time left at the primary's path and beside the DB is removed, so Litestream sends the
+// whole DB, and Start returns once that is in S3. The recorded generation's replica is not touched, so it restores
+// until then. The caller then records the generation (db.Replicate).
 func (r *Replica) Start(ctx context.Context, path string) error {
 	if r == nil {
 		return nil
 	}
 	db := litestream.NewDB(path)
-	// Made now, not with the replica: the control DB is open, so the keys are those it records (db.LoadKeySets)
-	db.Replica = litestream.NewReplicaWithClient(db, Client(r.cfg, r.bucket, r.encrypted))
+	// Read now, not with the replica: the control DB is open, so the keys are those it records (db.LoadKeySets)
+	_, primary, recorded := r.cfg.Security.InUse()
+	client := clientOf(r.bucket, primary, r.encrypted)
+	if primary != recorded {
+		if err := errors.Join(client.DeleteAll(ctx), os.RemoveAll(db.MetaPath())); err != nil {
+			return fmt.Errorf("cannot move the replica to the generation %s: %w", primary.Name, err)
+		}
+	}
+	db.Replica = litestream.NewReplicaWithClient(db, client)
 	if err := r.own(path); err != nil {
 		return err
 	}
@@ -188,7 +200,22 @@ func (r *Replica) Start(ctx context.Context, path string) error {
 	// Litestream logs each second's sync, and each compaction, so only its warnings and errors are kept
 	r.store.Logger = slog.New(warnings{slog.Default().Handler()}).With(litestream.LogKeySystem, litestream.LogSystemStore)
 	db.SetLogger(r.store.Logger.With(litestream.LogKeyDB, filepath.Base(path)))
-	return r.store.Open(ctx)
+	if err := r.store.Open(ctx); err != nil {
+		return err
+	}
+	if primary != recorded {
+		sent, err := r.store.SyncDB(ctx, path, true)
+		if err == nil && sent.ReplicatedTXID == 0 {
+			err = errors.New("its first snapshot is not in S3")
+		}
+		if err != nil {
+			r.Abandon()
+			return fmt.Errorf("cannot move the replica to the generation %s: %w", primary.Name, err)
+		}
+		slog.Info("Control DB's replica moved to the primary generation of keys", "from", recorded.Name, "to", primary.Name, "path", client.Path)
+	}
+	r.generation = primary.Name
+	return nil
 }
 
 // warnings passes on only the logs of handler that are warnings or errors
@@ -263,22 +290,39 @@ func (r *Replica) Restore(ctx context.Context, path string) (bool, error) {
 	defer cancel()
 	opt := litestream.NewRestoreOptions()
 	opt.OutputPath = path
-	clients, err := r.restoreClients()
-	if err != nil {
-		return false, err
+	// The record of which generation makes the replica is in the control DB, which is not here. So each generation's
+	// replica is looked for, and the one written to last is restored: only one is written to at a time.
+	type made struct {
+		generation string
+		replica    *litestream.Replica
+		updated    time.Time
 	}
-	// S3 lists a replica with any key, and sends its files only with the key that encrypted them
+	replicas := []made{}
+	for _, generation := range r.cfg.Security.Generations() {
+		replica := litestream.NewReplicaWithClient(nil, clientOf(r.bucket, generation, r.encrypted))
+		_, updated, err := replica.TimeBounds(ctx)
+		if err != nil {
+			return false, err
+		}
+		if !updated.IsZero() {
+			replicas = append(replicas, made{generation.Name, replica, updated})
+		}
+	}
+	slices.SortStableFunc(replicas, func(a, b made) int { return b.updated.Compare(a.updated) })
 	failed := []error{}
-	for _, client := range clients {
-		err := litestream.NewReplicaWithClient(nil, client).Restore(ctx, opt)
+	for _, newest := range replicas {
+		err := newest.replica.Restore(ctx, opt)
 		if errors.Is(err, litestream.ErrTxNotAvailable) || errors.Is(err, litestream.ErrNoSnapshots) {
-			return false, nil
+			continue
 		}
-		if err == nil {
-			err = r.own(path)
-			return err == nil, err
+		if err != nil {
+			slog.Warn("Control DB's replica does not restore, so the one before it is tried", "generation", newest.generation, "error", err)
+			failed = append(failed, fmt.Errorf("the replica of the generation %s: %w", newest.generation, err))
+			continue
 		}
-		failed = append(failed, err)
+		slog.Info("Control DB restored from the replica written to last", "generation", newest.generation, "updated", newest.updated, "replicas", len(replicas))
+		err = r.own(path)
+		return err == nil, err
 	}
 	return false, errors.Join(failed...)
 }

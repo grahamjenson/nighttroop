@@ -83,8 +83,24 @@ CLICK #siteEventsTable tbody tr >> nth=0
 ASSERT_VISIBLE #site--event--identity-id
 ASSERT_VISIBLE #site--event--details dd >> text=admin >> nth=0
 SCREENSHOT event_identity
+SAVE_TEXT #site--event--identity-id admin_id
 CLICK #site--event--details--close
 ASSERT_NOT_VISIBLE #site--event--details
+// The Identity ID box narrows the events to that identity's, keeping the type chosen. The site's creation is of no
+// identity, and no identity has an ID that is not a number
+INPUT #site--events--filter--identity-id {{ .admin_id }}
+CLICK #site--events--filter--submit
+ASSERT_VISIBLE #siteEventsTable td >> text=Signed in >> nth=0
+ASSERT_TEXT_EQUALS #site--events--filter--identity-id {{ .admin_id }}
+INPUT #site--events--filter--type site_created
+CLICK #site--events--filter--submit
+ASSERT_TEXT_VISIBLE No events here.
+SCREENSHOT events_identity
+INPUT #site--events--filter--identity-id nobody
+CLICK #site--events--filter--submit
+ASSERT_TEXT_VISIBLE No events here.
+CLICK #site--events--filter--clear
+ASSERT_VISIBLE #site--events--filter--identity-id:not([value])
 INPUT #site--events--filter--type site_created
 CLICK #site--events--filter--submit
 ASSERT_VISIBLE #siteEventsTable td >> text=Site created >> nth=0

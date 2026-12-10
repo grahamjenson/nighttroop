@@ -12,7 +12,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/utils/config"
+	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/s3utils"
+	"nighttroop.t1d.nz/utils/security"
 )
 
 // Only Litestream's warnings and errors are logged, with the attributes and groups they are given
@@ -42,6 +44,7 @@ func TestRestoreTimesOut(t *testing.T) {
 
 	cfg := &config.ServerConfig{S3URL: stalled.URL, S3Bucket: "bucket", HostName: "nighttroop.test", S3AccessKeyID: "key", S3AccessSecretKey: "secret"}
 	cfg.Status.S3Working = true
+	cfg.Security = security.NewSecurityConfig(security.DevKeySets, consts.Test, cfg.HostName, false)
 	r := New(cfg, s3utils.NewS3Client(cfg))
 	started := time.Now()
 	found, err := r.Restore(context.Background(), filepath.Join(t.TempDir(), "controldb.sqlite"))

@@ -2,6 +2,7 @@ package controlapi
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -107,12 +108,23 @@ func PromoteKeySetHandler(w http.ResponseWriter, r *http.Request) {
 
 // MigrateSecretsHandler starts a move of stored secrets to the primary generation of keys (db.MigrateSecrets): those
 // of no site, of the site in the path, or of each site, as the scope says. It is the Keys page, which shows how far
-// the move is. Only admins can, and only one move runs at a time.
+// the move is. Only admins can, only one move runs at a time, and a site that is not there, or is deleted, is not found.
 func MigrateSecretsHandler(scope string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		controlContext := httputils.GetControlContext(r.Context())
-		err := controlContext.ControlDB.MigrateSecrets(r.Context(), controlContext.IdentityModel.Name, scope, chi.URLParam(r, "id"))
+		controlContext, id := httputils.GetControlContext(r.Context()), chi.URLParam(r, "id")
+		var err error
+		if scope == db.MigrateSite {
+			var site *controldb.Site
+			if site, err = controlContext.ControlDB.Queries.GetSiteInAnyState(r.Context(), controldb.GetSiteInAnyStateParams{ID: id}); err == nil && site.State == "deleted" {
+				err = sql.ErrNoRows
+			}
+		}
+		if err == nil {
+			err = controlContext.ControlDB.MigrateSecrets(r.Context(), controlContext.IdentityModel.Name, scope, id)
+		}
 		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			controlcollections.WriteError(w, r, httputils.GetAcceptType(r), apiutils.ErrNotFound)
 		case errors.Is(err, db.ErrKeyMigrationRunning):
 			controlcollections.WriteError(w, r, httputils.GetAcceptType(r), apiutils.ErrBadBodyWithHint(i18n.NewError("errors.control.key_migration_running")))
 		case err != nil:

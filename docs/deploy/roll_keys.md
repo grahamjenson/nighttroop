@@ -4,10 +4,16 @@ A **generation** is one set of keys that are made together. `KEY_SETS` is the fi
 and most servers never have a different one. To roll the keys, you add a generation as a new secret,
 `KEY_SET_<NAME>`. You never edit a secret that is set.
 
-A roll has four stages: add a generation, promote it, migrate to it, then verify and deprecate the old one.
+A roll has three stages:
 
-**Warning:** Do not remove a generation that is or was the primary. This release migrates the stored secrets only:
-backups, archives and the control DB replica still need the old generation.
+1. [Add a generation](#add-a-generation-on-flyio).
+2. [Promote it](#promote-a-generation).
+3. [Migrate the stored secrets](#migrate-the-stored-secrets). This stage is optional.
+
+The control DB replica and the backups [follow by themselves](#the-replica-and-the-backups-follow).
+
+**Warning:** Keep every `KEY_SET_<NAME>` and `KEY_SETS` forever, on the server and in the password manager. Each
+generation is the only one that reads the backups, archives, replica files and secrets that it encrypted.
 
 ## Generations
 
@@ -30,14 +36,14 @@ example `2027A`. The server reads at most 16 `KEY_SET_<NAME>` variables.
 | `file` | Backups and archives of sites in S3 | The primary encrypts. Each generation decrypts. |
 | `jwt` | Sign-ins | The primary signs. Each generation verifies. |
 | `index` | Nightscout host MACs (`site_connectors.url_host_mac`) | Always `KEY_SETS`. It never moves, because a stored MAC cannot be made again without the host. |
-| `replica` | The SSE-C key of the control DB replica in S3 | The replica generation. A restore tries the key of each generation. |
+| `replica` | The SSE-C key of the control DB replica in S3 | The replica generation. Each start makes it the primary. |
 
 - The **primary** generation and the **replica** generation are not in the environment. The control DB records them
   (`server_settings.key_sets_json`).
 - If the control DB records none, `KEY_SETS` is both. Thus a new `KEY_SET_<NAME>` never makes itself the primary,
   whatever its name.
 - A control admin changes the primary generation on the **Keys** page ([Promote a generation](#promote-a-generation)).
-  No page changes the replica generation yet.
+- The server changes the replica generation to the primary when it starts.
 
 ## Add a generation on Fly.io
 
@@ -66,9 +72,6 @@ example `2027A`. The server reads at most 16 `KEY_SET_<NAME>` variables.
 
    Check: the line shows `generations="[KEY_SETS 2027A]"` and `primary=KEY_SETS`.
 5. Do the [checks](#checks).
-
-**Warning:** Keep each generation's entry while a backup or a secret that it encrypted exists. If a generation is
-lost, nothing can read them.
 
 If `KEY_SETS` and each `KEY_SET_<NAME>` of the server are in your environment, step 1 also makes sure that the new
 keys do not have the Tink key ID of a key that the server has.
@@ -100,7 +103,7 @@ A promote makes one generation the primary. The server does not restart, and no 
 | A sign-in, and a new report link | Signs it with the new primary |
 | A stored secret, a backup and an archive from before | Reads each with the generation that encrypted it. Does not change them. |
 | A sign-in and a report link from before | Accepts them |
-| The control DB replica | No change. **Replica key** stays in the row of the replica generation. |
+| The control DB replica | No change until the next start. The page says that the replica moves then. |
 | Nightscout host MACs | No change. `KEY_SETS` always makes them. |
 
 - The **Stored secrets start with** column shows the first 6 characters of each ciphertext that the generation
@@ -134,8 +137,7 @@ moves the secrets of a different group.
 10. Wait until the page shows `The last move ended` and the top line shows 100%.
 11. Do the [checks](#checks).
 
-**Warning:** Do not remove the old `KEY_SET_<NAME>` after a migrate. Backups, archives and the control DB replica
-still need it.
+A migrate is optional: each generation is kept, so each stored secret stays readable without it.
 
 - A move changes only ciphertexts. No person is signed out, and a verified email stays verified.
 - A move encrypts 100 secrets, then waits 1 second. Thus 5000 sites take about 90 minutes.
@@ -148,20 +150,49 @@ still need it.
 | --- | --- | --- |
 | The server restarts during a move | The move ends. Each secret stays readable. The page shows a percent below 100. | Select the action again. |
 | A promote during a move | The move stops. The page shows `The last move stopped`. Each secret stays readable. | Select the action again. It moves to the new primary. |
-| The page shows `No generation of keys decrypts ...` | Those secrets are not moved. The percent stays below 100. | Set the `KEY_SET_<NAME>` that has their key again. Then migrate again. |
+| The page shows `No generation of keys decrypts ...` | A generation was lost by mistake. Those secrets are not moved. The percent stays below 100. | Set the `KEY_SET_<NAME>` that has their key again. Then migrate again. |
 | A second move is started while one runs | Refused (400). Nothing changes. | Wait until the first move ends. |
 | A read only admin sends a migrate | Refused (403). Nothing changes. | Sign in as an admin. |
+
+## The replica and the backups follow
+
+No action moves the control DB replica or a backup.
+
+| Data | What the server does |
+| --- | --- |
+| The control DB replica | At each start, if the primary is not the replica generation, the server moves the replica to the primary. |
+| A site backup | Each new backup is encrypted with the primary. It replaces the backup of that site in S3. |
+| An archive of a site | An archive that is written after the promote is encrypted with the primary. |
+| A backup or archive from before the promote | It stays with the generation that wrote it. This is correct, because each generation is kept. |
+
+The move of the replica at a start:
+
+1. The server deletes the old files at the path of the primary, if a replica was there before.
+2. It sends the full control DB to that path, with the SSE-C key of the primary.
+3. It records the primary as the replica generation. The log has the line
+   `Control DB's replica moved to the primary generation of keys`.
+
+- The replica of `KEY_SETS` is at `<host>/litestream/control`. The replica of a `KEY_SET_<NAME>` is at
+  `<host>/litestream/control-<NAME>`.
+- The server does not change the replica of the old generation. It stays in S3.
+- A restore reads the replica of each generation that is set, and restores the one that was written last. The log
+  has the line `Control DB restored from the replica written to last`, with the generation.
+- `go run cmd/keysets/restore_replica.go <path>` does the same restore. It needs `KEY_SETS` and each
+  `KEY_SET_<NAME>`, and no control DB.
+
+| If the server stops | Result | Fix |
+| --- | --- | --- |
+| Before the full control DB is in S3 at the new path | The record does not change. The replica of the old generation restores. | None. The next start moves the replica again. |
+| After that, before the record | The two replicas restore. A restore uses the new one. | None. The next start moves the replica again. |
+| S3 fails during the move | Start with S3 off: `The control DB's replication could not start`. SMS to the admin. | Start the server again when S3 works. |
 
 ## Go back
 
 | Stage | Instruction |
 | --- | --- |
-| Added, not promoted | Remove the secret: `fly secrets unset --app <app> KEY_SET_2027A`. Nothing is encrypted with it, so nothing is lost. |
-| Promoted | On **Keys**, promote the earlier generation again. Each generation reads what it encrypted and signed. |
+| Added, not promoted | Do nothing. A generation that is not the primary encrypts nothing. Keep its secret. |
+| Promoted | On **Keys**, promote the earlier generation again. Each generation reads what it encrypted and signed. The replica moves back at the next start. |
 | Migrated | Promote the earlier generation again, then migrate again. The stored secrets move to it. |
-
-**Warning:** After a promote, do not remove the secret of a generation that was the primary. It encrypted secrets
-and backups that only it can read.
 
 ## Failures
 
@@ -170,12 +201,13 @@ and backups that only it can read.
 | `KEY_SETS` is not set, also when a `KEY_SET_<NAME>` is | No start: `KEY_SETS cannot be read: KEY_SETS is not set` | Set `KEY_SETS` from the password manager. |
 | A value is empty, cut short, or not made by `create_keysets.go` | No start: `KEY_SET_<NAME> cannot be read`, with the cause | Set the full value from the password manager. |
 | A name that is not permitted, more than 16 generations, a missing or unknown job, or a key of the wrong type | No start. The error gives the variable. | Make the generation again with `create_keysets.go`. |
-| Two generations have a key with the same Tink key ID for one job (example: one value set with two names) | No start: `... have encryption keys with the same Tink key ID` | Remove the second secret. Make the generation again. |
+| Two generations have a key with the same Tink key ID for one job (example: one value set with two names) | No start: `... have encryption keys with the same Tink key ID` | Unset the new secret, which no server used. Make the generation again. |
 | The control DB records a primary or replica generation that is not set | No start: `the control DB records <NAME> as the primary generation of keys, and KEY_SET_<NAME> is not set`. The server never encrypts with a different key. | Set `KEY_SET_<NAME>` from the password manager. |
-| A generation that is not the primary is removed while it still has stored secrets | Server starts. SMS to the admin: `No generation of keys decrypts some stored secrets`. The log names each secret: column, site, row, connector. No data lost. | Set the `KEY_SET_<NAME>` again. |
+| A generation that is not the primary is lost by mistake while it still has stored secrets | Server starts. SMS to the admin: `No generation of keys decrypts some stored secrets`. The log names each secret: column, site, row, connector. No data lost. | Set the `KEY_SET_<NAME>` again. |
 | A promote names a generation that the server does not have, a disabled generation, or the primary | Refused (400), with the cause. Nothing changes. | Add the generation first. |
 | A read only admin sends a promote | Refused (403). Nothing changes. | Sign in as an admin. |
-| A generation is removed while S3 has a backup that it encrypted | A restore of that site fails with a decrypt error | Set the `KEY_SET_<NAME>` again. |
+| A generation is lost by mistake while S3 has a backup or an archive that it encrypted | A restore of that site fails with a decrypt error | Set the `KEY_SET_<NAME>` again. |
+| A generation is lost by mistake, and the newest control DB replica is its replica | A restore of the control DB uses an older replica of a different generation, or finds none | Set the `KEY_SET_<NAME>` again. Restore again. |
 | A public key of `.env.dev` is in `KEY_SETS` or a `KEY_SET_<NAME>` (not development) | No start | Make new keys. |
 
 No error message contains a key.
@@ -183,22 +215,14 @@ No error message contains a key.
 ## What the server does at each start
 
 1. It reads `KEY_SETS` and each `KEY_SET_<NAME>`, and refuses the values of the table above.
-2. If the control DB is missing, it restores it from the replica. It tries the replica key of each generation.
+2. If the control DB is missing, it restores the replica that was written last, of the generations that are set.
 3. It opens the control DB, and uses the primary generation and the replica generation that the DB records.
-4. It counts the stored secrets of each generation. The first 6 characters of a ciphertext identify its key.
+4. If the primary is not the replica generation, it [moves the replica](#the-replica-and-the-backups-follow).
+5. It counts the stored secrets of each generation. The first 6 characters of a ciphertext identify its key.
    It logs `A generation of keys decrypts each stored secret` with `secrets=map[<generation>:<count>]`.
-5. If a stored secret has the key of no generation, it pages the admin and names the secret.
+6. If a stored secret has the key of no generation, it pages the admin and names the secret.
 
-A start does not encrypt a stored secret again. Thus a restart after a promote moves nothing.
-
-## Next releases
-
-| Step | What it does |
-| --- | --- |
-| Migrate backups and replica (not built) | A paced job makes each backup and archive again, and copies the control DB replica to the new replica key. |
-| Verify and deprecate (not built) | The server shows that nothing needs an old generation. Then you remove its `KEY_SET_<NAME>`. |
-
-`KEY_SETS` stays: the index job always uses it.
+A start does not encrypt a stored secret again. Thus a restart after a promote moves no stored secret.
 
 ## Key uses
 
@@ -213,7 +237,8 @@ What the code does with each job.
 | EncryptFor, DecryptFor | `utils/security/encryption.go`: `EncryptFor`, `DecryptFor`, `Purpose`, `associatedData` |
 | Backups and archives | `utils/security/encryption.go`: `EncryptingWriterFor`, `DecryptingReaderFor`. `utils/s3utils/s3.go`: `createTar`, `ExtractTar` |
 | signJWT | `utils/security/jwt.go`: `signJWT`, `createJWTPrimitives`. `assume.go`, `report_link.go` |
-| ReplicaKey, MACFor | `utils/security/encryption.go`: `ReplicaKey`, `ReplicaKeys`, `MACFor` |
+| ReplicaKey, MACFor | `utils/security/encryption.go`: `ReplicaKey`, `MACFor` |
+| Move and restore the replica | `data/replica/replica.go`: `Start`, `Restore`. `data/db/controldb.go`: `Replicate` |
 
 ### Encryption
 

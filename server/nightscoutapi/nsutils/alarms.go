@@ -3,6 +3,7 @@ package nsutils
 import (
 	"cmp"
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -27,7 +28,7 @@ func AlarmGroup(t alarms.Type) string {
 // SnoozeAlarms is Nightscout's ack of a level, group and silence time in milliseconds, over Socket.IO or the v1 API:
 // it snoozes the identity's alarms in that group up to that level, each snooze machine in one transaction, whose
 // events have the alarm checker move the alarms at once, and records the snooze in the logs DB's events. It is a
-// write, so within the site's write limit; it is false when over it.
+// write, so within the site's write limit; it is false when over it, or when the site has its most snoozes of a day.
 func SnoozeAlarms(siteContext *httputils.SiteContext, identityID int64, level alarms.Level, group string, silenceMs int64) bool {
 	controlDB, siteID, ctx := siteContext.ControlDB, siteContext.SiteID, context.Background()
 	if allowed, _ := httputils.WithinRateLimitAll(siteContext.Config.RateLimiters.SitePOSTLimiter(siteID)); !allowed {
@@ -50,6 +51,9 @@ func SnoozeAlarms(siteContext *httputils.SiteContext, identityID int64, level al
 		snoozed, err = db.SnoozeAlarms(ctx, q, siteID, identityID, types, now.UnixMilli(), now.Add(silence).UnixMilli(), alarms.ByNightscout)
 		return err
 	})
+	if errors.Is(err, db.ErrTooManySnoozes) {
+		return false
+	}
 	if err != nil {
 		slog.Error("cannot snooze alarms", "error", err)
 		return true

@@ -37,22 +37,29 @@ CLICK #site--identities--read_only--enabled
 ASSERT_STATUS 200
 ASSERT_VISIBLE #site--identities--read_only--state
 
-// An identity's Manage menu opens the site's events and errors searched for its name, to see what it did and what
-// was refused it
+// An identity's Manage menu opens the site's events and errors narrowed to its ID, to see what it did and what was
+// refused it. They are not searched for its name, which another identity's name or an event's details can have in it
 CLICK #site--identities--admin--manage
 ASSERT_VISIBLE #site--identities--admin--events >> text=Its events
 ASSERT_VISIBLE #site--identities--admin--errors >> text=Its errors
 SCREENSHOT identity_logs_menu
 CLICK #site--identities--admin--events
 ASSERT_PATH /logs/events
-ASSERT_TEXT_EQUALS #site--events--filter--search admin
+ASSERT_VISIBLE #site--events--filter--identity-id[value]
+ASSERT_VISIBLE #site--events--filter--search:not([value])
 ASSERT_VISIBLE #siteEventsTable >> text=Signed in
 ASSERT_NOT_VISIBLE #siteEventsTable >> text=Site created
+SCREENSHOT identity_events
+// Clear shows the events of every identity, and of none, again
+CLICK #site--events--filter--clear
+ASSERT_VISIBLE #siteEventsTable >> text=Site created >> nth=0
+ASSERT_VISIBLE #site--events--filter--identity-id:not([value])
 GOTO /settings/identities
 CLICK #site--identities--pwd_phone--manage
 CLICK #site--identities--pwd_phone--errors
 ASSERT_PATH /logs/errors
-ASSERT_TEXT_EQUALS #site--errors--filter--search pwd_phone
+ASSERT_VISIBLE #site--errors--filter--identity-id[value]
+ASSERT_VISIBLE #site--errors--filter--search:not([value])
 ASSERT_TEXT_VISIBLE No errors here.
 GOTO /settings/identities
 ASSERT_STATUS 200

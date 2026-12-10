@@ -12,9 +12,10 @@ import (
 )
 
 // restore_replica restores the control DB from its Litestream replica in S3, with the server's config (its HOST_NAME,
-// S3_URL, S3_BUCKET, keys, KEY_SETS and each KEY_SET_<NAME>), as the server does at start: it tries the replica key of
-// each generation of keys, as which one encrypts the replica is recorded in the control DB it restores. It only reads
-// the bucket, so it works while the server runs. A site's backup is decrypted with decrypt_tar_lz4_enc.go.
+// S3_URL, S3_BUCKET, keys, KEY_SETS and each KEY_SET_<NAME>), as the server does at start: each generation of keys has
+// its own replica, and which one is in use is recorded in the control DB it restores, so it restores the one written
+// to last, and logs its generation. It only reads the bucket, so it works while the server runs. A site's backup is
+// decrypted with decrypt_tar_lz4_enc.go.
 //
 //	go run cmd/keysets/restore_replica.go <output path, not there yet>
 func main() {

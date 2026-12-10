@@ -64,9 +64,15 @@ func (db *ControlDB) DiskFull() bool { return db.diskFull.Load() }
 // SetDiskFull keeps whether the DBs' disk is nearly full, and is whether that changed
 func (db *ControlDB) SetDiskFull(full bool) bool { return db.diskFull.Swap(full) != full }
 
-// Replicate replicates the control DB to S3 with control, as it is written
+// Replicate replicates the control DB to S3 with control, as it is written. The replica is made with the primary
+// generation of keys: when Start moved it there, with its first snapshot in S3, that generation is recorded as the
+// replica generation. A server that stops before the record does the move again at its next start.
 func (db *ControlDB) Replicate(ctx context.Context, control *replica.Replica) error {
 	if err := control.Start(ctx, db.Path); err != nil {
+		return err
+	}
+	if err := db.recordReplicaKeySet(ctx, control.Generation()); err != nil {
+		control.Abandon()
 		return err
 	}
 	db.replica = control
