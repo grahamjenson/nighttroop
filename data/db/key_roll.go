@@ -168,10 +168,9 @@ func secretName(row *secretRow) string {
 }
 
 // StoredSecretsByGeneration is how many stored secrets each generation of keys the server has encrypted, by its name,
-// with those that none of them decrypts under "", as after a KEY_SET_<NAME> was removed too early. It names at most
-// 1000 of those. It
-// decrypts nothing and moves nothing: it reads how each ciphertext starts, which says the key that made it. The
-// primary generation's share of them all is how far the secrets have moved to it.
+// with those that none of them decrypts under "", as when a KEY_SET_<NAME> was lost by mistake. It names at most 1000
+// of those. It decrypts nothing and moves nothing: it reads how each ciphertext starts, which says the key that made
+// it. The primary generation's share of them all is how far the secrets have moved to it.
 func (db *ControlDB) StoredSecretsByGeneration(ctx context.Context) (counts map[string]int64, unreadable []string, err error) {
 	generationOf := map[string]string{}
 	for _, generation := range db.ServerConfig.Security.Generations() {

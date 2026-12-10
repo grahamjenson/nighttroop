@@ -49,14 +49,30 @@ func (db *ControlDB) SetRateLimits(ctx context.Context, rates map[string]config.
 	return db.Queries.UpdateRateLimits(ctx, controldb.UpdateRateLimitsParams{RateLimitsJson: string(set), UpdatedByIdentityName: &by})
 }
 
-// LoadKeySets uses the generation of keys the server settings record as the primary, and as the replica generation,
-// in place of KEY_SETS. A recorded generation that is not in the environment is an error, which stops the start.
-func (db *ControlDB) LoadKeySets(ctx context.Context) error {
+// KeySetsRecord is the control DB's record of which generation of keys does each job, and who last changed the server
+// settings, which hold it
+func (db *ControlDB) KeySetsRecord(ctx context.Context) (security.KeySets, *string, error) {
 	settings, err := db.Queries.GetServerSettings(ctx)
+	if err != nil {
+		return security.KeySets{}, nil, err
+	}
+	record, err := security.ParseKeySets(settings.KeySetsJson)
+	return record, settings.UpdatedByIdentityName, err
+}
+
+// recordKeySets writes the record to the control DB, as changed by the identity
+func (db *ControlDB) recordKeySets(ctx context.Context, record security.KeySets, by *string) error {
+	raw, err := json.Marshal(record)
 	if err != nil {
 		return err
 	}
-	record, err := security.ParseKeySets(settings.KeySetsJson)
+	return db.Queries.UpdateKeySets(ctx, controldb.UpdateKeySetsParams{KeySetsJson: string(raw), UpdatedByIdentityName: by})
+}
+
+// LoadKeySets uses the generation of keys the server settings record as the primary, and as the replica generation,
+// in place of KEY_SETS. A recorded generation that is not in the environment is an error, which stops the start.
+func (db *ControlDB) LoadKeySets(ctx context.Context) error {
+	record, _, err := db.KeySetsRecord(ctx)
 	if err != nil {
 		return err
 	}
@@ -80,20 +96,12 @@ func (db *ControlDB) recordReplicaKeySet(ctx context.Context, name string) error
 	if name == "" || name == recorded.Name {
 		return nil
 	}
-	settings, err := db.Queries.GetServerSettings(ctx)
-	if err != nil {
-		return err
-	}
-	record, err := security.ParseKeySets(settings.KeySetsJson)
+	record, by, err := db.KeySetsRecord(ctx)
 	if err != nil {
 		return err
 	}
 	record.Replica = name
-	raw, err := json.Marshal(record)
-	if err != nil {
-		return err
-	}
-	if err := db.Queries.UpdateKeySets(ctx, controldb.UpdateKeySetsParams{KeySetsJson: string(raw), UpdatedByIdentityName: settings.UpdatedByIdentityName}); err != nil {
+	if err := db.recordKeySets(ctx, record, by); err != nil {
 		return err
 	}
 	return db.ServerConfig.Security.UseKeySets(generations, record)
@@ -120,11 +128,7 @@ func (db *ControlDB) PromoteKeySet(ctx context.Context, name, by string) (string
 	defer db.keySetsLock.Unlock()
 	sec := db.ServerConfig.Security
 	generations, primary, _ := sec.InUse()
-	settings, err := db.Queries.GetServerSettings(ctx)
-	if err != nil {
-		return "", err
-	}
-	record, err := security.ParseKeySets(settings.KeySetsJson)
+	record, _, err := db.KeySetsRecord(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -137,11 +141,7 @@ func (db *ControlDB) PromoteKeySet(ctx context.Context, name, by string) (string
 		return "", ErrKeySetIsPrimary
 	}
 	record.Primary = name
-	raw, err := json.Marshal(record)
-	if err != nil {
-		return "", err
-	}
-	if err := db.Queries.UpdateKeySets(ctx, controldb.UpdateKeySetsParams{KeySetsJson: string(raw), UpdatedByIdentityName: &by}); err != nil {
+	if err := db.recordKeySets(ctx, record, &by); err != nil {
 		return "", err
 	}
 	if err := sec.UseKeySets(generations, record); err != nil {
