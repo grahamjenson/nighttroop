@@ -25,6 +25,18 @@ const MaxCGMErrorCode = 12
 // MaxFutureReading is how far ahead of now a reading can be dated, for a phone clock's error
 const MaxFutureReading = 15 * time.Minute
 
+// ErrFutureReading is a reading dated further ahead of now than that
+var ErrFutureReading = fmt.Errorf("date is in the future: a reading can be at most %d minutes ahead of now", int(MaxFutureReading.Minutes()))
+
+// CheckReadingTime is ErrFutureReading for a time, in milliseconds, that far ahead: what each writer of a glucose
+// reading checks its time with, as the newest reading is the current one to an alarm and to a follower
+func CheckReadingTime(occurredAt int64) error {
+	if occurredAt > time.Now().Add(MaxFutureReading).UnixMilli() {
+		return ErrFutureReading
+	}
+	return nil
+}
+
 var unitAliases = map[string]Units{
 	// mg/dL
 	"mg":      UnitsMGDL,

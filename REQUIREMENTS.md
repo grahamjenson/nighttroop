@@ -1562,6 +1562,7 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   - Add: type (Meter or Sensor), trend as arrow and name (`↗ FortyFiveUp`), as in table and details.
   - The type of a Nightscout treatment's glucose is **Treatment** (`reading_type` `treatment`). Add does not offer it,
     and `POST /data/glucose` with it returns 400.
+  - If the time of a reading is more than 15 minutes after now, Add and `POST /data/glucose` refuse it (400).
   - Above page one: small graphs of the last 10 days, from the first day with data, same scale, oldest first, each
     with the range shaded and time in range.
     - The last is today so far, from clean readings.
@@ -2004,6 +2005,7 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
   connection error.
 - Syncs and backfills skip records they cannot read (a Dexcom or LibreLinkUp reading in an unknown shape) or that the
   site refuses (a Nightscout treatment with an unknown eventType).
+  - A Dexcom, LibreLinkUp or Nightscout sync skips a reading that is dated more than 15 minutes after now.
 - Each sync's first skipped record: a connector error with the record (up to 8 KB); in logs and Sentry, only field
   names and types.
 
@@ -2102,6 +2104,8 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
     metrics that the rules ask of.
     - The series is of the past. A glucose reading or a device status with a time after now, from a clock that is
       ahead, is in the series at the time now.
+    - A glucose reading or a device status with a time more than 15 minutes after now is not in the series. Thus a
+      stored reading with a future date does not hide a low, and does not stop the no data alarm.
     - The device statuses of the series are those in its time. A device with none in its time has its newest
       status of the 24 hours before the series, at the start of the series.
     - The series looks for the status before it of at most 100 devices, the first by name. It reads one status of
@@ -2896,6 +2900,7 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
 - `noise`: a whole number.
 - If a reading is dated more than 15 minutes after now, the API refuses it (400 "date is in the future"). A v1 batch
   leaves it out and stores the rest. Up to 15 minutes allows for a phone clock that is fast.
+  - A live updates `dbAdd`, a Nightscout connector's sync and its backfill refuse it the same way.
 - Trio reads a fetch of readings as one list, and gets none if one is not valid, including readings stored before.
 - Type `cal` (CGM calibration slope and intercept): accepted, not stored. The finger pricks sent with it are kept.
 

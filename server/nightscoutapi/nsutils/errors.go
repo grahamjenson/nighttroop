@@ -77,7 +77,7 @@ var (
 	BadIdentifierError = &HTTPError{Status: http.StatusBadRequest, Message: "Bad or missing identifier field"}
 	BadDateFieldError  = &HTTPError{Status: http.StatusBadRequest, Message: "Bad or missing date field"}
 	// ErrFutureReading is a reading dated ahead of now by more than a phone clock is wrong
-	ErrFutureReading = &HTTPError{Status: http.StatusBadRequest, Message: fmt.Sprintf("date is in the future: a reading can be at most %d minutes ahead of now", int(consts.MaxFutureReading.Minutes()))}
+	ErrFutureReading = &HTTPError{Status: http.StatusBadRequest, Message: consts.ErrFutureReading.Error()}
 )
 
 // Too Many Rows Errors
