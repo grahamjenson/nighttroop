@@ -18,7 +18,7 @@ import (
 )
 
 // Every column of the control DB that holds a ciphertext, named with _enc, is one a key roll moves to the new key: a
-// new one not added to storedSecrets would be lost when the old key is removed
+// new one not added to storedSecrets would stay under the old key, and be lost if that key is lost by mistake
 func TestEveryEncryptedColumnIsMovedByAKeyRoll(t *testing.T) {
 	schema, err := os.ReadFile("../sql/controldb/schema_gen.sql")
 	require.NoError(t, err)

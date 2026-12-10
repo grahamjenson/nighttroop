@@ -17,18 +17,13 @@ import (
 	"nighttroop.t1d.nz/utils/apiutils"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/i18n"
-	"nighttroop.t1d.nz/utils/security"
 )
 
 // keyGenerations are the generations of keys the server has, KEY_SETS first, as it uses them now, with how many
 // stored secrets each encrypted, and how far those of no site and of the sites have moved to the primary
 func keyGenerations(ctx context.Context, controlDB *db.ControlDB) (controlmodels.Keys, error) {
 	keys := controlmodels.Keys{Generations: []controlmodels.KeyGeneration{}, Migration: controlDB.KeyMigration.Load()}
-	settings, err := controlDB.Queries.GetServerSettings(ctx)
-	if err != nil {
-		return keys, err
-	}
-	record, err := security.ParseKeySets(settings.KeySetsJson)
+	record, _, err := controlDB.KeySetsRecord(ctx)
 	if err != nil {
 		return keys, err
 	}
