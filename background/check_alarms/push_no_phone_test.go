@@ -139,7 +139,7 @@ func TestAnAlarmThatNoLongerReachesAPhoneTellsItsSite(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(*rows[0].PushNotificationJson), &pushed))
 	require.Empty(t, pushed.NoPhone)
 	require.Equal(t, "token", pushed.NotAll)
-	require.ElementsMatch(t, []db.PushSend{{RegistrationID: dead, App: "t1dcarer", Error: "Apple refused the push: 400 DeviceTokenNotForTopic"},
+	require.ElementsMatch(t, []db.PushSend{{RegistrationID: dead, App: "t1dcarer", Error: "Apple refused the device token (400 DeviceTokenNotForTopic): it is a token of another app. The registration's bundle ID is probably wrong"},
 		{RegistrationID: live, App: "t1dcarer"}}, pushed.Sends)
 
 	// Apple then refuses the credential: the repeat reaches no phone, and says so one time
