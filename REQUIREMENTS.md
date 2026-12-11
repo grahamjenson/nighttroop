@@ -700,6 +700,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - a table has a row for the control plane (the secrets of no site), a row for all sites with `<done> of <total>
     done`, and a row for each site that has secrets to move (the first 50). Each row has its number of stored
     secrets and its percent with the primary;
+  - the JSON has the same site rows in `sites_to_move`, at most 50;
   - if no generation decrypts some stored secrets, the page shows their number.
 - An admin moves stored secrets to the primary with three separate actions. Each asks to confirm, and Cancel moves
   nothing:
@@ -719,6 +720,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
     shows no **Migrate**. When the move ends, the page shows the result.
   - A `Stored secrets moved to the primary generation of keys` event has the admin, the scope (`control`, `site`
     or `sites`), the site, the generations, the secrets moved, and the sites finished. One log line has the same.
+  - The event's `from` has only the generations that encrypt stored secrets of that scope when the move starts.
   - A second move moves nothing.
   - A secret saved during the move is kept: a row changes only while it has the ciphertext that the move read.
   - A secret that no generation decrypts is not changed, and does not stop the move.
@@ -3322,6 +3324,7 @@ With `S3_URL`:
   - it deletes the old files at the primary's path, and removes Litestream's files next to the control DB;
   - it sends the full control DB to the primary's path, with the primary's key, before the server serves;
   - then it records the primary as the replica generation, and logs the move.
+  - The record does not change `updated_at` or `updated_by_identity_name` of the server settings.
   - It does not change the replica of the generation before.
   - A promote back, then a start, moves the replica back the same way.
 - If the server stops during a move, a replica always restores:

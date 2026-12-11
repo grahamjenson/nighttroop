@@ -107,13 +107,13 @@ templ Keys(keys controlmodels.Keys) {
 					i18n.T(ctx, "control.keys.migrate_control_confirm", i18n.Data{"Primary": primary}))
 				@secrets("sites", i18n.T(ctx, "control.keys.all_sites", i18n.Data{"Done": keys.SitesDone, "Total": keys.SitesTotal}), keys.Sites, canMigrate, "/keys/migrate/sites",
 					i18n.T(ctx, "control.keys.migrate_sites"), i18n.T(ctx, "control.keys.migrate_sites_confirm", i18n.Data{"Primary": primary}))
-				for _, site := range keys.SitesToMove[:min(len(keys.SitesToMove), 50)] {
+				for _, site := range keys.SitesToMove {
 					@secrets("site--"+site.SiteID, site.SiteID, site, canMigrate, "/keys/migrate/sites/"+site.SiteID, i18n.T(ctx, "control.keys.migrate"),
 						i18n.T(ctx, "control.keys.migrate_site_confirm", i18n.Data{"Site": site.SiteID, "Primary": primary}))
 				}
 			}
 		}
-		if more := keys.SitesTotal - keys.SitesDone - int64(len(keys.SitesToMove)); len(keys.SitesToMove) > 50 || more > 0 {
+		if more := keys.SitesTotal - keys.SitesDone - int64(len(keys.SitesToMove)); more > 0 {
 			<p id="control--keys--more" class="text-sm text-gray-600">{ i18n.T(ctx, "control.keys.more_sites") }</p>
 		}
 		<p id="control--keys--note" class="text-sm text-gray-600">

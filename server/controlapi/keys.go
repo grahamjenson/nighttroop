@@ -27,7 +27,7 @@ func keyGenerations(ctx context.Context, controlDB *db.ControlDB) (controlmodels
 	if err != nil {
 		return keys, err
 	}
-	counts, _, err := controlDB.StoredSecretsByGeneration(ctx)
+	counts, _, err := controlDB.CountStoredSecrets(ctx, controldb.CountSecretsByKeyPrefixParams{})
 	if err != nil {
 		return keys, err
 	}
@@ -50,6 +50,9 @@ func keyGenerations(ctx context.Context, controlDB *db.ControlDB) (controlmodels
 			keys.SitesToMove = append(keys.SitesToMove, group)
 		}
 	}
+	// The 51 rows are 51 sites when the control plane has no secrets: the first 50 are given, and SitesTotal says that
+	// there are more
+	keys.SitesToMove = keys.SitesToMove[:min(len(keys.SitesToMove), 50)]
 	if keys.Control.Secrets > 0 {
 		keys.SitesTotal--
 	}

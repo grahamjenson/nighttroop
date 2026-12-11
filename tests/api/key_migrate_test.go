@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
+	"nighttroop.t1d.nz/data/sql/sqltiming"
 	"nighttroop.t1d.nz/models/controlmodels"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/security"
@@ -125,8 +127,21 @@ func TestMigrateSecrets(t *testing.T) {
 		return []controlmodels.KeySecrets{keys.All, keys.Control, keys.Sites}
 	}
 
-	// All that is readable is under the primary, 2027A: there is nothing to move, and a move moves nothing
+	// All that is readable is under the primary, 2027A: there is nothing to move, and a move moves nothing. The page
+	// counts the secrets that no generation decrypts, and does not read each of them to name it, as the start does.
+	sqltiming.SetSamplePercent(100)
+	named := func() (count int64) {
+		for _, query := range sqltiming.Slowest(math.MaxInt) {
+			if query.DB == "controldb" && query.Query == "GetSecretsByKeyPrefix" {
+				count += query.Count
+			}
+		}
+		return count
+	}
+	namedBefore := named()
 	keys := s.keys()
+	require.Zero(t, named()-namedBefore, "the Keys page names no secret")
+	sqltiming.SetSamplePercent(0)
 	require.Equal(t, []int64{0, inControl + inSites, 0}, []int64{keys.Generations[0].Secrets, keys.Generations[1].Secrets, keys.Generations[2].Secrets})
 	require.EqualValues(t, 3, keys.UnreadableSecrets)
 	require.Equal(t, []controlmodels.KeySecrets{{Secrets: inControl + 3 + inSites, UnderPrimary: inControl + inSites},

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/benbjohnson/litestream"
 	"github.com/stretchr/testify/require"
@@ -70,14 +71,19 @@ func (s *rolled) run(site, promote string) {
 	require.NoError(s.t, controlDB.Close())
 }
 
-// record is the record of the generations in the control DB at path
-func (s *rolled) record(path string) security.KeySets {
+// settings are the server settings in the control DB at path
+func (s *rolled) settings(path string) *controldb.ServerSetting {
 	sqlDB, err := controldb.OpenSqliteDB(path, 0)
 	require.NoError(s.t, err)
 	defer sqlDB.Close()
 	settings, err := controldb.New(sqlDB).GetServerSettings(s.t.Context())
 	require.NoError(s.t, err)
-	record, err := security.ParseKeySets(settings.KeySetsJson)
+	return settings
+}
+
+// record is the record of the generations in the control DB at path
+func (s *rolled) record(path string) security.KeySets {
+	record, err := security.ParseKeySets(s.settings(path).KeySetsJson)
 	require.NoError(s.t, err)
 	return record
 }
@@ -143,10 +149,16 @@ func TestReplicaFollowsThePrimaryAtStart(t *testing.T) {
 	first := s.files(0)
 
 	// The start after the promote moves it, before the server does anything else
+	promotedAt := s.settings(controldb.GetPath(s.cfg)).UpdatedAt
+	time.Sleep(2 * time.Millisecond)
 	controlDB, err := s.start()
 	require.NoError(t, err)
 	require.NotEmpty(t, s.files(1))
 	require.Equal(t, security.KeySets{Primary: "2027A", Replica: "2027A"}, s.record(controlDB.Path))
+	// No admin changed the settings: they are as last changed by the one who promoted, when they did
+	settings := s.settings(controlDB.Path)
+	require.Equal(t, "admin", *settings.UpdatedByIdentityName)
+	require.Equal(t, promotedAt, settings.UpdatedAt)
 	_, _, replicaGeneration := s.cfg.Security.InUse()
 	require.Equal(t, "2027A", replicaGeneration.Name)
 	require.NoError(t, controlDB.Close())
