@@ -700,6 +700,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - a table has a row for the control plane (the secrets of no site), a row for all sites with `<done> of <total>
     done`, and a row for each site that has secrets to move (the first 50). Each row has its number of stored
     secrets and its percent with the primary;
+  - the JSON has the same site rows in `sites_to_move`, at most 50;
   - if no generation decrypts some stored secrets, the page shows their number.
 - An admin moves stored secrets to the primary with three separate actions. Each asks to confirm, and Cancel moves
   nothing:
@@ -719,6 +720,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
     shows no **Migrate**. When the move ends, the page shows the result.
   - A `Stored secrets moved to the primary generation of keys` event has the admin, the scope (`control`, `site`
     or `sites`), the site, the generations, the secrets moved, and the sites finished. One log line has the same.
+  - The event's `from` has only the generations that encrypt stored secrets of that scope when the move starts.
   - A second move moves nothing.
   - A secret saved during the move is kept: a row changes only while it has the ciphertext that the move read.
   - A secret that no generation decrypts is not changed, and does not stop the move.
@@ -2200,7 +2202,11 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
   - A snooze replaces the snooze before it of the same identity and alarm, which then ends.
   - The Snooze button of the alarm banner (`DELETE /data/alarms/{type}`) snoozes one alarm (`site`).
   - A Nightscout ack (`/api/v1/notifications/ack`, or the `ack` of the `/alarm` socket) snoozes each alarm that it
-    acks (`nightscout`).
+    acks (`nightscout`): each alarm of its group that is `alerting` and is at or below its level.
+    - Level 1 is warn. Level 2 is urgent: only the urgent low and the urgent high are urgent.
+    - An ack does not snooze an alarm that is `inactive`, `quiet` or `snoozed`. If no alarm is `alerting`, the ack
+      snoozes nothing, and writes no transition and no event.
+    - Thus an alarm that starts after the ack notifies. Example: an urgent low after an ack of a high.
   - The checker then moves the alarm to `snoozed`, some milliseconds later.
   - The `alarm_snoozed` event of Logs & Events does not change.
   - A site has at most 2000 snooze transitions in 24 hours. If a snooze goes over that, the API returns 429, and
@@ -2521,7 +2527,8 @@ registrations".
 - `echo`: the request's method, URL, query, headers (Authorization, Cookie, api-secret, token as `REDACTED`) and
   how the API reads the search.
 - `notifications/ack?level=&group=&time=`:
-  - Snoozes the identity's alarms in that group, up to that level, for `time` ms, as the `/alarm` socket's ack does.
+  - Snoozes the identity's alarms in that group that are `alerting`, up to that level, for `time` ms, as the `/alarm`
+    socket's ack does. See "Alarm transitions".
   - Answers `OK`. Any identity that can read can ack its own.
   - If the site is over its write limit, or has its most snooze transitions of 24 hours, the API returns 429.
 - `adminnotifies`: always empty.
@@ -3331,6 +3338,7 @@ With `S3_URL`:
   - it deletes the old files at the primary's path, and removes Litestream's files next to the control DB;
   - it sends the full control DB to the primary's path, with the primary's key, before the server serves;
   - then it records the primary as the replica generation, and logs the move.
+  - The record does not change `updated_at` or `updated_by_identity_name` of the server settings.
   - It does not change the replica of the generation before.
   - A promote back, then a start, moves the replica back the same way.
 - If the server stops during a move, a replica always restores:
@@ -3736,6 +3744,14 @@ device statuses harder:
 - Past `REQUESTS_IN_FLIGHT_PER_CPU` requests at once and a `REQUESTS_BACKLOG_PER_CPU` queue (up to 5 seconds):
   503 at once, with `Retry-After`.
   - A quarter of each is kept for Nightscout API uploads.
+  - New glucose readings have a share before those: a `POST` to the Nightscout API `entries` (v1 or v3) of at most
+    16 KiB that gives its `Content-Length`.
+    - The share is `REQUESTS_IN_FLIGHT_PER_CPU` divided by 8 more requests at once, with a queue of
+      `REQUESTS_BACKLOG_PER_CPU` of its own.
+    - When bulk uploads (a backfill, treatments, device statuses) fill the uploads' share, another site's new reading
+      is stored at once.
+    - A site has one request in this share at a time. Its other uploads use the uploads' share.
+    - If this share and its queue are full, a new reading gets 503 with `Retry-After: 5`.
   - Never refused this way, known by route only: `/health`, `/socket.io/` and `/<section>/<collection>/events`.
   - Other requests with `Accept: text/event-stream` are still refused when busy, and time out after 30 seconds.
 - Each DB serves many reads at once. One slow read does not stop the others. Writes take turns and do not fail.

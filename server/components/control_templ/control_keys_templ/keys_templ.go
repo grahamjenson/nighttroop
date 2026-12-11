@@ -462,7 +462,7 @@ func Keys(keys controlmodels.Keys) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				for _, site := range keys.SitesToMove[:min(len(keys.SitesToMove), 50)] {
+				for _, site := range keys.SitesToMove {
 					templ_7745c5c3_Err = secrets("site--"+site.SiteID, site.SiteID, site, canMigrate, "/keys/migrate/sites/"+site.SiteID, i18n.T(ctx, "control.keys.migrate"),
 						i18n.T(ctx, "control.keys.migrate_site_confirm", i18n.Data{"Site": site.SiteID, "Primary": primary})).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
@@ -481,7 +481,7 @@ func Keys(keys controlmodels.Keys) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		if more := keys.SitesTotal - keys.SitesDone - int64(len(keys.SitesToMove)); len(keys.SitesToMove) > 50 || more > 0 {
+		if more := keys.SitesTotal - keys.SitesDone - int64(len(keys.SitesToMove)); more > 0 {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<p id=\"control--keys--more\" class=\"text-sm text-gray-600\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err

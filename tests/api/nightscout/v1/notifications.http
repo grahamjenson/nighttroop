@@ -7,6 +7,7 @@ SET token {{ .create_new_site.pwd_nstoken }}
 SET read_token {{ .create_new_site.read_only_nstoken }}
 SET site {{ .create_new_site.site_subdomain }}.ns.localhost
 
+// An ack with no alarm alerting answers OK, and snoozes nothing
 NAME ack_notifications
 GET http://{{ site }}/api/v1/notifications/ack?token={{ token }}&level=2&group=default&time=60000
 ASSERT_STATUS 200
@@ -20,7 +21,6 @@ NAME ack_notifications_no_token
 GET http://{{ site }}/api/v1/notifications/ack?level=2&group=default&time=60000
 ASSERT_STATUS 401
 
-// The ack snoozed the PWD phone's alarms of the default group, up to urgent, and the follower's no data alarm
 NAME login_admin
 POST http://{{ .create_new_site.site_subdomain }}.localhost/login
 H Accept: application/json
@@ -28,20 +28,15 @@ B {"name": "admin", "password": "{{ .create_new_site.api_key }}", "totp": "12312
 ASSERT_STATUS 200
 SET admin_jwt {{ .login_admin.token }}
 
-NAME ack_snoozed_events
+NAME ack_of_nothing_snoozed_nothing
 GET http://{{ .create_new_site.site_subdomain }}.localhost/logs/events?type=alarm_snoozed
 H Authorization: Bearer {{ .admin_jwt }}
 H Accept: application/json
 ASSERT_STATUS 200
-ASSERT_LENGTH 2 "@result.items"
-ASSERT_EQUALS "nightscout" "@result.items.0.attributes.by"
-ASSERT_EQUALS "no_data" "@result.items.0.attributes.types.0"
-ASSERT_EQUALS "nightscout" "@result.items.1.attributes.by"
-ASSERT_LENGTH 8 "@result.items.1.attributes.types"
+ASSERT_LENGTH 0 "@result.items"
 
-// Each alarm the ack snoozed is recorded for the identity that acked. So when the PWD phone has its urgent low on and
-// a reading under it comes in, the check has it snoozed: the PWD phone's summary has the urgent low's period snoozed.
-// The follower's urgent low is off, so its period is when it would have been active, with no snoozed part.
+// The PWD phone has its urgent low on, and a reading under it comes in after the acks: the urgent low alerts, as the
+// acks before it snoozed nothing
 NAME pwd_jwt
 GET http://{{ site }}/api/v2/authorization/request/token={{ token }}
 ASSERT_STATUS 200
@@ -59,6 +54,56 @@ ASSERT_STATUS 200
 
 RUN_BACKGROUND_JOBS
 
+NAME urgent_low_alerting
+GET http://{{ .create_new_site.site_subdomain }}.localhost/data/alarms
+H Authorization: Bearer {{ .pwd_jwt.token }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_LENGTH 1 "@result.items"
+ASSERT_EQUALS "urgent_low" "@result.items.0.id"
+ASSERT_EQUALS true "@result.items.0.alerting"
+
+// An ack of the warn level does not snooze an urgent alarm
+NAME ack_warn
+GET http://{{ site }}/api/v1/notifications/ack?token={{ token }}&level=1&group=default&time=60000
+ASSERT_STATUS 200
+
+NAME urgent_low_still_alerting
+GET http://{{ .create_new_site.site_subdomain }}.localhost/data/alarms
+H Authorization: Bearer {{ .pwd_jwt.token }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_EQUALS true "@result.items.0.alerting"
+ASSERT_EQUALS null "@result.items.0.snoozed_until"
+
+// An ack of the urgent level snoozes it at once: only the alarm that alerts, in one event
+NAME ack_urgent
+GET http://{{ site }}/api/v1/notifications/ack?token={{ token }}&level=2&group=default&time=60000
+ASSERT_STATUS 200
+
+NAME urgent_low_snoozed
+GET http://{{ .create_new_site.site_subdomain }}.localhost/data/alarms
+H Authorization: Bearer {{ .pwd_jwt.token }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_EQUALS "urgent_low" "@result.items.0.id"
+ASSERT_EQUALS false "@result.items.0.alerting"
+ASSERT_EXISTS "@result.items.0.snoozed_until"
+
+NAME ack_snoozed_events
+GET http://{{ .create_new_site.site_subdomain }}.localhost/logs/events?type=alarm_snoozed
+H Authorization: Bearer {{ .admin_jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_LENGTH 1 "@result.items"
+ASSERT_EQUALS "nightscout" "@result.items.0.attributes.by"
+ASSERT_LENGTH 1 "@result.items.0.attributes.types"
+ASSERT_EQUALS "urgent_low" "@result.items.0.attributes.types.0"
+
+RUN_BACKGROUND_JOBS
+
+// The snooze is recorded for the identity that acked: the PWD phone's summary has the urgent low's period snoozed.
+// The follower's urgent low is off, so its period is when it would have been active, with no snoozed part.
 NAME summary_snoozed
 GET http://{{ .create_new_site.site_subdomain }}.localhost/summary?hours=6
 H Authorization: Bearer {{ .pwd_jwt.token }}

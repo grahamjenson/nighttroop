@@ -32,6 +32,12 @@
     1. P3: Each commit syncs the DB's write-ahead log to disk (`synchronous` is `FULL`, as the DSN in
        `data/sql/gen/db.go` sets none), so a v1 upload of N records is N syncs: decide `NORMAL`, which can lose the
        last commits when the power fails, for the site DBs or only the logs, jobs and live DBs
+    1. P3: A busy server keeps a share for new glucose readings sent to the Nightscout API `entries` only
+       (`newReadingsSite` in `server/main_router.go`): a reading sent as a live update (`dbAdd`) is never refused, but
+       one sent to a site's own API (`POST /data/glucose`) waits with the page loads. Give it the same share if an app
+       uploads that way
+    1. P3: Measure what xDrip+, AAPS, Loop and Trio do with a 503 and its `Retry-After` on a phone: none is known to
+       read the header, so each sends again at its next upload, which can be 5 minutes later
     1. P4: A Nightscout search of a day of entries (288) spends nearly half its time reading the rows, as
        `SearchGlucoseReadings` and `AllGlucoseReadings` read all 25 columns of each, and a fifth encoding each entry
        as JSON and sorting its fields (`AppendJSON` in `nscollections`): read only the columns the API writes, and
@@ -150,6 +156,9 @@
 
 
 1. Alarm machines (`docs/alarms.md`):
+    1. P4: A Nightscout ack of an urgent alarm does not snooze the alarm that it quiets (the low under the urgent
+       low), so that alarm notifies when the urgent alarm ends. Nightscout's ack of level 2 also acks level 1: decide
+       if an ack also snoozes the `quiet` alarms of the alarms that it snoozes
     1. P4: The site's export has no alarm transitions, as they are in the alarms DB: add them to the export as a CSV
     1. P2: The alarms DB is not backed up to S3. A deploy to a new machine or volume starts with it empty: each active
        alarm pushes `started` again with a new collapse ID, and the snoozes are lost. Back it up and restore it as the

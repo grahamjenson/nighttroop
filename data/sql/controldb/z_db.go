@@ -357,6 +357,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.updateRateLimitsStmt, err = db.PrepareContext(ctx, updateRateLimits); err != nil {
 		return nil, fmt.Errorf("error preparing query UpdateRateLimits: %w", err)
 	}
+	if q.updateReplicaKeySetStmt, err = db.PrepareContext(ctx, updateReplicaKeySet); err != nil {
+		return nil, fmt.Errorf("error preparing query UpdateReplicaKeySet: %w", err)
+	}
 	if q.updateSiteAbuseScoreStmt, err = db.PrepareContext(ctx, updateSiteAbuseScore); err != nil {
 		return nil, fmt.Errorf("error preparing query UpdateSiteAbuseScore: %w", err)
 	}
@@ -968,6 +971,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing updateRateLimitsStmt: %w", cerr)
 		}
 	}
+	if q.updateReplicaKeySetStmt != nil {
+		if cerr := q.updateReplicaKeySetStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing updateReplicaKeySetStmt: %w", cerr)
+		}
+	}
 	if q.updateSiteAbuseScoreStmt != nil {
 		if cerr := q.updateSiteAbuseScoreStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing updateSiteAbuseScoreStmt: %w", cerr)
@@ -1203,6 +1211,7 @@ type Queries struct {
 	updateKeySetsStmt                       *sql.Stmt
 	updatePublicSiteCreationStmt            *sql.Stmt
 	updateRateLimitsStmt                    *sql.Stmt
+	updateReplicaKeySetStmt                 *sql.Stmt
 	updateSiteAbuseScoreStmt                *sql.Stmt
 	updateSiteBackedUpStmt                  *sql.Stmt
 	updateSiteDBSizeStmt                    *sql.Stmt
@@ -1337,6 +1346,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		updateKeySetsStmt:                       q.updateKeySetsStmt,
 		updatePublicSiteCreationStmt:            q.updatePublicSiteCreationStmt,
 		updateRateLimitsStmt:                    q.updateRateLimitsStmt,
+		updateReplicaKeySetStmt:                 q.updateReplicaKeySetStmt,
 		updateSiteAbuseScoreStmt:                q.updateSiteAbuseScoreStmt,
 		updateSiteBackedUpStmt:                  q.updateSiteBackedUpStmt,
 		updateSiteDBSizeStmt:                    q.updateSiteDBSizeStmt,

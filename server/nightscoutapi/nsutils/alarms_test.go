@@ -27,15 +27,29 @@ func TestSnoozeAlarmsRefusesASiteWithItsMostSnoozesOfADay(t *testing.T) {
 		return len(rows)
 	}
 
+	// An ack with no alarm alerting snoozes nothing, and is no event
+	written := func() int64 {
+		count, err := controlDB.Alarms.Queries.CountSnoozeTransitionsSince(ctx, alarmsdb.CountSnoozeTransitionsSinceParams{SiteID: siteID})
+		require.NoError(t, err)
+		return count
+	}
 	require.True(t, nsutils.SnoozeAlarms(siteContext, 7, alarms.Urgent, "default", 60000))
-	require.Equal(t, 1, events())
+	require.Zero(t, written())
+	require.Zero(t, events())
 
-	// The ack snoozed the 8 alarms of the default group
-	written, err := controlDB.Alarms.Queries.CountSnoozeTransitionsSince(ctx, alarmsdb.CountSnoozeTransitionsSinceParams{SiteID: siteID})
-	require.NoError(t, err)
-	require.EqualValues(t, 8, written)
+	// With its urgent low and low alerting, an ack of the warn level snoozes the low only, and each ack is one event
+	for _, alarm := range []alarms.Type{alarms.UrgentLow, alarms.Low} {
+		require.NoError(t, controlDB.Alarms.Queries.UpsertAlarm(ctx, alarmsdb.UpsertAlarmParams{SiteID: siteID, IdentityID: 7, AlarmType: string(alarm),
+			State: string(alarms.Alerting), TransitionID: string(alarm), Since: now, ActiveSince: now, NotifiedAt: now}))
+	}
+	require.True(t, nsutils.SnoozeAlarms(siteContext, 7, alarms.Warn, "default", 60000))
+	require.EqualValues(t, 1, written())
+	require.True(t, nsutils.SnoozeAlarms(siteContext, 7, alarms.Urgent, "default", 60000))
+	require.EqualValues(t, 3, written(), "the urgent ack snoozes both")
+	require.Equal(t, 2, events())
+	left := db.MaxSnoozeTransitionsADay - written()
 	require.NoError(t, controlDB.WriteAlarms(ctx, func(q *alarmsdb.Queries) error {
-		for i := range db.MaxSnoozeTransitionsADay - written {
+		for i := range left {
 			if _, err := db.SnoozeAlarms(ctx, q, siteID, 7, []alarms.Type{alarms.Low}, now+i, now+i+1, alarms.ByNightscout); err != nil {
 				return err
 			}
@@ -43,5 +57,5 @@ func TestSnoozeAlarmsRefusesASiteWithItsMostSnoozesOfADay(t *testing.T) {
 		return nil
 	}), "a snooze of one alarm is written until the site has its most")
 	require.False(t, nsutils.SnoozeAlarms(siteContext, 7, alarms.Urgent, "default", 60000))
-	require.Equal(t, 1, events(), "a refused ack is no event")
+	require.Equal(t, 2, events(), "a refused ack is no event")
 }

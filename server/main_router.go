@@ -44,10 +44,12 @@ func GetMainHandler(controlDB *db.ControlDB, config *config.ServerConfig) http.H
 	}
 
 	// Past what the server can work on at once, requests are refused rather than all queueing until they time out. Uploads
-	// to the Nightscout API keep a share to themselves, so glucose keeps arriving while page loads fill the rest
+	// to the Nightscout API keep a share to themselves, so glucose keeps arriving while page loads fill the rest, and a
+	// site's new glucose readings a share before the other uploads, so an alarm does not wait for a backfill to finish
 	cpus := runtime.GOMAXPROCS(0)
 	upload := func(r *http.Request) bool { return nightscoutWrite(r, validHostnames) }
-	shed := httputils.ShedLoadReserving(config.RequestsInFlightPerCPU*cpus, config.RequestsBacklogPerCPU*cpus, 5*time.Second, httputils.LongLived, upload)
+	newReadings := func(r *http.Request) string { return newReadingsSite(r, validHostnames) }
+	shed := httputils.ShedLoadReserving(config.RequestsInFlightPerCPU*cpus, config.RequestsBacklogPerCPU*cpus, 5*time.Second, httputils.LongLived, upload, newReadings)
 
 	secure := httputils.SecurityHeaders(config.IsHTTPS())
 	oneSlash := nightscoutOneSlash(validHostnames)
@@ -153,12 +155,35 @@ func nightscoutWrite(r *http.Request, validHostnames []string) bool {
 
 // nightscoutHost is whether a request is for a site's Nightscout API
 func nightscoutHost(r *http.Request, validHostnames []string) bool {
+	return nightscoutSite(r, validHostnames) != ""
+}
+
+// nightscoutSite is the site a request for a site's Nightscout API is for, or "" for any other request
+func nightscoutSite(r *http.Request, validHostnames []string) string {
 	host, _, err := net.SplitHostPort(r.Host)
 	if err != nil {
 		host = r.Host
 	}
-	target, _, err := GetRouteTargetFromSubdomain(host, validHostnames)
-	return err == nil && target == RouteTargetNightscout
+	target, site, err := GetRouteTargetFromSubdomain(host, validHostnames)
+	if err != nil || target != RouteTargetNightscout {
+		return ""
+	}
+	return site
+}
+
+// maxNewReadingsBytes is the largest upload of glucose readings served as new readings when the server is busy. An
+// uploader sends a reading in up to 300 bytes, so it is 4 hours of them and more, as a phone sends after a night with
+// no signal. A larger one is a backfill, which can take seconds, and waits with the other uploads.
+const maxNewReadingsBytes = 16 << 10
+
+// newReadingsSite is the site a request uploads new glucose readings to, through the entries of its Nightscout API v1
+// or v3, or "" for any other request, as one that does not say its length, or is longer than maxNewReadingsBytes
+func newReadingsSite(r *http.Request, validHostnames []string) string {
+	entries := strings.HasPrefix(r.URL.Path, "/api/v1/entries") || strings.HasPrefix(r.URL.Path, "/api/v3/entries")
+	if r.Method != http.MethodPost || !entries || r.ContentLength <= 0 || r.ContentLength > maxNewReadingsBytes {
+		return ""
+	}
+	return nightscoutSite(r, validHostnames)
 }
 
 var repeatedSlashes = regexp.MustCompile(`//+`)

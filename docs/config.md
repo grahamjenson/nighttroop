@@ -117,6 +117,10 @@ The server keeps every request and response as a `Captured <method> <path>` log 
 - A request that finds the backlog full, or waits longer, gets 503 and `Retry-After` at once.
 - Not counted: the health check, live updates and Socket.IO.
 - A quarter of both is kept for Nightscout API writes.
+- New glucose readings have `REQUESTS_IN_FLIGHT_PER_CPU` divided by 8 more requests at once, and a queue of their own
+  of `REQUESTS_BACKLOG_PER_CPU`.
+  - A new glucose reading is a `POST` to the Nightscout API `entries` of at most 16 KiB.
+  - Each site has one request in this share at a time.
 
 ## Storage and backups (S3)
 
