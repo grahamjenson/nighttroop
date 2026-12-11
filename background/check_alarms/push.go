@@ -190,7 +190,7 @@ func whyNot(err error) string {
 		return "credential"
 	case again:
 		return "service"
-	case errors.Is(err, push.ErrTokenGone) || strings.Contains(err.Error(), "refused the push"):
+	case errors.Is(err, push.ErrTokenGone) || errors.Is(err, push.ErrTokenMismatch) || strings.Contains(err.Error(), "refused the push"):
 		return "token"
 	}
 	return "failed"
