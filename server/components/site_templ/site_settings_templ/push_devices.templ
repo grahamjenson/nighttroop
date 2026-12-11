@@ -54,7 +54,7 @@ templ PushDeviceRow(registration *sitemodels.PushRegistration) {
 			{ registration.IdentityName }
 		}
 		@table.Cell() {
-			{ string(registration.App) }
+			{ registration.App.Name() }
 			<span class="block text-xs text-gray-500">{ PushProviders[string(registration.Provider)] }</span>
 		}
 		@table.Cell() {
@@ -104,7 +104,7 @@ templ pushDeviceStatus(registration *sitemodels.PushRegistration) {
 // PushDeviceTested is the registration's status after a test push reached its push service, and a toast saying so
 templ PushDeviceTested(registration *sitemodels.PushRegistration) {
 	@pushDeviceStatus(registration)
-	@successtoast.OOB(i18n.T(ctx, "site.settings.push_devices.test_sent", i18n.Data{"App": string(registration.App)}))
+	@successtoast.OOB(i18n.T(ctx, "site.settings.push_devices.test_sent", i18n.Data{"App": registration.App.Name()}))
 }
 
 templ PushDeviceDeleted() {

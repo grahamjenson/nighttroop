@@ -17,6 +17,8 @@ ASSERT_STATUS 200
 ASSERT_PATH /push-devices
 ASSERT_TEXT_VISIBLE Their tokens are never shown.
 ASSERT_VISIBLE #control--push-devices--table
+// The app has the name its users know, not the "loop" it registered as
+ASSERT_VISIBLE #control--push-devices--table tr:has-text("com.CONTROLTEST.loopkit.Loop") >> text=/^Loop\s*apns$/
 SCREENSHOT push_devices
 
 // Test is disabled while its push is sent, so a second click sends no second push. A click passes through a disabled

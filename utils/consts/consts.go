@@ -264,6 +264,17 @@ const (
 // PushApps are every app pushes can be sent to
 var PushApps = []PushApp{PushAppLoop, PushAppTrio, PushAppLoopFollow, PushAppT1DCarer}
 
+// pushAppNames name the apps as their users know them
+var pushAppNames = map[PushApp]string{PushAppLoop: "Loop", PushAppTrio: "Trio", PushAppLoopFollow: "LoopFollow", PushAppT1DCarer: "T1D Carer"}
+
+// Name is the app as its users know it, for a page, or as it is stored when it is none of PushApps
+func (a PushApp) Name() string {
+	if name, ok := pushAppNames[a]; ok {
+		return name
+	}
+	return string(a)
+}
+
 // AlarmPushApps are the apps an identity's alarms are pushed to: those that follow a site and show a push as a
 // notification. Loop and Trio are not, as they read a push as a remote command.
 var AlarmPushApps = []PushApp{PushAppLoopFollow, PushAppT1DCarer}

@@ -2484,6 +2484,8 @@ registrations".
 - Settings, Push Credentials (`/settings/push-credentials`). Only admins can add, list, see and delete them.
 - An Apple APNs key (team ID, key ID, the `.p8` file pasted in) or a Firebase service account (project ID, its JSON).
 - Apps it pushes to, ticked (`loop`, `trio`, `loopfollow`, `t1dcarer`). Optional: the only bundle IDs, comma separated.
+- The pages show an app by its name: Loop, Trio, LoopFollow, T1D Carer. This applies to the tick boxes and the list of
+  Push Credentials, the list of Push Devices, the "Test push sent" toast, and the same pages of the control site.
 - Refused, with the modal left open: an unreadable key, an unknown app.
 - Secrets encrypted, never shown or returned. At most 5 a site.
 - Delete asks first, then deletes permanently, so repeated adds and deletes do not grow the control DB.
