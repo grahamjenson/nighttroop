@@ -54,17 +54,16 @@ func GetMainHandler(controlDB *db.ControlDB, config *config.ServerConfig) http.H
 	secure := httputils.SecurityHeaders(config.IsHTTPS())
 	oneSlash := nightscoutOneSlash(validHostnames)
 	return countRequests(validHostnames, secure(oneSlash(shed(httputils.ClientIP(config.TrustedProxies)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Text is in the browser's language, until a site's identity signs in with one of its own
-		ctx := i18n.WithLanguages(r.Context(), r.Header.Get("Accept-Language"))
-
 		// Global IP Address Rate Limit, which every request has, the control site's too
-		ipAddress := httputils.GetIPFromHTTPContext(ctx)
+		ipAddress := httputils.GetIPFromHTTPContext(r.Context())
 		allowed := httputils.GlobalIPWithinRateLimit(config, ipAddress)
 		if !allowed {
 			w.WriteHeader(http.StatusTooManyRequests)
 			aslog.Refuse(r.Context(), http.StatusTooManyRequests, "", "Global IP rate limit exceeded", "ip", ipAddress)
 			return
 		}
+		// Text is in the browser's language, until a site's identity signs in with one of its own
+		ctx := i18n.WithLanguages(r.Context(), r.Header.Get("Accept-Language"))
 		host, _, err := net.SplitHostPort(r.Host)
 		if err != nil {
 			host = r.Host

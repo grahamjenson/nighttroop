@@ -2466,6 +2466,7 @@ registrations".
   | Number format | 1,234.5 | or 1.234,5 or 1 234,5 |
 
 - All pages, including logs, use them. Control and public pages use the browser's language.
+- Only the first 256 bytes of the browser's language list (`Accept-Language`) are read, up to a whole language.
 - Number format: glucose, insulin, carbs, and summary and report values use it. With 1.234,5, glucose shows 5,4 mmol/L.
 - Input fields always use a "." for the decimal point.
 - Text from page scripts (for example, why a passkey did not work) is in the page's language.
