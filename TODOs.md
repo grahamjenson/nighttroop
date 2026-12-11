@@ -128,8 +128,9 @@
     1. P4: Delete the DBs moved away before a restore (`*.unopened-<time>`, `*.replaced-<time>`), which stay for ever
     1. P5: Download Data has the cold days as packed bytes only: add them as CSV
 
-1. P1: T1D Carer (`main`) has no push code, so an alarm push to `t1dcarer` reaches no phone: its alarms sound only
-       while the app is open. Add the registration to T1D Carer (`docs/clients/t1dcarer.md`, `docs/go_live.md`)
+1. P1: T1D Carer registers for pushes: see `docs/clients/t1dcarer.md`. T1D Carer (`main`) has no remote push code,
+       so an alarm push to `t1dcarer` reaches no phone. Its own alarms sound while the app is open, and in the
+       background are a notification at best each 15 minutes
 1. P2: A temp target, carbs or insulin added on a data page is not a Nightscout treatment until it is in an event
        group, so AAPS does not get it (`tests/api/nightscout/aaps/go_live_34.http`)
 1. P3: The Nightscout API refuses the `eventType` `Mbg`, `Temporary Target Cancel`, `Temp Basal Start` and
@@ -196,6 +197,8 @@
     1. P3: A sound for each alarm, and an FCM notification channel for the critical alarms. T1D Carer and LoopFollow
        need Apple's critical alerts entitlement, or the critical alarm pushes do not sound in silent mode
     1. P3: Alarm pushes in the identity's language (`settings.Language`)
+    1. P2: An alarm push says glucose in the identity's units, so a device added as T1D Carer (mg/dL for the
+       Nightscout API) gets mg/dL on a mmol/L site: use the site's units (`docs/clients/t1dcarer.md`)
     1. P3: Show an identity its own alarm transitions, with the pushes and why one was not sent: the Alarm Events page
        (`/data/alarm-events`) shows them only to an admin
     1. P4: Alarm Events page: filter by identity, alarm, machine and state, and page past the newest 1000 by date
