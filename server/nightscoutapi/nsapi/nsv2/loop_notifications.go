@@ -164,7 +164,8 @@ func loopCommandAlert(c loopCommand, identityName string, now time.Time) (push.A
 			body = strings.TrimPrefix(body+" - "+part, " - ")
 		}
 	}
-	return push.Alert{Title: title, Body: body, Data: data}, nil
+	// The push wakes Loop to act on the command, and shows in a Focus
+	return push.Alert{Title: title, Body: body, Data: data, Wake: true, Level: push.TimeSensitive}, nil
 }
 
 // value is a number sent, or 0 when it is not

@@ -51,6 +51,11 @@ type PushNotification struct {
 	Notification string     `json:"notification"`
 	CollapseID   string     `json:"collapse_id"`
 	Sends        []PushSend `json:"sends,omitempty"`
+	// NoPhone is why a started or repeated push reached no device, if it reached none: no_device, no_credential, or
+	// why its first send failed (credential, token, service, limit or failed). NotAll is why the first send that
+	// failed did, of a push that reached a device.
+	NoPhone string `json:"no_phone,omitempty"`
+	NotAll  string `json:"not_all,omitempty"`
 	// ReadingMgdl is the newest glucose reading of the check that pushed, in mg/dL, for an alarm of glucose
 	ReadingMgdl *float64 `json:"reading_mgdl,omitempty"`
 	// ReadingMinutes is how many minutes old that reading was, if it was too old to be glucose now: the push says it
@@ -65,6 +70,8 @@ type PushSend struct {
 	Error          string `json:"error,omitempty"`
 	// Attempts is how many times it was sent, when more than once: the error, if there is one, is the last's
 	Attempts int `json:"attempts,omitempty"`
+	// Reason is why it was not sent, in short, which the push keeps of its first send that failed (NoPhone, NotAll)
+	Reason string `json:"-"`
 }
 
 // AlarmPush is a push that a written transition sends once it is committed
@@ -72,6 +79,8 @@ type AlarmPush struct {
 	TransitionID string
 	IdentityID   int64
 	Notification alarms.Notification
+	// ActiveSince is when the alarm became active, in ms: the pushes of one start of it are from then
+	ActiveSince int64
 	// Units are those the push says its reading in: the identity's, or the site's for a device of a mg/dL client
 	Units consts.Units
 	PushNotification
@@ -168,7 +177,7 @@ func WriteStep(ctx context.Context, q *alarmsdb.Queries, siteID string, identity
 			if last != nil && tr.Push.Kind == alarms.Cleared {
 				since = last.ActiveSince
 			}
-			push := AlarmPush{TransitionID: row.TransitionID, IdentityID: identityID, Notification: *tr.Push,
+			push := AlarmPush{TransitionID: row.TransitionID, IdentityID: identityID, Notification: *tr.Push, ActiveSince: since,
 				PushNotification: PushNotification{Notification: string(tr.Push.Kind), CollapseID: CollapseID(siteID, identityID, tr.Type, since)}}
 			create.PushNotificationJson = asJSON(push.PushNotification)
 			pushes = append(pushes, push)
@@ -241,8 +250,13 @@ func SnoozeAlarms(ctx context.Context, q *alarmsdb.Queries, siteID string, ident
 	return written, nil
 }
 
-// RecordPush writes what a transition's push sent, and when
+// RecordPush writes what a transition's push sent, and when. A push with no registration to send to was not tried,
+// so it has no time, only why it reached no device.
 func RecordPush(ctx context.Context, q *alarmsdb.Queries, siteID string, push AlarmPush, at int64) error {
+	pushedAt := &at
+	if len(push.Sends) == 0 {
+		pushedAt = nil
+	}
 	// Errors that do not fit are cut shorter, so the registrations that failed do not take the place of the others
 	push.Sends = slices.Clone(push.Sends)
 	for limit := 128; limit >= 32 && asJSON(push.PushNotification) == nil; limit /= 2 {
@@ -254,7 +268,7 @@ func RecordPush(ctx context.Context, q *alarmsdb.Queries, siteID string, push Al
 	for len(push.Sends) > 0 && asJSON(push.PushNotification) == nil {
 		push.Sends = push.Sends[:len(push.Sends)-1]
 	}
-	return q.PushedAlarmTransition(ctx, alarmsdb.PushedAlarmTransitionParams{ID: push.TransitionID, SiteID: siteID, PushNotificationAt: &at, PushNotificationJson: asJSON(push.PushNotification)})
+	return q.PushedAlarmTransition(ctx, alarmsdb.PushedAlarmTransitionParams{ID: push.TransitionID, SiteID: siteID, PushNotificationAt: pushedAt, PushNotificationJson: asJSON(push.PushNotification)})
 }
 
 // WriteAlarms runs write in one write transaction of the alarms DB, and commits it if write returns no error

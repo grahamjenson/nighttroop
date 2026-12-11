@@ -1,6 +1,7 @@
 package site_templ
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -27,6 +28,18 @@ func AlarmName(ctx context.Context, id string) string {
 		return i18n.T(ctx, name)
 	}
 	return ""
+}
+
+// pushReasons are the ids of the messages that say why a push of an alarm did not reach a device
+var pushReasons = map[string]string{
+	"no_device": "site.alarms.no_phone.no_device", "no_credential": "site.alarms.no_phone.no_credential", "credential": "site.alarms.no_phone.credential",
+	"token": "site.alarms.no_phone.token", "service": "site.alarms.no_phone.service", "limit": "site.alarms.no_phone.limit", "failed": "site.alarms.no_phone.failed",
+}
+
+// PushReason says why a push of an alarm did not reach a device, in the context's language: a reason that is not
+// known, as a later version of the server could write, is that the push failed
+func PushReason(ctx context.Context, reason string) string {
+	return i18n.T(ctx, cmp.Or(pushReasons[reason], "site.alarms.no_phone.failed"))
 }
 
 // snoozeEnd is when a snooze ends, in ms, as the identity's, site's or default settings show a time, with no seconds:

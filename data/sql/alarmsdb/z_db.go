@@ -66,6 +66,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.identitySnoozesStmt, err = db.PrepareContext(ctx, identitySnoozes); err != nil {
 		return nil, fmt.Errorf("error preparing query IdentitySnoozes: %w", err)
 	}
+	if q.lastAlarmPushNoPhoneStmt, err = db.PrepareContext(ctx, lastAlarmPushNoPhone); err != nil {
+		return nil, fmt.Errorf("error preparing query LastAlarmPushNoPhone: %w", err)
+	}
 	if q.pushedAlarmTransitionStmt, err = db.PrepareContext(ctx, pushedAlarmTransition); err != nil {
 		return nil, fmt.Errorf("error preparing query PushedAlarmTransition: %w", err)
 	}
@@ -165,6 +168,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing identitySnoozesStmt: %w", cerr)
 		}
 	}
+	if q.lastAlarmPushNoPhoneStmt != nil {
+		if cerr := q.lastAlarmPushNoPhoneStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing lastAlarmPushNoPhoneStmt: %w", cerr)
+		}
+	}
 	if q.pushedAlarmTransitionStmt != nil {
 		if cerr := q.pushedAlarmTransitionStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing pushedAlarmTransitionStmt: %w", cerr)
@@ -258,6 +266,7 @@ type Queries struct {
 	endSnoozeTransitionStmt         *sql.Stmt
 	identityAlarmsStmt              *sql.Stmt
 	identitySnoozesStmt             *sql.Stmt
+	lastAlarmPushNoPhoneStmt        *sql.Stmt
 	pushedAlarmTransitionStmt       *sql.Stmt
 	siteAlarmsStmt                  *sql.Stmt
 	siteSnoozesStmt                 *sql.Stmt
@@ -286,6 +295,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		endSnoozeTransitionStmt:         q.endSnoozeTransitionStmt,
 		identityAlarmsStmt:              q.identityAlarmsStmt,
 		identitySnoozesStmt:             q.identitySnoozesStmt,
+		lastAlarmPushNoPhoneStmt:        q.lastAlarmPushNoPhoneStmt,
 		pushedAlarmTransitionStmt:       q.pushedAlarmTransitionStmt,
 		siteAlarmsStmt:                  q.siteAlarmsStmt,
 		siteSnoozesStmt:                 q.siteSnoozesStmt,

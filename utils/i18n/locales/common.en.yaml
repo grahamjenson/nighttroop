@@ -81,6 +81,7 @@ common:
     meaning:
       connector: "A connector's sync failed. The Connectors page says its state and what to do."
       backup: "A backup of the site failed. Nighttroop tries again by itself."
+      alarm_push: "An alarm started and its push reached no phone. Check the identity's devices in Push Devices, and the Push Credentials."
       unauthorized: "The app's token or password is wrong, or its identity is turned off. Check it in Users & Devices."
       forbidden: "The identity's role does not allow this. Give the app an identity with a role that does, in Users & Devices."
       not_found: "The app asked for something that does not exist. Check the address set in the app."

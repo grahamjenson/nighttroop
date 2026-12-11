@@ -29,7 +29,9 @@ const (
 // of the future. One more than consts.MaxFutureReading after now is not from a clock that is ahead, and is not in it.
 //
 // Glucose readings are the CGM's, cleaned as the summary's are: the same glucose from more than one source is one
-// reading. Device statuses are each device's, with the label device, and its battery and whether it charges.
+// reading. Of readings of one source within a minute, which the summary shows the first of, it is the newest
+// (glucose.Clean.Newest), so an alarm does not wait for the reading after. Device statuses are each device's, with
+// the label device, and its battery and whether it charges.
 //
 // Insulin is the doses a person gave, not a loop's own (GivenDoses), and carbs the food with carbs. Site changes are
 // the site changes and cannula fills. IOB and COB are what a loop reported.
@@ -67,10 +69,10 @@ func Before(ctx context.Context, q *sitedb.Queries, length time.Duration, end, n
 		rows, err := q.CGMReadingsBefore(ctx, sitedb.CGMReadingsBeforeParams{End: last, Minutes: int64(length / time.Minute), Limit: limit})
 		for i, clean := range glucose.CleanReadings(rows) {
 			// Set, not Add: two readings at one time are not one reading of their sum
-			if at := past(clean.Row.OccurredAt); !at.Before(s.From()) {
-				s.Set(sugarql.GlucoseReading, at, clean.Row.Mgdl)
+			if at := past(clean.Newest.OccurredAt); !at.Before(s.From()) {
+				s.Set(sugarql.GlucoseReading, at, clean.Newest.Mgdl)
 			} else if i == 0 {
-				s.Set(sugarql.GlucoseReading, s.From(), clean.Row.Mgdl)
+				s.Set(sugarql.GlucoseReading, s.From(), clean.Newest.Mgdl)
 			}
 		}
 		return err
