@@ -57,9 +57,6 @@
 1. Security
     1. P2: Add a `script-src` Content-Security-Policy with nonces, as only `frame-ancestors` is set now: the templ and
        htmx pages use inline scripts and handlers (`onclick`, `hx-on`) that would need auditing
-    1. P3: A Nightscout v3 `settings` request with no `identifier`, or with one that is not the URL's, is logged as
-       an error with the whole document sent (`nscollections/settings.go`), so a client's mistake is a Sentry event
-       with the person's data in it: log it as info, without the document
     1. P4: `POST /site/totp` (`publicapi/totp_check.go`) needs no sign in and reads a form of up to
        `MAX_REQUEST_BODY_BYTES`, then checks its whole `secret` as a TOTP secret 3 times: limit its body to 1024
        bytes, as the recover forms do
