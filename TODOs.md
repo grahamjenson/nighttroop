@@ -32,6 +32,12 @@
     1. P3: Each commit syncs the DB's write-ahead log to disk (`synchronous` is `FULL`, as the DSN in
        `data/sql/gen/db.go` sets none), so a v1 upload of N records is N syncs: decide `NORMAL`, which can lose the
        last commits when the power fails, for the site DBs or only the logs, jobs and live DBs
+    1. P3: A busy server keeps a share for new glucose readings sent to the Nightscout API `entries` only
+       (`newReadingsSite` in `server/main_router.go`): a reading sent as a live update (`dbAdd`) is never refused, but
+       one sent to a site's own API (`POST /data/glucose`) waits with the page loads. Give it the same share if an app
+       uploads that way
+    1. P3: Measure what xDrip+, AAPS, Loop and Trio do with a 503 and its `Retry-After` on a phone: none is known to
+       read the header, so each sends again at its next upload, which can be 5 minutes later
     1. P4: A Nightscout search of a day of entries (288) spends nearly half its time reading the rows, as
        `SearchGlucoseReadings` and `AllGlucoseReadings` read all 25 columns of each, and a fifth encoding each entry
        as JSON and sorting its fields (`AppendJSON` in `nscollections`): read only the columns the API writes, and

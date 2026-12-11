@@ -231,6 +231,9 @@ A check checks one site on each CPU core at a time.
 - `CheckAlarms` changes the alarms that wait on time in at most 1 minute: a repeat, the end of a snooze, a rule that
   becomes true with no new data (no data), a change of settings, and an identity turned on or off.
 - A check that fails is logged. The next check of the site tries again.
+- A busy server refuses uploads with 503, and an uploader can wait minutes before it sends again. A small upload of
+  new glucose readings has its own share of the server, so bulk uploads do not delay its alarm
+  ([Request load](config.md#request-load)).
 - A site that is not live (disabled, archived or deleted) has its alarm machines moved to `inactive`, with no push.
 
 ### Backlog of old readings

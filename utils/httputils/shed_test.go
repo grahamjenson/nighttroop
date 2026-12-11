@@ -134,7 +134,8 @@ func TestShedLoadReserving(t *testing.T) {
 	started := make(chan struct{}, 10)
 	upload := func(r *http.Request) bool { return r.Method == http.MethodPost }
 	// Of 4 in flight and none waiting, 1 is kept for uploads, with 1 to wait for it
-	handler := httputils.ShedLoadReserving(4, 0, 300*time.Millisecond, httputils.LongLived, upload)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	notUrgent := func(*http.Request) string { return "" }
+	handler := httputils.ShedLoadReserving(4, 0, 300*time.Millisecond, httputils.LongLived, upload, notUrgent)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/slow" {
 			started <- struct{}{}
 			<-release
@@ -173,4 +174,62 @@ func TestShedLoadReserving(t *testing.T) {
 	for _, page := range append(pages, slowUpload, waitingUpload) {
 		require.Equal(t, http.StatusOK, <-page)
 	}
+}
+
+// Urgent uploads, a site's new glucose readings, have a share before the other uploads, with one place in it for each
+// site, and past its queue are refused as the others are
+func TestShedLoadReservingUrgent(t *testing.T) {
+	release := make(chan struct{})
+	started := make(chan struct{}, 10)
+	upload := func(r *http.Request) bool { return r.Method == http.MethodPost }
+	urgent := func(r *http.Request) string { return r.URL.Query().Get("site") }
+	// With 8 in flight and 4 waiting: 2 uploads with 1 waiting, and 1 more urgent upload with 4 waiting
+	handler := httputils.ShedLoadReserving(8, 4, 2*time.Second, httputils.LongLived, upload, urgent)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/slow" {
+			started <- struct{}{}
+			<-release
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	serve := func(path string) chan *httptest.ResponseRecorder {
+		done := make(chan *httptest.ResponseRecorder, 1)
+		go func() {
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, httptest.NewRequest(http.MethodPost, path, nil))
+			done <- w
+		}()
+		return done
+	}
+
+	// Bulk uploads fill the uploads' share and its queue
+	held := []chan *httptest.ResponseRecorder{serve("/slow"), serve("/slow")}
+	<-started
+	<-started
+	held = append(held, serve("/fast"))
+	time.Sleep(50 * time.Millisecond)
+	require.Equal(t, http.StatusServiceUnavailable, (<-serve("/fast")).Code)
+
+	// A site's new readings are still worked on
+	require.Equal(t, http.StatusOK, (<-serve("/fast?site=a")).Code)
+
+	// A site has one place in the urgent share: while it is held, its next is an upload as any other, so refused here
+	held = append(held, serve("/slow?site=a"))
+	<-started
+	require.Equal(t, http.StatusServiceUnavailable, (<-serve("/fast?site=a")).Code)
+
+	// Other sites' new readings wait for it, and past the queue are refused at once, saying when to try again
+	for _, site := range []string{"b", "c", "d", "e"} {
+		held = append(held, serve("/fast?site="+site))
+	}
+	time.Sleep(50 * time.Millisecond)
+	refused := <-serve("/fast?site=f")
+	require.Equal(t, http.StatusServiceUnavailable, refused.Code)
+	require.Equal(t, "5", refused.Header().Get("Retry-After"))
+
+	close(release)
+	for _, request := range held {
+		require.Equal(t, http.StatusOK, (<-request).Code)
+	}
+	// Its place is free again
+	require.Equal(t, http.StatusOK, (<-serve("/fast?site=a")).Code)
 }
