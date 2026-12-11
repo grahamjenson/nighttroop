@@ -201,6 +201,10 @@
     1. P4: Alarm Events page: filter by identity, alarm, machine and state, and page past the newest 1000 by date
     1. P4: When the apps support it, clear an alarm's notification with a silent push, not a "cleared" one
     1. P4: Test pushes and Loop remote commands are sent once: send them again as alarm pushes are (`push.Retry`)
+    1. P3: A registration that Apple refuses with `BadDeviceToken` or `DeviceTokenNotForTopic` is kept and is sent
+       each alarm push, which Apple refuses again: stop its alarm pushes until it registers again or a test push passes,
+       and tell its identity in the app or on the site, as only the Push Devices page shows its last error
+    1. P4: A Loop remote command to a token Apple refuses with `BadDeviceToken` answers 502, not a 4xx
     1. P4: An FCM push whose OAuth token request gets no answer from Google is not sent again, as
        `golang.org/x/oauth2` does not say why it failed
     1. P2: Check the expiry of an alarm push on a real iPhone and a real Android phone: turn the phone off, start an
