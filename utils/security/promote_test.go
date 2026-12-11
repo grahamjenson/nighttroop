@@ -40,7 +40,8 @@ func used(sec *security.SecurityConfig) (made, error) {
 	if m.mac, err = sec.MACFor(security.PurposeNightscoutHost, "ns.example.com"); err != nil {
 		return m, err
 	}
-	if m.replicaKey, err = sec.ReplicaKey("control"); err != nil {
+	_, _, replica := sec.InUse()
+	if m.replicaKey, err = replica.ReplicaKey("control"); err != nil {
 		return m, err
 	}
 	// A sign in, checked twice: the second is answered from what the first verified as
