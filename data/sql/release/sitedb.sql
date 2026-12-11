@@ -345,7 +345,7 @@ CREATE TABLE loop_settings (
     id TEXT PRIMARY KEY CHECK(length(id) = 64),
     app TEXT NOT NULL CHECK(length(app) BETWEEN 1 AND 32),
     source TEXT NOT NULL CHECK(length(source) BETWEEN 1 AND 32),
-    settings_json TEXT NOT NULL CHECK(length(settings_json) <= 8192 AND json_valid(settings_json)),
+    settings_json TEXT NOT NULL CHECK(length(settings_json) <= 16384 AND json_valid(settings_json)),
     first_seen_at INTEGER NOT NULL CHECK(first_seen_at BETWEEN 0 AND 253402300799999),
     last_seen_at INTEGER NOT NULL CHECK(last_seen_at BETWEEN 0 AND 253402300799999),
     created_by_device_name TEXT CHECK(length(created_by_device_name) <= 64),

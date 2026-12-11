@@ -51,6 +51,15 @@
 1. Security
     1. P2: Add a `script-src` Content-Security-Policy with nonces, as only `frame-ancestors` is set now: the templ and
        htmx pages use inline scripts and handlers (`onclick`, `hx-on`) that would need auditing
+    1. P3: A Nightscout v3 `settings` request with no `identifier`, or with one that is not the URL's, is logged as
+       an error with the whole document sent (`nscollections/settings.go`), so a client's mistake is a Sentry event
+       with the person's data in it: log it as info, without the document
+    1. P4: `POST /site/totp` (`publicapi/totp_check.go`) needs no sign in and reads a form of up to
+       `MAX_REQUEST_BODY_BYTES`, then checks its whole `secret` as a TOTP secret 3 times: limit its body to 1024
+       bytes, as the recover forms do
+    1. P4: Each request makes its localizer from the whole `Accept-Language` header before the IP rate limit
+       (`server/main_router.go`), and a header can be 64 KB of languages, which each text of a page then matches:
+       measure what such a request costs, then limit the header's length, and read it after the rate limit
     1. Abuse levels: the score and level (`controldb.AbuseLevel`) are shown to control admins only. Check the levels
        are right on real sites first, then act on them, each item its own PR:
         1. P2: Score a site's rate-limit refusals too: a count for each site that halves every hour, of refusals by the
@@ -74,9 +83,6 @@
 1. P3: Keys page: show every site that has stored secrets to move in pages, and find one site. It lists the first 50
 1. P4: Key generations: stop using a generation (`disabled` in `key_sets_json`). Its variable is still kept forever
 1. P3: Roll the keys of the staging server one time with docs/deploy/roll_keys.md, as only tests have rolled keys
-1. P1: Decide before the freeze: AAPS 4 sends all its synced preferences (profiles, automations, quick wizard) as a
-       device status's `configuration`, which is likely over the 8192 characters `loop_settings.settings_json` takes,
-       so it is not kept and an AAPS client does not get it. Measure one from a phone, and set the limit
 1. P1: Do the Fly.io production install (`docs/deploy/prod_flyio`) one time on a second app before the release: the
        `flyio` image, `aus.fly.toml` and the Deploy production workflow are not yet run on Fly. Include a deploy that
        fails its health check, a rollback, and a restore from S3 to an empty volume, and record how long each takes

@@ -47,7 +47,8 @@ func makeWith(t *testing.T, sec *security.SecurityConfig) made {
 	require.NoError(t, writer.Close())
 	mac, err := sec.MACFor(security.PurposeNightscoutHost, "ns.example.com")
 	require.NoError(t, err)
-	replicaKey, err := sec.ReplicaKey("control")
+	_, _, replica := sec.InUse()
+	replicaKey, err := replica.ReplicaKey("control")
 	require.NoError(t, err)
 	return made{ciphertext, jwt, backup.String(), mac, replicaKey}
 }
@@ -106,7 +107,9 @@ func TestTwoGenerations(t *testing.T) {
 
 	// The replica key moves only with the record of the replica generation, and each generation still makes its own
 	moved := keys(t, security.KeySets{Primary: "2027A", Replica: "2027A"}, generations...)
-	movedKey, err := moved.ReplicaKey("control")
+	_, _, movedTo := moved.InUse()
+	require.Equal(t, "2027A", movedTo.Name)
+	movedKey, err := movedTo.ReplicaKey("control")
 	require.NoError(t, err)
 	require.NotEqual(t, fromFirst.replicaKey, movedKey)
 	ownKeys := []string{}

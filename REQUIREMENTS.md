@@ -188,6 +188,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - The card works as a site's **Site email** card does, with these differences:
   - Each admin is sent one link each hour.
   - The link is on the control site's address, and opens Account.
+  - If the request has an empty body or no field, the API returns 400.
 
 #### Password recovery
 
@@ -196,6 +197,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - **Send link** sends a link to the admin whose verified email is the one typed, exactly.
   - The page always says the same, so it does not show which emails are verified.
   - An email that is not verified, or is no admin's, is sent nothing.
+  - If the request has an empty body or no field, the API returns 400.
   - The email is sent after the answer. The response time does not show if it was sent.
   - Each admin is sent one link each hour. Requests count against the sign in rate limits: of their IP, and of the
     email typed, in any case. Requests for one email do not stop the requests for another.
@@ -1895,6 +1897,9 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
   | Loop | its settings | profiles |
   | Trio | remote settings | profiles |
   | AAPS | configuration | device statuses (an empty one is not a set) |
+
+- A set is kept up to 16384 bytes. If a set is larger, it is not kept: its profile or device status is kept
+  without it, and no error is given.
 
 - Newest first: app, what it came in, device, first and last seen.
 - Click: the settings as sent, indented, and changes from the same app's previous set:
