@@ -124,6 +124,21 @@ What a phone shows and when it sounds:
 - An identity with the setting `notifications_enabled` off does not push. The setting is on by default.
 - The `started` and `repeated` pushes of urgent low, urgent high, low and predicted low are critical alerts
   (`alarms.Type.Critical`). They sound in silent mode and in a Focus. See REQUIREMENTS "Alarm pushes".
+- What each push tells the phone:
+
+  | Push | APNs `aps` | FCM `android.notification` |
+  |---|---|---|
+  | `started`, `repeated` of a critical alarm | `interruption-level` `critical`, the critical sound | `channel_id` `alarms_critical`, `default_sound`, `PRIORITY_MAX` |
+  | `started`, `repeated` of the other alarms | `interruption-level` `time-sensitive`, `sound` `default` | `channel_id` `alarms` |
+  | `cleared` | `interruption-level` `passive`, no `sound` | `channel_id` `alarms`, `PRIORITY_LOW` |
+  | Test push | `sound` `default` | `channel_id` `alarms` |
+
+  - Each alarm push has `aps.category` `NIGHTTROOP_ALARM` and the data `alarm_type`, `kind` and `site`. APNs gets
+    the data at the top of the payload. FCM gets the data in `data`.
+  - The app makes the Android channels `alarms_critical` and `alarms`, and gives the category its Snooze action.
+  - Each FCM push has an `apns` part with the same `aps`, the collapse ID and the expiry, for an iPhone that
+    registered through FCM.
+  - A `cleared` push is sent although the alarm is snoozed. It replaces the alarm on the screen and makes no sound.
 - Each push has an expiry. After the expiry, the push service does not try to deliver the push to a device that it
   cannot reach. Thus a device that was off does not show an old alarm as new.
 

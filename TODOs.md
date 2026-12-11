@@ -198,8 +198,12 @@
 
 1. Push notifications (the control DB's `push_credentials` and `push_registrations`):
     1. P3: Add push credentials and registrations to `clients/nighttroop/openapi.json` and its client
-    1. P3: A sound for each alarm, and an FCM notification channel for the critical alarms. T1D Carer and LoopFollow
-       need Apple's critical alerts entitlement, or the critical alarm pushes do not sound in silent mode
+    1. P3: A sound for each alarm. T1D Carer and LoopFollow need Apple's critical alerts entitlement, or the critical
+       alarm pushes do not sound in silent mode
+    1. P2: Check the alarm pushes on a real iPhone and a real Android phone: a critical and a time-sensitive alarm in
+       a Focus, the `alarms_critical` and `alarms` channels, a silent "cleared", and an iPhone registered through FCM
+    1. P3: An alarm that is not critical has FCM's normal `android.priority`, so Android can delay it in Doze
+    1. P3: The test push is not critical, so it does not show that a critical alarm sounds in silent mode
     1. P3: Alarm pushes in the identity's language (`settings.Language`)
     1. P3: Show an identity its own alarm transitions, with the pushes and why one was not sent: the Alarm Events page
        (`/data/alarm-events`) shows them only to an admin
@@ -214,7 +218,6 @@
        `golang.org/x/oauth2` does not say why it failed
     1. P2: Check the expiry of an alarm push on a real iPhone and a real Android phone: turn the phone off, start an
        alarm, and turn the phone on after the expiry. No test can show what Apple and Firebase do with it
-    1. P4: An FCM push to an iPhone has no collapse ID, critical sound or expiry: only its `android` part is set
     1. P2: Before any server credential (one with no site) is added: use it only for tokens its app registered itself,
        require its bundle IDs, and limit pushes across the server, as any site could otherwise push to any token. Then
        let the control site's Push Credentials (`POST /push-credentials`) add one with no `site_id`, which it refuses
