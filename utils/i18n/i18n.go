@@ -42,9 +42,18 @@ func load() *goi18n.Bundle {
 	return b
 }
 
+// maxLanguagesLength is the most of a list of languages that is read, far over what a browser sends. An Accept-Language
+// header can be 64 KB of languages, which take 12 ms to read, and then each text of a page 1 ms to match.
+const maxLanguagesLength = 256
+
 // WithLanguages is the context with its text in the first of the languages, or Accept-Language headers, there are
-// messages for, else English
+// messages for, else English. Only the whole languages in the first maxLanguagesLength bytes of each are read.
 func WithLanguages(ctx context.Context, languages ...string) context.Context {
+	for i, list := range languages {
+		if len(list) > maxLanguagesLength {
+			languages[i] = list[:max(strings.LastIndexByte(list[:maxLanguagesLength], ','), 0)]
+		}
+	}
 	return context.WithValue(ctx, localizerKey{}, goi18n.NewLocalizer(bundle, languages...))
 }
 

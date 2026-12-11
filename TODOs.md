@@ -63,9 +63,6 @@
     1. P4: `POST /site/totp` (`publicapi/totp_check.go`) needs no sign in and reads a form of up to
        `MAX_REQUEST_BODY_BYTES`, then checks its whole `secret` as a TOTP secret 3 times: limit its body to 1024
        bytes, as the recover forms do
-    1. P4: Each request makes its localizer from the whole `Accept-Language` header before the IP rate limit
-       (`server/main_router.go`), and a header can be 64 KB of languages, which each text of a page then matches:
-       measure what such a request costs, then limit the header's length, and read it after the rate limit
     1. Abuse levels: the score and level (`controldb.AbuseLevel`) are shown to control admins only. Check the levels
        are right on real sites first, then act on them, each item its own PR:
         1. P2: Score a site's rate-limit refusals too: a count for each site that halves every hour, of refusals by the
