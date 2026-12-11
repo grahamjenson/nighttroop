@@ -21,8 +21,17 @@ type RetryError struct {
 func (e *RetryError) Error() string { return e.Err.Error() }
 func (e *RetryError) Unwrap() error { return e.Err }
 
-// refusal is err, the push service's refusal of a push: a RetryError if the service is busy (429) or failed (5xx)
+// CredentialError is a push that the push service refused the credential of (401 or 403), not the device
+type CredentialError struct{ error }
+
+func (e *CredentialError) Unwrap() error { return e.error }
+
+// refusal is err, the push service's refusal of a push: a RetryError if the service is busy (429) or failed (5xx),
+// and a CredentialError if it refused the credential
 func refusal(resp *http.Response, err error) error {
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return &CredentialError{err}
+	}
 	if resp.StatusCode != http.StatusTooManyRequests && resp.StatusCode < http.StatusInternalServerError {
 		return err
 	}

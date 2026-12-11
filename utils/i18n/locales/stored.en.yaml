@@ -80,6 +80,7 @@ stored:
     client: "Client"
     connector: "Connector"
     site_backup: "Site backup"
+    alarm_push: "Alarm push"
     control_backup: "Control backup"
   log_levels:
     debug: "debug"

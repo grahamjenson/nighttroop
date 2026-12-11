@@ -94,6 +94,15 @@ WHERE occurred_at >= sqlc.arg('Since') AND ended_at IS NULL
     AND push_notification_json IS NOT NULL AND push_notification_at IS NULL
 ORDER BY occurred_at, id LIMIT 1000;
 
+-- name: LastAlarmPushNoPhone :one
+-- The newest push of one start of an identity's alarm (its collapse ID, from Since to At) that reached no device: the
+-- site is told of a start that reaches no device one time for each reason, not at each repeat
+SELECT push_notification_json FROM alarm_transitions
+WHERE site_id = sqlc.arg('SiteID') AND occurred_at >= sqlc.arg('Since') AND occurred_at <= sqlc.arg('At') AND identity_id = sqlc.arg('IdentityID')
+    AND json_extract(push_notification_json, '$.collapse_id') = CAST(sqlc.arg('CollapseID') AS TEXT)
+    AND json_extract(push_notification_json, '$.no_phone') IS NOT NULL
+ORDER BY occurred_at DESC, id DESC LIMIT 1;
+
 -------
 -- UPDATE
 --------

@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -40,8 +41,10 @@ type fakeApple struct {
 	pushes []applePush
 	// headers are those of each push, in the order of pushes
 	headers []http.Header
-	status  int
-	hold    chan struct{}
+	// payloads are the whole payload of each push, in the order of pushes
+	payloads []map[string]any
+	status   int
+	hold     chan struct{}
 }
 
 func (f *fakeApple) sent() []applePush {
@@ -66,7 +69,10 @@ func newFakeApple(t *testing.T) *fakeApple {
 				Level string     `json:"interruption-level"`
 			} `json:"aps"`
 		}
-		_ = json.NewDecoder(r.Body).Decode(&payload)
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &payload)
+		var whole map[string]any
+		_ = json.Unmarshal(raw, &whole)
 		if fake.hold != nil {
 			<-fake.hold
 		}
@@ -75,6 +81,7 @@ func newFakeApple(t *testing.T) *fakeApple {
 		fake.pushes = append(fake.pushes, applePush{Token: strings.TrimPrefix(r.URL.Path, "/3/device/"), CollapseID: r.Header.Get("apns-collapse-id"),
 			Title: payload.APS.Alert.Title, Body: payload.APS.Alert.Body, Level: payload.APS.Level})
 		fake.headers = append(fake.headers, r.Header.Clone())
+		fake.payloads = append(fake.payloads, whole)
 		w.WriteHeader(fake.status)
 	}))
 	server.EnableHTTP2 = true
@@ -145,7 +152,7 @@ func (r *rig) pushed() []string {
 // An urgent low that starts, repeats and clears is pushed each time to the identity's app that shows alarms, and to
 // no other app or identity, with one collapse ID, so each push takes the place of the last, and each is recorded. Each
 // says the reading that set the alarm off, repeated it or cleared it, in the site's units. Its start and repeat are
-// critical alerts, and its clear is not.
+// critical alerts, and its clear is a passive one.
 func TestAnAlarmIsPushedAsItStartsRepeatsAndClears(t *testing.T) {
 	apple := newFakeApple(t)
 	r, _, registration := pushRig(t)
@@ -185,7 +192,7 @@ func TestAnAlarmIsPushedAsItStartsRepeatsAndClears(t *testing.T) {
 	r.now = r.now.Add(time.Minute)
 	r.reading(100)
 	r.check(false)
-	require.Equal(t, applePush{Token: carerToken, CollapseID: id, Title: "Urgent low cleared", Body: "Glucose 5.5 mmol/L. The alarm cleared on " + r.site + "."}, apple.sent()[2])
+	require.Equal(t, applePush{Token: carerToken, CollapseID: id, Title: "Urgent low cleared", Body: "Glucose 5.5 mmol/L. The alarm cleared on " + r.site + ".", Level: "passive"}, apple.sent()[2])
 	require.Equal(t, []string{row("cleared", id, 100)}, r.pushed())
 
 	// The alarm's next time active has a collapse ID of its own, so it does not take the place of "cleared"

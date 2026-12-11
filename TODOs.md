@@ -128,8 +128,9 @@
     1. P4: Delete the DBs moved away before a restore (`*.unopened-<time>`, `*.replaced-<time>`), which stay for ever
     1. P5: Download Data has the cold days as packed bytes only: add them as CSV
 
-1. P1: T1D Carer (`main`) has no push code, so an alarm push to `t1dcarer` reaches no phone: its alarms sound only
-       while the app is open. Add the registration to T1D Carer (`docs/clients/t1dcarer.md`, `docs/go_live.md`)
+1. P1: T1D Carer registers for pushes: see `docs/clients/t1dcarer.md`. T1D Carer (`main`) has no remote push code,
+       so an alarm push to `t1dcarer` reaches no phone. Its own alarms sound while the app is open, and in the
+       background are a notification at best each 15 minutes
 1. P2: A temp target, carbs or insulin added on a data page is not a Nightscout treatment until it is in an event
        group, so AAPS does not get it (`tests/api/nightscout/aaps/go_live_34.http`)
 1. P3: The Nightscout API refuses the `eventType` `Mbg`, `Temporary Target Cancel`, `Temp Basal Start` and
@@ -198,19 +199,34 @@
 
 1. Push notifications (the control DB's `push_credentials` and `push_registrations`):
     1. P3: Add push credentials and registrations to `clients/nighttroop/openapi.json` and its client
-    1. P3: A sound for each alarm, and an FCM notification channel for the critical alarms. T1D Carer and LoopFollow
-       need Apple's critical alerts entitlement, or the critical alarm pushes do not sound in silent mode
+    1. P3: A sound for each alarm. T1D Carer and LoopFollow need Apple's critical alerts entitlement, or the critical
+       alarm pushes do not sound in silent mode
+    1. P2: Check the alarm pushes on a real iPhone and a real Android phone: a critical and a time-sensitive alarm in
+       a Focus, the `alarms_critical` and `alarms` channels, a silent "cleared", and an iPhone registered through FCM
+    1. P3: An alarm that is not critical has FCM's normal `android.priority`, so Android can delay it in Doze
+    1. P3: The test push is not critical, so it does not show that a critical alarm sounds in silent mode
     1. P3: Alarm pushes in the identity's language (`settings.Language`)
+    1. P2: An alarm push says glucose in the identity's units, so a device added as T1D Carer (mg/dL for the
+       Nightscout API) gets mg/dL on a mmol/L site: use the site's units (`docs/clients/t1dcarer.md`)
     1. P3: Show an identity its own alarm transitions, with the pushes and why one was not sent: the Alarm Events page
-       (`/data/alarm-events`) shows them only to an admin
+       (`/data/alarm-events`) and the error of a push that reached no phone show them only to an admin
+    1. P3: An admin sees an alarm push that reached no phone only on the Errors page. Show it on the summary, as a
+       connector that fails is shown, and tell the admin by email or push
+    1. P4: The reason a push service refused a push is `credential` for 401 and 403 and `token` for its other
+       refusals (`check_alarms.whyNot`). Give `utils/push` an error type with the status and reason of each refusal
+    1. P4: Alarm Events page: say "Not sent: Push Notifications are off" for an identity with the setting off. The
+       transition does not record why it has no sends
     1. P4: Alarm Events page: filter by identity, alarm, machine and state, and page past the newest 1000 by date
     1. P4: When the apps support it, clear an alarm's notification with a silent push, not a "cleared" one
     1. P4: Test pushes and Loop remote commands are sent once: send them again as alarm pushes are (`push.Retry`)
+    1. P3: A registration that Apple refuses with `BadDeviceToken` or `DeviceTokenNotForTopic` is kept and is sent
+       each alarm push, which Apple refuses again: stop its alarm pushes until it registers again or a test push passes,
+       and tell its identity in the app or on the site, as only the Push Devices page shows its last error
+    1. P4: A Loop remote command to a token Apple refuses with `BadDeviceToken` answers 502, not a 4xx
     1. P4: An FCM push whose OAuth token request gets no answer from Google is not sent again, as
        `golang.org/x/oauth2` does not say why it failed
     1. P2: Check the expiry of an alarm push on a real iPhone and a real Android phone: turn the phone off, start an
        alarm, and turn the phone on after the expiry. No test can show what Apple and Firebase do with it
-    1. P4: An FCM push to an iPhone has no collapse ID, critical sound or expiry: only its `android` part is set
     1. P2: Before any server credential (one with no site) is added: use it only for tokens its app registered itself,
        require its bundle IDs, and limit pushes across the server, as any site could otherwise push to any token. Then
        let the control site's Push Credentials (`POST /push-credentials`) add one with no `site_id`, which it refuses
