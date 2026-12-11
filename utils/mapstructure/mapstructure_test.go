@@ -63,3 +63,21 @@ func TestDecodeRefusesOtherFields(t *testing.T) {
 	}
 	require.ErrorContains(t, Decode(map[string]string{"count": "1"}, &noUnmarshal, nil), "cannot be decoded")
 }
+
+// Each struct type's fields are read from its tags one time and kept, so a second type is decoded by its own fields,
+// and a type again as it was the first time
+func TestDecodeKeepsEachTypesFields(t *testing.T) {
+	type other struct {
+		Device *types.ShortString `mapstructure:"limit"`
+		Rest   map[string]any     `mapstructure:",remain"`
+	}
+	values := map[string]string{"limit": "10", "device": "xDrip"}
+	for range 2 {
+		var first query
+		require.NoError(t, Decode(values, &first, nil))
+		require.Equal(t, query{Limit: new(types.FlexibleInt64(10)), Device: new("xDrip")}, first)
+		var second other
+		require.NoError(t, Decode(values, &second, nil))
+		require.Equal(t, other{Device: new(types.ShortString("10")), Rest: map[string]any{"device": "xDrip"}}, second)
+	}
+}

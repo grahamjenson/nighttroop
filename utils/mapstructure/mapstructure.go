@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 )
 
 var unmarshaler = reflect.TypeFor[json.Unmarshaler]()
@@ -30,10 +31,9 @@ func Decode(values map[string]string, result any, match func(key, name string) b
 	})
 	used := map[string]bool{}
 	var remain reflect.Value
-	for i := range target.NumField() {
-		field, value := target.Type().Field(i), target.Field(i)
-		name, options, _ := strings.Cut(field.Tag.Get("mapstructure"), ",")
-		if options == "remain" {
+	for i, field := range fieldsOf(target.Type()) {
+		name, value := field.name, target.Field(i)
+		if field.remain {
 			remain = value
 			continue
 		}
@@ -65,6 +65,30 @@ func Decode(values map[string]string, result any, match func(key, name string) b
 		}
 	}
 	return nil
+}
+
+// field is a struct's field as Decode reads it from its mapstructure tag: its name, and whether it is ",remain"
+type field struct {
+	name   string
+	remain bool
+}
+
+// fields are the fields of each struct type decoded, in the struct's order
+var fields sync.Map
+
+// fieldsOf are the fields of a struct type, read from its tags one time, as reading them is most of what decoding a
+// query of one parameter costs
+func fieldsOf(t reflect.Type) []field {
+	if known, ok := fields.Load(t); ok {
+		return known.([]field)
+	}
+	list := make([]field, t.NumField())
+	for i := range list {
+		name, options, _ := strings.Cut(t.Field(i).Tag.Get("mapstructure"), ",")
+		list[i] = field{name, options == "remain"}
+	}
+	fields.Store(t, list)
+	return list
 }
 
 // set sets field, a pointer, to text: a *string to it, and any other to the type's UnmarshalJSON of it
