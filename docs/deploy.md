@@ -325,7 +325,7 @@ restore, the S3 lock stops the second server: destroy the old machine and volume
 | --- | --- | --- |
 | `KEY_SETS` is cut short | The server does not start: `KEY_SETS cannot be read` | Set the full value from the password manager. |
 | `KEY_SETS` is replaced or lost, or a `KEY_SET_<NAME>` is removed by mistake | The server starts and pages the admin with an SMS: `No generation of keys decrypts some stored secrets`, with each secret named. Connectors, pushes and TOTP sign-ins stop. Nightscout tokens of apps work. S3 backups of a lost file key, and the control DB replica of a lost MAC key, cannot be read. | Put back the old value from the password manager. Nothing is lost. To move to new keys, [roll the keys](deploy/roll_keys.md). |
-| A migration on `main` was edited, not added, after the first production deploy | DBs past it never get the change. Old and new DBs differ. | CI refuses it when `data/sql/MIGRATIONS_FROZEN` exists. **Gap:** It does not exist yet (TODOs P0). |
+| A migration on `main` was edited, not added, after the first production deploy | DBs past it never get the change. Old and new DBs differ. | CI refuses it: `data/sql/MIGRATIONS_FROZEN` exists ([docs/migrations.md](migrations.md)). Put the migration back, and add a new one. |
 | A migration is slow on big tables | The start takes more than `wait_timeout` (10 minutes), and the workflow fails. The sites are down until the start finishes. | Before the release, measure it on a large site DB ([docs/migrations.md](migrations.md#measure-a-migration-on-a-large-site-db)). Make the migration cheaper, or increase `wait_timeout` in `fly.toml`. |
 
 ## Staging deploy
@@ -352,7 +352,6 @@ Failures with no fix, or with no fix except a shell on the server. Choose the de
 5. **Client behaviour during the stop**: which apps send again, how far back syncs fetch
    ([step 3](#step-3-stop-the-old-version)).
 6. **Fix forward is the only way back** ([fix forward](#after-a-version-serves-fix-forward)).
-7. **The migrations are not frozen**, because there is no production deploy yet.
 8. **An old generation of keys always decrypts** ([Roll the keys](deploy/roll_keys.md)). A control admin can
    promote a new generation, `KEY_SET_<NAME>`. Each old generation is kept forever, and the server cannot stop its
    use.
