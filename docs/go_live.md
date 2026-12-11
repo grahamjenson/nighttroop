@@ -97,8 +97,10 @@ Do these steps for each follower phone.
 ### Alarms
 
 - T1D Carer makes its alarms on the phone, from the glucose it reads. Set them in T1D Carer.
-- These alarms sound only while the app is open with the screen on. Nighttroop cannot wake the app.
-- **Not possible yet:** an alarm push from Nighttroop to T1D Carer. T1D Carer has no push code.
+- These alarms sound only while the app is open with the screen on.
+- In the background, T1D Carer shows a notification when the phone lets it read again: at best each 15 minutes.
+- **Not possible yet:** an alarm push from Nighttroop to T1D Carer. T1D Carer does not register for pushes. See
+  [T1D Carer](clients/t1dcarer.md#alarms-and-push).
 - The alarms of Nighttroop show in a banner on each page of the site, and go to AAPS as Nightscout alarms.
 
 To turn on the alarms of Nighttroop:
