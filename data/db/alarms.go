@@ -72,7 +72,7 @@ type AlarmPush struct {
 	TransitionID string
 	IdentityID   int64
 	Notification alarms.Notification
-	// Units are the identity's, which the push says its reading in
+	// Units are those the push says its reading in: the identity's, or the site's for a device of a mg/dL client
 	Units consts.Units
 	PushNotification
 }

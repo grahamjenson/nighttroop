@@ -138,6 +138,8 @@ What a phone shows and when it sounds:
   - A `cleared` push replaces the alarm on the device, so its expiry is longer than that of the alarm.
 - The transition record has `push_notification_json` when it is committed: the notification and its collapse ID.
 - The push of a glucose alarm says the newest glucose reading of the check (`reading_mgdl`), in the identity's units.
+  A device added for a client that sets the device's own units to mg/dL (`consts.MGDLClients`, for example T1D Carer)
+  gets the reading in the site's units (`ContextSettings.GetAlarmUnits`): its own units are for its Nightscout API.
   If the reading is more than 12 minutes old, the push also says its age in minutes (`reading_minutes`).
 - After the commit, the checker sends the push. Then it sets `push_notification_at`, and adds what each registration
   got to `push_notification_json`.

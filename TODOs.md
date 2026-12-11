@@ -196,6 +196,8 @@
     1. P3: A sound for each alarm, and an FCM notification channel for the critical alarms. T1D Carer and LoopFollow
        need Apple's critical alerts entitlement, or the critical alarm pushes do not sound in silent mode
     1. P3: Alarm pushes in the identity's language (`settings.Language`)
+    1. P4: A device added for a mg/dL client (`consts.MGDLClients`) gets its alarm pushes in the site's units. A carer
+       who reads other units than the site cannot choose them for the pushes: add a setting for it if one asks
     1. P3: Show an identity its own alarm transitions, with the pushes and why one was not sent: the Alarm Events page
        (`/data/alarm-events`) shows them only to an admin
     1. P4: Alarm Events page: filter by identity, alarm, machine and state, and page past the newest 1000 by date
