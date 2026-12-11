@@ -25,10 +25,6 @@ import (
 
 type IdentitiesCollection struct{}
 
-// mgdlClients are the Nightscout clients a device can be added for that need glucose in mg/dL, so a device added for one
-// has its own units set to mg/dL whatever the site's. Any other device, "other", follows the site.
-var mgdlClients = []string{"aaps", consts.AAPSClient, "trio", "loop", "xdrip", "xdrip4ios", "sugarpixel", "t1dcarer"}
-
 // followClients are the Nightscout clients a device can be added for that show glucose in the units of their
 // Nightscout status, so a device added for one follows the site: Nightguard reads sgv as mg/dL and shows it in
 // settings.units
@@ -65,7 +61,7 @@ func (s *IdentitiesCollection) CreateRow(ctx context.Context, collectionTx *site
 	if !role.Known() {
 		return nil, apiutils.ErrBadBodyWithHint(i18n.NewError("errors.identities.unknown_role", i18n.Data{"Role": model.Role}))
 	}
-	if model.Client != "" && model.Client != "other" && !slices.Contains(mgdlClients, model.Client) && !slices.Contains(followClients, model.Client) {
+	if model.Client != "" && model.Client != "other" && !slices.Contains(consts.MGDLClients, model.Client) && !slices.Contains(followClients, model.Client) {
 		return nil, apiutils.ErrBadBodyWithHint(i18n.NewError("errors.identities.unknown_client", i18n.Data{"Client": model.Client}))
 	}
 
@@ -102,7 +98,7 @@ func (s *IdentitiesCollection) CreateRow(ctx context.Context, collectionTx *site
 	if herr != nil {
 		return nil, herr
 	}
-	if slices.Contains(mgdlClients, model.Client) {
+	if slices.Contains(consts.MGDLClients, model.Client) {
 		if err := setUnitsMGDL(ctx, q, siteContext, created.ID); err != nil {
 			return nil, err
 		}

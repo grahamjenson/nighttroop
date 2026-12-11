@@ -81,7 +81,7 @@ type AlarmPush struct {
 	Notification alarms.Notification
 	// ActiveSince is when the alarm became active, in ms: the pushes of one start of it are from then
 	ActiveSince int64
-	// Units are the identity's, which the push says its reading in
+	// Units are those the push says its reading in: the identity's, or the site's for a device of a mg/dL client
 	Units consts.Units
 	PushNotification
 }

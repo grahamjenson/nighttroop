@@ -200,8 +200,8 @@
     1. P3: An alarm that is not critical has FCM's normal `android.priority`, so Android can delay it in Doze
     1. P3: The test push is not critical, so it does not show that a critical alarm sounds in silent mode
     1. P3: Alarm pushes in the identity's language (`settings.Language`)
-    1. P2: An alarm push says glucose in the identity's units, so a device added as T1D Carer (mg/dL for the
-       Nightscout API) gets mg/dL on a mmol/L site: use the site's units (`docs/clients/t1dcarer.md`)
+    1. P4: A device added for a mg/dL client (`consts.MGDLClients`) gets its alarm pushes in the site's units. A carer
+       who reads other units than the site cannot choose them for the pushes: add a setting for it if one asks
     1. P3: Show an identity its own alarm transitions, with the pushes and why one was not sent: the Alarm Events page
        (`/data/alarm-events`) and the error of a push that reached no phone show them only to an admin
     1. P3: An admin sees an alarm push that reached no phone only on the Errors page. Show it on the summary, as a

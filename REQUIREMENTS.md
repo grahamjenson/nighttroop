@@ -2327,6 +2327,11 @@ registrations".
 - The body of a push of a glucose alarm starts with the newest glucose reading of the check that pushed, in the
   identity's units: "Glucose 2.8 mmol/L. The alarm started on alice." The no data and device battery alarms have no
   reading. The transition's `push_notification_json` has the reading as `reading_mgdl`.
+  - A device added for a client that sets the device's own units to mg/dL (for example T1D Carer) gets the reading in
+    the site's units. A person did not choose the device's units: they are for the Nightscout API of the client.
+  - Example: a site has mmol/L. Its T1D Carer device gets "Glucose 2.2 mmol/L." and its Nightscout API stays in mg/dL.
+  - A person, and a device added as Nightguard or Other, get the reading in their own units, if they have them.
+  - The start, the repeat and the clear of an alarm use the same units.
   - If the reading is more than 12 minutes old, the body says its age in minutes: "Glucose 2.5 mmol/L, 20 minutes
     ago. The alarm started on alice." The transition has the age as `reading_minutes`.
   - Example: an urgent low starts, and the readings stop. Its repeat 15 minutes later says "15 minutes ago".
@@ -4052,6 +4057,7 @@ device statuses harder:
     token.
 - Any client but Nightguard and Other sets the device's own units to mg/dL. The Nightscout API writes them `mg/dl`
   for every client but Loop, which reads `mg/dL`.
+  - The device's alarm pushes do not use these units. They use the site's units.
 - Nightguard and Other follow the site's units. Nightguard reads `sgv` as mg/dL and shows the status's
   `settings.units`.
 - A device keeps its client (e.g. `loop`, `other`), returned as `client`. Users and a site's first devices have none.
