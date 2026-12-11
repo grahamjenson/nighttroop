@@ -62,7 +62,9 @@ Each alarm type of each identity has one snooze machine. A snooze is of one alar
 - A snooze is at most 24 hours (`alarms.MaxSnooze`).
 - A site has at most 2000 snooze transitions in 24 hours (`db.MaxSnoozeTransitionsADay`). A snooze over that is
   refused with 429. The alarms DB is not in the size limit of a site.
-- A snooze can start while the alarm is `inactive`. Then the alarm starts as `snoozed`.
+- A snooze from the Snooze button can start while the alarm is `inactive`. Then the alarm starts as `snoozed`.
+- A Nightscout ack has a level (1 is warn, 2 is urgent) and a group. It snoozes only the alarms of the group that are
+  `alerting` and are at or below the level. Thus an alarm that starts after the ack notifies.
 
 ### Wake when urgent
 

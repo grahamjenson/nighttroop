@@ -88,9 +88,24 @@ B {"enabled": true}
 ASSERT_STATUS 200
 ASSERT_EQUALS true "@result.enabled"
 
-// The device acks the site's alarms, as Nightscout's /alarm socket does, so it has snoozes, and their transitions
+// The admin turns on the device's urgent low, and a reading under it starts it. The device acks it, as Nightscout's
+// /alarm socket does, so it has an alarm and a snooze, and their transitions
+NAME device_urgent_low_on
+POST http://{{ site }}/settings/identity-settings/{{ .device_id }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"alarm_urgent_low_enabled": "true"}
+ASSERT_STATUS 200
+
+NAME post_low
+POST http://{{ .ns_site }}/api/v1/entries?token={{ token }}
+B [{"type":"sgv","sgv":50,"date":{{ itime 0 }}}]
+ASSERT_STATUS 200
+
+RUN_BACKGROUND_JOBS
+
 NAME device_acks
-GET http://{{ .ns_site }}/api/v1/notifications/ack?token={{ .device_token }}&level=1&group=Time%20Ago&time=60000
+GET http://{{ .ns_site }}/api/v1/notifications/ack?token={{ .device_token }}&level=2&group=default&time=60000
 ASSERT_STATUS 200
 
 NAME device_snoozes
@@ -98,8 +113,9 @@ GET http://{{ site }}/data/alarm-events
 H Authorization: Bearer {{ jwt }}
 H Accept: application/json
 ASSERT_STATUS 200
-ASSERT_LENGTH 1 "@result"
+ASSERT_LENGTH 2 "@result"
 ASSERT_EQUALS "kitchen" "@result.0.identity_name"
+ASSERT_EQUALS "kitchen" "@result.1.identity_name"
 
 // Deleting it deletes its alarms, its snoozes and their transitions too
 NAME delete_device

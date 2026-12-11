@@ -150,6 +150,9 @@
 
 
 1. Alarm machines (`docs/alarms.md`):
+    1. P4: A Nightscout ack of an urgent alarm does not snooze the alarm that it quiets (the low under the urgent
+       low), so that alarm notifies when the urgent alarm ends. Nightscout's ack of level 2 also acks level 1: decide
+       if an ack also snoozes the `quiet` alarms of the alarms that it snoozes
     1. P4: The site's export has no alarm transitions, as they are in the alarms DB: add them to the export as a CSV
     1. P2: The alarms DB is not backed up to S3. A deploy to a new machine or volume starts with it empty: each active
        alarm pushes `started` again with a new collapse ID, and the snoozes are lost. Back it up and restore it as the
