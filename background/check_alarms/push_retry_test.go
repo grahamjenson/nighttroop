@@ -292,18 +292,21 @@ func TestHangingDevicesDoNotDelayTheOtherPhones(t *testing.T) {
 
 // A hanging device of one site does not delay the push of another site
 func TestAnotherSitesHangingDeviceDoesNotDelayThisSite(t *testing.T) {
-	apple := newAnsweringApple(t, 3*time.Second)
+	apple := newAnsweringApple(t, 10*time.Second)
 	a, _, _ := pushRig(t)
 	a.credential()
-	a.checker.pushWaits = nil // its push that hangs is sent once
 	b, identityB, _ := pushRig(t)
 	b.credential()
-	// Site B's phone has its own token, and site A's hangs
+	// Site B's phone has its own token, and site A's hangs until site B's phone has its push: the test waits for no
+	// push to be given up
 	bToken := "f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4"
 	b.register(identityB, bToken)
-	apple.answer = func(req *http.Request, token string, _ int) (int, string) {
+	answered := make(chan struct{})
+	answer := sync.OnceFunc(func() { close(answered) })
+	defer answer()
+	apple.answer = func(_ *http.Request, token string, _ int) (int, string) {
 		if token == carerToken {
-			hang(req)
+			<-answered
 		}
 		return http.StatusOK, ""
 	}
@@ -313,8 +316,10 @@ func TestAnotherSitesHangingDeviceDoesNotDelayThisSite(t *testing.T) {
 	b.reading(50)
 	require.NoError(t, b.checker.Check(context.Background(), false))
 	require.Eventually(t, func() bool { return len(apple.to(bToken)) == 1 }, 2*time.Second, 5*time.Millisecond)
+	answer()
 	a.checker.pushing.Wait()
 	b.checker.pushing.Wait()
+	require.Len(t, apple.to(carerToken), 2, "each site's push to the device that hung is sent once")
 }
 
 // The pushes of a site's checks go to one device in the order of the checks: while an alarm's "started" is not
