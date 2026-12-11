@@ -64,6 +64,10 @@ type Other struct {
 type Clean struct {
 	Row    *sitedb.GlucoseReading
 	Source string
+	// Newest is the newest reading of the glucose from the source of Row, which is Row unless that source read again
+	// within SameWithinMs, as a sensor that reads each minute does. The alarms are asked of it, so they do not wait
+	// for the next glucose. Readings of other sources are not it: two sensors do not make a trend between them.
+	Newest *sitedb.GlucoseReading
 	// DiffPer5mMgdl is its change since the reading before it, as mg/dL every 5 minutes, so readings further apart
 	// compare; unset for the first, and for one at the same time as the one before
 	DiffPer5mMgdl *float64
@@ -94,8 +98,11 @@ func CleanReadings(rows []*sitedb.GlucoseReading) []*Clean {
 	cleaned := make([]*Clean, len(groups))
 	for i, group := range groups {
 		slices.SortStableFunc(group, func(a, b *sitedb.GlucoseReading) int { return cmp.Compare(rank(a), rank(b)) })
-		c := &Clean{Row: group[0], Source: Source(group[0])}
+		c := &Clean{Row: group[0], Source: Source(group[0]), Newest: group[0]}
 		for _, other := range group[1:] {
+			if rank(other) == rank(c.Row) {
+				c.Newest = other
+			}
 			c.Others = append(c.Others, Other{ID: other.ID, Mgdl: other.Mgdl, Source: Source(other)})
 		}
 		if i > 0 {

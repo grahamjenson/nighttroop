@@ -146,6 +146,10 @@ What a phone shows and when it sounds:
 - If a send fails and can pass (`push.RetryError`), the checker sends it again, at most 2 times (`push.Retry`). After
   that the machine does not send it again: the next push is the repeat.
 - If a push is tried and fails, the transition has `push_notification_at`, and each send has its `error`.
+- Only a device token that Apple (410) or Firebase (`UNREGISTERED`) says is gone has its registration deleted.
+- If Apple answers 400 `BadDeviceToken`, the token is of the other environment. The registration stays, and its last
+  error on the Push Devices page says that the app's build type or its production flag is probably wrong. The push
+  is not sent again.
 - If no push is tried, `push_notification_at` stays empty. The identity has no registration, or the app has no push
   credential, or the server stopped before the send.
 - If a `started` or `repeated` push reaches no device, the checker records the reason as `no_phone` in
@@ -232,6 +236,11 @@ A check checks one site on each CPU core at a time.
 - The event handler only marks the site, and the time of a new reading. It does not block the publisher. Many marks
   make one check.
 - Thus a new reading, a new device status or a snooze changes the alarms at once.
+- A check reads the newest reading of each glucose. Readings within 60 seconds and 10 mg/dL are one glucose
+  (`glucose.CleanReadings`), and a summary shows the first of them. The check uses the newest of them
+  (`Clean.Newest`), so a sensor that reads each minute starts its alarm at each reading.
+- If two sources read one glucose, the check uses only the source that the summary keeps. A later reading of the
+  other source does not change the alarms. Thus a difference between two sensors is not a rise or a drop.
 - The event also signals `CheckAlarmsOfChanges`. Many signals during a check make one more check.
 - `CheckAlarmsOfNewReadings` checks the same sites if `CheckAlarmsOfChanges` does not run, as in the tests.
 - `CheckAlarms` changes the alarms that wait on time in at most 1 minute: a repeat, the end of a snooze, a rule that

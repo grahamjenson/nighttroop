@@ -201,7 +201,8 @@ func TestAFailedPushThatCannotPassIsNotSentAgain(t *testing.T) {
 		"a topic the key cannot push to":   {http.StatusBadRequest, "TopicDisallowed"},
 		"a provider token Apple refuses":   {http.StatusForbidden, "InvalidProviderToken"},
 		"a device that removed the app":    {http.StatusGone, "Unregistered"},
-		"a token of another app or server": {http.StatusBadRequest, "BadDeviceToken"},
+		"a token of the other environment": {http.StatusBadRequest, "BadDeviceToken"},
+		"a token of another app":           {http.StatusBadRequest, "DeviceTokenNotForTopic"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			apple := newAnsweringApple(t, 10*time.Second)
