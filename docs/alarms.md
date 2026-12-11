@@ -148,6 +148,12 @@ What a phone shows and when it sounds:
 - If a push is tried and fails, the transition has `push_notification_at`, and each send has its `error`.
 - If no push is tried, `push_notification_at` stays empty. The identity has no registration, or the app has no push
   credential, or the server stopped before the send.
+- If a `started` or `repeated` push reaches no device, the checker records the reason as `no_phone` in
+  `push_notification_json`. It also records one error of the site (kind `alarm_push`), which the Errors page shows.
+  - The reasons are `no_device`, `no_credential`, `credential`, `token`, `service`, `limit` and `failed`. See
+    REQUIREMENTS "Alarm pushes".
+  - The site gets the error one time for each start of the alarm, and again only if the reason changes.
+  - A push that reaches a device is not an error. If one of its sends failed, `not_all` has the reason.
 
 ### Stop and start
 

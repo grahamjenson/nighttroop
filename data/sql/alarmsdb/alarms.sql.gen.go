@@ -376,6 +376,37 @@ func (q *Queries) IdentitySnoozes(ctx context.Context, arg IdentitySnoozesParams
 	return items, nil
 }
 
+const lastAlarmPushNoPhone = `-- name: LastAlarmPushNoPhone :one
+SELECT push_notification_json FROM alarm_transitions
+WHERE site_id = ?1 AND occurred_at >= ?2 AND occurred_at <= ?3 AND identity_id = ?4
+    AND json_extract(push_notification_json, '$.collapse_id') = CAST(?5 AS TEXT)
+    AND json_extract(push_notification_json, '$.no_phone') IS NOT NULL
+ORDER BY occurred_at DESC, id DESC LIMIT 1
+`
+
+type LastAlarmPushNoPhoneParams struct {
+	SiteID     string
+	Since      int64
+	At         int64
+	IdentityID int64
+	CollapseID string
+}
+
+// The newest push of one start of an identity's alarm (its collapse ID, from Since to At) that reached no device: the
+// site is told of a start that reaches no device one time for each reason, not at each repeat
+func (q *Queries) LastAlarmPushNoPhone(ctx context.Context, arg LastAlarmPushNoPhoneParams) (*string, error) {
+	row := q.queryRow(ctx, q.lastAlarmPushNoPhoneStmt, lastAlarmPushNoPhone,
+		arg.SiteID,
+		arg.Since,
+		arg.At,
+		arg.IdentityID,
+		arg.CollapseID,
+	)
+	var push_notification_json *string
+	err := row.Scan(&push_notification_json)
+	return push_notification_json, err
+}
+
 const pushedAlarmTransition = `-- name: PushedAlarmTransition :exec
 UPDATE alarm_transitions SET push_notification_at = ?1, push_notification_json = ?2
 WHERE id = ?3 AND site_id = ?4

@@ -273,6 +273,14 @@ site:
       duration: "Duration"
       details: "Details"
       until: "until {{.Until}}"
+      # What the push of an alarm did
+      push_sent:
+        one: "Sent to {{.Count}} device"
+        other: "Sent to {{.Count}} devices"
+      push_sent_some: "Sent to {{.Sent}} of {{.Devices}} devices: {{.Reason}}"
+      push_no_phone: "Reached no phone: {{.Reason}}"
+      push_not_sent: "Not sent"
+      push_snoozed: "Not sent: snoozed"
     notification_events:
       title: "Notifications"
       about: "Announcements and warnings that an app sent. Newest first. Click a notification to see all its details."

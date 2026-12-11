@@ -30,7 +30,12 @@ ASSERT_NOT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-stat
 ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text="rule"
 ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text=/"rule":"last\(glucose\) > \$urgent_high"/
 ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text=/"urgent_high":/
-ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text=/"notification":"started"/
+// The admin has no device registered for pushes, so the push reached no phone: the row says so in words, which open to the push as JSON
+ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] details summary >> text="Reached no phone: no device is registered for pushes"
+ASSERT_NOT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text=/"notification":"started"/
+CLICK #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] details summary
+ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] details[open] >> text=/"notification":"started"/
+ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] details[open] >> text=/"no_phone":"no_device"/
 // It is only looked at: its rows have no button
 ASSERT_NOT_VISIBLE #site--alarm-events--table button
 
@@ -45,14 +50,35 @@ ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="snooze"] >> text="sit
 ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="snooze"] >> text=/until /
 ASSERT_COUNT #site--alarm-events--table tbody tr[data-machine="alarm"][data-state="snoozed"] 1
 ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="snoozed"] >> text="snooze"
+// A snoozed alarm sends no push, and its row says so
+ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="snoozed"] >> text="Not sent: snoozed"
+ASSERT_COUNT #site--alarm-events--table tr[data-machine="snooze"] >> text=/Not sent|Reached no phone/ 0
 ASSERT_VISIBLE #site--alarm-events--showing >> text=/1.*3/
 SCREENSHOT alarm_events
+
+// The alarm that reached no phone is one error of the site, which says whose alarm, why, and what to check
+GOTO /logs/errors
+ASSERT_STATUS 200
+ASSERT_COUNT #siteErrorsTable tbody tr >> text="The Urgent high alarm of admin started and reached no phone by push: no device is registered for pushes" 1
+GOTO /logs/errors?type=alarm_push
+ASSERT_COUNT #siteErrorsTable tbody tr 1
+CLICK #siteErrorsTable tbody tr >> nth=0
+ASSERT_VISIBLE #site--error--meaning >> text=/An alarm started and its push reached no phone\. Check the identity's devices in Push Devices, and the Push Credentials\./
+SCREENSHOT alarm_no_phone_error
 
 // A page of one transition has one of the newest, and the last page the alarm going to alerting
 GOTO /data/alarm-events?limit=1
 ASSERT_COUNT #site--alarm-events--table tbody tr[data-machine] 1
 GOTO /data/alarm-events?limit=1&skip=2
 ASSERT_COUNT #site--alarm-events--table tbody tr[data-machine="alarm"][data-state="alerting"] 1
+
+// On a phone the table scrolls sideways in its card, so the page is no wider than the window, which is tall enough for the whole page
+WINDOW 390x1500
+GOTO /data/alarm-events
+ASSERT_STATUS 200
+ASSERT_VISIBLE #site--alarm-events--table tbody td >> nth=0
+ASSERT_FITS
+SCREENSHOT alarm_events_phone
 
 HTTP
 // As JSON, it is the same transitions, the newest first, each with its identity's name, its machine, state and reason, and its details

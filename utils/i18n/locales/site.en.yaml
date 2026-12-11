@@ -182,6 +182,17 @@ site:
     push_repeated: "The alarm is still active on {{.Site}}."
     push_cleared_title: "{{.AlarmName}} cleared"
     push_cleared: "The alarm cleared on {{.Site}}."
+    # An alarm whose push reached no device: the error the site is told with, and why
+    no_phone:
+      started: "The {{.AlarmName}} alarm of {{.Identity}} started and reached no phone by push: {{.Reason}}"
+      repeated: "The {{.AlarmName}} alarm of {{.Identity}} repeated and reached no phone by push: {{.Reason}}"
+      no_device: "no device is registered for pushes"
+      no_credential: "a device is registered, but there is no Push Credential for its app"
+      credential: "the push service refused the Push Credential"
+      token: "the push service refused the device's token: it is no longer registered, or it is not of this app"
+      service: "the push service did not answer"
+      limit: "the site's push limit is reached"
+      failed: "the push could not be sent"
     urgent_low: "Urgent low"
     low: "Low"
     predicted_low: "Low predicted"
