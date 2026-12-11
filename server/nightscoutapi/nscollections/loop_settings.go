@@ -21,14 +21,15 @@ import (
 	"nighttroop.t1d.nz/utils/security"
 )
 
-// The loop apps whose settings are kept in loop_settings, and the record each sends them in
+// The loop apps whose settings are kept in loop_settings, and the record each sends them in. loopSettingsLimit is the
+// bytes of settings kept, which is what loop_settings.settings_json takes.
 const (
 	loopApp           = consts.LoopAppLoop
 	trioApp           = consts.LoopAppTrio
 	aapsApp           = consts.LoopAppAAPS
 	fromProfile       = consts.LoopSettingsFromProfile
 	fromDeviceStatus  = consts.LoopSettingsFromDeviceStatus
-	loopSettingsLimit = 8192
+	loopSettingsLimit = 16384
 )
 
 // loopSettingsID is the ID of an app's settings: the SHA-256 of the app and the settings, so the same settings are

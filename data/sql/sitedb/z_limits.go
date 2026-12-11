@@ -235,7 +235,7 @@ var columnLimits = map[string]map[string]ColumnLimit{
 		"ID":                  {Column: "id", Required: true, MinLength: 64, MaxLength: 64},
 		"App":                 {Column: "app", Required: true},
 		"Source":              {Column: "source", Required: true},
-		"SettingsJson":        {Column: "settings_json", Required: true, MaxLength: 8192},
+		"SettingsJson":        {Column: "settings_json", Required: true, MaxLength: 16384},
 		"FirstSeenAt":         {Column: "first_seen_at", Required: true, Min: new(0.0), Max: new(253402300799999.0)},
 		"LastSeenAt":          {Column: "last_seen_at", Required: true, Min: new(0.0), Max: new(253402300799999.0)},
 		"CreatedByDeviceName": {Column: "created_by_device_name", MaxLength: 64},

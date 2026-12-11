@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"math"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -66,7 +68,7 @@ func TestRecordLoopSettings(t *testing.T) {
 	require.Nil(t, record(aapsApp, map[string]any{}, 1000))
 	require.Nil(t, record(loopApp, (*nightscoutmodels.LoopSettings)(nil), 1000))
 	require.Nil(t, record(loopApp, &nightscoutmodels.LoopSettings{}, 1000))
-	require.Nil(t, record(aapsApp, map[string]string{"big": string(make([]byte, loopSettingsLimit))}, 1000))
+	require.Nil(t, record(aapsApp, map[string]string{"big": strings.Repeat("x", loopSettingsLimit)}, 1000))
 	rows, err := q.SearchLoopSettings(ctx, sitedb.SearchLoopSettingsParams{Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, rows, 3)
@@ -129,6 +131,47 @@ func TestDeviceStatusConfigurationFromLoopSettings(t *testing.T) {
 	report, err = q.GetDeviceReport(ctx, sitedb.GetDeviceReportParams{ID: report.ID})
 	require.NoError(t, err)
 	require.Nil(t, DBToNightscoutDeviceStatus(report, siteContext).ConfigurationRaw)
+}
+
+// AAPS's configuration is kept, and read back, up to loopSettingsLimit, which is what its column takes: one over 8192
+// bytes, the limit before, and one at the limit. One byte more is not kept: its device status is, and is read back
+// without it. The column takes no more than the code keeps.
+func TestLoopSettingsAreKeptUpToTheirLimit(t *testing.T) {
+	siteContext, q := mergeSite(t, consts.UnitsMGDL)
+	ctx, statuses := t.Context(), NewDeviceStatusCollection()
+	limit, ok := sitedb.ColumnLimitOf("loop_settings", "SettingsJson")
+	require.True(t, ok)
+	require.Equal(t, loopSettingsLimit, limit.MaxLength)
+	// A configuration of a number of bytes
+	of := func(bytes int) string {
+		return `{"preferences":"` + strings.Repeat("p", bytes-len(`{"preferences":""}`)) + `"}`
+	}
+	send := func(bytes int) *sitedb.DeviceReport {
+		created, _, httpErr := statuses.Create(ctx, siteContext, decode(t, `{"device":"openaps://AAPS","date":`+strconv.Itoa(bytes)+`,"configuration":`+of(bytes)+`}`))
+		require.Nil(t, httpErr, bytes)
+		report, err := q.GetDeviceReport(ctx, sitedb.GetDeviceReportParams{ID: created.Identifier()})
+		require.NoError(t, err)
+		return report
+	}
+	for _, bytes := range []int{8193, 12000, loopSettingsLimit} {
+		report := send(bytes)
+		require.NotNil(t, report.ConfigurationID, bytes)
+		row, err := q.GetLoopSettings(ctx, sitedb.GetLoopSettingsParams{ID: *report.ConfigurationID})
+		require.NoError(t, err)
+		require.Len(t, row.SettingsJson, bytes)
+		require.Equal(t, of(bytes), row.SettingsJson)
+		require.Equal(t, of(bytes), string(*DBToNightscoutDeviceStatus(report, siteContext).ConfigurationRaw))
+	}
+	report := send(loopSettingsLimit + 1)
+	require.Nil(t, report.ConfigurationID)
+	require.Nil(t, DBToNightscoutDeviceStatus(report, siteContext).ConfigurationRaw)
+	rows, err := q.SearchLoopSettings(ctx, sitedb.SearchLoopSettingsParams{Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, rows, 3)
+
+	over := sitedb.UpsertLoopSettingsParams{ID: loopSettingsID(aapsApp, of(loopSettingsLimit+1)), App: aapsApp, Source: fromDeviceStatus,
+		SettingsJson: of(loopSettingsLimit + 1), SeenAt: 1000}
+	require.ErrorContains(t, q.UpsertLoopSettings(ctx, over), "CHECK constraint failed")
 }
 
 // A search reads the loop settings its documents refer to once for all of them, as a site's profiles and device

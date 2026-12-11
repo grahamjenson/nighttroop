@@ -1898,6 +1898,9 @@ gives by hand to correct glucose. A record's `reason` says which records they ar
   | Trio | remote settings | profiles |
   | AAPS | configuration | device statuses (an empty one is not a set) |
 
+- A set is kept up to 16384 bytes. If a set is larger, it is not kept: its profile or device status is kept
+  without it, and no error is given.
+
 - Newest first: app, what it came in, device, first and last seen.
 - Click: the settings as sent, indented, and changes from the same app's previous set:
   - Each setting changed, added or removed, by name (a preset's by preset name:
