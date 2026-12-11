@@ -96,12 +96,17 @@ func (db *ControlDB) recordReplicaKeySet(ctx context.Context, name string) error
 	if name == "" || name == recorded.Name {
 		return nil
 	}
-	record, by, err := db.KeySetsRecord(ctx)
+	record, _, err := db.KeySetsRecord(ctx)
 	if err != nil {
 		return err
 	}
 	record.Replica = name
-	if err := db.recordKeySets(ctx, record, by); err != nil {
+	raw, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	// No identity changed the settings: who last did, and when, stay
+	if err := db.Queries.UpdateReplicaKeySet(ctx, controldb.UpdateReplicaKeySetParams{KeySetsJson: string(raw)}); err != nil {
 		return err
 	}
 	return db.ServerConfig.Security.UseKeySets(generations, record)

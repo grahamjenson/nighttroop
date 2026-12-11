@@ -80,3 +80,18 @@ func (q *Queries) UpdateRateLimits(ctx context.Context, arg UpdateRateLimitsPara
 	_, err := q.exec(ctx, q.updateRateLimitsStmt, updateRateLimits, arg.RateLimitsJson, arg.UpdatedByIdentityName)
 	return err
 }
+
+const updateReplicaKeySet = `-- name: UpdateReplicaKeySet :exec
+UPDATE server_settings SET key_sets_json = ?1 WHERE id = 1
+`
+
+type UpdateReplicaKeySetParams struct {
+	KeySetsJson string
+}
+
+// The record with the replica generation a start moved the replica to. No identity changed the settings, so who last
+// changed them, and when, stay.
+func (q *Queries) UpdateReplicaKeySet(ctx context.Context, arg UpdateReplicaKeySetParams) error {
+	_, err := q.exec(ctx, q.updateReplicaKeySetStmt, updateReplicaKeySet, arg.KeySetsJson)
+	return err
+}

@@ -27,6 +27,16 @@ const providerTokenAge = 40 * time.Minute
 // ErrTokenGone is a push to a device token the push service says is no longer the app's, so is deleted
 var ErrTokenGone = errors.New("the push token is no longer registered")
 
+// ErrTokenMismatch is a push Apple refuses as the registration is not what its device token was made for. The
+// registration is kept with what to mend, as the app that registers again with what is right gets its pushes.
+var ErrTokenMismatch = errors.New("Apple refused the device token")
+
+// mismatches is what is wrong, in plain words, for each of Apple's reasons that is an ErrTokenMismatch
+var mismatches = map[string]string{
+	"BadDeviceToken":         "it is not a token of this registration's environment. The app's build type (debug, or TestFlight and App Store) or its production flag is probably wrong",
+	"DeviceTokenNotForTopic": "it is a token of another app. The registration's bundle ID is probably wrong",
+}
+
 // Signer is what signs an APNs credential's provider tokens: its team ID, key ID and .p8 key. ID tells credentials
 // apart, so each one's token is made again only as it ages.
 type Signer struct {
@@ -91,7 +101,8 @@ func (a *APNs) forgetToken(credentialID int64, jwt string) {
 var DefaultAPNs = &APNs{Client: &http.Client{Timeout: 10 * time.Second}}
 
 // Send pushes the JSON payload to the app with the bundle ID (its topic) on the device with the token. A device token
-// that is no longer the app's is ErrTokenGone; any other refusal says Apple's reason. A failure that can pass if the
+// that is no longer the app's (410) is ErrTokenGone, one of another environment or app is an ErrTokenMismatch, which
+// a sandbox token sent to production is, and any other refusal says Apple's reason. A failure that can pass if the
 // push is sent again is a RetryError: Apple does not answer, is busy (429) or failed (5xx), or says the provider token
 // is too old (403 ExpiredProviderToken). With a collapseID, the device shows the push in place of the one it shows
 // with the same ID. With an expiresIn, Apple stops trying to deliver the push that long from now, and is told to
@@ -135,8 +146,11 @@ func (a *APNs) Send(ctx context.Context, signer Signer, deviceToken string, topi
 		Reason string `json:"reason"`
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&refused)
-	if resp.StatusCode == http.StatusGone || refused.Reason == "BadDeviceToken" || refused.Reason == "Unregistered" {
+	if resp.StatusCode == http.StatusGone || refused.Reason == "Unregistered" {
 		return ErrTokenGone
+	}
+	if wrong, ok := mismatches[refused.Reason]; ok {
+		return fmt.Errorf("%w (%d %s): %s", ErrTokenMismatch, resp.StatusCode, refused.Reason, wrong)
 	}
 	err = fmt.Errorf("Apple refused the push: %d %s", resp.StatusCode, refused.Reason)
 	if resp.StatusCode == http.StatusForbidden {

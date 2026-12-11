@@ -51,6 +51,8 @@ func ErrorMeaning(ctx context.Context, raw json.RawMessage) string {
 		return i18n.T(ctx, "common.log_view.meaning.connector")
 	case about.Kind == "site_backup":
 		return i18n.T(ctx, "common.log_view.meaning.backup")
+	case about.Kind == "alarm_push":
+		return i18n.T(ctx, "common.log_view.meaning.alarm_push")
 	case about.Status == 401:
 		return i18n.T(ctx, "common.log_view.meaning.unauthorized")
 	case about.Status == 403:

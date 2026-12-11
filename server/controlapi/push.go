@@ -81,6 +81,9 @@ func PushTestHandler(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, push.ErrTokenGone):
 		controlcollections.WriteError(w, r, acceptType, (&apiutils.HTTPError{Status: http.StatusGone, Message: "The app is no longer registered on this device, so its registration is deleted"}))
 		return
+	case errors.Is(err, push.ErrTokenMismatch):
+		controlcollections.WriteError(w, r, acceptType, (&apiutils.HTTPError{Status: http.StatusConflict, Message: err.Error()}))
+		return
 	case err != nil:
 		slog.WarnContext(r.Context(), "A control test push failed", "site_id", registration.SiteID, "app", registration.App, "error", err)
 		controlcollections.WriteError(w, r, acceptType, (&apiutils.HTTPError{Status: http.StatusBadGateway, Message: err.Error()}))

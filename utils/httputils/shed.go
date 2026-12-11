@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -71,14 +72,28 @@ func eventStream(r *http.Request) bool {
 }
 
 // ShedLoadReserving is ShedLoad keeping a quarter of its requests, in flight and waiting, for those reserved, such as
-// uploads from devices, so they are still worked on while the others, such as page loads, fill the rest
-func ShedLoadReserving(inFlight int, backlog int, wait time.Duration, exempt func(*http.Request) bool, reserved func(*http.Request) bool) func(http.Handler) http.Handler {
+// uploads from devices, so they are still worked on while the others, such as page loads, fill the rest.
+//
+// A request urgent gives a key for, such as a site's upload of new glucose readings, has a share before those: an
+// eighth more requests in flight and a whole backlog more, taken from no other share, as each is small and quick, so
+// many arriving together wait a moment rather than being refused. Each key has one request in that share at a time,
+// and its others are served as if not urgent, so no one site can fill it.
+func ShedLoadReserving(inFlight int, backlog int, wait time.Duration, exempt func(*http.Request) bool, reserved func(*http.Request) bool, urgent func(*http.Request) string) func(http.Handler) http.Handler {
 	keptInFlight, keptBacklog := max(inFlight/4, 1), max(backlog/4, 1)
+	forUrgent := ShedLoad(max(inFlight/8, 1), backlog, wait, exempt)
 	forReserved := ShedLoad(keptInFlight, keptBacklog, wait, exempt)
 	forRest := ShedLoad(max(inFlight-keptInFlight, 1), max(backlog-keptBacklog, 0), wait, exempt)
+	var urgentKeys sync.Map // the keys with a request in the urgent share
 	return func(next http.Handler) http.Handler {
-		reservedNext, restNext := forReserved(next), forRest(next)
+		urgentNext, reservedNext, restNext := forUrgent(next), forReserved(next), forRest(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if key := urgent(r); key != "" {
+				if _, held := urgentKeys.LoadOrStore(key, true); !held {
+					defer urgentKeys.Delete(key)
+					urgentNext.ServeHTTP(w, r)
+					return
+				}
+			}
 			if reserved(r) {
 				reservedNext.ServeHTTP(w, r)
 				return

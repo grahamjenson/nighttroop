@@ -5,12 +5,12 @@ package siteseries
 
 import (
 	"context"
-	"math"
 	"slices"
 	"time"
 
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/models/nightscoutmodels"
+	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/glucose"
 	"nighttroop.t1d.nz/utils/sugarql"
 )
@@ -26,10 +26,12 @@ const (
 
 // Last is a site's series of the length of time before now, with the hours of location. All of it is in the past: a
 // glucose reading or a device status with a time after now, from a clock that is ahead, is at now, as neither can be
-// of the future.
+// of the future. One more than consts.MaxFutureReading after now is not from a clock that is ahead, and is not in it.
 //
 // Glucose readings are the CGM's, cleaned as the summary's are: the same glucose from more than one source is one
-// reading. Device statuses are each device's, with the label device, and its battery and whether it charges.
+// reading. Of readings of one source within a minute, which the summary shows the first of, it is the newest
+// (glucose.Clean.Newest), so an alarm does not wait for the reading after. Device statuses are each device's, with
+// the label device, and its battery and whether it charges.
 //
 // Insulin is the doses a person gave, not a loop's own (GivenDoses), and carbs the food with carbs. Site changes are
 // the site changes and cannula fills. IOB and COB are what a loop reported.
@@ -48,11 +50,12 @@ func Before(ctx context.Context, q *sitedb.Queries, length time.Duration, end, n
 		end = now
 	}
 	s := sugarql.New(end.Add(-length), end, location)
-	// The readings are read back from the newest there is at the end, which is as late as now when the end is now,
-	// as a clock can be ahead
+	// The readings are read back from the newest there is at the end, which is a little after now when the end is
+	// now, as a clock can be ahead. One dated further ahead is not read: it would be the current reading, and hide the
+	// real ones, until its time.
 	length, last := end.Sub(s.From()), end.UnixMilli()
 	if !end.Before(now) {
-		last = math.MaxInt64
+		last = now.Add(consts.MaxFutureReading).UnixMilli()
 	}
 	limit := int64(now.Sub(s.From()) / each)
 	// past is a time, or now for one that is after it
@@ -66,10 +69,10 @@ func Before(ctx context.Context, q *sitedb.Queries, length time.Duration, end, n
 		rows, err := q.CGMReadingsBefore(ctx, sitedb.CGMReadingsBeforeParams{End: last, Minutes: int64(length / time.Minute), Limit: limit})
 		for i, clean := range glucose.CleanReadings(rows) {
 			// Set, not Add: two readings at one time are not one reading of their sum
-			if at := past(clean.Row.OccurredAt); !at.Before(s.From()) {
-				s.Set(sugarql.GlucoseReading, at, clean.Row.Mgdl)
+			if at := past(clean.Newest.OccurredAt); !at.Before(s.From()) {
+				s.Set(sugarql.GlucoseReading, at, clean.Newest.Mgdl)
 			} else if i == 0 {
-				s.Set(sugarql.GlucoseReading, s.From(), clean.Row.Mgdl)
+				s.Set(sugarql.GlucoseReading, s.From(), clean.Newest.Mgdl)
 			}
 		}
 		return err

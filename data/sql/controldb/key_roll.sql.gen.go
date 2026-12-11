@@ -15,19 +15,26 @@ const countSecretsByKeyPrefix = `-- name: CountSecretsByKeyPrefix :many
 
 SELECT CAST(kind AS TEXT) AS kind, CAST(substr(enc, 1, 6) AS TEXT) AS prefix, COUNT(*) AS secrets
 FROM (
-    SELECT 'control_identities.totp_secret_enc' AS kind, totp_secret_enc AS enc FROM control_identities
-    UNION ALL SELECT 'control_identities.email_enc', email_enc FROM control_identities
-    UNION ALL SELECT 'sites.email_enc', email_enc FROM sites
-    UNION ALL SELECT 'site_identities.totp_secret_enc', totp_secret_enc FROM site_identities
-    UNION ALL SELECT 'push_credentials.secret_enc', secret_enc FROM push_credentials
-    UNION ALL SELECT 'push_registrations.token_enc', token_enc FROM push_registrations
-    UNION ALL SELECT 'site_connectors.url_or_username_enc', url_or_username_enc FROM site_connectors
-    UNION ALL SELECT 'site_connectors.password_enc', password_enc FROM site_connectors
+    SELECT 'control_identities.totp_secret_enc' AS kind, '' AS site_id, totp_secret_enc AS enc FROM control_identities
+    UNION ALL SELECT 'control_identities.email_enc', '', email_enc FROM control_identities
+    UNION ALL SELECT 'sites.email_enc', id, email_enc FROM sites
+    UNION ALL SELECT 'site_identities.totp_secret_enc', site_id, totp_secret_enc FROM site_identities
+    UNION ALL SELECT 'push_credentials.secret_enc', COALESCE(site_id, ''), secret_enc FROM push_credentials
+    UNION ALL SELECT 'push_registrations.token_enc', site_id, token_enc FROM push_registrations
+    UNION ALL SELECT 'site_connectors.url_or_username_enc', site_id, url_or_username_enc FROM site_connectors
+    UNION ALL SELECT 'site_connectors.password_enc', site_id, password_enc FROM site_connectors
 )
 WHERE enc IS NOT NULL AND enc != ''
+    AND site_id = COALESCE(CAST(?1 AS TEXT), site_id)
+    AND (site_id != '' OR NOT CAST(?2 AS BOOLEAN))
 GROUP BY kind, prefix
 ORDER BY kind, prefix
 `
+
+type CountSecretsByKeyPrefixParams struct {
+	SiteID *string
+	Sites  bool
+}
 
 type CountSecretsByKeyPrefixRow struct {
 	Kind    string
@@ -39,9 +46,10 @@ type CountSecretsByKeyPrefixRow struct {
 // A new encrypted column is added to the three queries that read them all, and to storedSecrets in data/db/key_roll.go.
 // How many stored secrets each column has under each encryption key. The start reads it to find secrets that no
 // generation of keys the server has decrypts, and it is how far the stored secrets have moved to the primary
-// generation: those under its prefix, of all.
-func (q *Queries) CountSecretsByKeyPrefix(ctx context.Context) ([]*CountSecretsByKeyPrefixRow, error) {
-	rows, err := q.query(ctx, q.countSecretsByKeyPrefixStmt, countSecretsByKeyPrefix)
+// generation: those under its prefix, of all. With a SiteID, only those of that site, or with ” those of no site.
+// With Sites, only those of the sites.
+func (q *Queries) CountSecretsByKeyPrefix(ctx context.Context, arg CountSecretsByKeyPrefixParams) ([]*CountSecretsByKeyPrefixRow, error) {
+	rows, err := q.query(ctx, q.countSecretsByKeyPrefixStmt, countSecretsByKeyPrefix, arg.SiteID, arg.Sites)
 	if err != nil {
 		return nil, err
 	}

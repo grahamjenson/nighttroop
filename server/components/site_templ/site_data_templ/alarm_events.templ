@@ -1,16 +1,19 @@
 package site_data_templ
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
 
+	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/listpage"
 	"nighttroop.t1d.nz/server/components/pager"
 	"nighttroop.t1d.nz/server/components/site_templ"
 	"nighttroop.t1d.nz/server/components/ui/table"
+	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/i18n"
 )
@@ -35,14 +38,42 @@ func alarmEventName(ctx context.Context, event *sitemodels.AlarmEvent) string {
 // alarmDetails shows the <, > and & of an event's details, as its rule has, which JSON writes as codes
 var alarmDetails = strings.NewReplacer(`\u003c`, "<", `\u003e`, ">", `\u0026`, "&")
 
-// alarmEventDetails are what an event has besides its state: an alarm's rule and its push, as JSON, and when a snooze
+// alarmEventPush says what an alarm event's push did: how many of the identity's devices it was sent to and why not
+// the others, or why it reached none. An alarm that goes to snoozed sends none, and an event with no push says "".
+func alarmEventPush(ctx context.Context, event *sitemodels.AlarmEvent) string {
+	var push db.PushNotification
+	if len(event.PushNotification) == 0 || json.Unmarshal(event.PushNotification, &push) != nil {
+		if event.Machine == sitemodels.AlarmMachine && event.State == string(alarms.Snoozed) {
+			return i18n.T(ctx, "site.data.alarm_events.push_snoozed")
+		}
+		return ""
+	}
+	sent, why := 0, cmp.Or(push.NoPhone, push.NotAll)
+	for _, send := range push.Sends {
+		if send.Error == "" {
+			sent++
+		}
+	}
+	if sent < len(push.Sends) {
+		why = cmp.Or(why, "failed")
+	}
+	switch {
+	case why == "" && sent == 0:
+		return i18n.T(ctx, "site.data.alarm_events.push_not_sent")
+	case sent == 0:
+		return i18n.T(ctx, "site.data.alarm_events.push_no_phone", i18n.Data{"Reason": site_templ.PushReason(ctx, why)})
+	case sent < len(push.Sends):
+		return i18n.T(ctx, "site.data.alarm_events.push_sent_some", i18n.Data{"Sent": sent, "Devices": len(push.Sends), "Reason": site_templ.PushReason(ctx, why)})
+	}
+	return i18n.N(ctx, "site.data.alarm_events.push_sent", sent)
+}
+
+// alarmEventDetails are what an event has besides its state and its push: an alarm's rule, as JSON, and when a snooze
 // ends
 func alarmEventDetails(ctx context.Context, event *sitemodels.AlarmEvent) string {
 	parts := []string{}
-	for _, part := range []json.RawMessage{event.Details, event.PushNotification} {
-		if len(part) > 0 {
-			parts = append(parts, alarmDetails.Replace(string(part)))
-		}
+	if len(event.Details) > 0 {
+		parts = append(parts, alarmDetails.Replace(string(event.Details)))
 	}
 	if event.Until != nil {
 		parts = append(parts, i18n.T(ctx, "site.data.alarm_events.until", i18n.Data{"Until": formatReadingDate(ctx, *event.Until)}))
@@ -95,6 +126,15 @@ templ AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) {
 					}
 				}
 				@table.Cell(table.CellProps{Class: "min-w-64 whitespace-normal break-all font-mono text-xs"}) {
+					if said := alarmEventPush(ctx, event); len(event.PushNotification) > 0 {
+						// The push in words, which open to what each registration was sent, as JSON
+						<details id={ "site--alarm-event--" + event.ID + "--push" }>
+							<summary class="cursor-pointer break-normal font-sans text-sm">{ said }</summary>
+							<span class="block">{ alarmDetails.Replace(string(event.PushNotification)) }</span>
+						</details>
+					} else if said != "" {
+						<div id={ "site--alarm-event--" + event.ID + "--push" } class="break-normal font-sans text-sm">{ said }</div>
+					}
 					{ alarmEventDetails(ctx, event) }
 				}
 			}

@@ -1240,7 +1240,7 @@
           "reason": { "type": "string", "description": "Of an alarm: rule, off, snooze, louder or repeat. Of a snooze: site, nightscout, expired or woken." },
           "until": { "type": "integer", "format": "int64", "nullable": true, "description": "When a snoozed snooze ends, if nothing ends it first, in ms" },
           "details": { "type": "object", "nullable": true, "additionalProperties": true, "description": "Of an alarm from inactive: the rule and the value of each of its variables" },
-          "push_notification": { "type": "object", "nullable": true, "additionalProperties": true, "description": "Of an alarm that pushes: the notification, the collapse ID and, once sent, each registration it was sent to, its app, and the error if it was not sent" },
+          "push_notification": { "type": "object", "nullable": true, "additionalProperties": true, "description": "Of an alarm that pushes: the notification, the collapse ID and, once sent, each registration it was sent to, its app, and the error if it was not sent. no_phone is why a started or repeated push reached no device (no_device, no_credential, credential, token, service, limit or failed), and not_all why a send of a push that reached a device failed" },
           "push_notification_at": { "type": "integer", "format": "int64", "nullable": true, "description": "When the push was sent, in ms" },
           "occurred_at": { "type": "integer", "format": "int64", "description": "When the machine went to the state, in ms" },
           "ended_at": { "type": "integer", "format": "int64", "nullable": true, "description": "When it left the state, in ms. Null while it is in it." }

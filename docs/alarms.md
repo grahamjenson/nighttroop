@@ -62,7 +62,9 @@ Each alarm type of each identity has one snooze machine. A snooze is of one alar
 - A snooze is at most 24 hours (`alarms.MaxSnooze`).
 - A site has at most 2000 snooze transitions in 24 hours (`db.MaxSnoozeTransitionsADay`). A snooze over that is
   refused with 429. The alarms DB is not in the size limit of a site.
-- A snooze can start while the alarm is `inactive`. Then the alarm starts as `snoozed`.
+- A snooze from the Snooze button can start while the alarm is `inactive`. Then the alarm starts as `snoozed`.
+- A Nightscout ack has a level (1 is warn, 2 is urgent) and a group. It snoozes only the alarms of the group that are
+  `alerting` and are at or below the level. Thus an alarm that starts after the ack notifies.
 
 ### Wake when urgent
 
@@ -122,6 +124,21 @@ What a phone shows and when it sounds:
 - An identity with the setting `notifications_enabled` off does not push. The setting is on by default.
 - The `started` and `repeated` pushes of urgent low, urgent high, low and predicted low are critical alerts
   (`alarms.Type.Critical`). They sound in silent mode and in a Focus. See REQUIREMENTS "Alarm pushes".
+- What each push tells the phone:
+
+  | Push | APNs `aps` | FCM `android.notification` |
+  |---|---|---|
+  | `started`, `repeated` of a critical alarm | `interruption-level` `critical`, the critical sound | `channel_id` `alarms_critical`, `default_sound`, `PRIORITY_MAX` |
+  | `started`, `repeated` of the other alarms | `interruption-level` `time-sensitive`, `sound` `default` | `channel_id` `alarms` |
+  | `cleared` | `interruption-level` `passive`, no `sound` | `channel_id` `alarms`, `PRIORITY_LOW` |
+  | Test push | `sound` `default` | `channel_id` `alarms` |
+
+  - Each alarm push has `aps.category` `NIGHTTROOP_ALARM` and the data `alarm_type`, `kind` and `site`. APNs gets
+    the data at the top of the payload. FCM gets the data in `data`.
+  - The app makes the Android channels `alarms_critical` and `alarms`, and gives the category its Snooze action.
+  - Each FCM push has an `apns` part with the same `aps`, the collapse ID and the expiry, for an iPhone that
+    registered through FCM.
+  - A `cleared` push is sent although the alarm is snoozed. It replaces the alarm on the screen and makes no sound.
 - Each push has an expiry. After the expiry, the push service does not try to deliver the push to a device that it
   cannot reach. Thus a device that was off does not show an old alarm as new.
 
@@ -144,8 +161,18 @@ What a phone shows and when it sounds:
 - If a send fails and can pass (`push.RetryError`), the checker sends it again, at most 2 times (`push.Retry`). After
   that the machine does not send it again: the next push is the repeat.
 - If a push is tried and fails, the transition has `push_notification_at`, and each send has its `error`.
+- Only a device token that Apple (410) or Firebase (`UNREGISTERED`) says is gone has its registration deleted.
+- If Apple answers 400 `BadDeviceToken`, the token is of the other environment. The registration stays, and its last
+  error on the Push Devices page says that the app's build type or its production flag is probably wrong. The push
+  is not sent again.
 - If no push is tried, `push_notification_at` stays empty. The identity has no registration, or the app has no push
   credential, or the server stopped before the send.
+- If a `started` or `repeated` push reaches no device, the checker records the reason as `no_phone` in
+  `push_notification_json`. It also records one error of the site (kind `alarm_push`), which the Errors page shows.
+  - The reasons are `no_device`, `no_credential`, `credential`, `token`, `service`, `limit` and `failed`. See
+    REQUIREMENTS "Alarm pushes".
+  - The site gets the error one time for each start of the alarm, and again only if the reason changes.
+  - A push that reaches a device is not an error. If one of its sends failed, `not_all` has the reason.
 
 ### Stop and start
 
@@ -224,11 +251,19 @@ A check checks one site on each CPU core at a time.
 - The event handler only marks the site, and the time of a new reading. It does not block the publisher. Many marks
   make one check.
 - Thus a new reading, a new device status or a snooze changes the alarms at once.
+- A check reads the newest reading of each glucose. Readings within 60 seconds and 10 mg/dL are one glucose
+  (`glucose.CleanReadings`), and a summary shows the first of them. The check uses the newest of them
+  (`Clean.Newest`), so a sensor that reads each minute starts its alarm at each reading.
+- If two sources read one glucose, the check uses only the source that the summary keeps. A later reading of the
+  other source does not change the alarms. Thus a difference between two sensors is not a rise or a drop.
 - The event also signals `CheckAlarmsOfChanges`. Many signals during a check make one more check.
 - `CheckAlarmsOfNewReadings` checks the same sites if `CheckAlarmsOfChanges` does not run, as in the tests.
 - `CheckAlarms` changes the alarms that wait on time in at most 1 minute: a repeat, the end of a snooze, a rule that
   becomes true with no new data (no data), a change of settings, and an identity turned on or off.
 - A check that fails is logged. The next check of the site tries again.
+- A busy server refuses uploads with 503, and an uploader can wait minutes before it sends again. A small upload of
+  new glucose readings has its own share of the server, so bulk uploads do not delay its alarm
+  ([Request load](config.md#request-load)).
 - A site that is not live (disabled, archived or deleted) has its alarm machines moved to `inactive`, with no push.
 
 ### Backlog of old readings

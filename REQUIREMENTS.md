@@ -700,6 +700,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - a table has a row for the control plane (the secrets of no site), a row for all sites with `<done> of <total>
     done`, and a row for each site that has secrets to move (the first 50). Each row has its number of stored
     secrets and its percent with the primary;
+  - the JSON has the same site rows in `sites_to_move`, at most 50;
   - if no generation decrypts some stored secrets, the page shows their number.
 - An admin moves stored secrets to the primary with three separate actions. Each asks to confirm, and Cancel moves
   nothing:
@@ -719,6 +720,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
     shows no **Migrate**. When the move ends, the page shows the result.
   - A `Stored secrets moved to the primary generation of keys` event has the admin, the scope (`control`, `site`
     or `sites`), the site, the generations, the secrets moved, and the sites finished. One log line has the same.
+  - The event's `from` has only the generations that encrypt stored secrets of that scope when the move starts.
   - A second move moves nothing.
   - A secret saved during the move is kept: a row changes only while it has the ciphertext that the move read.
   - A secret that no generation decrypts is not changed, and does not stop the move.
@@ -1562,6 +1564,7 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   - Add: type (Meter or Sensor), trend as arrow and name (`↗ FortyFiveUp`), as in table and details.
   - The type of a Nightscout treatment's glucose is **Treatment** (`reading_type` `treatment`). Add does not offer it,
     and `POST /data/glucose` with it returns 400.
+  - If the time of a reading is more than 15 minutes after now, Add and `POST /data/glucose` refuse it (400).
   - Above page one: small graphs of the last 10 days, from the first day with data, same scale, oldest first, each
     with the range shaded and time in range.
     - The last is today so far, from clean readings.
@@ -2007,6 +2010,7 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
   connection error.
 - Syncs and backfills skip records they cannot read (a Dexcom or LibreLinkUp reading in an unknown shape) or that the
   site refuses (a Nightscout treatment with an unknown eventType).
+  - A Dexcom, LibreLinkUp or Nightscout sync skips a reading that is dated more than 15 minutes after now.
 - Each sync's first skipped record: a connector error with the record (up to 8 KB); in logs and Sentry, only field
   names and types.
 
@@ -2105,6 +2109,17 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
     metrics that the rules ask of.
     - The series is of the past. A glucose reading or a device status with a time after now, from a clock that is
       ahead, is in the series at the time now.
+    - Readings from more than one source within 60 seconds and 10 mg/dL are one glucose. The series has the reading
+      of the source that the summary keeps.
+    - If that source reads again in the 60 seconds, the series has its newest reading. Thus the alarm of a new
+      reading starts at once, and does not wait for the next reading.
+      - Example: the urgent low is 70 mg/dL. A reading of 72 comes, then a reading of 68 after 30 seconds. The
+        urgent low starts at the reading of 68.
+      - Example: a sensor reads each minute. Each reading is in the series when it arrives.
+    - A reading of a source that is not kept does not change the series. Thus a difference between two sensors is
+      not a fast rise or a fast drop.
+    - A glucose reading or a device status with a time more than 15 minutes after now is not in the series. Thus a
+      stored reading with a future date does not hide a low, and does not stop the no data alarm.
     - The device statuses of the series are those in its time. A device with none in its time has its newest
       status of the 24 hours before the series, at the start of the series.
     - The series looks for the status before it of at most 100 devices, the first by name. It reads one status of
@@ -2187,7 +2202,11 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
   - A snooze replaces the snooze before it of the same identity and alarm, which then ends.
   - The Snooze button of the alarm banner (`DELETE /data/alarms/{type}`) snoozes one alarm (`site`).
   - A Nightscout ack (`/api/v1/notifications/ack`, or the `ack` of the `/alarm` socket) snoozes each alarm that it
-    acks (`nightscout`).
+    acks (`nightscout`): each alarm of its group that is `alerting` and is at or below its level.
+    - Level 1 is warn. Level 2 is urgent: only the urgent low and the urgent high are urgent.
+    - An ack does not snooze an alarm that is `inactive`, `quiet` or `snoozed`. If no alarm is `alerting`, the ack
+      snoozes nothing, and writes no transition and no event.
+    - Thus an alarm that starts after the ack notifies. Example: an urgent low after an ack of a high.
   - The checker then moves the alarm to `snoozed`, some milliseconds later.
   - The `alarm_snoozed` event of Logs & Events does not change.
   - A site has at most 2000 snooze transitions in 24 hours. If a snooze goes over that, the API returns 429, and
@@ -2262,7 +2281,14 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
   - The alarm has the name the alarm banner gives it (example: "Urgent high"), in the language of the reader. As
     JSON, `alarm_type` is its code (example: `urgent_high`).
   - A transition that is still open shows no duration.
-  - The details are the rule and its values, the push and when it was sent, and the `until` of a snooze.
+  - The details are what the push did, the rule and its values, and the `until` of a snooze.
+  - The details say what the push did in words:
+    - "Sent to 2 devices": each of the identity's devices got the push.
+    - "Sent to 1 of 2 devices: " and the reason for the first send that failed.
+    - "Reached no phone: " and the reason. See "Alarm pushes" for the reasons.
+    - "Not sent": the identity has "Push Notifications" off, or the server did not try the push.
+    - "Not sent: snoozed": an alarm that goes to `snoozed` sends no push.
+  - Click the words to show the push as JSON, as the API gives it.
   - If the site no longer has the identity, the row shows the ID of the identity.
 - It shows the transitions of the last 90 days.
 - It shows 50 transitions. The pager moves through them (`limit`, at most 1000, and `skip`).
@@ -2310,13 +2336,27 @@ registrations".
   - The collapse ID is 32 hex characters, made from the site, the identity, the alarm and when it became active.
   - APNs gets it as the `apns-collapse-id` header. FCM gets it as `android.collapse_key` and the notification `tag`.
 - The `started` and `repeated` pushes of urgent low, urgent high, low and predicted low are critical alerts. A
-  critical alert sounds in silent mode and in a Focus. A `cleared` push and the pushes of the other alarms are usual
-  alerts.
+  critical alert sounds in silent mode and in a Focus.
+- The `started` and `repeated` pushes of the other alarms are time-sensitive alerts. iOS shows a time-sensitive alert
+  in a Focus. APNs gets `interruption-level` `time-sensitive` and the sound `default`.
+- A `cleared` push makes no sound. The push is sent although the alarm is snoozed, because it replaces the alarm on
+  the screen.
+  - APNs gets `interruption-level` `passive` and no `sound`.
+  - FCM gets the notification `notification_priority` `PRIORITY_LOW` and no `default_sound`.
+- Each alarm push tells the app which alarm it is, so that the app can show a Snooze action.
+  - APNs gets `aps.category` `NIGHTTROOP_ALARM`.
+  - The push has the data `alarm_type` (for example `urgent_low`), `kind` (`started`, `repeated` or `cleared`) and
+    `site` (the site of the device). APNs gets them at the top of the payload. FCM gets them in `data`.
+  - The data does not wake the app: the push has no `content-available`.
+- Each FCM push has an Android notification channel in `android.notification.channel_id`: `alarms_critical` for a
+  critical alert, `alarms` for all other pushes. The app makes the two channels.
+- Each FCM push has an `apns` part for an iPhone that registered through FCM. Its `payload.aps` is the `aps` that
+  APNs gets. Its `headers` have `apns-collapse-id`, `apns-expiration` and `apns-priority`.
   - APNs gets `interruption-level` `critical` and the sound `{"critical":1,"name":"default","volume":1.0}`. iOS
     sounds it through silent mode only if Apple gave the app the critical alerts entitlement. If not, it is a usual
     alert.
-  - FCM gets `android.priority` `HIGH`, and the notification `notification_priority` `PRIORITY_MAX` and
-    `default_sound` `true`.
+  - FCM gets `android.priority` `HIGH`, and the notification `notification_priority` `PRIORITY_MAX`,
+    `default_sound` `true` and `channel_id` `alarms_critical`.
 - Each alarm push has an expiry. After the expiry, the push service does not try to deliver the push to a device
   that it cannot reach. Thus a phone that was off does not show an old alarm as new.
   - A `started` or `repeated` push expires 2 minutes after the repeat of its alarm is due: 7 minutes after it is sent
@@ -2348,11 +2388,39 @@ registrations".
     that of the last send. Example: `{"registration_id":1,"app":"t1dcarer","attempts":2}`.
   - If the errors make the JSON too long, each `error` is cut to 128, 64 or 32 characters, so every registration
     stays.
+- If a `started` or `repeated` push reaches no device of the identity, the site gets one error of the kind
+  `alarm_push` ("Alarm push"). The Errors page shows it to the site's admins.
+  - Example: "The Urgent low alarm of carer started and reached no phone by push: no device is registered for
+    pushes".
+  - The error is the identity's: its Manage menu **Its errors** shows it. Its details say what to check.
+  - The push reaches no device after the last send to each registration fails, or if it has no registration to
+    send to. A push that reaches one device is not an error.
+  - The reasons, as the error says them and as `no_phone` in `push_notification_json` has them:
+
+    | `no_phone` | The error says |
+    |------------|----------------|
+    | `no_device` | no device is registered for pushes |
+    | `no_credential` | a device is registered, but there is no Push Credential for its app |
+    | `credential` | the push service refused the Push Credential (401 or 403) |
+    | `token` | the push service refused the device's token: it is no longer registered, or it is not of this app |
+    | `service` | the push service did not answer |
+    | `limit` | the site's push limit is reached |
+    | `failed` | the push could not be sent |
+
+  - With more than one registration, the reason is that of the first send that failed.
+  - The site gets the error one time for each start of the alarm. A repeat that reaches no device gives an error
+    only if its reason is not that of the last push of that start that reached no device.
+    - Example: Apple says the token is gone, and the server deletes the registration. The repeat has the reason
+      `no_device`, so the site gets a second error.
+  - A `cleared` push that reaches no device is not an error.
+  - A client on the Nightscout socket can get the alarm when no push reaches a device. Thus the error says "by push".
+  - A push with no registration to send to was not tried: it has `no_phone` and no `push_notification_at`.
+  - A push that reaches a device, with a send that failed, has `not_all`: the reason of the first send that failed.
 - A send that fails and can pass is sent again after 1 second, and again after 3 more seconds: 3 sends at most.
   - These failures can pass: no answer or a network error, 429, and 5xx.
   - APNs 403 `ExpiredProviderToken` and FCM 401 get a new token and one more send at once.
-  - These failures are not sent again: 400, other 403 answers, and a token that is gone (410, `Unregistered`,
-    `BadDeviceToken`, `UNREGISTERED`). A token that is gone is deleted, as before.
+  - These failures are not sent again: 400 (also `BadDeviceToken`), other 403 answers, and a token that is gone
+    (410, `Unregistered`, `UNREGISTERED`). Only a token that is gone is deleted. See "Test pushes".
   - If the push service gives `Retry-After` in seconds, the next send waits that long, if that is longer.
   - All the sends of one push to one registration spend the site's push limit one time.
   - The sends to one registration stop after 20 seconds. One send waits 10 seconds at most for an answer.
@@ -2452,6 +2520,7 @@ registrations".
 - An error's details say **What it means:** in plain words, above the details to debug it by:
   - a connector's sync failed: the Connectors page says what to do;
   - a backup failed: Nighttroop tries again;
+  - an alarm's push reached no phone: check the identity's devices in Push Devices, and the Push Credentials;
   - 401: the app's token or password is wrong, or its identity is off;
   - 403: the identity's role does not allow it;
   - 404: the app asked for something that does not exist;
@@ -2508,7 +2577,8 @@ registrations".
 - `echo`: the request's method, URL, query, headers (Authorization, Cookie, api-secret, token as `REDACTED`) and
   how the API reads the search.
 - `notifications/ack?level=&group=&time=`:
-  - Snoozes the identity's alarms in that group, up to that level, for `time` ms, as the `/alarm` socket's ack does.
+  - Snoozes the identity's alarms in that group that are `alerting`, up to that level, for `time` ms, as the `/alarm`
+    socket's ack does. See "Alarm transitions".
   - Answers `OK`. Any identity that can read can ack its own.
   - If the site is over its write limit, or has its most snooze transitions of 24 hours, the API returns 429.
 - `adminnotifies`: always empty.
@@ -2899,6 +2969,7 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
 - `noise`: a whole number.
 - If a reading is dated more than 15 minutes after now, the API refuses it (400 "date is in the future"). A v1 batch
   leaves it out and stores the rest. Up to 15 minutes allows for a phone clock that is fast.
+  - A live updates `dbAdd`, a Nightscout connector's sync and its backfill refuse it the same way.
 - Trio reads a fetch of readings as one list, and gets none if one is not valid, including readings stored before.
 - Type `cal` (CGM calibration slope and intercept): accepted, not stored. The finger pricks sent with it are kept.
 
@@ -3317,6 +3388,7 @@ With `S3_URL`:
   - it deletes the old files at the primary's path, and removes Litestream's files next to the control DB;
   - it sends the full control DB to the primary's path, with the primary's key, before the server serves;
   - then it records the primary as the replica generation, and logs the move.
+  - The record does not change `updated_at` or `updated_by_identity_name` of the server settings.
   - It does not change the replica of the generation before.
   - A promote back, then a start, moves the replica back the same way.
 - If the server stops during a move, a replica always restores:
@@ -3722,6 +3794,14 @@ device statuses harder:
 - Past `REQUESTS_IN_FLIGHT_PER_CPU` requests at once and a `REQUESTS_BACKLOG_PER_CPU` queue (up to 5 seconds):
   503 at once, with `Retry-After`.
   - A quarter of each is kept for Nightscout API uploads.
+  - New glucose readings have a share before those: a `POST` to the Nightscout API `entries` (v1 or v3) of at most
+    16 KiB that gives its `Content-Length`.
+    - The share is `REQUESTS_IN_FLIGHT_PER_CPU` divided by 8 more requests at once, with a queue of
+      `REQUESTS_BACKLOG_PER_CPU` of its own.
+    - When bulk uploads (a backfill, treatments, device statuses) fill the uploads' share, another site's new reading
+      is stored at once.
+    - A site has one request in this share at a time. Its other uploads use the uploads' share.
+    - If this share and its queue are full, a new reading gets 503 with `Retry-After: 5`.
   - Never refused this way, known by route only: `/health`, `/socket.io/` and `/<section>/<collection>/events`.
   - Other requests with `Accept: text/event-stream` are still refused when busy, and time out after 30 seconds.
 - Each DB serves many reads at once. One slow read does not stop the others. Writes take turns and do not fail.
@@ -4097,8 +4177,17 @@ device statuses harder:
 - It uses the site's push credential for the app, else the server's. With none: refused, saying to add one.
 - A test push expires 5 minutes after it is sent (`apns-expiration` with `apns-priority` `10`, or `android.ttl`).
   The control site's test push is the same.
-- A token Apple says is gone, or Firebase says is `UNREGISTERED`: the registration is deleted (410), on its own site
-  only.
+- A token Apple says is gone (410, as `Unregistered` or `ExpiredToken`), or Firebase says is `UNREGISTERED`: the
+  registration is deleted (410), on its own site only.
+- Apple's 400 `BadDeviceToken` is a token of the other environment (sandbox or production). The registration is not
+  deleted.
+  - Cause: a TestFlight or App Store build registered with `production` false, or a debug build with `production`
+    true.
+  - The test push answers 409. Its message says that the build type or the production flag is probably wrong.
+  - The registration keeps this message as its last error, after a test push, an alarm push or a Loop remote command.
+  - The push is not sent again. The pushes to the other registrations are sent.
+- Apple's 400 `DeviceTokenNotForTopic` is a token of another app. It is the same: 409, not deleted, and the message
+  says that the bundle ID is probably wrong.
 - Another refusal: 502 with Apple's or Firebase's reason. If they cannot be reached: why. Never the device token.
 - Each push, and its error, is recorded on the registration. Registering it again (e.g. each Loop or Trio profile
   upload) keeps them.

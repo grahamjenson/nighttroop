@@ -111,7 +111,8 @@ func TestSend(t *testing.T) {
 	require.Equal(t, "10", pushedHeaders.Get("apns-priority"))
 
 	// An alert's data, as Loop's remote command, is at the top of the push, which wakes the app and shows in a Focus
-	command := push.Alert{Title: "Remote Bolus Entry: 1 U", Data: map[string]any{"bolus-entry": 1.0, "otp": "123456"}}
+	command := push.Alert{Title: "Remote Bolus Entry: 1 U", Data: map[string]any{"bolus-entry": 1.0, "otp": "123456"},
+		Wake: true, Level: push.TimeSensitive}
 	require.NoError(t, sendTo(t, q, sec, registration, command))
 	require.Equal(t, map[string]any{"bolus-entry": 1.0, "otp": "123456", "aps": map[string]any{"sound": "default",
 		"alert": map[string]any{"title": "Remote Bolus Entry: 1 U", "body": ""}, "content-available": 1.0,
@@ -123,6 +124,25 @@ func TestSend(t *testing.T) {
 	require.NoError(t, sendTo(t, q, sec, registration, push.Alert{Title: "Urgent low", Critical: true}))
 	require.Equal(t, map[string]any{"alert": map[string]any{"title": "Urgent low", "body": ""}, "interruption-level": "critical",
 		"sound": map[string]any{"critical": 1.0, "name": "default", "volume": 1.0}}, pushedPayload["aps"])
+
+	// An alarm that is not critical shows in a Focus, with its category and its data, which do not wake the app
+	alarm := push.Alert{Title: "High", Level: push.TimeSensitive, Category: push.AlarmCategory,
+		Data: map[string]any{"alarm_type": "high", "kind": "started", "site": siteID}}
+	require.NoError(t, sendTo(t, q, sec, registration, alarm))
+	require.Equal(t, map[string]any{"alarm_type": "high", "kind": "started", "site": siteID, "aps": map[string]any{"sound": "default",
+		"alert": map[string]any{"title": "High", "body": ""}, "interruption-level": "time-sensitive",
+		"category": "NIGHTTROOP_ALARM"}}, pushedPayload)
+
+	// A critical alarm has them too
+	alarm.Critical = true
+	require.NoError(t, sendTo(t, q, sec, registration, alarm))
+	require.Equal(t, map[string]any{"alert": map[string]any{"title": "High", "body": ""}, "interruption-level": "critical",
+		"category": "NIGHTTROOP_ALARM", "sound": map[string]any{"critical": 1.0, "name": "default", "volume": 1.0}}, pushedPayload["aps"])
+
+	// A passive alert, as an alarm that cleared, is shown with no sound
+	require.NoError(t, sendTo(t, q, sec, registration, push.Alert{Title: "High cleared", Level: push.Passive, Category: push.AlarmCategory}))
+	require.Equal(t, map[string]any{"alert": map[string]any{"title": "High cleared", "body": ""}, "interruption-level": "passive",
+		"category": "NIGHTTROOP_ALARM"}, pushedPayload["aps"])
 
 	// Refused, its error is recorded
 	status, reason = http.StatusBadRequest, "TopicDisallowed"
@@ -149,6 +169,7 @@ func TestSendFCM(t *testing.T) {
 	t.Cleanup(elsewhere.Close)
 	errorCode, pushed := "", ""
 	var android any
+	var message map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/token" {
 			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "access", "expires_in": 3600})
@@ -161,7 +182,13 @@ func TestSendFCM(t *testing.T) {
 				Android      any        `json:"android"`
 			} `json:"message"`
 		}
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		var whole struct {
+			Message map[string]any `json:"message"`
+		}
+		_ = json.Unmarshal(raw, &whole)
+		message = whole.Message
 		android = body.Message.Android
 		pushed = r.URL.Path + " " + body.Message.Token + " " + body.Message.Notification.Body
 		if errorCode != "" {
@@ -199,22 +226,60 @@ func TestSendFCM(t *testing.T) {
 	found, err := q.SearchPushRegistrations(t.Context(), controldb.SearchPushRegistrationsParams{SiteID: siteID, Limit: 10})
 	require.NoError(t, err)
 	require.NotNil(t, found[0].LastPushedAt)
-	require.Nil(t, android, "an alert with no collapse ID")
+	require.Equal(t, map[string]any{"notification": map[string]any{"channel_id": "alarms"}}, android, "an alert with no collapse ID has only its channel")
+	// An iPhone registered through Firebase is sent what one registered with Apple is
+	require.Equal(t, map[string]any{"headers": map[string]any{}, "payload": map[string]any{"aps": map[string]any{"sound": "default",
+		"alert": map[string]any{"title": "Nighttroop", "body": "Test"}}}}, message["apns"])
+	require.NotContains(t, message, "data")
 
 	// An alert with a collapse ID takes the place of the one the device shows with the same ID
 	require.NoError(t, sendTo(t, q, sec, registration, push.Alert{Title: "Low", CollapseID: "abc123"}))
-	require.Equal(t, map[string]any{"collapse_key": "abc123", "notification": map[string]any{"tag": "abc123"}}, android)
+	require.Equal(t, map[string]any{"collapse_key": "abc123", "notification": map[string]any{"tag": "abc123", "channel_id": "alarms"}}, android)
 
 	// A critical alert is of high priority, and sounds
 	require.NoError(t, sendTo(t, q, sec, registration, push.Alert{Title: "Low", CollapseID: "abc123", Critical: true}))
 	require.Equal(t, map[string]any{"collapse_key": "abc123", "priority": "HIGH", "notification": map[string]any{"tag": "abc123",
-		"notification_priority": "PRIORITY_MAX", "default_sound": true}}, android)
+		"notification_priority": "PRIORITY_MAX", "default_sound": true, "channel_id": "alarms_critical"}}, android)
 
 	// An alert that expires says how long Firebase tries to deliver it for, in seconds
 	require.NoError(t, sendTo(t, q, sec, registration, push.Alert{Title: "Low", CollapseID: "abc123", ExpiresIn: 7 * time.Minute}))
-	require.Equal(t, map[string]any{"collapse_key": "abc123", "ttl": "420s", "notification": map[string]any{"tag": "abc123"}}, android)
+	require.Equal(t, map[string]any{"collapse_key": "abc123", "ttl": "420s", "notification": map[string]any{"tag": "abc123", "channel_id": "alarms"}}, android)
 	require.NoError(t, sendTo(t, q, sec, registration, push.Alert{Title: "Nighttroop", ExpiresIn: push.TestExpiresIn}))
-	require.Equal(t, map[string]any{"ttl": "300s"}, android)
+	require.Equal(t, map[string]any{"ttl": "300s", "notification": map[string]any{"channel_id": "alarms"}}, android)
+
+	// A critical alarm is in the critical channel, with its category and its data as text. Its apns part says what the
+	// android part does: the collapse ID, the expiry and the critical sound.
+	alarm := push.Alert{Title: "Urgent low", Body: "Low", CollapseID: "abc123", Critical: true, ExpiresIn: 7 * time.Minute,
+		Level: push.TimeSensitive, Category: push.AlarmCategory, Data: map[string]any{"alarm_type": "urgent_low", "kind": "started", "site": siteID}}
+	require.NoError(t, sendTo(t, q, sec, registration, alarm))
+	require.Equal(t, map[string]any{"collapse_key": "abc123", "priority": "HIGH", "ttl": "420s", "notification": map[string]any{"tag": "abc123",
+		"notification_priority": "PRIORITY_MAX", "default_sound": true, "channel_id": "alarms_critical"}}, message["android"])
+	require.Equal(t, map[string]any{"alarm_type": "urgent_low", "kind": "started", "site": siteID}, message["data"])
+	apns := message["apns"].(map[string]any)
+	require.Equal(t, map[string]any{"aps": map[string]any{"alert": map[string]any{"title": "Urgent low", "body": "Low"},
+		"interruption-level": "critical", "category": "NIGHTTROOP_ALARM",
+		"sound": map[string]any{"critical": 1.0, "name": "default", "volume": 1.0}}}, apns["payload"])
+	headers := apns["headers"].(map[string]any)
+	expires, err := strconv.ParseInt(headers["apns-expiration"].(string), 10, 64)
+	require.NoError(t, err)
+	require.InDelta(t, time.Now().Add(7*time.Minute).Unix(), expires, 5)
+	require.Equal(t, map[string]any{"apns-collapse-id": "abc123", "apns-priority": "10", "apns-expiration": headers["apns-expiration"]}, headers)
+
+	// An alarm that is not critical is in the alarms channel, and shows in an iPhone's Focus
+	alarm.Critical = false
+	require.NoError(t, sendTo(t, q, sec, registration, alarm))
+	require.Equal(t, map[string]any{"collapse_key": "abc123", "ttl": "420s", "notification": map[string]any{"tag": "abc123",
+		"channel_id": "alarms"}}, message["android"])
+	require.Equal(t, map[string]any{"alert": map[string]any{"title": "Urgent low", "body": "Low"}, "sound": "default",
+		"interruption-level": "time-sensitive", "category": "NIGHTTROOP_ALARM"}, message["apns"].(map[string]any)["payload"].(map[string]any)["aps"])
+
+	// A passive alert, as an alarm that cleared, has no sound and is of low priority
+	alarm.Level = push.Passive
+	require.NoError(t, sendTo(t, q, sec, registration, alarm))
+	require.Equal(t, map[string]any{"collapse_key": "abc123", "ttl": "420s", "notification": map[string]any{"tag": "abc123",
+		"channel_id": "alarms", "notification_priority": "PRIORITY_LOW"}}, message["android"])
+	require.Equal(t, map[string]any{"alert": map[string]any{"title": "Urgent low", "body": "Low"},
+		"interruption-level": "passive", "category": "NIGHTTROOP_ALARM"}, message["apns"].(map[string]any)["payload"].(map[string]any)["aps"])
 
 	errorCode = "UNREGISTERED"
 	require.ErrorIs(t, sendTo(t, q, sec, registration, alert), push.ErrTokenGone)

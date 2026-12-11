@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strconv"
 	"time"
 
 	"nighttroop.t1d.nz/data/sql/controldb"
@@ -21,14 +22,22 @@ var ErrNoCredential = errors.New("there is no push credential for the app")
 type Alert struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`
-	// Data is given to the app with the alert, at the top of an APNs push, as Loop reads a remote command from it.
-	// A push with data wakes the app to act on it, and shows even in a Focus mode, as Nightscout's to Loop does.
+	// Data is given to the app with the alert: at the top of an APNs push, as Loop reads a remote command from it, and
+	// as text in an FCM message's data
 	Data map[string]any `json:"-"`
+	// Wake wakes the app to act on the alert's data, as Nightscout's push to Loop does: APNs's content-available
+	Wake bool `json:"-"`
+	// Level, when it has one, is APNs's interruption level of an alert that is not critical. A Passive alert is shown
+	// with no sound, and on Android is of low priority.
+	Level Level `json:"-"`
+	// Category, when it has one, is APNs's category, which the app gives its actions to, such as Snooze
+	Category string `json:"-"`
 	// CollapseID, when it has one, has the device show this alert in place of the one it shows with the same ID:
 	// APNs's apns-collapse-id, at most 64 bytes, and FCM's collapse key and notification tag
 	CollapseID string `json:"-"`
 	// Critical sounds the alert in silent mode and in a Focus: APNs's critical interruption level and sound, which the
-	// app's critical alerts entitlement lets through (else it is a usual alert), and FCM's high priority
+	// app's critical alerts entitlement lets through (else it is a usual alert), and FCM's high priority and
+	// ChannelCritical
 	Critical bool `json:"-"`
 	// ExpiresIn, when it has one, is how long after it is sent the push service stops trying to deliver the alert to a
 	// device it cannot reach, so the device is not shown old news when it is back: APNs's apns-expiration, with
@@ -91,21 +100,32 @@ func send(ctx context.Context, sec *security.SecurityConfig, credential *control
 		return fmt.Errorf("cannot decrypt the push token: %w", err)
 	}
 	if credential.Provider == consts.PushProviderFCM {
-		message, android, notification := map[string]any{"token": token, "notification": alert}, map[string]any{}, map[string]any{}
+		// The apns part is for an iPhone registered through Firebase, with what APNs.Send says in its headers
+		notification, headers := map[string]any{"channel_id": ChannelAlarms}, map[string]string{}
+		android := map[string]any{"notification": notification}
+		message := map[string]any{"token": token, "notification": alert, "android": android,
+			"apns": map[string]any{"headers": headers, "payload": map[string]any{"aps": apsOf(alert)}}}
 		if alert.CollapseID != "" {
-			android["collapse_key"], notification["tag"] = alert.CollapseID, alert.CollapseID
+			android["collapse_key"], notification["tag"], headers["apns-collapse-id"] = alert.CollapseID, alert.CollapseID, alert.CollapseID
 		}
 		if alert.Critical {
 			android["priority"], notification["notification_priority"], notification["default_sound"] = "HIGH", "PRIORITY_MAX", true
+			notification["channel_id"] = ChannelCritical
+		}
+		if alert.Level == Passive {
+			notification["notification_priority"] = "PRIORITY_LOW"
 		}
 		if alert.ExpiresIn > 0 {
 			android["ttl"] = fmt.Sprintf("%ds", int64(alert.ExpiresIn.Seconds()))
+			headers["apns-expiration"], headers["apns-priority"] = strconv.FormatInt(time.Now().Add(alert.ExpiresIn).Unix(), 10), "10"
 		}
-		if len(notification) > 0 {
-			android["notification"] = notification
-		}
-		if len(android) > 0 {
-			message["android"] = android
+		if len(alert.Data) > 0 {
+			// FCM's data is text
+			data := map[string]string{}
+			for name, value := range alert.Data {
+				data[name] = fmt.Sprint(value)
+			}
+			message["data"] = data
 		}
 		packed, _ := json.Marshal(map[string]any{"message": message})
 		return DefaultFCM.Send(ctx, credential.ID, secret, credential.TeamOrProjectID, packed)
@@ -117,19 +137,49 @@ func send(ctx context.Context, sec *security.SecurityConfig, credential *control
 	if err != nil {
 		return err
 	}
-	aps := map[string]any{"alert": alert, "sound": "default"}
-	if alert.Data != nil {
-		aps["content-available"], aps["interruption-level"] = 1, "time-sensitive"
-	}
-	if alert.Critical {
-		aps["interruption-level"], aps["sound"] = "critical", map[string]any{"critical": 1, "name": "default", "volume": 1.0}
-	}
 	body := maps.Clone(alert.Data)
 	if body == nil {
 		body = map[string]any{}
 	}
-	body["aps"] = aps
+	body["aps"] = apsOf(alert)
 	payload, _ := json.Marshal(body)
 	signer := Signer{ID: credential.ID, TeamID: credential.TeamOrProjectID, KeyID: *credential.KeyID, Key: key}
 	return DefaultAPNs.Send(ctx, signer, token, registration.BundleID, registration.Production, payload, alert.CollapseID, alert.ExpiresIn)
+}
+
+// Level is how much an alert interrupts the person, as APNs's interruption-level names it
+type Level string
+
+const (
+	// Passive is an alert that is shown and makes no sound
+	Passive Level = "passive"
+	// TimeSensitive is an alert that is shown in a Focus
+	TimeSensitive Level = "time-sensitive"
+
+	// AlarmCategory is the Category of an alarm's pushes
+	AlarmCategory = "NIGHTTROOP_ALARM"
+	// ChannelAlarms is the Android notification channel of an alert that is not critical, which Android 8 and later
+	// need to show and sound it, and ChannelCritical is that of a critical alert. The app makes both.
+	ChannelAlarms, ChannelCritical = "alarms", "alarms_critical"
+)
+
+// apsOf is the alert as APNs's aps, which is also what an FCM message gives an iPhone
+func apsOf(alert Alert) map[string]any {
+	aps := map[string]any{"alert": alert, "sound": "default"}
+	if alert.Wake {
+		aps["content-available"] = 1
+	}
+	if alert.Level != "" {
+		aps["interruption-level"] = alert.Level
+	}
+	if alert.Level == Passive {
+		delete(aps, "sound")
+	}
+	if alert.Category != "" {
+		aps["category"] = alert.Category
+	}
+	if alert.Critical {
+		aps["interruption-level"], aps["sound"] = "critical", map[string]any{"critical": 1, "name": "default", "volume": 1.0}
+	}
+	return aps
 }

@@ -75,7 +75,12 @@ func (db *ControlDB) MigrateSecrets(ctx context.Context, by, scope, site string)
 	if last := db.KeyMigration.Load(); last != nil && last.Running {
 		return ErrKeyMigrationRunning
 	}
-	counts, _, err := db.StoredSecretsByGeneration(ctx)
+	// Only the generations that the secrets of the scope are under
+	of := controldb.CountSecretsByKeyPrefixParams{SiteID: &site}
+	if scope == MigrateSites {
+		of = controldb.CountSecretsByKeyPrefixParams{Sites: true}
+	}
+	counts, _, err := db.CountStoredSecrets(ctx, of)
 	if err != nil {
 		return err
 	}
@@ -167,31 +172,40 @@ func secretName(row *secretRow) string {
 	return fmt.Sprintf("%s (site %q, row %d, connector %q)", row.Kind, row.SiteID, row.RowID, row.Type)
 }
 
-// StoredSecretsByGeneration is how many stored secrets each generation of keys the server has encrypted, by its name,
-// with those that none of them decrypts under "", as when a KEY_SET_<NAME> was lost by mistake. It names at most 1000
-// of those. It decrypts nothing and moves nothing: it reads how each ciphertext starts, which says the key that made
-// it. The primary generation's share of them all is how far the secrets have moved to it.
-func (db *ControlDB) StoredSecretsByGeneration(ctx context.Context) (counts map[string]int64, unreadable []string, err error) {
+// CountStoredSecrets is how many stored secrets each generation of keys the server has encrypted, by its name, with
+// those that none of them decrypts under "", as when a KEY_SET_<NAME> was lost by mistake, and how the ciphertexts of
+// those start. They are those of all, or of only one site, no site or the sites. It decrypts nothing and moves
+// nothing: it reads how each ciphertext starts, which says the key that made it. The primary generation's share of
+// them all is how far the secrets have moved to it.
+func (db *ControlDB) CountStoredSecrets(ctx context.Context, of controldb.CountSecretsByKeyPrefixParams) (counts map[string]int64, lost []string, err error) {
 	generationOf := map[string]string{}
 	for _, generation := range db.ServerConfig.Security.Generations() {
 		for _, prefix := range generation.EncryptionKeyPrefixes() {
 			generationOf[prefix] = generation.Name
 		}
 	}
-	rows, err := db.Queries.CountSecretsByKeyPrefix(ctx)
+	rows, err := db.Queries.CountSecretsByKeyPrefix(ctx, of)
 	if err != nil {
 		return nil, nil, err
 	}
-	counts, named := map[string]int64{}, map[string]bool{}
+	counts = map[string]int64{}
 	for _, row := range rows {
 		name, has := generationOf[row.Prefix]
 		counts[name] += row.Secrets
 		// A prefix is named once: the rows of a prefix are those of all its columns
-		if has || named[row.Prefix] {
-			continue
+		if !has && !slices.Contains(lost, row.Prefix) {
+			lost = append(lost, row.Prefix)
 		}
-		named[row.Prefix] = true
-		lost, err := db.Queries.GetSecretsByKeyPrefix(ctx, controldb.GetSecretsByKeyPrefixParams{Prefix: row.Prefix, Under: true, Limit: 1000})
+	}
+	return counts, lost, nil
+}
+
+// StoredSecretsByGeneration is CountStoredSecrets of all the stored secrets, for the start, which also names at most
+// 1000 of those that no generation decrypts. The Keys page and a move count only, as naming reads each of them.
+func (db *ControlDB) StoredSecretsByGeneration(ctx context.Context) (counts map[string]int64, unreadable []string, err error) {
+	counts, prefixes, err := db.CountStoredSecrets(ctx, controldb.CountSecretsByKeyPrefixParams{})
+	for _, prefix := range prefixes {
+		lost, err := db.Queries.GetSecretsByKeyPrefix(ctx, controldb.GetSecretsByKeyPrefixParams{Prefix: prefix, Under: true, Limit: 1000})
 		if err != nil {
 			return counts, unreadable, err
 		}
@@ -199,5 +213,5 @@ func (db *ControlDB) StoredSecretsByGeneration(ctx context.Context) (counts map[
 			unreadable = append(unreadable, secretName(secret))
 		}
 	}
-	return counts, unreadable, nil
+	return counts, unreadable, err
 }

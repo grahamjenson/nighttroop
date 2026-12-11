@@ -139,7 +139,7 @@ type AlarmEvent struct {
 	// OccurredAt When the machine went to the state, in ms
 	OccurredAt int64 `json:"occurred_at"`
 
-	// PushNotification Of an alarm that pushes: the notification, the collapse ID and, once sent, each registration it was sent to, its app, and the error if it was not sent
+	// PushNotification Of an alarm that pushes: the notification, the collapse ID and, once sent, each registration it was sent to, its app, and the error if it was not sent. no_phone is why a started or repeated push reached no device (no_device, no_credential, credential, token, service, limit or failed), and not_all why a send of a push that reached a device failed
 	PushNotification *map[string]interface{} `json:"push_notification"`
 
 	// PushNotificationAt When the push was sent, in ms

@@ -28,11 +28,12 @@ const (
 	ErrorKindClient     ErrorKind = "client"
 	ErrorKindConnector  ErrorKind = "connector"
 	ErrorKindSiteBackup ErrorKind = "site_backup"
+	ErrorKindAlarmPush  ErrorKind = "alarm_push"
 )
 
 // ErrorKinds are every error's kind, to pick from
 var ErrorKinds = []string{
-	string(ErrorKindServer), string(ErrorKindClient), string(ErrorKindConnector), string(ErrorKindSiteBackup),
+	string(ErrorKindServer), string(ErrorKindClient), string(ErrorKindConnector), string(ErrorKindSiteBackup), string(ErrorKindAlarmPush),
 }
 
 // LogLevel is how much a log matters
@@ -415,4 +416,19 @@ type SiteBackupErrorAttributes struct {
 
 func (l *LogsDB) SiteBackupError(ctx context.Context, err error) {
 	l.error(ctx, nil, err, SiteBackupErrorAttributes{Kind: ErrorKindSiteBackup})
+}
+
+// AlarmPushErrorAttributes are the alarm whose push reached no device, whose it is, and why (db.PushNotification.NoPhone)
+type AlarmPushErrorAttributes struct {
+	Kind     ErrorKind `json:"kind"`
+	Identity string    `json:"identity"`
+	Alarm    string    `json:"alarm"`
+	Reason   string    `json:"reason"`
+}
+
+// AlarmPushError records, as an error of the site, that an identity's alarm started or repeated and its push reached
+// no device, as message says to the site's admins
+func (l *LogsDB) AlarmPushError(ctx context.Context, siteID string, message string, attributes AlarmPushErrorAttributes) {
+	attributes.Kind = ErrorKindAlarmPush
+	l.error(ctx, &siteID, errors.New(message), attributes)
 }
