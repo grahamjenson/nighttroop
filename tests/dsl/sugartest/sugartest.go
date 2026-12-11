@@ -1,0 +1,431 @@
+// Package sugartest runs scripts that put a person's diabetes data into a new site, at times the script sets, and
+// then check what the server makes of it: the alarms it sends, and what a SugarQL rule says of the data, such as the
+// IOB and COB.
+//
+// A script has one step a line. A line that is blank, or starts with "#" or "//", is a comment. The data goes in
+// through the site's Nightscout API, as an uploader sends it, so it is stored, and the alarm checker hears of it, as
+// in production. Each item is dated at the script's clock, which starts at midnight UTC the day before the test runs,
+// so the time of day is always the same and the data is never in the future.
+//
+// The clock and the settings:
+//
+//	START 2026-10-28T06:00:00Z     the clock starts at this time, before any data; it must not be in the future
+//	WAIT 5m                        the clock moves on 5 minutes (a Go duration, as 30s or 1h30m)
+//	SET site alarm_low_enabled true       a setting of the site, by its identifier, as the settings API has it
+//	SET admin range_low_mgdl 72           a setting of one of the site's identities, by its name
+//
+// The data, each at the clock's time:
+//
+//	GLUCOSE 100                    a CGM reading of 100 mg/dL
+//	GLUCOSE 100 FROM libre         the same, from the device named libre
+//	CARBS 30                       30 g of carbs eaten (a Carb Correction)
+//	BOLUS 2.5                      2.5 U of insulin given by a person (a Correction Bolus)
+//	TEMP_BASAL 0.5 30m             a temp basal of 0.5 U/hr for 30 minutes
+//	LOOP IOB 1.5 COB 20            a status from Loop: its IOB in U, its COB in g, or either one
+//	TREATMENT {"eventType": "Note", "notes": "x"}     any Nightscout treatment; created_at is the clock's if not given
+//
+// The checks:
+//
+//	CHECK                          the alarm check of the sites that changed, as after a new reading
+//	CHECK ALL                      the periodic alarm check of all sites
+//	ASSERT_SENT admin low started, urgent_low cleared   what the last check sent the identity, in any order
+//	ASSERT_NOT_SENT admin          the last check sent the identity nothing
+//	ASSERT_NOTHING_SENT            the last check sent no identity anything
+//	ASSERT_ALERTING admin low      the alarms alerting for the identity after the last check; none if no alarm is given
+//	ASSERT iob = 1.5               a SugarQL rule is true of the site's data at the clock's time
+//	ASSERT_NOT glucose < 70        a SugarQL rule is false there (not true, and not unknown)
+//
+// A rule is asked a millisecond after the clock's time, so the data dated at the clock's time is in the site's
+// series, as it is when the server asks a rule after the data comes in.
+//
+// For example:
+//
+//	SET site alarm_urgent_low_enabled true
+//	GLUCOSE 100
+//	CHECK
+//	ASSERT_NOTHING_SENT
+//	WAIT 5m
+//	GLUCOSE 50
+//	CHECK
+//	ASSERT_SENT admin urgent_low started
+package sugartest
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"nighttroop.t1d.nz/background/check_alarms"
+	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/data/events"
+	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/server"
+	"nighttroop.t1d.nz/utils/alarms"
+	"nighttroop.t1d.nz/utils/settings"
+	"nighttroop.t1d.nz/utils/siteseries"
+	"nighttroop.t1d.nz/utils/sugarql"
+	"nighttroop.t1d.nz/utils/testutils"
+)
+
+// Run runs a script, named name in its errors, on a new site
+func Run(t *testing.T, name, script string) {
+	t.Helper()
+	newRunner(t).run(name, script)
+}
+
+// RunFile runs the script in the file at path in fsys on a new site
+func RunFile(t *testing.T, fsys fs.FS, path string) {
+	t.Helper()
+	script, err := fs.ReadFile(fsys, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	Run(t, path, string(script))
+}
+
+// runner is a script's site, its clock, and what its last alarm check sent
+type runner struct {
+	t        *testing.T
+	site     *db.SiteCreateResult
+	control  *controldb.Queries
+	handler  http.Handler
+	checker  *check_alarms.Checker
+	now      time.Time
+	started  bool
+	settings map[string]*settings.Settings
+	sent     map[int64]alarms.Checked
+	checking bool
+}
+
+func newRunner(t *testing.T) *runner {
+	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
+	r := &runner{t: t, site: site, control: controlDB.Queries, handler: server.GetMainHandler(controlDB, cfg),
+		now: time.Now().UTC().Truncate(24 * time.Hour).Add(-24 * time.Hour), settings: map[string]*settings.Settings{}}
+	r.checker = check_alarms.NewChecker(cfg, controlDB)
+	r.checker.SetClock(func() time.Time { return r.now })
+	// A push still being sent ends before the site's database closes
+	t.Cleanup(func() { r.checker.Stop(5 * time.Second) })
+	cfg.Events.Subscribe(site.SiteDB.Subdomain, func(event events.Event) {
+		if checked, ok := event.Attributes.(alarms.Checked); ok && event.Name == events.Alarm && r.checking {
+			r.sent[checked.IdentityID] = checked
+		}
+	})
+	return r
+}
+
+// run runs each line of the script, and fails the test at the first that fails, with its line
+func (r *runner) run(name, script string) {
+	r.t.Helper()
+	for number, line := range strings.Split(script, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "//") {
+			continue
+		}
+		command, rest, _ := strings.Cut(line, " ")
+		if err := r.step(command, strings.TrimSpace(rest)); err != nil {
+			r.t.Fatalf("%s:%d: %s: %v", name, number+1, line, err)
+		}
+	}
+}
+
+func (r *runner) step(command, rest string) error {
+	if command != "START" && command != "SET" {
+		r.started = true
+	}
+	switch command {
+	case "START":
+		return r.start(rest)
+	case "WAIT":
+		wait, err := time.ParseDuration(rest)
+		if err != nil || wait < 0 {
+			return fmt.Errorf("not a duration to wait: %q", rest)
+		}
+		r.now = r.now.Add(wait)
+		return nil
+	case "SET":
+		return r.set(rest)
+	case "GLUCOSE":
+		return r.glucose(rest)
+	case "CARBS":
+		return r.treatment(rest, "Carb Correction", "carbs")
+	case "BOLUS":
+		return r.treatment(rest, "Correction Bolus", "insulin")
+	case "TEMP_BASAL":
+		return r.tempBasal(rest)
+	case "LOOP":
+		return r.loop(rest)
+	case "TREATMENT":
+		var treatment map[string]any
+		if err := json.Unmarshal([]byte(rest), &treatment); err != nil {
+			return fmt.Errorf("not a treatment's JSON: %w", err)
+		}
+		return r.post("/api/v1/treatments", r.dated(treatment))
+	case "CHECK":
+		return r.check(rest)
+	case "ASSERT_SENT", "ASSERT_NOT_SENT", "ASSERT_NOTHING_SENT", "ASSERT_ALERTING":
+		return r.assertSent(command, rest)
+	case "ASSERT", "ASSERT_NOT":
+		return r.assertRule(rest, command == "ASSERT")
+	}
+	return fmt.Errorf("no step %s", command)
+}
+
+// start sets the clock, before any data
+func (r *runner) start(rest string) error {
+	at, err := time.Parse(time.RFC3339, rest)
+	switch {
+	case err != nil:
+		return fmt.Errorf("not an RFC 3339 time: %q", rest)
+	case r.started:
+		return fmt.Errorf("START must come before the data and the checks")
+	case at.After(time.Now()):
+		return fmt.Errorf("the start is in the future, where the server does not take data")
+	}
+	r.now = at.UTC()
+	return nil
+}
+
+// set sets a setting of the site or of one of its identities, and stores them as the settings API would
+func (r *runner) set(rest string) error {
+	fields := strings.Fields(rest)
+	if len(fields) != 3 {
+		return fmt.Errorf("SET needs who, a setting and its value")
+	}
+	who, identifier, value := fields[0], fields[1], fields[2]
+	if !settings.IsSetting(identifier) {
+		return fmt.Errorf("no setting %s", identifier)
+	}
+	s := r.settings[who]
+	if s == nil {
+		s = &settings.Settings{}
+		r.settings[who] = s
+	}
+	if err := s.Set(identifier, value); err != nil {
+		return err
+	}
+	if who == "site" {
+		return r.control.UpdateSiteSettings(r.t.Context(), controldb.UpdateSiteSettingsParams{ID: r.siteID(), SettingsJson: settings.StoredOf(*s)})
+	}
+	identity, err := r.identity(who)
+	if err != nil {
+		return err
+	}
+	return r.control.UpdateSiteIdentitySettings(r.t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.siteID(), SettingsJson: settings.StoredOf(*s)})
+}
+
+func (r *runner) glucose(rest string) error {
+	value, device, _ := strings.Cut(rest, " FROM ")
+	mgdl, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+	if err != nil {
+		return fmt.Errorf("not a glucose in mg/dL: %q", value)
+	}
+	entry := map[string]any{"type": "sgv", "sgv": mgdl, "date": r.now.UnixMilli(), "dateString": r.now.Format(time.RFC3339Nano)}
+	if device = strings.TrimSpace(device); device != "" {
+		entry["device"] = device
+	}
+	return r.post("/api/v1/entries", []any{entry})
+}
+
+// treatment posts a treatment of eventType with one number, as its field
+func (r *runner) treatment(rest, eventType, field string) error {
+	amount, err := strconv.ParseFloat(rest, 64)
+	if err != nil {
+		return fmt.Errorf("not an amount: %q", rest)
+	}
+	return r.post("/api/v1/treatments", r.dated(map[string]any{"eventType": eventType, field: amount}))
+}
+
+func (r *runner) tempBasal(rest string) error {
+	fields := strings.Fields(rest)
+	if len(fields) != 2 {
+		return fmt.Errorf("TEMP_BASAL needs a rate in U/hr and a duration")
+	}
+	rate, err := strconv.ParseFloat(fields[0], 64)
+	if err != nil {
+		return fmt.Errorf("not a rate: %q", fields[0])
+	}
+	duration, err := time.ParseDuration(fields[1])
+	if err != nil {
+		return fmt.Errorf("not a duration: %q", fields[1])
+	}
+	return r.post("/api/v1/treatments", r.dated(map[string]any{"eventType": "Temp Basal", "rate": rate, "absolute": rate, "duration": duration.Minutes()}))
+}
+
+// loop posts a device status of Loop with its IOB, its COB, or both
+func (r *runner) loop(rest string) error {
+	fields := strings.Fields(rest)
+	at := r.now.Format(time.RFC3339Nano)
+	loop := map[string]any{"timestamp": at}
+	if len(fields) == 0 || len(fields)%2 != 0 {
+		return fmt.Errorf("LOOP needs IOB, COB or both, each with its value")
+	}
+	for i := 0; i < len(fields); i += 2 {
+		value, err := strconv.ParseFloat(fields[i+1], 64)
+		if err != nil {
+			return fmt.Errorf("not a number: %q", fields[i+1])
+		}
+		switch fields[i] {
+		case "IOB":
+			loop["iob"] = map[string]any{"iob": value, "timestamp": at}
+		case "COB":
+			loop["cob"] = map[string]any{"cob": value, "timestamp": at}
+		default:
+			return fmt.Errorf("LOOP has IOB and COB, not %s", fields[i])
+		}
+	}
+	return r.post("/api/v1/devicestatus", map[string]any{"device": "loop://iPhone", "created_at": at, "loop": loop})
+}
+
+// dated is a treatment with the clock's time as its created_at, if it has none
+func (r *runner) dated(treatment map[string]any) map[string]any {
+	if _, ok := treatment["created_at"]; !ok {
+		treatment["created_at"] = r.now.Format(time.RFC3339Nano)
+	}
+	if _, ok := treatment["enteredBy"]; !ok {
+		treatment["enteredBy"] = "sugartest"
+	}
+	return treatment
+}
+
+// post sends body to the site's Nightscout API, with the token of its uploader, as an uploader does
+func (r *runner) post(path string, body any) error {
+	b, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	req := httptest.NewRequest(http.MethodPost, "http://"+r.siteID()+".ns.localhost"+path+"?token="+r.site.PwdNSToken, bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	r.handler.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK && rr.Code != http.StatusCreated {
+		return fmt.Errorf("POST %s: %d %s", path, rr.Code, rr.Body.String())
+	}
+	return nil
+}
+
+// check runs an alarm check, and keeps what it sent each identity
+func (r *runner) check(rest string) error {
+	if rest != "" && rest != "ALL" {
+		return fmt.Errorf("CHECK checks the changed sites, and CHECK ALL every site, not %q", rest)
+	}
+	r.sent, r.checking = map[int64]alarms.Checked{}, true
+	defer func() { r.checking = false }()
+	return r.checker.Check(r.t.Context(), rest == "ALL")
+}
+
+func (r *runner) assertSent(command, rest string) error {
+	if r.sent == nil {
+		return fmt.Errorf("%s before a CHECK", command)
+	}
+	if command == "ASSERT_NOTHING_SENT" {
+		for id, checked := range r.sent {
+			if len(checked.Notifications) > 0 {
+				return fmt.Errorf("the check sent identity %d %v", id, described(checked.Notifications))
+			}
+		}
+		return nil
+	}
+	who, list, _ := strings.Cut(rest, " ")
+	identity, err := r.identity(who)
+	if err != nil {
+		return err
+	}
+	checked := r.sent[identity.ID]
+	switch command {
+	case "ASSERT_NOT_SENT":
+		if len(checked.Notifications) > 0 {
+			return fmt.Errorf("the check sent %s %v", who, described(checked.Notifications))
+		}
+	case "ASSERT_ALERTING":
+		want := []string{}
+		for _, alarm := range strings.Fields(list) {
+			want = append(want, strings.TrimSuffix(alarm, ","))
+		}
+		got := []string{}
+		for _, alarm := range checked.Alerting {
+			got = append(got, string(alarm))
+		}
+		if !sameItems(want, got) {
+			return fmt.Errorf("%s has %v alerting", who, got)
+		}
+	case "ASSERT_SENT":
+		want := []string{}
+		for _, notification := range strings.Split(list, ",") {
+			want = append(want, strings.Join(strings.Fields(notification), " "))
+		}
+		for _, notification := range checked.Notifications {
+			if notification.At != r.now.UnixMilli() {
+				return fmt.Errorf("%s %s is dated %v, not the clock's time", notification.Type, notification.Kind, time.UnixMilli(notification.At).UTC())
+			}
+		}
+		got := described(checked.Notifications)
+		if !sameItems(want, got) {
+			return fmt.Errorf("the check sent %s %v", who, got)
+		}
+	}
+	return nil
+}
+
+// assertRule asks a SugarQL rule of the site's data at the clock's time
+func (r *runner) assertRule(rule string, want bool) error {
+	query, err := sugarql.Parse(rule)
+	if err != nil {
+		return err
+	}
+	back, _, err := sugarql.Reach(query, nil)
+	if err != nil {
+		return err
+	}
+	at := r.now.Add(time.Millisecond)
+	series := siteseries.Last(r.t.Context(), r.site.SiteDB.Queries(), back+24*time.Hour, at, time.UTC)
+	answer, err := series.Ask(query, at, nil)
+	if err != nil {
+		return err
+	}
+	if (answer.Truth == sugarql.True) != want || answer.Truth == sugarql.Unknown {
+		return fmt.Errorf("it is %s at %s (unknown by %v)", answer.Truth, r.now.Format(time.RFC3339), answer.Missing)
+	}
+	return nil
+}
+
+func (r *runner) siteID() string { return r.site.SiteDB.Subdomain }
+
+// identity is the site's identity of the name
+func (r *runner) identity(name string) (*controldb.SiteIdentity, error) {
+	identities, err := r.control.AllSiteIdentities(r.t.Context(), controldb.AllSiteIdentitiesParams{SiteID: r.siteID()})
+	if err != nil {
+		return nil, err
+	}
+	names := []string{}
+	for _, identity := range identities {
+		if identity.Name == name {
+			return identity, nil
+		}
+		names = append(names, identity.Name)
+	}
+	return nil, fmt.Errorf("the site has no identity %q, only %v", name, names)
+}
+
+// described is each notification as a script writes it, its alarm then its kind
+func described(notifications []alarms.Notification) []string {
+	described := []string{}
+	for _, notification := range notifications {
+		described = append(described, string(notification.Type)+" "+string(notification.Kind))
+	}
+	return described
+}
+
+// sameItems is whether a and b have the same items, in any order
+func sameItems(a, b []string) bool {
+	slices.Sort(a)
+	slices.Sort(b)
+	return slices.Equal(a, b)
+}
