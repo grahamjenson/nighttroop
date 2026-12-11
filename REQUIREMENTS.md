@@ -2370,8 +2370,8 @@ registrations".
 - A send that fails and can pass is sent again after 1 second, and again after 3 more seconds: 3 sends at most.
   - These failures can pass: no answer or a network error, 429, and 5xx.
   - APNs 403 `ExpiredProviderToken` and FCM 401 get a new token and one more send at once.
-  - These failures are not sent again: 400, other 403 answers, and a token that is gone (410, `Unregistered`,
-    `BadDeviceToken`, `UNREGISTERED`). A token that is gone is deleted, as before.
+  - These failures are not sent again: 400 (also `BadDeviceToken`), other 403 answers, and a token that is gone
+    (410, `Unregistered`, `UNREGISTERED`). Only a token that is gone is deleted. See "Test pushes".
   - If the push service gives `Retry-After` in seconds, the next send waits that long, if that is longer.
   - All the sends of one push to one registration spend the site's push limit one time.
   - The sends to one registration stop after 20 seconds. One send waits 10 seconds at most for an answer.
@@ -4127,8 +4127,17 @@ device statuses harder:
 - It uses the site's push credential for the app, else the server's. With none: refused, saying to add one.
 - A test push expires 5 minutes after it is sent (`apns-expiration` with `apns-priority` `10`, or `android.ttl`).
   The control site's test push is the same.
-- A token Apple says is gone, or Firebase says is `UNREGISTERED`: the registration is deleted (410), on its own site
-  only.
+- A token Apple says is gone (410, as `Unregistered` or `ExpiredToken`), or Firebase says is `UNREGISTERED`: the
+  registration is deleted (410), on its own site only.
+- Apple's 400 `BadDeviceToken` is a token of the other environment (sandbox or production). The registration is not
+  deleted.
+  - Cause: a TestFlight or App Store build registered with `production` false, or a debug build with `production`
+    true.
+  - The test push answers 409. Its message says that the build type or the production flag is probably wrong.
+  - The registration keeps this message as its last error, after a test push, an alarm push or a Loop remote command.
+  - The push is not sent again. The pushes to the other registrations are sent.
+- Apple's 400 `DeviceTokenNotForTopic` is a token of another app. It is the same: 409, not deleted, and the message
+  says that the bundle ID is probably wrong.
 - Another refusal: 502 with Apple's or Firebase's reason. If they cannot be reached: why. Never the device token.
 - Each push, and its error, is recorded on the registration. Registering it again (e.g. each Loop or Trio profile
   upload) keeps them.

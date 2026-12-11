@@ -110,7 +110,9 @@ func TestAPNsRefusals(t *testing.T) {
 		retry, newToken bool
 	}{
 		{"an app uninstalled", http.StatusGone, "Unregistered", true, "", false, false},
-		{"a token of another app or server", http.StatusBadRequest, "BadDeviceToken", true, "", false, false},
+		{"a token that expired", http.StatusGone, "ExpiredToken", true, "", false, false},
+		{"a token of the other environment", http.StatusBadRequest, "BadDeviceToken", false, "(400 BadDeviceToken): it is not a token of this registration's environment", false, false},
+		{"a token of another app", http.StatusBadRequest, "DeviceTokenNotForTopic", false, "(400 DeviceTokenNotForTopic): it is a token of another app", false, false},
 		{"a topic the key cannot push to", http.StatusBadRequest, "TopicDisallowed", false, "400 TopicDisallowed", false, false},
 		{"a payload Apple cannot read", http.StatusBadRequest, "PayloadEmpty", false, "400 PayloadEmpty", false, false},
 		{"a provider token Apple refuses", http.StatusForbidden, "InvalidProviderToken", false, "403 InvalidProviderToken", false, false},
@@ -129,6 +131,7 @@ func TestAPNsRefusals(t *testing.T) {
 			}
 			require.ErrorContains(t, err, tt.err)
 			require.NotErrorIs(t, err, ErrTokenGone)
+			require.Equal(t, tt.reason == "BadDeviceToken" || tt.reason == "DeviceTokenNotForTopic", errors.Is(err, ErrTokenMismatch))
 			retry, ok := errors.AsType[*RetryError](err)
 			require.Equal(t, tt.retry, ok)
 			require.Equal(t, tt.newToken, ok && retry.NewToken)

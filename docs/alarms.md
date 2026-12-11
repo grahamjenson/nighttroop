@@ -146,6 +146,10 @@ What a phone shows and when it sounds:
 - If a send fails and can pass (`push.RetryError`), the checker sends it again, at most 2 times (`push.Retry`). After
   that the machine does not send it again: the next push is the repeat.
 - If a push is tried and fails, the transition has `push_notification_at`, and each send has its `error`.
+- Only a device token that Apple (410) or Firebase (`UNREGISTERED`) says is gone has its registration deleted.
+- If Apple answers 400 `BadDeviceToken`, the token is of the other environment. The registration stays, and its last
+  error on the Push Devices page says that the app's build type or its production flag is probably wrong. The push
+  is not sent again.
 - If no push is tried, `push_notification_at` stays empty. The identity has no registration, or the app has no push
   credential, or the server stopped before the send.
 
