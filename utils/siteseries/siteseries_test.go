@@ -113,6 +113,22 @@ func TestAValueFromAClockThatIsAheadIsAtNow(t *testing.T) {
 	require.True(t, is)
 }
 
+// A reading or a status dated further ahead of now than a clock is wrong is not in the series: it is not the current
+// one, and does not hide the real ones, which the series is still read back from
+func TestAValueDatedWellAheadIsNotInTheSeries(t *testing.T) {
+	q := site(t, []reading{{-2 * 24 * 60, 300, "cgm"}, {-2 * 60, 310, "cgm"}, {-16, 320, "cgm"}, {1, 50, "cgm"}, {6, 60, "cgm"}},
+		[]status{{-2 * 60, "phone", 90, false}, {2, "phone", 15, false}})
+	s := Last(t.Context(), q, 2*time.Hour, now, time.UTC)
+	newest, has := s.Newest(sugarql.GlucoseReading)
+	require.True(t, has)
+	require.True(t, now.Add(-time.Minute).Equal(newest))
+	rule, err := sugarql.Parse(`glucose = 50 and count(glucose_reading) = 2 and count(device_status{device="phone"}) = 1 and last(battery{device="phone"}) = 15`)
+	require.NoError(t, err)
+	is, err := s.At(rule, now, nil)
+	require.NoError(t, err)
+	require.True(t, is)
+}
+
 // The series of the time before an earlier time is what a rule asked then was asked of: a reading from after it is
 // not in it, and is not put at its end
 func TestTheSeriesBeforeAnEarlierTime(t *testing.T) {

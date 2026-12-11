@@ -637,3 +637,30 @@ func BenchmarkCheckAll(b *testing.B) {
 		require.NoError(b, checker.Check(context.Background(), true))
 	}
 }
+
+// A stored reading dated well ahead of now, 2 hours or 2 days, is not the site's current reading: a real low starts
+// the urgent low at its check, not when the time of that reading comes, and no data is measured from the real readings
+func TestAReadingDatedWellAheadHidesNoLowAndNoGap(t *testing.T) {
+	for _, ahead := range []time.Duration{2 * time.Hour, 48 * time.Hour} {
+		r := newRig(t)
+		identity := r.identities()[0]
+		require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{
+			UrgentLow: settings.Alarm{Enabled: new(true)}, NoData: settings.TimedAlarm{Enabled: new(true), Minutes: new(int64(20))}}})}))
+		r.reading(100)
+		_, err := r.db.CreateGlucoseReading(t.Context(), sitedb.CreateGlucoseReadingParams{
+			ID: "ahead", Mgdl: 120, ReadingType: "sgv", OccurredAt: r.now.Add(ahead).UnixMilli(), CreatedByIdentityName: "test",
+		})
+		require.NoError(t, err)
+		require.Empty(t, r.check(true), ahead)
+
+		// A low, checked a minute after it
+		r.now = r.now.Add(4 * time.Minute)
+		r.reading(50)
+		r.now = r.now.Add(time.Minute)
+		require.Equal(t, notified(alarms.Started, alarms.UrgentLow, r.now), r.check(false)[identity.ID].Notifications, ahead)
+
+		// The CGM stops: no data starts 20 minutes after its last reading
+		r.now = r.now.Add(19 * time.Minute)
+		require.Contains(t, r.check(true)[identity.ID].Notifications, notified(alarms.Started, alarms.NoData, r.now)[0], ahead)
+	}
+}

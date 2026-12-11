@@ -1,6 +1,7 @@
 package connectors
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -59,9 +60,9 @@ func keepReadings[T any](ctx context.Context, site *ConnectorSite, readings []T,
 	kept := []*sitedb.GlucoseReading{}
 	for _, reading := range readings {
 		params := toCreate(reading)
-		// The site DB takes any reading type, so this, the one writer of a connector's readings, takes only those the
-		// code knows
-		if err := consts.CheckReadingType(params.ReadingType); err != nil {
+		// The site DB takes any reading type and time, so this, the one writer of a connector's readings, takes only
+		// a type the code knows, and no reading dated well ahead of now
+		if err := cmp.Or(consts.CheckReadingType(params.ReadingType), consts.CheckReadingTime(params.OccurredAt)); err != nil {
 			refuse(err, reading)
 			continue
 		}

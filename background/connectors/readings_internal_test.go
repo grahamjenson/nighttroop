@@ -11,6 +11,7 @@ import (
 	"nighttroop.t1d.nz/data/events"
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/models/dexcommodels"
 	"nighttroop.t1d.nz/models/libremodels"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/testutils"
@@ -85,6 +86,44 @@ func TestKeepReadingsRefusesATypeTheCodeDoesNotKnow(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	require.Equal(t, "sgv", rows[0].ReadingType)
+}
+
+// A sync keeps no reading dated well ahead of now, Libre's or Dexcom's, which would be the site's current reading
+// until its time: it is refused, and the rest kept, one from a clock a little ahead too
+func TestKeepReadingsRefusesAReadingDatedWellAhead(t *testing.T) {
+	cfg, controlDB, created := testutils.NewControlDBWithSite(t)
+	siteDB, siteModel, err := controlDB.GetSite(t.Context(), created.SiteDB.Subdomain)
+	require.NoError(t, err)
+	site := &ConnectorSite{SiteModel: siteModel, SiteDB: siteDB, ControlDB: controlDB, Config: cfg}
+	at := time.Now().Truncate(time.Second)
+	ahead := []time.Duration{-5 * time.Minute, 10 * time.Minute, 2 * time.Hour, 48 * time.Hour}
+	libre, dexcom := []libremodels.Reading{}, []dexcommodels.EGV{}
+	for i, by := range ahead {
+		libre = append(libre, libremodels.Reading{Mgdl: 100 + float64(i), FactoryTime: at.Add(by)})
+		dexcom = append(dexcom, dexcommodels.EGV{Value: 200 + i, SystemTime: at.Add(by + time.Second), DisplayTime: at.Add(by + time.Second)})
+	}
+	refused := 0
+	kept, err := keepReadings(t.Context(), site, libre, func(r libremodels.Reading) sitedb.CreateGlucoseReadingParams {
+		return libremodels.ReadingToCreate(r, "libre_connector")
+	}, func(err error, _ libremodels.Reading) {
+		require.ErrorIs(t, err, consts.ErrFutureReading)
+		refused++
+	})
+	require.NoError(t, err)
+	require.Equal(t, 2, kept)
+	kept, err = keepReadings(t.Context(), site, dexcom, func(r dexcommodels.EGV) sitedb.CreateGlucoseReadingParams {
+		return dexcommodels.EGVToCreate(r, "dexcom_connector")
+	}, func(err error, _ dexcommodels.EGV) {
+		require.ErrorIs(t, err, consts.ErrFutureReading)
+		refused++
+	})
+	require.NoError(t, err)
+	require.Equal(t, 2, kept)
+	require.Equal(t, 4, refused)
+	rows, err := siteDB.Queries().SearchGlucoseReadings(t.Context(), sitedb.SearchGlucoseReadingsParams{Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, rows, 4)
+	require.Equal(t, []float64{201, 101, 200, 100}, []float64{rows[0].Mgdl, rows[1].Mgdl, rows[2].Mgdl, rows[3].Mgdl})
 }
 
 // A connector's copy keeps its readings as written by the connector, skips one it cannot read or keep, records only the

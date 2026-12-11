@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"time"
 
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/models/nightscoutmodels"
@@ -53,7 +52,7 @@ func validateEntryNotErrorCode(nsModel nightscoutmodels.Entry) *nsutils.HTTPErro
 // validateEntryDate refuses a reading dated well ahead of now, beyond a phone clock's error, as followers, Loop's and
 // Trio's Nightscout CGM among them, show the newest reading as the current one
 func validateEntryDate(nsModel nightscoutmodels.Entry) *nsutils.HTTPError {
-	if date := nsModel.GetDate(); date != nil && *date > time.Now().Add(consts.MaxFutureReading).UnixMilli() {
+	if date := nsModel.GetDate(); date != nil && consts.CheckReadingTime(*date) != nil {
 		return nsutils.ErrFutureReading
 	}
 	return nil
