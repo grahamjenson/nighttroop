@@ -42,7 +42,7 @@ created, in the same transaction:
 
 - Repeats, retries, backfills and out of order records go to one row. A, then B, then A again is two rows.
 - Empty (`{}`, as in most AAPS statuses) or missing settings refer to no row.
-- Settings over 8 KB are not kept, but the record is.
+- Settings over 16384 bytes are not kept, but the record is.
 
 ## Reading: putting the records back together
 
@@ -91,4 +91,4 @@ the value: a value over 30 is mg/dL.
 - The records that refer to a set show, in time order, when it was in force, while they are kept. After they are
   deleted, `first_seen_at` and `last_seen_at` keep the outline.
 - **Gap:** a client that sends different settings on every upload adds a row each time. Uploads are rate limited,
-  and a row is at most 8 KB, but there is no limit on rows a day.
+  and a set is at most 16384 bytes, but there is no limit on rows a day.

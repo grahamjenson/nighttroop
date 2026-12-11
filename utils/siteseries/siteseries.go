@@ -5,12 +5,12 @@ package siteseries
 
 import (
 	"context"
-	"math"
 	"slices"
 	"time"
 
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/models/nightscoutmodels"
+	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/glucose"
 	"nighttroop.t1d.nz/utils/sugarql"
 )
@@ -26,7 +26,7 @@ const (
 
 // Last is a site's series of the length of time before now, with the hours of location. All of it is in the past: a
 // glucose reading or a device status with a time after now, from a clock that is ahead, is at now, as neither can be
-// of the future.
+// of the future. One more than consts.MaxFutureReading after now is not from a clock that is ahead, and is not in it.
 //
 // Glucose readings are the CGM's, cleaned as the summary's are: the same glucose from more than one source is one
 // reading. Of readings of one source within a minute, which the summary shows the first of, it is the newest
@@ -50,11 +50,12 @@ func Before(ctx context.Context, q *sitedb.Queries, length time.Duration, end, n
 		end = now
 	}
 	s := sugarql.New(end.Add(-length), end, location)
-	// The readings are read back from the newest there is at the end, which is as late as now when the end is now,
-	// as a clock can be ahead
+	// The readings are read back from the newest there is at the end, which is a little after now when the end is
+	// now, as a clock can be ahead. One dated further ahead is not read: it would be the current reading, and hide the
+	// real ones, until its time.
 	length, last := end.Sub(s.From()), end.UnixMilli()
 	if !end.Before(now) {
-		last = math.MaxInt64
+		last = now.Add(consts.MaxFutureReading).UnixMilli()
 	}
 	limit := int64(now.Sub(s.From()) / each)
 	// past is a time, or now for one that is after it

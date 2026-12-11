@@ -15,7 +15,6 @@ import (
 	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
 	"github.com/tink-crypto/tink-go/v2/keyset"
 	"github.com/tink-crypto/tink-go/v2/mac"
-	"github.com/tink-crypto/tink-go/v2/tink"
 )
 
 // UsesDevKeySets is whether any key of KEY_SETS or of a KEY_SET_<NAME> in named is one of DevKeySets', even in a
@@ -145,24 +144,14 @@ func (config *SecurityConfig) DecryptingReaderFor(reader io.Reader, objectKey st
 	return config.keys.Load().streamEnc.NewDecryptingReader(reader, backupAssociatedData(objectKey))
 }
 
-// ReplicaKey is the base64 SSE-C key of the replica of the DB with name, such as "control", that the recorded replica
-// generation makes. See Generation.ReplicaKey.
-func (config *SecurityConfig) ReplicaKey(name string) (string, error) {
-	return config.keys.Load().replica.ReplicaKey(name)
-}
-
-// ReplicaKey is the base64 SSE-C key the generation makes for the replica of the DB with name: an HMAC-SHA256 of the
-// name with the generation's replica key. It is sent to S3 with each request, so it is never a key that encrypts
-// anything here. Another generation makes another key, which cannot read the replica.
+// ReplicaKey is the base64 SSE-C key the generation makes for the replica of the DB with name, such as "control": an
+// HMAC-SHA256 of the name with the generation's replica key. It is sent to S3 with each request, so it is never a key
+// that encrypts anything here. Another generation makes another key, which cannot read the replica.
 func (g *Generation) ReplicaKey(name string) (string, error) {
 	replicaMAC, err := mac.New(g.keys[JobReplica])
 	if err != nil {
 		return "", fmt.Errorf("failed to create MAC primitive: %w", err)
 	}
-	return replicaKey(replicaMAC, name)
-}
-
-func replicaKey(replicaMAC tink.MAC, name string) (string, error) {
 	tag, err := replicaMAC.ComputeMAC([]byte("nighttroop litestream sse-c v1:" + name))
 	if err != nil {
 		return "", fmt.Errorf("failed to compute the replica key: %w", err)

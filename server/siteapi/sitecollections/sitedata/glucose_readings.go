@@ -39,6 +39,10 @@ func (s *GlucoseReadingsCollection) CreateRow(ctx context.Context, collectionTx 
 	if params.ReadingType == string(consts.ReadingTypeTreatment) || consts.CheckReadingType(params.ReadingType) != nil {
 		return nil, &apiutils.HTTPError{Status: http.StatusBadRequest, Message: "A reading added on the site is a sensor's or a meter's"}
 	}
+	// Nor is one dated well ahead of now, which would be the site's current reading until then
+	if err := consts.CheckReadingTime(params.OccurredAt); err != nil {
+		return nil, &apiutils.HTTPError{Status: http.StatusBadRequest, Message: "A reading's " + err.Error()}
+	}
 	return siteapiutils.SiteQuery(ctx, collectionTx, (*sitedb.Queries).CreateGlucoseReading, params)
 }
 

@@ -114,7 +114,8 @@ func TestPromoteKeySet(t *testing.T) {
 
 	status, before := s.signIn(admin, s.site.AdminPassword, "123123")
 	require.Equal(t, http.StatusOK, status)
-	replicaKey, err := sec.ReplicaKey("control")
+	_, _, replica := sec.InUse()
+	replicaKey, err := replica.ReplicaKey("control")
 	require.NoError(t, err)
 
 	// The Keys page lists the generations, and no key
@@ -182,7 +183,8 @@ func TestPromoteKeySet(t *testing.T) {
 	s.works("2028A promoted")
 	require.Equal(t, http.StatusOK, signedIn(before), "a sign in from before the promote")
 	require.Equal(t, http.StatusOK, reportOpens(), "a report link from before the promote")
-	replicaKeyNow, err := sec.ReplicaKey("control")
+	_, _, replicaNow := sec.InUse()
+	replicaKeyNow, err := replicaNow.ReplicaKey("control")
 	require.NoError(t, err)
 	require.Equal(t, replicaKey, replicaKeyNow, "the replica key does not move")
 
