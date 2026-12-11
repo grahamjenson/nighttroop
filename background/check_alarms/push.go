@@ -112,7 +112,13 @@ func (c *Checker) pushAlarm(ctx context.Context, sending chan struct{}, siteID s
 	}
 	// A cleared alarm is not critical, so it does not sound through silent mode
 	alert.Critical = p.Notification.Kind != alarms.Cleared && p.Notification.Type.Critical()
+	// An alarm that is not critical still shows in a Focus. The app gives the category its Snooze action, which the
+	// data tells what to snooze: the device is one of this site's, so it is told only its own site.
+	alert.Level, alert.Category = push.TimeSensitive, push.AlarmCategory
+	alert.Data = map[string]any{"alarm_type": alarm, "kind": string(p.Notification.Kind), "site": siteID}
 	if p.Notification.Kind == alarms.Cleared {
+		// "cleared" takes the place of the alarm on the screen, and wakes nobody
+		alert.Level = push.Passive
 		alert.Title = i18n.T(ctx, "site.alarms.push_cleared_title", i18n.Data{"AlarmName": alert.Title})
 	}
 	var sent sync.WaitGroup

@@ -2320,13 +2320,27 @@ registrations".
   - The collapse ID is 32 hex characters, made from the site, the identity, the alarm and when it became active.
   - APNs gets it as the `apns-collapse-id` header. FCM gets it as `android.collapse_key` and the notification `tag`.
 - The `started` and `repeated` pushes of urgent low, urgent high, low and predicted low are critical alerts. A
-  critical alert sounds in silent mode and in a Focus. A `cleared` push and the pushes of the other alarms are usual
-  alerts.
+  critical alert sounds in silent mode and in a Focus.
+- The `started` and `repeated` pushes of the other alarms are time-sensitive alerts. iOS shows a time-sensitive alert
+  in a Focus. APNs gets `interruption-level` `time-sensitive` and the sound `default`.
+- A `cleared` push makes no sound. The push is sent although the alarm is snoozed, because it replaces the alarm on
+  the screen.
+  - APNs gets `interruption-level` `passive` and no `sound`.
+  - FCM gets the notification `notification_priority` `PRIORITY_LOW` and no `default_sound`.
+- Each alarm push tells the app which alarm it is, so that the app can show a Snooze action.
+  - APNs gets `aps.category` `NIGHTTROOP_ALARM`.
+  - The push has the data `alarm_type` (for example `urgent_low`), `kind` (`started`, `repeated` or `cleared`) and
+    `site` (the site of the device). APNs gets them at the top of the payload. FCM gets them in `data`.
+  - The data does not wake the app: the push has no `content-available`.
+- Each FCM push has an Android notification channel in `android.notification.channel_id`: `alarms_critical` for a
+  critical alert, `alarms` for all other pushes. The app makes the two channels.
+- Each FCM push has an `apns` part for an iPhone that registered through FCM. Its `payload.aps` is the `aps` that
+  APNs gets. Its `headers` have `apns-collapse-id`, `apns-expiration` and `apns-priority`.
   - APNs gets `interruption-level` `critical` and the sound `{"critical":1,"name":"default","volume":1.0}`. iOS
     sounds it through silent mode only if Apple gave the app the critical alerts entitlement. If not, it is a usual
     alert.
-  - FCM gets `android.priority` `HIGH`, and the notification `notification_priority` `PRIORITY_MAX` and
-    `default_sound` `true`.
+  - FCM gets `android.priority` `HIGH`, and the notification `notification_priority` `PRIORITY_MAX`,
+    `default_sound` `true` and `channel_id` `alarms_critical`.
 - Each alarm push has an expiry. After the expiry, the push service does not try to deliver the push to a device
   that it cannot reach. Thus a phone that was off does not show an old alarm as new.
   - A `started` or `repeated` push expires 2 minutes after the repeat of its alarm is due: 7 minutes after it is sent
