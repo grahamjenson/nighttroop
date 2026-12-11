@@ -52,3 +52,19 @@ func TestTreatmentsGoIn(t *testing.T) {
 		TREATMENT {"eventType": "Note", "notes": "a walk"}
 	`)
 }
+
+func TestABatteryAndAMeterReadingGoIn(t *testing.T) {
+	sugartest.Run(t, "battery and meter", `
+		BATTERY phone 15
+		ASSERT last(battery{device="phone"}) = 15
+		ASSERT_NOT last(charging{device="phone"}) = 1
+		WAIT 1m
+		BATTERY phone 16 CHARGING
+		ASSERT last(charging{device="phone"}) = 1
+		GLUCOSE 100
+		WAIT 5m
+		METER 150
+		# A meter reading is not a CGM's, so it is not the glucose
+		ASSERT glucose = 100
+	`)
+}
