@@ -18,8 +18,6 @@ ASSERT_TEXT_VISIBLE Settings Saved
 POST /data/glucose {"reading": 25, "reading_type": "sgv"}
 RUN_BACKGROUND_JOBS
 
-// The table is wider than a 1280 window in some fonts, and its Details column is then partly off the right, so the window is wide
-WINDOW 1600x900
 // The page lists the alarm going to alerting, which it still is, so it has no duration yet: whose it is, the alarm, why, its rule and the settings that made it true, and its push
 GOTO /data/alarm-events
 ASSERT_STATUS 200

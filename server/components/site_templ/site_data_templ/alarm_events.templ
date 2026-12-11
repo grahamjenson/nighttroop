@@ -130,7 +130,7 @@ templ AlarmEvents(events []*sitemodels.AlarmEvent, skip int64, limit int64) {
 						// The push in words, which open to what each registration was sent, as JSON
 						<details id={ "site--alarm-event--" + event.ID + "--push" }>
 							<summary class="cursor-pointer break-normal font-sans text-sm">{ said }</summary>
-							<span>{ alarmDetails.Replace(string(event.PushNotification)) }</span>
+							<span class="block">{ alarmDetails.Replace(string(event.PushNotification)) }</span>
 						</details>
 					} else if said != "" {
 						<div id={ "site--alarm-event--" + event.ID + "--push" } class="break-normal font-sans text-sm">{ said }</div>
