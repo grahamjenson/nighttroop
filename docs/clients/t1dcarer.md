@@ -181,7 +181,7 @@ The names in the column "After the push payload change" are fixed. That change i
   notification before it.
 - A `started` or `repeated` push expires after 7 minutes for urgent low and urgent high, 32 minutes for device
   battery, and 17 minutes for the others. A `cleared` push expires after 1 hour.
-- The body has the glucose in the units of the identity. For a device added as T1D Carer, those are mg/dL.
+- The body has the glucose in the units of the identity. For a device added as T1D Carer, it has the units of the site.
 
 ### Snooze from the phone
 

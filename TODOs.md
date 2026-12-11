@@ -57,15 +57,9 @@
 1. Security
     1. P2: Add a `script-src` Content-Security-Policy with nonces, as only `frame-ancestors` is set now: the templ and
        htmx pages use inline scripts and handlers (`onclick`, `hx-on`) that would need auditing
-    1. P3: A Nightscout v3 `settings` request with no `identifier`, or with one that is not the URL's, is logged as
-       an error with the whole document sent (`nscollections/settings.go`), so a client's mistake is a Sentry event
-       with the person's data in it: log it as info, without the document
     1. P4: `POST /site/totp` (`publicapi/totp_check.go`) needs no sign in and reads a form of up to
        `MAX_REQUEST_BODY_BYTES`, then checks its whole `secret` as a TOTP secret 3 times: limit its body to 1024
        bytes, as the recover forms do
-    1. P4: Each request makes its localizer from the whole `Accept-Language` header before the IP rate limit
-       (`server/main_router.go`), and a header can be 64 KB of languages, which each text of a page then matches:
-       measure what such a request costs, then limit the header's length, and read it after the rate limit
     1. Abuse levels: the score and level (`controldb.AbuseLevel`) are shown to control admins only. Check the levels
        are right on real sites first, then act on them, each item its own PR:
         1. P2: Score a site's rate-limit refusals too: a count for each site that halves every hour, of refusals by the
@@ -202,8 +196,8 @@
     1. P3: An alarm that is not critical has FCM's normal `android.priority`, so Android can delay it in Doze
     1. P3: The test push is not critical, so it does not show that a critical alarm sounds in silent mode
     1. P3: Alarm pushes in the identity's language (`settings.Language`)
-    1. P2: An alarm push says glucose in the identity's units, so a device added as T1D Carer (mg/dL for the
-       Nightscout API) gets mg/dL on a mmol/L site: use the site's units (`docs/clients/t1dcarer.md`)
+    1. P4: A device added for a mg/dL client (`consts.MGDLClients`) gets its alarm pushes in the site's units. A carer
+       who reads other units than the site cannot choose them for the pushes: add a setting for it if one asks
     1. P3: Show an identity its own alarm transitions, with the pushes and why one was not sent: the Alarm Events page
        (`/data/alarm-events`) and the error of a push that reached no phone show them only to an admin
     1. P3: An admin sees an alarm push that reached no phone only on the Errors page. Show it on the summary, as a

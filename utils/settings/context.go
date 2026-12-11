@@ -2,6 +2,7 @@ package settings
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -46,6 +47,16 @@ func first[T any](fallback T, levels ...*T) T {
 // GetUnits are the identity's units, then the site's, then the default, as every getter here
 func (c *ContextSettings) GetUnits() consts.Units {
 	return first(c.DefaultSettings.Units, c.Identity.Units, c.Site.Units)
+}
+
+// GetAlarmUnits are the units an alarm's push says glucose in to an identity with this client: the identity's, as
+// GetUnits. A device added for a client that must have mg/dL (consts.MGDLClients) has the site's: its own units are
+// what its client reads from the Nightscout API, and no person chose them.
+func (c *ContextSettings) GetAlarmUnits(client *string) consts.Units {
+	if client != nil && slices.Contains(consts.MGDLClients, *client) {
+		return first(c.DefaultSettings.Units, c.Site.Units)
+	}
+	return c.GetUnits()
 }
 
 func (c *ContextSettings) GetTimezone() string {

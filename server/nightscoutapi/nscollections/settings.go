@@ -41,6 +41,8 @@ func settingDocument(source *settings.SettingAnyType) nsutils.Document {
 // ///
 // Create Replace and Patch are pretty much the same things
 // You have to pass an identifier along to match with the settings
+// A request with none, or with one that is not the URL's, is its client's mistake: it is logged as info, without the
+// document sent, which is the person's data
 // ///
 
 func (c SettingsCollection) Create(ctx context.Context, siteContext *httputils.SiteContext, data map[string]any) (nsutils.Document, bool, *nsutils.HTTPError) {
@@ -57,7 +59,7 @@ func (c SettingsCollection) Create(ctx context.Context, siteContext *httputils.S
 	}
 
 	if nsModel.Identifier.String() == "" {
-		slog.ErrorContext(ctx, "setting identifier not available", "data", data, "collection", "settings")
+		slog.InfoContext(ctx, "setting identifier not available", "collection", "settings")
 		return nil, false, nsutils.ErrNotFound
 	}
 
@@ -72,7 +74,7 @@ func (c SettingsCollection) Create(ctx context.Context, siteContext *httputils.S
 
 func (c SettingsCollection) Replace(ctx context.Context, siteContext *httputils.SiteContext, identifier string, patch map[string]any, canCreate bool) (nsutils.Document, bool, *nsutils.HTTPError) {
 	if identifier == "" {
-		slog.ErrorContext(ctx, "setting identifier not available", "data", patch, "collection", "settings")
+		slog.InfoContext(ctx, "setting identifier not available", "collection", "settings")
 		return nil, false, nsutils.ErrNotFound
 	}
 	if generalSettingType(identifier) != "" {
@@ -94,7 +96,7 @@ func (c SettingsCollection) Replace(ctx context.Context, siteContext *httputils.
 	}
 
 	if nsModel.Identifier.String() != identifier {
-		slog.ErrorContext(ctx, "setting identifier mismatch", "data", patch, "collection", "settings")
+		slog.InfoContext(ctx, "setting identifier mismatch", "collection", "settings")
 		return nil, false, nsutils.ErrBadRequest
 	}
 
@@ -109,7 +111,7 @@ func (c SettingsCollection) Replace(ctx context.Context, siteContext *httputils.
 
 func (c SettingsCollection) Patch(ctx context.Context, siteContext *httputils.SiteContext, identifier string, patch map[string]any) (nsutils.Document, *nsutils.HTTPError) {
 	if identifier == "" {
-		slog.ErrorContext(ctx, "setting identifier not available", "data", patch, "collection", "settings")
+		slog.InfoContext(ctx, "setting identifier not available", "collection", "settings")
 		return nil, nsutils.ErrNotFound
 	}
 	if generalSettingType(identifier) != "" {

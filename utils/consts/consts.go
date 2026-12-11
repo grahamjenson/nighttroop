@@ -44,6 +44,10 @@ const CONTROL_IDENTITY_SUBDOMAIN = "control"
 // AAPSClient is the client of a device AAPS pairs as a client, reading and writing, through Nightscout's subjects
 const AAPSClient = "aapsclient"
 
+// MGDLClients are the Nightscout clients a device can be added for that need glucose in mg/dL, so a device added for
+// one has its own units set to mg/dL whatever the site's. Any other device, "other", follows the site.
+var MGDLClients = []string{"aaps", AAPSClient, "trio", "loop", "xdrip", "xdrip4ios", "sugarpixel", "t1dcarer"}
+
 type ControlRole string
 
 const (

@@ -226,7 +226,8 @@ type person struct {
 	active     map[alarms.Type]bool
 	wakeUrgent bool
 	push       bool
-	// reading is the site's newest glucose reading, in mg/dL, if it has one, and units the identity's
+	// reading is the site's newest glucose reading, in mg/dL, if it has one, and units those its alarms are said in
+	// (settings.ContextSettings.GetAlarmUnits)
 	reading *float64
 	units   consts.Units
 	// readingMinutes is how many minutes old the reading is, if it is older than staleAfter
@@ -235,7 +236,7 @@ type person struct {
 	held bool
 }
 
-// says gives a push the identity's units and, for an alarm of glucose, the reading that set it off, repeated it or
+// says gives a push the identity's alarm units and, for an alarm of glucose, the reading that set it off, repeated it or
 // cleared it, with how old it is if it is old
 func (p person) says(push *db.AlarmPush) {
 	push.Units = p.units
@@ -357,7 +358,7 @@ func (c *Checker) people(ctx context.Context, siteDB *db.SiteDB, site *controldb
 		ofIdentity := *ofSite
 		ofIdentity.Identity = settings.SettingsFromJSON(identity.SettingsJson)
 		values := ofIdentity.Values()
-		p := person{on: alarms.FromSettings(values), wakeUrgent: values.Alarms.WakeUrgent.Enabled, push: values.Notifications.Enabled, units: values.Units}
+		p := person{on: alarms.FromSettings(values), wakeUrgent: values.Alarms.WakeUrgent.Enabled, push: values.Notifications.Enabled, units: ofIdentity.GetAlarmUnits(identity.Client)}
 		if len(p.on) > 0 {
 			if series == nil {
 				series = siteseries.Last(ctx, siteDB.Queries(), seriesLength, time.UnixMilli(now), time.UTC)
