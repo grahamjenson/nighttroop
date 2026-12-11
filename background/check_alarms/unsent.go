@@ -109,7 +109,7 @@ func (c *Checker) unsentOfSite(ctx context.Context, siteID string, rows []*alarm
 			pushBodies[alarms.Kind(n.Notification)] == "" || (snooze != nil && snooze.State == string(alarms.Asleep) && snooze.Until > now) {
 			continue
 		}
-		push := db.AlarmPush{TransitionID: row.ID, IdentityID: row.IdentityID, PushNotification: n,
+		push := db.AlarmPush{TransitionID: row.ID, IdentityID: row.IdentityID, PushNotification: n, ActiveSince: machine.ActiveSince,
 			Notification: alarms.Notification{Type: t, Kind: alarms.Kind(n.Notification), At: row.OccurredAt}}
 		p.says(&push)
 		pushes = append(pushes, push)

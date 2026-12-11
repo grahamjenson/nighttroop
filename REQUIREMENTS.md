@@ -2281,7 +2281,14 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
   - The alarm has the name the alarm banner gives it (example: "Urgent high"), in the language of the reader. As
     JSON, `alarm_type` is its code (example: `urgent_high`).
   - A transition that is still open shows no duration.
-  - The details are the rule and its values, the push and when it was sent, and the `until` of a snooze.
+  - The details are what the push did, the rule and its values, and the `until` of a snooze.
+  - The details say what the push did in words:
+    - "Sent to 2 devices": each of the identity's devices got the push.
+    - "Sent to 1 of 2 devices: " and the reason for the first send that failed.
+    - "Reached no phone: " and the reason. See "Alarm pushes" for the reasons.
+    - "Not sent": the identity has "Push Notifications" off, or the server did not try the push.
+    - "Not sent: snoozed": an alarm that goes to `snoozed` sends no push.
+  - Click the words to show the push as JSON, as the API gives it.
   - If the site no longer has the identity, the row shows the ID of the identity.
 - It shows the transitions of the last 90 days.
 - It shows 50 transitions. The pager moves through them (`limit`, at most 1000, and `skip`).
@@ -2381,6 +2388,34 @@ registrations".
     that of the last send. Example: `{"registration_id":1,"app":"t1dcarer","attempts":2}`.
   - If the errors make the JSON too long, each `error` is cut to 128, 64 or 32 characters, so every registration
     stays.
+- If a `started` or `repeated` push reaches no device of the identity, the site gets one error of the kind
+  `alarm_push` ("Alarm push"). The Errors page shows it to the site's admins.
+  - Example: "The Urgent low alarm of carer started and reached no phone by push: no device is registered for
+    pushes".
+  - The error is the identity's: its Manage menu **Its errors** shows it. Its details say what to check.
+  - The push reaches no device after the last send to each registration fails, or if it has no registration to
+    send to. A push that reaches one device is not an error.
+  - The reasons, as the error says them and as `no_phone` in `push_notification_json` has them:
+
+    | `no_phone` | The error says |
+    |------------|----------------|
+    | `no_device` | no device is registered for pushes |
+    | `no_credential` | a device is registered, but there is no Push Credential for its app |
+    | `credential` | the push service refused the Push Credential (401 or 403) |
+    | `token` | the push service refused the device's token: it is no longer registered, or it is not of this app |
+    | `service` | the push service did not answer |
+    | `limit` | the site's push limit is reached |
+    | `failed` | the push could not be sent |
+
+  - With more than one registration, the reason is that of the first send that failed.
+  - The site gets the error one time for each start of the alarm. A repeat that reaches no device gives an error
+    only if its reason is not that of the last push of that start that reached no device.
+    - Example: Apple says the token is gone, and the server deletes the registration. The repeat has the reason
+      `no_device`, so the site gets a second error.
+  - A `cleared` push that reaches no device is not an error.
+  - A client on the Nightscout socket can get the alarm when no push reaches a device. Thus the error says "by push".
+  - A push with no registration to send to was not tried: it has `no_phone` and no `push_notification_at`.
+  - A push that reaches a device, with a send that failed, has `not_all`: the reason of the first send that failed.
 - A send that fails and can pass is sent again after 1 second, and again after 3 more seconds: 3 sends at most.
   - These failures can pass: no answer or a network error, 429, and 5xx.
   - APNs 403 `ExpiredProviderToken` and FCM 401 get a new token and one more send at once.
@@ -2485,6 +2520,7 @@ registrations".
 - An error's details say **What it means:** in plain words, above the details to debug it by:
   - a connector's sync failed: the Connectors page says what to do;
   - a backup failed: Nighttroop tries again;
+  - an alarm's push reached no phone: check the identity's devices in Push Devices, and the Push Credentials;
   - 401: the app's token or password is wrong, or its identity is off;
   - 403: the identity's role does not allow it;
   - 404: the app asked for something that does not exist;

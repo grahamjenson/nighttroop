@@ -206,7 +206,13 @@
     1. P3: The test push is not critical, so it does not show that a critical alarm sounds in silent mode
     1. P3: Alarm pushes in the identity's language (`settings.Language`)
     1. P3: Show an identity its own alarm transitions, with the pushes and why one was not sent: the Alarm Events page
-       (`/data/alarm-events`) shows them only to an admin
+       (`/data/alarm-events`) and the error of a push that reached no phone show them only to an admin
+    1. P3: An admin sees an alarm push that reached no phone only on the Errors page. Show it on the summary, as a
+       connector that fails is shown, and tell the admin by email or push
+    1. P4: The reason a push service refused a push is `credential` for 401 and 403 and `token` for its other
+       refusals (`check_alarms.whyNot`). Give `utils/push` an error type with the status and reason of each refusal
+    1. P4: Alarm Events page: say "Not sent: Push Notifications are off" for an identity with the setting off. The
+       transition does not record why it has no sends
     1. P4: Alarm Events page: filter by identity, alarm, machine and state, and page past the newest 1000 by date
     1. P4: When the apps support it, clear an alarm's notification with a silent push, not a "cleared" one
     1. P4: Test pushes and Loop remote commands are sent once: send them again as alarm pushes are (`push.Retry`)

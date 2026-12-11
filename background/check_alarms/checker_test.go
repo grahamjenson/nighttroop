@@ -496,7 +496,9 @@ func TestEachTransitionIsRecorded(t *testing.T) {
 	require.Equal(t, db.AlarmDetails{Rule: "last(glucose) < $urgent_low", Vars: map[string]any{"urgent_low": float64(65)}}, details)
 	var pushed db.PushNotification
 	require.NoError(t, json.Unmarshal([]byte(*rows[0].PushNotificationJson), &pushed))
-	require.Equal(t, db.PushNotification{Notification: "started", CollapseID: db.CollapseID(r.site, identity, alarms.UrgentLow, r.now.UnixMilli())}, pushed)
+	// With no app to send to, it is not sent, and says why it reached no phone, with the reading it would say
+	require.Equal(t, db.PushNotification{Notification: "started", CollapseID: db.CollapseID(r.site, identity, alarms.UrgentLow, r.now.UnixMilli()),
+		NoPhone: "no_device", ReadingMgdl: new(60.0)}, pushed)
 	require.Nil(t, rows[0].PushNotificationAt, "with no app to send to, it is not sent")
 
 	// It repeats, is snoozed and clears: each is a transition, and only the first has details

@@ -1,17 +1,22 @@
 package check_alarms
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/server/components/site_templ"
 	"nighttroop.t1d.nz/utils/alarms"
+	"nighttroop.t1d.nz/utils/aslog"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/httputils"
@@ -35,6 +40,9 @@ var pushWaits = []time.Duration{time.Second, 3 * time.Second}
 
 // errPushLimit is an alarm push the site's push limit refuses
 var errPushLimit = errors.New("the site's push limit is reached")
+
+// noPhoneErrors are the ids of the messages that tell a site that an alarm's push reached no device
+var noPhoneErrors = map[alarms.Kind]string{alarms.Started: "site.alarms.no_phone.started", alarms.Repeated: "site.alarms.no_phone.repeated"}
 
 // pushBodies are the ids of the messages a push says what its alarm did with
 var pushBodies = map[alarms.Kind]string{alarms.Started: "site.alarms.push_started", alarms.Repeated: "site.alarms.push_repeated", alarms.Cleared: "site.alarms.push_cleared"}
@@ -124,12 +132,14 @@ func (c *Checker) pushAlarm(ctx context.Context, sending chan struct{}, siteID s
 	var sent sync.WaitGroup
 	// Each send writes its own place in the sends, which has room for all, so none moves
 	p.Sends = make([]db.PushSend, 0, len(registrations))
+	none := "no_device"
 	for _, registration := range registrations {
 		if !slices.Contains(consts.AlarmPushApps, registration.App) {
 			continue
 		}
 		credential, err := push.CredentialFor(ctx, control, registration)
 		if errors.Is(err, push.ErrNoCredential) {
+			none = "no_credential"
 			continue
 		}
 		p.Sends = append(p.Sends, db.PushSend{RegistrationID: registration.ID, App: string(registration.App)})
@@ -155,20 +165,69 @@ func (c *Checker) pushAlarm(ctx context.Context, sending chan struct{}, siteID s
 				send.Attempts = attempts
 			}
 			if err != nil {
-				send.Error = err.Error()[:min(len(err.Error()), 256)]
+				send.Error, send.Reason = err.Error()[:min(len(err.Error()), 256)], whyNot(err)
 				slog.WarnContext(ctx, "An alarm is not pushed", "alarm", alarm, "app", registration.App, "attempts", attempts, "error", err)
 			}
 		})
 	}
-	// A push with no app to send to was not sent, so it records nothing
-	if len(p.Sends) == 0 {
-		return nil
-	}
 	c.pushing.Go(func() {
 		sent.Wait()
+		c.reachedNoPhone(ctx, siteID, &p, none)
+		// A "cleared" push with no app to send to was not sent, so it records nothing
+		if len(p.Sends) == 0 && p.NoPhone == "" {
+			return
+		}
 		if err := db.RecordPush(ctx, c.controlDB.Alarms.Queries, siteID, p, c.now().UnixMilli()); err != nil {
 			slog.WarnContext(ctx, "A site's alarm push is not recorded", "error", err)
 		}
 	})
 	return nil
+}
+
+// whyNot is why a send that failed did not reach its device, as the site is told: the site's push limit, the push
+// service refused the credential or the device's token, or did not answer, or the push failed before it was sent
+func whyNot(err error) string {
+	_, credential := errors.AsType[*push.CredentialError](err)
+	retry, again := errors.AsType[*push.RetryError](err)
+	switch {
+	case errors.Is(err, errPushLimit):
+		return "limit"
+	case credential || (again && retry.NewToken):
+		return "credential"
+	case again:
+		return "service"
+	case errors.Is(err, push.ErrTokenGone) || errors.Is(err, push.ErrTokenMismatch) || strings.Contains(err.Error(), "refused the push"):
+		return "token"
+	}
+	return "failed"
+}
+
+// reachedNoPhone records on a push why its first send that failed did (p.NotAll) and, on a started or repeated push
+// with no send that reached a device, why it reached none (p.NoPhone): none, if it had no registration to send to. It
+// then tells the site with an error, one time for a start of the alarm, and again at a repeat only if the reason is
+// not that of the last push of that start that reached no device.
+func (c *Checker) reachedNoPhone(ctx context.Context, siteID string, p *db.AlarmPush, none string) {
+	reached, failed := false, ""
+	for _, send := range p.Sends {
+		reached, failed = reached || send.Error == "", cmp.Or(failed, send.Reason)
+	}
+	if p.NotAll = failed; reached || noPhoneErrors[p.Notification.Kind] == "" {
+		return
+	}
+	p.NoPhone, p.NotAll = cmp.Or(failed, none), ""
+	alarm, last := string(p.Notification.Type), db.PushNotification{}
+	if row, err := c.controlDB.Alarms.Queries.LastAlarmPushNoPhone(ctx, alarmsdb.LastAlarmPushNoPhoneParams{SiteID: siteID, IdentityID: p.IdentityID,
+		Since: p.ActiveSince, At: p.Notification.At, CollapseID: p.CollapseID}); err == nil && row != nil {
+		_ = json.Unmarshal([]byte(*row), &last)
+	}
+	if last.NoPhone == p.NoPhone {
+		return
+	}
+	identity, err := c.controlDB.Queries.GetSiteIdentityByID(ctx, controldb.GetSiteIdentityByIDParams{SiteID: siteID, ID: p.IdentityID})
+	if err != nil {
+		return
+	}
+	ctx = aslog.With(ctx, slog.Int64("identity_id", identity.ID), slog.String("identity_name", identity.Name))
+	message := i18n.T(ctx, noPhoneErrors[p.Notification.Kind], i18n.Data{"AlarmName": site_templ.AlarmName(ctx, alarm), "Identity": identity.Name, "Reason": site_templ.PushReason(ctx, p.NoPhone)})
+	c.controlDB.Logs.AlarmPushError(ctx, siteID, message, db.AlarmPushErrorAttributes{Identity: identity.Name, Alarm: alarm, Reason: p.NoPhone})
 }
