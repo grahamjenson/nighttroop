@@ -96,3 +96,26 @@ func TestCleanReadingsTrendIsPerFiveMinutes(t *testing.T) {
 		require.Equal(t, tt.want, CleanReadings(tt.rows)[0].DiffPer5mMgdl, tt.name)
 	}
 }
+
+// The newest reading of a glucose is the newest from the source that is kept, which the alarms are asked of
+func TestCleanReadingsNewest(t *testing.T) {
+	tests := []struct {
+		name string
+		rows []*sitedb.GlucoseReading
+		// want are the id of the reading kept and of its newest, newest first
+		want [][2]string
+	}{
+		{"one reading is its own newest", []*sitedb.GlucoseReading{reading("a", 0, 100, "p")}, [][2]string{{"a", "a"}}},
+		{"a source that reads again in the minute", []*sitedb.GlucoseReading{reading("a", 0, 72, "p"), reading("b", 30, 68, "p"), reading("c", 60, 66, "p")}, [][2]string{{"a", "c"}}},
+		{"a reading after the minute is the next glucose", []*sitedb.GlucoseReading{reading("a", 0, 72, "p"), reading("b", 61, 68, "p")}, [][2]string{{"b", "b"}, {"a", "a"}}},
+		{"a later reading of a source that is not kept is not it", []*sitedb.GlucoseReading{reading("a", 0, 72, "p"), reading("b", 30, 68, "dexcom_connector")}, [][2]string{{"a", "a"}}},
+		{"the source kept reads after the other", []*sitedb.GlucoseReading{reading("a", 0, 72, "dexcom_connector"), reading("b", 20, 70, "p"), reading("c", 50, 68, "p")}, [][2]string{{"b", "c"}}},
+	}
+	for _, tt := range tests {
+		got := [][2]string{}
+		for _, c := range CleanReadings(tt.rows) {
+			got = append(got, [2]string{c.Row.ID, c.Newest.ID})
+		}
+		require.Equal(t, tt.want, got, tt.name)
+	}
+}
