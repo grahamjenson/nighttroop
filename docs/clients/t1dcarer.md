@@ -172,7 +172,7 @@ The names in the column "After the push payload change" are fixed. That change i
 | iOS, other alarm | No `interruption-level`, sound `default` | `interruption-level` `time-sensitive` |
 | iOS, `cleared` | No `interruption-level`, sound `default` | `interruption-level` `passive`, no sound |
 | Android, critical alarm | `android.priority` `HIGH`, `notification_priority` `PRIORITY_MAX`, `default_sound` | `channel_id` `alarms_critical`, priority high |
-| Android, other alarm | No priority and no channel | `channel_id` `alarms`, priority high |
+| Android, other alarm | No priority and no channel | `channel_id` `alarms`. The priority does not change |
 | Collapse ID | `apns-collapse-id` (iOS), `android.collapse_key` and the notification `tag` (Android) | The same |
 | Expiry | `apns-expiration` (iOS), `android.ttl` (Android) | The same |
 
