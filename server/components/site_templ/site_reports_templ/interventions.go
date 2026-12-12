@@ -28,6 +28,10 @@ var (
 	countColours  = []string{glucoseLow, glucoseHigh, css.Colour("indigo-500"), css.Colour("slate-400")}
 )
 
+// hoursGridRight is the room on the right of the charts of the hours of a day, in pixels, for the basal's rates with
+// their unit, as "0.85 U/hr", which the 48 of the days' chart cut off
+const hoursGridRight = "68"
+
 // interventionsChart is a chart of interventions against a low and a high, of alarms and of snoozes (countSeries), a
 // bar of each at each of labels, with a tooltip of them all at the one pointed at, and a key that hides any when tapped
 func interventionsChart(ctx context.Context, labels []string, names []string, counts ...[]int64) *charts.Bar {
@@ -69,8 +73,9 @@ func hoursChart(ctx context.Context, report *sitemodels.Interventions) *charts.B
 		alarms, snoozes = append(alarms, hour.Alarms), append(snoozes, hour.Snoozes)
 	}
 	chart := interventionsChart(ctx, labels, names, low, high, alarms, snoozes)
-	// Room for three rows of keys below it, as a printed sheet is narrow
-	chart.GridList[0].Bottom = "104"
+	// Room for three rows of keys below it, as a printed sheet is narrow, and for the basal's rates with their unit on
+	// the right
+	chart.GridList[0].Bottom, chart.GridList[0].Right = "104", hoursGridRight
 	shown := map[string]bool{}
 	line := charts.NewLine()
 	line.SetXAxis(labels)
@@ -108,7 +113,7 @@ func ratiosChart(ctx context.Context, report *sitemodels.Interventions) *charts.
 		charts.WithAnimation(false),
 		charts.WithLegendOpts(opts.Legend{Show: opts.Bool(true), Bottom: "0"}),
 		charts.WithTooltipOpts(opts.Tooltip{Show: opts.Bool(true), Trigger: "axis"}),
-		charts.WithGridOpts(opts.Grid{Left: "40", Right: "48", Top: "16", Bottom: "56"}),
+		charts.WithGridOpts(opts.Grid{Left: "40", Right: hoursGridRight, Top: "16", Bottom: "56"}),
 		charts.WithYAxisOpts(axis(ratioSettings[0], "left", "")),
 	)
 	chart.ExtendYAxis(axis(ratioSettings[1], "right", " g"))
