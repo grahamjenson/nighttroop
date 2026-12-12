@@ -159,17 +159,73 @@ func (s stored[NS]) AppendJSON(dst []byte, v3 bool, only []string) []byte {
 }
 
 // canonical is whether a value is already as Canonicalize writes it: a literal, an ASCII string with no escapes, a
-// whole number short enough to be exact as a float64, or a number as its float64 is written in fixed notation
+// whole number short enough to be exact as a float64, a number as its float64 is written in fixed notation, or an
+// array or object of such values with no space between them, an object's names in their order. Most of a device status
+// is objects kept as they were last written, so they are checked, which reads them once, and not written again.
 func canonical(value []byte) bool {
-	switch value[0] {
-	case 't', 'f', 'n':
-		return true
+	return canonicalEnd(value) == len(value)
+}
+
+// canonicalEnd is where the canonical value that data starts with ends, or -1 when it does not start with one
+func canonicalEnd(data []byte) int {
+	if len(data) == 0 {
+		return -1
+	}
+	closing := byte(']')
+	switch data[0] {
 	case '"':
-		return !slices.ContainsFunc(value, func(c byte) bool { return c == '\\' || c >= utf8.RuneSelf })
-	case '{', '[':
+		end := 1 + bytes.IndexByte(data[1:], '"')
+		if end == 0 || slices.ContainsFunc(data[:end], func(c byte) bool { return c == '\\' || c >= utf8.RuneSelf }) {
+			return -1
+		}
+		return end + 1
+	case '{':
+		closing = '}'
+	case '[':
+	default:
+		end := bytes.IndexAny(data, ",]}")
+		if end < 0 {
+			end = len(data)
+		}
+		if !canonicalScalar(data[:end]) {
+			return -1
+		}
+		return end
+	}
+	if len(data) > 1 && data[1] == closing {
+		return 2
+	}
+	var last []byte
+	for at := 1; at < len(data); at++ {
+		if closing == '}' {
+			// A name is a string after the name before it, with no name twice, then its colon
+			end := canonicalEnd(data[at:])
+			if end < 0 || data[at] != '"' || at+end >= len(data) || data[at+end] != ':' || (last != nil && bytes.Compare(last, data[at+1:at+end-1]) >= 0) {
+				return -1
+			}
+			last, at = data[at+1:at+end-1:at+end-1], at+end+1
+		}
+		end := canonicalEnd(data[at:])
+		if at += end; end < 0 || at >= len(data) {
+			return -1
+		} else if data[at] == closing {
+			return at + 1
+		} else if data[at] != ',' {
+			return -1
+		}
+	}
+	return -1
+}
+
+// canonicalScalar is whether a literal or a number is as Canonicalize writes it
+func canonicalScalar(value []byte) bool {
+	switch string(value) {
+	case "true", "false", "null":
+		return true
+	case "", "-0":
 		return false
 	}
-	if len(value) <= 15 && !bytes.ContainsAny(value, ".eE") && string(value) != "-0" {
+	if len(value) <= 15 && !slices.ContainsFunc(value, func(c byte) bool { return (c < '0' || c > '9') && c != '-' }) {
 		return true
 	}
 	number, err := strconv.ParseFloat(string(value), 64)

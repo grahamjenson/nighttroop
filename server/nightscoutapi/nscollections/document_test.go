@@ -150,7 +150,7 @@ func written(t *testing.T, value any) string {
 }
 
 // model is a Nightscout model read from JSON as a client sends it
-func model[NS any](t *testing.T, sent string) NS {
+func model[NS any](t testing.TB, sent string) NS {
 	var out NS
 	require.NoError(t, json.Unmarshal([]byte(sent), &out))
 	return out
@@ -244,5 +244,62 @@ func TestDocumentJSONIsCanonical(t *testing.T) {
 			require.NoError(t, canonical.Canonicalize(jsontext.EscapeForJS(true)))
 			require.Equal(t, string(canonical), string(written), "%s v3=%v", name, v3)
 		}
+	}
+}
+
+// A value is written as it is, and not through Canonicalize, only when Canonicalize would leave it as it is: alone, in
+// an array and as an object's value. Arrays and objects with their names in order, as most of a device status is kept,
+// are such values. One with a space, names out of order or twice, or a number or string written another way is not.
+func TestCanonicalIsOnlyWhatCanonicalizeLeaves(t *testing.T) {
+	already := []string{`{}`, `[]`, `[[]]`, `{"a":{}}`, `{"a":1,"b":[1,2.5,"x",true,false,null],"c":{"d":"e"}}`,
+		`[0.000001,-1.5,123456789012345]`, `{"":1,"a":2}`, `"a,b}]"`, `{"a":"x,y","b":"}"}`, `{"a":1,"a ":2,"a!":3,"ab":4}`,
+		`{"A":1,"a":2}`, `{"iob":{"iob":1.0870623804830117,"timestamp":"2026-01-01T00:00:00Z"},"predicted":{"values":[114,115.88]}}`}
+	not := []string{`{"b":1,"a":2}`, `{"a":1,"a":2}`, `{"a": 1}`, `{"a" :1}`, `[1, 2]`, `[1 ,2]`, `[ ]`, `{ }`, `[1.0]`, `[1e2]`, `[-0]`,
+		`{"a":"\u0041"}`, `{"\u0061":1}`, `["é"]`, `{"é":1}`, `[1e21]`, `[0.0000001]`, `[12345678901234567]`, "[1\n]", " [1]", "[1] ",
+		`{"a":{"c":1,"b":2}}`, `[{"b":1,"a":2}]`, `{"a":1,"A":2}`, `{"a ":1,"a":2}`, `{"a!":1,"a":2}`, `{"ab":1,"a":2}`, `["a\"b"]`}
+	leaves := func(value string) bool {
+		written := jsontext.Value(value)
+		return written.Canonicalize(jsontext.EscapeForJS(true)) == nil && string(written) == value
+	}
+	for _, value := range already {
+		require.True(t, canonical([]byte(value)), value)
+	}
+	for _, value := range not {
+		require.False(t, canonical([]byte(value)), value)
+	}
+	values := slices.Concat(already, not)
+	for _, a := range values {
+		for _, b := range values {
+			for _, value := range []string{a, "[" + a + "," + b + "]", `{"a":` + a + `,"b":` + b + `}`, `{"b":` + a + `,"a":` + b + `}`, `{"a":[` + a + `],"c":{"d":` + b + `}}`} {
+				if canonical([]byte(value)) {
+					require.True(t, leaves(value), value)
+				}
+			}
+		}
+	}
+	for _, a := range already {
+		for _, b := range already {
+			require.True(t, canonical([]byte(`{"a":[`+a+`],"c":{"d":`+b+`}}`)), "%s %s", a, b)
+		}
+	}
+}
+
+// A Loop's device status as it is written in a search, whose loop, uploader and override objects are kept canonical
+// Run with go test -run XXX -bench DeviceStatusJSON -benchmem ./server/nightscoutapi/nscollections
+func BenchmarkDeviceStatusJSON(b *testing.B) {
+	document := stored[nightscoutmodels.DeviceStatus]{meta: meta{id: "0123456789abcdef01234567", occurredAt: 1_700_000_000_000},
+		model: model[nightscoutmodels.DeviceStatus](b, `{"device":"loop://iPhone","loop":{"automaticDoseRecommendation":{"bolusVolume":0.05,`+
+			`"tempBasalAdjustment":{"duration":30,"rate":0.65},"timestamp":"2023-11-14T22:13:20Z"},"cob":{"cob":5.0947962907626785,`+
+			`"timestamp":"2023-11-14T22:13:20Z"},"enacted":{"bolusVolume":0.05,"duration":30,"rate":0.65,"received":true,`+
+			`"timestamp":"2023-11-14T22:13:20Z"},"iob":{"iob":1.0870623804830117,"timestamp":"2023-11-14T22:13:20Z"},"name":"Loop",`+
+			`"predicted":{"startDate":"2023-11-14T22:13:20Z","values":[114,115.88,120.29,123.05,123.98,123.57,122.9,121.95,120.71,119.17,`+
+			`117.34,115.4,114,115.88,120.29,123.05,123.98,123.57,122.9,121.95,120.71,119.17,117.34,115.4]},"recommendedBolus":0.15,`+
+			`"timestamp":"2023-11-14T22:13:20Z","version":"3.6.0"},"override":{"active":true,"currentCorrectionRange":{"maxValue":160,`+
+			`"minValue":140},"duration":2700,"multiplier":0.8,"name":"Running","timestamp":"2023-11-14T22:13:20Z"}}`)}
+	require.True(b, canonical(*document.model.LoopRaw))
+	var out []byte
+	b.ReportAllocs()
+	for b.Loop() {
+		out = document.AppendJSON(out[:0], false, nil)
 	}
 }
