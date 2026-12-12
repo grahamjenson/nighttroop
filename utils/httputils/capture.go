@@ -77,7 +77,7 @@ func asset(contentType string) bool {
 }
 
 // redactPath is the request's path with the values of its route's credentials, such as Nightscout's
-// /api/v2/authorization/request/{token}, redacted
+// /api/v2/authorization/request/{token}, redacted, and that token redacted when no route took the request
 func redactPath(r *http.Request) string {
 	path, routeContext := r.URL.Path, chi.RouteContext(r.Context())
 	if routeContext == nil {
@@ -88,7 +88,7 @@ func redactPath(r *http.Request) string {
 			path = strings.ReplaceAll(path, value, redacted)
 		}
 	}
-	return path
+	return RedactPath(path)
 }
 
 // cappedBuffer keeps the first limit bytes written to it, maxCapturedBody when it has none, whether there were more,
