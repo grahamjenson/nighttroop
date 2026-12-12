@@ -1422,6 +1422,7 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   - Lines show what the profiles had in force at the start of each hour on the period's last day: the basal (U/hr)
     and the low target. A profile switch's percent scales the basal.
   - Each line has its own axis. Only the basal line shows at first; tapping its key shows the low target.
+  - The basal axis, on the right, shows each rate whole with its unit, as `0.8 U/hr`. No rate is cut off.
 - **Sensitivity and carb ratio** is a chart under **Time of day**, of the same 24 hours on the period's last day:
   - The sensitivity is a line on the left axis, in the settings' glucose units for each U.
   - The carb ratio is a line on the right axis, in g for each U.
