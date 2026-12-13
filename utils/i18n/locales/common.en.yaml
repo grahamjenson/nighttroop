@@ -70,7 +70,9 @@ common:
     no_events: "No events here."
     details: "Details"
     about_by: "by {{.By}}"
-    about_records: "{{.Records}} records"
+    about_records:
+      one: "{{.Records}} record"
+      other: "{{.Records}} records"
     finished: "Finished"
     error: "Error"
     when: "When"
