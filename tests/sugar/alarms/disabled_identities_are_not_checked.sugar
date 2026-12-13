@@ -1,0 +1,16 @@
+# A disabled identity is not checked
+SET site alarm_urgent_low_enabled true
+DISABLE admin
+GLUCOSE 50
+CHECK
+ASSERT_NOT_SENT admin
+ASSERT_SENT pwd_phone urgent_low started
+ASSERT_SENT read_only urgent_low started
+
+# Another is turned off while its alarm is active, so its alarm goes to inactive on the periodic check, with no push
+DISABLE pwd_phone
+WAIT 1m
+CHECK ALL
+ASSERT_NOT_SENT pwd_phone
+ASSERT_ALERTING pwd_phone
+ASSERT_TRANSITIONS pwd_phone urgent_low inactive off at 0 open, urgent_low alerting rule at -1 lasted 1

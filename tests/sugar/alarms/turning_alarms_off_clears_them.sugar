@@ -1,0 +1,16 @@
+# Turning an identity's alarms off clears them
+SET admin alarm_urgent_low_enabled true
+GLUCOSE 50
+CHECK
+ASSERT_SENT admin urgent_low started
+ASSERT_NOT_SENT pwd_phone
+ASSERT_NOT_SENT read_only
+
+# With every alarm off the site is no longer one with alarms, but its kept state has it checked once more
+SET admin alarm_urgent_low_enabled false
+ASSERT_NOT_CHECKED_PERIODICALLY
+WAIT 1m
+CHECK ALL
+ASSERT_SENT admin urgent_low cleared
+ASSERT_NOT_SENT pwd_phone
+ASSERT_NOT_SENT read_only

@@ -1,0 +1,12 @@
+# No data is measured from the newest CGM reading, so a meter reading long after it neither counts as data nor moves
+# the readings read back past the CGM's
+SET admin alarm_no_data_enabled true
+SET admin alarm_no_data_minutes 20
+GLUCOSE 100
+WAIT 3h
+METER 110
+# A reading that arrives, a meter's too, holds the alarms of a site whose newest CGM reading is old, for 30
+# seconds, as it can be the first of a backlog
+WAIT 30s
+CHECK ALL
+ASSERT_SENT admin no_data started

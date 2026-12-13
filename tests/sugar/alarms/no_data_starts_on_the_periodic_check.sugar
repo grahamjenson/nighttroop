@@ -1,0 +1,16 @@
+# No data starts on the periodic check, as no reading changes
+SET admin alarm_no_data_enabled true
+SET admin alarm_no_data_minutes 20
+GLUCOSE 100
+CHECK
+ASSERT_NOTHING_SENT
+
+WAIT 20m
+# No reading changed, so the check of changed sites does not check the site
+CHECK
+ASSERT_NOTHING_SENT
+CHECK ALL
+ASSERT_SENT admin no_data started
+ASSERT_ALERTING admin no_data
+ASSERT_NOT_SENT pwd_phone
+ASSERT_NOT_SENT read_only
