@@ -4228,6 +4228,7 @@ device statuses harder:
   - An override over a week, or with no name.
   - Any other event type.
   - A site with no Loop, or no credential for it.
+- If Apple refuses the Loop's token as `BadDeviceToken` or `DeviceTokenNotForTopic`: 409, with what is probably wrong.
 
 #### FCM pushes
 
