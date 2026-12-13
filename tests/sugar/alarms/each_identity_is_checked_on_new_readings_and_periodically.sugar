@@ -1,0 +1,43 @@
+# Each identity is checked on new readings and periodically
+# The site turns on the urgent low, and one of its identities turns it off for itself
+SET site alarm_urgent_low_enabled true
+SET admin alarm_urgent_low_enabled false
+
+# Nothing is sent before there is a reading under it
+CHECK ALL
+ASSERT_NOTHING_SENT
+GLUCOSE 100
+CHECK
+ASSERT_NOTHING_SENT
+
+# A reading under it starts it for the identities it is on for, on the check of changed sites
+WAIT 5m
+GLUCOSE 50
+CHECK
+ASSERT_NOT_SENT admin
+ASSERT_SENT pwd_phone urgent_low started
+ASSERT_ALERTING pwd_phone urgent_low
+ASSERT_SENT read_only urgent_low started
+ASSERT_ALERTING read_only urgent_low
+# A site whose readings did not change is not checked again
+CHECK
+ASSERT_NOTHING_SENT
+
+# The periodic check repeats it without a new reading, once its repeat is due
+WAIT 4m
+CHECK ALL
+ASSERT_NOTHING_SENT
+WAIT 1m
+CHECK ALL
+ASSERT_NOT_SENT admin
+ASSERT_SENT pwd_phone urgent_low repeated
+ASSERT_SENT read_only urgent_low repeated
+
+# A reading over it clears it, and its machine stays, inactive
+WAIT 1m
+GLUCOSE 100
+CHECK
+ASSERT_SENT pwd_phone urgent_low cleared
+ASSERT_SENT read_only urgent_low cleared
+ASSERT_ALERTING read_only
+ASSERT_MACHINES pwd_phone urgent_low inactive, read_only urgent_low inactive

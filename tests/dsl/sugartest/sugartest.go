@@ -13,6 +13,8 @@
 //	WAIT 5m                        the clock moves on 5 minutes (a Go duration, as 30s or 1h30m)
 //	SET site alarm_low_enabled true       a setting of the site, by its identifier, as the settings API has it
 //	SET admin range_low_mgdl 72           a setting of one of the site's identities, by its name
+//	DISABLE pwd_phone              an identity is turned off, as an admin does
+//	SNOOZE admin urgent_low 30m    an identity snoozes an alarm for 30 minutes, from the site's alarm banner
 //
 // The data, each at the clock's time:
 //
@@ -37,6 +39,18 @@
 //	ASSERT_ALERTING admin low      the alarms alerting for the identity after the last check; none if no alarm is given
 //	ASSERT iob = 1.5               a SugarQL rule is true of the site's data at the clock's time
 //	ASSERT_NOT glucose < 70        a SugarQL rule is false there (not true, and not unknown)
+//
+// The checks of what the alarms database keeps. With no list, there are none:
+//
+//	ASSERT_CHECKED_PERIODICALLY        the site has an alarm on, so CHECK ALL checks it
+//	ASSERT_NOT_CHECKED_PERIODICALLY    the site has no alarm on
+//	ASSERT_MACHINES admin urgent_low alerting, pwd_phone urgent_low inactive    each alarm's state, in any order
+//	ASSERT_TRANSITIONS admin urgent_low inactive rule at 0 open, urgent_low alerting rule at -5 lasted 5
+//	ASSERT_SNOOZES admin urgent_low snoozed site at -1 open
+//
+// A transition, of an alarm or of its snooze, is its alarm, its state, its reason, and its time in minutes from the
+// clock's, then how many minutes it lasted, or "open" while it lasts. ASSERT_TRANSITIONS and ASSERT_SNOOZES list them
+// the newest first.
 //
 // A rule is asked a millisecond after the clock's time, so the data dated at the clock's time is in the site's
 // series, as it is when the server asks a rule after the data comes in.
@@ -69,6 +83,7 @@ import (
 	"nighttroop.t1d.nz/background/check_alarms"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/events"
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/server"
 	"nighttroop.t1d.nz/utils/alarms"
@@ -98,7 +113,9 @@ func RunFile(t *testing.T, fsys fs.FS, path string) {
 type runner struct {
 	t        *testing.T
 	site     *db.SiteCreateResult
+	db       *db.ControlDB
 	control  *controldb.Queries
+	events   *events.SiteBus
 	handler  http.Handler
 	checker  *check_alarms.Checker
 	now      time.Time
@@ -110,7 +127,7 @@ type runner struct {
 
 func newRunner(t *testing.T) *runner {
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
-	r := &runner{t: t, site: site, control: controlDB.Queries, handler: server.GetMainHandler(controlDB, cfg),
+	r := &runner{t: t, site: site, db: controlDB, control: controlDB.Queries, events: cfg.Events, handler: server.GetMainHandler(controlDB, cfg),
 		now: time.Now().UTC().Truncate(24 * time.Hour).Add(-24 * time.Hour), settings: map[string]*settings.Settings{}}
 	r.checker = check_alarms.NewChecker(cfg, controlDB)
 	r.checker.SetClock(func() time.Time { return r.now })
@@ -155,6 +172,14 @@ func (r *runner) step(command, rest string) error {
 		return nil
 	case "SET":
 		return r.set(rest)
+	case "DISABLE":
+		identity, err := r.identity(rest)
+		if err != nil {
+			return err
+		}
+		return r.control.UpdateSiteIdentityEnabled(r.t.Context(), controldb.UpdateSiteIdentityEnabledParams{SiteID: r.siteID(), ID: identity.ID, Enabled: false})
+	case "SNOOZE":
+		return r.snooze(rest)
 	case "GLUCOSE":
 		return r.glucose(rest)
 	case "METER":
@@ -185,6 +210,17 @@ func (r *runner) step(command, rest string) error {
 		return r.assertSent(command, rest)
 	case "ASSERT", "ASSERT_NOT":
 		return r.assertRule(rest, command == "ASSERT")
+	case "ASSERT_CHECKED_PERIODICALLY", "ASSERT_NOT_CHECKED_PERIODICALLY":
+		sites, err := r.control.GetSiteIDsWithAlarms(r.t.Context())
+		if err != nil {
+			return err
+		}
+		if slices.Contains(sites, r.siteID()) != (command == "ASSERT_CHECKED_PERIODICALLY") {
+			return fmt.Errorf("the site is in the sites checked periodically: %v", slices.Contains(sites, r.siteID()))
+		}
+		return nil
+	case "ASSERT_MACHINES", "ASSERT_TRANSITIONS", "ASSERT_SNOOZES":
+		return r.assertKept(command, rest)
 	}
 	return fmt.Errorf("no step %s", command)
 }
@@ -310,6 +346,37 @@ func (r *runner) battery(rest string) error {
 		"uploader": map[string]any{"battery": percent, "isCharging": len(fields) == 3}})
 }
 
+// snooze snoozes an identity's alarm from the clock's time, and publishes it, as the site's alarm banner does
+func (r *runner) snooze(rest string) error {
+	fields := strings.Fields(rest)
+	if len(fields) != 3 {
+		return fmt.Errorf("SNOOZE needs an identity, an alarm and how long")
+	}
+	identity, err := r.identity(fields[0])
+	if err != nil {
+		return err
+	}
+	alarm := alarms.Type(fields[1])
+	if !slices.Contains(alarms.Types, alarm) {
+		return fmt.Errorf("no alarm %s", alarm)
+	}
+	length, err := time.ParseDuration(fields[2])
+	if err != nil {
+		return fmt.Errorf("not a duration: %q", fields[2])
+	}
+	var rows []*alarmsdb.Snooze
+	if err := r.db.WriteAlarms(r.t.Context(), func(q *alarmsdb.Queries) (err error) {
+		rows, err = db.SnoozeAlarms(r.t.Context(), q, r.siteID(), identity.ID, []alarms.Type{alarm}, r.now.UnixMilli(), r.now.Add(length).UnixMilli(), alarms.BySite)
+		return err
+	}); err != nil {
+		return err
+	}
+	for _, row := range rows {
+		r.events.Publish(r.siteID(), events.ModelChange(r.siteID(), events.Updated, row))
+	}
+	return nil
+}
+
 // dated is a treatment with the clock's time as its created_at, if it has none
 func (r *runner) dated(treatment map[string]any) map[string]any {
 	if _, ok := treatment["created_at"]; !ok {
@@ -354,7 +421,7 @@ func (r *runner) assertSent(command, rest string) error {
 	if command == "ASSERT_NOTHING_SENT" {
 		for id, checked := range r.sent {
 			if len(checked.Notifications) > 0 {
-				return fmt.Errorf("the check sent identity %d %v", id, described(checked.Notifications))
+				return fmt.Errorf("the check sent %s [%s]", r.identityName(id), strings.Join(described(checked.Notifications), ", "))
 			}
 		}
 		return nil
@@ -368,7 +435,7 @@ func (r *runner) assertSent(command, rest string) error {
 	switch command {
 	case "ASSERT_NOT_SENT":
 		if len(checked.Notifications) > 0 {
-			return fmt.Errorf("the check sent %s %v", who, described(checked.Notifications))
+			return fmt.Errorf("the check sent %s [%s]", who, strings.Join(described(checked.Notifications), ", "))
 		}
 	case "ASSERT_ALERTING":
 		want := []string{}
@@ -380,7 +447,7 @@ func (r *runner) assertSent(command, rest string) error {
 			got = append(got, string(alarm))
 		}
 		if !sameItems(want, got) {
-			return fmt.Errorf("%s has %v alerting", who, got)
+			return fmt.Errorf("%s has [%s] alerting", who, strings.Join(got, ", "))
 		}
 	case "ASSERT_SENT":
 		want := []string{}
@@ -394,10 +461,80 @@ func (r *runner) assertSent(command, rest string) error {
 		}
 		got := described(checked.Notifications)
 		if !sameItems(want, got) {
-			return fmt.Errorf("the check sent %s %v", who, got)
+			return fmt.Errorf("the check sent %s [%s]", who, strings.Join(got, ", "))
 		}
 	}
 	return nil
+}
+
+// assertKept checks what the alarms database keeps of the site: its alarms' states, or an identity's transitions
+func (r *runner) assertKept(command, rest string) error {
+	ctx := r.t.Context()
+	got := []string{}
+	if command == "ASSERT_MACHINES" {
+		rows, err := r.db.Alarms.Queries.SiteAlarms(ctx, alarmsdb.SiteAlarmsParams{SiteID: r.siteID()})
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			got = append(got, fmt.Sprint(r.identityName(row.IdentityID), " ", row.AlarmType, " ", row.State))
+		}
+		if want := listed(rest); !sameItems(want, got) {
+			return fmt.Errorf("the alarms are [%s]", strings.Join(got, ", "))
+		}
+		return nil
+	}
+	who, list, _ := strings.Cut(rest, " ")
+	identity, err := r.identity(who)
+	if err != nil {
+		return err
+	}
+	end := r.now.UnixMilli() + 1
+	type transition struct {
+		alarm, state, reason string
+		at                   int64
+		ended                *int64
+	}
+	var transitions []transition
+	if command == "ASSERT_TRANSITIONS" {
+		rows, err := db.AlarmTransitions(ctx, r.db.Alarms.Queries, r.siteID(), 0, end, &identity.ID, 100)
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			transitions = append(transitions, transition{string(row.AlarmType), string(row.State), string(row.Reason), row.OccurredAt, row.EndedAt})
+		}
+	} else {
+		rows, err := db.SnoozeTransitions(ctx, r.db.Alarms.Queries, r.siteID(), 0, end, &identity.ID, 100)
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			transitions = append(transitions, transition{string(row.AlarmType), string(row.State), string(row.Reason), row.OccurredAt, row.EndedAt})
+		}
+	}
+	for _, t := range transitions {
+		lasted := "open"
+		if t.ended != nil {
+			lasted = fmt.Sprint("lasted ", (*t.ended-t.at)/60000)
+		}
+		got = append(got, fmt.Sprintf("%s %s %s at %d %s", t.alarm, t.state, t.reason, (t.at-r.now.UnixMilli())/60000, lasted))
+	}
+	if !slices.Equal(listed(list), got) {
+		return fmt.Errorf("%s has [%s]", who, strings.Join(got, ", "))
+	}
+	return nil
+}
+
+// listed are the items of a list a step gives, each with its words one space apart
+func listed(list string) []string {
+	items := []string{}
+	for _, item := range strings.Split(list, ",") {
+		if item = strings.Join(strings.Fields(item), " "); item != "" {
+			items = append(items, item)
+		}
+	}
+	return items
 }
 
 // assertRule asks a SugarQL rule of the site's data at the clock's time
@@ -449,6 +586,19 @@ func described(notifications []alarms.Notification) []string {
 		described = append(described, string(notification.Type)+" "+string(notification.Kind))
 	}
 	return described
+}
+
+// identityName is the name of the site's identity of the ID
+func (r *runner) identityName(id int64) string {
+	identities, err := r.control.AllSiteIdentities(r.t.Context(), controldb.AllSiteIdentitiesParams{SiteID: r.siteID()})
+	if err == nil {
+		for _, identity := range identities {
+			if identity.ID == id {
+				return identity.Name
+			}
+		}
+	}
+	return fmt.Sprint("identity ", id)
 }
 
 // sameItems is whether a and b have the same items, in any order
