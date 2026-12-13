@@ -18,10 +18,13 @@
 //
 //	GLUCOSE 100                    a CGM reading of 100 mg/dL
 //	GLUCOSE 100 FROM libre         the same, from the device named libre
+//	METER 110                      a meter (finger prick) reading of 110 mg/dL, which is not a CGM's
 //	CARBS 30                       30 g of carbs eaten (a Carb Correction)
 //	BOLUS 2.5                      2.5 U of insulin given by a person (a Correction Bolus)
 //	TEMP_BASAL 0.5 30m             a temp basal of 0.5 U/hr for 30 minutes
 //	LOOP IOB 1.5 COB 20            a status from Loop: its IOB in U, its COB in g, or either one
+//	BATTERY phone 15               a status of the device named phone: its battery is 15 %
+//	BATTERY phone 15 CHARGING      the same, and it is charging
 //	TREATMENT {"eventType": "Note", "notes": "x"}     any Nightscout treatment; created_at is the clock's if not given
 //
 // The checks:
@@ -154,6 +157,14 @@ func (r *runner) step(command, rest string) error {
 		return r.set(rest)
 	case "GLUCOSE":
 		return r.glucose(rest)
+	case "METER":
+		mgdl, err := strconv.ParseFloat(rest, 64)
+		if err != nil {
+			return fmt.Errorf("not a glucose in mg/dL: %q", rest)
+		}
+		return r.post("/api/v1/entries", []any{map[string]any{"type": "mbg", "mbg": mgdl, "date": r.now.UnixMilli(), "dateString": r.now.Format(time.RFC3339Nano)}})
+	case "BATTERY":
+		return r.battery(rest)
 	case "CARBS":
 		return r.treatment(rest, "Carb Correction", "carbs")
 	case "BOLUS":
@@ -284,6 +295,21 @@ func (r *runner) loop(rest string) error {
 	return r.post("/api/v1/devicestatus", map[string]any{"device": "loop://iPhone", "created_at": at, "loop": loop})
 }
 
+// battery posts a device's status with its battery percent, and whether it charges
+func (r *runner) battery(rest string) error {
+	fields := strings.Fields(rest)
+	if len(fields) < 2 || len(fields) > 3 || (len(fields) == 3 && fields[2] != "CHARGING") {
+		return fmt.Errorf("BATTERY needs a device, its percent and, if it charges, CHARGING")
+	}
+	percent, err := strconv.ParseFloat(fields[1], 64)
+	if err != nil {
+		return fmt.Errorf("not a percent: %q", fields[1])
+	}
+	at := r.now.Format(time.RFC3339Nano)
+	return r.post("/api/v1/devicestatus", map[string]any{"device": fields[0], "created_at": at,
+		"uploader": map[string]any{"battery": percent, "isCharging": len(fields) == 3}})
+}
+
 // dated is a treatment with the clock's time as its created_at, if it has none
 func (r *runner) dated(treatment map[string]any) map[string]any {
 	if _, ok := treatment["created_at"]; !ok {
@@ -384,6 +410,8 @@ func (r *runner) assertRule(rule string, want bool) error {
 	if err != nil {
 		return err
 	}
+	// A rule with no window, as count(device_status), reaches back without end: a week is all of any script's data
+	back = min(back, 7*24*time.Hour)
 	at := r.now.Add(time.Millisecond)
 	series := siteseries.Last(r.t.Context(), r.site.SiteDB.Queries(), back+24*time.Hour, at, time.UTC)
 	answer, err := series.Ask(query, at, nil)

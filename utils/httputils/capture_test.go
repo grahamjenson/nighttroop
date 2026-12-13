@@ -32,6 +32,8 @@ func TestCaptureRequests(t *testing.T) {
 	}
 	router.Post("/api/v1/treatments", echo)
 	router.Get("/api/v2/authorization/request/{token}", echo)
+	// A router mounted at the API version takes what the route does not, as the Nightscout API's does
+	router.Handle("/api/v2/*", http.HandlerFunc(echo))
 	router.Get("/style.css", echo)
 	router.Get(ControlLogsDBPath, echo)
 
@@ -51,6 +53,8 @@ func TestCaptureRequests(t *testing.T) {
 			body: "name=admin&password=formpassword", message: "Captured POST /api/v1/treatments", has: []string{"name=admin"}, hidden: []string{"formpassword"}},
 		{name: "a token in the path", method: http.MethodGet, path: "/api/v2/authorization/request/pathtoken", message: "Captured GET /api/v2/authorization/request/REDACTED",
 			hidden: []string{"pathtoken"}},
+		{name: "a token in a path its route does not take", method: http.MethodHead, path: "/api/v2/authorization/request/pathtoken",
+			message: "Captured HEAD /api/v2/authorization/request/REDACTED", hidden: []string{"pathtoken"}},
 		{name: "a connector's login, keys and TOTP code", method: http.MethodPost, path: "/api/v1/treatments", contentType: "application/json",
 			body: `{"type":"dexcom","url_or_username":"dexuser","pwd_ns_url":"https://nstoken@ns.example","backup_key":"backupkey1","api_key":"apikey1",` +
 				`"totp":"123456","code":"654321","sensor_code":"sensor1","client_email":"me@example.com","enabled":true}`,

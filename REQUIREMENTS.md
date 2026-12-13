@@ -539,6 +539,9 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   its values. The log of the parameters that are not recognized does not show `secret`.
 - The log of a request refused before its router (server busy, site unavailable, country not allowed) or of a
   Nightscout 404 shows `REDACTED` for the token at the end of a `/authorization/request/` path.
+- The request log of a `/authorization/request/` path that no route takes (a `HEAD` or `POST`, a path with more after
+  the token, API v1) shows `REDACTED` for the token, in its path and in its route parameters. A captured request
+  (`CAPTURE_REQUESTS`) shows the same.
 
 #### Client errors
 
@@ -919,6 +922,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - A separate step: username, password, TOTP secret as a QR code and text, and a code check.
 - The code check runs at the sixth digit, with no click, and changes nothing. A wrong code says so. A recovered site
   has the same check.
+- The code check reads only the first 1024 bytes of its form. A longer form is a wrong code.
 - **Sign In**:
   - Disabled until an authenticator code matches. Text under it says to check a code in step 2 first.
   - Opens the sign in page in a new tab, admin name filled in, so the credentials stay open.
