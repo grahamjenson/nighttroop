@@ -862,7 +862,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - Events: "Resource high" when over, "Resource recovered" when back under.
 - When a check finds less than `DISK_REFUSE_FREE_MB` (256 MB) free on the DBs' disk, until one finds more:
   - The admin is paged (SMS) once, when it is first found.
-  - No site is created through `POST /site`: 507, `Full: the server's disk is nearly full`.
+  - No site is created through `POST /site` or `POST /api/v1/site`: 507, `Full: the server's disk is nearly full`.
   - Each site's writes that add data are refused, as for a site far over its storage limit, with the message
     `The server's disk is nearly full, so nothing more is stored until its admin frees space`, and its connectors
     store nothing. Deletes, settings and sign in still work.
@@ -890,7 +890,10 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - If a control admin turns public site creation off, the home page says so in place of the offer, and creation is
     refused.
 - A site never used is deleted after `DELETE_AFTER_INACTIVITY_MINS`.
-- API (`POST /site` with `Accept: application/json`):
+- API (`POST /api/v1/site` on the public host, or `POST /site` with `Accept: application/json`):
+  - `POST /api/v1/site` has the limits, the `timezone` and `language` query parameters, the statuses and the JSON
+    of `POST /site`.
+  - `POST /api/v1/site` always answers as to `Accept: application/json`, also for a form or a browser.
   - Returns the credentials, the site URL (`url`) and the phone's Nightscout URL (`pwd_ns_url`).
   - Every refusal is JSON with an `error` field:
 
@@ -995,9 +998,19 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
   | Endpoints | Host |
   |---|---|
-  | `POST /site` | Public (`https://staging.nighttroop.nz`) |
+  | `POST /api/v1/site` | Public (`https://staging.nighttroop.nz`) |
   | Nightscout API | `https://{site_id}.ns.staging.nighttroop.nz` |
   | All others | `https://{site_id}.staging.nighttroop.nz` |
+
+- API versions:
+  - A path under `/api/v1` on the public host is version 1 of the Nighttroop API. Its path, parameters and responses do
+    not change in a way that breaks a client.
+  - Version 1 has one endpoint, `POST /api/v1/site`. Each other `/api/v1` path on the public host is 404.
+  - The paths with no version are for the pages and can change. The pages do not call `/api/v1`.
+  - `/api/v1` on a site's Nightscout host is the Nightscout API only: `POST /api/v1/site` there creates no site.
+  - A site's host has no `/api/v1`: `POST /api/v1/site` there creates no site.
+  - Before the server is set up, `/api/v1` on the public host is 503, not a redirect to the setup page.
+  - The schema's description gives these rules.
 
 #### Layout
 

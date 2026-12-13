@@ -132,6 +132,11 @@
 
 ## Build these things
 
+1. API versions (`/api/v1`, `server/public_router.go`):
+    1. P3: Only `POST /api/v1/site` is in v1. Choose which of these get a v1 path: sign in and token; push
+       registrations, push devices, alarms and snooze (`docs/clients/t1dcarer.md` tells T1D Carer to call their
+       paths with no version); glucose and summary; site and identity settings
+
 1. Control pages:
     1. P3: Control Page to verify backup_key, and regenerate a backup_key
 

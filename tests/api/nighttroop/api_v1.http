@@ -1,0 +1,52 @@
+// The public host's /api/v1 creates a site as POST /site does, in the time zone and language asked, and always
+// answers JSON, here to a request that accepts a page
+NAME create_site_v1
+POST http://localhost/api/v1/site?timezone=America/New_York&language=en-US
+H Accept: text/html
+ASSERT_STATUS 200
+ASSERT_EQUALS "application/json" "#Content-Type.0"
+ASSERT_CONTAINS "localhost" "@url"
+ASSERT_CONTAINS "ns.localhost" "@pwd_ns_url"
+ASSERT_EXISTS "@api_key"
+ASSERT_EXISTS "@totp_secret"
+ASSERT_EXISTS "@backup_key"
+ASSERT_EXISTS "@read_only_nstoken"
+SET token {{ .create_site_v1.pwd_nstoken }}
+SET site {{ .create_site_v1.site_subdomain }}.localhost
+SET ns_site {{ .create_site_v1.site_subdomain }}.ns.localhost
+
+// The new site's Nightscout host serves Nightscout's own /api/v1, not Nighttroop's
+NAME nightscout_v1_status
+GET http://{{ .ns_site }}/api/v1/status.json?token={{ token }}
+ASSERT_STATUS 200
+ASSERT_EQUALS "ok" "@status"
+
+NAME nightscout_v1_is_not_create_site
+POST http://{{ .ns_site }}/api/v1/site?token={{ token }}
+ASSERT_STATUS 400
+ASSERT_EQUALS "invalid collection" "@message"
+
+NAME jwtauth_v1
+GET http://{{ .ns_site }}/api/v2/authorization/request/token={{ token }}
+ASSERT_STATUS 200
+SET jwt {{ .jwtauth_v1.token }}
+
+NAME site_host_is_not_create_site
+POST http://{{ site }}/api/v1/site
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 404
+
+NAME get_v1_site_settings
+GET http://{{ site }}/settings/identity
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_EQUALS "America/New_York" "@result.inherited.timezone"
+ASSERT_EQUALS "en-US" "@result.inherited.language"
+
+// A time zone and language that are not valid still create the site, as on POST /site
+NAME create_invalid_site_v1
+POST http://localhost/api/v1/site?timezone=Mars/Olympus&language=not!a!language
+ASSERT_STATUS 200
+ASSERT_EXISTS "@site_subdomain"

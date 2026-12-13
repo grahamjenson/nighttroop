@@ -72,7 +72,23 @@ Why it exists and how it is built: [$0.10 Per-User Per-Year: Nighttroop](https:/
 | Operations | [docs/disaster_recovery.md](docs/disaster_recovery.md), [docs/maintenance.md](docs/maintenance.md), [docs/data_processes.md](docs/data_processes.md), [docs/migrations.md](docs/migrations.md), [docs/scripts.md](docs/scripts.md) |
 | Development | [DEVELOPMENT.md](DEVELOPMENT.md), [AGENTS.md](AGENTS.md), [AI_POLICY.md](AI_POLICY.md), [TODOs.md](TODOs.md) |
 | Rules and settings | [docs/sugarql.md](docs/sugarql.md), [docs/loop_settings.md](docs/loop_settings.md) |
-| API | [OpenAPI description](clients/nighttroop/openapi.json) |
+| API | [OpenAPI description](clients/nighttroop/openapi.json), [API versions](#api-versions) |
+
+## API versions
+
+The [OpenAPI description](clients/nighttroop/openapi.json) lists each endpoint. Each server shows it at `/api-docs`.
+
+| Paths | Host | Rule |
+| ----- | ---- | ---- |
+| `/api/v1/...` | Public host (`<domain>`) | Version 1 of the Nighttroop API. A path, its parameters and its responses do not change in a way that breaks a client. |
+| `/api/v1/...` to `/api/v3/...` | Nightscout host of a site (`<site>.ns.<domain>`) | The Nightscout API, with the versions of Nightscout. |
+| Paths with no version | Public host and site host (`<site>.<domain>`) | For the pages of Nighttroop. They can change. |
+
+- Version 1 has one endpoint. `POST /api/v1/site` makes a site and returns its credentials one time.
+- A v1 endpoint answers each request as one with `Accept: application/json`. The header is not necessary.
+- A site host has no `/api/v1` endpoints yet.
+
+Example: `curl -X POST "https://staging.nighttroop.nz/api/v1/site?timezone=Pacific/Auckland&language=en-NZ"`
 
 ## Technology
 
