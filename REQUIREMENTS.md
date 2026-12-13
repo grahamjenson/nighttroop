@@ -539,6 +539,9 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   its values. The log of the parameters that are not recognized does not show `secret`.
 - The log of a request refused before its router (server busy, site unavailable, country not allowed) or of a
   Nightscout 404 shows `REDACTED` for the token at the end of a `/authorization/request/` path.
+- The request log of a `/authorization/request/` path that no route takes (a `HEAD` or `POST`, a path with more after
+  the token, API v1) shows `REDACTED` for the token, in its path and in its route parameters. A captured request
+  (`CAPTURE_REQUESTS`) shows the same.
 
 #### Client errors
 

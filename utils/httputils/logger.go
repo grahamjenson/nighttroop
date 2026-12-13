@@ -36,7 +36,8 @@ var credentialParams = []string{"token", "secret", "sid", "key"}
 // authorizationRequestPath is where a Nightscout authorization request's path ends in its token
 const authorizationRequestPath = "/authorization/request/"
 
-// redactCredentials keeps tokens out of logs, and so out of Sentry
+// redactCredentials keeps tokens out of logs, and so out of Sentry. A Nightscout authorization request that no route
+// takes, as a HEAD of it, has no token param: its token is in its path, and in the rest of it that its router matched.
 func redactCredentials(path, query string, params map[string]string) (string, string) {
 	for _, k := range credentialParams {
 		if v := params[k]; v != "" {
@@ -44,7 +45,10 @@ func redactCredentials(path, query string, params map[string]string) (string, st
 			params[k] = "REDACTED"
 		}
 	}
-	return path, RedactQuery(query)
+	for k, v := range params {
+		params[k] = strings.TrimPrefix(RedactPath("/"+v), "/")
+	}
+	return RedactPath(path), RedactQuery(query)
 }
 
 // RedactQuery replaces credential values in a raw query string
