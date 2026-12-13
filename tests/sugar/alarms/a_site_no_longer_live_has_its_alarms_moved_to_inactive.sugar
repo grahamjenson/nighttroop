@@ -1,0 +1,16 @@
+# A site that is no longer live has its alarms moved to inactive by the periodic check, with no push, as the alarms
+# database still has its machines though its site database is not open
+SET admin alarm_urgent_low_enabled true
+GLUCOSE 50
+CHECK
+ASSERT_MACHINES admin urgent_low alerting
+
+DISABLE site
+WAIT 1m
+CHECK ALL
+ASSERT_MACHINES admin urgent_low inactive
+# A site that is not live pushes nothing
+ASSERT_NOT_SENT admin
+# And is not checked again, as no machine of it is on
+CHECK ALL
+ASSERT_NOTHING_SENT

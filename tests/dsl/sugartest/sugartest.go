@@ -14,12 +14,16 @@
 //	SET site alarm_low_enabled true       a setting of the site, by its identifier, as the settings API has it
 //	SET admin range_low_mgdl 72           a setting of one of the site's identities, by its name
 //	DISABLE pwd_phone              an identity is turned off, as an admin does
+//	DISABLE site                   the site is turned off: it is no longer live
+//	RESTART                        a new alarm checker, as after the server restarts
 //	SNOOZE admin urgent_low 30m    an identity snoozes an alarm for 30 minutes, from the site's alarm banner
 //
 // The data, each at the clock's time:
 //
 //	GLUCOSE 100                    a CGM reading of 100 mg/dL
 //	GLUCOSE 100 FROM libre         the same, from the device named libre
+//	GLUCOSE 45 AGO 20m             a reading dated 20 minutes before the clock's time, as a backlog sends
+//	GLUCOSE 120 AHEAD 2h           a reading dated 2 hours after it, as from a clock that is wrong
 //	METER 110                      a meter (finger prick) reading of 110 mg/dL, which is not a CGM's
 //	CARBS 30                       30 g of carbs eaten (a Carb Correction)
 //	BOLUS 2.5                      2.5 U of insulin given by a person (a Correction Bolus)
@@ -87,6 +91,7 @@ import (
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/server"
 	"nighttroop.t1d.nz/utils/alarms"
+	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/siteseries"
 	"nighttroop.t1d.nz/utils/sugarql"
@@ -114,6 +119,7 @@ type runner struct {
 	t        *testing.T
 	site     *db.SiteCreateResult
 	db       *db.ControlDB
+	cfg      *config.ServerConfig
 	control  *controldb.Queries
 	events   *events.SiteBus
 	handler  http.Handler
@@ -127,18 +133,24 @@ type runner struct {
 
 func newRunner(t *testing.T) *runner {
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
-	r := &runner{t: t, site: site, db: controlDB, control: controlDB.Queries, events: cfg.Events, handler: server.GetMainHandler(controlDB, cfg),
+	r := &runner{t: t, site: site, db: controlDB, cfg: cfg, control: controlDB.Queries, events: cfg.Events, handler: server.GetMainHandler(controlDB, cfg),
 		now: time.Now().UTC().Truncate(24 * time.Hour).Add(-24 * time.Hour), settings: map[string]*settings.Settings{}}
-	r.checker = check_alarms.NewChecker(cfg, controlDB)
-	r.checker.SetClock(func() time.Time { return r.now })
-	// A push still being sent ends before the site's database closes
-	t.Cleanup(func() { r.checker.Stop(5 * time.Second) })
+	r.restart()
 	cfg.Events.Subscribe(site.SiteDB.Subdomain, func(event events.Event) {
 		if checked, ok := event.Attributes.(alarms.Checked); ok && event.Name == events.Alarm && r.checking {
 			r.sent[checked.IdentityID] = checked
 		}
 	})
 	return r
+}
+
+// restart makes the alarm checker, on the script's clock: a new one carries on from what the alarms database keeps
+func (r *runner) restart() {
+	checker := check_alarms.NewChecker(r.cfg, r.db)
+	checker.SetClock(func() time.Time { return r.now })
+	// A push still being sent ends before the site's database closes
+	r.t.Cleanup(func() { checker.Stop(5 * time.Second) })
+	r.checker = checker
 }
 
 // run runs each line of the script, and fails the test at the first that fails, with its line
@@ -172,7 +184,14 @@ func (r *runner) step(command, rest string) error {
 		return nil
 	case "SET":
 		return r.set(rest)
+	case "RESTART":
+		r.restart()
+		return nil
 	case "DISABLE":
+		if rest == "site" {
+			_, err := r.control.DisableSite(r.t.Context(), controldb.DisableSiteParams{ID: r.siteID()})
+			return err
+		}
 		identity, err := r.identity(rest)
 		if err != nil {
 			return err
@@ -269,15 +288,34 @@ func (r *runner) set(rest string) error {
 }
 
 func (r *runner) glucose(rest string) error {
-	value, device, _ := strings.Cut(rest, " FROM ")
-	mgdl, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+	fields := strings.Fields(rest)
+	if len(fields)%2 != 1 {
+		return fmt.Errorf("GLUCOSE needs its mg/dL, then FROM, AGO or AHEAD, each with its value")
+	}
+	mgdl, err := strconv.ParseFloat(fields[0], 64)
 	if err != nil {
-		return fmt.Errorf("not a glucose in mg/dL: %q", value)
+		return fmt.Errorf("not a glucose in mg/dL: %q", fields[0])
 	}
-	entry := map[string]any{"type": "sgv", "sgv": mgdl, "date": r.now.UnixMilli(), "dateString": r.now.Format(time.RFC3339Nano)}
-	if device = strings.TrimSpace(device); device != "" {
-		entry["device"] = device
+	at := r.now
+	entry := map[string]any{"type": "sgv", "sgv": mgdl}
+	for i := 1; i < len(fields); i += 2 {
+		switch word, value := fields[i], fields[i+1]; word {
+		case "FROM":
+			entry["device"] = value
+		case "AGO", "AHEAD":
+			by, err := time.ParseDuration(value)
+			if err != nil || by < 0 {
+				return fmt.Errorf("not a duration: %q", value)
+			}
+			if word == "AGO" {
+				by = -by
+			}
+			at = r.now.Add(by)
+		default:
+			return fmt.Errorf("GLUCOSE has FROM, AGO and AHEAD, not %s", word)
+		}
 	}
+	entry["date"], entry["dateString"] = at.UnixMilli(), at.Format(time.RFC3339Nano)
 	return r.post("/api/v1/entries", []any{entry})
 }
 

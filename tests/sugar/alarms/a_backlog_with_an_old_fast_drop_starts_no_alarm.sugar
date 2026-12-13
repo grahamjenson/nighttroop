@@ -1,0 +1,37 @@
+# The alarms of a trend are asked at the newest reading, so they are true of an old one: a fast drop at the start of
+# a backlog starts no alarm, as glucose is level now
+SET admin alarm_urgent_low_enabled true
+SET admin alarm_fast_drop_enabled true
+SET admin alarm_fast_rise_enabled true
+SET admin alarm_low_prediction_enabled true
+SET admin alarm_low_enabled true
+SET admin alarm_no_data_enabled true
+
+GLUCOSE 200 AGO 40m
+CHECK
+ASSERT_NOT_SENT admin
+GLUCOSE 150 AGO 35m
+CHECK
+ASSERT_NOT_SENT admin
+GLUCOSE 100 AGO 30m
+CHECK
+ASSERT_NOT_SENT admin
+GLUCOSE 100 AGO 25m
+CHECK
+ASSERT_NOT_SENT admin
+GLUCOSE 100 AGO 20m
+CHECK
+ASSERT_NOT_SENT admin
+GLUCOSE 100 AGO 15m
+CHECK
+ASSERT_NOT_SENT admin
+GLUCOSE 100 AGO 10m
+CHECK
+ASSERT_NOT_SENT admin
+GLUCOSE 100 AGO 5m
+CHECK
+ASSERT_NOT_SENT admin
+GLUCOSE 100
+CHECK
+ASSERT_NOT_SENT admin
+ASSERT_TRANSITIONS admin
