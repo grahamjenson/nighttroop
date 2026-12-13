@@ -100,6 +100,13 @@ func (n *Namespace) EmitTo(room string, event string, args ...any) error {
 	return n.emit(sockets, event, args)
 }
 
+// InRoom is how many sockets are in a room, so a sender with nobody to send to need not make what it sends
+func (n *Namespace) InRoom(room string) int {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	return len(n.rooms[room])
+}
+
 // Count is how many sockets are connected
 func (n *Namespace) Count() int {
 	n.mu.RLock()
@@ -117,8 +124,11 @@ func (n *Namespace) allSockets() []*Socket {
 	return sockets
 }
 
-// emit encodes the event once, and sends it to sockets that are still open
+// emit encodes the event once, and sends it to sockets that are still open. With no socket, nothing is encoded.
 func (n *Namespace) emit(sockets []*Socket, event string, args []any) error {
+	if len(sockets) == 0 {
+		return nil
+	}
 	data, err := EventData(event, args...)
 	if err != nil {
 		return err
