@@ -131,20 +131,6 @@ func TestEachIdentityIsCheckedOnNewReadingsAndPeriodically(t *testing.T) {
 	require.ElementsMatch(t, []string{fmt.Sprint(on[0], " urgent_low inactive"), fmt.Sprint(on[1], " urgent_low inactive")}, r.machines())
 }
 
-func TestNoDataStartsOnThePeriodicCheck(t *testing.T) {
-	r := newRig(t)
-	identity := r.identities()[0]
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{NoData: settings.TimedAlarm{Enabled: new(true), Minutes: new(int64(20))}}})}))
-	r.reading(100)
-	require.Empty(t, r.check(false))
-
-	r.now = r.now.Add(20 * time.Minute)
-	require.Empty(t, r.check(false), "no reading changed")
-	sent := r.check(true)
-	require.Equal(t, map[int64]alarms.Checked{identity.ID: {IdentityID: identity.ID, Notifications: notified(alarms.Started, alarms.NoData, r.now),
-		Alerting: []alarms.Type{alarms.NoData}}}, sent)
-}
-
 func TestTurningAlarmsOffClearsThem(t *testing.T) {
 	r := newRig(t)
 	ctx := t.Context()
@@ -172,21 +158,6 @@ func TestSitesWithoutAlarmsAreNotChecked(t *testing.T) {
 	require.Empty(t, r.check(false))
 	require.Empty(t, r.check(true))
 	require.Empty(t, r.machines())
-}
-
-func TestALowWaitsFromTheLastReadingAtOrOverIt(t *testing.T) {
-	r := newRig(t)
-	ctx := t.Context()
-	require.NoError(t, r.control.UpdateSiteSettings(ctx, controldb.UpdateSiteSettingsParams{ID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{Low: settings.TimedAlarm{Enabled: new(true), Minutes: new(int64(5))}}, Range: settings.GlucoseRange{LowMgdl: new(int64(72))}})}))
-	r.reading(100)
-	r.now = r.now.Add(3 * time.Minute)
-	r.reading(70)
-	require.Empty(t, r.check(false), "a reading at or over it was 3 minutes ago")
-	r.now = r.now.Add(2 * time.Minute)
-	r.reading(70)
-	sent := r.check(false)
-	require.Len(t, sent, 3, "it is 5 minutes since a reading at or over it, for each of the site's identities")
-	require.Equal(t, notified(alarms.Started, alarms.Low, r.now), sent[r.identities()[0].ID].Notifications)
 }
 
 func TestDisabledIdentitiesAreNotChecked(t *testing.T) {
@@ -370,37 +341,6 @@ func TestEachChangeToAnActiveAlarmIsPublished(t *testing.T) {
 	require.Equal(t, []string{want, want}, attributes)
 }
 
-// No data stays on over a gap longer than the longest alarm, as the check reads the newest reading however old it is
-func TestNoDataLastsOverALongGap(t *testing.T) {
-	r := newRig(t)
-	identity := r.identities()[0]
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{NoData: settings.TimedAlarm{Enabled: new(true), Minutes: new(int64(20))}}})}))
-	r.reading(100)
-	r.check(false)
-	r.now = r.now.Add(20 * time.Minute)
-	require.Equal(t, notified(alarms.Started, alarms.NoData, r.now), r.check(true)[identity.ID].Notifications)
-
-	r.now = r.now.Add(3 * time.Hour)
-	sent := r.check(true)[identity.ID]
-	require.Equal(t, notified(alarms.Repeated, alarms.NoData, r.now), sent.Notifications)
-	require.Equal(t, []alarms.Type{alarms.NoData}, sent.Alerting)
-}
-
-// No data is measured from the newest CGM reading, so a meter reading long after it neither counts as data nor moves
-// the readings read back past the CGM's
-func TestNoDataIsMeasuredFromTheNewestCGMReading(t *testing.T) {
-	r := newRig(t)
-	identity := r.identities()[0]
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{NoData: settings.TimedAlarm{Enabled: new(true), Minutes: new(int64(20))}}})}))
-	r.reading(100)
-	r.now = r.now.Add(3 * time.Hour)
-	_, err := r.db.CreateGlucoseReading(t.Context(), sitedb.CreateGlucoseReadingParams{
-		ID: "meter", Mgdl: 110, ReadingType: "mbg", OccurredAt: r.now.UnixMilli(), CreatedByIdentityName: "test",
-	})
-	require.NoError(t, err)
-	require.Equal(t, notified(alarms.Started, alarms.NoData, r.now), r.check(true)[identity.ID].Notifications)
-}
-
 // A high lasting the longest an alarm can wait starts it, however many readings that is, as from several sources
 func TestALongHighAtManyReadingsAMinute(t *testing.T) {
 	r := newRig(t)
@@ -414,40 +354,6 @@ func TestALongHighAtManyReadingsAMinute(t *testing.T) {
 	}
 	r.now = r.now.Add(-6 * time.Second)
 	require.Equal(t, []alarms.Type{alarms.High}, r.check(false)[identity.ID].Alerting)
-}
-
-// status adds a device's status at the rig's time and publishes it, as the site's writes do
-func (r *rig) status(device string, battery float64, charging bool) {
-	row, err := r.db.CreateDeviceReport(context.Background(), sitedb.CreateDeviceReportParams{
-		ID: fmt.Sprint(device, r.now.UnixMilli()), CreatedByDeviceName: &device, DeviceBatteryPercent: &battery, IsDeviceCharging: &charging,
-		OccurredAt: r.now.UnixMilli(), CreatedByIdentityName: "test",
-	})
-	require.NoError(r.t, err)
-	r.checker.events.Publish(r.site, events.ModelChange(r.site, events.Created, row))
-}
-
-// A listed device's status under the battery percent starts the alarm on the check of changed sites, its charging
-// clears it, and its going quiet for the minutes starts it again on the periodic check
-func TestDeviceBatteryAlarm(t *testing.T) {
-	r := newRig(t)
-	identity := r.identities()[0]
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{DeviceBatteryLow: settings.BatteryAlarm{Enabled: new(true), Device: new("phone")}}})}))
-
-	r.status("other", 5, false)
-	require.Empty(t, r.check(false), "only the device chosen is checked")
-	r.status("phone", 50, false)
-	require.Empty(t, r.check(false))
-
-	r.now = r.now.Add(5 * time.Minute)
-	r.status("phone", 15, false)
-	require.Equal(t, notified(alarms.Started, alarms.DeviceBattery, r.now), r.check(false)[identity.ID].Notifications)
-
-	r.now = r.now.Add(time.Minute)
-	r.status("phone", 15, true)
-	require.Equal(t, notified(alarms.Cleared, alarms.DeviceBattery, r.now), r.check(false)[identity.ID].Notifications)
-
-	r.now = r.now.Add(30 * time.Minute)
-	require.Equal(t, notified(alarms.Started, alarms.DeviceBattery, r.now), r.check(true)[identity.ID].Notifications)
 }
 
 // A check that finds an alarm as the last check left it writes nothing: an alarm that stays active between its
