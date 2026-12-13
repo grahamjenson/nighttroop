@@ -1,0 +1,21 @@
+# A stored reading dated well ahead of now, here 2h, is not the site's current reading: a real low starts the
+# urgent low at its check, not when the time of that reading comes, and no data is measured from the real readings
+SET admin alarm_urgent_low_enabled true
+SET admin alarm_no_data_enabled true
+SET admin alarm_no_data_minutes 20
+GLUCOSE 100
+GLUCOSE 120 AHEAD 2h
+CHECK ALL
+ASSERT_NOTHING_SENT
+
+# A low, checked a minute after it
+WAIT 4m
+GLUCOSE 50
+WAIT 1m
+CHECK
+ASSERT_SENT admin urgent_low started
+
+# The CGM stops: no data starts 20 minutes after its last reading
+WAIT 19m
+CHECK ALL
+ASSERT_SENT admin no_data started, urgent_low repeated

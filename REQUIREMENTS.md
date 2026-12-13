@@ -539,6 +539,9 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   its values. The log of the parameters that are not recognized does not show `secret`.
 - The log of a request refused before its router (server busy, site unavailable, country not allowed) or of a
   Nightscout 404 shows `REDACTED` for the token at the end of a `/authorization/request/` path.
+- The request log of a `/authorization/request/` path that no route takes (a `HEAD` or `POST`, a path with more after
+  the token, API v1) shows `REDACTED` for the token, in its path and in its route parameters. A captured request
+  (`CAPTURE_REQUESTS`) shows the same.
 
 #### Client errors
 
@@ -922,6 +925,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - A separate step: username, password, TOTP secret as a QR code and text, and a code check.
 - The code check runs at the sixth digit, with no click, and changes nothing. A wrong code says so. A recovered site
   has the same check.
+- The code check reads only the first 1024 bytes of its form. A longer form is a wrong code.
 - **Sign In**:
   - Disabled until an authenticator code matches. Text under it says to check a code in step 2 first.
   - Opens the sign in page in a new tab, admin name filled in, so the credentials stay open.
@@ -1435,6 +1439,7 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   - Lines show what the profiles had in force at the start of each hour on the period's last day: the basal (U/hr)
     and the low target. A profile switch's percent scales the basal.
   - Each line has its own axis. Only the basal line shows at first; tapping its key shows the low target.
+  - The basal axis, on the right, shows each rate whole with its unit, as `0.8 U/hr`. No rate is cut off.
 - **Sensitivity and carb ratio** is a chart under **Time of day**, of the same 24 hours on the period's last day:
   - The sensitivity is a line on the left axis, in the settings' glucose units for each U.
   - The carb ratio is a line on the right axis, in g for each U.
@@ -2503,6 +2508,8 @@ registrations".
 - Settings, Push Credentials (`/settings/push-credentials`). Only admins can add, list, see and delete them.
 - An Apple APNs key (team ID, key ID, the `.p8` file pasted in) or a Firebase service account (project ID, its JSON).
 - Apps it pushes to, ticked (`loop`, `trio`, `loopfollow`, `t1dcarer`). Optional: the only bundle IDs, comma separated.
+- The pages show an app by its name: Loop, Trio, LoopFollow, T1D Carer. This applies to the tick boxes and the list of
+  Push Credentials, the list of Push Devices, the "Test push sent" toast, and the same pages of the control site.
 - Refused, with the modal left open: an unreadable key, an unknown app.
 - Secrets encrypted, never shown or returned. At most 5 a site.
 - Delete asks first, then deletes permanently, so repeated adds and deletes do not grow the control DB.

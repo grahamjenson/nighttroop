@@ -1,0 +1,24 @@
+# A reading within a minute and 10 mg/dL of the one before it, which a summary keeps as the same glucose, starts
+# its alarm at once: the alarm does not wait for the reading after
+SET admin alarm_urgent_low_enabled true
+SET admin alarm_urgent_high_enabled true
+SET admin range_urgent_low_mgdl 70
+SET admin range_urgent_high_mgdl 250
+
+# A reading each minute that rises 2 mg/dL
+GLUCOSE 245
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 1m
+GLUCOSE 247
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 1m
+GLUCOSE 249
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 1m
+GLUCOSE 251
+CHECK
+ASSERT_SENT admin urgent_high started
+ASSERT_ALERTING admin urgent_high

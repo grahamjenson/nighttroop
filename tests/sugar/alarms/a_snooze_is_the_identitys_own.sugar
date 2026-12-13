@@ -1,0 +1,25 @@
+# A snooze is the identity's own: the others' alarm still alerts and repeats
+SET site alarm_urgent_low_enabled true
+GLUCOSE 50
+CHECK
+ASSERT_SENT admin urgent_low started
+ASSERT_SENT pwd_phone urgent_low started
+ASSERT_SENT read_only urgent_low started
+
+# The snooze, written as the site does, stops it alerting on the next check of changed sites, for the snoozer only
+WAIT 1m
+SNOOZE admin urgent_low 30m
+CHECK
+ASSERT_NOTHING_SENT
+ASSERT_MACHINES admin urgent_low snoozed, pwd_phone urgent_low alerting, read_only urgent_low alerting
+
+# The others still repeat, and the snoozer's does not until its snooze ends
+WAIT 4m
+CHECK ALL
+ASSERT_NOT_SENT admin
+ASSERT_SENT pwd_phone urgent_low repeated
+ASSERT_SENT read_only urgent_low repeated
+WAIT 26m
+CHECK ALL
+ASSERT_SENT admin urgent_low repeated
+ASSERT_SNOOZES admin urgent_low awake expired at 0 open, urgent_low snoozed site at -30 lasted 30

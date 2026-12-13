@@ -131,6 +131,10 @@ func NewChecker(config *config.ServerConfig, controlDB *db.ControlDB) *Checker {
 	return checker
 }
 
+// SetClock gives the checker a clock other than the real one, as a test that moves its own time does. Set it before
+// the checker checks.
+func (c *Checker) SetClock(now func() time.Time) { c.now = now }
+
 // CheckChanges checks the sites whose readings or device statuses changed, or whose alarms were snoozed, as soon as
 // each change is published, not at the next CheckAlarmsOfNewReadings: an alarm starts with the reading that sets it
 // off, and a snoozed alarm stops alerting on the identity's other clients, and stops its pushes, at once. Changes

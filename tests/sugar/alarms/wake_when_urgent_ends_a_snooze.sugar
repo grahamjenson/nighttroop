@@ -1,0 +1,26 @@
+# With wake when urgent on, the urgent low starting ends the snooze of the low, which is then quiet, not snoozed
+SET admin alarm_urgent_low_enabled true
+SET admin alarm_low_enabled true
+SET admin alarm_low_minutes 5
+SET admin alarm_wake_urgent_enabled true
+SET admin range_low_mgdl 72
+GLUCOSE 100
+WAIT 5m
+GLUCOSE 70
+CHECK
+ASSERT_ALERTING admin low
+WAIT 1m
+SNOOZE admin low 1h
+CHECK
+
+WAIT 1m
+GLUCOSE 50
+CHECK
+ASSERT_ALERTING admin urgent_low
+ASSERT_SNOOZES admin low awake woken at 0 open, low snoozed site at -1 lasted 1
+
+# Its snooze ended, so the low alerts
+WAIT 1m
+GLUCOSE 65
+CHECK
+ASSERT_ALERTING admin low
