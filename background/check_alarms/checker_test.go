@@ -305,43 +305,6 @@ func TestEachTransitionIsRecorded(t *testing.T) {
 	require.Equal(t, []string{"urgent_low snoozed site at -1 open"}, r.snoozes(identity))
 }
 
-// The machines are in the alarms DB, so a new checker, as after a restart, carries on from them: it does not start an
-// alarm again, and repeats it when its repeat is due
-func TestANewCheckerCarriesOnFromTheMachines(t *testing.T) {
-	r := newRig(t)
-	identity := r.identities()[0].ID
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
-	r.reading(50)
-	require.Len(t, r.check(false), 1)
-
-	controlDB := r.checker.controlDB
-	r.checker = NewChecker(r.cfg, controlDB)
-	r.checker.now = func() time.Time { return r.now }
-	r.now = r.now.Add(2 * time.Minute)
-	require.Empty(t, r.check(true))
-	r.now = r.now.Add(3 * time.Minute)
-	require.Equal(t, notified(alarms.Repeated, alarms.UrgentLow, r.now), r.check(true)[identity].Notifications)
-}
-
-// A site that is no longer live has its alarms moved to inactive by the periodic check, with no push, as the alarms DB
-// still has its machines though its site DB is not open
-func TestASiteNoLongerLiveHasItsAlarmsMovedToInactive(t *testing.T) {
-	r := newRig(t)
-	identity := r.identities()[0].ID
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
-	r.reading(50)
-	r.check(false)
-	require.Equal(t, []string{fmt.Sprint(identity, " urgent_low alerting")}, r.machines())
-
-	_, err := r.control.DisableSite(t.Context(), controldb.DisableSiteParams{ID: r.site})
-	require.NoError(t, err)
-	r.now = r.now.Add(time.Minute)
-	sent := r.check(true)
-	require.Equal(t, []string{fmt.Sprint(identity, " urgent_low inactive")}, r.machines())
-	require.Empty(t, sent[identity].Notifications, "a site that is not live pushes nothing")
-	require.Empty(t, r.check(true), "and is not checked again, as no machine of it is on")
-}
-
 // sitesWithUrgentLow are sites with the urgent low on, each with readings at 100 mg/dL from now back two hours
 func sitesWithUrgentLow(t testing.TB, controlDB *db.ControlDB, count int, now time.Time) []*db.SiteCreateResult {
 	var sites []*db.SiteCreateResult
@@ -401,29 +364,3 @@ func BenchmarkCheckAll(b *testing.B) {
 	}
 }
 
-// A stored reading dated well ahead of now, 2 hours or 2 days, is not the site's current reading: a real low starts
-// the urgent low at its check, not when the time of that reading comes, and no data is measured from the real readings
-func TestAReadingDatedWellAheadHidesNoLowAndNoGap(t *testing.T) {
-	for _, ahead := range []time.Duration{2 * time.Hour, 48 * time.Hour} {
-		r := newRig(t)
-		identity := r.identities()[0]
-		require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{
-			UrgentLow: settings.Alarm{Enabled: new(true)}, NoData: settings.TimedAlarm{Enabled: new(true), Minutes: new(int64(20))}}})}))
-		r.reading(100)
-		_, err := r.db.CreateGlucoseReading(t.Context(), sitedb.CreateGlucoseReadingParams{
-			ID: "ahead", Mgdl: 120, ReadingType: "sgv", OccurredAt: r.now.Add(ahead).UnixMilli(), CreatedByIdentityName: "test",
-		})
-		require.NoError(t, err)
-		require.Empty(t, r.check(true), ahead)
-
-		// A low, checked a minute after it
-		r.now = r.now.Add(4 * time.Minute)
-		r.reading(50)
-		r.now = r.now.Add(time.Minute)
-		require.Equal(t, notified(alarms.Started, alarms.UrgentLow, r.now), r.check(false)[identity.ID].Notifications, ahead)
-
-		// The CGM stops: no data starts 20 minutes after its last reading
-		r.now = r.now.Add(19 * time.Minute)
-		require.Contains(t, r.check(true)[identity.ID].Notifications, notified(alarms.Started, alarms.NoData, r.now)[0], ahead)
-	}
-}

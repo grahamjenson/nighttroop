@@ -1,0 +1,34 @@
+# An uploader that was offline sends its backlog as one request for each reading, the oldest first, and each is
+# checked at once, before the next is written. A check of a reading that is old starts and clears no alarm: only the
+# readings as they are once one of now is written do. So a low that is over sends nothing, however many times the
+# backlog went under the urgent low, and a low of now sends "started" one time, at the check of its reading.
+SET admin alarm_urgent_low_enabled true
+
+# Low the whole time
+GLUCOSE 45 AGO 30m
+CHECK
+ASSERT_NOT_SENT admin
+ASSERT_TRANSITIONS admin
+GLUCOSE 44 AGO 25m
+CHECK
+ASSERT_NOT_SENT admin
+ASSERT_TRANSITIONS admin
+GLUCOSE 43 AGO 20m
+CHECK
+ASSERT_NOT_SENT admin
+ASSERT_TRANSITIONS admin
+GLUCOSE 42 AGO 15m
+CHECK
+ASSERT_NOT_SENT admin
+ASSERT_TRANSITIONS admin
+GLUCOSE 41 AGO 2m
+CHECK
+ASSERT_SENT admin urgent_low started
+ASSERT_TRANSITIONS admin urgent_low alerting rule at 0 open
+
+# Nothing more comes of the backlog once its readings stopped arriving
+WAIT 30s
+CHECK
+ASSERT_NOT_SENT admin
+CHECK ALL
+ASSERT_NOT_SENT admin

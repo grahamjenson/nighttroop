@@ -1,0 +1,13 @@
+# Readings that always arrive old, as from an uploader whose clock is 15 minutes behind, are not a backlog: the
+# alarm starts, at the latest 30 seconds (settle) after a reading that no other follows that soon
+SET admin alarm_urgent_low_enabled true
+GLUCOSE 100 AGO 16m
+CHECK
+ASSERT_NOT_SENT admin
+WAIT 1m
+GLUCOSE 45 AGO 15m
+CHECK
+ASSERT_NOT_SENT admin
+WAIT 30s
+CHECK
+ASSERT_SENT admin urgent_low started
