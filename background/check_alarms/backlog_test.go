@@ -115,4 +115,3 @@ func TestAnAlarmThatStartedKeepsRepeatingWhenReadingsStopAndThroughABacklog(t *t
 	sent := apple.sent()
 	require.Equal(t, "Glucose 2.7 mmol/L, more than 240 minutes ago. The alarm is still active on "+r.site+".", sent[len(sent)-1].Body)
 }
-

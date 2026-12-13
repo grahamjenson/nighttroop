@@ -363,4 +363,3 @@ func BenchmarkCheckAll(b *testing.B) {
 		require.NoError(b, checker.Check(context.Background(), true))
 	}
 }
-
