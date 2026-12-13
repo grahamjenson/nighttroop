@@ -2641,6 +2641,8 @@ registrations".
   - The site's client errors show a batch with documents left out.
   - A batch costs the same writes against the rate limits, with or without documents left out.
 - One object sent alone, not in an array, with a problem: refused.
+- A body that is not an object or an array (a string, a number): refused (400). Its log says the kind of value, never
+  the value.
 
 #### Authentication and permissions
 
