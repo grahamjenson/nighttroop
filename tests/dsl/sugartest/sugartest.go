@@ -63,6 +63,21 @@
 // clock's, then how many minutes it lasted, or "open" while it lasts. ASSERT_TRANSITIONS and ASSERT_SNOOZES list them
 // the newest first.
 //
+// The identities and the pushes. A script has its own Apple push service, which keeps each push it is sent, and a CHECK
+// waits for the pushes it starts:
+//
+//	IDENTITY carer device_read_write t1dcarer    an identity added to the site: its name, its role and, for a device
+//	                                             added for an app, the app
+//	PUSH_CREDENTIAL                the site has an APNs key for each app that pushes are sent to
+//	REGISTER admin t1dcarer phone  an iPhone, named phone, registers its T1D Carer app for the pushes of admin
+//	ASSERT_PUSHED phone Urgent low, Urgent low cleared    the titles of the pushes to phone since the last
+//	                               ASSERT_PUSHED of it, the oldest first; none if no title is given
+//	ASSERT_NOTHING_PUSHED          no device was pushed anything since the last ASSERT_PUSHED of it
+//	ASSERT_PUSH phone critical #1 Urgent low: Glucose 2.8 mmol/L. The alarm started on <site>.
+//	                               the newest push to phone: its interruption level, its collapse ID as a number (#1
+//	                               is the first one the device was sent), its title, and its body, with <site> for the
+//	                               site's subdomain
+//
 // A rule is asked a millisecond after the clock's time, so the data dated at the clock's time is in the site's
 // series, as it is when the server asks a rule after the data comes in.
 //
@@ -139,12 +154,14 @@ type runner struct {
 	settings map[string]*settings.Settings
 	sent     map[int64]alarms.Checked
 	checking bool
+	apple    *apple
 }
 
 func newRunner(t *testing.T) *runner {
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
 	r := &runner{t: t, site: site, db: controlDB, cfg: cfg, control: controlDB.Queries, events: cfg.Events, handler: server.GetMainHandler(controlDB, cfg),
 		now: time.Now().UTC().Truncate(24 * time.Hour).Add(-24 * time.Hour), settings: map[string]*settings.Settings{}}
+	r.startApple()
 	r.restart()
 	cfg.Events.Subscribe(site.SiteDB.Subdomain, func(event events.Event) {
 		if checked, ok := event.Attributes.(alarms.Checked); ok && event.Name == events.Alarm && r.checking {
@@ -179,7 +196,7 @@ func (r *runner) run(name, script string) {
 }
 
 func (r *runner) step(command, rest string) error {
-	if command != "START" && command != "SET" {
+	if !slices.Contains([]string{"START", "SET", "IDENTITY", "PUSH_CREDENTIAL", "REGISTER"}, command) {
 		r.started = true
 	}
 	switch command {
@@ -237,6 +254,14 @@ func (r *runner) step(command, rest string) error {
 		return r.post("/api/v1/treatments", r.dated(treatment))
 	case "CHECK":
 		return r.check(rest)
+	case "PUSH_CREDENTIAL":
+		return r.pushCredential(rest)
+	case "IDENTITY":
+		return r.newIdentity(rest)
+	case "REGISTER":
+		return r.register(rest)
+	case "ASSERT_PUSHED", "ASSERT_NOTHING_PUSHED", "ASSERT_PUSH":
+		return r.assertPushed(command, rest)
 	case "ASSERT_SENT", "ASSERT_NOT_SENT", "ASSERT_NOTHING_SENT", "ASSERT_ALERTING":
 		return r.assertSent(command, rest)
 	case "ASSERT", "ASSERT_NOT":
@@ -529,7 +554,9 @@ func (r *runner) check(rest string) error {
 	}
 	r.sent, r.checking = map[int64]alarms.Checked{}, true
 	defer func() { r.checking = false }()
-	return r.checker.Check(r.t.Context(), rest == "ALL")
+	err := r.checker.Check(r.t.Context(), rest == "ALL")
+	r.checker.WaitForPushes()
+	return err
 }
 
 func (r *runner) assertSent(command, rest string) error {

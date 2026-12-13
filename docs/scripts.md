@@ -9,7 +9,7 @@ The API, Socket.IO and browser tests are scripts, read by one parser (`tests/dsl
 | `.bdd` | `tests/bdd` | Pages in Chromium |
 | `.flow` | Example: `tests/bdd/site/live_mix.flow` | All three |
 
-The alarm and SugarQL value tests are `.sugar` scripts in `tests/sugar`, in a different script language
+The alarm, alarm push and SugarQL value tests are `.sugar` scripts in `tests/sugar`, in a different script language
 (`tests/dsl/sugartest`). `TestSugarScripts` runs each file on its own new site. The package comment of sugartest lists
 its steps.
 

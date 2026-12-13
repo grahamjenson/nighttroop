@@ -135,6 +135,9 @@ func NewChecker(config *config.ServerConfig, controlDB *db.ControlDB) *Checker {
 // the checker checks.
 func (c *Checker) SetClock(now func() time.Time) { c.now = now }
 
+// WaitForPushes waits for the pushes the checks started, which no check waits for, as a test does before it reads them
+func (c *Checker) WaitForPushes() { c.pushing.Wait() }
+
 // CheckChanges checks the sites whose readings or device statuses changed, or whose alarms were snoozed, as soon as
 // each change is published, not at the next CheckAlarmsOfNewReadings: an alarm starts with the reading that sets it
 // off, and a snoozed alarm stops alerting on the identity's other clients, and stops its pushes, at once. Changes
