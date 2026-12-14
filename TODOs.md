@@ -257,9 +257,6 @@
        expire only replaced versions (30 days for sites, 90 for control), and nothing replaces an object at an old
        key, so it stays. First, once every batch and the control DB has a `.tar.enc` backup, delete their old keys.
        Then upload each old archive again as `.tar.enc`, or keep the fallback for archives.
-    1. P3: Restoring an archived site reads only its copy here if there is one, so a damaged copy fails each time
-       though S3 has a good one: download it when the copy does not decompress. Also refuse a restore of a site that
-       is unavailable, as a second restore can delete the DB kept for it
 
 1. Database:
     1. P4: Make `go generate` fail for a bare value that an indexed column equals in a query with an `ORDER BY`, as

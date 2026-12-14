@@ -303,24 +303,40 @@ func (db *ControlDB) ArchiveSite(ctx context.Context, subdomain string, upload s
 }
 
 // HydrateSite brings an archived site back: it restores the site's DB from its backup here, kept when it was archived,
-// or else downloads, with download, its archive from S3, opens it, migrating it, and makes the site live again. A nil
-// download, as without S3, restores only from the backup here. A DB that does not open or migrate makes it live but
-// unavailable, see MakeSiteUnavailableFor.
+// or else, when there is none or it does not decompress, downloads, with download, its archive from S3, opens it,
+// migrating it, and makes the site live again. A nil download, as without S3, restores only from the backup here. A DB
+// that does not open or migrate makes it live but unavailable, see MakeSiteUnavailableFor. A site that is not archived
+// is refused before any file is written.
 func (db *ControlDB) HydrateSite(ctx context.Context, subdomain string, download s3utils.DownloadFunc) error {
 	db.createSiteLock.Lock()
 	defer db.createSiteLock.Unlock()
 	if db.sites.get(subdomain) != nil {
 		return fmt.Errorf("site %s is already open", subdomain)
 	}
+	// A site that is not archived has no DB to restore: one that is live but unavailable has its DB kept here, which a
+	// second restore would write over and then delete
+	if row, err := db.Queries.GetSiteInAnyState(ctx, controldb.GetSiteInAnyStateParams{ID: subdomain}); err != nil {
+		return fmt.Errorf("cannot read site %s: %w", subdomain, err)
+	} else if row.State != "archived" {
+		return fmt.Errorf("site %s is not archived", subdomain)
+	}
 	path, backupPath := sitedb.GetPath(subdomain, db.ServerConfig), sitedb.GetBackupPath(subdomain, db.ServerConfig)
+	var hereErr error
+	here := utils.FileExists(backupPath)
+	if here {
+		hereErr = backup.Decompress(backupPath, path)
+	}
 	switch {
-	case utils.FileExists(backupPath):
-		if err := backup.Decompress(backupPath, path); err != nil {
-			return fmt.Errorf("cannot restore site %s from its backup here: %w", subdomain, err)
-		}
+	case here && hereErr == nil:
+	case here && download == nil:
+		return fmt.Errorf("cannot restore site %s from its backup here: %w", subdomain, hereErr)
 	case download == nil:
 		return fmt.Errorf("site %s has no archive here, and S3 is off", subdomain)
 	default:
+		if hereErr != nil {
+			// A damaged backup here would fail each time, though S3 has the archive
+			slog.WarnContext(ctx, "Site's backup here does not decompress, so its archive is downloaded", "site_id", subdomain, "error", hereErr)
+		}
 		if _, found, err := download(ctx, sitedb.GetS3ArchivePath(subdomain, db.ServerConfig), filepath.Dir(path)); err != nil {
 			return fmt.Errorf("cannot download the archive of site %s: %w", subdomain, err)
 		} else if !found || !utils.FileExists(path) {
