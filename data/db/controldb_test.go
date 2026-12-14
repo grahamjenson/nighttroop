@@ -1,6 +1,7 @@
 package db_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -219,6 +220,54 @@ func TestHydrateSiteThatDoesNotOpenIsUnavailable(t *testing.T) {
 	require.Equal(t, "live", row.State)
 	require.Equal(t, "cannot_open", controlDB.UnavailableSites()[siteID])
 	require.FileExists(t, sitedb.GetPath(siteID, &fileCfg))
+
+	// A second restore, as of a request sent two times, is refused, and the DB kept for the fixes stays
+	require.ErrorContains(t, controlDB.HydrateSite(ctx, siteID, nil), "is not archived")
+	require.FileExists(t, sitedb.GetPath(siteID, &fileCfg))
+	require.Equal(t, "cannot_open", controlDB.UnavailableSites()[siteID])
+}
+
+// A backup here that does not decompress, as one cut short on a full disk, does not stop the restore while S3 has the
+// archive: it is downloaded. Without S3 the restore is refused, and the site stays archived
+func TestHydrateSiteDownloadsWhenItsBackupHereIsDamaged(t *testing.T) {
+	cfg, controlDB := testutils.NewControlDB(t)
+	fileCfg := *cfg
+	fileCfg.Mode, fileCfg.DataDir = consts.Development, t.TempDir()
+	controlDB.ServerConfig = &fileCfg
+	ctx := t.Context()
+	site, err := controlDB.CreateSite(ctx)
+	require.NoError(t, err)
+	siteID := site.SiteDB.Subdomain
+	_, err = site.SiteDB.Queries().CreateGlucoseReading(ctx, sitedb.CreateGlucoseReadingParams{ID: "kept", Mgdl: 120, ReadingType: "sgv", OccurredAt: 1, CreatedByIdentityName: "phone"})
+	require.NoError(t, err)
+	_, err = controlDB.Queries.DisableSite(ctx, controldb.DisableSiteParams{ID: siteID})
+	require.NoError(t, err)
+
+	// S3 keeps the archive as it was uploaded, and the backup here is then damaged
+	var archive []byte
+	require.NoError(t, controlDB.ArchiveSite(ctx, siteID, func(_ context.Context, _ string, _ s3utils.Retention, paths []string) error {
+		archive, err = os.ReadFile(paths[0])
+		return err
+	}))
+	require.NoError(t, os.WriteFile(sitedb.GetBackupPath(siteID, &fileCfg), []byte("not lz4"), 0o600))
+
+	require.ErrorContains(t, controlDB.HydrateSite(ctx, siteID, nil), "from its backup here")
+	row, err := controlDB.Queries.GetSiteInAnyState(ctx, controldb.GetSiteInAnyStateParams{ID: siteID})
+	require.NoError(t, err)
+	require.Equal(t, "archived", row.State)
+
+	download := func(_ context.Context, _ string, outpath string) (int64, bool, error) {
+		data, err := io.ReadAll(lz4.NewReader(bytes.NewReader(archive)))
+		require.NoError(t, err)
+		return int64(len(data)), true, os.WriteFile(filepath.Join(outpath, siteID+".sqlite"), data, 0o600)
+	}
+	require.NoError(t, controlDB.HydrateSite(ctx, siteID, download))
+	require.Empty(t, controlDB.UnavailableSites()[siteID])
+	siteDB, _, err := controlDB.GetSite(ctx, siteID)
+	require.NoError(t, err)
+	reading, err := siteDB.Queries().GetGlucoseReading(ctx, sitedb.GetGlucoseReadingParams{ID: "kept"})
+	require.NoError(t, err)
+	require.Equal(t, 120.0, reading.Mgdl)
 }
 
 // An archived site hydrates from its archive with its data, live again and open, and only an archived one does
