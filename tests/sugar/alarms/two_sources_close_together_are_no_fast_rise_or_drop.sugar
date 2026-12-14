@@ -1,0 +1,94 @@
+# Two sensors that read 9 mg/dL apart, 30 seconds after each other, are one glucose: the alarms of a change are asked
+# of the one source that is kept, so the difference between the sensors is not a rise or a drop
+SET admin alarm_fast_rise_enabled true
+SET admin alarm_fast_rise_mgdl 5
+SET admin alarm_fast_drop_enabled true
+SET admin alarm_fast_drop_mgdl 5
+SET admin alarm_low_prediction_enabled true
+
+GLUCOSE 100 VIA dexcom
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 30s
+GLUCOSE 91 VIA libre
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 30s
+GLUCOSE 109 VIA libre
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 4m
+
+GLUCOSE 100 VIA dexcom
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 30s
+GLUCOSE 91 VIA libre
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 30s
+GLUCOSE 109 VIA libre
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 4m
+
+GLUCOSE 100 VIA dexcom
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 30s
+GLUCOSE 91 VIA libre
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 30s
+GLUCOSE 109 VIA libre
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 4m
+
+GLUCOSE 100 VIA dexcom
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 30s
+GLUCOSE 91 VIA libre
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 30s
+GLUCOSE 109 VIA libre
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 4m
+
+GLUCOSE 100 VIA dexcom
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 30s
+GLUCOSE 91 VIA libre
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 30s
+GLUCOSE 109 VIA libre
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 4m
+
+GLUCOSE 100 VIA dexcom
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 30s
+GLUCOSE 91 VIA libre
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 30s
+GLUCOSE 109 VIA libre
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 4m
+
+# The same source that reads again in the minute is a change: its newest reading is the glucose
+GLUCOSE 100 VIA dexcom
+CHECK
+ASSERT_NOTHING_SENT
+WAIT 30s
+GLUCOSE 106 VIA dexcom
+CHECK
+ASSERT_ALERTING admin fast_rise

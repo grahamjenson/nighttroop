@@ -10,6 +10,7 @@
 // The clock and the settings:
 //
 //	START 2026-10-28T06:00:00Z     the clock starts at this time, before any data; it must not be in the future
+//	START NOW                      the clock starts at the real time, as for a step the server dates by it (ACK)
 //	WAIT 5m                        the clock moves on 5 minutes (a Go duration, as 30s or 1h30m)
 //	SET site alarm_low_enabled true       a setting of the site, by its identifier, as the settings API has it
 //	SET admin range_low_mgdl 72           a setting of one of the site's identities, by its name
@@ -17,6 +18,9 @@
 //	DISABLE site                   the site is turned off: it is no longer live
 //	RESTART                        a new alarm checker, as after the server restarts
 //	SNOOZE admin urgent_low 30m    an identity snoozes an alarm for 30 minutes, from the site's alarm banner
+//	ACK warn                       a Nightscout ack, at the warn or urgent level, for 30 minutes: it snoozes the
+//	ACK urgent 1h                  alerting alarms up to the level of pwd_phone, the identity of the API's token,
+//	                               from the real time
 //
 // The data, each at the clock's time:
 //
@@ -24,6 +28,8 @@
 //	GLUCOSE 100 FROM libre         the same, from the device named libre
 //	GLUCOSE 45 AGO 20m             a reading dated 20 minutes before the clock's time, as a backlog sends
 //	GLUCOSE 120 AHEAD 2h           a reading dated 2 hours after it, as from a clock that is wrong
+//	GLUCOSE 100 VIA dexcom         a reading a sync of the Dexcom connector keeps (nightscout, dexcom, libre or
+//	                               virtual), which is a source of its own
 //	METER 110                      a meter (finger prick) reading of 110 mg/dL, which is not a CGM's
 //	CARBS 30                       30 g of carbs eaten (a Carb Correction)
 //	BOLUS 2.5                      2.5 U of insulin given by a person (a Correction Bolus)
@@ -51,6 +57,7 @@
 //	ASSERT_MACHINES admin urgent_low alerting, pwd_phone urgent_low inactive    each alarm's state, in any order
 //	ASSERT_TRANSITIONS admin urgent_low inactive rule at 0 open, urgent_low alerting rule at -5 lasted 5
 //	ASSERT_SNOOZES admin urgent_low snoozed site at -1 open
+//	ASSERT_SNOOZED pwd_phone high, urgent_low    the alarms of the identity that were snoozed, in any order
 //
 // A transition, of an alarm or of its snooze, is its alarm, its state, its reason, and its time in minutes from the
 // clock's, then how many minutes it lasted, or "open" while it lasts. ASSERT_TRANSITIONS and ASSERT_SNOOZES list them
@@ -73,6 +80,7 @@ package sugartest
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -89,9 +97,11 @@ import (
 	"nighttroop.t1d.nz/data/events"
 	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/server"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/config"
+	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/siteseries"
 	"nighttroop.t1d.nz/utils/sugarql"
@@ -199,6 +209,8 @@ func (r *runner) step(command, rest string) error {
 		return r.control.UpdateSiteIdentityEnabled(r.t.Context(), controldb.UpdateSiteIdentityEnabledParams{SiteID: r.siteID(), ID: identity.ID, Enabled: false})
 	case "SNOOZE":
 		return r.snooze(rest)
+	case "ACK":
+		return r.ack(rest)
 	case "GLUCOSE":
 		return r.glucose(rest)
 	case "METER":
@@ -238,6 +250,24 @@ func (r *runner) step(command, rest string) error {
 			return fmt.Errorf("the site is in the sites checked periodically: %v", slices.Contains(sites, r.siteID()))
 		}
 		return nil
+	case "ASSERT_SNOOZED":
+		who, list, _ := strings.Cut(rest, " ")
+		identity, err := r.identity(who)
+		if err != nil {
+			return err
+		}
+		rows, err := r.db.Alarms.Queries.IdentitySnoozes(r.t.Context(), alarmsdb.IdentitySnoozesParams{SiteID: r.siteID(), IdentityID: identity.ID})
+		if err != nil {
+			return err
+		}
+		got := []string{}
+		for _, row := range rows {
+			got = append(got, row.AlarmType)
+		}
+		if !sameItems(listed(list), got) {
+			return fmt.Errorf("%s snoozed [%s]", who, strings.Join(got, ", "))
+		}
+		return nil
 	case "ASSERT_MACHINES", "ASSERT_TRANSITIONS", "ASSERT_SNOOZES":
 		return r.assertKept(command, rest)
 	}
@@ -247,6 +277,9 @@ func (r *runner) step(command, rest string) error {
 // start sets the clock, before any data
 func (r *runner) start(rest string) error {
 	at, err := time.Parse(time.RFC3339, rest)
+	if rest == "NOW" {
+		at, err = time.Now().Truncate(time.Second), nil
+	}
 	switch {
 	case err != nil:
 		return fmt.Errorf("not an RFC 3339 time: %q", rest)
@@ -302,6 +335,11 @@ func (r *runner) glucose(rest string) error {
 		switch word, value := fields[i], fields[i+1]; word {
 		case "FROM":
 			entry["device"] = value
+		case "VIA":
+			if !slices.Contains([]string{"nightscout", "dexcom", "libre", "virtual"}, value) {
+				return fmt.Errorf("no connector %s", value)
+			}
+			entry["connector"] = value
 		case "AGO", "AHEAD":
 			by, err := time.ParseDuration(value)
 			if err != nil || by < 0 {
@@ -316,7 +354,43 @@ func (r *runner) glucose(rest string) error {
 		}
 	}
 	entry["date"], entry["dateString"] = at.UnixMilli(), at.Format(time.RFC3339Nano)
+	if connector, ok := entry["connector"].(string); ok {
+		return r.synced(connector, mgdl, at)
+	}
 	return r.post("/api/v1/entries", []any{entry})
+}
+
+// synced keeps a reading as a sync of a connector does: written as the connector's identity, which is its source,
+// with the checks of the connectors' one writer, then published
+func (r *runner) synced(connector string, mgdl float64, at time.Time) error {
+	params := sitedb.CreateGlucoseReadingParams{ID: fmt.Sprint(connector, at.UnixMilli()), Mgdl: mgdl, ReadingType: "sgv",
+		OccurredAt: at.UnixMilli(), CreatedByIdentityName: connector + "_connector"}
+	if err := cmp.Or(consts.CheckReadingType(params.ReadingType), consts.CheckReadingTime(params.OccurredAt)); err != nil {
+		return err
+	}
+	row, err := r.site.SiteDB.Queries().CreateGlucoseReading(r.t.Context(), params)
+	if err != nil {
+		return err
+	}
+	r.events.Publish(r.siteID(), events.ModelChange(r.siteID(), events.Created, row))
+	return nil
+}
+
+// ack acks the alarms, at a level, through Nightscout's GET /api/v1/notifications/ack, as a follower does
+func (r *runner) ack(rest string) error {
+	fields := append(strings.Fields(rest), "")
+	level, ok := map[string]alarms.Level{"warn": alarms.Warn, "urgent": alarms.Urgent}[fields[0]]
+	if fields = fields[:len(fields)-1]; len(fields) > 2 || !ok {
+		return fmt.Errorf("ACK needs warn or urgent, and how long if not 30m")
+	}
+	silence := 30 * time.Minute
+	if len(fields) == 2 {
+		var err error
+		if silence, err = time.ParseDuration(fields[1]); err != nil {
+			return fmt.Errorf("not a duration: %q", fields[1])
+		}
+	}
+	return r.request(http.MethodGet, fmt.Sprintf("/api/v1/notifications/ack?level=%d&group=default&time=%d&", level, silence.Milliseconds()), nil)
 }
 
 // treatment posts a treatment of eventType with one number, as its field
@@ -432,12 +506,18 @@ func (r *runner) post(path string, body any) error {
 	if err != nil {
 		return err
 	}
-	req := httptest.NewRequest(http.MethodPost, "http://"+r.siteID()+".ns.localhost"+path+"?token="+r.site.PwdNSToken, bytes.NewReader(b))
+	return r.request(http.MethodPost, path+"?", b)
+}
+
+// request sends a request to the site's Nightscout API, with the token of its uploader. path ends in "?", or in "&"
+// after its own query.
+func (r *runner) request(method, path string, body []byte) error {
+	req := httptest.NewRequest(method, "http://"+r.siteID()+".ns.localhost"+path+"token="+r.site.PwdNSToken, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rr := httptest.NewRecorder()
 	r.handler.ServeHTTP(rr, req)
 	if rr.Code != http.StatusOK && rr.Code != http.StatusCreated {
-		return fmt.Errorf("POST %s: %d %s", path, rr.Code, rr.Body.String())
+		return fmt.Errorf("%s %s: %d %s", method, path, rr.Code, rr.Body.String())
 	}
 	return nil
 }
