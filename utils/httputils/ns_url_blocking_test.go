@@ -1,7 +1,10 @@
 package httputils
 
 import (
+	"context"
+	"net"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/utils/config"
@@ -93,7 +96,7 @@ func TestNightscoutURLBlockedForAddressesNotOnTheInternet(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.host, func(t *testing.T) {
-			err := IsNightscoutURLBlocked(test.host, cfg)
+			err := IsNightscoutURLBlocked(t.Context(), test.host, cfg)
 			if test.blocked {
 				require.Error(t, err)
 			} else {
@@ -101,4 +104,32 @@ func TestNightscoutURLBlockedForAddressesNotOnTheInternet(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A host's name is the site's choice, and so is the name server that answers for it. A name that resolves to a private
+// address is refused, and one whose name server never answers is given up on after lookupTimeout, not waited for: the
+// save goes on, and each sync checks the address it connects to.
+func TestNightscoutURLLookupIsNotWaitedForLong(t *testing.T) {
+	cfg := &config.ServerConfig{HostName: "nighttroop.example"}
+	oldLookup, oldTimeout := lookupIP, lookupTimeout
+	t.Cleanup(func() { lookupIP, lookupTimeout = oldLookup, oldTimeout })
+
+	lookupIP = func(context.Context, string) ([]net.IPAddr, error) {
+		return []net.IPAddr{{IP: net.ParseIP("93.184.215.14")}, {IP: net.ParseIP("10.0.0.5")}}, nil
+	}
+	require.ErrorContains(t, IsNightscoutURLBlocked(t.Context(), "inside.example", cfg), "private or local network")
+
+	lookupTimeout = 20 * time.Millisecond
+	lookupIP = func(ctx context.Context, _ string) ([]net.IPAddr, error) {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(time.Minute):
+			t.Error("the lookup was not stopped")
+			return nil, nil
+		}
+	}
+	started := time.Now()
+	require.NoError(t, IsNightscoutURLBlocked(t.Context(), "slow.example", cfg))
+	require.Less(t, time.Since(started), 10*time.Second)
 }

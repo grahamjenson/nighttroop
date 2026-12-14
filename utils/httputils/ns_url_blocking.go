@@ -1,11 +1,13 @@
 package httputils
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/netip"
 	"slices"
 	"strings"
+	"time"
 
 	"nighttroop.t1d.nz/utils/config"
 )
@@ -42,7 +44,14 @@ func NormalizeHost(host string) string {
 	return strings.TrimSuffix(strings.ToLower(host), ".")
 }
 
-func IsNightscoutURLBlocked(host string, cfg *config.ServerConfig) error {
+// lookupTimeout is how long a host's name is given to resolve as a connector is saved. The name is the site's choice,
+// and so is the name server that answers for it, which can be one that never answers
+var lookupTimeout = 3 * time.Second
+
+// lookupIP resolves a host's name, a variable so a test can give it a name server that never answers
+var lookupIP = net.DefaultResolver.LookupIPAddr
+
+func IsNightscoutURLBlocked(ctx context.Context, host string, cfg *config.ServerConfig) error {
 	if cfg.IsDev() {
 		return nil
 	}
@@ -69,12 +78,18 @@ func IsNightscoutURLBlocked(host string, cfg *config.ServerConfig) error {
 	}
 
 	// Literal IPs are checked directly; hostnames are resolved so a name that
-	// points at a private or local address is rejected too.
+	// points at a private or local address is rejected too. A name that does not resolve in lookupTimeout is not
+	// refused here: each sync checks the address it connects to.
 	ips := []net.IP{}
 	if ip := net.ParseIP(host); ip != nil {
 		ips = append(ips, ip)
-	} else if resolved, err := net.LookupIP(host); err == nil {
-		ips = resolved
+	} else {
+		ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
+		defer cancel()
+		resolved, _ := lookupIP(ctx, host)
+		for _, addr := range resolved {
+			ips = append(ips, addr.IP)
+		}
 	}
 	for _, ip := range ips {
 		if IsBlockedIP(ip) {

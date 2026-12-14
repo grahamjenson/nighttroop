@@ -2156,6 +2156,9 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
   - Private, local or shared (carrier-grade NAT, Tailscale) addresses.
   - Multicast, reserved, broadcast, benchmarking or `0.x.x.x` addresses.
   - IPv4-mapped, NAT64 or 6to4 IPv6 addresses that reach a private or local IPv4 address.
+- A save gives the name of the URL's host 3 seconds to resolve. If it does not resolve in that time, the save does
+  not refuse it. Each connect still refuses an address of the list above.
+- While the name resolves, the writes of other sites do not wait for the save.
 - Refused: this server's host with a trailing dot or capitals (`https://abcdefgh.ns.HOST./`). Trailing dots are
   removed on save.
 - A pasted link with a token (`https://site/api/v1?token=...`, `?api_secret=...`, `https://secret@site/api/v1`)
