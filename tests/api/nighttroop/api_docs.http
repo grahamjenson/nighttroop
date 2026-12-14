@@ -4,6 +4,7 @@ GET http://localhost/openapi.json
 ASSERT_STATUS 200
 ASSERT_EQUALS "application/json" "#Content-Type.0"
 ASSERT_EQUALS "Nighttroop" "@info.title"
+ASSERT_EXISTS "@paths./api/v1/site"
 ASSERT_EXISTS "@paths./api/v1/status"
 
 NAME create_site_for_api_docs

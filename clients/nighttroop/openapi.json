@@ -3,14 +3,38 @@
   "info": {
     "title": "Nighttroop",
     "version": "0.1.0",
-    "description": "The Nightscout API of a Nighttroop site, on the site's Nightscout host, for Nightscout's apps and devices. Times are milliseconds since the epoch, and glucose is always in mg/dL, as Nightscout gives it; a Nightscout document says its units in its units field."
+    "description": "Nighttroop's public API. Each endpoint gives the host it is on: POST /api/v1/site is on the public host; every other /api/... is the Nightscout API, on a site's Nightscout host. Versions: a path under /api/v1 on the public host is version 1 of Nighttroop's API, and its path, parameters and responses do not change in a way that breaks a client. The paths with no version are for the site's own pages: they are private, are not in this schema, and can change. The Nightscout API keeps Nightscout's own versions, /api/v1 to /api/v3. Times are milliseconds since the epoch, and the Nightscout API always gives glucose in mg/dL, as Nightscout does; a Nightscout document says its units in its units field."
   },
   "tags": [
+    { "name": "Site", "description": "Creating a site, on the public host" },
     { "name": "Nightscout", "description": "The Nightscout API, on a site's Nightscout host, for Nightscout's apps and devices" }
   ],
   "security": [{ "bearerAuth": [] }],
   "servers": [{ "url": "https://{site_id}.ns.nighttroop.example", "description": "A site's Nightscout host", "variables": { "site_id": { "default": "abcdefgh", "description": "The site's ID, the first part of its address" } } }],
   "paths": {
+    "/api/v1/site": {
+      "servers": [{ "url": "https://nighttroop.example", "description": "The public host" }],
+      "post": {
+        "operationId": "CreateSite", "tags": ["Site"],
+        "summary": "Creates a site, on the public host, and gives its credentials once",
+        "security": [],
+        "parameters": [
+          { "name": "timezone", "in": "query", "description": "The new site's time zone, as Pacific/Auckland. One that is not valid is left out, and the site is in UTC", "schema": { "type": "string" } },
+          { "name": "language", "in": "query", "description": "The new site's language, as en-US, which also gives its country's units and formats. One that is not valid is left out, and the site is in en-NZ", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "The new site", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreatedSite" } } } },
+          "403": { "description": "A control admin turned public site creation off", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SiteCreationRefused" } } } },
+          "429": {
+            "description": "Over the IP's or the server's site creation rate limit (\"Too many requests\", with Retry-After), or the server holds MAX_SITES (\"Full: Too many sites\")",
+            "headers": { "Retry-After": { "description": "The seconds until a site can be created, on a rate limit only", "schema": { "type": "integer" } } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SiteCreationRefused" } } }
+          },
+          "507": { "description": "The disk of the server is nearly full", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SiteCreationRefused" } } } },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
     "/api/v2/authorization/request/{token}": {
       "servers": [{ "url": "https://{site_id}.ns.nighttroop.example", "description": "A site's Nightscout host", "variables": { "site_id": { "default": "abcdefgh", "description": "The site's ID, the first part of its address" } } }],
       "get": {
@@ -319,6 +343,7 @@
       "NsDocuments": { "required": true, "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/NsDocument" } } } } }
     },
     "responses": {
+      "Error": { "description": "An error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
       "NsError": { "description": "A Nightscout error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
       "NsObject": { "description": "A Nightscout response", "content": { "application/json": { "schema": { "type": "object", "additionalProperties": true } } } },
       "NsDocuments": { "description": "Documents, newest first", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/NsDocument" } } } } },
@@ -330,6 +355,25 @@
       "Error": {
         "type": "object",
         "properties": { "status": { "type": "integer" }, "message": { "type": "string" } }
+      },
+      "CreatedSite": {
+        "type": "object",
+        "required": ["site_subdomain", "url", "api_key", "totp_secret", "backup_key", "pwd_ns_url", "pwd_nstoken", "read_only_nstoken"],
+        "properties": {
+          "site_subdomain": { "type": "string" },
+          "url": { "type": "string", "description": "The site's URL, for the browser and the site's API" },
+          "pwd_ns_url": { "type": "string", "description": "The PWD phone's Nightscout URL, on the site's Nightscout host" },
+          "api_key": { "type": "string", "description": "The admin's password" },
+          "totp_secret": { "type": "string", "description": "The admin's TOTP secret" },
+          "backup_key": { "type": "string", "description": "Gets a new admin login on the recover page; it works once" },
+          "pwd_nstoken": { "type": "string", "description": "The PWD phone's Nightscout token" },
+          "read_only_nstoken": { "type": "string", "description": "The read only device's Nightscout token" }
+        }
+      },
+      "SiteCreationRefused": {
+        "type": "object",
+        "required": ["error"],
+        "properties": { "error": { "type": "string" } }
       },
       "NsAuthorization": {
         "type": "object",

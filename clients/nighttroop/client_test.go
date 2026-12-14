@@ -13,15 +13,24 @@ import (
 	"nighttroop.t1d.nz/utils/testutils"
 )
 
-// The generated client uses a site's Nightscout API, v1, v2 and v3, on its Nightscout host with its PWD phone's token
+// The generated client creates a site on the public host, then uses its Nightscout API, v1, v2 and v3, on its
+// Nightscout host with its PWD phone's token
 func TestNightscoutClient(t *testing.T) {
-	config, controlDB, site := testutils.NewControlDBWithSite(t)
+	config, controlDB := testutils.NewControlDB(t)
 	ts := httptest.NewServer(server.GetMainHandler(controlDB, config))
 	t.Cleanup(ts.Close)
 	ctx := context.Background()
 	httpClient := nighttroop.WithHTTPClient(testutils.HostClient(ts))
 
-	ns, err := nighttroop.NewClientWithResponses("http://"+site.SiteDB.Subdomain+".ns.localhost", httpClient)
+	public, err := nighttroop.NewClientWithResponses("http://localhost", httpClient)
+	require.NoError(t, err)
+	created, err := public.CreateSiteWithResponse(ctx, nil)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, created.StatusCode(), string(created.Body))
+	newSite := created.JSON200
+	require.Equal(t, config.SiteURL(newSite.SiteSubdomain), newSite.Url)
+	require.Equal(t, config.LinkURL(newSite.SiteSubdomain+".ns"), newSite.PwdNsUrl)
+	ns, err := nighttroop.NewClientWithResponses("http://"+newSite.SiteSubdomain+".ns.localhost", httpClient)
 	require.NoError(t, err)
 
 	// Without a token the API is refused
@@ -32,13 +41,13 @@ func TestNightscoutClient(t *testing.T) {
 	// The token itself, as the token query parameter, or the JWT it is exchanged for
 	byToken, err := ns.NsV3TestWithResponse(ctx, func(_ context.Context, req *http.Request) error {
 		query := req.URL.Query()
-		query.Set("token", site.PwdNSToken)
+		query.Set("token", newSite.PwdNstoken)
 		req.URL.RawQuery = query.Encode()
 		return nil
 	})
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, byToken.StatusCode(), string(byToken.Body))
-	authorization, err := ns.NsV2AuthorizeWithResponse(ctx, site.PwdNSToken)
+	authorization, err := ns.NsV2AuthorizeWithResponse(ctx, newSite.PwdNstoken)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, authorization.StatusCode(), string(authorization.Body))
 	auth := nighttroop.RequestEditorFn(func(_ context.Context, req *http.Request) error {

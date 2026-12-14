@@ -17,6 +17,7 @@ func TestEventAboutSaysWhatAnEventsAttributesSayInAFewWords(t *testing.T) {
 		{`{"identity_name":"watch","by":"admin"}`, "watch · by admin"},
 		{`{"identity_name":"admin","by":"admin"}`, "admin"},
 		{`{"connector_type":"dexcom","records":12}`, "dexcom · 12 records"},
+		{`{"connector_type":"dexcom","records":1}`, "dexcom · 1 record"},
 		{`{"connector_type":"nightscout","from":1700000000000,"to":1700003600000,"records":0}`, "nightscout · 0 records"},
 		{`{"by":"admin","from":"mmol","to":"mgdl"}`, "by admin"},
 		{`{"reason":"first sync failed"}`, "first sync failed"},

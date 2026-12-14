@@ -108,6 +108,10 @@ func (ws *Websocket) broadcastChange(main, alarm *socketio.Namespace, event even
 // sendDataUpdate sends a changed record to the DataReceivers as a delta dataUpdate. As in Nightscout, a treatment
 // says whether it was updated or removed, and other removals are not sent.
 func (ws *Websocket) sendDataUpdate(main *socketio.Namespace, collection nsutils.Collection, record nsutils.Document, action events.Action) {
+	// A site whose only sockets are AAPS's, on /storage and /alarm, has no DataReceiver to make the record's fields for
+	if main.InRoom(dataReceivers) == 0 {
+		return
+	}
 	key, value, ok := clientData(collection, record)
 	if !ok || (action == events.Deleted && collection != nsutils.Treatments) {
 		return

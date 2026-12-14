@@ -865,7 +865,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - Events: "Resource high" when over, "Resource recovered" when back under.
 - When a check finds less than `DISK_REFUSE_FREE_MB` (256 MB) free on the DBs' disk, until one finds more:
   - The admin is paged (SMS) once, when it is first found.
-  - No site is created through `POST /site`: 507, `Full: the server's disk is nearly full`.
+  - No site is created through `POST /site` or `POST /api/v1/site`: 507, `Full: the server's disk is nearly full`.
   - Each site's writes that add data are refused, as for a site far over its storage limit, with the message
     `The server's disk is nearly full, so nothing more is stored until its admin frees space`, and its connectors
     store nothing. Deletes, settings and sign in still work.
@@ -893,7 +893,10 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - If a control admin turns public site creation off, the home page says so in place of the offer, and creation is
     refused.
 - A site never used is deleted after `DELETE_AFTER_INACTIVITY_MINS`.
-- API (`POST /site` with `Accept: application/json`):
+- API (`POST /api/v1/site` on the public host, or `POST /site` with `Accept: application/json`):
+  - `POST /api/v1/site` has the limits, the `timezone` and `language` query parameters, the statuses and the JSON
+    of `POST /site`.
+  - `POST /api/v1/site` always answers as to `Accept: application/json`, also for a form or a browser.
   - Returns the credentials, the site URL (`url`) and the phone's Nightscout URL (`pwd_ns_url`).
   - Every refusal is JSON with an `error` field:
 
@@ -992,12 +995,27 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 #### API docs
 
 - `/api-docs`, on every host, shows `/openapi.json` with Redoc in the site's colours:
-  - It shows only the Nightscout API (`/api/...`). The other endpoints are private and are not in the schema.
-  - Menu and search of all endpoints, grouped under Nightscout, named by their summaries.
+  - It shows only the `/api/...` endpoints: `POST /api/v1/site` and the Nightscout API. The paths with no version are
+    private and are not in the schema.
+  - Menu and search of all endpoints, grouped Site and Nightscout, named by their summaries.
   - For each: sign in method, parameters, body, responses and samples.
   - A schema download link. No images from other hosts.
-- Each endpoint's host on this server, in the docs and served schema, is the site's Nightscout host, for example
-  `https://{site_id}.ns.staging.nighttroop.nz`.
+- Each endpoint's host on this server, in the docs and served schema:
+
+  | Endpoints | Host |
+  |---|---|
+  | `POST /api/v1/site` | Public (`https://staging.nighttroop.nz`) |
+  | Nightscout API | `https://{site_id}.ns.staging.nighttroop.nz` |
+
+- API versions:
+  - A path under `/api/v1` on the public host is version 1 of the Nighttroop API. Its path, parameters and responses do
+    not change in a way that breaks a client.
+  - Version 1 has one endpoint, `POST /api/v1/site`. Each other `/api/v1` path on the public host is 404.
+  - The paths with no version are for the pages and can change. The pages do not call `/api/v1`.
+  - `/api/v1` on a site's Nightscout host is the Nightscout API only: `POST /api/v1/site` there creates no site.
+  - A site's host has no `/api/v1`: `POST /api/v1/site` there creates no site.
+  - Before the server is set up, `/api/v1` on the public host is 503, not a redirect to the setup page.
+  - The schema's description gives these rules.
 
 #### Layout
 
@@ -2043,6 +2061,7 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 
 - For each source: how and how often it synced; records got in total, from syncs, from backfills, in its last sync
   and in its backfill; recent events; the date its last backfill reached and how long ago ("-" before one).
+- A count of 1 says "1 record", not "1 records": the last sync, the last backfill, and an event's **Details**.
 - After each sync or backfill, new errors, stats and events show without a reload, with "● Live" next to the title.
   A form being edited does not change. Open histories stay open, also ones opened during the update.
 
@@ -2637,6 +2656,8 @@ registrations".
   - The site's client errors show a batch with documents left out.
   - A batch costs the same writes against the rate limits, with or without documents left out.
 - One object sent alone, not in an array, with a problem: refused.
+- A body that is not an object or an array (a string, a number): refused (400). Its log says the kind of value, never
+  the value.
 
 #### Authentication and permissions
 
@@ -4222,6 +4243,7 @@ device statuses harder:
   - An override over a week, or with no name.
   - Any other event type.
   - A site with no Loop, or no credential for it.
+- If Apple refuses the Loop's token as `BadDeviceToken` or `DeviceTokenNotForTopic`: 409, with what is probably wrong.
 
 #### FCM pushes
 

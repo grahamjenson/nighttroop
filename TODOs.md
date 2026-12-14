@@ -129,6 +129,11 @@
 
 ## Build these things
 
+1. API versions (`/api/v1`, `server/public_router.go`):
+    1. P3: Only `POST /api/v1/site` is in v1. Choose which of these get a v1 path: sign in and token; push
+       registrations, push devices, alarms and snooze (`docs/clients/t1dcarer.md` tells T1D Carer to call their
+       paths with no version); glucose and summary; site and identity settings
+
 1. Control pages:
     1. P3: Control Page to verify backup_key, and regenerate a backup_key
 
@@ -212,7 +217,6 @@
     1. P3: A registration that Apple refuses with `BadDeviceToken` or `DeviceTokenNotForTopic` is kept and is sent
        each alarm push, which Apple refuses again: stop its alarm pushes until it registers again or a test push passes,
        and tell its identity in the app or on the site, as only the Push Devices page shows its last error
-    1. P4: A Loop remote command to a token Apple refuses with `BadDeviceToken` answers 502, not a 4xx
     1. P4: An FCM push whose OAuth token request gets no answer from Google is not sent again, as
        `golang.org/x/oauth2` does not say why it failed
     1. P2: Check the expiry of an alarm push on a real iPhone and a real Android phone: turn the phone off, start an
