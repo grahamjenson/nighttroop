@@ -198,12 +198,10 @@ func (s *ConnectorSettingsCollection) GetRow(ctx context.Context, collectionTx *
 		return nil, apiutils.ErrBadBodyWithHint(i18n.NewError("errors.connectors.bad_type", i18n.Data{"Type": id}))
 	}
 
-	q, err := collectionTx.Control()
-	if err != nil {
-		return nil, err
-	}
-
-	model, err := q.GetConnector(ctx, controldb.GetConnectorParams{
+	// Read outside the transaction: a save reads the connector first, then resolves the host of the URL sent, and a
+	// transaction begun here would hold the control DB's write lock, which every site's writes wait for, for as long
+	// as that host's name server takes to answer
+	model, err := siteContext.ControlDB.Queries.GetConnector(ctx, controldb.GetConnectorParams{
 		Type:   sstype,
 		SiteID: siteContext.SiteID,
 	})
@@ -328,7 +326,7 @@ func cleanURLOrUsername(ctx context.Context, siteContext *httputils.SiteContext,
 	if sstype != consts.ConnectorTypeNightscout {
 		return &trimmed, nil
 	}
-	normalized, err := nsURLNormalizeValidate(&trimmed, siteContext.Config)
+	normalized, err := nsURLNormalizeValidate(ctx, &trimmed, siteContext.Config)
 	if err != nil {
 		// Neither the log nor the error, which is recorded, has the URL, which can hold a login or token
 		slog.ErrorContext(ctx, "Failed to normalize and validate Nightscout URL", "error", err)
@@ -387,7 +385,7 @@ func connectorWriteError(err error) error {
 	return apiutils.ErrBadBody
 }
 
-func nsURLNormalizeValidate(rawUrl *string, config *config.ServerConfig) (*string, error) {
+func nsURLNormalizeValidate(ctx context.Context, rawUrl *string, config *config.ServerConfig) (*string, error) {
 	if rawUrl == nil {
 		return nil, fmt.Errorf("URL is nil")
 	}
@@ -418,7 +416,7 @@ func nsURLNormalizeValidate(rawUrl *string, config *config.ServerConfig) (*strin
 		problems = append(problems, "Nightscout URL cannot have query parameters.")
 	}
 
-	err = httputils.IsNightscoutURLBlocked(host, config)
+	err = httputils.IsNightscoutURLBlocked(ctx, host, config)
 	if err != nil {
 		problems = append(problems, "Nightscout URL is blocked: "+err.Error())
 	}
