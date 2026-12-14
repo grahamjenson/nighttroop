@@ -992,16 +992,12 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 #### API docs
 
 - `/api-docs`, on every host, shows `/openapi.json` with Redoc in the site's colours:
-  - Menu and search of all endpoints, grouped Site, Data, Settings and Nightscout, named by their summaries.
+  - It shows only the Nightscout API (`/api/...`). The other endpoints are private and are not in the schema.
+  - Menu and search of all endpoints, grouped under Nightscout, named by their summaries.
   - For each: sign in method, parameters, body, responses and samples.
   - A schema download link. No images from other hosts.
-- Each endpoint's host on this server, in the docs and served schema:
-
-  | Endpoints | Host |
-  |---|---|
-  | `POST /site` | Public (`https://staging.nighttroop.nz`) |
-  | Nightscout API | `https://{site_id}.ns.staging.nighttroop.nz` |
-  | All others | `https://{site_id}.staging.nighttroop.nz` |
+- Each endpoint's host on this server, in the docs and served schema, is the site's Nightscout host, for example
+  `https://{site_id}.ns.staging.nighttroop.nz`.
 
 #### Layout
 
@@ -3273,8 +3269,6 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
 
 - Every site page is also a JSON API (with the JWT from sign in).
 - The Go client `clients/nighttroop`, generated from the OpenAPI schema, can:
-  - Create a site, sign in and read the summary.
-  - List, read, add, edit and delete glucose readings, insulin doses and food intakes.
   - Call every Nightscout API v1, v2 and v3 endpoint on the site's Nightscout host, with a device's Nightscout token
     or its JWT.
 
@@ -4140,7 +4134,7 @@ device statuses harder:
   control site can run that for one site.
 - "Download Data" downloads `<site>-<date>.zip`, with a DB snapshot `<site>-<date>.sqlite`.
 - A site has only a few downloads a minute.
-- The JSON API (in `openapi.json`) gives the same storage, in `result`:
+- The JSON API gives the same storage, in `result`:
   - `GET /usage`: `size_kb`, `limit_kb` and `tables`.
   - Each table has `name`, `bytes` and `records`, the largest first, as last measured.
   - If the server cannot measure the tables, `tables` is empty.
