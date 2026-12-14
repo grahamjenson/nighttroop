@@ -30,6 +30,16 @@ func orNil[V, T any](v *V, as func(*V) T) *T {
 type FlexibleFloat64 float64
 
 func (f *FlexibleFloat64) UnmarshalJSON(data []byte) error {
+	// A number, as nearly every value sent is, is read as it is, with no decoder made for it: a loop's device status
+	// has a number for each 5 minutes of each of its predictions. It is read as the decoder below reads it.
+	if len(data) > 0 && (data[0] == '-' || data[0] >= '0' && data[0] <= '9') {
+		asFloat, err := strconv.ParseFloat(string(data), 64)
+		if err != nil {
+			return typeError(data, reflect.TypeFor[float64]())
+		}
+		*f = FlexibleFloat64(asFloat)
+		return nil
+	}
 	var v any
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
