@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"nighttroop.t1d.nz/data/retention"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/models/controlmodels"
 	"nighttroop.t1d.nz/models/publicmodels"
@@ -419,6 +420,7 @@ templ SitePage(page *controlmodels.SitePage) {
 			@backupVersions(site, page.BackupVersions)
 		}
 		@dbSize(site, page.Tables)
+		@controlSettings(site)
 		<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
 			@stat.Tile("control--site--last-seen", i18n.T(ctx, "control.site.last_seen"), display.Ago(ctx, site.LastSeenAt, time.Now()), icon.Eye)
 			@stat.Tile("control--site--last-write", i18n.T(ctx, "control.site.last_write"), display.Ago(ctx, site.LastWriteAt, time.Now()), icon.PenLine)
@@ -451,7 +453,107 @@ templ SitePage(page *controlmodels.SitePage) {
 
 // dbSize is the site's DB size panel, as its admins see it on My Account too
 templ dbSize(site *controlmodels.Site, tables []*controlmodels.SiteTable) {
-	@dbsize.Panel("control--site", site.EstimatedDbSizeKb, site.MaxDbSizeKbLimit, tables)
+	@dbsize.Panel("control--site", site.EstimatedDbSizeKb, &site.MaxDbSizeKb, tables)
+}
+
+// controlSettings are the site's control settings, which only a control admin sets and the site's admins see: its DB
+// size limit and its hot days, each with its value in effect and whether that is the server's default or set for this
+// site. An admin types another value, or empties the box for the server's default, which Use default does, and is
+// asked to confirm with what the change does (ControlSettingsConfirm). A read only identity sees the values alone.
+templ controlSettings(site *controlmodels.Site) {
+	{{ cfg, set := serverConfig(ctx), site.ControlSettings }}
+	@card.Card(card.Props{ID: "control--site--control-settings", Title: i18n.T(ctx, "control.site.control_settings.title"), Note: i18n.T(ctx, "control.site.control_settings.intro")}) {
+		<form
+			if httputils.IsControlAdmin(ctx) {
+				hx-post={ "/sites/" + site.ID + "/control-settings/confirm" }
+				hx-target="#modal-container"
+				hx-swap="innerHTML"
+				hx-status:4xx="target:#toaster swap:beforeend"
+				hx-status:5xx="target:#toaster swap:beforeend"
+			}
+		>
+			<div class="divide-y divide-gray-200">
+				@controlSetting("control--site--max-db-size", i18n.T(ctx, "control.site.control_settings.max_db_size"), i18n.T(ctx, "control.site.control_settings.max_db_size_intro"),
+					sizeOf(set.MaxDBSizeKB()), "MB", set.MaxDbSizeKb != nil) {
+					@input.Input(input.Props{ID: "control--site--max-db-size--input", Name: "max_db_size_mb", Type: input.TypeNumber, Value: mbOf(set.MaxDbSizeKb),
+						Placeholder: mbOf(new(controldb.DefaultMaxDBSizeKB)),
+						Attributes:  templ.Attributes{"min": mbOf(new(controldb.MinMaxDBSizeKB)), "max": mbOf(new(controldb.MaxMaxDBSizeKB)), "step": "any", "aria-label": i18n.T(ctx, "control.site.control_settings.max_db_size_mb")}})
+				}
+				@controlSetting("control--site--hot-days", i18n.T(ctx, "control.site.control_settings.hot_days"), i18n.T(ctx, "control.site.control_settings.hot_days_intro"),
+					i18n.N(ctx, "control.site.control_settings.days", set.HotDays(cfg), i18n.Data{"Count": set.HotDays(cfg)}), i18n.T(ctx, "control.site.control_settings.days_unit"), set.RetentionHotDays != nil) {
+					@input.Input(input.Props{ID: "control--site--hot-days--input", Name: "retention_hot_days", Type: input.TypeNumber, Value: daysOf(set.RetentionHotDays),
+						Placeholder: daysOf(new(controldb.ControlSettings{}.HotDays(cfg))),
+						Attributes:  templ.Attributes{"min": strconv.Itoa(retention.MinHotDays), "max": strconv.Itoa(controldb.MaxRetentionHotDays), "step": "1", "aria-label": i18n.T(ctx, "control.site.control_settings.hot_days")}})
+				}
+			</div>
+			if httputils.IsControlAdmin(ctx) {
+				<div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+					<p class="text-xs text-gray-500">{ i18n.T(ctx, "control.site.control_settings.empty_is_default") }</p>
+					@button.Button(button.Props{ID: "control--site--control-settings--save", Type: button.TypeSubmit}) {
+						{ i18n.T(ctx, "control.site.control_settings.save") }
+					}
+				</div>
+			}
+		</form>
+	}
+}
+
+// controlSetting is one control setting, a row: its name and what it does, then its value in effect, whether that is
+// the server's default or set for this site, and for an admin the box to set it in, with the unit typed in it
+templ controlSetting(id, title, description, value, unit string, set bool) {
+	<div id={ id } class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3 first:pt-0">
+		<div class="min-w-64 flex-1">
+			<div class="text-sm font-semibold text-gray-900">{ title }</div>
+			<p class="mt-1 text-sm text-gray-500">{ description }</p>
+		</div>
+		<div class="flex flex-wrap items-center gap-2">
+			<span id={ id + "--value" } class="text-sm font-semibold tabular-nums">{ value }</span>
+			if set {
+				@badge.Badge(badge.Props{ID: id + "--set", Variant: badge.VariantPrimary}) {
+					{ i18n.T(ctx, "control.site.control_settings.set_for_site") }
+				}
+			} else {
+				@badge.Badge(badge.Props{ID: id + "--default", Variant: badge.VariantNeutral}) {
+					{ i18n.T(ctx, "control.site.control_settings.server_default") }
+				}
+			}
+			if httputils.IsControlAdmin(ctx) {
+				<div class="w-24">
+					{ children... }
+				</div>
+				<span class="text-xs text-gray-500">{ unit }</span>
+				if set {
+					// Empties the box, which is the server's default once saved
+					<button id={ id + "--clear" } type="button" class="cursor-pointer text-sm font-medium underline" onclick="this.parentElement.querySelector('input').value = ''">
+						{ i18n.T(ctx, "control.site.control_settings.use_default") }
+					</button>
+				}
+			}
+		</div>
+	</div>
+}
+
+// ControlSettingsConfirm asks the admin to confirm the control settings checked for the site, in the confirm dialog,
+// with what each change does (controlSettingsConfirm), and sets them when the admin continues
+templ ControlSettingsConfirm(site *controlmodels.Site, set controldb.ControlSettings) {
+	<form
+		id="control--site--control-settings--confirm"
+		hx-post={ "/sites/" + site.ID + "/control-settings" }
+		hx-trigger="load"
+		hx-target="#main-content"
+		hx-swap="innerHTML"
+		hx-confirm={ controlSettingsConfirm(ctx, site, set) }
+		hx-status:4xx="target:#toaster swap:beforeend"
+		hx-status:5xx="target:#toaster swap:beforeend"
+	>
+		<input type="hidden" name="max_db_size_mb" value={ mbOf(set.MaxDbSizeKb) }/>
+		<input type="hidden" name="retention_hot_days" value={ daysOf(set.RetentionHotDays) }/>
+	</form>
+}
+
+// ControlSettingsSaved shows the site's page again, with a toast saying its control settings are saved
+templ ControlSettingsSaved(site *controlmodels.Site) {
+	@siteChanged(site, i18n.T(ctx, "control.site.control_settings.saved"))
 }
 
 // siteActions are a list of what can be done to the site, each saying what it does with its button at its right. For an

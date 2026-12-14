@@ -63,11 +63,11 @@ func withColdDays(ctx context.Context, siteContext *httputils.SiteContext, serie
 			}
 		}
 	}
-	cfg := siteContext.Config
-	if cfg == nil || !cfg.RetentionDeleteRows {
+	hot, deletes := siteContext.HotSince(now)
+	if !deletes {
 		return nil, nil
 	}
-	if to = min(to, retention.HotSince(now, cfg.RetentionHotDays).UnixMilli()); from >= to {
+	if to = min(to, hot.UnixMilli()); from >= to {
 		return nil, nil
 	}
 	readings, err := db.ColdGlucoseReadings(ctx, q, from, to, reviewRows*12, true, func(int64, float64) bool { return true })

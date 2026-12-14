@@ -1,0 +1,137 @@
+INCLUDE steps/new_site_admin.steps
+ASSERT_PATH /
+
+// The site's admin sees, on Usage, what the server's operator sets for the site: the server's defaults, with nothing to
+// change them by
+GOTO {{ .site_url }}/usage
+ASSERT_STATUS 200
+ASSERT_VISIBLE #site--usage--control-settings >> text=Set by the server's operator
+ASSERT_VISIBLE #site--usage--control-settings >> text=The site cannot change them.
+ASSERT_VISIBLE #site--usage--limit >> text="20.0 MB"
+ASSERT_VISIBLE #site--usage--hot-days >> text="31 days"
+ASSERT_COUNT #site--usage--control-settings input 0
+ASSERT_COUNT #site--usage--control-settings button 0
+SCREENSHOT site_usage_defaults
+
+// A control admin opens the site's page: its control settings are the server's defaults
+GOTO {{ .control_url }}/login
+ASSERT_STATUS 200
+INPUT #control--login--name admin
+INPUT #control--login--password password
+TYPE #control--login--otp-1 123123
+ASSERT_VISIBLE #control--nav--logo
+GOTO {{ .control_url }}/sites/{{ .create_new_site.site_subdomain }}
+ASSERT_STATUS 200
+ASSERT_VISIBLE #control--site--control-settings >> text=Control Settings
+ASSERT_VISIBLE #control--site--max-db-size--value >> text="20.0 MB"
+ASSERT_VISIBLE #control--site--max-db-size--default >> text=Server default
+ASSERT_VISIBLE #control--site--hot-days--value >> text="31 days"
+ASSERT_VISIBLE #control--site--hot-days--default >> text=Server default
+ASSERT_VISIBLE #control--site--max-db-size--input[placeholder="20"]
+ASSERT_VISIBLE #control--site--hot-days--input[placeholder="31"]
+ASSERT_NOT_VISIBLE #control--site--hot-days--clear
+SCREENSHOT control_settings
+
+// A value outside its bounds is not sent by the browser
+INPUT #control--site--hot-days--input 2
+CLICK #control--site--control-settings--save
+ASSERT_VISIBLE #control--site--hot-days--input:invalid
+ASSERT_NOT_VISIBLE #confirm--message
+
+// Fewer hot days and a higher limit: Save asks first, and warns of what each does. Cancel changes nothing.
+INPUT #control--site--hot-days--input 7
+INPUT #control--site--max-db-size--input 40
+CLICK #control--site--control-settings--save
+ASSERT_VISIBLE #confirm--message >> text=Change the control settings of site {{ .create_new_site.site_subdomain }}?
+ASSERT_VISIBLE #confirm--message >> text=Hot days: 31 to 7. Unless RETENTION_DELETE_ROWS is false, the next packaging run deletes this site's records older than 7 days. Their days stay readable from cold days. More hot days later do not bring the records back.
+ASSERT_VISIBLE #confirm--message >> text=DB size limit: 20.0 MB to 40.0 MB. The site can use more of the server's disk: up to 160.0 MB before the server refuses its writes.
+ASSERT_NOT_VISIBLE #confirm--message >> text=The site keeps more records
+ASSERT_NOT_VISIBLE #confirm--message >> text=over its limit
+SCREENSHOT control_settings_confirm_fewer_days
+CLICK #confirm--cancel
+ASSERT_NOT_VISIBLE #confirm--message
+ASSERT_VISIBLE #control--site--hot-days--default
+GOTO {{ .control_url }}/sites/{{ .create_new_site.site_subdomain }}
+ASSERT_VISIBLE #control--site--hot-days--value >> text="31 days"
+ASSERT_VISIBLE #control--site--max-db-size--value >> text="20.0 MB"
+
+// Continue sets them: each is now set for this site
+INPUT #control--site--hot-days--input 7
+INPUT #control--site--max-db-size--input 40
+CLICK #control--site--control-settings--save
+ASSERT_VISIBLE #confirm--message >> text=Hot days: 31 to 7.
+CLICK #confirm--ok
+ASSERT_TEXT_VISIBLE The site's control settings are saved.
+ASSERT_VISIBLE #control--site--hot-days--value >> text="7 days"
+ASSERT_VISIBLE #control--site--hot-days--set >> text=Set for this site
+ASSERT_VISIBLE #control--site--max-db-size--value >> text="40.0 MB"
+ASSERT_VISIBLE #control--site--max-db-size--set >> text=Set for this site
+ASSERT_VISIBLE #control--site--db-limit >> text=of its 40.00 MB limit
+ASSERT_VISIBLE #control--site--hot-days--input[value="7"]
+ASSERT_VISIBLE #control--site--max-db-size--input[value="40"]
+SCREENSHOT control_settings_set
+// It is an event of the site, with who changed it
+ASSERT_VISIBLE #control--site--events--table >> text=Control settings set
+
+// The site's admin sees the new values
+GOTO {{ .site_url }}/usage
+ASSERT_STATUS 200
+ASSERT_VISIBLE #site--usage--limit >> text="40.0 MB"
+ASSERT_VISIBLE #site--usage--hot-days >> text="7 days"
+ASSERT_VISIBLE #site--usage--db-limit >> text=of its 40.00 MB limit
+SCREENSHOT site_usage_set
+// The data pages say that only the last 7 days are listed
+GOTO {{ .site_url }}/data/glucose
+ASSERT_STATUS 200
+ASSERT_TEXT_VISIBLE 7 days
+
+// More hot days, and a lower limit that the site's small DB is still under: the warnings are of those changes. (The
+// warning of a limit under the site's size is in TestControlAdminSetsASitesControlSettings.)
+GOTO {{ .control_url }}/sites/{{ .create_new_site.site_subdomain }}
+ASSERT_STATUS 200
+INPUT #control--site--hot-days--input 14
+INPUT #control--site--max-db-size--input 1
+CLICK #control--site--control-settings--save
+ASSERT_VISIBLE #confirm--message >> text=Hot days: 7 to 14. The site keeps more records, so its DB grows. Days whose records are already deleted stay cold days.
+ASSERT_VISIBLE #confirm--message >> text=DB size limit: 40.0 MB to 1.0 MB. The site is over its limit sooner. Over 4 times the limit (4.0 MB) the server refuses the writes that add data.
+ASSERT_NOT_VISIBLE #confirm--message >> text=deletes this site's records
+ASSERT_NOT_VISIBLE #confirm--message >> text=at once
+SCREENSHOT control_settings_confirm_more_days
+CLICK #confirm--ok
+ASSERT_TEXT_VISIBLE The site's control settings are saved.
+ASSERT_VISIBLE #control--site--hot-days--value >> text="14 days"
+ASSERT_VISIBLE #control--site--max-db-size--value >> text="1.0 MB"
+ASSERT_NOT_VISIBLE #control--site--over-limit
+
+// Use default empties a box. Saved, the site has the server's defaults again.
+GOTO {{ .control_url }}/sites/{{ .create_new_site.site_subdomain }}
+ASSERT_STATUS 200
+CLICK #control--site--hot-days--clear
+CLICK #control--site--max-db-size--clear
+CLICK #control--site--control-settings--save
+ASSERT_VISIBLE #confirm--message >> text=Hot days: 14 to 31.
+ASSERT_VISIBLE #confirm--message >> text=DB size limit: 1.0 MB to 20.0 MB.
+CLICK #confirm--ok
+ASSERT_TEXT_VISIBLE The site's control settings are saved.
+ASSERT_VISIBLE #control--site--hot-days--value >> text="31 days"
+ASSERT_VISIBLE #control--site--hot-days--default
+ASSERT_VISIBLE #control--site--max-db-size--value >> text="20.0 MB"
+ASSERT_VISIBLE #control--site--max-db-size--default
+// Saving what is in effect says that nothing changes
+CLICK #control--site--control-settings--save
+ASSERT_VISIBLE #confirm--message >> text=No value in effect changes.
+CLICK #confirm--cancel
+
+// On a phone the card fits the window, which is tall enough for the whole page, so fitting it checks only its width
+WINDOW 390x3800
+GOTO {{ .control_url }}/sites/{{ .create_new_site.site_subdomain }}
+ASSERT_STATUS 200
+ASSERT_VISIBLE #control--site--control-settings--save
+ASSERT_FITS
+SCREENSHOT control_settings_phone
+WINDOW 390x1600
+GOTO {{ .site_url }}/usage
+ASSERT_STATUS 200
+ASSERT_VISIBLE #site--usage--hot-days
+ASSERT_FITS
+SCREENSHOT site_usage_phone

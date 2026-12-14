@@ -41,11 +41,11 @@ func (db *ControlDB) PackageSite(ctx context.Context, subdomain string) (*int64,
 // a site was last packaged in packagedAt when that is longer ago, 0 for all of it. It thins harder the device reports
 // of a site far over its DB size limit. It goes on past a site it cannot package, returning each one's error.
 func (db *ControlDB) PackageSites(ctx context.Context, sites []*SiteDB, packagedAt map[string]int64) error {
-	limits, err := db.Queries.GetSiteDBSizeLimits(ctx)
+	limits, err := db.Queries.GetSiteControlSettings(ctx)
 	errs := []error{err}
 	limitsKB := map[string]int64{}
 	for _, limit := range limits {
-		limitsKB[limit.ID] = *limit.MaxDbSizeKbLimit
+		limitsKB[limit.ID] = (&controldb.Site{ControlSettingsJson: limit.ControlSettingsJson}).MaxDBSizeKB()
 	}
 	for _, site := range sites {
 		siteCtx := aslog.WithSite(ctx, site.Subdomain)

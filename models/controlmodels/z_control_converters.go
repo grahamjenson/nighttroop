@@ -398,51 +398,49 @@ func SiteFromDB(source *controldb.Site) *Site {
 		var controlmodelsSite Site
 		controlmodelsSite.ID = (*source).ID
 		controlmodelsSite.State = (*source).State
-		if (*source).MaxDbSizeKbLimit != nil {
-			xint64 := *(*source).MaxDbSizeKbLimit
-			controlmodelsSite.MaxDbSizeKbLimit = &xint64
-		}
+		controlmodelsSite.ControlSettings = siteControlSettings((*source))
+		controlmodelsSite.MaxDbSizeKb = siteMaxDBSizeKB((*source))
 		if (*source).EstimatedDbSizeKb != nil {
-			xint642 := *(*source).EstimatedDbSizeKb
-			controlmodelsSite.EstimatedDbSizeKb = &xint642
+			xint64 := *(*source).EstimatedDbSizeKb
+			controlmodelsSite.EstimatedDbSizeKb = &xint64
 		}
 		controlmodelsSite.AbuseScore = (*source).AbuseScore
 		controlmodelsSite.CreatedAt = (*source).CreatedAt
 		if (*source).LastSeenAt != nil {
-			xint643 := *(*source).LastSeenAt
-			controlmodelsSite.LastSeenAt = &xint643
+			xint642 := *(*source).LastSeenAt
+			controlmodelsSite.LastSeenAt = &xint642
 		}
 		if (*source).LastWriteAt != nil {
-			xint644 := *(*source).LastWriteAt
-			controlmodelsSite.LastWriteAt = &xint644
+			xint643 := *(*source).LastWriteAt
+			controlmodelsSite.LastWriteAt = &xint643
 		}
 		if (*source).DisabledAt != nil {
-			xint645 := *(*source).DisabledAt
-			controlmodelsSite.DisabledAt = &xint645
+			xint644 := *(*source).DisabledAt
+			controlmodelsSite.DisabledAt = &xint644
 		}
 		if (*source).ArchivedAt != nil {
-			xint646 := *(*source).ArchivedAt
-			controlmodelsSite.ArchivedAt = &xint646
+			xint645 := *(*source).ArchivedAt
+			controlmodelsSite.ArchivedAt = &xint645
 		}
 		if (*source).DeletedAt != nil {
-			xint647 := *(*source).DeletedAt
-			controlmodelsSite.DeletedAt = &xint647
+			xint646 := *(*source).DeletedAt
+			controlmodelsSite.DeletedAt = &xint646
 		}
 		if (*source).EmailVerifiedAt != nil {
-			xint648 := *(*source).EmailVerifiedAt
-			controlmodelsSite.EmailVerifiedAt = &xint648
+			xint647 := *(*source).EmailVerifiedAt
+			controlmodelsSite.EmailVerifiedAt = &xint647
 		}
 		if (*source).BackedUpAt != nil {
-			xint649 := *(*source).BackedUpAt
-			controlmodelsSite.BackedUpAt = &xint649
+			xint648 := *(*source).BackedUpAt
+			controlmodelsSite.BackedUpAt = &xint648
 		}
 		if (*source).BackupSizeKb != nil {
-			xint6410 := *(*source).BackupSizeKb
-			controlmodelsSite.BackupSizeKb = &xint6410
+			xint649 := *(*source).BackupSizeKb
+			controlmodelsSite.BackupSizeKb = &xint649
 		}
 		if (*source).BackupUploadedAt != nil {
-			xint6411 := *(*source).BackupUploadedAt
-			controlmodelsSite.BackupUploadedAt = &xint6411
+			xint6410 := *(*source).BackupUploadedAt
+			controlmodelsSite.BackupUploadedAt = &xint6410
 		}
 		pControlmodelsSite = &controlmodelsSite
 	}

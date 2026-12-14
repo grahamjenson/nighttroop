@@ -23,8 +23,8 @@ const dayMs = int64(24 * time.Hour / time.Millisecond)
 // kind of data as a series. A site never packaged has all its days packaged.
 //
 // Glucose: each day that ended, the newest CGM reading of the best source in each 5 minutes. When the server deletes
-// rows (RETENTION_DELETE_ROWS), the CGM readings older than its hot days are then deleted, but only those their cold
-// day has.
+// rows (RETENTION_DELETE_ROWS), the CGM readings older than the site's hot days (controldb.ControlSettings.HotSince:
+// the site's own, or RETENTION_HOT_DAYS) are then deleted, but only those their cold day has.
 //
 // Events (what a person did: a meal, a dose, a meter's reading, a note, a target, a switch): each day that ended, as
 // one list, see packageEventsDay.
@@ -38,7 +38,11 @@ const dayMs = int64(24 * time.Hour / time.Millisecond)
 // See docs/retention.md for the other tables and the summaries.
 func (db *ControlDB) packageDays(ctx context.Context, site *SiteDB, since int64, now time.Time) error {
 	q, today := site.Queries(), now.UTC().Truncate(24*time.Hour)
-	hot := retention.HotSince(now, db.ServerConfig.RetentionHotDays)
+	model, err := db.Queries.GetSiteInAnyState(ctx, controldb.GetSiteInAnyStateParams{ID: site.Subdomain})
+	if err != nil {
+		return fmt.Errorf("cannot package site %s: %w", site.Subdomain, err)
+	}
+	hot := model.HotSince(now, db.ServerConfig)
 	if packaged, err := q.HasColdDays(ctx); err != nil {
 		return fmt.Errorf("cannot package site %s: %w", site.Subdomain, err)
 	} else if !packaged {
@@ -84,7 +88,7 @@ func (db *ControlDB) packageDays(ctx context.Context, site *SiteDB, since int64,
 			return err
 		}
 	}
-	if err := db.packageTreatmentDays(ctx, site, since, now, stale); err != nil {
+	if err := db.packageTreatmentDays(ctx, site, model, since, now, stale); err != nil {
 		return fmt.Errorf("cannot package the treatments of site %s: %w", site.Subdomain, err)
 	}
 	if err := q.ClearStaleColdDays(ctx, sitedb.ClearStaleColdDaysParams{FromDate: staleFrom}); err != nil {
@@ -135,9 +139,9 @@ var PackagedSettle = 24 * time.Hour
 // a day is never packaged again, as its rows are not all there. A row written for it later stays a row.
 //
 // A series with no value in a day is written only to empty a day that had some.
-func (db *ControlDB) packageTreatmentDays(ctx context.Context, site *SiteDB, since int64, now time.Time, stale []int64) error {
+func (db *ControlDB) packageTreatmentDays(ctx context.Context, site *SiteDB, model *controldb.Site, since int64, now time.Time, stale []int64) error {
 	q, today := site.Queries(), now.UTC().Truncate(24*time.Hour)
-	hot, settled := retention.HotSince(now, db.ServerConfig.RetentionHotDays).UnixMilli(), now.Add(-PackagedSettle).UnixMilli()
+	hot, settled := model.HotSince(now, db.ServerConfig).UnixMilli(), now.Add(-PackagedSettle).UnixMilli()
 	days, err := q.EventDaysWrittenSince(ctx, sitedb.EventDaysWrittenSinceParams{Since: since, Before: today.UnixMilli()})
 	if err != nil {
 		return err
@@ -149,12 +153,6 @@ func (db *ControlDB) packageTreatmentDays(ctx context.Context, site *SiteDB, sin
 	for _, day := range append(treatmentDays, stale...) {
 		if !slices.Contains(days, day) {
 			days = append(days, day)
-		}
-	}
-	var model *controldb.Site
-	if TreatmentDaySeries != nil {
-		if model, err = db.Queries.GetSiteInAnyState(ctx, controldb.GetSiteInAnyStateParams{ID: site.Subdomain}); err != nil {
-			return err
 		}
 	}
 	// The days with a row written, which are packaged though they have no event and no series: the last days that

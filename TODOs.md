@@ -111,7 +111,11 @@
        uploaded again
     1. P2: Page when a background job stops or fails again and again: only Job Stats shows it
     1. P3: Restore a record a person deleted by mistake, while its row is kept
-    1. P3: A page to change a site's DB size limit (`max_db_size_kb_limit`), which nothing sets
+    1. P4: More control settings of a site (`sites.control_settings_json`): its rate limits, and its most identities
+       and devices
+    1. P4: `RETENTION_DELETE_ROWS` for one site, as a control setting, if an operator needs it
+    1. P3: A larger `RETENTION_HOT_DAYS` leaves the days whose rows are deleted not read: keep the start of the hot
+       days, as a larger number of hot days of one site does (`retention_cold_before`)
     1. P3: Run `govulncheck` in CI, and propose dependency and base image updates
     1. P3: Measure a restore of many large sites from a real S3 store
     1. P3: A deleted site keeps its connectors, with their encrypted credentials, and its email in the control DB

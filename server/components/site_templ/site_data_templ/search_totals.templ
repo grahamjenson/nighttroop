@@ -49,10 +49,13 @@ templ searchTotals(id, noun string, packaged bool) {
 	}
 }
 
-// hotDays is how many days of records the server keeps as rows, which the data pages list, or 0 when it keeps them all
+// hotDays is how many days of records the server keeps as rows for the site, which the data pages list, or 0 when it
+// keeps them all
 func hotDays(ctx context.Context) int {
-	if siteContext := httputils.GetSiteContext(ctx); siteContext != nil && siteContext.Config != nil && siteContext.Config.RetentionDeleteRows {
-		return siteContext.Config.RetentionHotDays
+	if siteContext := httputils.GetSiteContext(ctx); siteContext != nil {
+		if hot, deletes := siteContext.HotSince(time.Now()); deletes {
+			return int(time.Now().UTC().Truncate(24*time.Hour).Sub(hot).Hours() / 24)
+		}
 	}
 	return 0
 }

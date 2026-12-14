@@ -204,8 +204,8 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getSiteConnectorFailuresStmt, err = db.PrepareContext(ctx, getSiteConnectorFailures); err != nil {
 		return nil, fmt.Errorf("error preparing query GetSiteConnectorFailures: %w", err)
 	}
-	if q.getSiteDBSizeLimitsStmt, err = db.PrepareContext(ctx, getSiteDBSizeLimits); err != nil {
-		return nil, fmt.Errorf("error preparing query GetSiteDBSizeLimits: %w", err)
+	if q.getSiteControlSettingsStmt, err = db.PrepareContext(ctx, getSiteControlSettings); err != nil {
+		return nil, fmt.Errorf("error preparing query GetSiteControlSettings: %w", err)
 	}
 	if q.getSiteEmailsStmt, err = db.PrepareContext(ctx, getSiteEmails); err != nil {
 		return nil, fmt.Errorf("error preparing query GetSiteEmails: %w", err)
@@ -365,6 +365,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.updateSiteBackedUpStmt, err = db.PrepareContext(ctx, updateSiteBackedUp); err != nil {
 		return nil, fmt.Errorf("error preparing query UpdateSiteBackedUp: %w", err)
+	}
+	if q.updateSiteControlSettingsStmt, err = db.PrepareContext(ctx, updateSiteControlSettings); err != nil {
+		return nil, fmt.Errorf("error preparing query UpdateSiteControlSettings: %w", err)
 	}
 	if q.updateSiteDBSizeStmt, err = db.PrepareContext(ctx, updateSiteDBSize); err != nil {
 		return nil, fmt.Errorf("error preparing query UpdateSiteDBSize: %w", err)
@@ -716,9 +719,9 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing getSiteConnectorFailuresStmt: %w", cerr)
 		}
 	}
-	if q.getSiteDBSizeLimitsStmt != nil {
-		if cerr := q.getSiteDBSizeLimitsStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing getSiteDBSizeLimitsStmt: %w", cerr)
+	if q.getSiteControlSettingsStmt != nil {
+		if cerr := q.getSiteControlSettingsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getSiteControlSettingsStmt: %w", cerr)
 		}
 	}
 	if q.getSiteEmailsStmt != nil {
@@ -986,6 +989,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing updateSiteBackedUpStmt: %w", cerr)
 		}
 	}
+	if q.updateSiteControlSettingsStmt != nil {
+		if cerr := q.updateSiteControlSettingsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing updateSiteControlSettingsStmt: %w", cerr)
+		}
+	}
 	if q.updateSiteDBSizeStmt != nil {
 		if cerr := q.updateSiteDBSizeStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing updateSiteDBSizeStmt: %w", cerr)
@@ -1160,7 +1168,7 @@ type Queries struct {
 	getServerSettingsStmt                   *sql.Stmt
 	getSiteStmt                             *sql.Stmt
 	getSiteConnectorFailuresStmt            *sql.Stmt
-	getSiteDBSizeLimitsStmt                 *sql.Stmt
+	getSiteControlSettingsStmt              *sql.Stmt
 	getSiteEmailsStmt                       *sql.Stmt
 	getSiteIDsWithAlarmsStmt                *sql.Stmt
 	getSiteIdentityStmt                     *sql.Stmt
@@ -1214,6 +1222,7 @@ type Queries struct {
 	updateReplicaKeySetStmt                 *sql.Stmt
 	updateSiteAbuseScoreStmt                *sql.Stmt
 	updateSiteBackedUpStmt                  *sql.Stmt
+	updateSiteControlSettingsStmt           *sql.Stmt
 	updateSiteDBSizeStmt                    *sql.Stmt
 	updateSiteDateFlagsStmt                 *sql.Stmt
 	updateSiteEmailStmt                     *sql.Stmt
@@ -1295,7 +1304,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getServerSettingsStmt:                   q.getServerSettingsStmt,
 		getSiteStmt:                             q.getSiteStmt,
 		getSiteConnectorFailuresStmt:            q.getSiteConnectorFailuresStmt,
-		getSiteDBSizeLimitsStmt:                 q.getSiteDBSizeLimitsStmt,
+		getSiteControlSettingsStmt:              q.getSiteControlSettingsStmt,
 		getSiteEmailsStmt:                       q.getSiteEmailsStmt,
 		getSiteIDsWithAlarmsStmt:                q.getSiteIDsWithAlarmsStmt,
 		getSiteIdentityStmt:                     q.getSiteIdentityStmt,
@@ -1349,6 +1358,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		updateReplicaKeySetStmt:                 q.updateReplicaKeySetStmt,
 		updateSiteAbuseScoreStmt:                q.updateSiteAbuseScoreStmt,
 		updateSiteBackedUpStmt:                  q.updateSiteBackedUpStmt,
+		updateSiteControlSettingsStmt:           q.updateSiteControlSettingsStmt,
 		updateSiteDBSizeStmt:                    q.updateSiteDBSizeStmt,
 		updateSiteDateFlagsStmt:                 q.updateSiteDateFlagsStmt,
 		updateSiteEmailStmt:                     q.updateSiteEmailStmt,

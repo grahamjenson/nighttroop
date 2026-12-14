@@ -6,6 +6,7 @@ import (
 	"nighttroop.t1d.nz/server/components/dbsize"
 	"nighttroop.t1d.nz/server/components/heading"
 	"nighttroop.t1d.nz/server/components/ui/button"
+	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/i18n"
 )
 
@@ -24,9 +25,24 @@ templ Usage(storage templ.Component) {
 }
 
 // UsageStorage is the site's DB size against its limit and where its data builds up, by table, as the control site
-// shows it
-templ UsageStorage(sizeKB, limitKB *int64, tables []*controlmodels.SiteTable) {
+// shows it, then what the server's operator sets for the site, which the site cannot change: its DB size limit and
+// its hot days
+templ UsageStorage(usage *controlmodels.SiteUsage) {
 	<section id="site--usage--storage" class="space-y-3">
-		@dbsize.Panel("site--usage", sizeKB, limitKB, tables)
+		@dbsize.Panel("site--usage", usage.SizeKB, usage.LimitKB, usage.Tables)
+		@card.Card(card.Props{ID: "site--usage--control-settings", Title: i18n.T(ctx, "site.settings.usage.control_settings"), Note: i18n.T(ctx, "site.settings.usage.control_settings_note")}) {
+			<dl class="grid gap-3 text-sm sm:grid-cols-2">
+				if usage.LimitKB != nil {
+					<div>
+						<dt class="text-gray-500">{ i18n.T(ctx, "site.settings.usage.limit") }</dt>
+						<dd id="site--usage--limit" class="font-semibold tabular-nums">{ display.Bytes(float64(*usage.LimitKB) * 1024) }</dd>
+					</div>
+				}
+				<div>
+					<dt class="text-gray-500">{ i18n.T(ctx, "site.settings.usage.hot_days") }</dt>
+					<dd id="site--usage--hot-days" class="font-semibold tabular-nums">{ i18n.N(ctx, "site.settings.usage.days", usage.RetentionHotDays, i18n.Data{"Count": usage.RetentionHotDays}) }</dd>
+				</div>
+			</dl>
+		}
 	</section>
 }

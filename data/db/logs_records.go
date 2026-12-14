@@ -167,6 +167,12 @@ func (l *LogsDB) KeySetPromotedEvent(ctx context.Context, by string, from string
 	l.event(ctx, "", events.KeySetPromoted, SiteTimezoneChangedAttributes{By: by, From: from, To: to})
 }
 
+// SiteControlSettingsChangedEvent records by, a control identity, changing a site's control settings, from one
+// sites.control_settings_json to another
+func (l *LogsDB) SiteControlSettingsChangedEvent(ctx context.Context, siteID string, by string, from string, to string) {
+	l.event(ctx, siteID, events.SiteControlSettingsChanged, SiteTimezoneChangedAttributes{By: by, From: from, To: to})
+}
+
 // KeySetMigratedEvent records a move of the stored secrets to the primary generation of keys ending: the control
 // identity who started it, the generations it moved from and to, and how many it moved, an event of no one site
 func (l *LogsDB) KeySetMigratedEvent(ctx context.Context, migration security.KeyMigration) {

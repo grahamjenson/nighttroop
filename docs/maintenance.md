@@ -223,7 +223,8 @@ Each 3 months, prove that the backups restore. Steps 2 to 7 only read the bucket
 
 ### Site size levels
 
-The limit is 20 MB (20480 KB, `max_db_size_kb_limit` in the control DB). A looping site is about 14 MB after 1 year
+The limit is 20 MB (20480 KB) unless a control admin set another limit for the site, on the site's page of the
+control site (`max_db_size_kb` in `sites.control_settings_json` of the control DB). A looping site is about 14 MB after 1 year
 ([docs/retention.md](retention.md#size-of-a-site)). The site's admin sees what the site holds on its **Usage** page.
 
 | DB size | Server | Person sees |

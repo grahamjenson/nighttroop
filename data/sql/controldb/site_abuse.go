@@ -22,9 +22,9 @@ func (s *Site) WritesRefused() bool {
 	return s.overSize(WritesRefusedSizeFactor)
 }
 
-// overSize is whether the site's DB is over factor times its size limit, false if either is not known
+// overSize is whether the site's DB is over factor times its size limit, false if its size is not known
 func (s *Site) overSize(factor int64) bool {
-	return s.EstimatedDbSizeKb != nil && s.MaxDbSizeKbLimit != nil && *s.EstimatedDbSizeKb > factor*(*s.MaxDbSizeKbLimit)
+	return s.EstimatedDbSizeKb != nil && *s.EstimatedDbSizeKb > factor*s.MaxDBSizeKB()
 }
 
 // AbuseLevel is how much a site may abuse the server, from its abuse score. It is only shown to control admins for now:

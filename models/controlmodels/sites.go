@@ -10,7 +10,10 @@ import (
 type Site struct {
 	ID                string `json:"id"`
 	State             string `json:"state"`
-	MaxDbSizeKbLimit  *int64 `json:"max_db_size_kb_limit"`
+	// ControlSettings are what a control admin set for the site, each null when not set, which is the server's
+	// default: for retention_hot_days, RETENTION_HOT_DAYS. MaxDbSizeKb is its DB size limit in effect.
+	ControlSettings controldb.ControlSettings `json:"control_settings"`
+	MaxDbSizeKb     int64                     `json:"max_db_size_kb"`
 	EstimatedDbSizeKb *int64 `json:"estimated_db_size_kb"`
 	// AbuseScore is how much the site may abuse the server, from 0 to 1, as the resource check last scored it
 	AbuseScore float64 `json:"abuse_score"`
@@ -47,7 +50,7 @@ func (s *Site) Inactive(days int, now time.Time) bool {
 // Oversized is whether the site's DB, while it is kept here, is over its size limit, so it can be packaged
 func (s *Site) Oversized() bool {
 	kept := s.State == "live" || s.State == "disabled"
-	return kept && s.EstimatedDbSizeKb != nil && s.MaxDbSizeKbLimit != nil && *s.EstimatedDbSizeKb > *s.MaxDbSizeKbLimit
+	return kept && s.EstimatedDbSizeKb != nil && *s.EstimatedDbSizeKb > s.MaxDbSizeKb
 }
 
 // AbuseLevel is the level of the site's abuse score

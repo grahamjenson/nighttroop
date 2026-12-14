@@ -58,7 +58,9 @@ H Accept: application/json
 ASSERT_STATUS 200
 ASSERT_EQUALS "live" "@result.state"
 // A new site's DB may grow to 20 MB, in KB
-ASSERT_EQUALS 20480 "@result.max_db_size_kb_limit"
+ASSERT_EQUALS 20480 "@result.max_db_size_kb"
+ASSERT_EQUALS null "@result.control_settings.max_db_size_kb"
+ASSERT_EQUALS null "@result.control_settings.retention_hot_days"
 
 NAME get_unknown_site
 GET http://control.localhost/sites/not-a-site
