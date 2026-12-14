@@ -595,7 +595,7 @@ func CreateSiteInfo(newsite publicmodels.NewSiteInfo) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = icon.CircleCheck(icon.Props{Class: "size-7 text-green-600"}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = icon.CircleCheck(icon.Props{Class: "size-7 text-green-700"}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

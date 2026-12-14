@@ -151,7 +151,7 @@ templ CreateSiteInfo(newsite publicmodels.NewSiteInfo) {
 	<div class="public--compact w-full max-w-2xl mx-auto text-left space-y-4">
 		<header id="public--site-info--heading" class="text-center">
 			<p class="inline-flex items-center gap-2 text-2xl font-bold text-slate-900">
-				@icon.CircleCheck(icon.Props{Class: "size-7 text-green-600"})
+				@icon.CircleCheck(icon.Props{Class: "size-7 text-green-700"})
 				// A recovery leaves the phone's credentials as they were, so it has no Nightscout token
 				if newsite.PwdNSToken != "" {
 					{ i18n.T(ctx, "public.site_info.ready_title") }
