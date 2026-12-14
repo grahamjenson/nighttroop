@@ -35,6 +35,8 @@ INPUT #public--recover--backup-key {{ printf " %s " .backup_key }}
 CLICK #public--recover--submit
 ASSERT_STATUS 200
 ASSERT_PATH /welcome
+// It says the site is recovered, not that a new one is ready
+ASSERT_TEXT_VISIBLE Your site is recovered
 ASSERT_TEXT_VISIBLE Save your credentials somewhere safe
 // The recovery removed the admin's passkeys, so this browser can add one here, as a new site's can
 ASSERT_VISIBLE #public--passkey-login-button
