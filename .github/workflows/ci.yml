@@ -121,14 +121,16 @@ jobs:
         run: go test -count=1 ./...
 
       # Once the tests pass, a pull request is shown the screenshots its description lists under ## Screenshots, in a
-      # comment, from the pr-<number> branch of the screenshots repo. A pull request from a fork has no secrets to push
-      # them with, so it is not. The description goes in as an env, never into the script.
+      # comment, from the pr-<number> branch of the screenshots repo, beside the same screenshots taken on the base
+      # commit. A pull request from a fork has no secrets to push them with, so it is not. The description goes in as an
+      # env, never into the script.
       - name: Show the pull request its screenshots
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
           SCREENSHOTS_TOKEN: ${{ secrets.SCREENSHOTS_TOKEN }}
         run: cmd/pr_screenshots.sh
