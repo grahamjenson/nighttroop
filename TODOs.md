@@ -194,7 +194,6 @@
 
 
 1. Push notifications (the control DB's `push_credentials` and `push_registrations`):
-    1. P3: Add push credentials and registrations to `clients/nighttroop/openapi.json` and its client
     1. P3: A sound for each alarm. T1D Carer and LoopFollow need Apple's critical alerts entitlement, or the critical
        alarm pushes do not sound in silent mode
     1. P2: Check the alarm pushes on a real iPhone and a real Android phone: a critical and a time-sensitive alarm in
