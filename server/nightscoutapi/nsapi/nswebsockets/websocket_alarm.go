@@ -135,6 +135,9 @@ var treatmentLines = [][3]string{{"glucose", "BG", ""}, {"reason", "Reason", ""}
 // sendTreatmentNotification sends a new treatment to the site's /alarm sockets as Nightscout's treatment notify does,
 // when it is recent and not an announcement: an info notification titled with its event type, saying what it was
 func sendTreatmentNotification(namespace *socketio.Namespace, record nsutils.Document) {
+	if namespace.InRoom(announcementRoom) == 0 {
+		return
+	}
 	fields := record.Fields(false)
 	eventType, _ := fields["eventType"].(string)
 	ago := time.Since(time.UnixMilli(record.OccurredAt()))

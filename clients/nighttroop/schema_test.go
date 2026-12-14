@@ -35,10 +35,11 @@ func TestOpenAPIOn(t *testing.T) {
 			require.NoError(t, json.Unmarshal(served, &s))
 
 			require.Equal(t, tt.site, s.Servers[0].URL, "an endpoint with no servers of its own is on a site's host")
-			require.Equal(t, tt.public, s.Paths["/site"].Servers[0].URL)
+			require.Equal(t, tt.public, s.Paths["/api/v1/site"].Servers[0].URL)
 			require.Empty(t, s.Paths["/login"].Servers)
 			for path, item := range s.Paths {
-				if strings.HasPrefix(path, "/api/") {
+				// Nighttroop's own v1 is on the public host; every other /api/ path is Nightscout's
+				if strings.HasPrefix(path, "/api/") && path != "/api/v1/site" {
 					require.Len(t, item.Servers, 1, path)
 					require.Equal(t, tt.nightscout, item.Servers[0].URL, path)
 				}

@@ -1,0 +1,62 @@
+# A Nightscout ack snoozes only the alarms that alert as it comes, up to its level. So an ack of a high does not
+# silence the urgent low, or the low, that starts within its silence time: a person who acks what they hear has not
+# been told of what they do not.
+# The ack is of the identity of the API's token, pwd_phone, and snoozes from the real time, so the clock starts at it
+START NOW
+SET pwd_phone alarm_urgent_low_enabled true
+SET pwd_phone alarm_low_enabled true
+SET pwd_phone alarm_low_minutes 0
+SET pwd_phone alarm_high_enabled true
+SET pwd_phone alarm_high_minutes 0
+
+# An ack with no alarm alerting snoozes nothing
+GLUCOSE 100
+CHECK
+ASSERT_NOTHING_SENT
+ACK urgent
+ASSERT_SNOOZED pwd_phone
+# Nothing was snoozed, so there is nothing to check
+CHECK
+ASSERT_NOTHING_SENT
+
+# The high alerts, and its ack snoozes it at once, with no new reading: only the high
+WAIT 5m
+GLUCOSE 300
+CHECK
+ASSERT_SENT pwd_phone high started
+ASSERT_ALERTING pwd_phone high
+ACK warn
+ASSERT_SNOOZED pwd_phone high
+CHECK
+ASSERT_NOT_SENT pwd_phone
+ASSERT_ALERTING pwd_phone
+ASSERT_MACHINES pwd_phone high snoozed
+
+# The urgent low starts within the high's silence time, and notifies at once, as the high clears
+WAIT 5m
+GLUCOSE 50
+CHECK
+ASSERT_SENT pwd_phone urgent_low started, high cleared
+ASSERT_ALERTING pwd_phone urgent_low
+
+# An ack at the warn level does not snooze the urgent low, nor the low it quiets
+ACK warn
+ASSERT_SNOOZED pwd_phone high
+CHECK
+ASSERT_NOTHING_SENT
+ASSERT_MACHINES pwd_phone high inactive, pwd_phone low quiet, pwd_phone urgent_low alerting
+
+# An ack at the urgent level snoozes it at once
+ACK urgent
+ASSERT_SNOOZED pwd_phone high, urgent_low
+CHECK
+ASSERT_NOT_SENT pwd_phone
+ASSERT_ALERTING pwd_phone
+ASSERT_MACHINES pwd_phone high inactive, pwd_phone low quiet, pwd_phone urgent_low snoozed
+
+# The low, which was quiet and not alerting as the urgent low was acked, notifies as the urgent low ends
+WAIT 5m
+GLUCOSE 65
+CHECK
+ASSERT_SENT pwd_phone urgent_low cleared, low started
+ASSERT_ALERTING pwd_phone low

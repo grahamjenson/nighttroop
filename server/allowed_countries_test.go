@@ -40,6 +40,7 @@ func TestAllowedCountries(t *testing.T) {
 
 	limited := []struct{ method, url string }{
 		{"POST", "http://localhost/site"},
+		{"POST", "http://localhost/api/v1/site"},
 		{"POST", "http://localhost/recover"},
 		{"POST", siteURL + "/login"},
 		{"POST", siteURL + "/login/totp"},

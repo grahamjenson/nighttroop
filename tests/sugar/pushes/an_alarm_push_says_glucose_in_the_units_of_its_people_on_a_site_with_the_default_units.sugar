@@ -1,0 +1,28 @@
+# The push of an alarm says its glucose in the units of the people who read it. A device added for a client that
+# must have mg/dL (T1D Carer) has mg/dL as its own units, which no person chose, so its pushes are in the site's
+# units. An identity with no such client, a person or a device added as Other, keeps the units it has of its own. The
+# start, the repeat and the clear of an alarm are said in the same units.
+
+# A T1D Carer device, pushed in mmol/L
+IDENTITY carer device_read_write t1dcarer
+SET carer units mg/dL
+SET carer alarm_urgent_low_enabled true
+REGISTER carer t1dcarer carer_phone
+PUSH_CREDENTIAL
+
+GLUCOSE 40
+CHECK
+ASSERT_PUSH carer_phone critical #1 Urgent low: Glucose 2.2 mmol/L. The alarm started on <site>.
+
+WAIT 5m
+CHECK ALL
+ASSERT_PUSH carer_phone critical #1 Urgent low: Glucose 2.2 mmol/L. The alarm is still active on <site>.
+
+WAIT 1m
+GLUCOSE 110
+CHECK
+ASSERT_PUSH carer_phone passive #1 Urgent low cleared: Glucose 6.1 mmol/L. The alarm cleared on <site>.
+
+# Each device was pushed the start, the repeat and the clear, one time each
+ASSERT_PUSHED carer_phone Urgent low, Urgent low, Urgent low cleared
+ASSERT_NOTHING_PUSHED

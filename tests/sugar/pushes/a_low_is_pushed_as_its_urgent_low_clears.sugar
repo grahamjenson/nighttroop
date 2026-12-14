@@ -1,0 +1,25 @@
+# An urgent low that improves to a low is pushed "cleared", and then the low, which was quiet behind it, though the
+# low notified inside its repeat: the newest push is the alarm that alerts
+SET admin alarm_urgent_low_enabled true
+SET admin alarm_low_enabled true
+SET admin alarm_low_minutes 0
+PUSH_CREDENTIAL
+REGISTER admin t1dcarer phone
+# Loop, which shows no alarm, and an identity with no alarm on are pushed nothing
+REGISTER admin loop loop_phone
+REGISTER pwd_phone t1dcarer other_phone
+
+GLUCOSE 70
+CHECK
+ASSERT_PUSHED phone Low
+WAIT 5m
+GLUCOSE 50
+CHECK
+ASSERT_PUSHED phone Urgent low
+WAIT 5m
+GLUCOSE 60
+CHECK
+ASSERT_ALERTING admin low
+ASSERT_PUSHED phone Urgent low cleared, Low
+ASSERT_PUSH phone critical #1 Low: Glucose 3.3 mmol/L. The alarm is still active on <site>.
+ASSERT_NOTHING_PUSHED

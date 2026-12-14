@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws/retry"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/utils/config"
 )
@@ -93,6 +95,11 @@ func lockServers(t *testing.T, n int) (*lockS3, []*S3Client) {
 		clients[i] = NewS3Client(&config.ServerConfig{S3URL: server.URL, S3Bucket: "bucket", HostName: "nighttroop.test",
 			S3AccessKeyID: "key", S3AccessSecretKey: "secret"})
 		clients[i].ServerConfig.Status.S3Working = true
+		// The SDK waits up to 20 seconds before it sends a request that failed again: here at most a millisecond, so
+		// a test of a fault does not wait for it
+		clients[i].s3 = s3.New(clients[i].s3.Options(), func(o *s3.Options) {
+			o.Retryer = retry.AddWithMaxBackoffDelay(o.Retryer, time.Millisecond)
+		})
 		t.Cleanup(clients[i].Unlock)
 	}
 	return fake, clients

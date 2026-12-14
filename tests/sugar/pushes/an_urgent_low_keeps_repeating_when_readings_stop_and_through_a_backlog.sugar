@@ -1,0 +1,140 @@
+# An urgent low that started on a reading of now keeps repeating when the readings stop, as the uploader of a child
+# who is low can stop: it does not go quiet. A backlog that then arrives does not clear it at an old reading over the
+# urgent low, and it stays active at the low reading of now, with no "cleared" and no new start. A repeat says how old
+# the reading is.
+SET admin alarm_urgent_low_enabled true
+PUSH_CREDENTIAL
+REGISTER admin t1dcarer phone
+# Loop, which shows no alarm, and an identity with no alarm on are pushed nothing
+REGISTER admin loop loop_phone
+REGISTER pwd_phone t1dcarer other_phone
+
+GLUCOSE 45
+CHECK
+ASSERT_PUSHED phone Urgent low
+ASSERT_PUSH phone critical #1 Urgent low: Glucose 2.5 mmol/L. The alarm started on <site>.
+
+# The readings stop: the alarm repeats each 5 minutes, checked each minute. Each repeat says the reading, and how old
+# it is once it is too old to be glucose now.
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_PUSHED phone Urgent low
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_PUSHED phone Urgent low
+ASSERT_PUSH phone critical #1 Urgent low: Glucose 2.5 mmol/L. The alarm is still active on <site>.
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_PUSHED phone Urgent low
+ASSERT_PUSH phone critical #1 Urgent low: Glucose 2.5 mmol/L, 15 minutes ago. The alarm is still active on <site>.
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_PUSHED phone Urgent low
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_PUSHED phone Urgent low
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_PUSHED phone Urgent low
+ASSERT_PUSH phone critical #1 Urgent low: Glucose 2.5 mmol/L, 30 minutes ago. The alarm is still active on <site>.
+ASSERT_MACHINES admin urgent_low alerting
+
+# 32 minutes after the reading its uploader is back: glucose was over the urgent low, and is under it now
+WAIT 2m
+GLUCOSE 80 AGO 27m
+CHECK
+ASSERT_NOTHING_PUSHED
+GLUCOSE 90 AGO 22m
+CHECK
+ASSERT_NOTHING_PUSHED
+GLUCOSE 70 AGO 17m
+CHECK
+ASSERT_NOTHING_PUSHED
+GLUCOSE 48 AGO 1m
+CHECK
+ASSERT_NOTHING_PUSHED
+ASSERT_MACHINES admin urgent_low alerting
+
+# Its next repeat is 5 minutes after its last
+WAIT 3m
+CHECK ALL
+ASSERT_PUSHED phone Urgent low
+
+# A reading from before the 4 hours that a check reads is only known to be older than them
+WAIT 5h
+CHECK ALL
+ASSERT_PUSHED phone Urgent low
+ASSERT_PUSH phone critical #1 Urgent low: Glucose 2.7 mmol/L, more than 240 minutes ago. The alarm is still active on <site>.
+ASSERT_NOTHING_PUSHED

@@ -134,7 +134,8 @@ func readDocuments(r *http.Request) ([]any, bool, *nsutils.HTTPError) {
 	case []any:
 		return typed, true, nil
 	}
-	slog.InfoContext(r.Context(), "Collection Create JSON type error", "type", body)
+	// Only what kind of value was sent: the value is the person's data, and as long as a body can be
+	slog.InfoContext(r.Context(), "Collection Create JSON type error", "type", fmt.Sprintf("%T", body))
 	return nil, false, nsutils.BadDataBodyError
 }
 

@@ -1,0 +1,38 @@
+# An urgent low that clears and starts again inside its repeat is pushed as it starts again, as a critical alert with
+# a collapse ID of its own: the last push of an alerting alarm is never "cleared". It then repeats from when it started
+# again, not from its first start.
+SET admin alarm_urgent_low_enabled true
+PUSH_CREDENTIAL
+REGISTER admin t1dcarer phone
+# Loop, which shows no alarm, and an identity with no alarm on are pushed nothing
+REGISTER admin loop loop_phone
+REGISTER pwd_phone t1dcarer other_phone
+
+GLUCOSE 50
+CHECK
+ASSERT_PUSHED phone Urgent low
+ASSERT_PUSH phone critical #1 Urgent low: Glucose 2.8 mmol/L. The alarm started on <site>.
+
+# One reading over the urgent low
+WAIT 1m
+GLUCOSE 70
+CHECK
+ASSERT_PUSHED phone Urgent low cleared
+ASSERT_PUSH phone passive #1 Urgent low cleared: Glucose 3.9 mmol/L. The alarm cleared on <site>.
+
+# And under it again, 2 minutes after it started
+WAIT 1m
+GLUCOSE 45
+CHECK
+ASSERT_ALERTING admin urgent_low
+ASSERT_PUSHED phone Urgent low
+ASSERT_PUSH phone critical #2 Urgent low: Glucose 2.5 mmol/L. The alarm started on <site>.
+
+WAIT 4m
+CHECK ALL
+ASSERT_NOTHING_PUSHED
+WAIT 1m
+CHECK ALL
+ASSERT_PUSHED phone Urgent low
+ASSERT_PUSH phone critical #2 Urgent low: Glucose 2.5 mmol/L. The alarm is still active on <site>.
+ASSERT_NOTHING_PUSHED

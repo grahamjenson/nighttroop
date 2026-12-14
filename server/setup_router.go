@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"nighttroop.t1d.nz/data/db"
@@ -32,7 +33,8 @@ func serveSetup(w http.ResponseWriter, r *http.Request, config *config.ServerCon
 		setup.ServeHTTP(w, r)
 	case routeTarget == RouteTargetPublic && (r.URL.Path == "/health" || r.URL.Path == "/ready"):
 		public.ServeHTTP(w, r)
-	case httputils.GetAcceptType(r) == httputils.AcceptTypeJSON:
+	// The public host's /api/v1 is always JSON's answer, as it is once the server is set up
+	case httputils.GetAcceptType(r) == httputils.AcceptTypeJSON || routeTarget == RouteTargetPublic && strings.HasPrefix(r.URL.Path, publicV1+"/"):
 		http.Error(w, "Nighttroop is not set up yet", http.StatusServiceUnavailable)
 	default:
 		http.Redirect(w, r, config.SetupURL(), http.StatusSeeOther)

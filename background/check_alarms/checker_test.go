@@ -86,155 +86,6 @@ func notified(kind alarms.Kind, alarm alarms.Type, at time.Time) []alarms.Notifi
 	return []alarms.Notification{{Type: alarm, Kind: kind, At: at.UnixMilli()}}
 }
 
-func TestEachIdentityIsCheckedOnNewReadingsAndPeriodically(t *testing.T) {
-	r := newRig(t)
-	ctx := t.Context()
-	// The site turns on the urgent low, and one of its identities turns it off for itself
-	require.NoError(t, r.control.UpdateSiteSettings(ctx, controldb.UpdateSiteSettingsParams{ID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
-	identities := r.identities()
-	require.Len(t, identities, 3, "a site starts with three identities")
-	off := identities[0]
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(ctx, controldb.UpdateSiteIdentitySettingsParams{ID: off.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(false)}}})}))
-	on := []int64{identities[1].ID, identities[2].ID}
-
-	// Nothing is sent before there is a reading under it
-	require.Empty(t, r.check(true))
-	r.reading(100)
-	require.Empty(t, r.check(false))
-
-	// A reading under it starts it for the identities it is on for, on the check of changed sites
-	r.now = r.now.Add(5 * time.Minute)
-	r.reading(50)
-	sent := r.check(false)
-	require.Len(t, sent, 2)
-	for _, id := range on {
-		require.Equal(t, alarms.Checked{IdentityID: id, Notifications: notified(alarms.Started, alarms.UrgentLow, r.now),
-			Alerting: []alarms.Type{alarms.UrgentLow}}, sent[id])
-	}
-	require.Empty(t, r.check(false), "a site whose readings did not change is not checked again")
-
-	// The periodic check repeats it without a new reading, once its repeat is due
-	r.now = r.now.Add(4 * time.Minute)
-	require.Empty(t, r.check(true), "nothing changed, so nothing is sent")
-	r.now = r.now.Add(time.Minute)
-	sent = r.check(true)
-	require.Len(t, sent, 2)
-	require.Equal(t, notified(alarms.Repeated, alarms.UrgentLow, r.now), sent[on[0]].Notifications)
-
-	// A reading over it clears it, and its machine stays, inactive
-	r.now = r.now.Add(time.Minute)
-	r.reading(100)
-	sent = r.check(false)
-	require.Len(t, sent, 2)
-	require.Equal(t, alarms.Checked{IdentityID: on[1], Notifications: notified(alarms.Cleared, alarms.UrgentLow, r.now),
-		WasAlerting: []alarms.Type{alarms.UrgentLow}}, sent[on[1]])
-	require.ElementsMatch(t, []string{fmt.Sprint(on[0], " urgent_low inactive"), fmt.Sprint(on[1], " urgent_low inactive")}, r.machines())
-}
-
-func TestNoDataStartsOnThePeriodicCheck(t *testing.T) {
-	r := newRig(t)
-	identity := r.identities()[0]
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{NoData: settings.TimedAlarm{Enabled: new(true), Minutes: new(int64(20))}}})}))
-	r.reading(100)
-	require.Empty(t, r.check(false))
-
-	r.now = r.now.Add(20 * time.Minute)
-	require.Empty(t, r.check(false), "no reading changed")
-	sent := r.check(true)
-	require.Equal(t, map[int64]alarms.Checked{identity.ID: {IdentityID: identity.ID, Notifications: notified(alarms.Started, alarms.NoData, r.now),
-		Alerting: []alarms.Type{alarms.NoData}}}, sent)
-}
-
-func TestTurningAlarmsOffClearsThem(t *testing.T) {
-	r := newRig(t)
-	ctx := t.Context()
-	identity := r.identities()[0]
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(ctx, controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
-	r.reading(50)
-	require.Len(t, r.check(false), 1)
-
-	// With every alarm off the site is no longer one with alarms, but its kept state has it checked once more
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(ctx, controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{})}))
-	sites, err := r.control.GetSiteIDsWithAlarms(ctx)
-	require.NoError(t, err)
-	require.NotContains(t, sites, r.site)
-	r.now = r.now.Add(time.Minute)
-	require.Equal(t, map[int64]alarms.Checked{identity.ID: {IdentityID: identity.ID, Notifications: notified(alarms.Cleared, alarms.UrgentLow, r.now),
-		WasAlerting: []alarms.Type{alarms.UrgentLow}}}, r.check(true))
-}
-
-func TestSitesWithoutAlarmsAreNotChecked(t *testing.T) {
-	r := newRig(t)
-	sites, err := r.control.GetSiteIDsWithAlarms(t.Context())
-	require.NoError(t, err)
-	require.NotContains(t, sites, r.site)
-	r.reading(40)
-	require.Empty(t, r.check(false))
-	require.Empty(t, r.check(true))
-	require.Empty(t, r.machines())
-}
-
-func TestALowWaitsFromTheLastReadingAtOrOverIt(t *testing.T) {
-	r := newRig(t)
-	ctx := t.Context()
-	require.NoError(t, r.control.UpdateSiteSettings(ctx, controldb.UpdateSiteSettingsParams{ID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{Low: settings.TimedAlarm{Enabled: new(true), Minutes: new(int64(5))}}, Range: settings.GlucoseRange{LowMgdl: new(int64(72))}})}))
-	r.reading(100)
-	r.now = r.now.Add(3 * time.Minute)
-	r.reading(70)
-	require.Empty(t, r.check(false), "a reading at or over it was 3 minutes ago")
-	r.now = r.now.Add(2 * time.Minute)
-	r.reading(70)
-	sent := r.check(false)
-	require.Len(t, sent, 3, "it is 5 minutes since a reading at or over it, for each of the site's identities")
-	require.Equal(t, notified(alarms.Started, alarms.Low, r.now), sent[r.identities()[0].ID].Notifications)
-}
-
-func TestDisabledIdentitiesAreNotChecked(t *testing.T) {
-	r := newRig(t)
-	ctx := t.Context()
-	require.NoError(t, r.control.UpdateSiteSettings(ctx, controldb.UpdateSiteSettingsParams{ID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
-	disabled := r.identities()[0]
-	require.NoError(t, r.control.UpdateSiteIdentityEnabled(ctx, controldb.UpdateSiteIdentityEnabledParams{SiteID: r.site, ID: disabled.ID, Enabled: false}))
-	r.reading(50)
-	sent := r.check(false)
-	require.Len(t, sent, 2)
-	require.NotContains(t, sent, disabled.ID)
-
-	// Another is turned off while its alarm is active, so its alarm goes to inactive on the periodic check, with no push
-	other := r.identities()[1].ID
-	require.NoError(t, r.control.UpdateSiteIdentityEnabled(ctx, controldb.UpdateSiteIdentityEnabledParams{SiteID: r.site, ID: other, Enabled: false}))
-	r.now = r.now.Add(time.Minute)
-	sent = r.check(true)
-	require.Equal(t, alarms.Checked{IdentityID: other, WasAlerting: []alarms.Type{alarms.UrgentLow}}, sent[other], "it is not notified")
-	require.Equal(t, []string{"urgent_low inactive off at 0 open", "urgent_low alerting rule at -1 lasted 1"}, r.transitions(other))
-}
-
-func TestASnoozeIsTheIdentitysOwn(t *testing.T) {
-	r := newRig(t)
-	require.NoError(t, r.control.UpdateSiteSettings(t.Context(), controldb.UpdateSiteSettingsParams{ID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
-	identities := r.identities()
-	snoozer, other := identities[0].ID, identities[1].ID
-	r.reading(50)
-	require.Len(t, r.check(false), 3)
-
-	// The snooze, written as the site and a socket's ack do, stops it alerting on the next check of changed sites
-	r.now = r.now.Add(time.Minute)
-	r.snooze(snoozer, alarms.UrgentLow, r.now.Add(30*time.Minute))
-	sent := r.check(false)
-	require.Equal(t, map[int64]alarms.Checked{snoozer: {IdentityID: snoozer, WasAlerting: []alarms.Type{alarms.UrgentLow}}}, sent,
-		"only the snoozer's alarm stops alerting")
-
-	// The others still repeat, and the snoozer's does not until its snooze ends
-	r.now = r.now.Add(4 * time.Minute)
-	sent = r.check(true)
-	require.Len(t, sent, 2)
-	require.NotContains(t, sent, snoozer)
-	require.Equal(t, notified(alarms.Repeated, alarms.UrgentLow, r.now), sent[other].Notifications)
-	r.now = r.now.Add(26 * time.Minute)
-	require.Equal(t, notified(alarms.Repeated, alarms.UrgentLow, r.now), r.check(true)[snoozer].Notifications)
-	require.Equal(t, []string{"urgent_low awake expired at 0 open", "urgent_low snoozed site at -30 lasted 30"}, r.snoozes(snoozer))
-}
-
 func TestAChangeIsCheckedAtOnce(t *testing.T) {
 	r := newRig(t)
 	require.NoError(t, r.control.UpdateSiteSettings(t.Context(), controldb.UpdateSiteSettingsParams{ID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
@@ -370,37 +221,6 @@ func TestEachChangeToAnActiveAlarmIsPublished(t *testing.T) {
 	require.Equal(t, []string{want, want}, attributes)
 }
 
-// No data stays on over a gap longer than the longest alarm, as the check reads the newest reading however old it is
-func TestNoDataLastsOverALongGap(t *testing.T) {
-	r := newRig(t)
-	identity := r.identities()[0]
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{NoData: settings.TimedAlarm{Enabled: new(true), Minutes: new(int64(20))}}})}))
-	r.reading(100)
-	r.check(false)
-	r.now = r.now.Add(20 * time.Minute)
-	require.Equal(t, notified(alarms.Started, alarms.NoData, r.now), r.check(true)[identity.ID].Notifications)
-
-	r.now = r.now.Add(3 * time.Hour)
-	sent := r.check(true)[identity.ID]
-	require.Equal(t, notified(alarms.Repeated, alarms.NoData, r.now), sent.Notifications)
-	require.Equal(t, []alarms.Type{alarms.NoData}, sent.Alerting)
-}
-
-// No data is measured from the newest CGM reading, so a meter reading long after it neither counts as data nor moves
-// the readings read back past the CGM's
-func TestNoDataIsMeasuredFromTheNewestCGMReading(t *testing.T) {
-	r := newRig(t)
-	identity := r.identities()[0]
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{NoData: settings.TimedAlarm{Enabled: new(true), Minutes: new(int64(20))}}})}))
-	r.reading(100)
-	r.now = r.now.Add(3 * time.Hour)
-	_, err := r.db.CreateGlucoseReading(t.Context(), sitedb.CreateGlucoseReadingParams{
-		ID: "meter", Mgdl: 110, ReadingType: "mbg", OccurredAt: r.now.UnixMilli(), CreatedByIdentityName: "test",
-	})
-	require.NoError(t, err)
-	require.Equal(t, notified(alarms.Started, alarms.NoData, r.now), r.check(true)[identity.ID].Notifications)
-}
-
 // A high lasting the longest an alarm can wait starts it, however many readings that is, as from several sources
 func TestALongHighAtManyReadingsAMinute(t *testing.T) {
 	r := newRig(t)
@@ -414,40 +234,6 @@ func TestALongHighAtManyReadingsAMinute(t *testing.T) {
 	}
 	r.now = r.now.Add(-6 * time.Second)
 	require.Equal(t, []alarms.Type{alarms.High}, r.check(false)[identity.ID].Alerting)
-}
-
-// status adds a device's status at the rig's time and publishes it, as the site's writes do
-func (r *rig) status(device string, battery float64, charging bool) {
-	row, err := r.db.CreateDeviceReport(context.Background(), sitedb.CreateDeviceReportParams{
-		ID: fmt.Sprint(device, r.now.UnixMilli()), CreatedByDeviceName: &device, DeviceBatteryPercent: &battery, IsDeviceCharging: &charging,
-		OccurredAt: r.now.UnixMilli(), CreatedByIdentityName: "test",
-	})
-	require.NoError(r.t, err)
-	r.checker.events.Publish(r.site, events.ModelChange(r.site, events.Created, row))
-}
-
-// A listed device's status under the battery percent starts the alarm on the check of changed sites, its charging
-// clears it, and its going quiet for the minutes starts it again on the periodic check
-func TestDeviceBatteryAlarm(t *testing.T) {
-	r := newRig(t)
-	identity := r.identities()[0]
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{DeviceBatteryLow: settings.BatteryAlarm{Enabled: new(true), Device: new("phone")}}})}))
-
-	r.status("other", 5, false)
-	require.Empty(t, r.check(false), "only the device chosen is checked")
-	r.status("phone", 50, false)
-	require.Empty(t, r.check(false))
-
-	r.now = r.now.Add(5 * time.Minute)
-	r.status("phone", 15, false)
-	require.Equal(t, notified(alarms.Started, alarms.DeviceBattery, r.now), r.check(false)[identity.ID].Notifications)
-
-	r.now = r.now.Add(time.Minute)
-	r.status("phone", 15, true)
-	require.Equal(t, notified(alarms.Cleared, alarms.DeviceBattery, r.now), r.check(false)[identity.ID].Notifications)
-
-	r.now = r.now.Add(30 * time.Minute)
-	require.Equal(t, notified(alarms.Started, alarms.DeviceBattery, r.now), r.check(true)[identity.ID].Notifications)
 }
 
 // A check that finds an alarm as the last check left it writes nothing: an alarm that stays active between its
@@ -519,68 +305,6 @@ func TestEachTransitionIsRecorded(t *testing.T) {
 	require.Equal(t, []string{"urgent_low snoozed site at -1 open"}, r.snoozes(identity))
 }
 
-// With wake when urgent on, the urgent low starting ends the snooze of the low, which is then quiet, not snoozed
-func TestWakeWhenUrgentEndsASnooze(t *testing.T) {
-	r := newRig(t)
-	identity := r.identities()[0].ID
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity, SiteID: r.site,
-		SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)},
-			Low: settings.TimedAlarm{Enabled: new(true), Minutes: new(int64(5))}, WakeUrgent: settings.Alarm{Enabled: new(true)}},
-			Range: settings.GlucoseRange{LowMgdl: new(int64(72))}})}))
-	r.reading(100)
-	r.now = r.now.Add(5 * time.Minute)
-	r.reading(70)
-	require.Equal(t, []alarms.Type{alarms.Low}, r.check(false)[identity].Alerting)
-	r.now = r.now.Add(time.Minute)
-	r.snooze(identity, alarms.Low, r.now.Add(time.Hour))
-	r.check(false)
-
-	r.now = r.now.Add(time.Minute)
-	r.reading(50)
-	require.Equal(t, []alarms.Type{alarms.UrgentLow}, r.check(false)[identity].Alerting)
-	require.Equal(t, []string{"low awake woken at 0 open", "low snoozed site at -1 lasted 1"}, r.snoozes(identity))
-	r.now = r.now.Add(time.Minute)
-	r.reading(65)
-	require.Equal(t, []alarms.Type{alarms.Low}, r.check(false)[identity].Alerting, "its snooze ended, so the low alerts")
-}
-
-// The machines are in the alarms DB, so a new checker, as after a restart, carries on from them: it does not start an
-// alarm again, and repeats it when its repeat is due
-func TestANewCheckerCarriesOnFromTheMachines(t *testing.T) {
-	r := newRig(t)
-	identity := r.identities()[0].ID
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
-	r.reading(50)
-	require.Len(t, r.check(false), 1)
-
-	controlDB := r.checker.controlDB
-	r.checker = NewChecker(r.cfg, controlDB)
-	r.checker.now = func() time.Time { return r.now }
-	r.now = r.now.Add(2 * time.Minute)
-	require.Empty(t, r.check(true))
-	r.now = r.now.Add(3 * time.Minute)
-	require.Equal(t, notified(alarms.Repeated, alarms.UrgentLow, r.now), r.check(true)[identity].Notifications)
-}
-
-// A site that is no longer live has its alarms moved to inactive by the periodic check, with no push, as the alarms DB
-// still has its machines though its site DB is not open
-func TestASiteNoLongerLiveHasItsAlarmsMovedToInactive(t *testing.T) {
-	r := newRig(t)
-	identity := r.identities()[0].ID
-	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
-	r.reading(50)
-	r.check(false)
-	require.Equal(t, []string{fmt.Sprint(identity, " urgent_low alerting")}, r.machines())
-
-	_, err := r.control.DisableSite(t.Context(), controldb.DisableSiteParams{ID: r.site})
-	require.NoError(t, err)
-	r.now = r.now.Add(time.Minute)
-	sent := r.check(true)
-	require.Equal(t, []string{fmt.Sprint(identity, " urgent_low inactive")}, r.machines())
-	require.Empty(t, sent[identity].Notifications, "a site that is not live pushes nothing")
-	require.Empty(t, r.check(true), "and is not checked again, as no machine of it is on")
-}
-
 // sitesWithUrgentLow are sites with the urgent low on, each with readings at 100 mg/dL from now back two hours
 func sitesWithUrgentLow(t testing.TB, controlDB *db.ControlDB, count int, now time.Time) []*db.SiteCreateResult {
 	var sites []*db.SiteCreateResult
@@ -637,32 +361,5 @@ func BenchmarkCheckAll(b *testing.B) {
 	require.NoError(b, checker.Check(context.Background(), true))
 	for b.Loop() {
 		require.NoError(b, checker.Check(context.Background(), true))
-	}
-}
-
-// A stored reading dated well ahead of now, 2 hours or 2 days, is not the site's current reading: a real low starts
-// the urgent low at its check, not when the time of that reading comes, and no data is measured from the real readings
-func TestAReadingDatedWellAheadHidesNoLowAndNoGap(t *testing.T) {
-	for _, ahead := range []time.Duration{2 * time.Hour, 48 * time.Hour} {
-		r := newRig(t)
-		identity := r.identities()[0]
-		require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{
-			UrgentLow: settings.Alarm{Enabled: new(true)}, NoData: settings.TimedAlarm{Enabled: new(true), Minutes: new(int64(20))}}})}))
-		r.reading(100)
-		_, err := r.db.CreateGlucoseReading(t.Context(), sitedb.CreateGlucoseReadingParams{
-			ID: "ahead", Mgdl: 120, ReadingType: "sgv", OccurredAt: r.now.Add(ahead).UnixMilli(), CreatedByIdentityName: "test",
-		})
-		require.NoError(t, err)
-		require.Empty(t, r.check(true), ahead)
-
-		// A low, checked a minute after it
-		r.now = r.now.Add(4 * time.Minute)
-		r.reading(50)
-		r.now = r.now.Add(time.Minute)
-		require.Equal(t, notified(alarms.Started, alarms.UrgentLow, r.now), r.check(false)[identity.ID].Notifications, ahead)
-
-		// The CGM stops: no data starts 20 minutes after its last reading
-		r.now = r.now.Add(19 * time.Minute)
-		require.Contains(t, r.check(true)[identity.ID].Notifications, notified(alarms.Started, alarms.NoData, r.now)[0], ahead)
 	}
 }

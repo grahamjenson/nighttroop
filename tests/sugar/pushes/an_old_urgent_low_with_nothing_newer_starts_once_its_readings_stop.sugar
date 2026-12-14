@@ -1,0 +1,39 @@
+# An uploader that sends an old urgent low and has no newer reading: the child can still be low, so the alarm starts,
+# but not at the check of the reading, which can be the first of a backlog. The site stays marked, so the checks of
+# each 5 seconds check it again, and the alarm starts once no reading arrived for 30 seconds.
+SET admin alarm_urgent_low_enabled true
+PUSH_CREDENTIAL
+REGISTER admin t1dcarer phone
+# Loop, which shows no alarm, and an identity with no alarm on are pushed nothing
+REGISTER admin loop loop_phone
+REGISTER pwd_phone t1dcarer other_phone
+
+GLUCOSE 100 AGO 30m
+GLUCOSE 45 AGO 20m
+CHECK
+ASSERT_NOT_SENT admin
+ASSERT_NOTHING_PUSHED
+
+WAIT 29s
+CHECK ALL
+CHECK
+ASSERT_NOT_SENT admin
+ASSERT_NOTHING_PUSHED
+ASSERT_TRANSITIONS admin
+
+# No event marked the site since the reading: the check that held it did
+WAIT 1s
+CHECK
+ASSERT_SENT admin urgent_low started
+ASSERT_PUSHED phone Urgent low
+# The push says how old the reading is, as it is too old to be glucose now
+ASSERT_PUSH phone critical #1 Urgent low: Glucose 2.5 mmol/L, 20 minutes ago. The alarm started on <site>.
+
+# It then repeats and clears as an alarm that started on a reading of now
+WAIT 5m
+CHECK ALL
+ASSERT_PUSHED phone Urgent low
+GLUCOSE 100
+CHECK
+ASSERT_PUSHED phone Urgent low cleared
+ASSERT_NOTHING_PUSHED

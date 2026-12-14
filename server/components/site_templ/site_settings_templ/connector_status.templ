@@ -92,7 +92,7 @@ templ connectorStatus(source *sitemodels.Connector, name string) {
 				}
 				@connectorStat(name, "last-records", i18n.T(ctx, "site.settings.connector_status.last_sync_pulled_in")) {
 					if source.LastSyncRecords != nil {
-						{ i18n.T(ctx, "site.settings.connector_status.records", i18n.Data{"Records": *source.LastSyncRecords}) }
+						{ i18n.N(ctx, "site.settings.connector_status.records", int(*source.LastSyncRecords), i18n.Data{"Records": *source.LastSyncRecords}) }
 					} else {
 						-
 					}
@@ -101,7 +101,7 @@ templ connectorStatus(source *sitemodels.Connector, name string) {
 					if source.TotalBackfills == 0 {
 						{ i18n.T(ctx, "site.settings.never") }
 					} else {
-						<span title={ formatIdentityDate(ctx, source.LastBackfillFinishedAt) }>{ display.Ago(ctx, source.LastBackfillFinishedAt, time.Now()) }</span>{ i18n.T(ctx, "site.settings.connector_status.backfill_records", i18n.Data{"Records": count(source.LastBackfillRecords), "Duration": display.Duration(ctx, count(source.LastBackfillDuration))}) }
+						<span title={ formatIdentityDate(ctx, source.LastBackfillFinishedAt) }>{ display.Ago(ctx, source.LastBackfillFinishedAt, time.Now()) }</span>{ i18n.N(ctx, "site.settings.connector_status.backfill_records", int(count(source.LastBackfillRecords)), i18n.Data{"Records": count(source.LastBackfillRecords), "Duration": display.Duration(ctx, count(source.LastBackfillDuration))}) }
 						if source.LastBackfillError != nil {
 							<span class="text-red-700">: { *source.LastBackfillError }</span>
 						}

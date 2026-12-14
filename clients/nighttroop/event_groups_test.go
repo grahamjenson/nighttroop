@@ -140,7 +140,7 @@ func signedInSite(t *testing.T) (*nighttroop.ClientWithResponses, nighttroop.Req
 
 	public, err := nighttroop.NewClientWithResponses("http://localhost", httpClient)
 	require.NoError(t, err)
-	created, err := public.CreateSiteWithResponse(ctx)
+	created, err := public.CreateSiteWithResponse(ctx, nil)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, created.StatusCode(), string(created.Body))
 	site, err := nighttroop.NewClientWithResponses("http://"+created.JSON200.SiteSubdomain+".localhost", httpClient)

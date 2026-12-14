@@ -197,9 +197,13 @@ site:
       in_a_row: "(the last {{.Failed}} in a row)"
       records_pulled_in: "Records pulled in"
       last_sync_pulled_in: "Last sync pulled in"
-      records: "{{.Records}} records"
+      records:
+        one: "{{.Records}} record"
+        other: "{{.Records}} records"
       last_backfill: "Last backfill"
-      backfill_records: ", {{.Records}} records in {{.Duration}}"
+      backfill_records:
+        one: ", {{.Records}} record in {{.Duration}}"
+        other: ", {{.Records}} records in {{.Duration}}"
       backfilled_back_to: "Backfilled back to"
       recent: "Recent events and errors"
       all_events: "All events"

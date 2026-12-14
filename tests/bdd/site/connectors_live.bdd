@@ -18,7 +18,7 @@ ASSERT_VISIBLE #site--settings--virtual-connector--status--last-success:has-text
 ASSERT_VISIBLE #site--settings--virtual-connector--status--totals:has-text("1 worked")
 // with the records it pulled in, in all and in its last sync
 ASSERT_VISIBLE #site--settings--virtual-connector--status--records >> text=/^[1-9][0-9]*$/
-ASSERT_VISIBLE #site--settings--virtual-connector--status--last-records >> text=/^[1-9][0-9]* records$/
+ASSERT_VISIBLE #site--settings--virtual-connector--status--last-records >> text=/^(1 record|[2-9] records|[1-9][0-9]+ records)$/
 
 // A history opened while the page is being read again, before what it reads lands, stays open as a backfill finishes,
 // and shows it

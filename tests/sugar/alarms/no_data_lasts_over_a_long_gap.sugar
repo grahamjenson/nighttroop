@@ -1,0 +1,13 @@
+# No data stays on over a gap longer than the longest alarm, as the check reads the newest reading however old it is
+SET admin alarm_no_data_enabled true
+SET admin alarm_no_data_minutes 20
+GLUCOSE 100
+CHECK
+WAIT 20m
+CHECK ALL
+ASSERT_SENT admin no_data started
+
+WAIT 3h
+CHECK ALL
+ASSERT_SENT admin no_data repeated
+ASSERT_ALERTING admin no_data

@@ -3,7 +3,8 @@
 # "## Screenshots" section listing them one a line, as "- site/summaries/summaries": a .bdd file's path in tests/bdd
 # without .bdd, then the name its SCREENSHOT step gave. Each listed one the tests saved in .test/savedScreenshots is
 # pushed to the pr-<number> branch of the screenshots repo, in place of what it had, and one comment on the pull
-# request shows them, edited on each run. A description without the section is left alone.
+# request shows them, edited on each run. A description without the section is left alone. If the push fails, the job
+# does not: it warns, and the comment lists the screenshots and says where they are.
 #
 # The description is anyone's text, so it is only read from PR_BODY, and only names of screenshots the tests saved are
 # pushed. DRY_RUN=1 prints the comment instead of pushing and commenting.
@@ -46,7 +47,7 @@ while IFS= read -r name; do
 	fi
 done <<<"$listed"
 
-commit=""
+commit="" unpushed=""
 if [ ${#found[@]} -gt 0 ] && [ -z "${DRY_RUN:-}" ]; then
 	if [ -z "${SCREENSHOTS_TOKEN:-}" ]; then
 		echo "::warning::SCREENSHOTS_TOKEN is not set, so the screenshots cannot be pushed to $screenshots_repo"
@@ -64,9 +65,14 @@ if [ ${#found[@]} -gt 0 ] && [ -z "${DRY_RUN:-}" ]; then
 	git -C "$work" -c user.name="nighttroop CI" -c user.email="ci@nighttroop.invalid" commit -q \
 		-m "Screenshots of $GITHUB_REPOSITORY#$PR_NUMBER at $HEAD_SHA"
 	auth=$(printf 'x-access-token:%s' "$SCREENSHOTS_TOKEN" | base64 -w0)
-	git -C "$work" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push -q -f \
-		"$screenshots_remote" "HEAD:refs/heads/pr-$PR_NUMBER"
-	commit=$(git -C "$work" rev-parse HEAD)
+	# The tests passed, so a push that fails, as with a token that expired, is a warning and not a failed job
+	if git -C "$work" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push -q -f \
+		"$screenshots_remote" "HEAD:refs/heads/pr-$PR_NUMBER"; then
+		commit=$(git -C "$work" rev-parse HEAD)
+	else
+		echo "::warning::The screenshots could not be pushed to $screenshots_repo: check the SCREENSHOTS_TOKEN secret"
+		unpushed=1
+	fi
 fi
 
 body=$(mktemp)
@@ -76,7 +82,12 @@ body=$(mktemp)
 	echo
 	echo "The screenshots listed in the description's \`## Screenshots\`, taken by the tests of ${HEAD_SHA:0:7}."
 	[ ${#found[@]} -eq 0 ] && [ ${#missing[@]} -eq 0 ] && { echo; echo "None listed."; }
+	if [ -n "$unpushed" ]; then
+		echo
+		echo "They could not be pushed to $screenshots_repo, so they are not shown. They are in the \`screenshots\` artifact of this run:"
+	fi
 	for name in "${found[@]}"; do
+		[ -n "$unpushed" ] && { echo "- \`$name\`"; continue; }
 		echo
 		echo "**$name**"
 		echo

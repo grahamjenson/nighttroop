@@ -145,6 +145,8 @@ func NewSiteRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Rou
 		r.NotFound(sitecollections.NotFoundHandler)
 	})
 
+	// A site's host serves no /api/v1 yet. Its v1 endpoints mount here, at /api/v1, as the public host's do in
+	// server/public_router.go: each one the handler of an unversioned path above, behind its group's middleware.
 	return r
 }
 

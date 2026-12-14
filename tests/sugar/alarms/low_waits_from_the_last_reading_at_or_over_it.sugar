@@ -1,0 +1,18 @@
+# A low waits its minutes from the last reading at or over it
+SET site alarm_low_enabled true
+SET site alarm_low_minutes 5
+SET site range_low_mgdl 72
+GLUCOSE 100
+WAIT 3m
+GLUCOSE 70
+CHECK
+# A reading at or over it was 3 minutes ago
+ASSERT_NOTHING_SENT
+
+# It is 5 minutes since a reading at or over it, for each of the site's identities
+WAIT 2m
+GLUCOSE 70
+CHECK
+ASSERT_SENT admin low started
+ASSERT_SENT pwd_phone low started
+ASSERT_SENT read_only low started

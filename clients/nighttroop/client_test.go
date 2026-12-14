@@ -23,7 +23,7 @@ func TestClient(t *testing.T) {
 
 	public, err := nighttroop.NewClientWithResponses("http://localhost", httpClient)
 	require.NoError(t, err)
-	created, err := public.CreateSiteWithResponse(ctx)
+	created, err := public.CreateSiteWithResponse(ctx, nil)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, created.StatusCode(), string(created.Body))
 	newSite := created.JSON200
@@ -117,7 +117,7 @@ func TestNightscoutClient(t *testing.T) {
 
 	public, err := nighttroop.NewClientWithResponses("http://localhost", httpClient)
 	require.NoError(t, err)
-	created, err := public.CreateSiteWithResponse(ctx)
+	created, err := public.CreateSiteWithResponse(ctx, nil)
 	require.NoError(t, err)
 	newSite := created.JSON200
 	ns, err := nighttroop.NewClientWithResponses("http://"+newSite.SiteSubdomain+".ns.localhost", httpClient)

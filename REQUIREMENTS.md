@@ -539,6 +539,9 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   its values. The log of the parameters that are not recognized does not show `secret`.
 - The log of a request refused before its router (server busy, site unavailable, country not allowed) or of a
   Nightscout 404 shows `REDACTED` for the token at the end of a `/authorization/request/` path.
+- The request log of a `/authorization/request/` path that no route takes (a `HEAD` or `POST`, a path with more after
+  the token, API v1) shows `REDACTED` for the token, in its path and in its route parameters. A captured request
+  (`CAPTURE_REQUESTS`) shows the same.
 
 #### Client errors
 
@@ -862,7 +865,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - Events: "Resource high" when over, "Resource recovered" when back under.
 - When a check finds less than `DISK_REFUSE_FREE_MB` (256 MB) free on the DBs' disk, until one finds more:
   - The admin is paged (SMS) once, when it is first found.
-  - No site is created through `POST /site`: 507, `Full: the server's disk is nearly full`.
+  - No site is created through `POST /site` or `POST /api/v1/site`: 507, `Full: the server's disk is nearly full`.
   - Each site's writes that add data are refused, as for a site far over its storage limit, with the message
     `The server's disk is nearly full, so nothing more is stored until its admin frees space`, and its connectors
     store nothing. Deletes, settings and sign in still work.
@@ -890,7 +893,10 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - If a control admin turns public site creation off, the home page says so in place of the offer, and creation is
     refused.
 - A site never used is deleted after `DELETE_AFTER_INACTIVITY_MINS`.
-- API (`POST /site` with `Accept: application/json`):
+- API (`POST /api/v1/site` on the public host, or `POST /site` with `Accept: application/json`):
+  - `POST /api/v1/site` has the limits, the `timezone` and `language` query parameters, the statuses and the JSON
+    of `POST /site`.
+  - `POST /api/v1/site` always answers as to `Accept: application/json`, also for a form or a browser.
   - Returns the credentials, the site URL (`url`) and the phone's Nightscout URL (`pwd_ns_url`).
   - Every refusal is JSON with an `error` field:
 
@@ -919,6 +925,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 - A separate step: username, password, TOTP secret as a QR code and text, and a code check.
 - The code check runs at the sixth digit, with no click, and changes nothing. A wrong code says so. A recovered site
   has the same check.
+- The code check reads only the first 1024 bytes of its form. A longer form is a wrong code.
 - **Sign In**:
   - Disabled until an authenticator code matches. Text under it says to check a code in step 2 first.
   - Opens the sign in page in a new tab, admin name filled in, so the credentials stay open.
@@ -995,9 +1002,19 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 
   | Endpoints | Host |
   |---|---|
-  | `POST /site` | Public (`https://staging.nighttroop.nz`) |
+  | `POST /api/v1/site` | Public (`https://staging.nighttroop.nz`) |
   | Nightscout API | `https://{site_id}.ns.staging.nighttroop.nz` |
   | All others | `https://{site_id}.staging.nighttroop.nz` |
+
+- API versions:
+  - A path under `/api/v1` on the public host is version 1 of the Nighttroop API. Its path, parameters and responses do
+    not change in a way that breaks a client.
+  - Version 1 has one endpoint, `POST /api/v1/site`. Each other `/api/v1` path on the public host is 404.
+  - The paths with no version are for the pages and can change. The pages do not call `/api/v1`.
+  - `/api/v1` on a site's Nightscout host is the Nightscout API only: `POST /api/v1/site` there creates no site.
+  - A site's host has no `/api/v1`: `POST /api/v1/site` there creates no site.
+  - Before the server is set up, `/api/v1` on the public host is 503, not a redirect to the setup page.
+  - The schema's description gives these rules.
 
 #### Layout
 
@@ -1422,6 +1439,7 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   - Lines show what the profiles had in force at the start of each hour on the period's last day: the basal (U/hr)
     and the low target. A profile switch's percent scales the basal.
   - Each line has its own axis. Only the basal line shows at first; tapping its key shows the low target.
+  - The basal axis, on the right, shows each rate whole with its unit, as `0.8 U/hr`. No rate is cut off.
 - **Sensitivity and carb ratio** is a chart under **Time of day**, of the same 24 hours on the period's last day:
   - The sensitivity is a line on the left axis, in the settings' glucose units for each U.
   - The carb ratio is a line on the right axis, in g for each U.
@@ -2042,6 +2060,7 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 
 - For each source: how and how often it synced; records got in total, from syncs, from backfills, in its last sync
   and in its backfill; recent events; the date its last backfill reached and how long ago ("-" before one).
+- A count of 1 says "1 record", not "1 records": the last sync, the last backfill, and an event's **Details**.
 - After each sync or backfill, new errors, stats and events show without a reload, with "● Live" next to the title.
   A form being edited does not change. Open histories stay open, also ones opened during the update.
 
@@ -2490,6 +2509,8 @@ registrations".
 - Settings, Push Credentials (`/settings/push-credentials`). Only admins can add, list, see and delete them.
 - An Apple APNs key (team ID, key ID, the `.p8` file pasted in) or a Firebase service account (project ID, its JSON).
 - Apps it pushes to, ticked (`loop`, `trio`, `loopfollow`, `t1dcarer`). Optional: the only bundle IDs, comma separated.
+- The pages show an app by its name: Loop, Trio, LoopFollow, T1D Carer. This applies to the tick boxes and the list of
+  Push Credentials, the list of Push Devices, the "Test push sent" toast, and the same pages of the control site.
 - Refused, with the modal left open: an unreadable key, an unknown app.
 - Secrets encrypted, never shown or returned. At most 5 a site.
 - Delete asks first, then deletes permanently, so repeated adds and deletes do not grow the control DB.
@@ -2634,6 +2655,8 @@ registrations".
   - The site's client errors show a batch with documents left out.
   - A batch costs the same writes against the rate limits, with or without documents left out.
 - One object sent alone, not in an array, with a problem: refused.
+- A body that is not an object or an array (a string, a number): refused (400). Its log says the kind of value, never
+  the value.
 
 #### Authentication and permissions
 
@@ -4221,6 +4244,7 @@ device statuses harder:
   - An override over a week, or with no name.
   - Any other event type.
   - A site with no Loop, or no credential for it.
+- If Apple refuses the Loop's token as `BadDeviceToken` or `DeviceTokenNotForTopic`: 409, with what is probably wrong.
 
 #### FCM pushes
 

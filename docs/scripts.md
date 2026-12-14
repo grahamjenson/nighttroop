@@ -9,7 +9,11 @@ The API, Socket.IO and browser tests are scripts, read by one parser (`tests/dsl
 | `.bdd` | `tests/bdd` | Pages in Chromium |
 | `.flow` | Example: `tests/bdd/site/live_mix.flow` | All three |
 
-The package imports nothing from nighttroop. A `flow.Runner` gets its HTTP client, a Socket.IO client for `CONNECT`
+The alarm, alarm push and SugarQL value tests are `.sugar` scripts in `tests/sugar`, in a different script language
+(`tests/dsl/sugartest`). `TestSugarScripts` runs each file on its own new site. The package comment of sugartest lists
+its steps.
+
+The flow package imports nothing from nighttroop. A `flow.Runner` gets its HTTP client, a Socket.IO client for `CONNECT`
 (`NewSocket`; here nighttroop's `socketio.NewClient`) and a page for browser steps.
 
 ## Writing one
