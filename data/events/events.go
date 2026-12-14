@@ -67,6 +67,8 @@ const (
 	ResourceRecovered Name = "resource_recovered"
 	// KeySetPromoted is a control admin making a generation of keys the primary, its Attributes the one it was and is
 	KeySetPromoted Name = "key_set_promoted"
+	// SiteControlSettingsChanged is a control admin changing a site's control settings, its Attributes those before and after
+	SiteControlSettingsChanged Name = "site_control_settings_changed"
 	// KeySetMigrated is a move of the stored secrets to the primary generation of keys ending, its Attributes a
 	// security.KeyMigration
 	KeySetMigrated Name = "key_set_migrated"
@@ -74,7 +76,7 @@ const (
 
 // Persisted are the events kept in the logs DB. A model change is not, as the site's DB row is its record.
 var Persisted = []Name{SiteCreated, SiteDisabled, SiteEnabled, SiteDeleted, SiteArchived, SiteHydrated, SitePackaged, SiteThinned, SiteEmailed, SiteDBMadeEmpty, SiteDBUploaded, SiteVersionRestored, SiteDBMissing, SitesBackedUp,
-	SiteAdminRecovered, IdentityCredentialsChanged, ConnectorTurnedOff, ConnectorBackfilled, ConnectorRecordsAdded, SiteTimezoneChanged, SiteWeekStartChanged, AlarmCreated, AlarmSnoozed, AlarmDeleted, SignedIn, SignInFailed, SignedInByControl, SiteDBDownloadedByControl, ResourceHigh, ResourceRecovered, KeySetPromoted, KeySetMigrated}
+	SiteAdminRecovered, IdentityCredentialsChanged, ConnectorTurnedOff, ConnectorBackfilled, ConnectorRecordsAdded, SiteTimezoneChanged, SiteWeekStartChanged, AlarmCreated, AlarmSnoozed, AlarmDeleted, SignedIn, SignInFailed, SignedInByControl, SiteDBDownloadedByControl, ResourceHigh, ResourceRecovered, KeySetPromoted, KeySetMigrated, SiteControlSettingsChanged}
 
 // PersistedNames are the persisted events' names, to pick from
 func PersistedNames() []string {

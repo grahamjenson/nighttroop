@@ -91,6 +91,16 @@ func CreateSiteContext(ctx context.Context, config *config.ServerConfig, control
 	return context.WithValue(ctx, siteContextKey, siteContext)
 }
 
+// HotSince is the start of the site's oldest hot day at now, by its control settings, and whether the server deletes
+// the rows before it (RETENTION_DELETE_ROWS), so that the days before it are read from cold days
+func (s *SiteContext) HotSince(now time.Time) (time.Time, bool) {
+	cfg := s.Config
+	if cfg == nil && s.ControlDB != nil {
+		cfg = s.ControlDB.ServerConfig
+	}
+	return s.SiteModel.HotSince(now, cfg), cfg != nil && cfg.RetentionDeleteRows
+}
+
 // PublishModelChange sends the event of a committed change to one of the site's models, the sitedb row, through the
 // server's events
 func (s *SiteContext) PublishModelChange(action events.Action, model any) {

@@ -303,7 +303,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 #### Sites list
 
 - Dashboard, archived sites and site details show state and DB size in MB (two decimal places), newest first.
-- Site details also show the DB size limit: 20 MB for a new site.
+- Site details also show the DB size limit: 20 MB for a new site, or the limit a control admin set for the site.
 - Sort by time since last write (first to archive) or DB size.
 - Not written to or seen within `DISABLE_AFTER_INACTIVITY_DAYS`: inactive.
 - A site's state is a badge, in the list and on its page: green for Live, amber for Disabled, grey for Archived and
@@ -395,6 +395,57 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   tokens) and push credentials. Archive keeps them for restore.
   - The server also forgets the tokens that it keeps in memory for each deleted push credential.
 - Permanent delete of an unavailable site also stops its restore and deletes its DB files.
+
+#### Control settings of a site
+
+A control setting is a value that only a control admin sets for one site. The site's admins see the values and cannot
+change them.
+
+| Control setting | JSON name | Server default | Bounds |
+| --- | --- | --- | --- |
+| DB size limit | `max_db_size_kb` | 20480 KB (20 MB) | 1024 KB to 1048576 KB (1 MB to 1 GB) |
+| Hot days | `retention_hot_days` | `RETENTION_HOT_DAYS` | 3 to 3650 |
+
+- The site's page has a Control Settings card. Each setting shows its value in effect and a badge: "Server default"
+  or "Set for this site".
+- If a setting is not set, the site has the server default. A change of `RETENTION_HOT_DAYS` changes only the sites
+  with no hot days set.
+- `RETENTION_DELETE_ROWS` is not a control setting. It applies to all sites.
+- An admin types a value in the box of a setting: the DB size limit in MB, the hot days as a number. An empty box is
+  the server default. "Use default", shown for a setting that is set, empties the box.
+- Save asks for confirmation in the confirm dialog. Cancel changes nothing. Continue saves, and a toast says "The
+  site's control settings are saved."
+- The dialog shows only the warnings of the values that change:
+
+| Change | Warning |
+| --- | --- |
+| Fewer hot days | Unless `RETENTION_DELETE_ROWS` is `false`, the next packaging run deletes the site's records older than the new number of days. Their days stay readable from cold days. More hot days later do not bring the records back. |
+| More hot days | The site keeps more records, so its DB grows. Days whose records are already deleted stay cold days. |
+| Lower DB size limit, under the site's DB size | The site is over its limit at once: its pages show a warning, control shows "Over limit", and its abuse score rises. Over 1.5 times the limit the server clears the details of its old device statuses. Over 3 times the limit the server limits its writes harder. Over 4 times the limit the server refuses the writes that add data. |
+| Lower DB size limit, not under the site's DB size | The site is over its limit sooner. The dialog shows the size at which writes are refused. |
+| Higher DB size limit | The site can use more of the server's disk. The dialog shows the size at which writes are refused. |
+| No value in effect changes | "No value in effect changes." |
+
+- A value outside its bounds is refused (400), and nothing changes.
+- A read only control identity sees the values and the badges. It has no box and no Save button, and its request is
+  refused (403).
+- Each save records a "Control settings set" event of the site, with the admin and the settings before and after.
+- The settings of a site in any state can be set, but not those of a deleted site (404).
+- The settings of one site do not change another site.
+- The JSON API:
+  - `GET /sites/{id}` gives `control_settings` (each setting, `null` if not set) and `max_db_size_kb` (the limit in
+    effect).
+  - `POST /sites/{id}/control-settings` with `max_db_size_kb` and `retention_hot_days` replaces the settings. A setting
+    that is `null` or not sent is not set. The answer is the site.
+  - `POST /sites/{id}/control-settings/confirm` checks the same body and changes nothing.
+- Hot days and the days that are read:
+  - The server uses one start of the hot days for a site, both to delete rows and to read cold days.
+  - If the hot days of a site become fewer, the older days are read from cold days at once, before their rows are
+    deleted.
+  - If the hot days of a site become more, the days that were older than the hot days before, and 1 day more, stay
+    cold days (`retention_cold_before` in `control_settings`). The server sets this time. A request cannot set it.
+  - A row written later for such a day is added to the cold day. The cold day keeps the data of the deleted rows.
+- A key of `control_settings_json` that this release does not know is kept when the settings are saved.
 
 ### A site's identities
 
@@ -909,7 +960,9 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 #### Welcome page
 
 - After creation, `/welcome` opens on the new site's address and shows one time:
-  - Site URL, site ID, admin password, the phone's Nightscout URL and backup key.
+  - A heading "Your site is ready" ("Your site is recovered" after a recovery), above three numbered steps.
+  - Site URL, site ID, admin password, the phone's Nightscout URL and backup key, one on each line. On a phone, each
+    label is above its value.
   - A large button to copy all credentials for a password manager, also with the phone's and read only device's
     Nightscout tokens.
 - The phone's token is not shown as text, only copied, also by its own button.
@@ -923,6 +976,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 #### Admin sign in step
 
 - A separate step: username, password, TOTP secret as a QR code and text, and a code check.
+- The QR code and the code check are side by side on a laptop, and the QR code is above the check on a phone. The
+  code's box has the label "Enter the 6 digit code from the app".
 - The code check runs at the sixth digit, with no click, and changes nothing. A wrong code says so. A recovered site
   has the same check.
 - The code check reads only the first 1024 bytes of its form. A longer form is a wrong code.
@@ -930,7 +985,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - Disabled until an authenticator code matches. Text under it says to check a code in step 2 first.
   - Opens the sign in page in a new tab, admin name filled in, so the credentials stay open.
 - Buttons have the shape of **Copy all credentials**, not round pills.
-- **Sign in with a passkey**, beside **Sign In** on a new or recovered site, with no authenticator app:
+- **Sign in with a passkey**, under **Sign In** and an "or" line, on a new or recovered site, with no authenticator app:
   - Adds an admin passkey on the site's address (fingerprint, face or PIN) and signs the admin in.
   - Only for the browser shown the credentials, for 15 minutes, one time. Its cookie sent again adds nothing once the
     admin has a passkey.
@@ -995,7 +1050,9 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 #### API docs
 
 - `/api-docs`, on every host, shows `/openapi.json` with Redoc in the site's colours:
-  - Menu and search of all endpoints, grouped Site, Data, Settings and Nightscout, named by their summaries.
+  - It shows only the `/api/...` endpoints: `POST /api/v1/site` and the Nightscout API. The paths with no version are
+    private and are not in the schema.
+  - Menu and search of all endpoints, grouped Site and Nightscout, named by their summaries.
   - For each: sign in method, parameters, body, responses and samples.
   - A schema download link. No images from other hosts.
 - Each endpoint's host on this server, in the docs and served schema:
@@ -1004,7 +1061,6 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   |---|---|
   | `POST /api/v1/site` | Public (`https://staging.nighttroop.nz`) |
   | Nightscout API | `https://{site_id}.ns.staging.nighttroop.nz` |
-  | All others | `https://{site_id}.staging.nighttroop.nz` |
 
 - API versions:
   - A path under `/api/v1` on the public host is version 1 of the Nighttroop API. Its path, parameters and responses do
@@ -1499,6 +1555,10 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
 ### Getting started
 
 - No glucose for over a month, or ever: a setup guide replaces the summary, until readings arrive and show live.
+- The guide says to do the steps in order. The steps are in one column, numbered 1, 2, 3 in that order.
+  - A line joins each step's number to the next one.
+  - The first step has a **Start here** mark. The email step has an **Optional** mark.
+  - On a wide screen, a step's buttons are on its right. On a phone, they are below its text.
 - Each step opens its page:
   - Admin: get glucose in (the Nightscout URL for AAPS, Trio or xDrip+, or a Dexcom, LibreLinkUp or Nightscout sync).
     - The Nightscout URL has a button that copies it.
@@ -3289,8 +3349,6 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
 
 - Every site page is also a JSON API (with the JWT from sign in).
 - The Go client `clients/nighttroop`, generated from the OpenAPI schema, can:
-  - Create a site, sign in and read the summary.
-  - List, read, add, edit and delete glucose readings, insulin doses and food intakes.
   - Call every Nightscout API v1, v2 and v3 endpoint on the site's Nightscout host, with a device's Nightscout token
     or its JWT.
 
@@ -4152,12 +4210,16 @@ device statuses harder:
   - a bar and key of the largest tables with records, size and share, the rest as Other, as last measured.
 - The key names each table by the page that shows it, such as Glucose Readings or Device Status, not by its table name.
 - On a phone the key fits the window, with no sideways scroll.
+- A card, "Set by the server's operator", shows the site's control settings in effect: the DB size limit and the days
+  kept as records (the hot days). It has no box and no button.
+- No route of a site changes a control setting: not the site's settings, an identity's settings or the Nightscout API,
+  whatever names a request sends.
 - It has no button to package the site. The server packages each site before its backup, and an admin of the
   control site can run that for one site.
 - "Download Data" downloads `<site>-<date>.zip`, with a DB snapshot `<site>-<date>.sqlite`.
 - A site has only a few downloads a minute.
-- The JSON API (in `openapi.json`) gives the same storage, in `result`:
-  - `GET /usage`: `size_kb`, `limit_kb` and `tables`.
+- The JSON API gives the same storage, in `result`:
+  - `GET /usage`: `size_kb`, `limit_kb`, `retention_hot_days` and `tables`.
   - Each table has `name`, `bytes` and `records`, the largest first, as last measured.
   - If the server cannot measure the tables, `tables` is empty.
   - `GET /usage/download`: the zip of Download Data.

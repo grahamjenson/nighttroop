@@ -52,7 +52,7 @@ func TestSiteOversized(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			site := &Site{State: test.state, EstimatedDbSizeKb: test.sizeKB, MaxDbSizeKbLimit: test.limitKB}
+			site := &Site{State: test.state, EstimatedDbSizeKb: test.sizeKB, MaxDbSizeKb: *test.limitKB}
 			require.Equal(t, test.oversize, site.Oversized())
 		})
 	}

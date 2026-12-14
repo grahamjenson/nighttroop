@@ -87,6 +87,9 @@ The restart makes the `minio` bucket empty. If it is not empty, the server resto
 - After the tests pass, CI pushes the listed screenshots to the `pr-<number>` branch of
   [nighttroop-screenshots](https://github.com/grahamjenson/nighttroop-screenshots), and shows them in a comment
   (`cmd/pr_screenshots.sh`). CI needs a `SCREENSHOTS_TOKEN` secret that can push to that repository.
+- CI also runs the `.bdd` files of the listed screenshots on the base commit. The comment shows each screenshot
+  from the base commit beside the new one, as **Before** and **After**.
+- If a screenshot is new, or its test fails on the base commit, the comment shows only the new screenshot.
 - If the push fails, the `test` job does not fail. It shows a warning, and the comment lists the screenshots.
 - Each CI run has all its screenshots as the `screenshots` artifact.
 

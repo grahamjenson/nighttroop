@@ -64,8 +64,8 @@ func builtSummaryDays(ctx context.Context, q *sitedb.Queries, siteContext *httpu
 	if siteContext.SiteModel != nil && siteContext.SiteModel.BackedUpAt != nil {
 		since = *siteContext.SiteModel.BackedUpAt - packagedMargin.Milliseconds()
 	}
-	if siteContext.ControlDB != nil && siteContext.ControlDB.ServerConfig.RetentionDeleteRows {
-		rowsFrom = retention.HotSince(now, siteContext.ControlDB.ServerConfig.RetentionHotDays).UnixMilli()
+	if hot, deletes := siteContext.HotSince(now); deletes {
+		rowsFrom = hot.UnixMilli()
 	}
 	written, err := q.SummaryDataWrittenSince(ctx, sitedb.SummaryDataWrittenSinceParams{Since: since, Before: end})
 	if err != nil {

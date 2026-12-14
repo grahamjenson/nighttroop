@@ -18,6 +18,9 @@ public:
     please_wait: "Please wait"
     seconds: "seconds."
   site_info:
+    ready_title: "Your site is ready"
+    recovered_title: "Your site is recovered"
+    ready_hint: "Do these three steps now. This page is shown only once."
     save_title: "Save your credentials somewhere safe"
     save_hint: "They are shown once"
     copy_all: "Copy all credentials"
@@ -36,6 +39,7 @@ public:
     admin_login_hint: "Scan the QR code with an authenticator app, then enter the code it shows"
     username: "Username"
     password: "Password"
+    enter_code: "Enter the 6 digit code from the app"
     check_code: "Check code"
     totp_checked: "That code matches: your authenticator app is set up."
     totp_failed: "That code does not match. Check the app scanned the QR code and your phone's time is right, then try its next code."
@@ -43,7 +47,8 @@ public:
     log_in_hint: "With the admin password and a code from the app"
     log_in: "Sign In"
     log_in_hint_disabled: "Check a code from your app in step 2 first."
-    passkey_hint: "Or sign in with a passkey (this device's fingerprint, face or PIN), with no authenticator app."
+    or: "or"
+    passkey_hint: "Use a passkey (this device's fingerprint, face or PIN), with no authenticator app."
     passkey_login: "Sign in with a passkey"
   welcome_gone:
     already_shown: "These credentials have already been shown, or were not opened in time. The backup key gets new admin credentials on the"

@@ -13,6 +13,8 @@ import (
 // goverter:output:format function
 // goverter:output:file ./z_control_converters.go
 type ControlConverter interface {
+	// goverter:map . ControlSettings | siteControlSettings
+	// goverter:map . MaxDbSizeKb | siteMaxDBSizeKB
 	SiteFromDB(source *controldb.Site) *Site
 	// goverter:enum no
 	// goverter:map TotpSecretEnc HasTotp | HasSecret
@@ -58,3 +60,7 @@ type ControlConverter interface {
 	// goverter:useZeroValueOnPointerInconsistency
 	QueryToSearchErrors(source *apiquery.Query) logsdb.SearchErrorsParams
 }
+
+func siteControlSettings(source controldb.Site) controldb.ControlSettings { return source.ControlSettings() }
+
+func siteMaxDBSizeKB(source controldb.Site) int64 { return source.MaxDBSizeKB() }

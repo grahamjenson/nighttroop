@@ -68,6 +68,7 @@ stored:
     resource_high: "Resource high"
     resource_recovered: "Resource recovered"
     key_set_promoted: "Generation of keys promoted"
+    site_control_settings_changed: "Control settings set"
     key_set_migrated: "Stored secrets moved to the primary generation of keys"
   # What failed in an error
   # Whose stored secrets a move to the primary generation of keys moves

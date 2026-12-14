@@ -54,7 +54,7 @@ func dueDateFlags(now int64, lastSeenAt *int64, lastWriteAt *int64, updateLastSe
 // RecordAbuseScores scores each site for abuse, from its DB's size now and its connectors' failures, and keeps the
 // scores in one transaction, so the control pages show each site's level without measuring them
 func (db *ControlDB) RecordAbuseScores(ctx context.Context, sites []*SiteDB) error {
-	limits, err := db.Queries.GetSiteDBSizeLimits(ctx)
+	limits, err := db.Queries.GetSiteControlSettings(ctx)
 	failures, failuresErr := db.Queries.GetSiteConnectorFailures(ctx)
 	if err := errors.Join(err, failuresErr); err != nil {
 		return fmt.Errorf("cannot score sites for abuse: %w", err)
@@ -65,7 +65,7 @@ func (db *ControlDB) RecordAbuseScores(ctx context.Context, sites []*SiteDB) err
 	}
 	for _, limit := range limits {
 		if site := signals[limit.ID]; site != nil {
-			site.LimitKB = limit.MaxDbSizeKbLimit
+			site.LimitKB = new((&controldb.Site{ControlSettingsJson: limit.ControlSettingsJson}).MaxDBSizeKB())
 		}
 	}
 	for _, failure := range failures {

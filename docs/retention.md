@@ -100,9 +100,31 @@ in `data/db/package.go`.
   does not come back.
 - Rules: `REQUIREMENTS.md`, [Delete of packaged treatments](../REQUIREMENTS.md#delete-of-packaged-treatments).
 
+## Hot days of one site
+
+A site has its own hot days if a control admin sets `retention_hot_days` in its control settings
+(`sites.control_settings_json` in the control DB). If not, it has `RETENTION_HOT_DAYS`.
+
+The server calculates one time for a site, the start of its hot days. It deletes packaged rows before this time, and
+it reads the days before this time from cold days. Thus the delete and the read always agree.
+
+| Change | Result |
+| --- | --- |
+| Fewer hot days | Reads use the cold days of the older days at once. A reading that is still a row is given one time. The next packaging run deletes the rows. |
+| More hot days | Deleted rows do not come back. The start of the hot days stays where it was, and 1 day later, until the new number of days is after it. The control settings keep this time as `retention_cold_before`. |
+| `RETENTION_HOT_DAYS` changes | Only the sites with no hot days of their own change. |
+
+**Warning:** Do not make `RETENTION_HOT_DAYS` larger on a server that deleted rows. No `retention_cold_before` is set
+for an environment change, so the days between the old and the new start are not read until they are older than the new hot days.
+Set the hot days of each site on the control site.
+
 ## Limits
 
-- `RETENTION_HOT_DAYS`: default 31, minimum 3, one number for all sites.
+- `RETENTION_HOT_DAYS`: default 31, minimum 3. It is the number of hot days of each site with none of its own.
+- A control admin can set the hot days of one site, from 3 to 3650, on the site's page of the control site. See
+  [Hot days of one site](#hot-days-of-one-site).
+- `RETENTION_DELETE_ROWS` is one value for all sites.
+- A series on a page has at most 31 days (`MaxRange` in `utils/sugarql/series.go`). The hot days do not change this.
 - The body of a cold day is at most 16384 bytes packed. Measured, one day holds one of these:
   - About 500 short events (example: a meter reading, or a manual bolus).
   - About 270 meals, each with carbs and a bolus.
@@ -232,7 +254,7 @@ The site job thins after it packages:
 - `devicestatus` and temp basals of packaged days in the Nightscout API.
 - A limit for a request that makes entries from many packaged days. Only the rate limits apply.
 - An archive of deleted rows in S3, so that nothing is lost.
-- A site's own number of hot days.
+- A site's own `RETENTION_DELETE_ROWS`.
 - Cheaper hot rows: no `event_groups` row for an automatic record (190 KB a day), and fewer than its 12 indexes.
   Estimate: the 31 hot days become about 5.5 MB.
 

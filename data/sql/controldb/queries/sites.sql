@@ -17,9 +17,9 @@ SELECT CAST(COUNT(*) > 0 AS BOOLEAN) FROM sites WHERE id = ?;
 -- name: GetSite :one
 SELECT * FROM sites WHERE id = ? AND state = 'live';
 
--- name: GetSiteDBSizeLimits :many
--- Each site's DB size limit, for the site job to find the sites far over theirs without a query for each
-SELECT id, max_db_size_kb_limit FROM sites WHERE max_db_size_kb_limit IS NOT NULL;
+-- name: GetSiteControlSettings :many
+-- Each site's control settings, for the site job to find the sites far over their DB size limit without a query for each
+SELECT id, control_settings_json FROM sites;
 
 
 -- name: SearchSites :many
@@ -230,3 +230,7 @@ UPDATE sites SET email_enc = sqlc.narg('EmailEnc'), email_verified_at = NULL WHE
 -- Only the email the link was sent to is verified, not one saved since
 UPDATE sites SET email_verified_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
 WHERE id = sqlc.arg('ID') AND email_enc = sqlc.arg('EmailEnc');
+
+-- name: UpdateSiteControlSettings :execrows
+-- What a control admin set for the site. No query of a site's own routes writes this column.
+UPDATE sites SET control_settings_json = sqlc.arg('ControlSettingsJson') WHERE id = sqlc.arg('ID') AND state != 'deleted';

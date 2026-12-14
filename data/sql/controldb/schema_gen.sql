@@ -233,7 +233,11 @@ CREATE TABLE sites (
     created_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
     
 
-    max_db_size_kb_limit INTEGER DEFAULT 20480, -- default 20 MB, can be changed in control plane
+    -- What a control admin sets for the site: a JSON object of each control setting that is set, by its name
+    -- (controldb.ControlSettings), such as its DB size limit and its hot days. The site's people can see them and
+    -- cannot change them. One not set is not in it, so the server's default shows through. A new control setting is a
+    -- new key, not a new column. The limit is many times what every key set takes today.
+    control_settings_json TEXT NOT NULL DEFAULT '{}' CHECK(length(control_settings_json) <= 4096 AND json_valid(control_settings_json)),
     estimated_db_size_kb INTEGER, -- the site DB's size on disk, measured by the resource check and with its last write
     -- how much the site may abuse the server, from 0 (not at all) to 1, as the resource check last scored it
     abuse_score REAL NOT NULL DEFAULT 0 CHECK(abuse_score BETWEEN 0 AND 1),

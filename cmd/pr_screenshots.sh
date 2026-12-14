@@ -6,14 +6,17 @@
 # request shows them, edited on each run. A description without the section is left alone. If the push fails, the job
 # does not: it warns, and the comment lists the screenshots and says where they are.
 #
+# With BASE_SHA, the .bdd files that took them run again on that commit, and each screenshot is shown beside the one
+# of the same name there, as before and after. Without it, the before screenshots are the ones in .test/baseScreenshots.
+#
 # The description is anyone's text, so it is only read from PR_BODY, and only names of screenshots the tests saved are
 # pushed. DRY_RUN=1 prints the comment instead of pushing and commenting.
 #
-# Env: PR_BODY, PR_NUMBER, HEAD_SHA, GITHUB_REPOSITORY, GH_TOKEN (commenting), SCREENSHOTS_TOKEN (pushing to the
-# screenshots repo), SCREENSHOTS_REPO (default grahamjenson/nighttroop-screenshots), SCREENSHOTS_REMOTE (its git URL)
+# Env: PR_BODY, PR_NUMBER, HEAD_SHA, BASE_SHA, GITHUB_REPOSITORY, GH_TOKEN (commenting), SCREENSHOTS_TOKEN (pushing to
+# the screenshots repo), SCREENSHOTS_REPO (default grahamjenson/nighttroop-screenshots), SCREENSHOTS_REMOTE (its git URL)
 set -euo pipefail
 
-saved=.test/savedScreenshots
+saved=.test/savedScreenshots before=.test/baseScreenshots base_dir=""
 screenshots_repo=${SCREENSHOTS_REPO:-grahamjenson/nighttroop-screenshots}
 screenshots_remote=${SCREENSHOTS_REMOTE:-https://github.com/$screenshots_repo.git}
 marker='<!-- nighttroop-screenshots -->'
@@ -47,6 +50,42 @@ while IFS= read -r name; do
 	fi
 done <<<"$listed"
 
+# add_level adds each name, from the level given, to the names a test's identifier may have at that level
+add_level() {
+	local i=$1 name
+	shift
+	for name in "$@"; do
+		levels[i]+="|${name//./\\.}"
+		i=$((i + 1))
+	done
+}
+
+# Takes the screenshots on BASE_SHA by running there only the .bdd files that took them: TestSite/shardN/<its path
+# without site/>, or TestOwnServer/<its folder>/<the rest>. The -run pattern has, at each level, every name one of them
+# has at that level, so a few other files can run too. A failure there is a warning, and its screenshots are not shown.
+take_before() {
+	local file parts pattern="" i levels=([1]="|TestSite|TestOwnServer" [2]="|shard[0-9]+")
+	base_dir=$(mktemp -d)/base
+	trap 'git worktree remove --force "$base_dir" >/dev/null 2>&1 || true' EXIT
+	if ! git fetch -q --depth=1 origin "$BASE_SHA" || ! git worktree add -q --detach "$base_dir" "$BASE_SHA"; then
+		echo "::warning::Could not check out $BASE_SHA to take the screenshots before this change"
+		return
+	fi
+	for file in $(printf '%s\n' "${found[@]%/*}" | sort -u); do
+		IFS=/ read -ra parts <<<"$file.bdd"
+		add_level 2 "${parts[@]}"
+		[ "${parts[0]}" = site ] || add_level 3 "${parts[@]}"
+	done
+	for i in "${!levels[@]}"; do pattern+="/^(${levels[i]#|})\$"; done
+	echo "Taking the screenshots on $BASE_SHA with -run '${pattern#/}'"
+	(cd "$base_dir" && go test -count=1 -run "${pattern#/}" ./tests/bdd) >"$base_dir.log" 2>&1 || {
+		tail -n 40 "$base_dir.log"
+		echo "::warning::Tests failed on $BASE_SHA, so some screenshots have nothing to compare with"
+	}
+	before=$base_dir/.test/savedScreenshots
+}
+[ ${#found[@]} -gt 0 ] && [ -n "${BASE_SHA:-}" ] && take_before
+
 commit="" unpushed=""
 if [ ${#found[@]} -gt 0 ] && [ -z "${DRY_RUN:-}" ]; then
 	if [ -z "${SCREENSHOTS_TOKEN:-}" ]; then
@@ -58,6 +97,10 @@ if [ ${#found[@]} -gt 0 ] && [ -z "${DRY_RUN:-}" ]; then
 	for name in "${found[@]}"; do
 		mkdir -p "$work/$(dirname "$name")"
 		cp "$saved/$name.png" "$work/$name.png"
+		if [ -f "$before/$name.png" ]; then
+			mkdir -p "$work/before/$(dirname "$name")"
+			cp "$before/$name.png" "$work/before/$name.png"
+		fi
 	done
 	git -C "$work" init -q
 	git -C "$work" checkout -q --orphan "pr-$PR_NUMBER"
@@ -80,7 +123,7 @@ body=$(mktemp)
 	echo "$marker"
 	echo "### Screenshots"
 	echo
-	echo "The screenshots listed in the description's \`## Screenshots\`, taken by the tests of ${HEAD_SHA:0:7}."
+	echo "The screenshots listed in the description's \`## Screenshots\`, taken by the tests of ${HEAD_SHA:0:7}, beside the same screenshots before the change${BASE_SHA:+, on ${BASE_SHA:0:7}}."
 	[ ${#found[@]} -eq 0 ] && [ ${#missing[@]} -eq 0 ] && { echo; echo "None listed."; }
 	if [ -n "$unpushed" ]; then
 		echo
@@ -92,7 +135,16 @@ body=$(mktemp)
 		echo "**$name**"
 		echo
 		# By the commit, not the branch, as a branch's raw files are cached for minutes
-		echo "![$name](https://raw.githubusercontent.com/$screenshots_repo/${commit:-COMMIT}/$name.png)"
+		url=https://raw.githubusercontent.com/$screenshots_repo/${commit:-COMMIT}
+		if [ -f "$before/$name.png" ]; then
+			echo "| Before | After |"
+			echo "| --- | --- |"
+			echo "| ![$name before]($url/before/$name.png) | ![$name]($url/$name.png) |"
+		else
+			echo "There is no screenshot of this name before the change."
+			echo
+			echo "![$name]($url/$name.png)"
+		fi
 	done
 	if [ ${#missing[@]} -gt 0 ]; then
 		echo

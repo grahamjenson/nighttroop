@@ -116,7 +116,7 @@ func (q *Queries) CountSitesCreated(ctx context.Context, arg CountSitesCreatedPa
 const createSite = `-- name: CreateSite :one
 
 INSERT INTO sites (id, backup_key_hash)
-VALUES (?, ?) RETURNING id, backup_key_hash, created_at, max_db_size_kb_limit, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at
+VALUES (?, ?) RETURNING id, backup_key_hash, created_at, control_settings_json, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at
 `
 
 type CreateSiteParams struct {
@@ -134,7 +134,7 @@ func (q *Queries) CreateSite(ctx context.Context, arg CreateSiteParams) (*Site, 
 		&i.ID,
 		&i.BackupKeyHash,
 		&i.CreatedAt,
-		&i.MaxDbSizeKbLimit,
+		&i.ControlSettingsJson,
 		&i.EstimatedDbSizeKb,
 		&i.AbuseScore,
 		&i.TableSizesJson,
@@ -229,7 +229,7 @@ func (q *Queries) EnableSite(ctx context.Context, arg EnableSiteParams) (sql.Res
 }
 
 const getLiveAndDisabledSites = `-- name: GetLiveAndDisabledSites :many
-SELECT id, backup_key_hash, created_at, max_db_size_kb_limit, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites WHERE state IN ('live', 'disabled')
+SELECT id, backup_key_hash, created_at, control_settings_json, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites WHERE state IN ('live', 'disabled')
 `
 
 func (q *Queries) GetLiveAndDisabledSites(ctx context.Context) ([]*Site, error) {
@@ -245,7 +245,7 @@ func (q *Queries) GetLiveAndDisabledSites(ctx context.Context) ([]*Site, error) 
 			&i.ID,
 			&i.BackupKeyHash,
 			&i.CreatedAt,
-			&i.MaxDbSizeKbLimit,
+			&i.ControlSettingsJson,
 			&i.EstimatedDbSizeKb,
 			&i.AbuseScore,
 			&i.TableSizesJson,
@@ -276,7 +276,7 @@ func (q *Queries) GetLiveAndDisabledSites(ctx context.Context) ([]*Site, error) 
 }
 
 const getSite = `-- name: GetSite :one
-SELECT id, backup_key_hash, created_at, max_db_size_kb_limit, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites WHERE id = ? AND state = 'live'
+SELECT id, backup_key_hash, created_at, control_settings_json, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites WHERE id = ? AND state = 'live'
 `
 
 type GetSiteParams struct {
@@ -290,7 +290,7 @@ func (q *Queries) GetSite(ctx context.Context, arg GetSiteParams) (*Site, error)
 		&i.ID,
 		&i.BackupKeyHash,
 		&i.CreatedAt,
-		&i.MaxDbSizeKbLimit,
+		&i.ControlSettingsJson,
 		&i.EstimatedDbSizeKb,
 		&i.AbuseScore,
 		&i.TableSizesJson,
@@ -310,26 +310,26 @@ func (q *Queries) GetSite(ctx context.Context, arg GetSiteParams) (*Site, error)
 	return &i, err
 }
 
-const getSiteDBSizeLimits = `-- name: GetSiteDBSizeLimits :many
-SELECT id, max_db_size_kb_limit FROM sites WHERE max_db_size_kb_limit IS NOT NULL
+const getSiteControlSettings = `-- name: GetSiteControlSettings :many
+SELECT id, control_settings_json FROM sites
 `
 
-type GetSiteDBSizeLimitsRow struct {
-	ID               string
-	MaxDbSizeKbLimit *int64
+type GetSiteControlSettingsRow struct {
+	ID                  string
+	ControlSettingsJson string
 }
 
-// Each site's DB size limit, for the site job to find the sites far over theirs without a query for each
-func (q *Queries) GetSiteDBSizeLimits(ctx context.Context) ([]*GetSiteDBSizeLimitsRow, error) {
-	rows, err := q.query(ctx, q.getSiteDBSizeLimitsStmt, getSiteDBSizeLimits)
+// Each site's control settings, for the site job to find the sites far over their DB size limit without a query for each
+func (q *Queries) GetSiteControlSettings(ctx context.Context) ([]*GetSiteControlSettingsRow, error) {
+	rows, err := q.query(ctx, q.getSiteControlSettingsStmt, getSiteControlSettings)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []*GetSiteDBSizeLimitsRow
+	var items []*GetSiteControlSettingsRow
 	for rows.Next() {
-		var i GetSiteDBSizeLimitsRow
-		if err := rows.Scan(&i.ID, &i.MaxDbSizeKbLimit); err != nil {
+		var i GetSiteControlSettingsRow
+		if err := rows.Scan(&i.ID, &i.ControlSettingsJson); err != nil {
 			return nil, err
 		}
 		items = append(items, &i)
@@ -414,7 +414,7 @@ func (q *Queries) GetSiteIDsWithAlarms(ctx context.Context) ([]string, error) {
 }
 
 const getSiteInAnyState = `-- name: GetSiteInAnyState :one
-SELECT id, backup_key_hash, created_at, max_db_size_kb_limit, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites WHERE id = ?
+SELECT id, backup_key_hash, created_at, control_settings_json, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites WHERE id = ?
 `
 
 type GetSiteInAnyStateParams struct {
@@ -428,7 +428,7 @@ func (q *Queries) GetSiteInAnyState(ctx context.Context, arg GetSiteInAnyStatePa
 		&i.ID,
 		&i.BackupKeyHash,
 		&i.CreatedAt,
-		&i.MaxDbSizeKbLimit,
+		&i.ControlSettingsJson,
 		&i.EstimatedDbSizeKb,
 		&i.AbuseScore,
 		&i.TableSizesJson,
@@ -449,7 +449,7 @@ func (q *Queries) GetSiteInAnyState(ctx context.Context, arg GetSiteInAnyStatePa
 }
 
 const getSitesNotUploaded = `-- name: GetSitesNotUploaded :many
-SELECT id, backup_key_hash, created_at, max_db_size_kb_limit, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites WHERE state IN ('live', 'disabled') AND backup_uploaded_at IS NULL ORDER BY id
+SELECT id, backup_key_hash, created_at, control_settings_json, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites WHERE state IN ('live', 'disabled') AND backup_uploaded_at IS NULL ORDER BY id
 `
 
 // The live and disabled sites not uploaded yet, e.g. a new or restored site
@@ -466,7 +466,7 @@ func (q *Queries) GetSitesNotUploaded(ctx context.Context) ([]*Site, error) {
 			&i.ID,
 			&i.BackupKeyHash,
 			&i.CreatedAt,
-			&i.MaxDbSizeKbLimit,
+			&i.ControlSettingsJson,
 			&i.EstimatedDbSizeKb,
 			&i.AbuseScore,
 			&i.TableSizesJson,
@@ -499,7 +499,7 @@ func (q *Queries) GetSitesNotUploaded(ctx context.Context) ([]*Site, error) {
 const getSitesToBackUp = `-- name: GetSitesToBackUp :many
 
 
-SELECT id, backup_key_hash, created_at, max_db_size_kb_limit, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites
+SELECT id, backup_key_hash, created_at, control_settings_json, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites
 WHERE state IN ('live', 'disabled') AND (
     (last_write_at IS NOT NULL AND (backed_up_at IS NULL OR (last_write_at + 600000 > backed_up_at
         AND backed_up_at < CAST(?1 AS INTEGER))))
@@ -534,7 +534,7 @@ func (q *Queries) GetSitesToBackUp(ctx context.Context, arg GetSitesToBackUpPara
 			&i.ID,
 			&i.BackupKeyHash,
 			&i.CreatedAt,
-			&i.MaxDbSizeKbLimit,
+			&i.ControlSettingsJson,
 			&i.EstimatedDbSizeKb,
 			&i.AbuseScore,
 			&i.TableSizesJson,
@@ -565,7 +565,7 @@ func (q *Queries) GetSitesToBackUp(ctx context.Context, arg GetSitesToBackUpPara
 }
 
 const getSitesToDelete = `-- name: GetSitesToDelete :many
-SELECT id, backup_key_hash, created_at, max_db_size_kb_limit, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites WHERE 
+SELECT id, backup_key_hash, created_at, control_settings_json, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites WHERE 
     state IN ('live', 'disabled') AND -- must be live or disabled
     last_write_at IS NULL AND -- must not have been written anything (this is important)
     (
@@ -599,7 +599,7 @@ func (q *Queries) GetSitesToDelete(ctx context.Context, arg GetSitesToDeletePara
 			&i.ID,
 			&i.BackupKeyHash,
 			&i.CreatedAt,
-			&i.MaxDbSizeKbLimit,
+			&i.ControlSettingsJson,
 			&i.EstimatedDbSizeKb,
 			&i.AbuseScore,
 			&i.TableSizesJson,
@@ -673,7 +673,7 @@ func (q *Queries) RotateSiteBackupKey(ctx context.Context, arg RotateSiteBackupK
 }
 
 const searchArchivedSites = `-- name: SearchArchivedSites :many
-SELECT id, backup_key_hash, created_at, max_db_size_kb_limit, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites
+SELECT id, backup_key_hash, created_at, control_settings_json, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites
 WHERE state = 'archived'
 ORDER BY archived_at DESC, id
 LIMIT CAST(?2 AS INTEGER) OFFSET CAST(?1 AS INTEGER)
@@ -698,7 +698,7 @@ func (q *Queries) SearchArchivedSites(ctx context.Context, arg SearchArchivedSit
 			&i.ID,
 			&i.BackupKeyHash,
 			&i.CreatedAt,
-			&i.MaxDbSizeKbLimit,
+			&i.ControlSettingsJson,
 			&i.EstimatedDbSizeKb,
 			&i.AbuseScore,
 			&i.TableSizesJson,
@@ -729,7 +729,7 @@ func (q *Queries) SearchArchivedSites(ctx context.Context, arg SearchArchivedSit
 }
 
 const searchSites = `-- name: SearchSites :many
-SELECT id, backup_key_hash, created_at, max_db_size_kb_limit, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites
+SELECT id, backup_key_hash, created_at, control_settings_json, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites
 ORDER BY created_at DESC, id
 LIMIT CAST(?2 AS INTEGER) OFFSET CAST(?1 AS INTEGER)
 `
@@ -752,7 +752,7 @@ func (q *Queries) SearchSites(ctx context.Context, arg SearchSitesParams) ([]*Si
 			&i.ID,
 			&i.BackupKeyHash,
 			&i.CreatedAt,
-			&i.MaxDbSizeKbLimit,
+			&i.ControlSettingsJson,
 			&i.EstimatedDbSizeKb,
 			&i.AbuseScore,
 			&i.TableSizesJson,
@@ -783,7 +783,7 @@ func (q *Queries) SearchSites(ctx context.Context, arg SearchSitesParams) ([]*Si
 }
 
 const searchSitesByDBSize = `-- name: SearchSitesByDBSize :many
-SELECT id, backup_key_hash, created_at, max_db_size_kb_limit, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites
+SELECT id, backup_key_hash, created_at, control_settings_json, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites
 ORDER BY estimated_db_size_kb IS NULL, estimated_db_size_kb DESC, created_at DESC, id
 LIMIT CAST(?2 AS INTEGER) OFFSET CAST(?1 AS INTEGER)
 `
@@ -807,7 +807,7 @@ func (q *Queries) SearchSitesByDBSize(ctx context.Context, arg SearchSitesByDBSi
 			&i.ID,
 			&i.BackupKeyHash,
 			&i.CreatedAt,
-			&i.MaxDbSizeKbLimit,
+			&i.ControlSettingsJson,
 			&i.EstimatedDbSizeKb,
 			&i.AbuseScore,
 			&i.TableSizesJson,
@@ -838,7 +838,7 @@ func (q *Queries) SearchSitesByDBSize(ctx context.Context, arg SearchSitesByDBSi
 }
 
 const searchSitesByLastWrite = `-- name: SearchSitesByLastWrite :many
-SELECT id, backup_key_hash, created_at, max_db_size_kb_limit, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites
+SELECT id, backup_key_hash, created_at, control_settings_json, estimated_db_size_kb, abuse_score, table_sizes_json, last_seen_at, last_write_at, backed_up_at, backup_size_kb, backup_uploaded_at, state, disabled_at, archived_at, deleted_at, settings_json, email_enc, email_verified_at FROM sites
 ORDER BY COALESCE(last_write_at, created_at) ASC, id
 LIMIT CAST(?2 AS INTEGER) OFFSET CAST(?1 AS INTEGER)
 `
@@ -862,7 +862,7 @@ func (q *Queries) SearchSitesByLastWrite(ctx context.Context, arg SearchSitesByL
 			&i.ID,
 			&i.BackupKeyHash,
 			&i.CreatedAt,
-			&i.MaxDbSizeKbLimit,
+			&i.ControlSettingsJson,
 			&i.EstimatedDbSizeKb,
 			&i.AbuseScore,
 			&i.TableSizesJson,
@@ -941,6 +941,24 @@ type UpdateSiteBackedUpParams struct {
 func (q *Queries) UpdateSiteBackedUp(ctx context.Context, arg UpdateSiteBackedUpParams) error {
 	_, err := q.exec(ctx, q.updateSiteBackedUpStmt, updateSiteBackedUp, arg.BackupSizeKb, arg.ID)
 	return err
+}
+
+const updateSiteControlSettings = `-- name: UpdateSiteControlSettings :execrows
+UPDATE sites SET control_settings_json = ?1 WHERE id = ?2 AND state != 'deleted'
+`
+
+type UpdateSiteControlSettingsParams struct {
+	ControlSettingsJson string
+	ID                  string
+}
+
+// What a control admin set for the site. No query of a site's own routes writes this column.
+func (q *Queries) UpdateSiteControlSettings(ctx context.Context, arg UpdateSiteControlSettingsParams) (int64, error) {
+	result, err := q.exec(ctx, q.updateSiteControlSettingsStmt, updateSiteControlSettings, arg.ControlSettingsJson, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateSiteDBSize = `-- name: UpdateSiteDBSize :exec
