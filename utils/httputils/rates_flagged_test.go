@@ -21,7 +21,7 @@ import (
 // flaggedTestRequest is a request to a site whose last recorded DB size is sizeKB, with a 20 MB limit
 func flaggedTestRequest(cfg *config.ServerConfig, siteID string, sizeKB int64, action httputils.HTTPAction, siteDB *db.SiteDB) *http.Request {
 	limit := int64(20480)
-	site := &controldb.Site{ID: siteID, MaxDbSizeKbLimit: &limit, EstimatedDbSizeKb: &sizeKB}
+	site := &controldb.Site{ID: siteID, ControlSettingsJson: controldb.ControlSettings{MaxDbSizeKb: &limit}.Stored(), EstimatedDbSizeKb: &sizeKB}
 	ctx := httputils.CreateSiteContext(context.Background(), cfg, nil, siteDB, site, siteID, "10.0.0.3", action, httputils.AcceptTypeJSON, httputils.ContentTypeJSON)
 	return httptest.NewRequest("POST", "/api/v1/entries", nil).WithContext(httputils.SetIdentityModelInSiteContext(ctx, &controldb.SiteIdentity{ID: -9}))
 }
@@ -135,7 +135,7 @@ func TestWritesRefusedWhileDiskFull(t *testing.T) {
 	refusing := httputils.RefuseWritesOverStorage(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	serve := func(method string) *httptest.ResponseRecorder {
 		limit, size := int64(20480), int64(1)
-		site := &controldb.Site{ID: "diskfullz", MaxDbSizeKbLimit: &limit, EstimatedDbSizeKb: &size}
+		site := &controldb.Site{ID: "diskfullz", ControlSettingsJson: controldb.ControlSettings{MaxDbSizeKb: &limit}.Stored(), EstimatedDbSizeKb: &size}
 		ctx := httputils.CreateSiteContext(context.Background(), cfg, controlDB, nil, site, site.ID, "10.0.0.3", httputils.HTTPActionWrite, httputils.AcceptTypeJSON, httputils.ContentTypeJSON)
 		w := httptest.NewRecorder()
 		refusing.ServeHTTP(w, httptest.NewRequest(method, "/api/v1/entries", nil).WithContext(ctx))

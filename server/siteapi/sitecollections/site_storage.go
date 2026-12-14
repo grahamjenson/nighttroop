@@ -20,8 +20,8 @@ func UsageHandler(w http.ResponseWriter, r *http.Request) {
 	if siteContext == nil {
 		return
 	}
-	sizeKB, limitKB := siteSize(r)
-	usage := withTables(r, &controlmodels.SiteUsage{SizeKB: sizeKB, LimitKB: limitKB})
+	sizeKB, limitKB, hotDays := siteSize(r)
+	usage := withTables(r, &controlmodels.SiteUsage{SizeKB: sizeKB, LimitKB: limitKB, RetentionHotDays: hotDays})
 	WriteResponse(w, r, siteContext, http.StatusOK, usage, site_settings_templ.Usage(usageStorage(usage)), true)
 }
 
@@ -42,11 +42,12 @@ func withTables(r *http.Request, usage *controlmodels.SiteUsage) *controlmodels.
 
 // usageStorage is the site's storage on its Usage page
 func usageStorage(usage *controlmodels.SiteUsage) templ.Component {
-	return site_settings_templ.UsageStorage(usage.SizeKB, usage.LimitKB, usage.Tables)
+	return site_settings_templ.UsageStorage(usage)
 }
 
-// siteSize is the site's DB size measured now, or as last measured when it cannot be now, and its limit
-func siteSize(r *http.Request) (*int64, *int64) {
+// siteSize is the site's DB size measured now, or as last measured when it cannot be now, and its control settings in
+// effect: its DB size limit and its hot days
+func siteSize(r *http.Request) (*int64, *int64, int) {
 	siteContext := httputils.GetSiteContext(r.Context())
 	if err := siteContext.ControlDB.RecordSiteSize(r.Context(), siteContext.SiteID); err != nil {
 		slog.ErrorContext(r.Context(), "Cannot measure the site's DB size", "error", err)
@@ -54,7 +55,7 @@ func siteSize(r *http.Request) (*int64, *int64) {
 	site, err := siteContext.ControlDB.Queries.GetSite(r.Context(), controldb.GetSiteParams{ID: siteContext.SiteID})
 	if err != nil {
 		slog.ErrorContext(r.Context(), "Cannot get the site's DB size", "error", err)
-		return nil, nil
+		site = siteContext.SiteModel
 	}
-	return site.EstimatedDbSizeKb, site.MaxDbSizeKbLimit
+	return site.EstimatedDbSizeKb, new(site.MaxDBSizeKB()), site.ControlSettings().HotDays(siteContext.Config)
 }

@@ -90,6 +90,8 @@ errors:
     key_set_disabled: "that generation of keys is disabled"
     key_set_is_primary: "that generation of keys is already the primary"
     key_migration_running: "the stored secrets are already being moved to the primary generation"
+    max_db_size: "a site's DB size limit is from {{.Min}} to {{.Max}} MB"
+    retention_hot_days: "a site's hot days are from {{.Min}} to {{.Max}}"
     hydrate_to_live: "an archived site's state can only be changed to live"
     hydrate_archived_only: "only an archived site can be restored"
     hydrate_needs_s3: "this site has no archive here, and S3 is not connected to restore it from"

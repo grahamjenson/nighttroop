@@ -1,6 +1,8 @@
 package nscollections
 
 import (
+	"time"
+
 	"context"
 	"database/sql"
 	"slices"
@@ -65,11 +67,11 @@ func treatmentsCanMatch(query nsquery.Query) bool {
 // a person gave, a target, a switch, a note, a site change. A loop's doses are made from the day's insulin series
 // (withAutomaticDoses). Temp basals are not made: a day keeps its basal rate, not which of it was a temp basal.
 func (c TreatmentCollection) SearchWithCold(q *sitedb.Queries, ctx context.Context, siteContext *httputils.SiteContext, query nsquery.Query, search func(*sitedb.Queries, context.Context, nsquery.Query) ([]*sitedb.EventGroupsBundle, error)) ([]*sitedb.EventGroupsBundle, bool, error) {
-	cfg := siteContext.Config
-	if cfg == nil || !cfg.RetentionDeleteRows || !treatmentsCanMatch(query) {
+	hot, deletes := siteContext.HotSince(time.Now())
+	if !deletes || !treatmentsCanMatch(query) {
 		return nil, false, nil
 	}
-	from, to := coldRange(query, cfg)
+	from, to := coldRange(query, hot.UnixMilli())
 	if from >= to {
 		return nil, false, nil
 	}

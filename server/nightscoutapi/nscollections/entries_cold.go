@@ -12,7 +12,6 @@ import (
 	"nighttroop.t1d.nz/data/retention"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/server/nightscoutapi/nsquery"
-	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/httputils"
 )
 
@@ -32,8 +31,9 @@ func coldCanMatch(query nsquery.Query) bool {
 }
 
 // coldRange is the times a query searches that are before the hot days, from from up to, not including, to, in ms:
-// what of it is read from cold days where their rows are deleted. It is empty when from is not before to.
-func coldRange(query nsquery.Query, cfg *config.ServerConfig) (int64, int64) {
+// what of it is read from cold days where their rows are deleted. hot is the start of the site's hot days, in ms. It is
+// empty when from is not before to.
+func coldRange(query nsquery.Query, hot int64) (int64, int64) {
 	orZero, orLast := func(at *int64, add int64) int64 {
 		if at == nil {
 			return 0
@@ -46,7 +46,7 @@ func coldRange(query nsquery.Query, cfg *config.ServerConfig) (int64, int64) {
 		return *at + add
 	}
 	from := max(orZero(query.DateGTE, 0), orZero(query.DateGT, 1), orZero(query.DateEQ, 0))
-	return from, min(orLast(query.DateLTE, 1), orLast(query.DateLT, 0), orLast(query.DateEQ, 1), retention.HotSince(time.Now(), cfg.RetentionHotDays).UnixMilli())
+	return from, min(orLast(query.DateLTE, 1), orLast(query.DateLT, 0), orLast(query.DateEQ, 1), hot)
 }
 
 // typeMatches is whether a record of type is one the query's type filters search for
@@ -68,11 +68,11 @@ func typeMatches(query nsquery.Query, recordType string) bool {
 // match that reaches back before the hot days. The rows are read first, by rows, in the search's order. A step of a
 // cold day that a row is still in is not made again, and no cold day is read that is past the last row of the page.
 func (c EntriesCollection) SearchWithCold(q *sitedb.Queries, ctx context.Context, siteContext *httputils.SiteContext, query nsquery.Query, rows func(q *sitedb.Queries, ctx context.Context, query nsquery.Query) ([]*sitedb.GlucoseReading, error)) ([]*sitedb.GlucoseReading, bool, error) {
-	cfg := siteContext.Config
-	if cfg == nil || !cfg.RetentionDeleteRows || !coldCanMatch(query) {
+	hot, deletes := siteContext.HotSince(time.Now())
+	if !deletes || !coldCanMatch(query) {
 		return nil, false, nil
 	}
-	from, to := coldRange(query, cfg)
+	from, to := coldRange(query, hot.UnixMilli())
 	if from >= to {
 		return nil, false, nil
 	}

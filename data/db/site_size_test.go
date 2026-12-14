@@ -176,6 +176,34 @@ func TestRecordSiteSize(t *testing.T) {
 	require.NoError(t, controlDB.RecordSiteSize(ctx, "notopen"))
 }
 
+// A site's abuse score is from its DB's size against its own DB size limit, which a control admin sets: of two sites
+// of 9 MB, the one with a limit of 2 MB is Blocked and the one with a limit of 10 MB is Good, as is one of 9 MB with
+// the default of 20 MB
+func TestAbuseScoreIsByASitesOwnLimit(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	ctx, q := t.Context(), controlDB.Queries
+	levels := map[string]controldb.AbuseLevel{}
+	var sites []*db.SiteDB
+	for _, limit := range []struct {
+		limitKB *int64
+		level   controldb.AbuseLevel
+	}{{new(int64(2048)), controldb.AbuseBlocked}, {new(int64(10240)), controldb.AbuseGood}, {nil, controldb.AbuseGood}} {
+		site, err := controlDB.CreateSite(ctx)
+		require.NoError(t, err)
+		site.SiteDB.SetSizeKB(func() *int64 { return new(int64(9216)) })
+		rows, err := q.UpdateSiteControlSettings(ctx, controldb.UpdateSiteControlSettingsParams{ID: site.SiteDB.Subdomain, ControlSettingsJson: controldb.ControlSettings{MaxDbSizeKb: limit.limitKB}.Stored()})
+		require.NoError(t, err)
+		require.Equal(t, int64(1), rows)
+		levels[site.SiteDB.Subdomain], sites = limit.level, append(sites, site.SiteDB)
+	}
+	require.NoError(t, controlDB.RecordAbuseScores(ctx, sites))
+	for id, level := range levels {
+		model, err := q.GetSiteInAnyState(ctx, controldb.GetSiteInAnyStateParams{ID: id})
+		require.NoError(t, err)
+		require.Equal(t, level, model.AbuseLevel(), "%s has a limit of %d KB", id, model.MaxDBSizeKB())
+	}
+}
+
 // The resource check scores each site for abuse from its DB's size now and its connectors' highest failure rate, which
 // moves a fifth of the way to 1 on each failed sync and to 0 on each sync that works
 func TestRecordAbuseScores(t *testing.T) {

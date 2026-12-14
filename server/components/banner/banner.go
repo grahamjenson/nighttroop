@@ -170,7 +170,7 @@ func ForSite(ctx context.Context) []Banner {
 // control admins wrote that have not expired
 func OfSite(ctx context.Context, site *controldb.Site, writesRefused string, written []*controldb.SiteBanner) []Banner {
 	var banners []Banner
-	switch size, limit := site.EstimatedDbSizeKb, site.MaxDbSizeKbLimit; {
+	switch size, limit := site.EstimatedDbSizeKb, new(site.MaxDBSizeKB()); {
 	case writesRefused != "":
 		banners = append(banners, Banner{ID: "site--banner--storage-full", Level: Error, Title: i18n.T(ctx, "site.banner.storage_full"), Text: writesRefused})
 	case size != nil && limit != nil && *size > *limit:

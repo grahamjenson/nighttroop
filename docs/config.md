@@ -168,8 +168,8 @@ The server keeps every request and response as a `Captured <method> <path>` log 
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `RETENTION_HOT_DAYS` | `31` | How many days of a site the server keeps as rows. The minimum is `3`. See [docs/retention.md](retention.md). |
-| `RETENTION_DELETE_ROWS` | `true` | Unless `false`, the server deletes the CGM readings, treatments and events older than `RETENTION_HOT_DAYS`, after it packages their day. See [docs/retention.md](retention.md). |
+| `RETENTION_HOT_DAYS` | `31` | How many days of a site the server keeps as rows, for each site with no hot days of its own. A control admin can set the hot days of one site. The minimum is `3`. See [docs/retention.md](retention.md#hot-days-of-one-site). |
+| `RETENTION_DELETE_ROWS` | `true` | Unless `false`, the server deletes the CGM readings, treatments and events older than the hot days of their site, after it packages their day. It applies to all sites. See [docs/retention.md](retention.md). |
 | `UPKEEP_INTERVAL_IN_SECONDS` | `60` | How often the server trims the logs DB and summarises the jobs. |
 | `LOGS_DB_MAX_ROWS_PER_TABLE` | `100000` | The newest logs, events and errors each logs DB table keeps. |
 | `LOGS_DB_MAX_DAYS` | `90` | How many days the logs DB keeps a log, event or error. |

@@ -303,7 +303,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 #### Sites list
 
 - Dashboard, archived sites and site details show state and DB size in MB (two decimal places), newest first.
-- Site details also show the DB size limit: 20 MB for a new site.
+- Site details also show the DB size limit: 20 MB for a new site, or the limit a control admin set for the site.
 - Sort by time since last write (first to archive) or DB size.
 - Not written to or seen within `DISABLE_AFTER_INACTIVITY_DAYS`: inactive.
 - A site's state is a badge, in the list and on its page: green for Live, amber for Disabled, grey for Archived and
@@ -395,6 +395,57 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   tokens) and push credentials. Archive keeps them for restore.
   - The server also forgets the tokens that it keeps in memory for each deleted push credential.
 - Permanent delete of an unavailable site also stops its restore and deletes its DB files.
+
+#### Control settings of a site
+
+A control setting is a value that only a control admin sets for one site. The site's admins see the values and cannot
+change them.
+
+| Control setting | JSON name | Server default | Bounds |
+| --- | --- | --- | --- |
+| DB size limit | `max_db_size_kb` | 20480 KB (20 MB) | 1024 KB to 1048576 KB (1 MB to 1 GB) |
+| Hot days | `retention_hot_days` | `RETENTION_HOT_DAYS` | 3 to 3650 |
+
+- The site's page has a Control Settings card. Each setting shows its value in effect and a badge: "Server default"
+  or "Set for this site".
+- If a setting is not set, the site has the server default. A change of `RETENTION_HOT_DAYS` changes only the sites
+  with no hot days set.
+- `RETENTION_DELETE_ROWS` is not a control setting. It applies to all sites.
+- An admin types a value in the box of a setting: the DB size limit in MB, the hot days as a number. An empty box is
+  the server default. "Use default", shown for a setting that is set, empties the box.
+- Save asks for confirmation in the confirm dialog. Cancel changes nothing. Continue saves, and a toast says "The
+  site's control settings are saved."
+- The dialog shows only the warnings of the values that change:
+
+| Change | Warning |
+| --- | --- |
+| Fewer hot days | Unless `RETENTION_DELETE_ROWS` is `false`, the next packaging run deletes the site's records older than the new number of days. Their days stay readable from cold days. More hot days later do not bring the records back. |
+| More hot days | The site keeps more records, so its DB grows. Days whose records are already deleted stay cold days. |
+| Lower DB size limit, under the site's DB size | The site is over its limit at once: its pages show a warning, control shows "Over limit", and its abuse score rises. Over 1.5 times the limit the server clears the details of its old device statuses. Over 3 times the limit the server limits its writes harder. Over 4 times the limit the server refuses the writes that add data. |
+| Lower DB size limit, not under the site's DB size | The site is over its limit sooner. The dialog shows the size at which writes are refused. |
+| Higher DB size limit | The site can use more of the server's disk. The dialog shows the size at which writes are refused. |
+| No value in effect changes | "No value in effect changes." |
+
+- A value outside its bounds is refused (400), and nothing changes.
+- A read only control identity sees the values and the badges. It has no box and no Save button, and its request is
+  refused (403).
+- Each save records a "Control settings set" event of the site, with the admin and the settings before and after.
+- The settings of a site in any state can be set, but not those of a deleted site (404).
+- The settings of one site do not change another site.
+- The JSON API:
+  - `GET /sites/{id}` gives `control_settings` (each setting, `null` if not set) and `max_db_size_kb` (the limit in
+    effect).
+  - `POST /sites/{id}/control-settings` with `max_db_size_kb` and `retention_hot_days` replaces the settings. A setting
+    that is `null` or not sent is not set. The answer is the site.
+  - `POST /sites/{id}/control-settings/confirm` checks the same body and changes nothing.
+- Hot days and the days that are read:
+  - The server uses one start of the hot days for a site, both to delete rows and to read cold days.
+  - If the hot days of a site become fewer, the older days are read from cold days at once, before their rows are
+    deleted.
+  - If the hot days of a site become more, the days that were older than the hot days before, and 1 day more, stay
+    cold days (`retention_cold_before` in `control_settings`). The server sets this time. A request cannot set it.
+  - A row written later for such a day is added to the cold day. The cold day keeps the data of the deleted rows.
+- A key of `control_settings_json` that this release does not know is kept when the settings are saved.
 
 ### A site's identities
 
@@ -4159,12 +4210,16 @@ device statuses harder:
   - a bar and key of the largest tables with records, size and share, the rest as Other, as last measured.
 - The key names each table by the page that shows it, such as Glucose Readings or Device Status, not by its table name.
 - On a phone the key fits the window, with no sideways scroll.
+- A card, "Set by the server's operator", shows the site's control settings in effect: the DB size limit and the days
+  kept as records (the hot days). It has no box and no button.
+- No route of a site changes a control setting: not the site's settings, an identity's settings or the Nightscout API,
+  whatever names a request sends.
 - It has no button to package the site. The server packages each site before its backup, and an admin of the
   control site can run that for one site.
 - "Download Data" downloads `<site>-<date>.zip`, with a DB snapshot `<site>-<date>.sqlite`.
 - A site has only a few downloads a minute.
 - The JSON API gives the same storage, in `result`:
-  - `GET /usage`: `size_kb`, `limit_kb` and `tables`.
+  - `GET /usage`: `size_kb`, `limit_kb`, `retention_hot_days` and `tables`.
   - Each table has `name`, `bytes` and `records`, the largest first, as last measured.
   - If the server cannot measure the tables, `tables` is empty.
   - `GET /usage/download`: the zip of Download Data.

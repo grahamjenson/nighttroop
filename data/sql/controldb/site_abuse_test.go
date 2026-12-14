@@ -69,11 +69,12 @@ func TestAbuseLevelOf(t *testing.T) {
 
 // A site's level is from the score last stored, not from its size
 func TestSiteAbuseLevel(t *testing.T) {
-	require.Equal(t, controldb.AbuseGood, (&controldb.Site{EstimatedDbSizeKb: kb(1 << 30), MaxDbSizeKbLimit: kb(20480)}).AbuseLevel())
+	require.Equal(t, controldb.AbuseGood, (&controldb.Site{EstimatedDbSizeKb: kb(1 << 30), ControlSettingsJson: controldb.ControlSettings{MaxDbSizeKb: kb(20480)}.Stored()}).AbuseLevel())
 	require.Equal(t, controldb.AbuseAbusive, (&controldb.Site{AbuseScore: 0.7}).AbuseLevel())
 }
 
-// A site is flagged for abuse only once its DB is over 3 times its size limit, and not while either is unknown
+// A site is flagged for abuse only once its DB is over 3 times its size limit, its own or the default of 20 MB, and
+// not while its size is unknown
 func TestSiteFlaggedForAbuse(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -81,7 +82,8 @@ func TestSiteFlaggedForAbuse(t *testing.T) {
 		want        bool
 	}{
 		{"no size", nil, kb(20480), false},
-		{"no limit", kb(1 << 30), nil, false},
+		{"no limit of its own, under 3 times the default", kb(3 * 20480), nil, false},
+		{"no limit of its own, over 4 times the default", kb(4*20480 + 1), nil, true},
 		{"under its limit", kb(10000), kb(20480), false},
 		{"over its limit, under 3 times it", kb(40960), kb(20480), false},
 		{"exactly 3 times its limit", kb(3 * 20480), kb(20480), false},
@@ -89,7 +91,7 @@ func TestSiteFlaggedForAbuse(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			site := &controldb.Site{EstimatedDbSizeKb: tt.size, MaxDbSizeKbLimit: tt.limit}
+			site := &controldb.Site{EstimatedDbSizeKb: tt.size, ControlSettingsJson: controldb.ControlSettings{MaxDbSizeKb: tt.limit}.Stored()}
 			if got := site.FlaggedForAbuse(); got != tt.want {
 				t.Errorf("FlaggedForAbuse() = %v, want %v", got, tt.want)
 			}
@@ -105,13 +107,14 @@ func TestSiteWritesRefused(t *testing.T) {
 		want        bool
 	}{
 		{"no size", nil, kb(20480), false},
-		{"no limit", kb(1 << 30), nil, false},
+		{"no limit of its own, under 3 times the default", kb(3 * 20480), nil, false},
+		{"no limit of its own, over 4 times the default", kb(4*20480 + 1), nil, true},
 		{"flagged, over 3 times its limit", kb(3*20480 + 1), kb(20480), false},
 		{"exactly 4 times its limit", kb(4 * 20480), kb(20480), false},
 		{"over 4 times its limit", kb(4*20480 + 1), kb(20480), true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			site := &controldb.Site{EstimatedDbSizeKb: tt.size, MaxDbSizeKbLimit: tt.limit}
+			site := &controldb.Site{EstimatedDbSizeKb: tt.size, ControlSettingsJson: controldb.ControlSettings{MaxDbSizeKb: tt.limit}.Stored()}
 			require.Equal(t, tt.want, site.WritesRefused())
 		})
 	}

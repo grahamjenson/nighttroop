@@ -219,7 +219,7 @@ func TestNightscoutBackfillSkipsASiteOverItsStorage(t *testing.T) {
 	require.NoError(t, q.CreateConnector(ctx, controldb.CreateConnectorParams{SiteID: siteID, Type: typ, UrlOrUsernameEnc: enc(nightscout_client.TestValidURL), PasswordEnc: enc("token"), Enabled: true}))
 	model, err := q.GetSite(ctx, controldb.GetSiteParams{ID: siteID})
 	require.NoError(t, err)
-	require.NoError(t, q.UpdateSiteDBSize(ctx, controldb.UpdateSiteDBSizeParams{ID: siteID, EstimatedDbSizeKb: new(4**model.MaxDbSizeKbLimit + 1)}))
+	require.NoError(t, q.UpdateSiteDBSize(ctx, controldb.UpdateSiteDBSizeParams{ID: siteID, EstimatedDbSizeKb: new(4*model.MaxDBSizeKB() + 1)}))
 
 	backfill, err := BackfillRange(ctx, site.SiteDB, typ, 7, time.UTC)
 	require.NoError(t, err)

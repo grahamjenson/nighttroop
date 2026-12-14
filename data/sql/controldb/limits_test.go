@@ -25,7 +25,7 @@ func TestControlDataLimits(t *testing.T) {
 		PasswordHash: "hash", TotpSecretEnc: "secret", Role: consts.IdentityRoleUser, CreatedByIdentityName: by}))
 	identity, err := q.GetSiteIdentity(ctx, controldb.GetSiteIdentityParams{SiteID: siteID, Name: "limits"})
 	require.NoError(t, err)
-	// A site's and an identity's settings, a site's abuse score and a connector's sync are written by their updates, not
+	// A site's and an identity's settings, a site's control settings (TestControlSettingsAreStoredUpToTheirLimit) and abuse score, and a connector's sync are written by their updates, not
 	// checked here
 	settings := []string{"SettingsJson"}
 	testutils.CheckColumnLimits(t, controldb.ColumnLimits, map[string]testutils.LimitRecipe{
@@ -67,7 +67,7 @@ func TestControlDataLimits(t *testing.T) {
 		}, q.CreateSiteIdentity, append(settings, "UpdatedByIdentityName")...),
 		"sites": testutils.Recipe(func(i int) controldb.CreateSiteParams {
 			return controldb.CreateSiteParams{ID: id(i), BackupKeyHash: "hash"}
-		}, testutils.NoResult(q.CreateSite), append(settings, "TableSizesJson", "AbuseScore", "EmailEnc")...),
+		}, testutils.NoResult(q.CreateSite), append(settings, "ControlSettingsJson", "TableSizesJson", "AbuseScore", "EmailEnc")...),
 	})
 }
 

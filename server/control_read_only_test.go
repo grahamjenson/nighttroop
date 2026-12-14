@@ -33,6 +33,8 @@ func TestControlReadOnlyIdentityCannotChangeTheServer(t *testing.T) {
 		{http.MethodPost, "/settings", http.StatusForbidden},
 		{http.MethodPost, "/sites/" + siteID, http.StatusForbidden},
 		{http.MethodPost, "/archived-sites/" + siteID, http.StatusForbidden},
+		{http.MethodPost, "/sites/" + siteID + "/control-settings", http.StatusForbidden},
+		{http.MethodPost, "/sites/" + siteID + "/control-settings/confirm", http.StatusForbidden},
 		{http.MethodPost, "/sites/" + siteID + "/package", http.StatusForbidden},
 		{http.MethodPost, "/sites/" + siteID + "/new-empty-db", http.StatusForbidden},
 		{http.MethodPost, "/sites/" + siteID + "/restore-version", http.StatusForbidden},

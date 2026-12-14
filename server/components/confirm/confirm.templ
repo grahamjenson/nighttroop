@@ -16,7 +16,7 @@ templ Dialog() {
 		data-continue-label={ i18n.T(ctx, "common.confirm.continue") }
 		aria-labelledby="confirm--message" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg bg-white p-6 shadow-lg backdrop:bg-black/50"
 	>
-		<p id="confirm--message" class="text-sm text-gray-900"></p>
+		<p id="confirm--message" class="whitespace-pre-line text-sm text-gray-900"></p>
 		<div class="mt-6 flex justify-end gap-2">
 			@button.Button(button.Props{ID: "confirm--cancel", Variant: button.VariantOutline}) {
 				{ i18n.T(ctx, "common.confirm.cancel") }
