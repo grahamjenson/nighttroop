@@ -34,7 +34,7 @@ func EventAbout(ctx context.Context, raw json.RawMessage) string {
 	}
 	parts = append(parts, about.ConnectorType)
 	if about.Records != nil {
-		parts = append(parts, i18n.T(ctx, "common.log_view.about_records", i18n.Data{"Records": *about.Records}))
+		parts = append(parts, i18n.N(ctx, "common.log_view.about_records", *about.Records, i18n.Data{"Records": *about.Records}))
 	}
 	parts = append(parts, about.Reason, strings.Trim(place.City+", "+place.Country, ", "))
 	var said []string

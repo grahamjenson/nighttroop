@@ -2060,6 +2060,7 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 
 - For each source: how and how often it synced; records got in total, from syncs, from backfills, in its last sync
   and in its backfill; recent events; the date its last backfill reached and how long ago ("-" before one).
+- A count of 1 says "1 record", not "1 records": the last sync, the last backfill, and an event's **Details**.
 - After each sync or backfill, new errors, stats and events show without a reload, with "● Live" next to the title.
   A form being edited does not change. Open histories stay open, also ones opened during the update.
 
