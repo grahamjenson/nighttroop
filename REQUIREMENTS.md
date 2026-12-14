@@ -798,6 +798,8 @@ change them.
 - An admin deletes a banner, after a confirmation. A banner that is not there is 404.
 - A read-only admin sees the list, with no form and no Delete.
 - A job deletes the banners that are past the time they expire at, each 10 minutes.
+- The banners are in the alarms DB, which is not backed up. After a deploy to a new machine or volume, there are no
+  banners.
 - A site shows its banners below the header of each page, to a person who is signed in. One line for each banner:
   - **Storage full** (red), with why: the site is far over its storage limit, or the disk of the server is almost
     full, and writes are refused.
@@ -2254,7 +2256,7 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 Each alarm of each identity is a state machine, and so is its snooze. See `docs/alarms.md`.
 
 - The alarms DB keeps each machine's state (`alarms`, `snoozes`) and each state it was in (`alarm_transitions`,
-  `snooze_transitions`), with the site of each row. It is not the site's DB.
+  `snooze_transitions`), with the site of each row. It is not the site's DB. It also keeps the site banners.
   - The alarms DB is on disk, and is not backed up. If it does not open, the server makes it again, empty.
   - A restore of a site does not change its machines.
 - An alarm machine is `inactive`, `alerting`, `snoozed` or `quiet`.

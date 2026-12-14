@@ -37,8 +37,9 @@ type ControlDB struct {
 
 	Jobs *JobsDB
 	Logs *LogsDB
-	// Alarms are each site's alarm and snooze machines and their transitions. It is not backed up, as a transition is
-	// kept only 90 days and a machine is remade by the next check (docs/alarms.md).
+	// Alarms are each site's alarm and snooze machines and their transitions, and the site banners. It is not backed up,
+	// as a transition is kept only 90 days, a machine is remade by the next check (docs/alarms.md), and a banner lasts
+	// 90 days at most.
 	Alarms *alarmsdb.DB
 	// Live is what the server keeps only while it runs, like each identity's alarms
 	Live *livedb.DB

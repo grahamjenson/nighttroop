@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/utils/config"
 )
@@ -83,7 +84,7 @@ func TestForControlUnavailable(t *testing.T) {
 // A site's banners are its storage first, then what control admins wrote for it or for every site, never another site's
 func TestOfSite(t *testing.T) {
 	kb := func(n int64) *int64 { return &n }
-	written := []*controldb.SiteBanner{
+	written := []*alarmsdb.SiteBanner{
 		{ID: 1, Message: "For every site", Level: "info", SiteIdsJson: "[]"},
 		{ID: 2, Message: "For alice <b>", Level: "warning", SiteIdsJson: `["alicezzz"]`},
 		{ID: 3, Message: "For bob", Level: "warning", SiteIdsJson: `["bobzzzzz"]`},

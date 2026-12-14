@@ -3,7 +3,7 @@
 //   sqlc v1.31.1
 // source: site_banners.sql
 
-package controldb
+package alarmsdb
 
 import (
 	"context"

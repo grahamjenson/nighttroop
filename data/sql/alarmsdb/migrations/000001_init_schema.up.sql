@@ -5,6 +5,7 @@
 -- machine (ended_at) and opens a new one with no ended_at, in one transaction with the machine's row. A state and a
 -- reason are not a list here, so a new one needs no migration: utils/alarms lists them, and only data/db writes them.
 -- The alarm type is as the code names it. site_id is always the site's own, from the request or the checker.
+-- site_banners are here too: a banner lasts 90 days at most, so it is not worth a backup.
 
 -- alarms are the current state of each alarm machine: inactive, alerting, snoozed or quiet. active_since is when the
 -- alarm last became active, or 0 while it is inactive, and notified_at is when it last notified, kept while it is
@@ -77,3 +78,16 @@ CREATE INDEX snooze_transitions_occurred_at_idx ON snooze_transitions(occurred_a
 -- The sites the checker must check: those with an alarm not inactive, or a snooze not awake
 CREATE INDEX alarms_state_idx ON alarms(state, site_id);
 CREATE INDEX snoozes_state_idx ON snoozes(state, site_id);
+
+-- A message a control admin shows at the top of sites' pages until it expires: on every site, or on those listed.
+-- A scheduled job deletes the ones that have expired.
+CREATE TABLE site_banners (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    message TEXT NOT NULL CHECK(length(message) <= 500),
+    level TEXT NOT NULL CHECK(length(level) <= 16), -- how it is shown, from the code's list: info or warning
+    -- The IDs of the sites it is shown on, as a JSON list. An empty list is every site.
+    site_ids_json TEXT NOT NULL DEFAULT '[]' CHECK(length(site_ids_json) <= 4096 AND json_valid(site_ids_json)),
+    expires_at INTEGER NOT NULL CHECK(expires_at BETWEEN 0 AND 253402300799999),
+    created_by_identity_name TEXT NOT NULL CHECK(length(created_by_identity_name) <= 32),
+    created_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+) STRICT;

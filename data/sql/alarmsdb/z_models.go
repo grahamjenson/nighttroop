@@ -29,6 +29,16 @@ type AlarmTransition struct {
 	EndedAt              *int64
 }
 
+type SiteBanner struct {
+	ID                    int64
+	Message               string
+	Level                 string
+	SiteIdsJson           string
+	ExpiresAt             int64
+	CreatedByIdentityName string
+	CreatedAt             int64
+}
+
 type Snooze struct {
 	SiteID       string
 	IdentityID   int64
@@ -49,4 +59,9 @@ type SnoozeTransition struct {
 	Until      *int64
 	OccurredAt int64
 	EndedAt    *int64
+}
+
+type SqliteSequence struct {
+	Name interface{}
+	Seq  interface{}
 }

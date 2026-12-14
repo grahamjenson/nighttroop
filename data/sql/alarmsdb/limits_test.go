@@ -9,8 +9,8 @@ import (
 	"nighttroop.t1d.nz/utils/testutils"
 )
 
-// Only the checker and a snooze write the alarms DB, each for one site, so its limits refuse what no machine writes,
-// such as a site ID longer than a site's. Each column's least and most are written, and just past them.
+// Only the checker and a snooze write the alarm tables, each for one site, so their limits refuse what no machine
+// writes, such as a site ID longer than a site's. A control admin writes the site banners. Each column's least and most are written, and just past them.
 func TestAlarmsLimits(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)
 	q, now, id := controlDB.Alarms.Queries, time.Now().UnixMilli(), strconv.Itoa
@@ -27,5 +27,8 @@ func TestAlarmsLimits(t *testing.T) {
 		"snoozes": testutils.Recipe(func(i int) alarmsdb.UpsertSnoozeParams {
 			return alarmsdb.UpsertSnoozeParams{SiteID: "site", IdentityID: int64(i), AlarmType: "low", State: "snoozed", TransitionID: id(i)}
 		}, q.UpsertSnooze),
+		"site_banners": testutils.Recipe(func(i int) alarmsdb.CreateSiteBannerParams {
+			return alarmsdb.CreateSiteBannerParams{Message: id(i), Level: "info", SiteIdsJson: "[]", ExpiresAt: 1, CreatedByIdentityName: "admin"}
+		}, testutils.NoResult(q.CreateSiteBanner)),
 	})
 }

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/display"
@@ -156,10 +157,10 @@ func ForSite(ctx context.Context) []Banner {
 	if siteContext == nil || siteContext.SiteModel == nil {
 		return nil
 	}
-	var written []*controldb.SiteBanner
+	var written []*alarmsdb.SiteBanner
 	if siteContext.ControlDB != nil {
 		var err error
-		if written, err = siteContext.ControlDB.Queries.ActiveSiteBanners(ctx, controldb.ActiveSiteBannersParams{Now: time.Now().UnixMilli()}); err != nil {
+		if written, err = siteContext.ControlDB.Alarms.Queries.ActiveSiteBanners(ctx, alarmsdb.ActiveSiteBannersParams{Now: time.Now().UnixMilli()}); err != nil {
 			slog.ErrorContext(ctx, "cannot read the site banners", "error", err)
 		}
 	}
@@ -168,7 +169,7 @@ func ForSite(ctx context.Context) []Banner {
 
 // OfSite is ForSite's banners for a site, from why its writes are refused, "" when they are not, and the banners
 // control admins wrote that have not expired
-func OfSite(ctx context.Context, site *controldb.Site, writesRefused string, written []*controldb.SiteBanner) []Banner {
+func OfSite(ctx context.Context, site *controldb.Site, writesRefused string, written []*alarmsdb.SiteBanner) []Banner {
 	var banners []Banner
 	switch size, limit := site.EstimatedDbSizeKb, new(site.MaxDBSizeKB()); {
 	case writesRefused != "":

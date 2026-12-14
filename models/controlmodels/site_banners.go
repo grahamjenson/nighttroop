@@ -3,7 +3,7 @@ package controlmodels
 import (
 	"encoding/json"
 
-	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 )
 
 // The most a control admin can make of site banners, so they cannot fill the table or a site's pages
@@ -19,7 +19,7 @@ const (
 var SiteBannerLevels = []string{"info", "warning"}
 
 // SiteBannerMessageLimit is what a banner's message takes, as its table checks
-var SiteBannerMessageLimit, _ = controldb.ColumnLimitOf("site_banners", "Message")
+var SiteBannerMessageLimit, _ = alarmsdb.ColumnLimitOf("site_banners", "Message")
 
 // SiteBanner is a message a control admin shows at the top of sites' pages until it expires
 type SiteBanner struct {
@@ -33,7 +33,7 @@ type SiteBanner struct {
 	CreatedAt             int64    `json:"created_at"`
 }
 
-func SiteBannerFromDB(row *controldb.SiteBanner) *SiteBanner {
+func SiteBannerFromDB(row *alarmsdb.SiteBanner) *SiteBanner {
 	banner := &SiteBanner{ID: row.ID, Message: row.Message, Level: row.Level, SiteIDs: []string{}, ExpiresAt: row.ExpiresAt,
 		CreatedByIdentityName: row.CreatedByIdentityName, CreatedAt: row.CreatedAt}
 	_ = json.Unmarshal([]byte(row.SiteIdsJson), &banner.SiteIDs)

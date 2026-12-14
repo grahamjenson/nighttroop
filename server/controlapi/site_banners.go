@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/models/controlmodels"
 	"nighttroop.t1d.nz/server/components/control_templ/control_banners_templ"
 	"nighttroop.t1d.nz/server/controlapi/controlcollections"
@@ -32,7 +32,7 @@ type siteBannerForm struct {
 // SiteBannersHandler is every site banner, newest first
 func SiteBannersHandler(w http.ResponseWriter, r *http.Request) {
 	controlContext, acceptType := httputils.GetControlContext(r.Context()), httputils.GetAcceptType(r)
-	rows, err := controlContext.ControlDB.Queries.AllSiteBanners(r.Context())
+	rows, err := controlContext.ControlDB.Alarms.Queries.AllSiteBanners(r.Context())
 	banners, herr := apiutils.Searched(rows, err, "site banners", controlmodels.SiteBannerFromDB)
 	if herr != nil {
 		controlcollections.WriteError(w, r, acceptType, herr)
@@ -72,7 +72,7 @@ func CreateSiteBannerHandler(w http.ResponseWriter, r *http.Request) {
 		refused = "errors.control.banner_sites"
 	}
 	if refused == "" {
-		if count, err := controlContext.ControlDB.Queries.CountSiteBanners(r.Context()); err != nil || count >= controlmodels.MaxSiteBanners {
+		if count, err := controlContext.ControlDB.Alarms.Queries.CountSiteBanners(r.Context()); err != nil || count >= controlmodels.MaxSiteBanners {
 			refused = "errors.control.banner_most"
 		}
 	}
@@ -82,7 +82,7 @@ func CreateSiteBannerHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	siteIDs, _ := json.Marshal(sites)
-	row, err := controlContext.ControlDB.Queries.CreateSiteBanner(r.Context(), controldb.CreateSiteBannerParams{Message: message, Level: level,
+	row, err := controlContext.ControlDB.Alarms.Queries.CreateSiteBanner(r.Context(), alarmsdb.CreateSiteBannerParams{Message: message, Level: level,
 		SiteIdsJson: string(siteIDs), ExpiresAt: time.Now().AddDate(0, 0, int(form.Days)).UnixMilli(), CreatedByIdentityName: controlContext.IdentityModel.Name})
 	if herr := apiutils.ErrorFor(err, "site banners"); herr != nil {
 		controlcollections.WriteError(w, r, acceptType, herr)
@@ -98,7 +98,7 @@ func DeleteSiteBannerHandler(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	var deleted int64
 	if err == nil {
-		deleted, err = controlContext.ControlDB.Queries.DeleteSiteBanner(r.Context(), controldb.DeleteSiteBannerParams{ID: id})
+		deleted, err = controlContext.ControlDB.Alarms.Queries.DeleteSiteBanner(r.Context(), alarmsdb.DeleteSiteBannerParams{ID: id})
 	}
 	if err != nil || deleted == 0 {
 		controlcollections.WriteError(w, r, acceptType, apiutils.ErrNotFound)

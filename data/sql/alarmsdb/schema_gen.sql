@@ -37,6 +37,17 @@ CREATE TABLE alarms (
     PRIMARY KEY (site_id, identity_id, alarm_type)
 ) STRICT;
 
+CREATE TABLE site_banners (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    message TEXT NOT NULL CHECK(length(message) <= 500),
+    level TEXT NOT NULL CHECK(length(level) <= 16), -- how it is shown, from the code's list: info or warning
+    -- The IDs of the sites it is shown on, as a JSON list. An empty list is every site.
+    site_ids_json TEXT NOT NULL DEFAULT '[]' CHECK(length(site_ids_json) <= 4096 AND json_valid(site_ids_json)),
+    expires_at INTEGER NOT NULL CHECK(expires_at BETWEEN 0 AND 253402300799999),
+    created_by_identity_name TEXT NOT NULL CHECK(length(created_by_identity_name) <= 32),
+    created_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+) STRICT;
+
 CREATE TABLE snooze_transitions (
     id TEXT PRIMARY KEY CHECK(length(id) <= 36),
     site_id TEXT NOT NULL CHECK(length(site_id) <= 32 AND site_id <> ''),
@@ -60,4 +71,6 @@ CREATE TABLE snoozes (
     until INTEGER NOT NULL CHECK(until BETWEEN 0 AND 253402300799999),
     PRIMARY KEY (site_id, identity_id, alarm_type)
 ) STRICT;
+
+CREATE TABLE sqlite_sequence(name,seq);
 

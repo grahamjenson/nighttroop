@@ -24,8 +24,17 @@ func New(db DBTX) *Queries {
 func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	q := Queries{db: db}
 	var err error
+	if q.activeSiteBannersStmt, err = db.PrepareContext(ctx, activeSiteBanners); err != nil {
+		return nil, fmt.Errorf("error preparing query ActiveSiteBanners: %w", err)
+	}
 	if q.alarmTransitionsOfRangeStmt, err = db.PrepareContext(ctx, alarmTransitionsOfRange); err != nil {
 		return nil, fmt.Errorf("error preparing query AlarmTransitionsOfRange: %w", err)
+	}
+	if q.allSiteBannersStmt, err = db.PrepareContext(ctx, allSiteBanners); err != nil {
+		return nil, fmt.Errorf("error preparing query AllSiteBanners: %w", err)
+	}
+	if q.countSiteBannersStmt, err = db.PrepareContext(ctx, countSiteBanners); err != nil {
+		return nil, fmt.Errorf("error preparing query CountSiteBanners: %w", err)
 	}
 	if q.countSnoozeTransitionsSinceStmt, err = db.PrepareContext(ctx, countSnoozeTransitionsSince); err != nil {
 		return nil, fmt.Errorf("error preparing query CountSnoozeTransitionsSince: %w", err)
@@ -33,8 +42,14 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.createAlarmTransitionStmt, err = db.PrepareContext(ctx, createAlarmTransition); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateAlarmTransition: %w", err)
 	}
+	if q.createSiteBannerStmt, err = db.PrepareContext(ctx, createSiteBanner); err != nil {
+		return nil, fmt.Errorf("error preparing query CreateSiteBanner: %w", err)
+	}
 	if q.createSnoozeTransitionStmt, err = db.PrepareContext(ctx, createSnoozeTransition); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateSnoozeTransition: %w", err)
+	}
+	if q.deleteExpiredSiteBannersStmt, err = db.PrepareContext(ctx, deleteExpiredSiteBanners); err != nil {
+		return nil, fmt.Errorf("error preparing query DeleteExpiredSiteBanners: %w", err)
 	}
 	if q.deleteOldAlarmTransitionsStmt, err = db.PrepareContext(ctx, deleteOldAlarmTransitions); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteOldAlarmTransitions: %w", err)
@@ -47,6 +62,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.deleteSiteAlarmsStmt, err = db.PrepareContext(ctx, deleteSiteAlarms); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteSiteAlarms: %w", err)
+	}
+	if q.deleteSiteBannerStmt, err = db.PrepareContext(ctx, deleteSiteBanner); err != nil {
+		return nil, fmt.Errorf("error preparing query DeleteSiteBanner: %w", err)
 	}
 	if q.deleteSiteSnoozeTransitionsStmt, err = db.PrepareContext(ctx, deleteSiteSnoozeTransitions); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteSiteSnoozeTransitions: %w", err)
@@ -98,9 +116,24 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 
 func (q *Queries) Close() error {
 	var err error
+	if q.activeSiteBannersStmt != nil {
+		if cerr := q.activeSiteBannersStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing activeSiteBannersStmt: %w", cerr)
+		}
+	}
 	if q.alarmTransitionsOfRangeStmt != nil {
 		if cerr := q.alarmTransitionsOfRangeStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing alarmTransitionsOfRangeStmt: %w", cerr)
+		}
+	}
+	if q.allSiteBannersStmt != nil {
+		if cerr := q.allSiteBannersStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing allSiteBannersStmt: %w", cerr)
+		}
+	}
+	if q.countSiteBannersStmt != nil {
+		if cerr := q.countSiteBannersStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing countSiteBannersStmt: %w", cerr)
 		}
 	}
 	if q.countSnoozeTransitionsSinceStmt != nil {
@@ -113,9 +146,19 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing createAlarmTransitionStmt: %w", cerr)
 		}
 	}
+	if q.createSiteBannerStmt != nil {
+		if cerr := q.createSiteBannerStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing createSiteBannerStmt: %w", cerr)
+		}
+	}
 	if q.createSnoozeTransitionStmt != nil {
 		if cerr := q.createSnoozeTransitionStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing createSnoozeTransitionStmt: %w", cerr)
+		}
+	}
+	if q.deleteExpiredSiteBannersStmt != nil {
+		if cerr := q.deleteExpiredSiteBannersStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing deleteExpiredSiteBannersStmt: %w", cerr)
 		}
 	}
 	if q.deleteOldAlarmTransitionsStmt != nil {
@@ -136,6 +179,11 @@ func (q *Queries) Close() error {
 	if q.deleteSiteAlarmsStmt != nil {
 		if cerr := q.deleteSiteAlarmsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing deleteSiteAlarmsStmt: %w", cerr)
+		}
+	}
+	if q.deleteSiteBannerStmt != nil {
+		if cerr := q.deleteSiteBannerStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing deleteSiteBannerStmt: %w", cerr)
 		}
 	}
 	if q.deleteSiteSnoozeTransitionsStmt != nil {
@@ -252,14 +300,20 @@ func (q *Queries) queryRow(ctx context.Context, stmt *sql.Stmt, query string, ar
 type Queries struct {
 	db                              DBTX
 	tx                              *sql.Tx
+	activeSiteBannersStmt           *sql.Stmt
 	alarmTransitionsOfRangeStmt     *sql.Stmt
+	allSiteBannersStmt              *sql.Stmt
+	countSiteBannersStmt            *sql.Stmt
 	countSnoozeTransitionsSinceStmt *sql.Stmt
 	createAlarmTransitionStmt       *sql.Stmt
+	createSiteBannerStmt            *sql.Stmt
 	createSnoozeTransitionStmt      *sql.Stmt
+	deleteExpiredSiteBannersStmt    *sql.Stmt
 	deleteOldAlarmTransitionsStmt   *sql.Stmt
 	deleteOldSnoozeTransitionsStmt  *sql.Stmt
 	deleteSiteAlarmTransitionsStmt  *sql.Stmt
 	deleteSiteAlarmsStmt            *sql.Stmt
+	deleteSiteBannerStmt            *sql.Stmt
 	deleteSiteSnoozeTransitionsStmt *sql.Stmt
 	deleteSiteSnoozesStmt           *sql.Stmt
 	endAlarmTransitionStmt          *sql.Stmt
@@ -281,14 +335,20 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 	return &Queries{
 		db:                              tx,
 		tx:                              tx,
+		activeSiteBannersStmt:           q.activeSiteBannersStmt,
 		alarmTransitionsOfRangeStmt:     q.alarmTransitionsOfRangeStmt,
+		allSiteBannersStmt:              q.allSiteBannersStmt,
+		countSiteBannersStmt:            q.countSiteBannersStmt,
 		countSnoozeTransitionsSinceStmt: q.countSnoozeTransitionsSinceStmt,
 		createAlarmTransitionStmt:       q.createAlarmTransitionStmt,
+		createSiteBannerStmt:            q.createSiteBannerStmt,
 		createSnoozeTransitionStmt:      q.createSnoozeTransitionStmt,
+		deleteExpiredSiteBannersStmt:    q.deleteExpiredSiteBannersStmt,
 		deleteOldAlarmTransitionsStmt:   q.deleteOldAlarmTransitionsStmt,
 		deleteOldSnoozeTransitionsStmt:  q.deleteOldSnoozeTransitionsStmt,
 		deleteSiteAlarmTransitionsStmt:  q.deleteSiteAlarmTransitionsStmt,
 		deleteSiteAlarmsStmt:            q.deleteSiteAlarmsStmt,
+		deleteSiteBannerStmt:            q.deleteSiteBannerStmt,
 		deleteSiteSnoozeTransitionsStmt: q.deleteSiteSnoozeTransitionsStmt,
 		deleteSiteSnoozesStmt:           q.deleteSiteSnoozesStmt,
 		endAlarmTransitionStmt:          q.endAlarmTransitionStmt,
