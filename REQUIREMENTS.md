@@ -909,7 +909,9 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 #### Welcome page
 
 - After creation, `/welcome` opens on the new site's address and shows one time:
-  - Site URL, site ID, admin password, the phone's Nightscout URL and backup key.
+  - A heading "Your site is ready" ("Your site is recovered" after a recovery), above three numbered steps.
+  - Site URL, site ID, admin password, the phone's Nightscout URL and backup key, one on each line. On a phone, each
+    label is above its value.
   - A large button to copy all credentials for a password manager, also with the phone's and read only device's
     Nightscout tokens.
 - The phone's token is not shown as text, only copied, also by its own button.
@@ -923,6 +925,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 #### Admin sign in step
 
 - A separate step: username, password, TOTP secret as a QR code and text, and a code check.
+- The QR code and the code check are side by side on a laptop, and the QR code is above the check on a phone. The
+  code's box has the label "Enter the 6 digit code from the app".
 - The code check runs at the sixth digit, with no click, and changes nothing. A wrong code says so. A recovered site
   has the same check.
 - The code check reads only the first 1024 bytes of its form. A longer form is a wrong code.
@@ -930,7 +934,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - Disabled until an authenticator code matches. Text under it says to check a code in step 2 first.
   - Opens the sign in page in a new tab, admin name filled in, so the credentials stay open.
 - Buttons have the shape of **Copy all credentials**, not round pills.
-- **Sign in with a passkey**, beside **Sign In** on a new or recovered site, with no authenticator app:
+- **Sign in with a passkey**, under **Sign In** and an "or" line, on a new or recovered site, with no authenticator app:
   - Adds an admin passkey on the site's address (fingerprint, face or PIN) and signs the admin in.
   - Only for the browser shown the credentials, for 15 minutes, one time. Its cookie sent again adds nothing once the
     admin has a passkey.

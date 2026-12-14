@@ -1,4 +1,5 @@
-// A new site's credentials are shown on the site's own address, where its admin logs in
+// A new site's credentials are shown on the site's own address, where its admin logs in, under a heading that says
+// the site is ready, in three numbered steps
 GOTO {{ server_url }}/
 ASSERT_STATUS 200
 CLICK "Create Site"
@@ -6,6 +7,11 @@ ASSERT_PATH /welcome
 ASSERT_VISIBLE #public--site-info--backup-key
 ASSERT_VISIBLE #public--logo
 ASSERT_NOT_VISIBLE #public--features
+ASSERT_TEXT_VISIBLE Your site is ready
+// The code from the authenticator app has a label, beside the QR code it is from
+ASSERT_VISIBLE #public--site-info--totp-label
+ASSERT_VISIBLE #public--site-info--totp-link
+SCREENSHOT welcome
 SAVE_TEXT #public--site-info--url site_url
 
 // They are shown once: the ID that shows them is dropped from the address, so opening the page again says so, and
@@ -18,3 +24,14 @@ ASSERT_NOT_VISIBLE #public--features
 SCREENSHOT welcome_gone
 CLICK #public--welcome-gone--recover-link
 ASSERT_PATH /recover
+
+// On a phone the steps are one column, the QR code above the code's check, and the page is no wider than the
+// window. The window is tall enough for all of it, so fitting it checks only its width.
+WINDOW 390x2000
+GOTO {{ server_url }}/
+ASSERT_STATUS 200
+CLICK "Create Site"
+ASSERT_PATH /welcome
+ASSERT_VISIBLE #public--site-info--totp
+ASSERT_FITS
+SCREENSHOT welcome_phone
