@@ -128,7 +128,6 @@ site:
       extended_duration: "Extended over (minutes)"
       extended_duration_help: "How long the extended dose is given over, e.g. 120."
       delete_confirm: "Delete this insulin dose?"
-      details_title: "{{.Dose}} units"
       updated: "Insulin Dose Updated"
       deleted: "Insulin Dose Deleted"
     food_intakes:

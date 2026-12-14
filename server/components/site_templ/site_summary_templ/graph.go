@@ -15,6 +15,7 @@ import (
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/css"
 	"nighttroop.t1d.nz/server/components/site_templ"
+	"nighttroop.t1d.nz/server/components/site_templ/site_data_templ"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/i18n"
@@ -74,7 +75,7 @@ func isSMB(d *sitemodels.SiteInsulinDose) bool {
 }
 
 // extendedMinutes are the minutes a combo or extended bolus's extended dose is given over, or 0 when it has none, or
-// none over time, as an extended dose with no duration is given at once, as doseText reads it
+// none over time, as an extended dose with no duration is given at once, as site_data_templ.DoseText reads it
 func extendedMinutes(d *sitemodels.SiteInsulinDose) int64 {
 	if d.ExtendedDose == nil || *d.ExtendedDose <= 0 || d.ExtendedDurationMinutes == nil || *d.ExtendedDurationMinutes <= 0 {
 		return 0
@@ -292,7 +293,7 @@ func marker(colour string, size int, faint bool) []charts.SeriesOpts {
 // treatmentPoints are the insulin doses given by hand, a loop's SMBs and the carbs, each labelled with how much
 func treatmentPoints(ctx context.Context, s *sitemodels.Summary, at localTime) (insulin, smbs, carbs []opts.ScatterData) {
 	for _, d := range s.InsulinDoses {
-		point := opts.ScatterData{Name: doseText(ctx, d, "U"), Value: []any{at(d.OccurredAt), insulinHeight}, SymbolRotate: 180}
+		point := opts.ScatterData{Name: site_data_templ.DoseText(ctx, d, "U"), Value: []any{at(d.OccurredAt), insulinHeight}, SymbolRotate: 180}
 		if isSMB(d) {
 			smbs = append(smbs, point)
 		} else {
@@ -540,7 +541,7 @@ func hoverTooltip(ctx context.Context, s *sitemodels.Summary, now int64, at loca
 		if isSMB(d) {
 			what = "site.summary.graph.tooltip.smb"
 		}
-		dose := i18n.Data{"Dose": doseText(ctx, d, "U")}
+		dose := i18n.Data{"Dose": site_data_templ.DoseText(ctx, d, "U")}
 		h.Treatments = append(h.Treatments, []any{at(d.OccurredAt), i18n.T(ctx, what, dose)})
 	}
 	for _, f := range s.FoodIntakes {

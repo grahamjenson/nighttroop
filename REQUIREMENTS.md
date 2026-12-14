@@ -1604,6 +1604,8 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
 - **Insulin doses**
   - Dose: the units given at once.
     - A combo or extended bolus also has an extended dose (U) and the minutes it is given over.
+    - Its row and the title of its details show the dose as the summary does ("4 + 2 over 2 h", "4 U + 2 U over 2 h").
+      An extended bolus does not show as 0, and a dose of 1 shows "1 U".
     - A dose of 0 is refused, except when it has an extended dose.
   - `automatic`: if a loop gave it.
     - `true`/`false` as Loop uploaded, `null` if the app does not tell.
