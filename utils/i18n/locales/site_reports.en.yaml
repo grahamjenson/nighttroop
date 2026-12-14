@@ -284,7 +284,9 @@ site:
     getting_started:
       title: "Getting Started"
       welcome: "Welcome to your Nighttroop site"
-      intro: "Here is how to set it up. Once readings arrive they show here, and this guide stays in the menu under your name, top right."
+      intro: "Do these steps in order to set it up. Once readings arrive they show here, and this guide stays in the menu under your name, top right."
+      start_here: "Start here"
+      optional: "Optional"
       data: "Get your glucose in"
       from_phone: "From your phone:"
       set_url: "in AAPS, Trio or xDrip+, set the Nightscout URL to"

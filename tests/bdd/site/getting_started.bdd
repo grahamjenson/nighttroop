@@ -10,6 +10,10 @@ ASSERT_VISIBLE #site--getting-started--identities
 ASSERT_VISIBLE #site--getting-started--settings
 ASSERT_VISIBLE #site--getting-started--alarms
 ASSERT_NOT_VISIBLE #site--summary--glucose
+// The steps are one numbered path, in the order to do them, starting at getting glucose in
+ASSERT_TEXT_VISIBLE Do these steps in order to set it up.
+ASSERT_VISIBLE #site--getting-started--data >> text=Start here
+ASSERT_VISIBLE #site--getting-started--alarms span:text-is("4")
 // It ends with where things are, each a link to its place
 ASSERT_VISIBLE #site--getting-started--where >> text=Where things are
 ASSERT_VISIBLE #site--getting-started--where >> text=finds any page by name, or by a word on it.
@@ -76,3 +80,10 @@ CLICK #site--getting-started-button
 ASSERT_PATH /getting-started
 ASSERT_VISIBLE #site--getting-started--data
 SCREENSHOT getting_started_page
+
+// On a phone the path fits, with each step's links under its text
+WINDOW 390x2400
+CLICK #site--nav--home-icon
+ASSERT_VISIBLE #site--getting-started--steps
+ASSERT_FITS
+SCREENSHOT getting_started_phone
