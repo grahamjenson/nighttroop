@@ -86,6 +86,9 @@ func LoopNotification(w http.ResponseWriter, r *http.Request, identity *nsutils.
 		nsutils.WriteError(w, &nsutils.HTTPError{Status: http.StatusBadRequest, Message: "Loop notification failed: " + err.Error() + ": add Loop's APNs key in Push Credentials"})
 	case errors.Is(err, push.ErrTokenGone):
 		nsutils.WriteError(w, &nsutils.HTTPError{Status: http.StatusGone, Message: "Loop notification failed: Loop is no longer registered on its device"})
+	case errors.Is(err, push.ErrTokenMismatch):
+		// The registration is wrong, not the push service: it is kept, and says what to mend
+		nsutils.WriteError(w, &nsutils.HTTPError{Status: http.StatusConflict, Message: "Loop notification failed: " + err.Error()})
 	case err != nil:
 		slog.WarnContext(r.Context(), "A Loop remote command push failed", "event_type", command.EventType, "error", err)
 		nsutils.WriteError(w, &nsutils.HTTPError{Status: http.StatusBadGateway, Message: "Loop notification failed: " + err.Error()})
