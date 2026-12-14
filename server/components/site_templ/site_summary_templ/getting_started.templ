@@ -2,6 +2,7 @@ package site_summary_templ
 
 import (
 	"context"
+	"strconv"
 
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/heading"
@@ -58,8 +59,16 @@ templ GettingStartedPage() {
 	</div>
 }
 
+// firstSharedStep is the number of the first step everyone has: after the admin's two, or first for others
+func firstSharedStep(ctx context.Context) int {
+	if isAdmin(ctx) {
+		return 3
+	}
+	return 1
+}
+
 // GettingStarted guides setting up the site: getting glucose in, adding people and devices, its settings and alarms.
-// An admin sees every step; others the ones they can do.
+// An admin sees every step; others the ones they can do. The steps are numbered in the order to do them.
 templ GettingStarted() {
 	<div id="site--getting-started" class="space-y-6">
 		<section class="rounded-xl bg-brand-night p-6 text-white shadow-sm">
@@ -68,9 +77,9 @@ templ GettingStarted() {
 				{ i18n.T(ctx, "site.summary.getting_started.intro") }
 			</p>
 		</section>
-		<ol class="grid gap-4 md:grid-cols-2">
+		<ol id="site--getting-started--steps">
 			if isAdmin(ctx) {
-				@step("site--getting-started--data", "1", icon.Droplet, i18n.T(ctx, "site.summary.getting_started.data")) {
+				@step("site--getting-started--data", 1, icon.Droplet, i18n.T(ctx, "site.summary.getting_started.data"), i18n.T(ctx, "site.summary.getting_started.start_here"), dataLinks()) {
 					<p><strong>{ i18n.T(ctx, "site.summary.getting_started.from_phone") }</strong> { i18n.T(ctx, "site.summary.getting_started.set_url") }</p>
 					<div class="my-1 flex items-center gap-1 rounded bg-gray-100 py-0.5 pl-2 pr-1">
 						<code id="site--getting-started--ns-url" class="min-w-0 flex-1 break-all text-gray-900">{ nsURL(ctx) }</code>
@@ -78,33 +87,20 @@ templ GettingStarted() {
 					</div>
 					<p>{ i18n.T(ctx, "site.summary.getting_started.with_token") }</p>
 					<p class="mt-2"><strong>{ i18n.T(ctx, "site.summary.getting_started.from_cloud") }</strong> { i18n.T(ctx, "site.summary.getting_started.pull_from") }</p>
-					<div class="mt-auto flex flex-wrap gap-2 pt-4">
-						// Opens Users & Devices with its Add Device modal, which it opens when asked to as the page loads
-						<a id="site--getting-started--add-device-link" href="/settings/identities" class={ stepLinkClass } onclick="try { sessionStorage.setItem('site--identities--add', 'device') } catch (e) {}" { nav.Attributes("/settings/identities")... }>
-							{ i18n.T(ctx, "site.summary.getting_started.add_device_link") }
-						</a>
-						@nav.Link("site--getting-started--connectors-link", "/settings/connectors", stepLinkClass) {
-							{ i18n.T(ctx, "site.summary.getting_started.connectors_link") }
-						}
-					</div>
 				}
-				@step("site--getting-started--identities", "2", icon.Users, i18n.T(ctx, "site.summary.getting_started.identities")) {
+				@step("site--getting-started--identities", 2, icon.Users, i18n.T(ctx, "site.summary.getting_started.identities"), "", stepLink("site--getting-started--identities-link", "/settings/identities", i18n.T(ctx, "site.summary.getting_started.identities_link"))) {
 					<p>{ i18n.T(ctx, "site.summary.getting_started.identities_text") }</p>
-					@stepLink("site--getting-started--identities-link", "/settings/identities", i18n.T(ctx, "site.summary.getting_started.identities_link"))
 				}
 			}
-			@step("site--getting-started--settings", "", icon.SlidersHorizontal, i18n.T(ctx, "site.summary.getting_started.settings")) {
+			@step("site--getting-started--settings", firstSharedStep(ctx), icon.SlidersHorizontal, i18n.T(ctx, "site.summary.getting_started.settings"), startHere(ctx), stepLink("site--getting-started--settings-link", "/settings", i18n.T(ctx, "site.summary.getting_started.settings_link"))) {
 				<p>{ i18n.T(ctx, "site.summary.getting_started.settings_text") }</p>
-				@stepLink("site--getting-started--settings-link", "/settings", i18n.T(ctx, "site.summary.getting_started.settings_link"))
 			}
-			@step("site--getting-started--alarms", "", icon.BellRing, i18n.T(ctx, "site.summary.getting_started.alarms")) {
+			@step("site--getting-started--alarms", firstSharedStep(ctx)+1, icon.BellRing, i18n.T(ctx, "site.summary.getting_started.alarms"), "", stepLink("site--getting-started--alarms-link", "/settings/alarms", i18n.T(ctx, "site.summary.getting_started.alarms_link"))) {
 				<p>{ i18n.T(ctx, "site.summary.getting_started.alarms_text") }</p>
-				@stepLink("site--getting-started--alarms-link", "/settings/alarms", i18n.T(ctx, "site.summary.getting_started.alarms_link"))
 			}
 			if canGiveEmail(ctx) {
-				@step("site--getting-started--email", "", icon.Send, i18n.T(ctx, "site.summary.getting_started.email")) {
+				@step("site--getting-started--email", firstSharedStep(ctx)+2, icon.Send, i18n.T(ctx, "site.summary.getting_started.email"), i18n.T(ctx, "site.summary.getting_started.optional"), stepLink("site--getting-started--email-link", "/settings/account", i18n.T(ctx, "site.summary.getting_started.email_link"))) {
 					<p>{ i18n.T(ctx, "site.summary.getting_started.email_text") }</p>
-					@stepLink("site--getting-started--email-link", "/settings/account", i18n.T(ctx, "site.summary.getting_started.email_link"))
 				}
 			}
 		</ol>
@@ -124,6 +120,25 @@ templ GettingStarted() {
 	</div>
 }
 
+// startHere marks the first shared step as where to start, for those who have no admin steps before it
+func startHere(ctx context.Context) string {
+	if isAdmin(ctx) {
+		return ""
+	}
+	return i18n.T(ctx, "site.summary.getting_started.start_here")
+}
+
+// dataLinks are the two ways of getting glucose in: the phone's device, or a connector
+templ dataLinks() {
+	// Opens Users & Devices with its Add Device modal, which it opens when asked to as the page loads
+	<a id="site--getting-started--add-device-link" href="/settings/identities" class={ stepLinkClass } onclick="try { sessionStorage.setItem('site--identities--add', 'device') } catch (e) {}" { nav.Attributes("/settings/identities")... }>
+		{ i18n.T(ctx, "site.summary.getting_started.add_device_link") }
+	</a>
+	@nav.Link("site--getting-started--connectors-link", "/settings/connectors", stepLinkClass) {
+		{ i18n.T(ctx, "site.summary.getting_started.connectors_link") }
+	}
+}
+
 // whereItem is one place in the site: a link to it, by its name in the header, then what is there
 templ whereItem(id, path, name, what string) {
 	<li>
@@ -134,29 +149,37 @@ templ whereItem(id, path, name, what string) {
 	</li>
 }
 
-// step is one numbered card of the guide, or unnumbered when it can be done in any order
-templ step(id, number string, ic func(...icon.Props) templ.Component, title string) {
-	<li id={ id } class="panel flex flex-col p-5 text-sm text-gray-700">
-		<div class="mb-3 flex items-center gap-3">
-			<span class="flex size-9 items-center justify-center rounded-full bg-brand-gold/20 text-brand-night">
-				@ic(icon.Props{Class: "size-5"})
-			</span>
-			<h3 class="text-base font-semibold text-gray-900">
-				if number != "" {
-					{ number + ". " }
-				}
-				{ title }
-			</h3>
+// step is one card of the guide, numbered in the order to do it, with a line down to the next step's number. Its
+// links are under its text, or right of it on a wide screen. A mark beside its title, as "Start here", is optional.
+templ step(id string, number int, ic func(...icon.Props) templ.Component, title, mark string, links templ.Component) {
+	<li id={ id } class="group flex gap-3 pb-4 last:pb-0 sm:gap-4">
+		<div class="flex flex-col items-center" aria-hidden="true">
+			<span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-night font-bold text-white ring-4 ring-brand-night/10">{ strconv.Itoa(number) }</span>
+			<span class="mt-2 -mb-2 w-0.5 flex-1 rounded bg-brand-night/15 group-last:hidden"></span>
 		</div>
-		{ children... }
+		<div class="panel flex min-w-0 flex-1 flex-col gap-4 p-5 text-sm text-gray-700 md:flex-row md:items-end md:justify-between">
+			<div class="min-w-0 max-w-2xl">
+				<div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+					<span class="flex size-9 items-center justify-center rounded-full bg-brand-gold/20 text-brand-night">
+						@ic(icon.Props{Class: "size-5"})
+					</span>
+					<h3 class="text-base font-semibold text-gray-900"><span class="sr-only">{ strconv.Itoa(number) + ". " }</span>{ title }</h3>
+					if mark != "" {
+						<span class="rounded-full bg-brand-gold/20 px-2.5 py-0.5 text-xs font-semibold text-brand-night">{ mark }</span>
+					}
+				</div>
+				{ children... }
+			</div>
+			<div class="flex shrink-0 flex-wrap gap-2">
+				@links
+			</div>
+		</div>
 	</li>
 }
 
-// stepLink opens the page a step is done on, at the bottom of its card
+// stepLink opens the page a step is done on
 templ stepLink(id, path, text string) {
-	<div class="mt-auto pt-4">
-		@nav.Link(id, path, stepLinkClass) {
-			{ text }
-		}
-	</div>
+	@nav.Link(id, path, stepLinkClass) {
+		{ text }
+	}
 }

@@ -21,7 +21,8 @@ func TestIsNew(t *testing.T) {
 	require.False(t, isNew(&sitemodels.Summary{LastMonth: sitemodels.SummaryDay{TimeInRange: &inRange}}), "readings last month")
 }
 
-// Admins are guided to get glucose in and add people and devices, which only they can do; everyone to settings and alarms
+// Admins are guided to get glucose in and add people and devices, which only they can do; everyone to settings and
+// alarms, numbered on from the admin's steps
 func TestGettingStartedSteps(t *testing.T) {
 	for role, admin := range map[consts.IdentityRole]bool{consts.IdentityRoleAdmin: true, consts.IdentityRoleUser: false, consts.IdentityRoleUserReadOnly: false} {
 		t.Run(string(role), func(t *testing.T) {
@@ -35,6 +36,10 @@ func TestGettingStartedSteps(t *testing.T) {
 			require.Equal(t, !admin, bytes.Contains(buf.Bytes(), []byte("Your site&#39;s admin sets up")), html)
 			require.Contains(t, html, `id="site--getting-started--settings"`)
 			require.Contains(t, html, `id="site--getting-started--alarms"`)
+			// Every step is numbered in order, and the first is where to start
+			first := map[bool]string{true: "1", false: "3"}[!admin]
+			require.Contains(t, html, `<span class="sr-only">`+first+`. </span>Make it yours`)
+			require.Equal(t, 1, bytes.Count(buf.Bytes(), []byte("Start here")), html)
 		})
 	}
 }

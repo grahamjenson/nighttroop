@@ -1504,6 +1504,10 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
 ### Getting started
 
 - No glucose for over a month, or ever: a setup guide replaces the summary, until readings arrive and show live.
+- The guide says to do the steps in order. The steps are in one column, numbered 1, 2, 3 in that order.
+  - A line joins each step's number to the next one.
+  - The first step has a **Start here** mark. The email step has an **Optional** mark.
+  - On a wide screen, a step's buttons are on its right. On a phone, they are below its text.
 - Each step opens its page:
   - Admin: get glucose in (the Nightscout URL for AAPS, Trio or xDrip+, or a Dexcom, LibreLinkUp or Nightscout sync).
     - The Nightscout URL has a button that copies it.
