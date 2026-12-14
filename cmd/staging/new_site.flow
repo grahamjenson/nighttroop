@@ -3,7 +3,7 @@
 //   go run ./cmd/nighttroop-script --host staging.nighttroop.nz --root cmd/staging -test.v new_site.flow
 
 NAME create_site
-POST http://localhost/site
+POST http://localhost/api/v1/site
 ASSERT_STATUS 200
 SET site {{ .create_site.site_subdomain }}.ns.localhost
 SET token {{ .create_site.pwd_nstoken }}

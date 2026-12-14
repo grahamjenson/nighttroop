@@ -1354,6 +1354,15 @@ type NsV1AckNotificationsParams struct {
 	Time *int64 `form:"time,omitempty" json:"time,omitempty"`
 }
 
+// CreateSiteParams defines parameters for CreateSite.
+type CreateSiteParams struct {
+	// Timezone The new site's time zone, as Pacific/Auckland. One that is not valid is left out, and the site is in UTC
+	Timezone *string `form:"timezone,omitempty" json:"timezone,omitempty"`
+
+	// Language The new site's language, as en-US, which also gives its country's units and formats. One that is not valid is left out, and the site is in en-NZ
+	Language *string `form:"language,omitempty" json:"language,omitempty"`
+}
+
 // NsV1SliceParams defines parameters for NsV1Slice.
 type NsV1SliceParams struct {
 	// Count How many documents, at most 1000
@@ -2387,6 +2396,9 @@ type ClientInterface interface {
 	// NsV1AckNotifications request
 	NsV1AckNotifications(ctx context.Context, params *NsV1AckNotificationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// CreateSite request
+	CreateSite(ctx context.Context, params *CreateSiteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// NsV1Slice request
 	NsV1Slice(ctx context.Context, collection NsCollection, field string, pType string, prefix string, params *NsV1SliceParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -2662,9 +2674,6 @@ type ClientInterface interface {
 
 	AccountPasskeyFinish(ctx context.Context, body AccountPasskeyFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateSite request
-	CreateSite(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
-
 	// GetSummary request
 	GetSummary(ctx context.Context, params *GetSummaryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -2781,6 +2790,18 @@ func (c *Client) NsV1GoogleHome(ctx context.Context, body NsV1GoogleHomeJSONRequ
 
 func (c *Client) NsV1AckNotifications(ctx context.Context, params *NsV1AckNotificationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewNsV1AckNotificationsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateSite(ctx context.Context, params *CreateSiteParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSiteRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3979,18 +4000,6 @@ func (c *Client) AccountPasskeyFinish(ctx context.Context, body AccountPasskeyFi
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateSite(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateSiteRequest(c.Server)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
 func (c *Client) GetSummary(ctx context.Context, params *GetSummaryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetSummaryRequest(c.Server, params)
 	if err != nil {
@@ -4377,6 +4386,71 @@ func NewNsV1AckNotificationsRequest(server string, params *NsV1AckNotificationsP
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateSiteRequest generates requests for CreateSite
+func NewCreateSiteRequest(server string, params *CreateSiteParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/site")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Timezone != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "timezone", runtime.ParamLocationQuery, *params.Timezone); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Language != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "language", runtime.ParamLocationQuery, *params.Language); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -8224,33 +8298,6 @@ func NewAccountPasskeyFinishRequestWithBody(server string, contentType string, b
 	return req, nil
 }
 
-// NewCreateSiteRequest generates requests for CreateSite
-func NewCreateSiteRequest(server string) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/site")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest("POST", queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
 // NewGetSummaryRequest generates requests for GetSummary
 func NewGetSummaryRequest(server string, params *GetSummaryParams) (*http.Request, error) {
 	var err error
@@ -8488,6 +8535,9 @@ type ClientWithResponsesInterface interface {
 
 	// NsV1AckNotificationsWithResponse request
 	NsV1AckNotificationsWithResponse(ctx context.Context, params *NsV1AckNotificationsParams, reqEditors ...RequestEditorFn) (*NsV1AckNotificationsResponse, error)
+
+	// CreateSiteWithResponse request
+	CreateSiteWithResponse(ctx context.Context, params *CreateSiteParams, reqEditors ...RequestEditorFn) (*CreateSiteResponse, error)
 
 	// NsV1SliceWithResponse request
 	NsV1SliceWithResponse(ctx context.Context, collection NsCollection, field string, pType string, prefix string, params *NsV1SliceParams, reqEditors ...RequestEditorFn) (*NsV1SliceResponse, error)
@@ -8764,9 +8814,6 @@ type ClientWithResponsesInterface interface {
 
 	AccountPasskeyFinishWithResponse(ctx context.Context, body AccountPasskeyFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*AccountPasskeyFinishResponse, error)
 
-	// CreateSiteWithResponse request
-	CreateSiteWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CreateSiteResponse, error)
-
 	// GetSummaryWithResponse request
 	GetSummaryWithResponse(ctx context.Context, params *GetSummaryParams, reqEditors ...RequestEditorFn) (*GetSummaryResponse, error)
 
@@ -8937,6 +8984,32 @@ func (r NsV1AckNotificationsResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r NsV1AckNotificationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CreateSiteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *CreatedSite
+	JSON403      *SiteCreationRefused
+	JSON429      *SiteCreationRefused
+	JSON507      *SiteCreationRefused
+	JSONDefault  *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateSiteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateSiteResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -10716,31 +10789,6 @@ func (r AccountPasskeyFinishResponse) StatusCode() int {
 	return 0
 }
 
-type CreateSiteResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON200      *CreatedSite
-	JSON403      *SiteCreationRefused
-	JSON429      *SiteCreationRefused
-	JSONDefault  *Error
-}
-
-// Status returns HTTPResponse.Status
-func (r CreateSiteResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r CreateSiteResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
 type GetSummaryResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -10932,6 +10980,15 @@ func (c *ClientWithResponses) NsV1AckNotificationsWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseNsV1AckNotificationsResponse(rsp)
+}
+
+// CreateSiteWithResponse request returning *CreateSiteResponse
+func (c *ClientWithResponses) CreateSiteWithResponse(ctx context.Context, params *CreateSiteParams, reqEditors ...RequestEditorFn) (*CreateSiteResponse, error) {
+	rsp, err := c.CreateSite(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSiteResponse(rsp)
 }
 
 // NsV1SliceWithResponse request returning *NsV1SliceResponse
@@ -11803,15 +11860,6 @@ func (c *ClientWithResponses) AccountPasskeyFinishWithResponse(ctx context.Conte
 	return ParseAccountPasskeyFinishResponse(rsp)
 }
 
-// CreateSiteWithResponse request returning *CreateSiteResponse
-func (c *ClientWithResponses) CreateSiteWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CreateSiteResponse, error) {
-	rsp, err := c.CreateSite(ctx, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateSiteResponse(rsp)
-}
-
 // GetSummaryWithResponse request returning *GetSummaryResponse
 func (c *ClientWithResponses) GetSummaryWithResponse(ctx context.Context, params *GetSummaryParams, reqEditors ...RequestEditorFn) (*GetSummaryResponse, error) {
 	rsp, err := c.GetSummary(ctx, params, reqEditors...)
@@ -12065,6 +12113,60 @@ func ParseNsV1AckNotificationsResponse(rsp *http.Response) (*NsV1AckNotification
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest NsError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateSiteResponse parses an HTTP response from a CreateSiteWithResponse call
+func ParseCreateSiteResponse(rsp *http.Response) (*CreateSiteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateSiteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CreatedSite
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest SiteCreationRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest SiteCreationRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 507:
+		var dest SiteCreationRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON507 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -14593,53 +14695,6 @@ func ParseAccountPasskeyFinishResponse(rsp *http.Response) (*AccountPasskeyFinis
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest PasskeyError
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseCreateSiteResponse parses an HTTP response from a CreateSiteWithResponse call
-func ParseCreateSiteResponse(rsp *http.Response) (*CreateSiteResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &CreateSiteResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest CreatedSite
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest SiteCreationRefused
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
-		var dest SiteCreationRefused
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON429 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
