@@ -64,3 +64,23 @@ func TestCheckIssuedAfterCredentialsChanged(t *testing.T) {
 		})
 	}
 }
+
+// GetUnits are the units of the settings, as GetSettings().GetUnits(). Where glucose is always mg/dL, as on every
+// Nightscout API request, they are mg/dL and the stored settings are not read: a search of entries otherwise decoded
+// the site's and the identity's settings only to learn them.
+func TestGetUnitsReadsNoSettingsWhereGlucoseIsAlwaysMgdl(t *testing.T) {
+	mmol := settings.StoredOf(settings.Settings{Units: new(consts.UnitsMMOLL)})
+	newContext := func() *SiteContext {
+		return &SiteContext{SiteID: "abcdefgh", SiteModel: &controldb.Site{ID: "abcdefgh", SettingsJson: mmol}, IdentityModel: &controldb.SiteIdentity{SettingsJson: mmol}}
+	}
+
+	own := newContext()
+	require.Equal(t, consts.UnitsMMOLL, own.GetUnits())
+	require.Equal(t, own.GetSettings().GetUnits(), own.GetUnits())
+
+	mgdl := newContext()
+	mgdl.mgdl = true
+	require.Equal(t, consts.UnitsMGDL, mgdl.GetUnits())
+	require.Nil(t, mgdl.settings, "the stored settings are not read")
+	require.Equal(t, mgdl.GetSettings().GetUnits(), mgdl.GetUnits())
+}
