@@ -140,6 +140,8 @@
 
 1. Control pages:
     1. P3: Control Page to verify backup_key, and regenerate a backup_key
+    1. P4: A notice has three channels (site pages, control site, apps). Add a channel that sends it one time to its
+       sites, as an email or a push, when it is added
 
 1. Connectors:
     1. P2: A Nightscout backfill that fails keeps nothing to start from: the next fetches the same days from their

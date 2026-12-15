@@ -1,4 +1,4 @@
-package site_banners_test
+package notices_test
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"nighttroop.t1d.nz/background/site_banners"
+	"nighttroop.t1d.nz/background/notices"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/utils/testutils"
 )
@@ -18,20 +18,20 @@ func (s scheduler) AddFuncSoon(name string, _, _ time.Duration, cmd func(context
 	s[name] = cmd
 }
 
-// The job deletes the banners past their time, and keeps the ones still to show
-func TestExpiredSiteBannersAreDeleted(t *testing.T) {
+// The job deletes the notices past their time, and keeps the ones still to show
+func TestExpiredNoticesAreDeleted(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)
 	ctx, q := t.Context(), controlDB.Queries
 	for message, expires := range map[string]time.Duration{"over an hour ago": -time.Hour, "over a second ago": -time.Second, "in an hour": time.Hour} {
-		_, err := q.CreateSiteBanner(ctx, controldb.CreateSiteBannerParams{Message: message, Level: "info", SiteIdsJson: "[]",
+		_, err := q.CreateNotice(ctx, controldb.CreateNoticeParams{Message: message, Level: "info", SiteIdsJson: "[]",
 			ExpiresAt: time.Now().Add(expires).UnixMilli(), CreatedByIdentityName: "admin"})
 		require.NoError(t, err)
 	}
 
 	jobs := scheduler{}
-	site_banners.SetupCron(jobs, controlDB)
-	require.NoError(t, jobs["DeleteExpiredSiteBanners"](ctx))
-	kept, err := q.AllSiteBanners(ctx)
+	notices.SetupCron(jobs, controlDB)
+	require.NoError(t, jobs["DeleteExpiredNotices"](ctx))
+	kept, err := q.AllNotices(ctx)
 	require.NoError(t, err)
 	require.Len(t, kept, 1)
 	require.Equal(t, "in an hour", kept[0].Message)

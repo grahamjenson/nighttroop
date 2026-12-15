@@ -30,6 +30,16 @@ var columnLimits = map[string]map[string]sitedb.ColumnLimit{
 		"EmailEnc":              {Column: "email_enc", MaxLength: 512},
 		"EmailVerifiedAt":       {Column: "email_verified_at"},
 	},
+	"notices": {
+		"ID":                    {Column: "id", Required: true},
+		"Message":               {Column: "message", Required: true, MaxLength: 500},
+		"Level":                 {Column: "level", Required: true, MaxLength: 16},
+		"SiteIdsJson":           {Column: "site_ids_json", Required: true, MaxLength: 4096},
+		"ChannelsJson":          {Column: "channels_json", Required: true, MaxLength: 256},
+		"ExpiresAt":             {Column: "expires_at", Required: true, Min: new(0.0), Max: new(253402300799999.0)},
+		"CreatedByIdentityName": {Column: "created_by_identity_name", Required: true, MaxLength: 32},
+		"CreatedAt":             {Column: "created_at", Required: true},
+	},
 	"passkeys": {
 		"ID":                {Column: "id", Required: true},
 		"SiteID":            {Column: "site_id"},
@@ -76,15 +86,6 @@ var columnLimits = map[string]map[string]sitedb.ColumnLimit{
 		"KeySetsJson":           {Column: "key_sets_json", Required: true, MaxLength: 16384},
 		"UpdatedAt":             {Column: "updated_at"},
 		"UpdatedByIdentityName": {Column: "updated_by_identity_name", MaxLength: 32},
-	},
-	"site_banners": {
-		"ID":                    {Column: "id", Required: true},
-		"Message":               {Column: "message", Required: true, MaxLength: 500},
-		"Level":                 {Column: "level", Required: true, MaxLength: 16},
-		"SiteIdsJson":           {Column: "site_ids_json", Required: true, MaxLength: 4096},
-		"ExpiresAt":             {Column: "expires_at", Required: true, Min: new(0.0), Max: new(253402300799999.0)},
-		"CreatedByIdentityName": {Column: "created_by_identity_name", Required: true, MaxLength: 32},
-		"CreatedAt":             {Column: "created_at", Required: true},
 	},
 	"site_connectors": {
 		"SiteID":                     {Column: "site_id", Required: true},

@@ -35,6 +35,8 @@ func registerMiscRoutes(r *chi.Mux) {
 	r.Get("/experiments/test", ExperimentsTest)
 	r.Get("/notifications/ack", nsutils.Require("api:*:read", AckNotifications))
 	r.Get("/adminnotifies", AdminNotifies)
+	// Nighttroop's notices for the site, for its apps to show
+	r.Get("/notices", nsutils.Require("api:*:read", Notices))
 	// Nightscout's Alexa skill and Google Home action ask for the site's glucose, IOB and such
 	r.Post("/alexa", nsutils.Require("api:*:read", nsv2.Alexa))
 	r.Post("/googlehome", nsutils.Require("api:*:read", nsv2.GoogleHome))

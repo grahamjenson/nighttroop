@@ -1,11 +1,10 @@
 // Package banner is the one place that decides what a page says in the strip at its top, for the control site and
 // for a site, and draws it: a service that is not working, a resource running high, a site over its storage, a
-// message a control admin wrote for sites. A page asks ForControl or ForSite, and shows what it gets with Strip.
+// notice a control admin wrote. A page asks ForControl or ForSite, and shows what it gets with Strip.
 package banner
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -14,6 +13,7 @@ import (
 
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/models/controlmodels"
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/httputils"
@@ -80,7 +80,7 @@ var resourceTitles = map[string]string{
 }
 
 // ForControl is what the control site's pages warn its admins of: optional services that are not working, resources
-// running high, sites near their limit, and sites that cannot be served
+// running high, sites near their limit, sites that cannot be served, and the notices a control admin wrote for it
 func ForControl(ctx context.Context, status config.ServerStatus) []Banner {
 	var banners []Banner
 	add := func(level Level, name, title, text string) {
@@ -127,6 +127,39 @@ func ForControl(ctx context.Context, status config.ServerStatus) []Banner {
 		}
 		banners = append(banners, unavailable)
 	}
+	// The notices a control admin wrote for the control site
+	if controlContext := httputils.GetControlContext(ctx); controlContext != nil {
+		banners = append(banners, noticeBanners(activeNotices(ctx, controlContext.ControlDB), "", controlmodels.NoticeControlBanner, "control--status-banner--notice-")...)
+	}
+	return banners
+}
+
+// activeNotices are the notices that have not expired, none without a control DB
+func activeNotices(ctx context.Context, controlDB *db.ControlDB) []*controldb.Notice {
+	if controlDB == nil {
+		return nil
+	}
+	rows, err := controlDB.Queries.ActiveNotices(ctx, controldb.ActiveNoticesParams{Now: time.Now().UnixMilli()})
+	if err != nil {
+		slog.ErrorContext(ctx, "cannot read the notices", "error", err)
+	}
+	return rows
+}
+
+// noticeBanners are the notices for a site, or any site with "", seen in a channel, as banners whose IDs are the
+// prefix and the notice's ID
+func noticeBanners(rows []*controldb.Notice, siteID, channel, idPrefix string) []Banner {
+	var banners []Banner
+	for _, row := range rows {
+		if !controlmodels.NoticeFor(row, siteID, channel) {
+			continue
+		}
+		level := Info
+		if row.Level == string(Warning) {
+			level = Warning
+		}
+		banners = append(banners, Banner{ID: fmt.Sprintf("%s%d", idPrefix, row.ID), Level: level, Text: row.Message})
+	}
 	return banners
 }
 
@@ -150,25 +183,18 @@ func resourceWarning(ctx context.Context, level config.ResourceLevel) string {
 const nearStoragePercent = 90
 
 // ForSite is what a site's pages tell whoever is signed in to it: that nothing more is stored, that the site is over
-// its storage, and the messages a control admin wrote for the site or for every site
+// its storage, and the notices a control admin wrote for the site or for every site, seen as a banner on site pages
 func ForSite(ctx context.Context) []Banner {
 	siteContext := httputils.GetSiteContext(ctx)
 	if siteContext == nil || siteContext.SiteModel == nil {
 		return nil
 	}
-	var written []*controldb.SiteBanner
-	if siteContext.ControlDB != nil {
-		var err error
-		if written, err = siteContext.ControlDB.Queries.ActiveSiteBanners(ctx, controldb.ActiveSiteBannersParams{Now: time.Now().UnixMilli()}); err != nil {
-			slog.ErrorContext(ctx, "cannot read the site banners", "error", err)
-		}
-	}
-	return OfSite(ctx, siteContext.SiteModel, httputils.SiteWriteRefused(siteContext), written)
+	return OfSite(ctx, siteContext.SiteModel, httputils.SiteWriteRefused(siteContext), activeNotices(ctx, siteContext.ControlDB))
 }
 
 // OfSite is ForSite's banners for a site, from why its writes are refused, "" when they are not, and the banners
 // control admins wrote that have not expired
-func OfSite(ctx context.Context, site *controldb.Site, writesRefused string, written []*controldb.SiteBanner) []Banner {
+func OfSite(ctx context.Context, site *controldb.Site, writesRefused string, written []*controldb.Notice) []Banner {
 	var banners []Banner
 	switch size, limit := site.EstimatedDbSizeKb, new(site.MaxDBSizeKB()); {
 	case writesRefused != "":
@@ -180,16 +206,5 @@ func OfSite(ctx context.Context, site *controldb.Site, writesRefused string, wri
 		banners = append(banners, Banner{ID: "site--banner--near-storage", Level: Info, Title: i18n.T(ctx, "site.banner.near_storage"),
 			Text: i18n.T(ctx, "site.banner.near_storage_text", i18n.Data{"Size": display.Bytes(float64(*size) * 1024), "Limit": display.Bytes(float64(*limit) * 1024)})})
 	}
-	for _, row := range written {
-		var siteIDs []string
-		if err := json.Unmarshal([]byte(row.SiteIdsJson), &siteIDs); err != nil || (len(siteIDs) > 0 && !slices.Contains(siteIDs, site.ID)) {
-			continue
-		}
-		level := Info
-		if row.Level == string(Warning) {
-			level = Warning
-		}
-		banners = append(banners, Banner{ID: fmt.Sprintf("site--banner--%d", row.ID), Level: level, Text: row.Message})
-	}
-	return banners
+	return append(banners, noticeBanners(written, site.ID, controlmodels.NoticeSiteBanner, "site--banner--")...)
 }

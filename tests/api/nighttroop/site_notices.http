@@ -1,0 +1,49 @@
+INCLUDE steps/new_ns_site.steps
+INCLUDE steps/control_login.steps
+
+// A control admin adds notices: one seen in this site's apps, one seen only on its pages, and one for another site's
+// apps
+NAME add_apps_notice
+POST http://control.localhost/notices
+H Authorization: Bearer {{ .control_jwt }}
+H Accept: application/json
+H Content-Type: application/json
+B {"message": "Nighttroop is down for an hour on Sunday.", "level": "warning", "sites": "{{ .create_new_site.site_subdomain }}", "channels": ["apps"], "days": 1}
+ASSERT_STATUS 201
+
+NAME add_page_notice
+POST http://control.localhost/notices
+H Authorization: Bearer {{ .control_jwt }}
+H Accept: application/json
+H Content-Type: application/json
+B {"message": "Only on the pages.", "sites": "{{ .create_new_site.site_subdomain }}", "channels": ["site_banner"], "days": 1}
+ASSERT_STATUS 201
+
+NAME add_other_site_notice
+POST http://control.localhost/notices
+H Authorization: Bearer {{ .control_jwt }}
+H Accept: application/json
+H Content-Type: application/json
+B {"message": "For another site.", "sites": "zzzzzzzz", "channels": ["apps"], "days": 1}
+ASSERT_STATUS 201
+
+// The site's apps get only the notice seen in its apps: its message, level and times, not its sites or its writer
+NAME site_notices
+GET http://{{ site }}/api/v1/notices?token={{ token }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 1 "@"
+ASSERT_EQUALS "Nighttroop is down for an hour on Sunday." "@0.message"
+ASSERT_EQUALS "warning" "@0.level"
+ASSERT_EXISTS "@0.expires_at"
+// id, message, level, expires_at and created_at only
+ASSERT_LENGTH 5 "@0"
+
+// A device that only reads gets them too, and one with no token does not
+NAME site_notices_read_only
+GET http://{{ site }}/api/v1/notices?token={{ .create_new_site.read_only_nstoken }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 1 "@"
+
+NAME site_notices_no_token
+GET http://{{ site }}/api/v1/notices
+ASSERT_STATUS 401

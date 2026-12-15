@@ -37,6 +37,26 @@ func (m ControlIdentity) GetCredentialsChangedAt() int64 {
 }
 
 // GetID returns the ID value.
+func (m Notice) GetID() int64 {
+	return m.ID
+}
+
+// SetLevel sets the Level value and returns the updated Notice.
+func (m *Notice) SetLevel(v string) {
+	m.Level = v
+}
+
+// GetCreatedByIdentityName returns the CreatedByIdentityName value.
+func (m Notice) GetCreatedByIdentityName() string {
+	return m.CreatedByIdentityName
+}
+
+// GetCreatedAt returns the CreatedAt value.
+func (m Notice) GetCreatedAt() int64 {
+	return m.CreatedAt
+}
+
+// GetID returns the ID value.
 func (m Passkey) GetID() int64 {
 	return m.ID
 }
@@ -124,26 +144,6 @@ func (m Site) GetCreatedAt() int64 {
 // GetDeletedAt returns the DeletedAt value.
 func (m Site) GetDeletedAt() *int64 {
 	return m.DeletedAt
-}
-
-// GetID returns the ID value.
-func (m SiteBanner) GetID() int64 {
-	return m.ID
-}
-
-// SetLevel sets the Level value and returns the updated SiteBanner.
-func (m *SiteBanner) SetLevel(v string) {
-	m.Level = v
-}
-
-// GetCreatedByIdentityName returns the CreatedByIdentityName value.
-func (m SiteBanner) GetCreatedByIdentityName() string {
-	return m.CreatedByIdentityName
-}
-
-// GetCreatedAt returns the CreatedAt value.
-func (m SiteBanner) GetCreatedAt() int64 {
-	return m.CreatedAt
 }
 
 // GetType returns the Type value.
