@@ -1729,6 +1729,7 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   Change, Pump Battery Change):
   - No events needed, and no separate page. Listed in the menu.
   - Modal: time, reason, notes, and for sensor start, stop or change a sensor code and transmitter ID.
+  - Edit: an emptied sensor code or transmitter ID is cleared; the other one stays.
   - Cannula Fill, Prime and Reservoir Change: "no events to pick". The others can have a glucose.
 - Carb Correction, Question, Exercise, D.A.D. Alert and OpenAPS Offline can also have a glucose, as Nightscout's
   careportal sends one with them.

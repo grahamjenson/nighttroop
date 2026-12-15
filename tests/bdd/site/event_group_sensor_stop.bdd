@@ -73,6 +73,16 @@ ASSERT_NOT_VISIBLE #site--event-group--details
 ASSERT_VISIBLE #eventGroupsTable >> text=sensor code 1234, transmitter 8G5678
 ASSERT_VISIBLE #eventGroupsTable >> text=Right arm
 
+// Emptying its sensor code clears it, keeping its transmitter
+CLICK #eventGroupsTable tbody tr:has(td:text-is("Sensor Change"))
+ASSERT_VISIBLE #site--event-group--details
+INPUT #site--event-group--edit--sensor-code {{ "" }}
+CLICK #site--event-group--edit--submit
+ASSERT_STATUS 200
+ASSERT_NOT_VISIBLE #site--event-group--details
+ASSERT_VISIBLE #eventGroupsTable >> text=transmitter 8G5678
+ASSERT_NOT_VISIBLE #eventGroupsTable >> text=sensor code 1234
+
 // A site change has no sensor, so no sensor code, but can have the glucose taken as it was changed
 CLICK #site--nav--data
 CLICK #site--data--glucose-button
