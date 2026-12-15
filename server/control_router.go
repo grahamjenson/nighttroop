@@ -90,9 +90,9 @@ func NewControlRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.
 		admin.Delete("/push-credentials/{id}", (&controlcollections.PushCredentialsCollection{}).DeleteHandler)
 		// Control's admins, which an admin manages, never itself
 		// Messages sites show at the top of their pages, which an admin adds and deletes
-		r.Get("/banners", controlapi.SiteBannersHandler)
-		admin.Post("/banners", controlapi.CreateSiteBannerHandler)
-		admin.Delete("/banners/{id}", controlapi.DeleteSiteBannerHandler)
+		r.Get("/notices", controlapi.NoticesHandler)
+		admin.Post("/notices", controlapi.CreateNoticeHandler)
+		admin.Delete("/notices/{id}", controlapi.DeleteNoticeHandler)
 		r.Get("/admins", controlapi.ControlAdminsHandler)
 		admin.Post("/admins", controlapi.CreateControlAdminHandler)
 		admin.Post("/admins/{id}/role", controlapi.SetControlAdminRoleHandler)

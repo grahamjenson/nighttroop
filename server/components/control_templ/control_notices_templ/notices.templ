@@ -1,0 +1,176 @@
+package control_notices_templ
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"nighttroop.t1d.nz/models/controlmodels"
+	"nighttroop.t1d.nz/server/components/field"
+	"nighttroop.t1d.nz/server/components/heading"
+	"nighttroop.t1d.nz/server/components/pager"
+	"nighttroop.t1d.nz/server/components/successtoast"
+	"nighttroop.t1d.nz/server/components/ui/button"
+	"nighttroop.t1d.nz/server/components/ui/checkbox"
+	"nighttroop.t1d.nz/server/components/ui/icon"
+	"nighttroop.t1d.nz/server/components/ui/input"
+	"nighttroop.t1d.nz/server/components/ui/table"
+	"nighttroop.t1d.nz/utils/display"
+	"nighttroop.t1d.nz/utils/httputils"
+	"nighttroop.t1d.nz/utils/i18n"
+)
+
+// channelNames are the names of where a notice is seen, with commas between
+func channelNames(ctx context.Context, channels []string) string {
+	names := make([]string, len(channels))
+	for i, channel := range channels {
+		names[i] = i18n.T(ctx, channelLabels[channel])
+	}
+	return strings.Join(names, ", ")
+}
+
+// channelLabels are the ids of each channel's label
+var channelLabels = map[string]string{controlmodels.NoticeSiteBanner: "control.notices.channel_site_banner",
+	controlmodels.NoticeControlBanner: "control.notices.channel_control_banner", controlmodels.NoticeApps: "control.notices.channel_apps"}
+
+// levelLabels are the ids of each level's label
+var levelLabels = map[string]string{"info": "control.notices.level_info", "warning": "control.notices.level_warning"}
+
+// Notices is every notice, newest first: a message sites show at the top of their pages until it expires. An
+// admin adds one, for every site or the sites listed, and deletes one.
+templ Notices(notices []*controlmodels.Notice) {
+	<div id="control--notices" class="mx-auto max-w-5xl space-y-6">
+		@heading.Page(i18n.T(ctx, "control.notices.title")) {
+			{ i18n.T(ctx, "control.notices.intro", i18n.Data{"Max": controlmodels.MaxNotices, "Days": controlmodels.MaxNoticeDays}) }
+		}
+		@table.Table(table.Props{ID: "control--notices--table"}) {
+			@table.Header() {
+				@table.Row() {
+					@table.Head() {
+						{ i18n.T(ctx, "control.notices.message") }
+					}
+					@table.Head() {
+						{ i18n.T(ctx, "control.notices.level") }
+					}
+					@table.Head() {
+						{ i18n.T(ctx, "control.notices.sites") }
+					}
+					@table.Head() {
+						{ i18n.T(ctx, "control.notices.channels") }
+					}
+					@table.Head() {
+						{ i18n.T(ctx, "control.notices.expires") }
+					}
+					@table.Head() {
+						<span class="sr-only">{ i18n.T(ctx, "control.notices.actions") }</span>
+					}
+				}
+			}
+			@table.Body() {
+				for _, notice := range notices {
+					@Row(notice)
+				}
+				@pager.Empty("control--notices--empty", 6, i18n.T(ctx, "control.notices.empty"))
+			}
+		}
+		if httputils.IsControlAdmin(ctx) {
+			@addForm()
+		}
+	</div>
+}
+
+// Row is one notice, with a button an admin deletes it by
+templ Row(notice *controlmodels.Notice) {
+	@table.Row(table.RowProps{ID: fmt.Sprintf("control--notice--%d", notice.ID)}) {
+		@table.Cell(table.CellProps{Class: "whitespace-normal break-words"}) {
+			{ notice.Message }
+		}
+		@table.Cell() {
+			{ i18n.T(ctx, levelLabels[notice.Level]) }
+		}
+		@table.Cell(table.CellProps{Class: "whitespace-normal break-words"}) {
+			if len(notice.SiteIDs) == 0 {
+				{ i18n.T(ctx, "control.notices.every_site") }
+			} else {
+				{ strings.Join(notice.SiteIDs, ", ") }
+			}
+		}
+		@table.Cell() {
+			{ channelNames(ctx, notice.Channels) }
+		}
+		@table.Cell() {
+			<span title={ display.DateTime(&notice.ExpiresAt) }>{ display.RoundedIn(ctx, notice.ExpiresAt, time.Now()) }</span>
+		}
+		@table.Cell(table.CellProps{Class: "text-right"}) {
+			if httputils.IsControlAdmin(ctx) {
+				@button.Button(button.Props{ID: fmt.Sprintf("control--notice--%d--delete", notice.ID), Variant: button.VariantOutline, Size: button.SizeSm,
+					Attributes: templ.Attributes{"hx-delete": fmt.Sprintf("/notices/%d", notice.ID), "hx-target": "closest tr", "hx-swap": "delete",
+						"hx-confirm": i18n.T(ctx, "control.notices.delete_confirm"),
+						"hx-status:4xx": "target:#toaster swap:beforeend", "hx-status:5xx": "target:#toaster swap:beforeend"}}) {
+					{ i18n.T(ctx, "control.notices.delete") }
+				}
+			}
+		}
+	}
+}
+
+// addForm adds a notice: its message, how it is shown, the sites it is for, where it is seen, and how many days it
+// lasts. A banner on the sites' pages is ticked to start with.
+templ addForm() {
+	<form
+		id="control--notices--add"
+		class="flex flex-wrap items-end justify-end gap-2"
+		hx-on::after:request="if (ctx.response.status < 400) this.reset()"
+		hx-post="/notices"
+		hx-target="#control--notices--table tbody"
+		hx-swap="afterbegin"
+		hx-status:4xx="target:#toaster swap:beforeend"
+		hx-status:5xx="target:#toaster swap:beforeend"
+	>
+		@field.Field("control--notices--add--message", i18n.T(ctx, "control.notices.message"), "w-full") {
+			@input.Input(input.Props{ID: "control--notices--add--message", Name: "message", Required: true,
+				Attributes: templ.Attributes{"maxlength": fmt.Sprint(controlmodels.NoticeMessageLimit.MaxLength), "autocomplete": "off"}})
+		}
+		@field.Field("control--notices--add--sites", i18n.T(ctx, "control.notices.sites_label"), "min-w-64 flex-1") {
+			@input.Input(input.Props{ID: "control--notices--add--sites", Name: "sites", Attributes: templ.Attributes{"autocomplete": "off"}})
+		}
+		@field.Field("control--notices--add--level", i18n.T(ctx, "control.notices.level"), "w-36") {
+			<select id="control--notices--add--level" name="level" class="h-9 w-full rounded-md border border-gray-200 bg-white px-3 text-sm">
+				for _, level := range controlmodels.NoticeLevels {
+					<option value={ level }>{ i18n.T(ctx, levelLabels[level]) }</option>
+				}
+			</select>
+		}
+		<fieldset id="control--notices--add--channels" class="w-full">
+			<legend class="mb-1 text-sm font-medium text-gray-700">{ i18n.T(ctx, "control.notices.channels") }</legend>
+			<div class="flex flex-wrap gap-4">
+				for i, channel := range controlmodels.NoticeChannels {
+					<label class="flex items-center gap-2 text-sm">
+						@checkbox.Checkbox(checkbox.Props{ID: "control--notices--add--channels--" + channel, Name: "channels", Value: channel, Checked: i == 0})
+						{ i18n.T(ctx, channelLabels[channel]) }
+					</label>
+				}
+			</div>
+		</fieldset>
+		@field.Field("control--notices--add--days", i18n.T(ctx, "control.notices.days"), "w-28") {
+			@input.Input(input.Props{ID: "control--notices--add--days", Name: "days", Type: input.TypeNumber, Required: true, Value: "7",
+				Attributes: templ.Attributes{"min": "1", "max": fmt.Sprint(controlmodels.MaxNoticeDays)}})
+		}
+		@button.Button(button.Props{ID: "control--notices--add--submit", Type: button.TypeSubmit}) {
+			@icon.Plus()
+			{ i18n.T(ctx, "control.notices.add") }
+		}
+	</form>
+}
+
+// Added is the new notice's row, and that it was added
+templ Added(notice *controlmodels.Notice) {
+	@Row(notice)
+	@successtoast.OOB(i18n.T(ctx, "control.notices.added"))
+}
+
+// Deleted takes the notice's row away, and says it was deleted
+templ Deleted() {
+	@successtoast.OOB(i18n.T(ctx, "control.notices.deleted"))
+}

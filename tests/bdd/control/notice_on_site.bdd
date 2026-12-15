@@ -10,15 +10,15 @@ INPUT #control--login--name admin
 INPUT #control--login--password password
 TYPE #control--login--otp-1 123123
 ASSERT_VISIBLE #control--nav--logo
-GOTO {{ .control_url }}/banners
+GOTO {{ .control_url }}/notices
 ASSERT_STATUS 200
-INPUT #control--banners--add--message This site is archived in 7 days if it is not used.
-INPUT #control--banners--add--sites {{ .create_new_site.site_subdomain }}
-INPUT #control--banners--add--level warning
-INPUT #control--banners--add--days 7
-CLICK #control--banners--add--submit
+INPUT #control--notices--add--message This site is archived in 7 days if it is not used.
+INPUT #control--notices--add--sites {{ .create_new_site.site_subdomain }}
+INPUT #control--notices--add--level warning
+INPUT #control--notices--add--days 7
+CLICK #control--notices--add--submit
 ASSERT_STATUS 201
-ASSERT_TEXT_VISIBLE The banner was added.
+ASSERT_TEXT_VISIBLE The notice was added.
 
 // The site's pages show it under the header, as a warning, on every page
 GOTO {{ .site_url }}/
@@ -32,12 +32,12 @@ ASSERT_VISIBLE #site--banners >> text=This site is archived in 7 days if it is n
 
 // A warning cannot be hidden. A banner that is information can: the admin adds one
 ASSERT_NOT_VISIBLE #site--banners button
-GOTO {{ .control_url }}/banners
-INPUT #control--banners--add--message Nighttroop has a new report this week.
-INPUT #control--banners--add--sites {{ .create_new_site.site_subdomain }}
-INPUT #control--banners--add--level info
-INPUT #control--banners--add--days 7
-CLICK #control--banners--add--submit
+GOTO {{ .control_url }}/notices
+INPUT #control--notices--add--message Nighttroop has a new report this week.
+INPUT #control--notices--add--sites {{ .create_new_site.site_subdomain }}
+INPUT #control--notices--add--level info
+INPUT #control--notices--add--days 7
+CLICK #control--notices--add--submit
 ASSERT_STATUS 201
 GOTO {{ .site_url }}/
 ASSERT_STATUS 200
@@ -55,10 +55,10 @@ ASSERT_NOT_VISIBLE #site--banners >> text=Nighttroop has a new report this week.
 ASSERT_VISIBLE #site--banners >> text=This site is archived in 7 days if it is not used.
 
 // Deleted by the admin, the warning is gone from the site, and with every banner gone or hidden there is no strip
-GOTO {{ .control_url }}/banners
-CLICK_ASKS #control--banners--table tr:has-text("archived in 7 days") button
+GOTO {{ .control_url }}/notices
+CLICK_ASKS #control--notices--table tr:has-text("archived in 7 days") button
 CLICK #confirm--ok
-ASSERT_TEXT_VISIBLE The banner was deleted.
+ASSERT_TEXT_VISIBLE The notice was deleted.
 GOTO {{ .site_url }}/
 ASSERT_STATUS 200
 ASSERT_NOT_VISIBLE #site--banners

@@ -3,11 +3,12 @@
   "info": {
     "title": "Nighttroop",
     "version": "0.1.0",
-    "description": "Nighttroop's public API. Each endpoint gives the host it is on: POST /api/v1/site is on the public host; every other /api/... is the Nightscout API, on a site's Nightscout host. Versions: a path under /api/v1 on the public host is version 1 of Nighttroop's API, and its path, parameters and responses do not change in a way that breaks a client. The paths with no version are for the site's own pages: they are private, are not in this schema, and can change. The Nightscout API keeps Nightscout's own versions, /api/v1 to /api/v3. Times are milliseconds since the epoch, and the Nightscout API always gives glucose in mg/dL, as Nightscout does; a Nightscout document says its units in its units field."
+    "description": "Nighttroop's public API. Each endpoint gives the host it is on: POST /api/v1/site is on the public host; GET /api/v1/notices is Nighttroop's, on a site's Nightscout host; every other /api/... is the Nightscout API, on a site's Nightscout host. Versions: POST /api/v1/site and GET /api/v1/notices are version 1 of Nighttroop's API, and its path, parameters and responses do not change in a way that breaks a client. The paths with no version are for the site's own pages: they are private, are not in this schema, and can change. The Nightscout API keeps Nightscout's own versions, /api/v1 to /api/v3. Times are milliseconds since the epoch, and the Nightscout API always gives glucose in mg/dL, as Nightscout does; a Nightscout document says its units in its units field."
   },
   "tags": [
     { "name": "Site", "description": "Creating a site, on the public host" },
-    { "name": "Nightscout", "description": "The Nightscout API, on a site's Nightscout host, for Nightscout's apps and devices" }
+    { "name": "Nightscout", "description": "The Nightscout API, on a site's Nightscout host, for Nightscout's apps and devices" },
+    { "name": "Notices", "description": "The notices a control admin wrote for a site, on its Nightscout host, for its apps to show" }
   ],
   "security": [{ "bearerAuth": [] }],
   "servers": [{ "url": "https://{site_id}.ns.nighttroop.example", "description": "A site's Nightscout host", "variables": { "site_id": { "default": "abcdefgh", "description": "The site's ID, the first part of its address" } } }],
@@ -104,6 +105,10 @@
     "/api/v1/adminnotifies": {
       "servers": [{ "url": "https://{site_id}.ns.nighttroop.example", "description": "A site's Nightscout host", "variables": { "site_id": { "default": "abcdefgh", "description": "The site's ID, the first part of its address" } } }],
       "get": { "operationId": "NsV1AdminNotifies", "tags": ["Nightscout"], "summary": "Notices for the site's admin, of which there are none", "security": [{ "bearerAuth": [] }, { "nsToken": [] }, { "nsApiSecret": [] }], "responses": { "200": { "$ref": "#/components/responses/NsObject" } } }
+    },
+    "/api/v1/notices": {
+      "servers": [{ "url": "https://{site_id}.ns.nighttroop.example", "description": "A site's Nightscout host", "variables": { "site_id": { "default": "abcdefgh", "description": "The site's ID, the first part of its address" } } }],
+      "get": { "operationId": "SiteNotices", "tags": ["Notices"], "summary": "The notices for the site that are seen in its apps and have not expired, oldest first", "security": [{ "bearerAuth": [] }, { "nsToken": [] }, { "nsApiSecret": [] }], "responses": { "200": { "description": "The notices", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Notice" } } } } }, "default": { "$ref": "#/components/responses/NsError" } } }
     },
     "/api/v1/{collection}": {
       "servers": [{ "url": "https://{site_id}.ns.nighttroop.example", "description": "A site's Nightscout host", "variables": { "site_id": { "default": "abcdefgh", "description": "The site's ID, the first part of its address" } } }],
@@ -352,6 +357,18 @@
       "NsV3Documents": { "description": "Documents", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "integer" }, "result": { "type": "array", "items": { "$ref": "#/components/schemas/NsDocument" } } } } } } }
     },
     "schemas": {
+      "Notice": {
+        "type": "object",
+        "description": "A message a control admin wrote for the site, or for every site, for an app to show its user until it expires",
+        "required": ["id", "message", "level", "expires_at", "created_at"],
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "message": { "type": "string" },
+          "level": { "type": "string", "enum": ["info", "warning"], "description": "How it is shown: as information or as a warning" },
+          "expires_at": { "type": "integer", "format": "int64", "description": "When it expires, after which it is not returned" },
+          "created_at": { "type": "integer", "format": "int64" }
+        }
+      },
       "Error": {
         "type": "object",
         "properties": { "status": { "type": "integer" }, "message": { "type": "string" } }

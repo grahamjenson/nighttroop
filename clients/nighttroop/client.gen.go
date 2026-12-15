@@ -22,6 +22,12 @@ const (
 	NsTokenScopes     = "nsToken.Scopes"
 )
 
+// Defines values for NoticeLevel.
+const (
+	Info    NoticeLevel = "info"
+	Warning NoticeLevel = "warning"
+)
+
 // Defines values for NsCollection.
 const (
 	Activity     NsCollection = "activity"
@@ -63,6 +69,22 @@ type Error struct {
 	Message *string `json:"message,omitempty"`
 	Status  *int    `json:"status,omitempty"`
 }
+
+// Notice A message a control admin wrote for the site, or for every site, for an app to show its user until it expires
+type Notice struct {
+	CreatedAt int64 `json:"created_at"`
+
+	// ExpiresAt When it expires, after which it is not returned
+	ExpiresAt int64 `json:"expires_at"`
+	Id        int64 `json:"id"`
+
+	// Level How it is shown: as information or as a warning
+	Level   NoticeLevel `json:"level"`
+	Message string      `json:"message"`
+}
+
+// NoticeLevel How it is shown: as information or as a warning
+type NoticeLevel string
 
 // NsAuthorization defines model for NsAuthorization.
 type NsAuthorization struct {
@@ -822,6 +844,9 @@ type ClientInterface interface {
 
 	NsV1GoogleHome(ctx context.Context, body NsV1GoogleHomeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// SiteNotices request
+	SiteNotices(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// NsV1AckNotifications request
 	NsV1AckNotifications(ctx context.Context, params *NsV1AckNotificationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -1041,6 +1066,18 @@ func (c *Client) NsV1GoogleHomeWithBody(ctx context.Context, contentType string,
 
 func (c *Client) NsV1GoogleHome(ctx context.Context, body NsV1GoogleHomeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewNsV1GoogleHomeRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SiteNotices(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSiteNoticesRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -1851,6 +1888,33 @@ func NewNsV1GoogleHomeRequestWithBody(server string, contentType string, body io
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewSiteNoticesRequest generates requests for SiteNotices
+func NewSiteNoticesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/notices")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -3862,6 +3926,9 @@ type ClientWithResponsesInterface interface {
 
 	NsV1GoogleHomeWithResponse(ctx context.Context, body NsV1GoogleHomeJSONRequestBody, reqEditors ...RequestEditorFn) (*NsV1GoogleHomeResponse, error)
 
+	// SiteNoticesWithResponse request
+	SiteNoticesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SiteNoticesResponse, error)
+
 	// NsV1AckNotificationsWithResponse request
 	NsV1AckNotificationsWithResponse(ctx context.Context, params *NsV1AckNotificationsParams, reqEditors ...RequestEditorFn) (*NsV1AckNotificationsResponse, error)
 
@@ -4125,6 +4192,29 @@ func (r NsV1GoogleHomeResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r NsV1GoogleHomeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type SiteNoticesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *[]Notice
+	JSONDefault  *NsError
+}
+
+// Status returns HTTPResponse.Status
+func (r SiteNoticesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SiteNoticesResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -5075,6 +5165,15 @@ func (c *ClientWithResponses) NsV1GoogleHomeWithResponse(ctx context.Context, bo
 	return ParseNsV1GoogleHomeResponse(rsp)
 }
 
+// SiteNoticesWithResponse request returning *SiteNoticesResponse
+func (c *ClientWithResponses) SiteNoticesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SiteNoticesResponse, error) {
+	rsp, err := c.SiteNotices(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSiteNoticesResponse(rsp)
+}
+
 // NsV1AckNotificationsWithResponse request returning *NsV1AckNotificationsResponse
 func (c *ClientWithResponses) NsV1AckNotificationsWithResponse(ctx context.Context, params *NsV1AckNotificationsParams, reqEditors ...RequestEditorFn) (*NsV1AckNotificationsResponse, error) {
 	rsp, err := c.NsV1AckNotifications(ctx, params, reqEditors...)
@@ -5656,6 +5755,39 @@ func ParseNsV1GoogleHomeResponse(rsp *http.Response) (*NsV1GoogleHomeResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest NsObject
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest NsError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSiteNoticesResponse parses an HTTP response from a SiteNoticesWithResponse call
+func ParseSiteNoticesResponse(rsp *http.Response) (*SiteNoticesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SiteNoticesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []Notice
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
