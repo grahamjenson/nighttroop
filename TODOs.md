@@ -200,6 +200,8 @@
        sent. A workflow kind needs its machine found by its name and version
     1. P4: An event of an identity with no open workflow, as a snooze before an alarm starts, has nowhere to go: keep
        it in the context of the next one
+    1. P5: The control page of the server's DBs does not show the workflow DB's size (`serverDBs` in
+       `data/db/sizes.go`)
     1. P4: Move the alarms (`utils/alarms`) to a workflow, with snoozes and acks as events, and replay the kept
        records in a test before each release
     1. P4: Show a person the records of their workflow (`workflow.Explain`), so they see why an alarm pushed
