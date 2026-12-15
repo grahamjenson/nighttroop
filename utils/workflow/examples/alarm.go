@@ -1,0 +1,90 @@
+package examples
+
+import (
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"nighttroop.t1d.nz/utils/workflow"
+)
+
+// Alarm is the context of an alarm workflow: the level it alarms under, the newest reading, the pushes since it
+// started, and when its snooze ends
+type Alarm struct {
+	Below        float64 `json:"below"`
+	Glucose      float64 `json:"glucose"`
+	Pushes       int     `json:"pushes"`
+	SnoozedUntil int64   `json:"snoozed_until"`
+}
+
+// escalateAfter is how many pushes with no answer the followers are pushed after, and ackSnooze how long an ack snoozes
+const (
+	escalateAfter = 3
+	ackSnooze     = 30 * time.Minute
+)
+
+// Push is the payload of a push the alarm sends
+type Push struct {
+	Title   string  `json:"title"`
+	Glucose float64 `json:"glucose"`
+}
+
+// AlarmFuncs are the Go tasks and timer alarm.yaml names
+var AlarmFuncs = workflow.Funcs[Alarm]{
+	Tasks: map[string]workflow.Task[Alarm]{
+		"check": func(a *Alarm, in workflow.Input) (workflow.Result, error) {
+			if err := a.read(in); err != nil {
+				return workflow.Result{}, err
+			} else if a.Glucose < a.Below {
+				return workflow.Result{Outcome: "low", Reason: fmt.Sprintf("%g mg/dL is under %g", a.Glucose, a.Below)}, nil
+			}
+			return workflow.Result{Outcome: "in_range", Reason: fmt.Sprintf("%g mg/dL is not under %g", a.Glucose, a.Below)}, nil
+		},
+		"alert": func(a *Alarm, in workflow.Input) (workflow.Result, error) {
+			a.Pushes++
+			sends := []workflow.Send{{Effect: "push", Payload: Push{Title: "Low", Glucose: a.Glucose}}}
+			if a.Pushes <= escalateAfter {
+				return workflow.Result{Outcome: "alerted", Reason: fmt.Sprintf("push %d", a.Pushes), Sends: sends}, nil
+			}
+			sends = append(sends, workflow.Send{Effect: "push_followers", Payload: Push{Title: "Low, with no answer", Glucose: a.Glucose}})
+			return workflow.Result{Outcome: "escalated", Reason: fmt.Sprintf("push %d, and %d had no answer", a.Pushes, escalateAfter), Sends: sends}, nil
+		},
+		"recheck": func(a *Alarm, in workflow.Input) (workflow.Result, error) {
+			if err := a.read(in); err != nil {
+				return workflow.Result{}, err
+			} else if a.Glucose >= a.Below {
+				a.Pushes = 0
+				return workflow.Result{Outcome: "cleared", Reason: fmt.Sprintf("%g mg/dL is not under %g", a.Glucose, a.Below),
+					Sends: []workflow.Send{{Effect: "push", Payload: Push{Title: "Low cleared", Glucose: a.Glucose}}}}, nil
+			} else if a.Pushes > escalateAfter {
+				return workflow.Result{Outcome: "still_low_escalated", Reason: fmt.Sprintf("%g mg/dL is still under %g", a.Glucose, a.Below)}, nil
+			}
+			return workflow.Result{Outcome: "still_low", Reason: fmt.Sprintf("%g mg/dL is still under %g", a.Glucose, a.Below)}, nil
+		},
+		"snooze": func(a *Alarm, in workflow.Input) (workflow.Result, error) {
+			wait := ackSnooze
+			if in.Event == "snooze" {
+				var snooze struct{ Minutes int }
+				if err := json.Unmarshal(in.Payload, &snooze); err != nil || snooze.Minutes < 1 || snooze.Minutes > 24*60 {
+					return workflow.Result{}, fmt.Errorf("a snooze is 1 to 1440 minutes")
+				}
+				wait = time.Duration(snooze.Minutes) * time.Minute
+			}
+			a.Pushes, a.SnoozedUntil = 0, in.At+wait.Milliseconds()
+			return workflow.Result{Outcome: "snoozed", Reason: fmt.Sprintf("the %s snoozes it for %s", in.Event, wait)}, nil
+		},
+	},
+	Timers: map[string]workflow.Timer[Alarm]{
+		"snooze_end": func(a *Alarm, _ workflow.Input) int64 { return a.SnoozedUntil },
+	},
+}
+
+// read keeps the reading of a reading event
+func (a *Alarm) read(in workflow.Input) error {
+	var reading struct{ Glucose float64 }
+	if err := json.Unmarshal(in.Payload, &reading); err != nil || reading.Glucose <= 0 || reading.Glucose > 1000 {
+		return fmt.Errorf("a reading is over 0 and at most 1000 mg/dL")
+	}
+	a.Glucose = reading.Glucose
+	return nil
+}

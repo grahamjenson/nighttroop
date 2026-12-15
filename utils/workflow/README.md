@@ -1,0 +1,62 @@
+# Workflows
+
+The `workflow` package runs state machines, as Temporal and AWS Step Functions run workflows. A YAML file writes
+the states and the moves between them. Go functions do the work of each task state.
+
+[examples/z_diagrams.md](examples/z_diagrams.md) shows the state diagram of each example workflow.
+
+## Examples
+
+| Workflow | What it shows |
+| --- | --- |
+| [alarm.yaml](examples/alarm.yaml) | Events, a repeat each 5 minutes, escalation, and a snooze that ends at a time from Go |
+| [connector.yaml](examples/connector.yaml) | Effects, a wait for the answer to an effect, and a longer wait after each failure |
+| [email.yaml](examples/email.yaml) | A workflow that ends, in one of 2 end states |
+
+## The YAML
+
+A workflow has a `name`, a `version`, a `description`, a `start` state, its `events` and its `states`.
+
+| Kind of state | Fields | What it does |
+| --- | --- | --- |
+| Task | `task`, `next`, `effects` | Runs the Go task. The outcome of the task selects the next state in `next`. |
+| Wait | `on`, `after` or `until`, `then` | Waits for an event in `on`, or for its time. Then it moves to `then`. |
+| End | `end: true` | Does not move again. |
+
+- `after` is a duration, as `5m`. `until` is the name of a Go timer, which gives the time.
+- `effects` are the effects that the task can send, as a push or an email.
+- Each name is snake case.
+
+`Parse` refuses a YAML that cannot run. Examples are an unknown field, a move to a state that does not exist, an
+event that is not in `events`, and a state that no move gets to.
+
+## The Go functions
+
+1. Write the context of the workflow as a struct. It must be JSON.
+2. Write a `Task` for each `task` in the YAML. A task reads the context and the input, and can change the context.
+3. Make the task return a `Result`: the outcome, the reason in words, and the effects to send.
+4. Write a `Timer` for each `until` in the YAML.
+5. Call `Load` with the YAML and the functions.
+
+If a task or timer in the YAML has no function, `Load` returns an error. If a function is not in the YAML, `Load`
+also returns an error.
+
+## A step
+
+`Start` puts a new workflow in its start state. `Step` moves it by an `Input`: a time, and an event or no event.
+
+- If the time of the wait is past, the step moves by the time first, then by the event.
+- If the state does not wait on the event, the step does not move.
+- A step runs each task state it moves to, until it gets to a wait state or an end state.
+- A step gives a `Record`: each move, the outcome and reason of each task, and each effect.
+- Each effect has a key, the same each time the step runs, so an effect is sent one time.
+- `Explain` writes a record as lines that a person can read.
+
+**Warning:** Do not read the clock, a DB or the network in a task. A step must be the same each time it runs.
+
+## Deterministic steps
+
+A step runs on a copy of the snapshot that JSON gives back. Thus a step uses only what is kept.
+
+`Replay` runs the inputs of kept records again, and compares each record. If a change to a task or to the YAML gives
+a different record, `Replay` returns an error. Then give the workflow a new `version`.

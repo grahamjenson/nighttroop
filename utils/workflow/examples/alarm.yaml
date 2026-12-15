@@ -1,0 +1,64 @@
+name: alarm
+version: 1
+description: >
+  One low alarm of a person. It watches each reading. Under the alarm's level it pushes, and pushes again each 5
+  minutes. After 3 pushes with no answer it also pushes to the person's followers. A snooze or an ack stops it until
+  the snooze ends.
+start: watching
+events:
+  reading: "A new glucose reading, {\"glucose\": mg/dL}"
+  snooze: "The person snoozes the alarm, {\"minutes\": 1 to 1440}"
+  ack: "The person acks the alarm on their phone, which snoozes it for 30 minutes"
+states:
+  watching:
+    description: The alarm is off, and waits for the next reading
+    on:
+      reading: check
+  check:
+    description: Is the reading under the alarm's level?
+    task: check
+    next:
+      low: alert
+      in_range: watching
+  alert:
+    description: Push the alarm, and push to the followers too after 3 pushes with no answer
+    task: alert
+    effects: [push, push_followers]
+    next:
+      alerted: alarming
+      escalated: escalated
+  alarming:
+    description: The person was pushed, and the alarm waits for an answer or the next reading
+    on:
+      reading: recheck
+      snooze: snooze
+      ack: snooze
+    after: 5m
+    then: alert
+  escalated:
+    description: The person and their followers were pushed, and the alarm waits for an answer or the next reading
+    on:
+      reading: recheck
+      snooze: snooze
+      ack: snooze
+    after: 5m
+    then: alert
+  recheck:
+    description: Is the reading still under the alarm's level? If it is not, push that the alarm cleared
+    task: recheck
+    effects: [push]
+    next:
+      still_low: alarming
+      still_low_escalated: escalated
+      cleared: watching
+  snooze:
+    description: Snooze the alarm for the minutes asked, or 30 for an ack
+    task: snooze
+    next:
+      snoozed: snoozed
+  snoozed:
+    description: The alarm makes no push until the snooze ends. A new snooze changes when it ends
+    on:
+      snooze: snooze
+    until: snooze_end
+    then: watching
