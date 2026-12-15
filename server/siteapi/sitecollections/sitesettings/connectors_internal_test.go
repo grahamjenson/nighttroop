@@ -14,14 +14,14 @@ import (
 func TestNightscoutURLSavedWithoutTrailingDot(t *testing.T) {
 	cfg := &config.ServerConfig{HostName: "nighttroop.example", Mode: consts.Production}
 
-	_, err := nsURLNormalizeValidate(new("https://abcdefgh.ns.nighttroop.example./"), cfg)
+	_, err := nsURLNormalizeValidate(t.Context(), new("https://abcdefgh.ns.nighttroop.example./"), cfg)
 	require.ErrorContains(t, err, "Nightscout cannot be on this host.")
 
 	// A site of another Nighttroop server, of any datacenter, is refused as a connector is saved
-	_, err = nsURLNormalizeValidate(new("https://abcdefgh.ns.aus.ntr.nz"), cfg)
+	_, err = nsURLNormalizeValidate(t.Context(), new("https://abcdefgh.ns.aus.ntr.nz"), cfg)
 	require.ErrorContains(t, err, "Nightscout URL is blocked: Nightscout cannot be a Nighttroop site.")
 
-	normalized, err := nsURLNormalizeValidate(new("https://8.8.8.8./"), cfg)
+	normalized, err := nsURLNormalizeValidate(t.Context(), new("https://8.8.8.8./"), cfg)
 	require.NoError(t, err)
 	require.Equal(t, "https://8.8.8.8", *normalized)
 }
@@ -32,7 +32,7 @@ func TestNightscoutHostMAC(t *testing.T) {
 	cfg := &config.ServerConfig{HostName: "nighttroop.example", Mode: consts.Development}
 	sec := security.NewSecurityConfig("", consts.Test, "localhost", false)
 	macOf := func(rawURL string) string {
-		normalized, err := nsURLNormalizeValidate(&rawURL, cfg)
+		normalized, err := nsURLNormalizeValidate(t.Context(), &rawURL, cfg)
 		require.NoError(t, err, rawURL)
 		mac, err := hostMAC(sec, consts.ConnectorTypeNightscout, normalized)
 		require.NoError(t, err, rawURL)

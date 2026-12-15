@@ -7,14 +7,17 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
+	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/site_templ/site_settings_templ"
 	"nighttroop.t1d.nz/server/siteapi/siteapiutils"
 	"nighttroop.t1d.nz/server/siteapi/sitecollections/sitesettings"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/httputils"
+	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/testutils"
 )
 
@@ -52,6 +55,22 @@ func TestGetConnectorTheSiteHasNotGot(t *testing.T) {
 	for _, level := range logged.got {
 		require.Less(t, level, slog.LevelError, "nothing is logged as an error, which goes to Sentry")
 	}
+}
+
+// A save reads the site's connector, then resolves the host of the URL sent, which can take as long as that host's
+// name server likes. The read begins no transaction, so the control DB's write lock, which every site's writes wait
+// for, is not held meanwhile: another write goes through while the save's transaction is not yet committed.
+func TestGetConnectorHoldsNoControlDBWriteLock(t *testing.T) {
+	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
+	ctx := httputils.CreateSiteContext(context.Background(), cfg, controlDB, site.SiteDB, nil, site.SiteDB.Subdomain, "192.0.2.1", httputils.HTTPActionWrite, httputils.AcceptTypeJSON, httputils.ContentTypeJSON)
+	tx := siteapiutils.NewCollectionTx(ctx, httputils.GetSiteContext(ctx))
+	defer tx.Rollback()
+	_, err := (&sitesettings.ConnectorSettingsCollection{}).GetRow(ctx, tx, "nightscout", httputils.GetSiteContext(ctx))
+	require.NoError(t, err)
+
+	other, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	require.NoError(t, controlDB.Queries.UpdateSiteSettings(other, controldb.UpdateSiteSettingsParams{ID: site.SiteDB.Subdomain, SettingsJson: settings.StoredOf(settings.Settings{Timezone: new("UTC")})}))
 }
 
 // Virtual connector, which makes up glucose, is offered and saved only on a development, test or staging server, never

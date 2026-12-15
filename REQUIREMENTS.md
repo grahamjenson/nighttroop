@@ -380,7 +380,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 | Disable | Any live site, however recently used, after a confirmation | Not served. Socket.IO connections close. |
 | Enable | A disabled site, after a confirmation | Served again. Its data is as it was. |
 | Archive | After disable. S3 is necessary. | A compressed copy of its DB is uploaded to S3, and kept in the backup folder here (`data/backup/site/<letter>/<site>.sqlite.lz4`). Its DB here is deleted. Without S3 (not connected, not working or off), it is refused: "a site can only be archived when its data can be uploaded to S3". The site stays disabled, with its DB here. |
-| Restore | From the archived sites page | Restored from the copy in the backup folder here first, else from S3, migrated, and live again. A restored DB that does not open or migrate still makes it live, but unavailable, its DB kept here, with a toast saying so, and its page offers the fixes. Without S3 and without a copy here, it is refused and stays archived. |
+| Restore | From the archived sites page | Restored from the copy in the backup folder here first, else from S3, migrated, and live again. A restored DB that does not open or migrate still makes it live, but unavailable, its DB kept here, with a toast saying so, and its page offers the fixes. Without S3 and without a copy here, it is refused and stays archived. If the copy here does not decompress, it is restored from S3; without S3 it is refused and stays archived. A second restore of a site that is no longer archived is refused, and the DB kept for an unavailable site stays. |
 | Package | Live or disabled, any size | Runs the site job for the site now, for all its data: packages its days, deletes the packaged rows older than the hot days, thins its device statuses. It does nothing that the job does not do. A "Site packaged" event shows the size before and after. |
 
 - Download DB (`/sites/{id}/db`):
@@ -1655,6 +1655,8 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
 - **Insulin doses**
   - Dose: the units given at once.
     - A combo or extended bolus also has an extended dose (U) and the minutes it is given over.
+    - Its row and the title of its details show the dose as the summary does ("4 + 2 over 2 h", "4 U + 2 U over 2 h").
+      An extended bolus does not show as 0, and a dose of 1 shows "1 U".
     - A dose of 0 is refused, except when it has an extended dose.
   - `automatic`: if a loop gave it.
     - `true`/`false` as Loop uploaded, `null` if the app does not tell.
@@ -2156,6 +2158,9 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
   - Private, local or shared (carrier-grade NAT, Tailscale) addresses.
   - Multicast, reserved, broadcast, benchmarking or `0.x.x.x` addresses.
   - IPv4-mapped, NAT64 or 6to4 IPv6 addresses that reach a private or local IPv4 address.
+- A save gives the name of the URL's host 3 seconds to resolve. If it does not resolve in that time, the save does
+  not refuse it. Each connect still refuses an address of the list above.
+- While the name resolves, the writes of other sites do not wait for the save.
 - Refused: this server's host with a trailing dot or capitals (`https://abcdefgh.ns.HOST./`). Trailing dots are
   removed on save.
 - A pasted link with a token (`https://site/api/v1?token=...`, `?api_secret=...`, `https://secret@site/api/v1`)

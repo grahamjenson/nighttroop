@@ -13,9 +13,11 @@ import (
 // Its PrepareContext is the DB's, uncached, as the caller closes what it prepares.
 type stmtCache struct {
 	*sql.DB
-	// prepareInTx is whether a query first run in a transaction can be prepared on another connection, unlike in memory
+	// prepareInTx is whether a query first run in a transaction can be prepared on another connection. In memory it
+	// cannot, so it is prepared once the transaction ends (prepareLater).
 	prepareInTx bool
 	stmts       sync.Map // query to *sql.Stmt
+	later       sync.Map // the queries prepareLater is preparing
 }
 
 // stmt is query's statement, prepared on its first run. One that fails to prepare is not kept, so it is tried again.
@@ -58,6 +60,24 @@ func (c *stmtCache) QueryRowContext(ctx context.Context, query string, args ...a
 	return s.QueryRowContext(ctx, args...)
 }
 
+// prepareLaterWait is how long prepareLater waits for the DB's connection
+const prepareLaterWait = time.Minute
+
+// prepareLater prepares query once the DB's one connection is free, for the transactions after the one that holds it
+// now. An in memory DB, as a test's, has one connection, so a query first run in a transaction cannot be prepared
+// during it, and one only ever run in transactions, as an upload's, would be parsed again on every run.
+func (c *stmtCache) prepareLater(query string) {
+	if _, preparing := c.later.LoadOrStore(query, true); preparing {
+		return
+	}
+	go func() {
+		defer c.later.Delete(query)
+		ctx, cancel := context.WithTimeout(context.Background(), prepareLaterWait)
+		defer cancel()
+		_, _ = c.stmt(ctx, query) // one that fails, as on a DB closed since, is run unprepared
+	}()
+}
+
 // Close closes every statement prepared
 func (c *stmtCache) Close() {
 	if c == nil {
@@ -85,6 +105,7 @@ func (t *txStmts) stmt(ctx context.Context, query string) *sql.Stmt {
 		return t.Tx.StmtContext(ctx, s.(*sql.Stmt))
 	}
 	if !t.cache.prepareInTx {
+		t.cache.prepareLater(query)
 		return nil
 	}
 	// Prepared on another of the DB's connections, as the transaction holds its own, then again on the transaction's by

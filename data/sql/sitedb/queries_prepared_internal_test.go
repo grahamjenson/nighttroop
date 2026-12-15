@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -51,7 +52,8 @@ func TestSiteQueriesArePreparedOnFirstUse(t *testing.T) {
 			require.NotNil(t, cached(db, allTempTargets))
 
 			// A transaction runs the cached statement on its own connection. A query first run in one is prepared
-			// for later, except in memory, where the transaction holds the only connection, so it runs unprepared.
+			// for later: at once in a file, and in memory, where the transaction holds the only connection so it
+			// runs unprepared, as soon as the transaction ends.
 			tx, err := db.SQLiteDB.BeginTx(ctx, nil)
 			require.NoError(t, err)
 			_, err = db.QueriesWithTx(tx).AllActivities(ctx, AllActivitiesParams{Limit: 1})
@@ -60,8 +62,22 @@ func TestSiteQueriesArePreparedOnFirstUse(t *testing.T) {
 			require.NotNil(t, (&txStmts{Tx: tx, cache: db.stmts}).stmt(ctx, allActivities))
 			_, err = db.QueriesWithTx(tx).CreateGlucoseReading(ctx, CreateGlucoseReadingParams{ID: "1", Mgdl: 100, ReadingType: "sgv", OccurredAt: 1, CreatedByIdentityName: "test"})
 			require.NoError(t, err)
+			if mode == consts.Test {
+				require.Nil(t, cached(db, createGlucoseReading))
+			}
 			require.NoError(t, tx.Commit())
-			require.Equal(t, mode == consts.Development, cached(db, createGlucoseReading) != nil)
+			if mode == consts.Test {
+				require.Eventually(t, func() bool { return cached(db, createGlucoseReading) != nil }, 10*time.Second, time.Millisecond)
+			}
+			require.NotNil(t, cached(db, createGlucoseReading))
+
+			// The next transaction runs it prepared
+			tx, err = db.SQLiteDB.BeginTx(ctx, nil)
+			require.NoError(t, err)
+			require.NotNil(t, (&txStmts{Tx: tx, cache: db.stmts}).stmt(ctx, createGlucoseReading))
+			_, err = db.QueriesWithTx(tx).CreateGlucoseReading(ctx, CreateGlucoseReadingParams{ID: "2", Mgdl: 100, ReadingType: "sgv", OccurredAt: 2, CreatedByIdentityName: "test"})
+			require.NoError(t, err)
+			require.NoError(t, tx.Commit())
 
 			// A query that fails to prepare is not kept, so it is tried again
 			_, err = db.stmts.stmt(ctx, "SELECT nothing FROM nowhere")
