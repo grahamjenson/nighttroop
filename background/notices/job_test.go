@@ -23,7 +23,7 @@ func TestExpiredNoticesAreDeleted(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)
 	ctx, q := t.Context(), controlDB.Queries
 	for message, expires := range map[string]time.Duration{"over an hour ago": -time.Hour, "over a second ago": -time.Second, "in an hour": time.Hour} {
-		_, err := q.CreateNotice(ctx, controldb.CreateNoticeParams{Message: message, Level: "info", SiteIdsJson: "[]",
+		_, err := q.CreateNotice(ctx, controldb.CreateNoticeParams{Message: message, Level: "info", SiteIdsJson: "[]", ChannelsJson: `["site_banner"]`,
 			ExpiresAt: time.Now().Add(expires).UnixMilli(), CreatedByIdentityName: "admin"})
 		require.NoError(t, err)
 	}

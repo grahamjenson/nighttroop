@@ -25,10 +25,14 @@ import (
 func channelNames(ctx context.Context, channels []string) string {
 	names := make([]string, len(channels))
 	for i, channel := range channels {
-		names[i] = i18n.T(ctx, "control.notices.channel_"+channel)
+		names[i] = i18n.T(ctx, channelLabels[channel])
 	}
 	return strings.Join(names, ", ")
 }
+
+// channelLabels are the ids of each channel's label
+var channelLabels = map[string]string{controlmodels.NoticeSiteBanner: "control.notices.channel_site_banner",
+	controlmodels.NoticeControlBanner: "control.notices.channel_control_banner", controlmodels.NoticeApps: "control.notices.channel_apps"}
 
 // levelLabels are the ids of each level's label
 var levelLabels = map[string]string{"info": "control.notices.level_info", "warning": "control.notices.level_warning"}
@@ -144,7 +148,7 @@ templ addForm() {
 				for i, channel := range controlmodels.NoticeChannels {
 					<label class="flex items-center gap-2 text-sm">
 						@checkbox.Checkbox(checkbox.Props{ID: "control--notices--add--channels--" + channel, Name: "channels", Value: channel, Checked: i == 0})
-						{ i18n.T(ctx, "control.notices.channel_"+channel) }
+						{ i18n.T(ctx, channelLabels[channel]) }
 					</label>
 				}
 			</div>

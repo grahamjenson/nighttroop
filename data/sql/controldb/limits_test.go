@@ -37,7 +37,7 @@ func TestControlDataLimits(t *testing.T) {
 			return controldb.CreateControlPasskeyParams{ControlIdentityID: admin.ID, CredentialID: id(i), CredentialJson: "{}"}
 		}, q.CreateControlPasskey),
 		"notices": testutils.Recipe(func(i int) controldb.CreateNoticeParams {
-			return controldb.CreateNoticeParams{Message: id(i), Level: "info", SiteIdsJson: "[]", ExpiresAt: 1, CreatedByIdentityName: by}
+			return controldb.CreateNoticeParams{Message: id(i), Level: "info", SiteIdsJson: "[]", ChannelsJson: `["site_banner"]`, ExpiresAt: 1, CreatedByIdentityName: by}
 		}, testutils.NoResult(q.CreateNotice)),
 		"push_credentials": testutils.Recipe(func(i int) controldb.CreatePushCredentialParams {
 			return controldb.CreatePushCredentialParams{Name: id(i), Provider: "apns", TeamOrProjectID: "team",
