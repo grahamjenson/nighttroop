@@ -201,8 +201,12 @@ CREATE TABLE site_identities (
     enabled INTEGER NOT NULL DEFAULT 1,
     -- credentials_changed_at is when its password or TOTP last changed, or it was made: JWTs issued before it are refused
     credentials_changed_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
-    -- nightscout_token_digest finds the identity from the SHA1 of its Nightscout token, which xDrip+ sends as its
-    -- api-secret. It is the SHA256 of that SHA1, so it is not what is sent.
+    -- nightscout_token_digest finds the identity from the SHA1 of its Nightscout token. Apps that send an API secret as
+    -- Nightscout's do send that SHA1 and not the token: xDrip+, Loop, Trio, Juggluco and xDrip4iOS in api-secret, and
+    -- AAPS in its socket's authorize. A token that no longer decrypts, as after a key roll, is also found by it. It is
+    -- the SHA256 of that SHA1, so it is not what is sent. Only an identity that can have a Nightscout token has one
+    -- (can.IdentityHaveNightscoutToken), and it is refused for an admin or an identity with TOTP
+    -- (can.IdentityUseNightscoutToken), so a SHA1 never signs in as one.
     nightscout_token_digest TEXT CHECK(length(nightscout_token_digest) = 64),
 
     -- The identity's own settings, as the site's settings_json: one not set shows the site's, then the default
