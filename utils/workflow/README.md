@@ -60,3 +60,14 @@ A step runs on a copy of the snapshot that JSON gives back. Thus a step uses onl
 
 `Replay` runs the inputs of kept records again, and compares each record. If a change to a task or to the YAML gives
 a different record, `Replay` returns an error. Then give the workflow a new `version`.
+
+## The workflow DB
+
+`data/db/workflows.go` keeps workflows in the workflow DB (`data/sql/workflowdb`).
+
+- `StartWorkflow` starts a workflow of a site, or of an identity. A thing has at most one open workflow of a kind.
+- `AddWorkflowEvent` keeps an event until a step reads it. A workflow has at most 100 events that are not read.
+- `StepWorkflow` steps a workflow by its events, oldest first, then by the time.
+- Each step is one transaction. It writes the state, the context, the record and the effects.
+- If another step moved the workflow first, the step writes nothing and returns `ErrWorkflowMoved`.
+- A workflow in an end state ends. The DB deletes it, with its records, 90 days later.

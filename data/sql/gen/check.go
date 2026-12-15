@@ -23,6 +23,7 @@ import (
 	"nighttroop.t1d.nz/data/sql/livedb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/consts"
 	utilerrors "nighttroop.t1d.nz/utils/errors"
@@ -67,6 +68,11 @@ func main() {
 		log.Fatalf("%sfailed to create live DB: %v %s", topwrapper, err, bottomwrapper)
 	}
 
+	workflowDB, err := workflowdb.NewDB(ctx, &config)
+	if err != nil {
+		log.Fatalf("%sfailed to create workflow DB: %v %s", topwrapper, err, bottomwrapper)
+	}
+
 	/////////
 	// EXECUTE ALL QUERIES
 	/////////
@@ -97,6 +103,9 @@ func main() {
 	if err := executeAllQueries(ctx, liveDB.Queries); err != nil {
 		log.Fatalf("%sfailed to create live DB: %v %s", topwrapper, err, bottomwrapper)
 	}
+	if err := executeAllQueries(ctx, workflowDB.Queries); err != nil {
+		log.Fatalf("%sfailed to create workflow DB: %v %s", topwrapper, err, bottomwrapper)
+	}
 
 	////////
 	// CHECK ALL TABLES ARE STRICT
@@ -104,7 +113,7 @@ func main() {
 	for _, dbi := range []interface {
 		Name() string
 		GetRawDB() *sql.DB
-	}{siteDB, controlDB, jobsDB, logsDB, alarmsDB, liveDB} {
+	}{siteDB, controlDB, jobsDB, logsDB, alarmsDB, liveDB, workflowDB} {
 		if err := assertAllTablesStrict(dbi.GetRawDB()); err != nil {
 			log.Fatalf("%s%s DB: %v %s", topwrapper, dbi.Name(), err, bottomwrapper)
 		}
@@ -140,6 +149,10 @@ func main() {
 		log.Fatalf("%scheck migrate down live DB failed: %v %s", topwrapper, err, bottomwrapper)
 	}
 
+	if err := checkMigrateDownDB(workflowDB); err != nil {
+		log.Fatalf("%scheck migrate down workflow DB failed: %v %s", topwrapper, err, bottomwrapper)
+	}
+
 	////////
 	/// CHECK MIGRATIONS WITH ROWS AT THEIR LIMITS
 	////////
@@ -160,6 +173,7 @@ func main() {
 		{"logs", logsdb.Migrations, logsdb.OpenSqliteDB},
 		{"alarms", alarmsdb.Migrations, alarmsdb.OpenSqliteDB},
 		{"live", livedb.Migrations, livedb.OpenSqliteDB},
+		{"workflow", workflowdb.Migrations, workflowdb.OpenSqliteDB},
 	} {
 		if err := gen.LintMigrations(d.migrations); err != nil {
 			log.Fatalf("%smigrations of the %s DB: %v %s", topwrapper, d.name, err, bottomwrapper)

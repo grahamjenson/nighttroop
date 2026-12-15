@@ -194,12 +194,12 @@
        minutes, so a short clear is one alarm on the phone. The machine must keep "cleared, not yet told", which
        needs a new column or state after the migrations freeze, and a check each minute of a site with such a machine
 
-1. Workflows (`utils/workflow`): the engine steps a workflow, but nothing keeps or runs one yet
-    1. P3: Keep workflows in a DB, which needs a migration: a row of each workflow (state, context, version,
-       `wake_at`), its events to step by, its records, and its effects to send. Commit a step in one
-       `BEGIN IMMEDIATE`, only if the version is the one read
-    1. P3: Run workflows: step each one with an event or a wake time that is past, then send its effects, each
-       at least one time by its key, with retries until it expires, as the alarm pushes are sent
+1. Workflows (`utils/workflow`, kept in the workflow DB by `data/db/workflows.go`): nothing runs one yet
+    1. P3: Run workflows: a job that steps each due workflow (`DueWorkflows`), and sends each due effect
+       (`DueWorkflowEffects`) at least one time by its key, with retries until it expires, as the alarm pushes are
+       sent. A workflow kind needs its machine found by its name and version
+    1. P4: An event of an identity with no open workflow, as a snooze before an alarm starts, has nowhere to go: keep
+       it in the context of the next one
     1. P4: Move the alarms (`utils/alarms`) to a workflow, with snoozes and acks as events, and replay the kept
        records in a test before each release
     1. P4: Show a person the records of their workflow (`workflow.Explain`), so they see why an alarm pushed

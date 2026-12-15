@@ -252,6 +252,7 @@ control site (`max_db_size_kb` in `sites.control_settings_json` of the control D
 - `backup/` has a compressed copy of each site DB, and each archive. It is smaller than the DBs.
 - `db/logsdb.sqlite` has at most `LOGS_DB_MAX_ROWS_PER_TABLE` rows in each table, of at most `LOGS_DB_MAX_DAYS` days.
 - `db/alarmsdb.sqlite` has the alarm machines, and the alarm transitions of 90 days.
+- `db/workflowdb.sqlite` has the open workflows, and the workflows and records of 90 days.
 - **Gap:** The server never deletes `*.unopened-<time>` and `*.replaced-<time>`, the DBs that it moved away before a
   restore.
 
@@ -263,6 +264,7 @@ control site (`max_db_size_kb` in `sites.control_settings_json` of the control D
 - Neither DB is backed up. A volume loss, or a start with a full disk, loses the logs DB.
 - The alarms DB is not backed up. If it is lost, the Alarm Events page and the Interventions report have no alarms
   from before, and the next check of each site starts its alarms again.
+- The workflow DB is not backed up. If it is lost, the open workflows and their records are lost.
 - To keep the logs DB, use **Download Logs DB** on the **Logs** page.
 - Resource checks are kept 3 days, in memory. A restart loses them.
 - The server output (`fly logs --app <app>`) has the debug logs and each request's IP address, as Fly keeps it.
