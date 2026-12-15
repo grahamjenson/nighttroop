@@ -1669,8 +1669,8 @@ UPDATE event_groups SET
     notification_event_id = ?10,
     notes = COALESCE(?11, notes),
     reason = COALESCE(?12, reason),
-    sensor_code = COALESCE(NULLIF(CAST(?13 AS TEXT), ''), sensor_code),
-    transmitter_id = COALESCE(NULLIF(CAST(?14 AS TEXT), ''), transmitter_id),
+    sensor_code = CASE WHEN CAST(?13 AS TEXT) IS NULL THEN sensor_code ELSE NULLIF(CAST(?13 AS TEXT), '') END,
+    transmitter_id = CASE WHEN CAST(?14 AS TEXT) IS NULL THEN transmitter_id ELSE NULLIF(CAST(?14 AS TEXT), '') END,
     updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
     updated_by_identity_id = ?15,
     updated_by_identity_name = ?16
@@ -1699,7 +1699,8 @@ type RegroupEventGroupParams struct {
 }
 
 // RegroupEventGroup sets the group's events to exactly those given, as the site's edit page picks them, keeping its
-// type, time, notes, reason, sensor code and transmitter when not given
+// type, time, notes, reason, sensor code and transmitter when not given. A sensor code or transmitter given empty is
+// cleared
 func (q *Queries) RegroupEventGroup(ctx context.Context, arg RegroupEventGroupParams) (*EventGroup, error) {
 	row := q.queryRow(ctx, q.regroupEventGroupStmt, regroupEventGroup,
 		arg.GroupType,
