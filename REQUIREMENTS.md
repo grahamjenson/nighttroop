@@ -1739,6 +1739,8 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
 - A group added with events is at its earliest event's time, not the time it was added.
 - Details: the pump its app named (ID, serial, type), as AAPS sends; a sensor change's sensor code and transmitter
   ID (also in its row's events).
+- A group's row and details show its insulin as the summary does ("1.2 U + 1.8 U over 2 h insulin"). An extended
+  bolus does not show as "0 U insulin".
 
 #### Value limits
 
