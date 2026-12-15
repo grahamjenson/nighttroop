@@ -178,6 +178,16 @@ func (sc *SiteContext) GetSettings() *settings.ContextSettings {
 	return sc.mgdlSettings
 }
 
+// GetUnits are the units glucose is read and written in: the settings' units, as GetSettings().GetUnits(). Where
+// glucose is always mg/dL, as on every Nightscout API request, they are mg/dL without the settings being read, which
+// decodes the site's and the identity's stored settings.
+func (sc *SiteContext) GetUnits() consts.Units {
+	if sc.mgdl {
+		return consts.UnitsMGDL
+	}
+	return sc.GetOwnSettings().GetUnits()
+}
+
 // GetOwnSettings are the settings as the identity and site have them, their own units even where glucose is always
 // mg/dL: for showing glucose in those units, and for reading and writing the settings themselves. Without a signed in
 // identity, such as for a live update sent to a site's sockets, the site's own settings are in effect.
