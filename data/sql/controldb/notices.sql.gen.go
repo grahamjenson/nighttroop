@@ -10,7 +10,7 @@ import (
 )
 
 const activeNotices = `-- name: ActiveNotices :many
-SELECT id, message, level, site_ids_json, channels_json, expires_at, created_by_identity_name, created_at FROM notices WHERE expires_at > ?1 ORDER BY id LIMIT 100
+SELECT id, message, level, site_ids_json, channels_json, expires_at, created_by_identity_name, created_at FROM site_notices WHERE expires_at > ?1 ORDER BY id LIMIT 100
 `
 
 type ActiveNoticesParams struct {
@@ -18,15 +18,15 @@ type ActiveNoticesParams struct {
 }
 
 // The notices not yet expired, oldest first, for each channel to show those that are its own
-func (q *Queries) ActiveNotices(ctx context.Context, arg ActiveNoticesParams) ([]*Notice, error) {
+func (q *Queries) ActiveNotices(ctx context.Context, arg ActiveNoticesParams) ([]*SiteNotice, error) {
 	rows, err := q.query(ctx, q.activeNoticesStmt, activeNotices, arg.Now)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []*Notice
+	var items []*SiteNotice
 	for rows.Next() {
-		var i Notice
+		var i SiteNotice
 		if err := rows.Scan(
 			&i.ID,
 			&i.Message,
@@ -51,19 +51,19 @@ func (q *Queries) ActiveNotices(ctx context.Context, arg ActiveNoticesParams) ([
 }
 
 const allNotices = `-- name: AllNotices :many
-SELECT id, message, level, site_ids_json, channels_json, expires_at, created_by_identity_name, created_at FROM notices ORDER BY id DESC LIMIT 100
+SELECT id, message, level, site_ids_json, channels_json, expires_at, created_by_identity_name, created_at FROM site_notices ORDER BY id DESC LIMIT 100
 `
 
 // Every notice, newest first. There are few: a new one is refused once there are the most a server may have.
-func (q *Queries) AllNotices(ctx context.Context) ([]*Notice, error) {
+func (q *Queries) AllNotices(ctx context.Context) ([]*SiteNotice, error) {
 	rows, err := q.query(ctx, q.allNoticesStmt, allNotices)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []*Notice
+	var items []*SiteNotice
 	for rows.Next() {
-		var i Notice
+		var i SiteNotice
 		if err := rows.Scan(
 			&i.ID,
 			&i.Message,
@@ -88,7 +88,7 @@ func (q *Queries) AllNotices(ctx context.Context) ([]*Notice, error) {
 }
 
 const countNotices = `-- name: CountNotices :one
-SELECT COUNT(*) FROM notices
+SELECT COUNT(*) FROM site_notices
 `
 
 func (q *Queries) CountNotices(ctx context.Context) (int64, error) {
@@ -99,7 +99,7 @@ func (q *Queries) CountNotices(ctx context.Context) (int64, error) {
 }
 
 const createNotice = `-- name: CreateNotice :one
-INSERT INTO notices (message, level, site_ids_json, channels_json, expires_at, created_by_identity_name)
+INSERT INTO site_notices (message, level, site_ids_json, channels_json, expires_at, created_by_identity_name)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
 RETURNING id, message, level, site_ids_json, channels_json, expires_at, created_by_identity_name, created_at
 `
@@ -113,7 +113,7 @@ type CreateNoticeParams struct {
 	CreatedByIdentityName string
 }
 
-func (q *Queries) CreateNotice(ctx context.Context, arg CreateNoticeParams) (*Notice, error) {
+func (q *Queries) CreateNotice(ctx context.Context, arg CreateNoticeParams) (*SiteNotice, error) {
 	row := q.queryRow(ctx, q.createNoticeStmt, createNotice,
 		arg.Message,
 		arg.Level,
@@ -122,7 +122,7 @@ func (q *Queries) CreateNotice(ctx context.Context, arg CreateNoticeParams) (*No
 		arg.ExpiresAt,
 		arg.CreatedByIdentityName,
 	)
-	var i Notice
+	var i SiteNotice
 	err := row.Scan(
 		&i.ID,
 		&i.Message,
@@ -137,7 +137,7 @@ func (q *Queries) CreateNotice(ctx context.Context, arg CreateNoticeParams) (*No
 }
 
 const deleteExpiredNotices = `-- name: DeleteExpiredNotices :execrows
-DELETE FROM notices WHERE expires_at <= ?1
+DELETE FROM site_notices WHERE expires_at <= ?1
 `
 
 type DeleteExpiredNoticesParams struct {
@@ -153,7 +153,7 @@ func (q *Queries) DeleteExpiredNotices(ctx context.Context, arg DeleteExpiredNot
 }
 
 const deleteNotice = `-- name: DeleteNotice :execrows
-DELETE FROM notices WHERE id = ?1
+DELETE FROM site_notices WHERE id = ?1
 `
 
 type DeleteNoticeParams struct {

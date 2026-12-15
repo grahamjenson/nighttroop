@@ -135,7 +135,7 @@ func ForControl(ctx context.Context, status config.ServerStatus) []Banner {
 }
 
 // activeNotices are the notices that have not expired, none without a control DB
-func activeNotices(ctx context.Context, controlDB *db.ControlDB) []*controldb.Notice {
+func activeNotices(ctx context.Context, controlDB *db.ControlDB) []*controldb.SiteNotice {
 	if controlDB == nil {
 		return nil
 	}
@@ -148,7 +148,7 @@ func activeNotices(ctx context.Context, controlDB *db.ControlDB) []*controldb.No
 
 // noticeBanners are the notices for a site, or any site with "", seen in a channel, as banners whose IDs are the
 // prefix and the notice's ID
-func noticeBanners(rows []*controldb.Notice, siteID, channel, idPrefix string) []Banner {
+func noticeBanners(rows []*controldb.SiteNotice, siteID, channel, idPrefix string) []Banner {
 	var banners []Banner
 	for _, row := range rows {
 		if !controlmodels.NoticeFor(row, siteID, channel) {
@@ -194,7 +194,7 @@ func ForSite(ctx context.Context) []Banner {
 
 // OfSite is ForSite's banners for a site, from why its writes are refused, "" when they are not, and the banners
 // control admins wrote that have not expired
-func OfSite(ctx context.Context, site *controldb.Site, writesRefused string, written []*controldb.Notice) []Banner {
+func OfSite(ctx context.Context, site *controldb.Site, writesRefused string, written []*controldb.SiteNotice) []Banner {
 	var banners []Banner
 	switch size, limit := site.EstimatedDbSizeKb, new(site.MaxDBSizeKB()); {
 	case writesRefused != "":

@@ -116,7 +116,7 @@ func TestForControlUnavailable(t *testing.T) {
 // pages, never another site's, nor one seen only elsewhere
 func TestOfSite(t *testing.T) {
 	kb := func(n int64) *int64 { return &n }
-	written := []*controldb.Notice{
+	written := []*controldb.SiteNotice{
 		{ID: 1, Message: "For every site", Level: "info", SiteIdsJson: "[]", ChannelsJson: `["site_banner"]`},
 		{ID: 2, Message: "For alice <b>", Level: "warning", SiteIdsJson: `["alicezzz"]`, ChannelsJson: `["control_banner", "site_banner", "apps"]`},
 		{ID: 3, Message: "For bob", Level: "warning", SiteIdsJson: `["bobzzzzz"]`, ChannelsJson: `["site_banner"]`},

@@ -310,11 +310,11 @@ CREATE TABLE server_settings (
 
 INSERT INTO server_settings (id) VALUES (1);
 
--- NOTICES
+-- SITE NOTICES
 -- A message a control admin writes for sites until it expires: for every site, or for those listed. Its channels are
 -- where it is seen: a banner on the sites' pages, a banner on the control site, or the sites' API for their apps.
 -- A scheduled job deletes the ones that have expired.
-CREATE TABLE notices (
+CREATE TABLE site_notices (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     message TEXT NOT NULL CHECK(length(message) <= 500),
     level TEXT NOT NULL CHECK(length(level) <= 16), -- how it is shown, from the code's list: info or warning

@@ -31,7 +31,7 @@ const (
 var NoticeChannels = []string{NoticeSiteBanner, NoticeControlBanner, NoticeApps}
 
 // NoticeMessageLimit is what a notice's message takes, as its table checks
-var NoticeMessageLimit, _ = controldb.ColumnLimitOf("notices", "Message")
+var NoticeMessageLimit, _ = controldb.ColumnLimitOf("site_notices", "Message")
 
 // Notice is a message a control admin writes for sites until it expires, seen in each of its channels
 type Notice struct {
@@ -47,7 +47,7 @@ type Notice struct {
 	CreatedAt             int64    `json:"created_at"`
 }
 
-func NoticeFromDB(row *controldb.Notice) *Notice {
+func NoticeFromDB(row *controldb.SiteNotice) *Notice {
 	notice := &Notice{ID: row.ID, Message: row.Message, Level: row.Level, SiteIDs: []string{}, ExpiresAt: row.ExpiresAt,
 		CreatedByIdentityName: row.CreatedByIdentityName, CreatedAt: row.CreatedAt}
 	_ = json.Unmarshal([]byte(row.SiteIdsJson), &notice.SiteIDs)
@@ -56,14 +56,14 @@ func NoticeFromDB(row *controldb.Notice) *Notice {
 }
 
 // NoticeChannelsOf is the channels a notice's row is seen in
-func NoticeChannelsOf(row *controldb.Notice) []string {
+func NoticeChannelsOf(row *controldb.SiteNotice) []string {
 	channels := []string{}
 	_ = json.Unmarshal([]byte(row.ChannelsJson), &channels)
 	return channels
 }
 
 // NoticeFor is whether a notice's row is for a site, as it lists none or lists it, and is seen in a channel
-func NoticeFor(row *controldb.Notice, siteID, channel string) bool {
+func NoticeFor(row *controldb.SiteNotice, siteID, channel string) bool {
 	var siteIDs []string
 	if err := json.Unmarshal([]byte(row.SiteIdsJson), &siteIDs); err != nil {
 		return false

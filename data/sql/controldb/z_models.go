@@ -29,17 +29,6 @@ type ControlIdentity struct {
 	EmailVerifiedAt       *int64
 }
 
-type Notice struct {
-	ID                    int64
-	Message               string
-	Level                 string
-	SiteIdsJson           string
-	ChannelsJson          string
-	ExpiresAt             int64
-	CreatedByIdentityName string
-	CreatedAt             int64
-}
-
 type Passkey struct {
 	ID                int64
 	SiteID            *string
@@ -170,6 +159,17 @@ type SiteIdentity struct {
 	CredentialsChangedAt  int64
 	NightscoutTokenDigest *string
 	SettingsJson          string
+}
+
+type SiteNotice struct {
+	ID                    int64
+	Message               string
+	Level                 string
+	SiteIdsJson           string
+	ChannelsJson          string
+	ExpiresAt             int64
+	CreatedByIdentityName string
+	CreatedAt             int64
 }
 
 type SqliteSequence struct {
