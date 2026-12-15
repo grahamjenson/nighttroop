@@ -24,6 +24,11 @@ import (
 // works for an hour, and an admin is sent one an hour, by their ID. They still need their TOTP code to sign in.
 var recoverLinks = mail.NewLinks(time.Hour, time.Hour)
 
+// recoverBodyBytes is the most of its body a recover form reads, as the other forms that need no sign in: an email, or
+// a link's ID and key, are far less. A body of the server's limit, 4 MB of JSON, was otherwise decoded whole, about a
+// second and 250 MB of allocations, before the limit on attempts.
+const recoverBodyBytes = 1024
+
 // recoverLimit is the name the sign in limits count requests for a link to email under, with the email in lower case
 // after it, longer than any admin's name can be. Each email has its own count, so requests for others, from however
 // many IPs, do not stop an admin's; the limiter keeps only a hash of it.
@@ -44,6 +49,7 @@ func GETRecoverPage(cfg *config.ServerConfig) http.HandlerFunc {
 // same whether or not an admin has it, and sends it after answering, so it never tells whose email it is.
 func POSTRecover(controlDB *db.ControlDB, cfg *config.ServerConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, recoverBodyBytes)
 		acceptType := httputils.GetAcceptType(r)
 		form, herr := apiutils.ExtractModelFromRequest[struct {
 			Email string `json:"email"`
@@ -122,6 +128,7 @@ func GETNewPasswordPage(cfg *config.ServerConfig) http.HandlerFunc {
 // email is still the verified one it was sent to. As when another admin resets it, their passkeys are removed.
 func POSTNewPassword(controlDB *db.ControlDB, cfg *config.ServerConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, recoverBodyBytes)
 		acceptType := httputils.GetAcceptType(r)
 		form, herr := apiutils.ExtractModelFromRequest[struct {
 			ID  string `json:"id"`

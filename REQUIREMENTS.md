@@ -207,6 +207,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - It works one time, for 1 hour, and only while the email is still the verified one it was sent to.
   - It removes the admin's passkeys and ends their sign ins, as a reset by another admin does.
   - The admin still needs their TOTP code to sign in.
+- **Send link** and **Get a new password** read only the first 1024 bytes of their body. A longer body returns 400.
 
 #### Global rate limit
 
