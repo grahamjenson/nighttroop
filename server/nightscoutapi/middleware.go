@@ -125,7 +125,8 @@ func legacyTokenIdentity(config *config.ServerConfig, ctx context.Context, token
 
 	siteContext := httputils.GetSiteContext(ctx)
 
-	// xDrip+ sends the SHA1 of the token, 40 hex digits, as Nightscout clients send their API secret
+	// xDrip+, Loop, Trio, Juggluco, xDrip4iOS and AAPS's socket send the SHA1 of the token, 40 hex digits, as
+	// Nightscout clients send their API secret
 	if len(tokenParam) == 40 {
 		return tokenSHA1Identity(ctx, siteContext, tokenParam)
 	}
