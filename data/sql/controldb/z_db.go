@@ -24,14 +24,14 @@ func New(db DBTX) *Queries {
 func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	q := Queries{db: db}
 	var err error
-	if q.activeSiteBannersStmt, err = db.PrepareContext(ctx, activeSiteBanners); err != nil {
-		return nil, fmt.Errorf("error preparing query ActiveSiteBanners: %w", err)
+	if q.activeNoticesStmt, err = db.PrepareContext(ctx, activeNotices); err != nil {
+		return nil, fmt.Errorf("error preparing query ActiveNotices: %w", err)
 	}
 	if q.allControlIdentitiesStmt, err = db.PrepareContext(ctx, allControlIdentities); err != nil {
 		return nil, fmt.Errorf("error preparing query AllControlIdentities: %w", err)
 	}
-	if q.allSiteBannersStmt, err = db.PrepareContext(ctx, allSiteBanners); err != nil {
-		return nil, fmt.Errorf("error preparing query AllSiteBanners: %w", err)
+	if q.allNoticesStmt, err = db.PrepareContext(ctx, allNotices); err != nil {
+		return nil, fmt.Errorf("error preparing query AllNotices: %w", err)
 	}
 	if q.allSiteIdentitiesStmt, err = db.PrepareContext(ctx, allSiteIdentities); err != nil {
 		return nil, fmt.Errorf("error preparing query AllSiteIdentities: %w", err)
@@ -48,6 +48,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.countControlAdminsStmt, err = db.PrepareContext(ctx, countControlAdmins); err != nil {
 		return nil, fmt.Errorf("error preparing query CountControlAdmins: %w", err)
 	}
+	if q.countNoticesStmt, err = db.PrepareContext(ctx, countNotices); err != nil {
+		return nil, fmt.Errorf("error preparing query CountNotices: %w", err)
+	}
 	if q.countPushCredentialsStmt, err = db.PrepareContext(ctx, countPushCredentials); err != nil {
 		return nil, fmt.Errorf("error preparing query CountPushCredentials: %w", err)
 	}
@@ -56,9 +59,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.countSecretsByKeyPrefixStmt, err = db.PrepareContext(ctx, countSecretsByKeyPrefix); err != nil {
 		return nil, fmt.Errorf("error preparing query CountSecretsByKeyPrefix: %w", err)
-	}
-	if q.countSiteBannersStmt, err = db.PrepareContext(ctx, countSiteBanners); err != nil {
-		return nil, fmt.Errorf("error preparing query CountSiteBanners: %w", err)
 	}
 	if q.countSiteIdentitiesStmt, err = db.PrepareContext(ctx, countSiteIdentities); err != nil {
 		return nil, fmt.Errorf("error preparing query CountSiteIdentities: %w", err)
@@ -78,14 +78,14 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.createControlPasskeyStmt, err = db.PrepareContext(ctx, createControlPasskey); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateControlPasskey: %w", err)
 	}
+	if q.createNoticeStmt, err = db.PrepareContext(ctx, createNotice); err != nil {
+		return nil, fmt.Errorf("error preparing query CreateNotice: %w", err)
+	}
 	if q.createPushCredentialStmt, err = db.PrepareContext(ctx, createPushCredential); err != nil {
 		return nil, fmt.Errorf("error preparing query CreatePushCredential: %w", err)
 	}
 	if q.createSiteStmt, err = db.PrepareContext(ctx, createSite); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateSite: %w", err)
-	}
-	if q.createSiteBannerStmt, err = db.PrepareContext(ctx, createSiteBanner); err != nil {
-		return nil, fmt.Errorf("error preparing query CreateSiteBanner: %w", err)
 	}
 	if q.createSiteIdentityStmt, err = db.PrepareContext(ctx, createSiteIdentity); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateSiteIdentity: %w", err)
@@ -108,8 +108,11 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.deleteControlPasskeyStmt, err = db.PrepareContext(ctx, deleteControlPasskey); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteControlPasskey: %w", err)
 	}
-	if q.deleteExpiredSiteBannersStmt, err = db.PrepareContext(ctx, deleteExpiredSiteBanners); err != nil {
-		return nil, fmt.Errorf("error preparing query DeleteExpiredSiteBanners: %w", err)
+	if q.deleteExpiredNoticesStmt, err = db.PrepareContext(ctx, deleteExpiredNotices); err != nil {
+		return nil, fmt.Errorf("error preparing query DeleteExpiredNotices: %w", err)
+	}
+	if q.deleteNoticeStmt, err = db.PrepareContext(ctx, deleteNotice); err != nil {
+		return nil, fmt.Errorf("error preparing query DeleteNotice: %w", err)
 	}
 	if q.deletePushCredentialStmt, err = db.PrepareContext(ctx, deletePushCredential); err != nil {
 		return nil, fmt.Errorf("error preparing query DeletePushCredential: %w", err)
@@ -122,9 +125,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.deleteSiteAdminPasskeysStmt, err = db.PrepareContext(ctx, deleteSiteAdminPasskeys); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteSiteAdminPasskeys: %w", err)
-	}
-	if q.deleteSiteBannerStmt, err = db.PrepareContext(ctx, deleteSiteBanner); err != nil {
-		return nil, fmt.Errorf("error preparing query DeleteSiteBanner: %w", err)
 	}
 	if q.deleteSiteIdentityStmt, err = db.PrepareContext(ctx, deleteSiteIdentity); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteSiteIdentity: %w", err)
@@ -419,9 +419,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 
 func (q *Queries) Close() error {
 	var err error
-	if q.activeSiteBannersStmt != nil {
-		if cerr := q.activeSiteBannersStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing activeSiteBannersStmt: %w", cerr)
+	if q.activeNoticesStmt != nil {
+		if cerr := q.activeNoticesStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing activeNoticesStmt: %w", cerr)
 		}
 	}
 	if q.allControlIdentitiesStmt != nil {
@@ -429,9 +429,9 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing allControlIdentitiesStmt: %w", cerr)
 		}
 	}
-	if q.allSiteBannersStmt != nil {
-		if cerr := q.allSiteBannersStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing allSiteBannersStmt: %w", cerr)
+	if q.allNoticesStmt != nil {
+		if cerr := q.allNoticesStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing allNoticesStmt: %w", cerr)
 		}
 	}
 	if q.allSiteIdentitiesStmt != nil {
@@ -459,6 +459,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing countControlAdminsStmt: %w", cerr)
 		}
 	}
+	if q.countNoticesStmt != nil {
+		if cerr := q.countNoticesStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing countNoticesStmt: %w", cerr)
+		}
+	}
 	if q.countPushCredentialsStmt != nil {
 		if cerr := q.countPushCredentialsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing countPushCredentialsStmt: %w", cerr)
@@ -472,11 +477,6 @@ func (q *Queries) Close() error {
 	if q.countSecretsByKeyPrefixStmt != nil {
 		if cerr := q.countSecretsByKeyPrefixStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing countSecretsByKeyPrefixStmt: %w", cerr)
-		}
-	}
-	if q.countSiteBannersStmt != nil {
-		if cerr := q.countSiteBannersStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing countSiteBannersStmt: %w", cerr)
 		}
 	}
 	if q.countSiteIdentitiesStmt != nil {
@@ -509,6 +509,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing createControlPasskeyStmt: %w", cerr)
 		}
 	}
+	if q.createNoticeStmt != nil {
+		if cerr := q.createNoticeStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing createNoticeStmt: %w", cerr)
+		}
+	}
 	if q.createPushCredentialStmt != nil {
 		if cerr := q.createPushCredentialStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing createPushCredentialStmt: %w", cerr)
@@ -517,11 +522,6 @@ func (q *Queries) Close() error {
 	if q.createSiteStmt != nil {
 		if cerr := q.createSiteStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing createSiteStmt: %w", cerr)
-		}
-	}
-	if q.createSiteBannerStmt != nil {
-		if cerr := q.createSiteBannerStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing createSiteBannerStmt: %w", cerr)
 		}
 	}
 	if q.createSiteIdentityStmt != nil {
@@ -559,9 +559,14 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing deleteControlPasskeyStmt: %w", cerr)
 		}
 	}
-	if q.deleteExpiredSiteBannersStmt != nil {
-		if cerr := q.deleteExpiredSiteBannersStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing deleteExpiredSiteBannersStmt: %w", cerr)
+	if q.deleteExpiredNoticesStmt != nil {
+		if cerr := q.deleteExpiredNoticesStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing deleteExpiredNoticesStmt: %w", cerr)
+		}
+	}
+	if q.deleteNoticeStmt != nil {
+		if cerr := q.deleteNoticeStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing deleteNoticeStmt: %w", cerr)
 		}
 	}
 	if q.deletePushCredentialStmt != nil {
@@ -582,11 +587,6 @@ func (q *Queries) Close() error {
 	if q.deleteSiteAdminPasskeysStmt != nil {
 		if cerr := q.deleteSiteAdminPasskeysStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing deleteSiteAdminPasskeysStmt: %w", cerr)
-		}
-	}
-	if q.deleteSiteBannerStmt != nil {
-		if cerr := q.deleteSiteBannerStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing deleteSiteBannerStmt: %w", cerr)
 		}
 	}
 	if q.deleteSiteIdentityStmt != nil {
@@ -1108,27 +1108,27 @@ func (q *Queries) queryRow(ctx context.Context, stmt *sql.Stmt, query string, ar
 type Queries struct {
 	db                                      DBTX
 	tx                                      *sql.Tx
-	activeSiteBannersStmt                   *sql.Stmt
+	activeNoticesStmt                       *sql.Stmt
 	allControlIdentitiesStmt                *sql.Stmt
-	allSiteBannersStmt                      *sql.Stmt
+	allNoticesStmt                          *sql.Stmt
 	allSiteIdentitiesStmt                   *sql.Stmt
 	archiveSitesStmt                        *sql.Stmt
 	countActiveIdentitiesStmt               *sql.Stmt
 	countActiveSitesStmt                    *sql.Stmt
 	countControlAdminsStmt                  *sql.Stmt
+	countNoticesStmt                        *sql.Stmt
 	countPushCredentialsStmt                *sql.Stmt
 	countPushRegistrationsStmt              *sql.Stmt
 	countSecretsByKeyPrefixStmt             *sql.Stmt
-	countSiteBannersStmt                    *sql.Stmt
 	countSiteIdentitiesStmt                 *sql.Stmt
 	countSitesByStateStmt                   *sql.Stmt
 	countSitesCreatedStmt                   *sql.Stmt
 	createConnectorStmt                     *sql.Stmt
 	createControlIdentityStmt               *sql.Stmt
 	createControlPasskeyStmt                *sql.Stmt
+	createNoticeStmt                        *sql.Stmt
 	createPushCredentialStmt                *sql.Stmt
 	createSiteStmt                          *sql.Stmt
-	createSiteBannerStmt                    *sql.Stmt
 	createSiteIdentityStmt                  *sql.Stmt
 	createSiteIdentityPasskeyStmt           *sql.Stmt
 	deleteAllSiteIdentitiesStmt             *sql.Stmt
@@ -1136,12 +1136,12 @@ type Queries struct {
 	deleteControlIdentityStmt               *sql.Stmt
 	deleteControlIdentityPasskeysStmt       *sql.Stmt
 	deleteControlPasskeyStmt                *sql.Stmt
-	deleteExpiredSiteBannersStmt            *sql.Stmt
+	deleteExpiredNoticesStmt                *sql.Stmt
+	deleteNoticeStmt                        *sql.Stmt
 	deletePushCredentialStmt                *sql.Stmt
 	deletePushRegistrationStmt              *sql.Stmt
 	deletePushRegistrationByTokenHashStmt   *sql.Stmt
 	deleteSiteAdminPasskeysStmt             *sql.Stmt
-	deleteSiteBannerStmt                    *sql.Stmt
 	deleteSiteIdentityStmt                  *sql.Stmt
 	deleteSiteIdentityNamedNotAdminStmt     *sql.Stmt
 	deleteSiteIdentityPasskeyStmt           *sql.Stmt
@@ -1244,27 +1244,27 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 	return &Queries{
 		db:                                      tx,
 		tx:                                      tx,
-		activeSiteBannersStmt:                   q.activeSiteBannersStmt,
+		activeNoticesStmt:                       q.activeNoticesStmt,
 		allControlIdentitiesStmt:                q.allControlIdentitiesStmt,
-		allSiteBannersStmt:                      q.allSiteBannersStmt,
+		allNoticesStmt:                          q.allNoticesStmt,
 		allSiteIdentitiesStmt:                   q.allSiteIdentitiesStmt,
 		archiveSitesStmt:                        q.archiveSitesStmt,
 		countActiveIdentitiesStmt:               q.countActiveIdentitiesStmt,
 		countActiveSitesStmt:                    q.countActiveSitesStmt,
 		countControlAdminsStmt:                  q.countControlAdminsStmt,
+		countNoticesStmt:                        q.countNoticesStmt,
 		countPushCredentialsStmt:                q.countPushCredentialsStmt,
 		countPushRegistrationsStmt:              q.countPushRegistrationsStmt,
 		countSecretsByKeyPrefixStmt:             q.countSecretsByKeyPrefixStmt,
-		countSiteBannersStmt:                    q.countSiteBannersStmt,
 		countSiteIdentitiesStmt:                 q.countSiteIdentitiesStmt,
 		countSitesByStateStmt:                   q.countSitesByStateStmt,
 		countSitesCreatedStmt:                   q.countSitesCreatedStmt,
 		createConnectorStmt:                     q.createConnectorStmt,
 		createControlIdentityStmt:               q.createControlIdentityStmt,
 		createControlPasskeyStmt:                q.createControlPasskeyStmt,
+		createNoticeStmt:                        q.createNoticeStmt,
 		createPushCredentialStmt:                q.createPushCredentialStmt,
 		createSiteStmt:                          q.createSiteStmt,
-		createSiteBannerStmt:                    q.createSiteBannerStmt,
 		createSiteIdentityStmt:                  q.createSiteIdentityStmt,
 		createSiteIdentityPasskeyStmt:           q.createSiteIdentityPasskeyStmt,
 		deleteAllSiteIdentitiesStmt:             q.deleteAllSiteIdentitiesStmt,
@@ -1272,12 +1272,12 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		deleteControlIdentityStmt:               q.deleteControlIdentityStmt,
 		deleteControlIdentityPasskeysStmt:       q.deleteControlIdentityPasskeysStmt,
 		deleteControlPasskeyStmt:                q.deleteControlPasskeyStmt,
-		deleteExpiredSiteBannersStmt:            q.deleteExpiredSiteBannersStmt,
+		deleteExpiredNoticesStmt:                q.deleteExpiredNoticesStmt,
+		deleteNoticeStmt:                        q.deleteNoticeStmt,
 		deletePushCredentialStmt:                q.deletePushCredentialStmt,
 		deletePushRegistrationStmt:              q.deletePushRegistrationStmt,
 		deletePushRegistrationByTokenHashStmt:   q.deletePushRegistrationByTokenHashStmt,
 		deleteSiteAdminPasskeysStmt:             q.deleteSiteAdminPasskeysStmt,
-		deleteSiteBannerStmt:                    q.deleteSiteBannerStmt,
 		deleteSiteIdentityStmt:                  q.deleteSiteIdentityStmt,
 		deleteSiteIdentityNamedNotAdminStmt:     q.deleteSiteIdentityNamedNotAdminStmt,
 		deleteSiteIdentityPasskeyStmt:           q.deleteSiteIdentityPasskeyStmt,

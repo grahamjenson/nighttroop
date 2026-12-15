@@ -126,26 +126,6 @@ func (m Site) GetDeletedAt() *int64 {
 	return m.DeletedAt
 }
 
-// GetID returns the ID value.
-func (m SiteBanner) GetID() int64 {
-	return m.ID
-}
-
-// SetLevel sets the Level value and returns the updated SiteBanner.
-func (m *SiteBanner) SetLevel(v string) {
-	m.Level = v
-}
-
-// GetCreatedByIdentityName returns the CreatedByIdentityName value.
-func (m SiteBanner) GetCreatedByIdentityName() string {
-	return m.CreatedByIdentityName
-}
-
-// GetCreatedAt returns the CreatedAt value.
-func (m SiteBanner) GetCreatedAt() int64 {
-	return m.CreatedAt
-}
-
 // GetType returns the Type value.
 func (m SiteConnector) GetType() consts.ConnectorType {
 	return m.Type
@@ -184,6 +164,26 @@ func (m SiteIdentity) GetCreatedByIdentityName() string {
 // GetCredentialsChangedAt returns the CredentialsChangedAt value.
 func (m SiteIdentity) GetCredentialsChangedAt() int64 {
 	return m.CredentialsChangedAt
+}
+
+// GetID returns the ID value.
+func (m SiteNotice) GetID() int64 {
+	return m.ID
+}
+
+// SetLevel sets the Level value and returns the updated SiteNotice.
+func (m *SiteNotice) SetLevel(v string) {
+	m.Level = v
+}
+
+// GetCreatedByIdentityName returns the CreatedByIdentityName value.
+func (m SiteNotice) GetCreatedByIdentityName() string {
+	return m.CreatedByIdentityName
+}
+
+// GetCreatedAt returns the CreatedAt value.
+func (m SiteNotice) GetCreatedAt() int64 {
+	return m.CreatedAt
 }
 
 // GetName returns the Name value.

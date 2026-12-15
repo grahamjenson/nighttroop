@@ -183,8 +183,8 @@ var ownServers = []ownServer{
 		db.KeyMigrateBatch, db.KeyMigratePause = 1, time.Second
 		return nil
 	}},
-	// A server with no site banners
-	{"banners/empty.bdd", "192.0.2.28", nil, seedDevAdmin},
+	// A server with no notices
+	{"notices/empty.bdd", "192.0.2.28", nil, seedDevAdmin},
 	// A server run by another operator, with its own support email
 	{"operator/legal.bdd", "192.0.2.15", func(c *config.ServerConfig) {
 		c.OperatorName, c.SupportEmail = "Example Health Trust", "help@example.org"

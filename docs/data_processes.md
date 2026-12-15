@@ -101,7 +101,7 @@ the last 30 days, and no identities, settings or credentials.
 | Give a person new credentials | [Disaster recovery](disaster_recovery.md#a-sites-admin-loses-their-password-or-totp) |
 | Stop a site at once | The site's control page, **Disable**. The data is kept. **Enable** serves it again. |
 | Make a site smaller | The site's control page, **Package** ([maintenance](maintenance.md#site-size)) |
-| Tell every site something | The control site's **Site Banners** page |
+| Tell every site something | The control site's **Notices** page. Tick the channels: site pages, control site, apps. |
 
 ## Reference
 

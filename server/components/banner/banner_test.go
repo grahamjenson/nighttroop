@@ -3,12 +3,16 @@ package banner
 import (
 	"bytes"
 	"context"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/utils/config"
+	"nighttroop.t1d.nz/utils/httputils"
+	"nighttroop.t1d.nz/utils/testutils"
 )
 
 func TestStatusBanner(t *testing.T) {
@@ -65,6 +69,34 @@ func TestResourceWarning(t *testing.T) {
 	}
 }
 
+// The control site shows the notices seen on it that have not expired, for any sites, and no other notice
+func TestForControlNotices(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	for _, n := range []struct {
+		message, channels string
+		expires           time.Duration
+	}{
+		{"For the control site", `["control_banner"]`, time.Hour},
+		{"For alice and the control site", `["site_banner", "control_banner"]`, time.Hour},
+		{"For the sites", `["site_banner"]`, time.Hour},
+		{"Expired", `["control_banner"]`, -time.Hour},
+	} {
+		sites := "[]"
+		if strings.Contains(n.message, "alice") {
+			sites = `["alicezzz"]`
+		}
+		_, err := controlDB.Queries.CreateNotice(t.Context(), controldb.CreateNoticeParams{Message: n.message, Level: "info", SiteIdsJson: sites,
+			ChannelsJson: n.channels, ExpiresAt: time.Now().Add(n.expires).UnixMilli(), CreatedByIdentityName: "admin"})
+		require.NoError(t, err)
+	}
+	ctx := httputils.CreateControlContext(t.Context(), controlDB, "127.0.0.1", httputils.HTTPActionRead)
+	banners := ForControl(ctx, config.ServerStatus{S3Working: true, SentryWorking: true, PagerDutyWorking: true})
+	require.Equal(t, []Banner{
+		{ID: "control--status-banner--notice-1", Level: Info, Text: "For the control site"},
+		{ID: "control--status-banner--notice-2", Level: Info, Text: "For alice and the control site"},
+	}, banners)
+}
+
 // The unavailable sites are named in order with why, at most ten, then how many more
 func TestForControlUnavailable(t *testing.T) {
 	sites := map[string]string{}
@@ -80,14 +112,18 @@ func TestForControlUnavailable(t *testing.T) {
 	require.Contains(t, banners[0].After, "2")
 }
 
-// A site's banners are its storage first, then what control admins wrote for it or for every site, never another site's
+// A site's banners are its storage first, then the notices control admins wrote for it or for every site, seen on site
+// pages, never another site's, nor one seen only elsewhere
 func TestOfSite(t *testing.T) {
 	kb := func(n int64) *int64 { return &n }
-	written := []*controldb.SiteBanner{
-		{ID: 1, Message: "For every site", Level: "info", SiteIdsJson: "[]"},
-		{ID: 2, Message: "For alice <b>", Level: "warning", SiteIdsJson: `["alicezzz"]`},
-		{ID: 3, Message: "For bob", Level: "warning", SiteIdsJson: `["bobzzzzz"]`},
-		{ID: 4, Message: "Not read", Level: "info", SiteIdsJson: "{"},
+	written := []*controldb.SiteNotice{
+		{ID: 1, Message: "For every site", Level: "info", SiteIdsJson: "[]", ChannelsJson: `["site_banner"]`},
+		{ID: 2, Message: "For alice <b>", Level: "warning", SiteIdsJson: `["alicezzz"]`, ChannelsJson: `["control_banner", "site_banner", "apps"]`},
+		{ID: 3, Message: "For bob", Level: "warning", SiteIdsJson: `["bobzzzzz"]`, ChannelsJson: `["site_banner"]`},
+		{ID: 4, Message: "Not read", Level: "info", SiteIdsJson: "{", ChannelsJson: `["site_banner"]`},
+		// Seen only on the control site, or only in the apps, so not on a site's pages
+		{ID: 5, Message: "For the control site", Level: "info", SiteIdsJson: "[]", ChannelsJson: `["control_banner"]`},
+		{ID: 6, Message: "For the apps", Level: "info", SiteIdsJson: `["alicezzz"]`, ChannelsJson: `["apps"]`},
 	}
 	tests := []struct {
 		name          string

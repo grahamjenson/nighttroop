@@ -219,7 +219,7 @@ Each 3 months, prove that the backups restore. Steps 2 to 7 only read the bucket
 | `SummariseJobs` | Minute (`UPKEEP_INTERVAL_IN_SECONDS`) | No daily stats. Jobs DB grows. |
 | `TrimLogsDB` | Minute (`UPKEEP_INTERVAL_IN_SECONDS`) | Logs DB grows |
 | `SumRefusedRequests` | Minute | No summary of requests refused before sign in |
-| `DeleteExpiredSiteBanners` | 10 minutes | Expired site banners stay |
+| `DeleteExpiredNotices` | 10 minutes | Expired notices stay |
 
 ### Site size levels
 

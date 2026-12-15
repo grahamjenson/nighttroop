@@ -784,20 +784,36 @@ change them.
   - **Migrate** on a site that does not exist, or is deleted, is not found (404) and starts no move.
 - After all three moves, with no secret that no generation decrypts, each percent is 100.
 
-### Site banners
+### Notices
 
-- Site Banners (user menu) lists every banner, newest first: its message, how it is shown, its sites and when it
-  expires. A banner is a message for sites to show at the top of their pages until it expires.
-  - If there is no banner, the list shows **No banners.** The line goes when a banner is added, and shows again
-    when the last banner is deleted.
-- An admin adds a banner: a message, **Information** or **Warning**, the IDs of its sites, and its days.
-  - With no site IDs, the banner is for every site.
+- Notices (user menu) lists every notice, newest first: its message, how it is shown, the channels it is seen in, its
+  sites and when it expires. A notice is a message for sites, seen until it expires.
+  - If there is no notice, the list shows **No notices.** The line goes when a notice is added, and shows again
+    when the last notice is deleted.
+- A notice is seen in one or more channels:
+
+  | Channel | Name in the API | Where |
+  | --- | --- | --- |
+  | **Site pages** | `site_banner` | A banner on the pages of its sites |
+  | **Control site** | `control_banner` | A banner on the pages of the control site |
+  | **Apps** | `apps` | `GET /api/v1/notices` on the Nightscout host of its sites |
+
+- An admin adds a notice: a message, **Information** or **Warning**, its channels, the IDs of its sites, and its days.
+  - With no channel, the notice is seen in **Site pages**. A channel given two times is kept one time.
+  - With no site IDs, the notice is for every site.
   - Site IDs have commas or spaces between. A site ID given two times is kept one time.
-  - Refused (400), with why: no message or one over 500 characters, a level that is not one of the two, days not
-    from 1 to 90, more than 100 sites, a site ID that is not shaped as one, or a 21st banner.
-- An admin deletes a banner, after a confirmation. A banner that is not there is 404.
+  - Refused (400), with why: no message or one over 500 characters, a level that is not one of the two, a channel
+    that is not one of the three, days not from 1 to 90, more than 100 sites, a site ID that is not shaped as one,
+    or a 21st notice.
+- An admin deletes a notice, after a confirmation. Its channels stop showing it. A notice that is not there is 404.
 - A read-only admin sees the list, with no form and no Delete.
-- A job deletes the banners that are past the time they expire at, each 10 minutes.
+- A job deletes the notices that are past the time they expire at, each 10 minutes.
+- The control site shows each notice of **Control site** that is not expired, in its status banner, whatever its
+  sites.
+- `GET /api/v1/notices`, on a site's Nightscout host, gives the notices of **Apps** for that site or for every site
+  that are not expired, oldest first, so that an app can show them.
+  - Each has `id`, `message`, `level` (`info` or `warning`), `expires_at` and `created_at`. With no notice, `[]`.
+  - Needs an identity that can read (`api:*:read`), else 401.
 - A site shows its banners below the header of each page, to a person who is signed in. One line for each banner:
   - **Storage full** (red), with why: the site is far over its storage limit, or the disk of the server is almost
     full, and writes are refused.
@@ -805,13 +821,13 @@ change them.
     are not refused.
   - **Near the storage limit** (blue), with the size and the limit: the site is at 90% or more of its storage limit,
     and not over it.
-  - Each banner an admin added for the site or for every site, oldest first, that is not expired: blue for
+  - Each notice of **Site pages** for the site or for every site, oldest first, that is not expired: blue for
     **Information**, amber for **Warning**. The message shows as text, not as HTML.
 - A banner that is information has a **Hide** button. A warning or an error has none.
   - Hide removes the banner in that browser, on every page of the site, for 7 days. Then it shows again if it still applies.
   - Each level has a rank (information 2, warning 5, error 8). A banner can be hidden only if its rank is under 5.
   - The banners of the control pages have no Hide.
-- A site does not show a banner added for other sites. A site with no banner shows no strip.
+- A site does not show a notice for other sites. A site with no banner shows no strip.
 - One package (`server/components/banner`) decides the banners of the control pages and of the site pages, and
   draws them.
 
@@ -1050,9 +1066,9 @@ change them.
 #### API docs
 
 - `/api-docs`, on every host, shows `/openapi.json` with Redoc in the site's colours:
-  - It shows only the `/api/...` endpoints: `POST /api/v1/site` and the Nightscout API. The paths with no version are
+  - It shows only the `/api/...` endpoints: `POST /api/v1/site`, `GET /api/v1/notices` and the Nightscout API. The paths with no version are
     private and are not in the schema.
-  - Menu and search of all endpoints, grouped Site and Nightscout, named by their summaries.
+  - Menu and search of all endpoints, grouped Site, Notices and Nightscout, named by their summaries.
   - For each: sign in method, parameters, body, responses and samples.
   - A schema download link. No images from other hosts.
 - Each endpoint's host on this server, in the docs and served schema:
@@ -1060,14 +1076,15 @@ change them.
   | Endpoints | Host |
   |---|---|
   | `POST /api/v1/site` | Public (`https://staging.nighttroop.nz`) |
-  | Nightscout API | `https://{site_id}.ns.staging.nighttroop.nz` |
+  | `GET /api/v1/notices`, Nightscout API | `https://{site_id}.ns.staging.nighttroop.nz` |
 
 - API versions:
   - A path under `/api/v1` on the public host is version 1 of the Nighttroop API. Its path, parameters and responses do
     not change in a way that breaks a client.
   - Version 1 has one endpoint, `POST /api/v1/site`. Each other `/api/v1` path on the public host is 404.
   - The paths with no version are for the pages and can change. The pages do not call `/api/v1`.
-  - `/api/v1` on a site's Nightscout host is the Nightscout API only: `POST /api/v1/site` there creates no site.
+  - `/api/v1` on a site's Nightscout host is the Nightscout API and `GET /api/v1/notices`: `POST /api/v1/site` there
+    creates no site.
   - A site's host has no `/api/v1`: `POST /api/v1/site` there creates no site.
   - Before the server is set up, `/api/v1` on the public host is 503, not a redirect to the setup page.
   - The schema's description gives these rules.
@@ -2673,7 +2690,7 @@ registrations".
     socket's ack does. See "Alarm transitions".
   - Answers `OK`. Any identity that can read can ack its own.
   - If the site is over its write limit, or has its most snooze transitions of 24 hours, the API returns 429.
-- `adminnotifies`: always empty.
+- `adminnotifies`: always empty. A Nighttroop app reads the site's notices with `notices` (see "Notices").
 - `experiments/test`: `{"status":"ok"}` for an identity that can upload readings, else 401. The Loop and xDrip4iOS
   connection tests pass with a PWD phone's token.
 - `alexa` and `googlehome` (Nightscout's Alexa skill and Google Home action):
