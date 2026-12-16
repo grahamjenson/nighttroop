@@ -8,7 +8,7 @@ CREATE INDEX workflows_ended_idx ON workflows(ended_at) WHERE ended_at IS NOT NU
 
 CREATE UNIQUE INDEX workflows_open_idx ON workflows(kind, site_id, identity_id, subject) WHERE ended_at IS NULL;
 
-CREATE INDEX workflows_site_idx ON workflows(site_id, started_at);
+CREATE INDEX workflows_site_idx ON workflows(site_id, kind, started_at);
 
 CREATE INDEX workflows_wake_idx ON workflows(wake_at) WHERE ended_at IS NULL AND wake_at IS NOT NULL;
 
@@ -23,6 +23,7 @@ CREATE TABLE workflow_effects (
     next_attempt_at INTEGER NOT NULL CHECK(next_attempt_at BETWEEN 0 AND 253402300799999),
     sent_at INTEGER CHECK(sent_at BETWEEN 0 AND 253402300799999),
     result_json TEXT CHECK(length(result_json) <= 2048 AND json_valid(result_json)),
+    expires_at INTEGER CHECK(expires_at BETWEEN 0 AND 253402300799999),
     occurred_at INTEGER NOT NULL CHECK(occurred_at BETWEEN 0 AND 253402300799999),
     PRIMARY KEY (workflow_id, effect_key)
 ) STRICT;
@@ -31,7 +32,7 @@ CREATE TABLE workflow_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     workflow_id TEXT NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
     event TEXT NOT NULL CHECK(length(event) <= 64 AND event <> ''),
-    payload_json TEXT CHECK(length(payload_json) <= 2048 AND json_valid(payload_json)),
+    payload_json TEXT CHECK(length(payload_json) <= 16384 AND json_valid(payload_json)), -- as a check of each alarm
     occurred_at INTEGER NOT NULL CHECK(occurred_at BETWEEN 0 AND 253402300799999)
 ) STRICT;
 

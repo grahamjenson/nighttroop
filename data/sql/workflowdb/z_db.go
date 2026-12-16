@@ -72,6 +72,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.sentWorkflowEffectStmt, err = db.PrepareContext(ctx, sentWorkflowEffect); err != nil {
 		return nil, fmt.Errorf("error preparing query SentWorkflowEffect: %w", err)
 	}
+	if q.siteWorkflowsOfRangeStmt, err = db.PrepareContext(ctx, siteWorkflowsOfRange); err != nil {
+		return nil, fmt.Errorf("error preparing query SiteWorkflowsOfRange: %w", err)
+	}
 	if q.stepWorkflowStmt, err = db.PrepareContext(ctx, stepWorkflow); err != nil {
 		return nil, fmt.Errorf("error preparing query StepWorkflow: %w", err)
 	}
@@ -166,6 +169,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing sentWorkflowEffectStmt: %w", cerr)
 		}
 	}
+	if q.siteWorkflowsOfRangeStmt != nil {
+		if cerr := q.siteWorkflowsOfRangeStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing siteWorkflowsOfRangeStmt: %w", cerr)
+		}
+	}
 	if q.stepWorkflowStmt != nil {
 		if cerr := q.stepWorkflowStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing stepWorkflowStmt: %w", cerr)
@@ -236,6 +244,7 @@ type Queries struct {
 	openWorkflowsStmt            *sql.Stmt
 	retryWorkflowEffectStmt      *sql.Stmt
 	sentWorkflowEffectStmt       *sql.Stmt
+	siteWorkflowsOfRangeStmt     *sql.Stmt
 	stepWorkflowStmt             *sql.Stmt
 	workflowEventsStmt           *sql.Stmt
 	workflowRecordsStmt          *sql.Stmt
@@ -261,6 +270,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		openWorkflowsStmt:            q.openWorkflowsStmt,
 		retryWorkflowEffectStmt:      q.retryWorkflowEffectStmt,
 		sentWorkflowEffectStmt:       q.sentWorkflowEffectStmt,
+		siteWorkflowsOfRangeStmt:     q.siteWorkflowsOfRangeStmt,
 		stepWorkflowStmt:             q.stepWorkflowStmt,
 		workflowEventsStmt:           q.workflowEventsStmt,
 		workflowRecordsStmt:          q.workflowRecordsStmt,

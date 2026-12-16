@@ -35,6 +35,7 @@ type WorkflowEffect struct {
 	NextAttemptAt int64
 	SentAt        *int64
 	ResultJson    *string
+	ExpiresAt     *int64
 	OccurredAt    int64
 }
 

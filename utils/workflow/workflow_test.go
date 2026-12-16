@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -51,7 +52,7 @@ func switchLight(l *Light, _ workflow.Input) (workflow.Result, error) {
 		return workflow.Result{Outcome: "no_power", Reason: "the power is out"}, nil
 	}
 	l.Lit++
-	return workflow.Result{Outcome: "lit", Reason: "the power is on", Sends: []workflow.Send{{Effect: "click", Payload: l.Lit}}}, nil
+	return workflow.Result{Outcome: "lit", Reason: "the power is on", Sends: []workflow.Send{{Effect: "click", Payload: l.Lit, Expires: time.Minute}}}, nil
 }
 
 func loadLight(t *testing.T, task workflow.Task[Light]) *workflow.Machine[Light] {
@@ -114,7 +115,7 @@ func TestStep(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "on", s.State)
 	assert.Equal(t, []workflow.Move{{From: "off", To: "switch", By: "press"}, {From: "switch", To: "on", By: "lit", Reason: "the power is on"}}, rec.Moves)
-	assert.Equal(t, []workflow.Effect{{Name: "click", Key: "2.0", Payload: json.RawMessage("1")}}, rec.Effects)
+	assert.Equal(t, []workflow.Effect{{Name: "click", Key: "2.0", Payload: json.RawMessage("1"), ExpiresAt: new(2 * minute)}}, rec.Effects)
 	assert.Equal(t, 11*minute, *s.WakeAt)
 
 	t.Run("the time passing before its wait ends moves it nowhere", func(t *testing.T) {
@@ -159,6 +160,10 @@ func TestStepFails(t *testing.T) {
 			l.Lit = 99
 			return workflow.Result{Outcome: "lit", Sends: []workflow.Send{{Effect: "bang"}}}, nil
 		}, `sent "bang"`},
+		{"an effect that expires before it is sent", func(l *Light, _ workflow.Input) (workflow.Result, error) {
+			l.Lit = 99
+			return workflow.Result{Outcome: "lit", Sends: []workflow.Send{{Effect: "click", Expires: -time.Minute}}}, nil
+		}, "expires before it is sent"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := loadLight(t, tc.task)

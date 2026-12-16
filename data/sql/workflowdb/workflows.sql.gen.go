@@ -79,9 +79,10 @@ func (q *Queries) CreateWorkflow(ctx context.Context, arg CreateWorkflowParams) 
 }
 
 const createWorkflowEffect = `-- name: CreateWorkflowEffect :exec
-INSERT INTO workflow_effects (workflow_id, effect_key, name, payload_json, attempts, next_attempt_at, occurred_at)
+INSERT INTO workflow_effects (workflow_id, effect_key, name, payload_json, attempts, next_attempt_at, expires_at,
+    occurred_at)
 VALUES (?1, ?2, ?3, ?4, 0,
-    ?5, ?5)
+    ?5, ?6, ?5)
 ON CONFLICT (workflow_id, effect_key) DO NOTHING
 `
 
@@ -91,6 +92,7 @@ type CreateWorkflowEffectParams struct {
 	Name        string
 	PayloadJson *string
 	OccurredAt  int64
+	ExpiresAt   *int64
 }
 
 // An effect to send now. A step that is run again gives it the same key, so it is not added twice.
@@ -101,6 +103,7 @@ func (q *Queries) CreateWorkflowEffect(ctx context.Context, arg CreateWorkflowEf
 		arg.Name,
 		arg.PayloadJson,
 		arg.OccurredAt,
+		arg.ExpiresAt,
 	)
 	return err
 }
@@ -225,7 +228,8 @@ func (q *Queries) DeleteWorkflowEvent(ctx context.Context, arg DeleteWorkflowEve
 }
 
 const dueWorkflowEffects = `-- name: DueWorkflowEffects :many
-SELECT workflow_id, effect_key, name, payload_json, attempts, next_attempt_at, sent_at, result_json, occurred_at FROM workflow_effects WHERE sent_at IS NULL AND next_attempt_at <= ?1
+SELECT workflow_id, effect_key, name, payload_json, attempts, next_attempt_at, sent_at, result_json, expires_at, occurred_at FROM workflow_effects WHERE sent_at IS NULL AND next_attempt_at <= CAST(?1 AS INTEGER)
+    AND (expires_at IS NULL OR expires_at > CAST(?1 AS INTEGER))
 ORDER BY next_attempt_at LIMIT CAST(?2 AS INTEGER)
 `
 
@@ -234,7 +238,7 @@ type DueWorkflowEffectsParams struct {
 	Limit int64
 }
 
-// The effects not yet sent whose next attempt is by Now, of every site, soonest first
+// The effects not yet sent whose next attempt is by Now, and that have not expired, of every site, soonest first
 func (q *Queries) DueWorkflowEffects(ctx context.Context, arg DueWorkflowEffectsParams) ([]*WorkflowEffect, error) {
 	rows, err := q.query(ctx, q.dueWorkflowEffectsStmt, dueWorkflowEffects, arg.Now, arg.Limit)
 	if err != nil {
@@ -253,6 +257,7 @@ func (q *Queries) DueWorkflowEffects(ctx context.Context, arg DueWorkflowEffects
 			&i.NextAttemptAt,
 			&i.SentAt,
 			&i.ResultJson,
+			&i.ExpiresAt,
 			&i.OccurredAt,
 		); err != nil {
 			return nil, err
@@ -473,6 +478,70 @@ func (q *Queries) SentWorkflowEffect(ctx context.Context, arg SentWorkflowEffect
 		arg.EffectKey,
 	)
 	return err
+}
+
+const siteWorkflowsOfRange = `-- name: SiteWorkflowsOfRange :many
+SELECT id, kind, version, site_id, identity_id, subject, state, context_json, seq, entered_at, wake_at, started_at, updated_at, ended_at FROM workflows WHERE site_id = CAST(?1 AS TEXT) AND kind = CAST(?2 AS TEXT)
+    AND started_at < CAST(?3 AS INTEGER)
+    AND (ended_at IS NULL OR ended_at >= CAST(?4 AS INTEGER))
+    AND (CAST(?5 AS INTEGER) IS NULL OR identity_id = ?5)
+ORDER BY started_at DESC, id DESC LIMIT CAST(?6 AS INTEGER)
+`
+
+type SiteWorkflowsOfRangeParams struct {
+	SiteID     string
+	Kind       string
+	To         int64
+	From       int64
+	IdentityID *int64
+	Limit      int64
+}
+
+// A site's workflows of a kind that were open in a time, newest first, as the alarms of a page, or with IdentityID,
+// of one of its identities
+func (q *Queries) SiteWorkflowsOfRange(ctx context.Context, arg SiteWorkflowsOfRangeParams) ([]*Workflow, error) {
+	rows, err := q.query(ctx, q.siteWorkflowsOfRangeStmt, siteWorkflowsOfRange,
+		arg.SiteID,
+		arg.Kind,
+		arg.To,
+		arg.From,
+		arg.IdentityID,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*Workflow
+	for rows.Next() {
+		var i Workflow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Version,
+			&i.SiteID,
+			&i.IdentityID,
+			&i.Subject,
+			&i.State,
+			&i.ContextJson,
+			&i.Seq,
+			&i.EnteredAt,
+			&i.WakeAt,
+			&i.StartedAt,
+			&i.UpdatedAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const stepWorkflow = `-- name: StepWorkflow :execrows

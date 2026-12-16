@@ -2,6 +2,7 @@ package examples
 
 import (
 	"fmt"
+	"time"
 
 	"nighttroop.t1d.nz/utils/workflow"
 )
@@ -23,7 +24,7 @@ var EmailFuncs = workflow.Funcs[Email]{
 			}
 			e.Links++
 			return workflow.Result{Outcome: "sent", Reason: fmt.Sprintf("link %d of %d", e.Links, maxLinks),
-				Sends: []workflow.Send{{Effect: "email", Payload: map[string]int{"link": e.Links}}}}, nil
+				Sends: []workflow.Send{{Effect: "email", Payload: map[string]int{"link": e.Links}, Expires: 24 * time.Hour}}}, nil
 		},
 	},
 }

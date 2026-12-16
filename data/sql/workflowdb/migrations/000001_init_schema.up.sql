@@ -3,7 +3,8 @@
 -- that its Go tasks keep, so no other table is read to step it. Each step is one transaction: it moves the row, only
 -- if its seq is the one read, adds its record and its effects, and deletes the event it read. A state, an event and an
 -- effect are not a list here, so a new one needs no migration: each workflow's YAML lists them. site_id is always the
--- site's own, from the request or the checker. This DB is not backed up, as the alarms DB is not.
+-- site's own, from the request or the checker. This DB is not backed up, as the alarms DB is not. A workflow's context
+-- also keeps what a page shows of it, as the periods an alarm was low, so a page reads a site's workflows of a time.
 
 -- workflows are each workflow: open until it moves to an end state (ended_at). seq is how many steps moved it, and
 -- wake_at is when its wait ends, if it waits for a time.
@@ -42,12 +43,13 @@ CREATE TABLE workflow_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     workflow_id TEXT NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
     event TEXT NOT NULL CHECK(length(event) <= 64 AND event <> ''),
-    payload_json TEXT CHECK(length(payload_json) <= 2048 AND json_valid(payload_json)),
+    payload_json TEXT CHECK(length(payload_json) <= 16384 AND json_valid(payload_json)), -- as a check of each alarm
     occurred_at INTEGER NOT NULL CHECK(occurred_at BETWEEN 0 AND 253402300799999)
 ) STRICT;
 
 -- workflow_effects are each effect a step sent, as a push, by its key, so what sends it sends it at least one time and
--- a phone that gets it twice shows it one time. sent_at is when it was sent, and result_json what it sent to each.
+-- a phone that gets it twice shows it one time. sent_at is when it was sent, and result_json what it sent to each. An
+-- effect not sent by expires_at is not sent, as a push that is old news.
 CREATE TABLE workflow_effects (
     workflow_id TEXT NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
     effect_key TEXT NOT NULL CHECK(length(effect_key) <= 32 AND effect_key <> ''),
@@ -57,6 +59,7 @@ CREATE TABLE workflow_effects (
     next_attempt_at INTEGER NOT NULL CHECK(next_attempt_at BETWEEN 0 AND 253402300799999),
     sent_at INTEGER CHECK(sent_at BETWEEN 0 AND 253402300799999),
     result_json TEXT CHECK(length(result_json) <= 2048 AND json_valid(result_json)),
+    expires_at INTEGER CHECK(expires_at BETWEEN 0 AND 253402300799999),
     occurred_at INTEGER NOT NULL CHECK(occurred_at BETWEEN 0 AND 253402300799999),
     PRIMARY KEY (workflow_id, effect_key)
 ) STRICT;
@@ -65,8 +68,8 @@ CREATE TABLE workflow_effects (
 CREATE UNIQUE INDEX workflows_open_idx ON workflows(kind, site_id, identity_id, subject) WHERE ended_at IS NULL;
 -- The open workflows whose wait ends at a time, soonest first
 CREATE INDEX workflows_wake_idx ON workflows(wake_at) WHERE ended_at IS NULL AND wake_at IS NOT NULL;
--- A site's workflows, newest first, and the ended workflows old enough to delete
-CREATE INDEX workflows_site_idx ON workflows(site_id, started_at);
+-- A site's workflows of a kind, newest first, and the ended workflows old enough to delete
+CREATE INDEX workflows_site_idx ON workflows(site_id, kind, started_at);
 CREATE INDEX workflows_ended_idx ON workflows(ended_at) WHERE ended_at IS NOT NULL;
 -- The records old enough to delete, of every workflow
 CREATE INDEX workflow_records_occurred_at_idx ON workflow_records(occurred_at);

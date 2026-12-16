@@ -43,7 +43,8 @@ func TestWorkflowSteps(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "alarming", row.State)
 	assert.Equal(t, 6*workflowMinute, *row.WakeAt)
-	assert.JSONEq(t, `{"below": 70, "glucose": 65, "pushes": 1, "snoozed_until": 0}`, row.ContextJson)
+	assert.JSONEq(t, `{"below": 70, "glucose": 65, "pushes": 1, "snoozed_until": 0,
+		"periods": [{"started_at": 60000, "reason": "65 mg/dL is under 70"}]}`, row.ContextJson)
 
 	t.Run("it is due again when its wait ends, and its step sends the push again", func(t *testing.T) {
 		assert.Empty(t, due(t, q, 5*workflowMinute))
@@ -59,6 +60,12 @@ func TestWorkflowSteps(t *testing.T) {
 			keys = append(keys, effect.Name+" "+effect.EffectKey)
 		}
 		assert.Equal(t, []string{"push 2.0", "push 3.0"}, keys)
+
+		effects, err = q.DueWorkflowEffects(ctx, workflowdb.DueWorkflowEffectsParams{Now: 8 * workflowMinute, Limit: 10})
+		require.NoError(t, err)
+		require.Len(t, effects, 1, "the first push expired when the second was sent")
+		assert.Equal(t, "3.0", effects[0].EffectKey)
+		assert.Equal(t, 13*workflowMinute, *effects[0].ExpiresAt)
 	})
 
 	t.Run("its records replay to where it is", func(t *testing.T) {
@@ -209,6 +216,55 @@ func TestWorkflowsDeleted(t *testing.T) {
 	assert.Equal(t, kept, open[0].ID)
 	_, err = w.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: old})
 	assert.Error(t, err)
+}
+
+// A page of a time reads the workflows of a kind of the site that were open in it, newest first
+func TestSiteWorkflowsOfRange(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	ctx, w := t.Context(), controlDB.Workflows
+	email, err := examples.EmailMachine()
+	require.NoError(t, err)
+	alarm, err := examples.AlarmMachine()
+	require.NoError(t, err)
+	start := func(m *workflow.Machine[examples.Email], of db.WorkflowOf, at int64, endAt int64) string {
+		id, err := db.StartWorkflow(ctx, w, m, of, examples.Email{}, at*workflowMinute)
+		require.NoError(t, err)
+		if endAt > 0 {
+			require.NoError(t, db.AddWorkflowEvent(ctx, w, id, "verified", nil, endAt*workflowMinute))
+			_, err = db.StepWorkflow(ctx, w, m, id, endAt*workflowMinute)
+			require.NoError(t, err)
+		}
+		return id
+	}
+	ended := start(email, db.WorkflowOf{SiteID: "site", IdentityID: 1}, 0, 10)
+	open := start(email, db.WorkflowOf{SiteID: "site", IdentityID: 2}, 20, 0)
+	later := start(email, db.WorkflowOf{SiteID: "site", IdentityID: 1}, 50, 60)
+	start(email, db.WorkflowOf{SiteID: "other", IdentityID: 1}, 20, 0)
+	_, err = db.StartWorkflow(ctx, w, alarm, db.WorkflowOf{SiteID: "site", IdentityID: 3}, examples.Alarm{Below: 70}, 20*workflowMinute)
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name     string
+		from, to int64
+		identity *int64
+		ids      []string
+	}{
+		{"the workflows open in the time", 15, 55, nil, []string{later, open}},
+		{"of one identity", 15, 55, new(int64(1)), []string{later}},
+		{"one that ended in the time", 5, 15, nil, []string{ended}},
+		{"none started after the time", 0, 0, nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows, err := w.Queries.SiteWorkflowsOfRange(ctx, workflowdb.SiteWorkflowsOfRangeParams{SiteID: "site", Kind: "email",
+				From: tc.from * workflowMinute, To: tc.to * workflowMinute, IdentityID: tc.identity, Limit: 10})
+			require.NoError(t, err)
+			var ids []string
+			for _, row := range rows {
+				ids = append(ids, row.ID)
+			}
+			assert.Equal(t, tc.ids, ids)
+		})
+	}
 }
 
 // due are the workflows to step at a time

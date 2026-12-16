@@ -25,9 +25,10 @@ VALUES (sqlc.arg('WorkflowID'), sqlc.arg('Event'), sqlc.narg('PayloadJson'), sql
 
 -- name: CreateWorkflowEffect :exec
 -- An effect to send now. A step that is run again gives it the same key, so it is not added twice.
-INSERT INTO workflow_effects (workflow_id, effect_key, name, payload_json, attempts, next_attempt_at, occurred_at)
+INSERT INTO workflow_effects (workflow_id, effect_key, name, payload_json, attempts, next_attempt_at, expires_at,
+    occurred_at)
 VALUES (sqlc.arg('WorkflowID'), sqlc.arg('EffectKey'), sqlc.arg('Name'), sqlc.narg('PayloadJson'), 0,
-    sqlc.arg('OccurredAt'), sqlc.arg('OccurredAt'))
+    sqlc.arg('OccurredAt'), sqlc.narg('ExpiresAt'), sqlc.arg('OccurredAt'))
 ON CONFLICT (workflow_id, effect_key) DO NOTHING;
 
 -------
@@ -47,6 +48,15 @@ SELECT * FROM workflows WHERE kind = CAST(sqlc.arg('Kind') AS TEXT) AND site_id 
 -- The open workflows of a kind, of every site, as each identity that is alarming now
 SELECT * FROM workflows WHERE kind = CAST(sqlc.arg('Kind') AS TEXT) AND ended_at IS NULL
 ORDER BY site_id, identity_id, subject LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
+
+-- name: SiteWorkflowsOfRange :many
+-- A site's workflows of a kind that were open in a time, newest first, as the alarms of a page, or with IdentityID,
+-- of one of its identities
+SELECT * FROM workflows WHERE site_id = CAST(sqlc.arg('SiteID') AS TEXT) AND kind = CAST(sqlc.arg('Kind') AS TEXT)
+    AND started_at < CAST(sqlc.arg('To') AS INTEGER)
+    AND (ended_at IS NULL OR ended_at >= CAST(sqlc.arg('From') AS INTEGER))
+    AND (CAST(sqlc.narg('IdentityID') AS INTEGER) IS NULL OR identity_id = sqlc.narg('IdentityID'))
+ORDER BY started_at DESC, id DESC LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
 
 -- name: DueWorkflows :many
 -- The open workflows to step, of every site: those whose wait has ended by Now, and those with an event to read
@@ -69,8 +79,9 @@ SELECT * FROM workflow_records WHERE workflow_id = CAST(sqlc.arg('WorkflowID') A
 LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
 
 -- name: DueWorkflowEffects :many
--- The effects not yet sent whose next attempt is by Now, of every site, soonest first
-SELECT * FROM workflow_effects WHERE sent_at IS NULL AND next_attempt_at <= sqlc.arg('Now')
+-- The effects not yet sent whose next attempt is by Now, and that have not expired, of every site, soonest first
+SELECT * FROM workflow_effects WHERE sent_at IS NULL AND next_attempt_at <= CAST(sqlc.arg('Now') AS INTEGER)
+    AND (expires_at IS NULL OR expires_at > CAST(sqlc.arg('Now') AS INTEGER))
 ORDER BY next_attempt_at LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
 
 -------

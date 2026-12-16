@@ -196,14 +196,15 @@
 
 1. Workflows (`utils/workflow`, kept in the workflow DB by `data/db/workflows.go`): nothing runs one yet
     1. P3: Run workflows: a job that steps each due workflow (`DueWorkflows`), and sends each due effect
-       (`DueWorkflowEffects`) at least one time by its key, with retries until it expires, as the alarm pushes are
-       sent. A workflow kind needs its machine found by its name and version
+       (`DueWorkflowEffects`, which leaves out an expired effect) at least one time by its key, with retries, as the
+       alarm pushes are sent. A workflow kind needs its machine found by its name and version
     1. P4: An event of an identity with no open workflow, as a snooze before an alarm starts, has nowhere to go: keep
        it in the context of the next one
     1. P5: The control page of the server's DBs does not show the workflow DB's size (`serverDBs` in
        `data/db/sizes.go`)
     1. P4: Move the alarms (`utils/alarms`) to a workflow, with snoozes and acks as events, and replay the kept
-       records in a test before each release
+       records in a test before each release. The Alarm Events page and the review read the alarm periods in each
+       workflow's context (`SiteWorkflowsOfRange`), as `examples.Alarm` keeps them
     1. P4: Show a person the records of their workflow (`workflow.Explain`), so they see why an alarm pushed
 
 1. Tests:

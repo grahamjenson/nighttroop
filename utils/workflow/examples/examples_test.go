@@ -112,6 +112,34 @@ func TestAlarm(t *testing.T) {
 }
 
 // A snooze is 1 to 1440 minutes, so a step with another fails, and the alarm is as it was
+// Each low is a period of the context, which a page of alarms shows, and a push expires when the next is sent
+func TestAlarmPeriods(t *testing.T) {
+	m, err := examples.AlarmMachine()
+	require.NoError(t, err)
+	s, _, err := m.Start(examples.Alarm{Below: 70}, 0)
+	require.NoError(t, err)
+
+	s, rec, err := m.Step(s, event(5, "reading", `{"glucose": 65}`))
+	require.NoError(t, err)
+	assert.Equal(t, []examples.Period{{StartedAt: 5 * minute, Reason: "65 mg/dL is under 70"}}, s.Context.Periods)
+	assert.Equal(t, 12*minute, *rec.Effects[0].ExpiresAt)
+
+	s, rec, err = m.Step(s, event(7, "reading", `{"glucose": 80}`))
+	require.NoError(t, err)
+	assert.Equal(t, []examples.Period{{StartedAt: 5 * minute, EndedAt: new(7 * minute), Reason: "65 mg/dL is under 70"}}, s.Context.Periods)
+	assert.Equal(t, 67*minute, *rec.Effects[0].ExpiresAt, "the push that the alarm cleared")
+
+	for i := range int64(12) {
+		s, _, err = m.Step(s, event(10+2*i, "reading", `{"glucose": 60}`))
+		require.NoError(t, err)
+		s, _, err = m.Step(s, event(11+2*i, "reading", `{"glucose": 90}`))
+		require.NoError(t, err)
+	}
+	require.Len(t, s.Context.Periods, 10, "only the newest periods are kept")
+	assert.Equal(t, 14*minute, s.Context.Periods[0].StartedAt)
+	assert.Equal(t, 33*minute, *s.Context.Periods[9].EndedAt)
+}
+
 func TestAlarmRefusesALongSnooze(t *testing.T) {
 	m, err := examples.AlarmMachine()
 	require.NoError(t, err)

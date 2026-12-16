@@ -21,13 +21,14 @@ var columnLimits = map[string]map[string]sitedb.ColumnLimit{
 		"NextAttemptAt": {Column: "next_attempt_at", Required: true, Min: new(0.0), Max: new(253402300799999.0)},
 		"SentAt":        {Column: "sent_at", Min: new(0.0), Max: new(253402300799999.0)},
 		"ResultJson":    {Column: "result_json", MaxLength: 2048},
+		"ExpiresAt":     {Column: "expires_at", Min: new(0.0), Max: new(253402300799999.0)},
 		"OccurredAt":    {Column: "occurred_at", Required: true, Min: new(0.0), Max: new(253402300799999.0)},
 	},
 	"workflow_events": {
 		"ID":          {Column: "id", Required: true},
 		"WorkflowID":  {Column: "workflow_id", Required: true},
 		"Event":       {Column: "event", Required: true, MaxLength: 64},
-		"PayloadJson": {Column: "payload_json", MaxLength: 2048},
+		"PayloadJson": {Column: "payload_json", MaxLength: 16384},
 		"OccurredAt":  {Column: "occurred_at", Required: true, Min: new(0.0), Max: new(253402300799999.0)},
 	},
 	"workflow_records": {

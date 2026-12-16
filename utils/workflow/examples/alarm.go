@@ -9,18 +9,31 @@ import (
 )
 
 // Alarm is the context of an alarm workflow: the level it alarms under, the newest reading, the pushes since it
-// started, and when its snooze ends
+// started, when its snooze ends, and the periods it was low, which a page of alarms shows with no other table
 type Alarm struct {
-	Below        float64 `json:"below"`
-	Glucose      float64 `json:"glucose"`
-	Pushes       int     `json:"pushes"`
-	SnoozedUntil int64   `json:"snoozed_until"`
+	Below        float64  `json:"below"`
+	Glucose      float64  `json:"glucose"`
+	Pushes       int      `json:"pushes"`
+	SnoozedUntil int64    `json:"snoozed_until"`
+	Periods      []Period `json:"periods"`
 }
 
-// escalateAfter is how many pushes with no answer the followers are pushed after, and ackSnooze how long an ack snoozes
+// Period is a time the alarm was low: when it started, why, and when it ended, if it did
+type Period struct {
+	StartedAt int64  `json:"started_at"`
+	EndedAt   *int64 `json:"ended_at,omitempty"`
+	Reason    string `json:"reason"`
+}
+
+// escalateAfter is how many pushes with no answer the followers are pushed after, and ackSnooze how long an ack
+// snoozes. A push expires when the next would be sent, and a push that the alarm cleared after an hour. maxPeriods is
+// how many periods the context keeps: this alarm never ends, but one that ends when its periods end needs no cap.
 const (
 	escalateAfter = 3
 	ackSnooze     = 30 * time.Minute
+	pushExpires   = 7 * time.Minute
+	clearExpires  = time.Hour
+	maxPeriods    = 10
 )
 
 // Push is the payload of a push the alarm sends
@@ -36,17 +49,21 @@ var AlarmFuncs = workflow.Funcs[Alarm]{
 			if err := a.read(in); err != nil {
 				return workflow.Result{}, err
 			} else if a.Glucose < a.Below {
-				return workflow.Result{Outcome: "low", Reason: fmt.Sprintf("%g mg/dL is under %g", a.Glucose, a.Below)}, nil
+				reason := fmt.Sprintf("%g mg/dL is under %g", a.Glucose, a.Below)
+				a.startPeriod(in.At, reason)
+				return workflow.Result{Outcome: "low", Reason: reason}, nil
 			}
+			a.endPeriod(in.At)
 			return workflow.Result{Outcome: "in_range", Reason: fmt.Sprintf("%g mg/dL is not under %g", a.Glucose, a.Below)}, nil
 		},
 		"alert": func(a *Alarm, in workflow.Input) (workflow.Result, error) {
 			a.Pushes++
-			sends := []workflow.Send{{Effect: "push", Payload: Push{Title: "Low", Glucose: a.Glucose}}}
+			sends := []workflow.Send{{Effect: "push", Payload: Push{Title: "Low", Glucose: a.Glucose}, Expires: pushExpires}}
 			if a.Pushes <= escalateAfter {
 				return workflow.Result{Outcome: "alerted", Reason: fmt.Sprintf("push %d", a.Pushes), Sends: sends}, nil
 			}
-			sends = append(sends, workflow.Send{Effect: "push_followers", Payload: Push{Title: "Low, with no answer", Glucose: a.Glucose}})
+			sends = append(sends, workflow.Send{Effect: "push_followers", Payload: Push{Title: "Low, with no answer", Glucose: a.Glucose},
+				Expires: pushExpires})
 			return workflow.Result{Outcome: "escalated", Reason: fmt.Sprintf("push %d, and %d had no answer", a.Pushes, escalateAfter), Sends: sends}, nil
 		},
 		"recheck": func(a *Alarm, in workflow.Input) (workflow.Result, error) {
@@ -54,8 +71,9 @@ var AlarmFuncs = workflow.Funcs[Alarm]{
 				return workflow.Result{}, err
 			} else if a.Glucose >= a.Below {
 				a.Pushes = 0
+				a.endPeriod(in.At)
 				return workflow.Result{Outcome: "cleared", Reason: fmt.Sprintf("%g mg/dL is not under %g", a.Glucose, a.Below),
-					Sends: []workflow.Send{{Effect: "push", Payload: Push{Title: "Low cleared", Glucose: a.Glucose}}}}, nil
+					Sends: []workflow.Send{{Effect: "push", Payload: Push{Title: "Low cleared", Glucose: a.Glucose}, Expires: clearExpires}}}, nil
 			} else if a.Pushes > escalateAfter {
 				return workflow.Result{Outcome: "still_low_escalated", Reason: fmt.Sprintf("%g mg/dL is still under %g", a.Glucose, a.Below)}, nil
 			}
@@ -87,4 +105,22 @@ func (a *Alarm) read(in workflow.Input) error {
 	}
 	a.Glucose = reading.Glucose
 	return nil
+}
+
+// startPeriod starts a period, if none is open, and keeps only the newest periods
+func (a *Alarm) startPeriod(at int64, reason string) {
+	if n := len(a.Periods); n > 0 && a.Periods[n-1].EndedAt == nil {
+		return
+	}
+	a.Periods = append(a.Periods, Period{StartedAt: at, Reason: reason})
+	if len(a.Periods) > maxPeriods {
+		a.Periods = a.Periods[len(a.Periods)-maxPeriods:]
+	}
+}
+
+// endPeriod ends the open period, if there is one
+func (a *Alarm) endPeriod(at int64) {
+	if n := len(a.Periods); n > 0 && a.Periods[n-1].EndedAt == nil {
+		a.Periods[n-1].EndedAt = &at
+	}
 }

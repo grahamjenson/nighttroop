@@ -25,7 +25,7 @@ const maxBackoff = time.Hour
 var ConnectorFuncs = workflow.Funcs[Connector]{
 	Tasks: map[string]workflow.Task[Connector]{
 		"request": func(c *Connector, in workflow.Input) (workflow.Result, error) {
-			return workflow.Result{Outcome: "requested", Sends: []workflow.Send{{Effect: "fetch"}}}, nil
+			return workflow.Result{Outcome: "requested", Sends: []workflow.Send{{Effect: "fetch", Expires: 2 * time.Minute}}}, nil
 		},
 		"succeeded": func(c *Connector, in workflow.Input) (workflow.Result, error) {
 			var synced struct{ Records int64 }

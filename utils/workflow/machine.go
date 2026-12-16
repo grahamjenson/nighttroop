@@ -41,6 +41,9 @@ type Result struct {
 type Send struct {
 	Effect  string
 	Payload any
+	// Expires is how long after the step the effect can still be sent, as a push that is old news after its repeat.
+	// 0 is never.
+	Expires time.Duration
 }
 
 // Effect is a Send as a step records it, with a key of its own, the same each time the step is run, to send it once
@@ -48,6 +51,8 @@ type Effect struct {
 	Name    string          `json:"name"`
 	Key     string          `json:"key"`
 	Payload json.RawMessage `json:"payload,omitempty"`
+	// ExpiresAt is when, in milliseconds, it is too late to send it, if it ever is
+	ExpiresAt *int64 `json:"expires_at,omitempty"`
 }
 
 // Snapshot is where a workflow is: its state, its context, the steps that moved it, when it entered its state, and
@@ -214,12 +219,19 @@ func (m *Machine[C]) send(state *State, s Snapshot[C], sends []Send, rec *Record
 		if !slices.Contains(state.Effects, send.Effect) {
 			return fmt.Errorf("task %s sent %q, which is not one of its effects", state.Task, send.Effect)
 		}
+		if send.Expires < 0 {
+			return fmt.Errorf("task %s sent %q, which expires before it is sent", state.Task, send.Effect)
+		}
 		payload, err := json.Marshal(send.Payload)
 		if err != nil {
 			return err
 		}
 		key := fmt.Sprintf("%d.%d", s.Seq, len(rec.Effects))
-		rec.Effects = append(rec.Effects, Effect{Name: send.Effect, Key: key, Payload: payload})
+		effect := Effect{Name: send.Effect, Key: key, Payload: payload}
+		if send.Expires > 0 {
+			effect.ExpiresAt = new(rec.Input.At + send.Expires.Milliseconds())
+		}
+		rec.Effects = append(rec.Effects, effect)
 	}
 	return nil
 }

@@ -50,6 +50,7 @@ also returns an error.
 - A step runs each task state it moves to, until it gets to a wait state or an end state.
 - A step gives a `Record`: each move, the outcome and reason of each task, and each effect.
 - Each effect has a key, the same each time the step runs, so an effect is sent one time.
+- If a task gives a `Send` an `Expires`, the effect has an `ExpiresAt`. After that time, the effect is not sent.
 - `Explain` writes a record as lines that a person can read.
 
 **Warning:** Do not read the clock, a DB or the network in a task. A step must be the same each time it runs.
@@ -71,3 +72,9 @@ a different record, `Replay` returns an error. Then give the workflow a new `ver
 - Each step is one transaction. It writes the state, the context, the record and the effects.
 - If another step moved the workflow first, the step writes nothing and returns `ErrWorkflowMoved`.
 - A workflow in an end state ends. The DB deletes it, with its records, 90 days later.
+- `DueWorkflowEffects` gives the effects to send. It does not give an effect after its `expires_at`.
+- An event payload can be 16384 characters, so one check event can give each alarm and its values.
+
+The context keeps what a page shows of a workflow, so a page reads no other table. For example, the alarm example
+keeps each period that the glucose was low. `SiteWorkflowsOfRange` gives the workflows of a site that were open in a
+time, newest first.

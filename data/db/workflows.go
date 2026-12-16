@@ -173,7 +173,7 @@ func keepStep(ctx context.Context, q *workflowdb.Queries, id string, seq int64, 
 	}
 	for _, effect := range rec.Effects {
 		if err := q.CreateWorkflowEffect(ctx, workflowdb.CreateWorkflowEffectParams{WorkflowID: id, EffectKey: effect.Key, Name: effect.Name,
-			PayloadJson: jsonOrNil(effect.Payload), OccurredAt: rec.Input.At}); err != nil {
+			PayloadJson: jsonOrNil(effect.Payload), OccurredAt: rec.Input.At, ExpiresAt: effect.ExpiresAt}); err != nil {
 			return err
 		}
 	}
