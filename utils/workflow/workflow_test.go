@@ -241,16 +241,22 @@ func TestExplain(t *testing.T) {
 func TestMermaid(t *testing.T) {
 	d, err := workflow.Parse([]byte(light))
 	require.NoError(t, err)
-	assert.Equal(t, `stateDiagram-v2
+	assert.Equal(t, `flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
-    [*] --> off
-    off --> switch: on press
-    switch : switch
-    switch : task switch
-    switch : sends click
-    class switch task
-    switch --> on: lit
-    switch --> off: no_power
-    on --> off: on press, after 10m
+    classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
+    start((" ")) --> s_off
+    s_off("off"):::wait
+    s_off -->|"on press"| s_switch
+    s_switch{"switch<br/><i>task switch</i><br/><i>sends click</i>"}:::task
+    s_switch -->|"lit"| s_on
+    s_switch -->|"no_power"| s_off
+    s_on("on"):::wait
+    s_on -->|"on press, after 10m"| s_off
 `, workflow.Mermaid(d))
+
+	t.Run("an end state is a double circle, and a state named end is not Mermaid's end", func(t *testing.T) {
+		d, err := workflow.Parse([]byte("name: w\nversion: 1\nstart: a\nevents:\n  go: Go\nstates:\n  a:\n    on:\n      go: end\n  end:\n    end: true\n"))
+		require.NoError(t, err)
+		assert.Contains(t, workflow.Mermaid(d), "    s_a -->|\"on go\"| s_end\n    s_end(((\"end\"))):::wait\n")
+	})
 }

@@ -46,22 +46,28 @@ func Explain(rec Record) []string {
 	return lines
 }
 
-// Mermaid is a workflow as a Mermaid state diagram: a task state is filled and lists its task and effects, an end state
-// moves to the end, and each move is labelled by its outcome, its event ("on ..."), or its time ("after ..." or
-// "until ...")
+// Mermaid is a workflow as a Mermaid flowchart: a task state is a diamond, as it decides where to move, with its task
+// and effects in it, a wait state is a box, and an end state is a double circle. Each move is labelled by its outcome,
+// its event ("on ..."), or its time ("after ..." or "until ..."). Each state's node is s_ and its name, so no name is
+// one of Mermaid's words, as end.
 func Mermaid(d *Definition) string {
 	var b strings.Builder
-	b.WriteString("stateDiagram-v2\n    classDef task fill:#fde68a,stroke:#b45309,color:#1c1917\n")
-	fmt.Fprintf(&b, "    [*] --> %s\n", d.Start)
+	b.WriteString("flowchart TD\n    classDef task fill:#fde68a,stroke:#b45309,color:#1c1917\n")
+	b.WriteString("    classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917\n")
+	fmt.Fprintf(&b, "    start((\" \")) --> s_%s\n", d.Start)
 	for _, id := range d.Order() {
 		state := d.States[id]
-		if state.Task != "" {
-			// The first line of a state's text is its title, so it is the state's name, and its task is under it
-			fmt.Fprintf(&b, "    %s : %s\n    %s : task %s\n", id, id, id, state.Task)
+		switch {
+		case state.Task != "":
+			text := id + "<br/><i>task " + state.Task + "</i>"
 			for _, effect := range state.Effects {
-				fmt.Fprintf(&b, "    %s : sends %s\n", id, effect)
+				text += "<br/><i>sends " + effect + "</i>"
 			}
-			fmt.Fprintf(&b, "    class %s task\n", id)
+			fmt.Fprintf(&b, "    s_%s{\"%s\"}:::task\n", id, text)
+		case state.End:
+			fmt.Fprintf(&b, "    s_%s(((\"%s\"))):::wait\n", id, id)
+		default:
+			fmt.Fprintf(&b, "    s_%s(\"%s\"):::wait\n", id, id)
 		}
 		// The moves to one state are one arrow, with each of their labels
 		var tos []string
@@ -73,10 +79,7 @@ func Mermaid(d *Definition) string {
 			labels[way.to] = append(labels[way.to], way.label)
 		}
 		for _, to := range tos {
-			fmt.Fprintf(&b, "    %s --> %s: %s\n", id, to, strings.Join(labels[to], ", "))
-		}
-		if state.End {
-			fmt.Fprintf(&b, "    %s --> [*]\n", id)
+			fmt.Fprintf(&b, "    s_%s -->|\"%s\"| s_%s\n", id, strings.Join(labels[to], ", "), to)
 		}
 	}
 	return b.String()
