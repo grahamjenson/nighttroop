@@ -198,8 +198,6 @@
     1. P3: Run workflows: a job that steps each due workflow (`DueWorkflows`), and sends each due effect
        (`DueWorkflowEffects`, which leaves out an expired effect) at least one time by its key, with retries, as the
        alarm pushes are sent. A workflow kind needs its machine found by its name and version
-    1. P5: The control page of the server's DBs does not show the workflow DB's size (`serverDBs` in
-       `data/db/sizes.go`)
     1. P4: Move the alarms to the alarming workflow (`utils/alarms/alarming`, docs/alarms.md "Alarming workflow"):
         1. The checker sends a `check` event to each open alarming workflow each minute and after a change, and
            starts one only if `alarming.Opens`. The snooze API and the Nightscout ack send a `snooze` event, then step
