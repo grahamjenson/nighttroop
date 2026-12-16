@@ -1016,6 +1016,7 @@ change them.
   site a new backup key, and removes the admin's passkeys (a lost device cannot sign in).
 - The recover page ignores spaces and new lines around the site ID and the backup key, and capital letters in the
   site ID, as a pasted value can have them.
+- The backup key box hides the key. The button in the box shows the key, and hides it again.
 - A recovery disables every other admin identity of the site, so an admin that an attacker added cannot take the
   site back.
 - If the admin `admin` is deleted, a recovery makes it again. It first deletes an identity of that name that is not an
