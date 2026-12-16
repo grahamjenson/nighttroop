@@ -22,6 +22,11 @@ SCREENSHOT recover_form
 // A wrong key is refused, saying nothing of why
 INPUT #public--recover--site-id {{ .site_id }}
 INPUT #public--recover--backup-key {{ .site_id }}:notthekey123
+// The button beside the backup key shows it, to check what was pasted, and hides it again
+CLICK #public--recover--backup-key ~ button
+ASSERT_VISIBLE #public--recover--backup-key[type="text"]
+CLICK #public--recover--backup-key ~ button
+ASSERT_VISIBLE #public--recover--backup-key[type="password"]
 CLICK #public--recover--submit
 ASSERT_STATUS 401
 ASSERT_VISIBLE #public--recover--error
