@@ -1,0 +1,34 @@
+name: email
+version: 1
+description: >
+  A site admin proves an email is theirs. It sends a link that works for a day. The admin can ask for a new link,
+  but after 3 links it gives up, so the server sends no more email to an address that is not theirs.
+start: send
+events:
+  verified: "The admin opened the link"
+  resend: "The admin asked for a new link"
+states:
+  send:
+    description: Send a link, if fewer than 3 were sent
+    task: send_link
+    effects: [email]
+    next:
+      sent: waiting
+      too_many: given_up
+  waiting:
+    description: Wait a day for the admin to open the link
+    on:
+      verified: verified
+      resend: send
+    after: 24h
+    then: expired
+  expired:
+    description: The link no longer works. The admin can ask for a new one
+    on:
+      resend: send
+  verified:
+    description: The email is the admin's, so the server can send email to it
+    end: true
+  given_up:
+    description: 3 links were sent and none opened. A control admin must clear the email
+    end: true

@@ -16,6 +16,7 @@ import (
 	"nighttroop.t1d.nz/data/sql/jobsdb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 )
 
 // DB is a kind of DB kept on disk: its migrations, and how a new one is opened, migrated and its schema read
@@ -34,6 +35,7 @@ var DBs = []DB{
 	{"jobsdb", jobsdb.Migrations, jobsdb.OpenInMemorySqliteDB, jobsdb.MigrateUp, jobsdb.Schema},
 	{"logsdb", logsdb.Migrations, logsdb.OpenInMemorySqliteDB, logsdb.MigrateUp, logsdb.Schema},
 	{"alarmsdb", alarmsdb.Migrations, alarmsdb.OpenInMemorySqliteDB, alarmsdb.MigrateUp, alarmsdb.Schema},
+	{"workflowdb", workflowdb.Migrations, workflowdb.OpenInMemorySqliteDB, workflowdb.MigrateUp, workflowdb.Schema},
 }
 
 const header = "-- The schema of this DB as of the last production release; see docs/migrations.md.\n" +

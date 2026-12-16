@@ -14,6 +14,7 @@ The data layer is generated code: SQLc, goverter and the scripts in `gen`. `go g
 | `logsdb` | Logs |
 | `livedb` | Live |
 | `alarmsdb` | Alarms |
+| `workflowdb` | Workflows |
 
 ## Keep a query prepared
 

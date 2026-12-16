@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"nighttroop.t1d.nz/data/sql/alarmsdb"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/consts"
@@ -338,7 +339,8 @@ func SnoozeTransitions(ctx context.Context, q *alarmsdb.Queries, siteID string, 
 }
 
 // TrimAlarmTransitions deletes the closed transitions of every site that started more than TransitionDays before now.
-// An open transition is its machine's state, so it is kept however old it is. It is how many were deleted.
+// An open transition is its machine's state, so it is kept however old it is. It deletes, as old, the workflows that
+// ended and the records of those still open. It is how many were deleted.
 func (db *ControlDB) TrimAlarmTransitions(ctx context.Context, now time.Time) (int64, error) {
 	before := now.AddDate(0, 0, -TransitionDays).UnixMilli()
 	var deleted int64
@@ -348,6 +350,12 @@ func (db *ControlDB) TrimAlarmTransitions(ctx context.Context, now time.Time) (i
 		},
 		func(ctx context.Context, before int64) (int64, error) {
 			return db.Alarms.Queries.DeleteOldSnoozeTransitions(ctx, alarmsdb.DeleteOldSnoozeTransitionsParams{Before: before})
+		},
+		func(ctx context.Context, before int64) (int64, error) {
+			return db.Workflows.Queries.DeleteOldWorkflows(ctx, workflowdb.DeleteOldWorkflowsParams{Before: before})
+		},
+		func(ctx context.Context, before int64) (int64, error) {
+			return db.Workflows.Queries.DeleteOldWorkflowRecords(ctx, workflowdb.DeleteOldWorkflowRecordsParams{Before: before})
 		},
 	} {
 		// Each delete is of at most 10000 rows, so the write lock is not held long
@@ -365,13 +373,14 @@ func (db *ControlDB) TrimAlarmTransitions(ctx context.Context, now time.Time) (i
 	return deleted, nil
 }
 
-// DeleteSiteAlarms deletes every machine and transition of a site, as the site is deleted, or with identityID, of one
-// of its identities, as the identity is deleted
+// DeleteSiteAlarms deletes every machine, transition and workflow of a site, as the site is deleted, or with identityID,
+// of one of its identities, as the identity is deleted
 func (db *ControlDB) DeleteSiteAlarms(ctx context.Context, siteID string, identityID *int64) error {
-	return db.WriteAlarms(ctx, func(q *alarmsdb.Queries) error {
+	err := db.Workflows.Queries.DeleteSiteWorkflows(ctx, workflowdb.DeleteSiteWorkflowsParams{SiteID: siteID, IdentityID: identityID})
+	return errors.Join(err, db.WriteAlarms(ctx, func(q *alarmsdb.Queries) error {
 		return errors.Join(q.DeleteSiteAlarms(ctx, alarmsdb.DeleteSiteAlarmsParams{SiteID: siteID, IdentityID: identityID}),
 			q.DeleteSiteSnoozes(ctx, alarmsdb.DeleteSiteSnoozesParams{SiteID: siteID, IdentityID: identityID}),
 			q.DeleteSiteAlarmTransitions(ctx, alarmsdb.DeleteSiteAlarmTransitionsParams{SiteID: siteID, IdentityID: identityID}),
 			q.DeleteSiteSnoozeTransitions(ctx, alarmsdb.DeleteSiteSnoozeTransitionsParams{SiteID: siteID, IdentityID: identityID}))
-	})
+	}))
 }

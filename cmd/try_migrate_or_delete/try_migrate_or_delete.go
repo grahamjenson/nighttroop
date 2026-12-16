@@ -22,6 +22,7 @@ import (
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/migrateup"
 	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 )
 
 // opener opens a kind of DB at a path as the server does, migrating it, checking its schema and preparing its queries
@@ -88,6 +89,8 @@ var openers = map[string]opener{
 		func(ctx context.Context, db *sql.DB) (*jobsdb.Queries, error) { return jobsdb.Prepare(ctx, db) }),
 	"alarmsdb": open(&kind{openDB: alarmsdb.OpenSqliteDB, openNewDB: alarmsdb.OpenInMemorySqliteDB, migrate: alarmsdb.MigrateUp, schema: alarmsdb.Schema},
 		func(ctx context.Context, db *sql.DB) (*alarmsdb.Queries, error) { return alarmsdb.Prepare(ctx, db) }),
+	"workflowdb": open(&kind{openDB: workflowdb.OpenSqliteDB, openNewDB: workflowdb.OpenInMemorySqliteDB, migrate: workflowdb.MigrateUp, schema: workflowdb.Schema},
+		func(ctx context.Context, db *sql.DB) (*workflowdb.Queries, error) { return workflowdb.Prepare(ctx, db) }),
 	"logsdb": open(&kind{openDB: logsdb.OpenSqliteDB, openNewDB: logsdb.OpenInMemorySqliteDB, migrate: logsdb.MigrateUp, schema: logsdb.Schema},
 		func(ctx context.Context, db *sql.DB) (*logsdb.Queries, error) { return logsdb.Prepare(ctx, db) }),
 	"sitedb": open(&kind{openDB: sitedb.OpenSqliteDB, openNewDB: sitedb.OpenInMemorySqliteDB, migrate: sitedb.MigrateUp, schema: sitedb.Schema},
