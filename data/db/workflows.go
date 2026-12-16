@@ -66,18 +66,26 @@ func StartWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Ma
 
 // AddWorkflowEvent gives a workflow an event, which its next step reads
 func AddWorkflowEvent(ctx context.Context, db *workflowdb.DB, id string, event string, payload json.RawMessage, at int64) error {
-	row, err := db.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: id})
+	return writeWorkflows(ctx, db, func(q *workflowdb.Queries) error { return addEvent(ctx, q, id, event, payload, at) })
+}
+
+// addEvent gives a workflow an event in a transaction, or does nothing for no event
+func addEvent(ctx context.Context, q *workflowdb.Queries, id string, event string, payload json.RawMessage, at int64) error {
+	if event == "" {
+		return nil
+	}
+	row, err := q.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: id})
 	if err != nil {
 		return err
 	} else if row.EndedAt != nil {
 		return ErrWorkflowEnded
 	}
-	if count, err := db.Queries.CountWorkflowEvents(ctx, workflowdb.CountWorkflowEventsParams{WorkflowID: id}); err != nil {
+	if count, err := q.CountWorkflowEvents(ctx, workflowdb.CountWorkflowEventsParams{WorkflowID: id}); err != nil {
 		return err
 	} else if count >= MaxWorkflowEvents {
 		return ErrTooManyWorkflowEvents
 	}
-	return db.Queries.CreateWorkflowEvent(ctx, workflowdb.CreateWorkflowEventParams{WorkflowID: id, Event: event, PayloadJson: jsonOrNil(payload), OccurredAt: at})
+	return q.CreateWorkflowEvent(ctx, workflowdb.CreateWorkflowEventParams{WorkflowID: id, Event: event, PayloadJson: jsonOrNil(payload), OccurredAt: at})
 }
 
 // AddWorkflowEventOrStart gives the open workflow of a kind of a thing an event and, if the thing has none open, first

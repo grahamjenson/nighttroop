@@ -9,6 +9,14 @@ events:
   synced: "A sync worked, {\"records\": the records it added}"
   sync_failed: "A sync failed, {\"error\": why}"
   saved: "A person saved the connector's credentials"
+effects:
+  fetch:
+    description: >
+      A worker syncs the connector. Its result is the synced event with the records it added, or after 3 tries the
+      sync_failed event
+    tries: 3
+    sent: synced
+    failed: sync_failed
 states:
   request:
     description: Ask for a sync, which a worker does and answers with an event

@@ -9,6 +9,11 @@ events:
   reading: "A new glucose reading, {\"glucose\": mg/dL}"
   snooze: "The person snoozes the alarm, {\"minutes\": 1 to 1440}"
   ack: "The person acks the alarm on their phone, which snoozes it for 30 minutes"
+effects:
+  push:
+    description: Push the alarm to the person's phones
+  push_followers:
+    description: Push the alarm to the phones of the person's followers
 states:
   watching:
     description: The alarm is off, and waits for the next reading

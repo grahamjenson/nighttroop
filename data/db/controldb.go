@@ -44,6 +44,8 @@ type ControlDB struct {
 	// Workflows are each site's workflows (utils/workflow): their state and context, records, events and effects. It is
 	// not backed up, as the alarms DB is not.
 	Workflows *workflowdb.DB
+	// WorkflowRunner steps the workflows of each kind added to it, and sends their effects (workflow_runner.go)
+	WorkflowRunner *WorkflowRunner
 	// Live is what the server keeps only while it runs, like each identity's alarms
 	Live *livedb.DB
 
@@ -122,7 +124,9 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 		Alarms:    alarms,
 		Workflows: workflows,
 		Live:      live,
-		sites:     openSites{bySubdomain: map[string]*SiteDB{}},
+		// Each kind of workflow the server runs is added to it here
+		WorkflowRunner: NewWorkflowRunner(workflows),
+		sites:          openSites{bySubdomain: map[string]*SiteDB{}},
 	}
 
 	// Without a control admin the server starts in setup, see control_setup.go

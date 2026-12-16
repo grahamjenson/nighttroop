@@ -15,7 +15,7 @@ the states and the moves between them. Go functions do the work of each task sta
 
 ## The YAML
 
-A workflow has a `name`, a `version`, a `description`, a `start` state, its `events` and its `states`.
+A workflow has a `name`, a `version`, a `description`, a `start` state, its `events`, its `effects` and its `states`.
 
 | Kind of state | Fields | What it does |
 | --- | --- | --- |
@@ -24,7 +24,14 @@ A workflow has a `name`, a `version`, a `description`, a `start` state, its `eve
 | End | `end: true` | Does not move again. |
 
 - `after` is a duration, as `5m`. `until` is the name of a Go timer, which gives the time.
-- `effects` are the effects that the task can send, as a push or an email.
+- A task state's `effects` are the effects that its task can send, as a push or an email. Each one must be in the
+  workflow's `effects`.
+- The workflow's `effects` declare each effect:
+  - `description`: what it does.
+  - `tries`: how many times the runner tries it before it fails. The default is 5, and the maximum is 20.
+  - `sent`: an event that the runner gives the workflow when the effect is sent. Its payload is what the sender gave.
+  - `failed`: an event that the runner gives the workflow when the last try fails. Its payload is `{"error": why}`.
+  - Thus a workflow can wait for an effect, as a connector waits for its sync (`examples/connector.yaml`).
 - A task with more than one outcome is a question. It must have a `question` that ends with `?`, as
   `Is the reading under the alarm's level?`. Each outcome is an answer to the question, as `"yes"` and `"no"`. Put
   quotes around `yes` and `no`, or YAML reads them as true and false.
@@ -79,6 +86,24 @@ a different record, `Replay` returns an error. Then give the workflow a new `ver
 - If another step moved the workflow first, the step writes nothing and returns `ErrWorkflowMoved`.
 - A workflow in an end state ends. The DB deletes it, with its records, 90 days later.
 - `DueWorkflowEffects` gives the effects to send. It does not give an effect after its `expires_at`.
+
+## The runner
+
+`data/db/workflow_runner.go` runs the workflows. The server has one runner, `ControlDB.WorkflowRunner`. The
+`RunWorkflows` job runs it each 5 seconds.
+
+- `Add` adds a kind of workflow: its machine (`db.KindOf`) and a Go function that sends each of its effects. `Add`
+  returns an error if an effect has no function, or a function has no effect.
+- A workflow steps by the machine of its kind and its version. Thus add each old version until its workflows end.
+- `Run` steps each workflow that is due. Then it sends each effect that is due. If an effect gives an event, `Run`
+  steps that workflow again in the same run.
+- An effect that fails is tried again after 10 seconds, 1 minute, 5 minutes, 30 minutes, then each hour, until its
+  `tries` are used. Then it expires, and the workflow gets its `failed` event.
+- An effect is sent at least one time. A lock and a read of the effect again stop two runs from sending it at the
+  same time, but a send that stops before it is kept is sent again.
+- The effects of a workflow that ended are sent too. Their events are not kept.
+- `RunWorkflow` runs one workflow, and returns the error of each effect that failed. A request uses it to wait for
+  what it asked, as an archive.
 - An event payload can be 16384 characters, so one check event can give each alarm and its values.
 
 The context keeps what a page shows of a workflow, so a page reads no other table. For example, the alarm example

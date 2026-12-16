@@ -20,6 +20,9 @@ version: 1
 start: off
 events:
   press: "A press of the switch"
+effects:
+  click:
+    description: The switch clicks
 states:
   off:
     on:
@@ -90,6 +93,10 @@ func TestParseRefuses(t *testing.T) {
 		{"a question with no ?", head + "  a:\n    task: t\n    question: Is it on\n    next:\n      \"yes\": a\n      \"no\": b\n  b:\n    end: true\n", "needs a question"},
 		{"one outcome with a question", head + "  a:\n    task: t\n    question: Is it on?\n    next:\n      done: b\n  b:\n    end: true\n", "is an action"},
 		{"a question a diagram cannot show", head + "  a:\n    task: t\n    question: Is it \"on\"?\n    next:\n      \"yes\": a\n      \"no\": b\n  b:\n    end: true\n", "cannot show"},
+		{"an effect not declared", head + "  a:\n    task: t\n    effects: [e]\n    next:\n      done: b\n  b:\n    end: true\n", `sends "e"`},
+		{"an effect no state sends", "name: w\nversion: 1\nstart: a\neffects:\n  e:\n    description: x\nstates:\n  a:\n    end: true\n", "effect e: no state sends it"},
+		{"an effect tried too many times", "name: w\nversion: 1\nstart: a\neffects:\n  e:\n    tries: 21\nstates:\n  a:\n    task: t\n    effects: [e]\n    next:\n      done: b\n  b:\n    end: true\n", "tried 21 times"},
+		{"an effect that gives an event not declared", "name: w\nversion: 1\nstart: a\neffects:\n  e:\n    sent: done\nstates:\n  a:\n    task: t\n    effects: [e]\n    next:\n      done: b\n  b:\n    end: true\n", `gives the event "done"`},
 		{"a state no move reaches", head + "  a:\n    end: true\n  b:\n    end: true\n", "state b: no move reaches it"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
