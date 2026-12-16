@@ -50,12 +50,12 @@ func TestSnoozeAlarmsRefusesASiteWithItsMostSnoozesOfADay(t *testing.T) {
 	left := db.MaxSnoozeTransitionsADay - written()
 	require.NoError(t, controlDB.WriteAlarms(ctx, func(q *alarmsdb.Queries) error {
 		for i := range left {
-			if _, err := db.SnoozeAlarms(ctx, q, siteID, 7, []alarms.Type{alarms.Low}, now+i, now+i+1, alarms.ByNightscout); err != nil {
+			if _, err := db.SnoozeAlarms(ctx, q, siteID, 100+i%5, []alarms.Type{alarms.Low}, now+i, now+i+1, alarms.ByNightscout); err != nil {
 				return err
 			}
 		}
 		return nil
-	}), "a snooze of one alarm is written until the site has its most")
+	}), "a snooze of one alarm, of other identities each under its share, is written until the site has its most")
 	require.False(t, nsutils.SnoozeAlarms(siteContext, 7, alarms.Urgent, "default", 60000))
 	require.Equal(t, 2, events(), "a refused ack is no event")
 }

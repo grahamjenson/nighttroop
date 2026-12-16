@@ -68,16 +68,19 @@ func (q *Queries) AlarmTransitionsOfRange(ctx context.Context, arg AlarmTransiti
 
 const countSnoozeTransitionsSince = `-- name: CountSnoozeTransitionsSince :one
 SELECT COUNT(*) FROM snooze_transitions WHERE site_id = ?1 AND occurred_at >= ?2
+    AND (CAST(?3 AS INTEGER) IS NULL OR identity_id = ?3)
 `
 
 type CountSnoozeTransitionsSinceParams struct {
-	SiteID string
-	Since  int64
+	SiteID     string
+	Since      int64
+	IdentityID *int64
 }
 
-// How many snooze transitions of a site occurred from Since, to cap how many a site writes
+// How many snooze transitions of a site, of one identity or, with none, of all, occurred from Since, to cap how many
+// a site and each of its identities write
 func (q *Queries) CountSnoozeTransitionsSince(ctx context.Context, arg CountSnoozeTransitionsSinceParams) (int64, error) {
-	row := q.queryRow(ctx, q.countSnoozeTransitionsSinceStmt, countSnoozeTransitionsSince, arg.SiteID, arg.Since)
+	row := q.queryRow(ctx, q.countSnoozeTransitionsSinceStmt, countSnoozeTransitionsSince, arg.SiteID, arg.Since, arg.IdentityID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
