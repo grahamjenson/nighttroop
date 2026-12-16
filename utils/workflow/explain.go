@@ -8,8 +8,9 @@ import (
 	"time"
 )
 
-// Explain is a step in words, one line a move or an effect, for a person who asks why their workflow is where it is
-func Explain(rec Record) []string {
+// Explain is a step in words, one line a move or an effect, for a person who asks why their workflow is where it is.
+// A move by an answer says the question it answers.
+func (d *Definition) Explain(rec Record) []string {
 	when := time.UnixMilli(rec.Input.At).UTC().Format(time.DateTime)
 	if len(rec.Moves) == 0 {
 		event := "The time passing"
@@ -28,8 +29,10 @@ func Explain(rec Record) []string {
 			why = "its wait ended"
 		case move.By == rec.Input.Event && move.Reason == "":
 			why = "the event " + move.By
+		case d.States[move.From] != nil && d.States[move.From].Question != "":
+			why = fmt.Sprintf("the answer to %q is %s", d.States[move.From].Question, move.By)
 		default:
-			why = "the outcome " + move.By
+			why = "it is done"
 		}
 		if move.Reason != "" {
 			why += ": " + move.Reason
@@ -46,10 +49,11 @@ func Explain(rec Record) []string {
 	return lines
 }
 
-// Mermaid is a workflow as a Mermaid flowchart: a task state is a diamond, as it decides where to move, with its task
-// and effects in it, a wait state is a box, and an end state is a double circle. Each move is labelled by its outcome,
-// its event ("on ..."), or its time ("after ..." or "until ..."). Each state's node is s_ and its name, so no name is
-// one of Mermaid's words, as end.
+// Mermaid is a workflow as a Mermaid flowchart. A question is a diamond with its question and effects in it, and each
+// line out of it is labelled by its answer. An action, a task with one outcome, is a box with its name and effects, and
+// its task if it has another name. Its line has no label. A wait state is a round box, and its lines are labelled by their event
+// ("on ...") or time ("after ..." or "until ..."). An end state is a double circle. Each state's node is s_ and its
+// name, so no name is one of Mermaid's words, as end.
 func Mermaid(d *Definition) string {
 	var b strings.Builder
 	b.WriteString("flowchart TD\n    classDef task fill:#fde68a,stroke:#b45309,color:#1c1917\n")
@@ -57,19 +61,23 @@ func Mermaid(d *Definition) string {
 	fmt.Fprintf(&b, "    start((\" \")) --> s_%s\n", d.Start)
 	for _, id := range d.Order() {
 		state := d.States[id]
+		var sends string
+		for _, effect := range state.Effects {
+			sends += "<br/><i>sends " + effect + "</i>"
+		}
 		switch {
+		case state.Question != "":
+			fmt.Fprintf(&b, "    s_%s{\"%s%s\"}:::task\n", id, state.Question, sends)
+		case state.Task != "" && state.Task != id:
+			fmt.Fprintf(&b, "    s_%s[\"%s<br/><i>task %s</i>%s\"]:::task\n", id, id, state.Task, sends)
 		case state.Task != "":
-			text := id + "<br/><i>task " + state.Task + "</i>"
-			for _, effect := range state.Effects {
-				text += "<br/><i>sends " + effect + "</i>"
-			}
-			fmt.Fprintf(&b, "    s_%s{\"%s\"}:::task\n", id, text)
+			fmt.Fprintf(&b, "    s_%s[\"%s%s\"]:::task\n", id, id, sends)
 		case state.End:
 			fmt.Fprintf(&b, "    s_%s(((\"%s\"))):::wait\n", id, id)
 		default:
 			fmt.Fprintf(&b, "    s_%s(\"%s\"):::wait\n", id, id)
 		}
-		// The moves to one state are one arrow, with each of their labels
+		// The moves to one state are one line, with each of their labels
 		var tos []string
 		labels := map[string][]string{}
 		for _, way := range d.ways(state) {
@@ -79,7 +87,11 @@ func Mermaid(d *Definition) string {
 			labels[way.to] = append(labels[way.to], way.label)
 		}
 		for _, to := range tos {
-			fmt.Fprintf(&b, "    s_%s -->|\"%s\"| s_%s\n", id, strings.Join(labels[to], ", "), to)
+			if state.Task != "" && state.Question == "" {
+				fmt.Fprintf(&b, "    s_%s --> s_%s\n", id, to)
+			} else {
+				fmt.Fprintf(&b, "    s_%s -->|\"%s\"| s_%s\n", id, strings.Join(labels[to], ", "), to)
+			}
 		}
 	}
 	return b.String()

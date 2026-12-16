@@ -2,7 +2,7 @@
 
 # Example workflows
 
-A diamond runs a Go task, and its moves are the task's outcomes. A box waits, and a double circle ends. A move labelled `on` is an event, and `after` or `until` is a wait that ended.
+A diamond asks a question, and each line out of it is an answer. A yellow box is an action. A purple box waits, and a double circle ends. A move labelled `on` is an event, and `after` or `until` is a wait that ended.
 
 ## alarm (`alarm.yaml`)
 
@@ -15,12 +15,12 @@ flowchart TD
     start((" ")) --> s_watching
     s_watching("watching"):::wait
     s_watching -->|"on reading"| s_check
-    s_check{"check<br/><i>task check</i>"}:::task
-    s_check -->|"in_range"| s_watching
-    s_check -->|"low"| s_alert
-    s_alert{"alert<br/><i>task alert</i><br/><i>sends push</i><br/><i>sends push_followers</i>"}:::task
-    s_alert -->|"alerted"| s_alarming
-    s_alert -->|"escalated"| s_escalated
+    s_check{"Is the reading under the alarm's level?"}:::task
+    s_check -->|"no"| s_watching
+    s_check -->|"yes"| s_alert
+    s_alert{"Did 3 pushes have no answer?<br/><i>sends push</i><br/><i>sends push_followers</i>"}:::task
+    s_alert -->|"no"| s_alarming
+    s_alert -->|"yes"| s_escalated
     s_alarming("alarming"):::wait
     s_alarming -->|"on ack, on snooze"| s_snooze
     s_alarming -->|"on reading"| s_recheck
@@ -29,15 +29,17 @@ flowchart TD
     s_escalated -->|"on ack, on snooze"| s_snooze
     s_escalated -->|"on reading"| s_recheck
     s_escalated -->|"after 5m"| s_alert
-    s_snooze{"snooze<br/><i>task snooze</i>"}:::task
-    s_snooze -->|"snoozed"| s_snoozed
-    s_recheck{"recheck<br/><i>task recheck</i><br/><i>sends push</i>"}:::task
-    s_recheck -->|"cleared"| s_watching
-    s_recheck -->|"still_low"| s_alarming
-    s_recheck -->|"still_low_escalated"| s_escalated
+    s_snooze["snooze"]:::task
+    s_snooze --> s_snoozed
+    s_recheck{"Is the reading still under the alarm's level?<br/><i>sends push</i>"}:::task
+    s_recheck -->|"no"| s_watching
+    s_recheck -->|"yes"| s_no_answer
     s_snoozed("snoozed"):::wait
     s_snoozed -->|"on snooze"| s_snooze
     s_snoozed -->|"until snooze_end"| s_watching
+    s_no_answer{"Did 3 pushes have no answer?"}:::task
+    s_no_answer -->|"no"| s_alarming
+    s_no_answer -->|"yes"| s_escalated
 ```
 
 | Event | What it is |
@@ -49,13 +51,14 @@ flowchart TD
 | State | Kind | What it does |
 | --- | --- | --- |
 | `watching` | wait | The alarm is off, and waits for the next reading |
-| `check` | task `check` | Is the reading under the alarm's level? |
+| `check` | task `check` | Keep the reading, and start a low period if it is under the alarm's level |
 | `alert` | task `alert` | Push the alarm, and push to the followers too after 3 pushes with no answer |
 | `alarming` | wait | The person was pushed, and the alarm waits for an answer or the next reading |
 | `escalated` | wait | The person and their followers were pushed, and the alarm waits for an answer or the next reading |
 | `snooze` | task `snooze` | Snooze the alarm for the minutes asked, or 30 for an ack |
-| `recheck` | task `recheck` | Is the reading still under the alarm's level? If it is not, push that the alarm cleared |
+| `recheck` | task `recheck` | Keep the reading. If it is not under the alarm's level, push that the alarm cleared |
 | `snoozed` | wait | The alarm makes no push until the snooze ends. A new snooze changes when it ends |
+| `no_answer` | task `no_answer` | The alarm is still low, so it waits as it did before the reading |
 
 ## connector (`connector.yaml`)
 
@@ -66,16 +69,16 @@ flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
     classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
     start((" ")) --> s_request
-    s_request{"request<br/><i>task request</i><br/><i>sends fetch</i>"}:::task
-    s_request -->|"requested"| s_fetching
+    s_request["request<br/><i>sends fetch</i>"]:::task
+    s_request --> s_fetching
     s_fetching("fetching"):::wait
     s_fetching -->|"on sync_failed, after 2m"| s_failed
     s_fetching -->|"on synced"| s_succeeded
-    s_failed{"failed<br/><i>task failed</i>"}:::task
-    s_failed -->|"never_synced"| s_disabled
-    s_failed -->|"retry"| s_backing_off
-    s_succeeded{"succeeded<br/><i>task succeeded</i>"}:::task
-    s_succeeded -->|"ok"| s_waiting
+    s_failed{"Did it ever sync?"}:::task
+    s_failed -->|"no"| s_disabled
+    s_failed -->|"yes"| s_backing_off
+    s_succeeded["succeeded"]:::task
+    s_succeeded --> s_waiting
     s_disabled("disabled"):::wait
     s_disabled -->|"on saved"| s_reset
     s_backing_off("backing_off"):::wait
@@ -84,8 +87,8 @@ flowchart TD
     s_waiting("waiting"):::wait
     s_waiting -->|"on saved"| s_reset
     s_waiting -->|"after 1m"| s_request
-    s_reset{"reset<br/><i>task reset</i>"}:::task
-    s_reset -->|"ok"| s_request
+    s_reset["reset"]:::task
+    s_reset --> s_request
 ```
 
 | Event | What it is |
@@ -114,14 +117,14 @@ flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
     classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
     start((" ")) --> s_send
-    s_send{"send<br/><i>task send_link</i><br/><i>sends email</i>"}:::task
-    s_send -->|"sent"| s_waiting
-    s_send -->|"too_many"| s_given_up
+    s_send{"Were fewer than 3 links sent?<br/><i>sends email</i>"}:::task
+    s_send -->|"no"| s_given_up
+    s_send -->|"yes"| s_waiting
+    s_given_up((("given_up"))):::wait
     s_waiting("waiting"):::wait
     s_waiting -->|"on resend"| s_send
     s_waiting -->|"on verified"| s_verified
     s_waiting -->|"after 24h"| s_expired
-    s_given_up((("given_up"))):::wait
     s_verified((("verified"))):::wait
     s_expired("expired"):::wait
     s_expired -->|"on resend"| s_send
@@ -135,7 +138,7 @@ flowchart TD
 | State | Kind | What it does |
 | --- | --- | --- |
 | `send` | task `send_link` | Send a link, if fewer than 3 were sent |
-| `waiting` | wait | Wait a day for the admin to open the link |
 | `given_up` | end | 3 links were sent and none opened. A control admin must clear the email |
+| `waiting` | wait | Wait a day for the admin to open the link |
 | `verified` | end | The email is the admin's, so the server can send email to it |
 | `expired` | wait | The link no longer works. The admin can ask for a new one |

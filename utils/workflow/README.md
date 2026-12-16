@@ -19,12 +19,16 @@ A workflow has a `name`, a `version`, a `description`, a `start` state, its `eve
 
 | Kind of state | Fields | What it does |
 | --- | --- | --- |
-| Task | `task`, `next`, `effects` | Runs the Go task. The outcome of the task selects the next state in `next`. |
+| Task | `task`, `next`, `effects`, `question` | Runs the Go task. The outcome of the task selects the next state in `next`. |
 | Wait | `on`, `after` or `until`, `then` | Waits for an event in `on`, or for its time. Then it moves to `then`. |
 | End | `end: true` | Does not move again. |
 
 - `after` is a duration, as `5m`. `until` is the name of a Go timer, which gives the time.
 - `effects` are the effects that the task can send, as a push or an email.
+- A task with more than one outcome is a question. It must have a `question` that ends with `?`, as
+  `Is the reading under the alarm's level?`. Each outcome is an answer to the question, as `"yes"` and `"no"`. Put
+  quotes around `yes` and `no`, or YAML reads them as true and false.
+- A task with one outcome is an action. It has no `question`.
 - Each name is snake case.
 
 `Parse` refuses a YAML that cannot run. Examples are an unknown field, a move to a state that does not exist, an

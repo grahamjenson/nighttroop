@@ -31,13 +31,13 @@ func story[C any](t *testing.T, m *workflow.Machine[C], c C, inputs ...workflow.
 	t.Helper()
 	start, rec, err := m.Start(c, 0)
 	require.NoError(t, err)
-	s, lines, effects := start, workflow.Explain(rec), names(rec)
+	s, lines, effects := start, m.Definition.Explain(rec), names(rec)
 	var states []string
 	var records []workflow.Record
 	for _, in := range inputs {
 		s, rec, err = m.Step(s, in)
 		require.NoError(t, err)
-		states, lines, effects = append(states, s.State), append(lines, workflow.Explain(rec)...), append(effects, names(rec)...)
+		states, lines, effects = append(states, s.State), append(lines, m.Definition.Explain(rec)...), append(effects, names(rec)...)
 		records = append(records, rec)
 	}
 	stored, err := json.Marshal(records)
@@ -80,33 +80,34 @@ func TestAlarm(t *testing.T) {
 	assert.Equal(t, []string{
 		"1970-01-01 00:00:00: the start moved to watching, as the workflow started",
 		"1970-01-01 00:01:00: watching moved to check, as the event reading",
-		"1970-01-01 00:01:00: check moved to watching, as the outcome in_range: 90 mg/dL is not under 70",
+		"1970-01-01 00:01:00: check moved to watching, as the answer to \"Is the reading under the alarm's level?\" is no: 90 mg/dL is not under 70",
 		"1970-01-01 00:05:00: watching moved to check, as the event reading",
-		"1970-01-01 00:05:00: check moved to alert, as the outcome low: 65 mg/dL is under 70",
-		"1970-01-01 00:05:00: alert moved to alarming, as the outcome alerted: push 1",
+		"1970-01-01 00:05:00: check moved to alert, as the answer to \"Is the reading under the alarm's level?\" is yes: 65 mg/dL is under 70",
+		"1970-01-01 00:05:00: alert moved to alarming, as the answer to \"Did 3 pushes have no answer?\" is no: push 1",
 		"1970-01-01 00:05:00: sent push (3.0)",
 		"1970-01-01 00:10:00: alarming moved to alert, as its wait ended",
-		"1970-01-01 00:10:00: alert moved to alarming, as the outcome alerted: push 2",
+		"1970-01-01 00:10:00: alert moved to alarming, as the answer to \"Did 3 pushes have no answer?\" is no: push 2",
 		"1970-01-01 00:10:00: sent push (4.0)",
 		"1970-01-01 00:15:00: alarming moved to alert, as its wait ended",
-		"1970-01-01 00:15:00: alert moved to alarming, as the outcome alerted: push 3",
+		"1970-01-01 00:15:00: alert moved to alarming, as the answer to \"Did 3 pushes have no answer?\" is no: push 3",
 		"1970-01-01 00:15:00: sent push (5.0)",
 		"1970-01-01 00:20:00: alarming moved to alert, as its wait ended",
-		"1970-01-01 00:20:00: alert moved to escalated, as the outcome escalated: push 4, and 3 had no answer",
+		"1970-01-01 00:20:00: alert moved to escalated, as the answer to \"Did 3 pushes have no answer?\" is yes: push 4, and 3 had no answer",
 		"1970-01-01 00:20:00: sent push (6.0)",
 		"1970-01-01 00:20:00: sent push_followers (6.1)",
 		"1970-01-01 00:21:00: escalated moved to recheck, as the event reading",
-		"1970-01-01 00:21:00: recheck moved to escalated, as the outcome still_low_escalated: 60 mg/dL is still under 70",
+		"1970-01-01 00:21:00: recheck moved to no_answer, as the answer to \"Is the reading still under the alarm's level?\" is yes: 60 mg/dL is still under 70",
+		"1970-01-01 00:21:00: no_answer moved to escalated, as the answer to \"Did 3 pushes have no answer?\" is yes: 4 pushes had no answer",
 		"1970-01-01 00:22:00: escalated moved to snooze, as the event ack",
-		"1970-01-01 00:22:00: snooze moved to snoozed, as the outcome snoozed: the ack snoozes it for 30m0s",
+		"1970-01-01 00:22:00: snooze moved to snoozed, as it is done: the ack snoozes it for 30m0s",
 		"1970-01-01 00:30:00: The event reading did not move snoozed",
 		"1970-01-01 00:52:00: snoozed moved to watching, as its wait ended",
 		"1970-01-01 00:55:00: watching moved to check, as the event reading",
-		"1970-01-01 00:55:00: check moved to alert, as the outcome low: 66 mg/dL is under 70",
-		"1970-01-01 00:55:00: alert moved to alarming, as the outcome alerted: push 1",
+		"1970-01-01 00:55:00: check moved to alert, as the answer to \"Is the reading under the alarm's level?\" is yes: 66 mg/dL is under 70",
+		"1970-01-01 00:55:00: alert moved to alarming, as the answer to \"Did 3 pushes have no answer?\" is no: push 1",
 		"1970-01-01 00:55:00: sent push (10.0)",
 		"1970-01-01 00:57:00: alarming moved to recheck, as the event reading",
-		"1970-01-01 00:57:00: recheck moved to watching, as the outcome cleared: 80 mg/dL is not under 70",
+		"1970-01-01 00:57:00: recheck moved to watching, as the answer to \"Is the reading still under the alarm's level?\" is no: 80 mg/dL is not under 70",
 		"1970-01-01 00:57:00: sent push (11.0)",
 	}, lines)
 }
@@ -169,26 +170,26 @@ func TestConnector(t *testing.T) {
 	assert.Equal(t, []string{"disabled", "fetching", "waiting", "fetching", "backing_off", "fetching", "waiting"}, states)
 	assert.Equal(t, []string{
 		"1970-01-01 00:00:00: the start moved to request, as the workflow started",
-		"1970-01-01 00:00:00: request moved to fetching, as the outcome requested",
+		"1970-01-01 00:00:00: request moved to fetching, as it is done",
 		"1970-01-01 00:00:00: sent fetch (1.0)",
 		"1970-01-01 00:00:00: fetching moved to failed, as the event sync_failed",
-		"1970-01-01 00:00:00: failed moved to disabled, as the outcome never_synced: 401 Unauthorized, and it never synced",
+		"1970-01-01 00:00:00: failed moved to disabled, as the answer to \"Did it ever sync?\" is no: 401 Unauthorized, and it never synced",
 		"1970-01-01 00:09:00: disabled moved to reset, as the event saved",
-		"1970-01-01 00:09:00: reset moved to request, as the outcome ok: the credentials were saved",
-		"1970-01-01 00:09:00: request moved to fetching, as the outcome requested",
+		"1970-01-01 00:09:00: reset moved to request, as it is done: the credentials were saved",
+		"1970-01-01 00:09:00: request moved to fetching, as it is done",
 		"1970-01-01 00:09:00: sent fetch (3.0)",
 		"1970-01-01 00:10:00: fetching moved to succeeded, as the event synced",
-		"1970-01-01 00:10:00: succeeded moved to waiting, as the outcome ok: it added 288 records",
+		"1970-01-01 00:10:00: succeeded moved to waiting, as it is done: it added 288 records",
 		"1970-01-01 00:11:00: waiting moved to request, as its wait ended",
-		"1970-01-01 00:11:00: request moved to fetching, as the outcome requested",
+		"1970-01-01 00:11:00: request moved to fetching, as it is done",
 		"1970-01-01 00:11:00: sent fetch (5.0)",
 		"1970-01-01 00:14:00: fetching moved to failed, as its wait ended",
-		"1970-01-01 00:14:00: failed moved to backing_off, as the outcome retry: no answer in 2 minutes, 1 in a row, so it waits 2m0s",
+		"1970-01-01 00:14:00: failed moved to backing_off, as the answer to \"Did it ever sync?\" is yes: no answer in 2 minutes, 1 in a row, so it waits 2m0s",
 		"1970-01-01 00:16:00: backing_off moved to request, as its wait ended",
-		"1970-01-01 00:16:00: request moved to fetching, as the outcome requested",
+		"1970-01-01 00:16:00: request moved to fetching, as it is done",
 		"1970-01-01 00:16:00: sent fetch (7.0)",
 		"1970-01-01 00:16:00: fetching moved to succeeded, as the event synced",
-		"1970-01-01 00:16:00: succeeded moved to waiting, as the outcome ok: it added 5 records",
+		"1970-01-01 00:16:00: succeeded moved to waiting, as it is done: it added 5 records",
 	}, lines)
 }
 
@@ -206,5 +207,5 @@ func TestEmail(t *testing.T) {
 	states, lines, effects := story(t, m, examples.Email{}, event(1, "resend", ""), event(2, "resend", ""), event(3, "resend", ""), event(4, "verified", ""))
 	assert.Equal(t, []string{"waiting", "waiting", "given_up", "given_up"}, states)
 	assert.Equal(t, []string{"email", "email", "email"}, effects)
-	assert.Contains(t, lines, "1970-01-01 00:03:00: send moved to given_up, as the outcome too_many: 3 links were sent")
+	assert.Contains(t, lines, "1970-01-01 00:03:00: send moved to given_up, as the answer to \"Were fewer than 3 links sent?\" is no: 3 links were sent")
 }

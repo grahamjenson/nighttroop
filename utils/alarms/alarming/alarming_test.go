@@ -49,7 +49,7 @@ func (r *run) event(name string, payload any, at int64) []alarming.Push {
 	if r.s == nil {
 		start, rec, err := r.m.Start(alarming.Alarming{}, at)
 		require.NoError(r.t, err)
-		r.start, r.s, r.records, r.lines = start, &start, nil, append(r.lines, workflow.Explain(rec)...)
+		r.start, r.s, r.records, r.lines = start, &start, nil, append(r.lines, r.m.Definition.Explain(rec)...)
 	}
 	packed, err := json.Marshal(payload)
 	require.NoError(r.t, err)
@@ -73,7 +73,7 @@ func (r *run) step(in workflow.Input) []alarming.Push {
 	context, err := json.Marshal(next.Context)
 	require.NoError(r.t, err)
 	require.LessOrEqual(r.t, len(context), 16384, "the context fits its column")
-	r.s, r.records, r.lines = &next, append(r.records, rec), append(r.lines, workflow.Explain(rec)...)
+	r.s, r.records, r.lines = &next, append(r.records, rec), append(r.lines, r.m.Definition.Explain(rec)...)
 	var pushes []alarming.Push
 	for _, effect := range rec.Effects {
 		var push alarming.Push
@@ -263,30 +263,43 @@ func TestAlarmingOfAnUrgentLow(t *testing.T) {
 	assert.Equal(t, []string{
 		"1970-01-01 00:01:00: the start moved to starting, as the workflow started",
 		"1970-01-01 00:01:00: starting moved to check, as the event check",
-		"1970-01-01 00:01:00: check moved to alert, as the outcome push: urgent_low inactive to alerting by rule",
-		"1970-01-01 00:01:00: alert moved to alarming, as the outcome alarming: urgent_low started",
+		"1970-01-01 00:01:00: check moved to alert, as the answer to \"Did an alarm start, repeat or clear?\" is yes: urgent_low inactive to alerting by rule",
+		"1970-01-01 00:01:00: alert moved to any_alerting, as it is done: urgent_low started",
+		"1970-01-01 00:01:00: any_alerting moved to alarming, as the answer to \"Does an alarm alert?\" is yes: urgent_low alerts",
 		"1970-01-01 00:01:00: sent push (2.0)",
 		"1970-01-01 00:03:00: alarming moved to check, as the event check",
-		"1970-01-01 00:03:00: check moved to alarming, as the outcome alarming",
+		"1970-01-01 00:03:00: check moved to any_alerting, as the answer to \"Did an alarm start, repeat or clear?\" is no",
+		"1970-01-01 00:03:00: any_alerting moved to alarming, as the answer to \"Does an alarm alert?\" is yes: urgent_low alerts",
 		"1970-01-01 00:06:00: alarming moved to check, as its wait ended",
-		"1970-01-01 00:06:00: check moved to alert, as the outcome push: urgent_low alerting to alerting by repeat",
-		"1970-01-01 00:06:00: alert moved to alarming, as the outcome alarming: urgent_low repeated",
+		"1970-01-01 00:06:00: check moved to alert, as the answer to \"Did an alarm start, repeat or clear?\" is yes: urgent_low alerting to alerting by repeat",
+		"1970-01-01 00:06:00: alert moved to any_alerting, as it is done: urgent_low repeated",
+		"1970-01-01 00:06:00: any_alerting moved to alarming, as the answer to \"Does an alarm alert?\" is yes: urgent_low alerts",
 		"1970-01-01 00:06:00: alarming moved to check, as the event check",
-		"1970-01-01 00:06:00: check moved to alarming, as the outcome alarming",
+		"1970-01-01 00:06:00: check moved to any_alerting, as the answer to \"Did an alarm start, repeat or clear?\" is no",
+		"1970-01-01 00:06:00: any_alerting moved to alarming, as the answer to \"Does an alarm alert?\" is yes: urgent_low alerts",
 		"1970-01-01 00:06:00: sent push (4.0)",
 		"1970-01-01 00:07:00: alarming moved to snooze, as the event snooze",
-		"1970-01-01 00:07:00: snooze moved to snoozing, as the outcome snoozing: the urgent_low snooze by site, urgent_low alerting to snoozed by snooze",
+		"1970-01-01 00:07:00: snooze moved to check, as it is done: the urgent_low snooze by site",
+		"1970-01-01 00:07:00: check moved to any_alerting, as the answer to \"Did an alarm start, repeat or clear?\" is no: urgent_low alerting to snoozed by snooze",
+		"1970-01-01 00:07:00: any_alerting moved to any_snoozed, as the answer to \"Does an alarm alert?\" is no",
+		"1970-01-01 00:07:00: any_snoozed moved to snoozing, as the answer to \"Is an alarm active or snoozed?\" is yes: urgent_low is snoozed",
 		"1970-01-01 00:08:00: snoozing moved to check, as the event check",
-		"1970-01-01 00:08:00: check moved to snoozing, as the outcome snoozing",
+		"1970-01-01 00:08:00: check moved to any_alerting, as the answer to \"Did an alarm start, repeat or clear?\" is no",
+		"1970-01-01 00:08:00: any_alerting moved to any_snoozed, as the answer to \"Does an alarm alert?\" is no",
+		"1970-01-01 00:08:00: any_snoozed moved to snoozing, as the answer to \"Is an alarm active or snoozed?\" is yes: urgent_low is snoozed",
 		"1970-01-01 00:38:00: snoozing moved to check, as its wait ended",
-		"1970-01-01 00:38:00: check moved to alert, as the outcome push: the urgent_low snooze expired, urgent_low snoozed to alerting by snooze",
-		"1970-01-01 00:38:00: alert moved to alarming, as the outcome alarming: urgent_low repeated",
+		"1970-01-01 00:38:00: check moved to alert, as the answer to \"Did an alarm start, repeat or clear?\" is yes: the urgent_low snooze expired, urgent_low snoozed to alerting by snooze",
+		"1970-01-01 00:38:00: alert moved to any_alerting, as it is done: urgent_low repeated",
+		"1970-01-01 00:38:00: any_alerting moved to alarming, as the answer to \"Does an alarm alert?\" is yes: urgent_low alerts",
 		"1970-01-01 00:38:00: alarming moved to check, as the event check",
-		"1970-01-01 00:38:00: check moved to alarming, as the outcome alarming",
+		"1970-01-01 00:38:00: check moved to any_alerting, as the answer to \"Did an alarm start, repeat or clear?\" is no",
+		"1970-01-01 00:38:00: any_alerting moved to alarming, as the answer to \"Does an alarm alert?\" is yes: urgent_low alerts",
 		"1970-01-01 00:38:00: sent push (7.0)",
 		"1970-01-01 00:40:00: alarming moved to check, as the event check",
-		"1970-01-01 00:40:00: check moved to alert, as the outcome push: urgent_low alerting to inactive by rule",
-		"1970-01-01 00:40:00: alert moved to over, as the outcome over: urgent_low cleared",
+		"1970-01-01 00:40:00: check moved to alert, as the answer to \"Did an alarm start, repeat or clear?\" is yes: urgent_low alerting to inactive by rule",
+		"1970-01-01 00:40:00: alert moved to any_alerting, as it is done: urgent_low cleared",
+		"1970-01-01 00:40:00: any_alerting moved to any_snoozed, as the answer to \"Does an alarm alert?\" is no",
+		"1970-01-01 00:40:00: any_snoozed moved to over, as the answer to \"Is an alarm active or snoozed?\" is no",
 		"1970-01-01 00:40:00: sent push (8.0)",
 	}, r.lines)
 	last := r.records[len(r.records)-1].Effects[0]

@@ -30,10 +30,11 @@ states:
       ok: waiting
   failed:
     description: Count the failure. Disable a connector that never synced, or wait twice as long as the last time
+    question: Did it ever sync?
     task: failed
     next:
-      never_synced: disabled
-      retry: backing_off
+      "yes": backing_off
+      "no": disabled
   waiting:
     description: Wait a minute for the next sync
     on:

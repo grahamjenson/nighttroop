@@ -10,11 +10,12 @@ events:
 states:
   send:
     description: Send a link, if fewer than 3 were sent
+    question: Were fewer than 3 links sent?
     task: send_link
     effects: [email]
     next:
-      sent: waiting
-      too_many: given_up
+      "yes": waiting
+      "no": given_up
   waiting:
     description: Wait a day for the admin to open the link
     on:

@@ -18,22 +18,35 @@ states:
   check:
     description: >
       End each snooze that expired, or that an urgent alarm of its side wakes. Then move each alarm, the louder
-      first: an alarm whose rule is true alerts, unless it is snoozed or a louder alarm is active. A wait that ended
-      uses the rules of the last check
+      first: an alarm whose rule is true alerts, unless it is snoozed or a louder alarm is active. A wait that ended,
+      or a snooze, uses the rules of the last check
+    question: Did an alarm start, repeat or clear?
     task: check
     next:
-      push: alert
-      alarming: alarming
-      snoozing: snoozing
-      over: over
+      "yes": alert
+      "no": any_alerting
   alert:
     description: Push each alarm that started, that repeats, or that cleared
     task: alert
     effects: [push]
     next:
-      alarming: alarming
-      snoozing: snoozing
-      over: over
+      pushed: any_alerting
+  any_alerting:
+    description: An alarm that alerts is one whose rule is true that nothing stops, so its person hears it
+    question: Does an alarm alert?
+    task: any_alerting
+    next:
+      "yes": alarming
+      "no": any_snoozed
+  any_snoozed:
+    description: >
+      An active alarm that does not alert is snoozed, or is quiet as a louder alarm is snoozed. A snooze can also
+      be open on an alarm that is not active
+    question: Is an alarm active or snoozed?
+    task: any_snoozed
+    next:
+      "yes": snoozing
+      "no": over
   alarming:
     description: An alarm alerts, and the person hears it. Wait for the next check or snooze, or for its repeat
     on:
@@ -49,13 +62,10 @@ states:
     until: snooze_end
     then: check
   snooze:
-    description: Snooze the alarms asked, then move them. A Nightscout ack snoozes only the alarms that alert
+    description: Snooze the alarms asked. A Nightscout ack snoozes only the alarms that alert
     task: snooze
     next:
-      push: alert
-      alarming: alarming
-      snoozing: snoozing
-      over: over
+      snoozed: check
   over:
     description: No alarm is active and no alarm is snoozed
     end: true

@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -96,12 +97,13 @@ func Opens(c Check) bool {
 // Machine is the alarming workflow with its tasks and timers
 func Machine() (*workflow.Machine[Alarming], error) {
 	return workflow.Load(yml, workflow.Funcs[Alarming]{
-		Tasks:  map[string]workflow.Task[Alarming]{"check": check, "alert": alert, "snooze": snooze},
+		Tasks: map[string]workflow.Task[Alarming]{"check": check, "alert": alert, "snooze": snooze,
+			"any_alerting": anyAlerting, "any_snoozed": anySnoozed},
 		Timers: map[string]workflow.Timer[Alarming]{"repeat": repeat, "snooze_end": snoozeEnd},
 	})
 }
 
-// check moves the machines by a check or, when a wait ended, by the last check
+// check moves the machines by a check or, after a snooze or a wait that ended, by the last check
 func check(a *Alarming, in workflow.Input) (workflow.Result, error) {
 	if in.Event == "check" {
 		var c Check
@@ -110,10 +112,10 @@ func check(a *Alarming, in workflow.Input) (workflow.Result, error) {
 		}
 		a.Last = c
 	}
-	return a.step(in.At, nil)
+	return a.step(in.At)
 }
 
-// snooze snoozes the alarms of a snooze, as utils/alarms does, then moves the machines by the last check
+// snooze snoozes the alarms of a snooze, as utils/alarms does. The check after it moves the machines.
 func snooze(a *Alarming, in workflow.Input) (workflow.Result, error) {
 	var s Snooze
 	if err := json.Unmarshal(in.Payload, &s); err != nil {
@@ -135,7 +137,10 @@ func snooze(a *Alarming, in workflow.Input) (workflow.Result, error) {
 		a.move(t, true, string(tr.To), tr.Reason, tr.At, tr.Until, nil)
 		snoozed = append(snoozed, fmt.Sprintf("the %s snooze by %s", t, s.Reason))
 	}
-	return a.step(in.At, snoozed)
+	if len(snoozed) == 0 {
+		return workflow.Result{Outcome: "snoozed", Reason: "it snoozes no alarm"}, nil
+	}
+	return workflow.Result{Outcome: "snoozed", Reason: strings.Join(snoozed, ", ")}, nil
 }
 
 // alert sends the pushes that the step found. Each expires as docs/alarms.md says.
@@ -151,12 +156,13 @@ func alert(a *Alarming, _ workflow.Input) (workflow.Result, error) {
 		pushed = append(pushed, fmt.Sprintf("%s %s", push.Type, push.Kind))
 	}
 	a.Pushes = nil
-	return workflow.Result{Outcome: a.state(), Reason: strings.Join(pushed, ", "), Sends: sends}, nil
+	return workflow.Result{Outcome: "pushed", Reason: strings.Join(pushed, ", "), Sends: sends}, nil
 }
 
-// step moves the machines at a time by the last check, as utils/alarms does, keeps the period of each transition, and
-// is push when a notification is to send, else the state the identity is in. changes are what moved before it.
-func (a *Alarming) step(at int64, changes []string) (workflow.Result, error) {
+// step moves the machines at a time by the last check, as utils/alarms does, and keeps the period of each transition.
+// It is yes when a notification is to send.
+func (a *Alarming) step(at int64) (workflow.Result, error) {
+	var changes []string
 	c := a.Last
 	input := alarms.Input{Active: map[alarms.Type]bool{}, Now: at, WakeUrgent: c.WakeUrgent, Silent: c.Silent, Held: c.Held}
 	for _, alarm := range alarms.Every(settings.SettingsValues{}) {
@@ -183,9 +189,9 @@ func (a *Alarming) step(at int64, changes []string) (workflow.Result, error) {
 	for _, n := range r.Notifications {
 		a.Pushes = append(a.Pushes, Push{Type: n.Type, Kind: n.Kind, At: n.At})
 	}
-	outcome := a.state()
+	outcome := "no"
 	if len(a.Pushes) > 0 {
-		outcome = "push"
+		outcome = "yes"
 	}
 	return workflow.Result{Outcome: outcome, Reason: strings.Join(changes, ", ")}, nil
 }
@@ -238,23 +244,30 @@ func (a *Alarming) move(t alarms.Type, isSnooze bool, to string, reason alarms.R
 	}
 }
 
-// state is the state of the identity: alarming when an alarm alerts, snoozing when an alarm is active or snoozed but
-// none alerts, as a quiet alarm's louder alarm is snoozed, and over when no alarm is active and no alarm is snoozed.
-// A new alarming workflow starts as the machines' zero state: an alarm that starts from inactive always pushes, so it
-// needs no time from the one before.
-func (a *Alarming) state() string {
-	state := "over"
-	for _, m := range a.Machines.Alarms {
-		if m.State == alarms.Alerting {
-			return "alarming"
-		} else if m.State != alarms.Inactive {
-			state = "snoozing"
+// anyAlerting is whether an alarm alerts
+func anyAlerting(a *Alarming, _ workflow.Input) (workflow.Result, error) {
+	for _, t := range slices.Sorted(maps.Keys(a.Machines.Alarms)) {
+		if a.Machines.Alarms[t].State == alarms.Alerting {
+			return workflow.Result{Outcome: "yes", Reason: fmt.Sprintf("%s alerts", t)}, nil
 		}
 	}
-	for _, s := range a.Machines.Snoozes {
-		if s.State == alarms.Asleep {
-			state = "snoozing"
+	return workflow.Result{Outcome: "no"}, nil
+}
+
+// anySnoozed is whether an alarm is active or snoozed, when none alerts: an alarm that is snoozed, or quiet as a louder
+// alarm is snoozed, or a snooze still open. When no alarm is active or snoozed the workflow ends. A new alarming
+// workflow starts as the machines' zero state: an alarm that starts from inactive always pushes, so it needs no time
+// from the one before.
+func anySnoozed(a *Alarming, _ workflow.Input) (workflow.Result, error) {
+	for _, t := range slices.Sorted(maps.Keys(a.Machines.Alarms)) {
+		if m := a.Machines.Alarms[t]; m.State != alarms.Inactive {
+			return workflow.Result{Outcome: "yes", Reason: fmt.Sprintf("%s is %s", t, m.State)}, nil
 		}
 	}
-	return state
+	for _, t := range slices.Sorted(maps.Keys(a.Machines.Snoozes)) {
+		if a.Machines.Snoozes[t].State == alarms.Asleep {
+			return workflow.Result{Outcome: "yes", Reason: fmt.Sprintf("the %s snooze is open", t)}, nil
+		}
+	}
+	return workflow.Result{Outcome: "no"}, nil
 }

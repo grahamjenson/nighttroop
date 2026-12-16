@@ -344,17 +344,21 @@ does not use it yet.
 | State | Kind | What it does |
 |---|---|---|
 | `starting` | wait | The workflow started. It waits for the check or the snooze that started it. |
-| `check` | task | It ends the snoozes that expired or that an urgent alarm wakes, then moves each alarm by its rule. |
-| `alert` | task | It pushes each alarm that started, that repeats, or that cleared. |
+| `check` | question | It ends the snoozes that expired or that an urgent alarm wakes, then moves each alarm by its rule. It asks "Did an alarm start, repeat or clear?" |
+| `alert` | action | It pushes each alarm that started, that repeats, or that cleared. |
+| `any_alerting` | question | It asks "Does an alarm alert?" |
+| `any_snoozed` | question | It asks "Is an alarm active or snoozed?" |
 | `alarming` | wait | An alarm alerts. It waits for a check, a snooze, or the next repeat. |
 | `snoozing` | wait | No alarm alerts, and an alarm is snoozed. It waits for a check, a snooze, or the end of a snooze. |
-| `snooze` | task | It snoozes the alarms asked, then moves the alarms. |
+| `snooze` | action | It snoozes the alarms asked. Then `check` moves the alarms. |
 | `over` | end | No alarm is active and no alarm is snoozed. |
 
+- A question is a task with more than one outcome. Each outcome is an answer, `yes` or `no`. An action is a task
+  with one outcome.
 - An alarming workflow starts when an alarm becomes active (`alarming.Opens`), or when the identity snoozes an alarm.
 - If no alarm alerts, an active alarm is snoozed or quiet. A quiet alarm has a louder alarm that alerts or is
   snoozed. Thus `alarming`, `snoozing` and `over` are all the states of an identity.
-- When the wait of `alarming` or `snoozing` ends, `check` uses the rules of the last check.
+- After `snooze`, and when the wait of `alarming` or `snoozing` ends, `check` uses the rules of the last check.
 - The next alarming workflow starts with no machines. An alarm that starts from `inactive` always pushes `started`.
   Thus it needs nothing from the workflow before it.
 - Its context has the alarm machines, the snooze machines, the last check and the periods of each machine. A page

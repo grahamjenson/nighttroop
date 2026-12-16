@@ -15,18 +15,20 @@ states:
     on:
       reading: check
   check:
-    description: Is the reading under the alarm's level?
+    description: Keep the reading, and start a low period if it is under the alarm's level
+    question: Is the reading under the alarm's level?
     task: check
     next:
-      low: alert
-      in_range: watching
+      "yes": alert
+      "no": watching
   alert:
     description: Push the alarm, and push to the followers too after 3 pushes with no answer
+    question: Did 3 pushes have no answer?
     task: alert
     effects: [push, push_followers]
     next:
-      alerted: alarming
-      escalated: escalated
+      "yes": escalated
+      "no": alarming
   alarming:
     description: The person was pushed, and the alarm waits for an answer or the next reading
     on:
@@ -44,13 +46,20 @@ states:
     after: 5m
     then: alert
   recheck:
-    description: Is the reading still under the alarm's level? If it is not, push that the alarm cleared
+    description: Keep the reading. If it is not under the alarm's level, push that the alarm cleared
+    question: Is the reading still under the alarm's level?
     task: recheck
     effects: [push]
     next:
-      still_low: alarming
-      still_low_escalated: escalated
-      cleared: watching
+      "yes": no_answer
+      "no": watching
+  no_answer:
+    description: The alarm is still low, so it waits as it did before the reading
+    question: Did 3 pushes have no answer?
+    task: no_answer
+    next:
+      "yes": escalated
+      "no": alarming
   snooze:
     description: Snooze the alarm for the minutes asked, or 30 for an ack
     task: snooze
