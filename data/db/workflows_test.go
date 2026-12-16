@@ -287,7 +287,7 @@ func TestAddWorkflowEventOrStart(t *testing.T) {
 	require.NoError(t, err)
 	row, err := w.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: id})
 	require.NoError(t, err)
-	assert.Equal(t, "open", row.State, "the low is snoozed")
+	assert.Equal(t, "snoozing", row.State, "the low is snoozed")
 
 	require.NoError(t, db.AddWorkflowEvent(ctx, w, id, "check", json.RawMessage(`{"on": ["low"], "active": []}`), 11*workflowMinute))
 	_, err = db.StepWorkflow(ctx, w, m, id, 11*workflowMinute)

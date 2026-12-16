@@ -341,13 +341,26 @@ A Nightscout client shows one alarm. Thus, when an urgent alarm clears and the a
 `utils/alarms/alarming` is the alarms of one identity as a workflow (`utils/workflow`), in the workflow DB. The checker
 does not use it yet.
 
+| State | Kind | What it does |
+|---|---|---|
+| `starting` | wait | The workflow started. It waits for the check or the snooze that started it. |
+| `check` | task | It ends the snoozes that expired or that an urgent alarm wakes, then moves each alarm by its rule. |
+| `alert` | task | It pushes each alarm that started, that repeats, or that cleared. |
+| `alarming` | wait | An alarm alerts. It waits for a check, a snooze, or the next repeat. |
+| `snoozing` | wait | No alarm alerts, and an alarm is snoozed. It waits for a check, a snooze, or the end of a snooze. |
+| `snooze` | task | It snoozes the alarms asked, then moves the alarms. |
+| `over` | end | No alarm is active and no alarm is snoozed. |
+
 - An alarming workflow starts when an alarm becomes active (`alarming.Opens`), or when the identity snoozes an alarm.
-- It ends when no alarm is active and no alarm is snoozed. The next alarming workflow starts with no machines.
-- An alarm that starts from `inactive` always pushes `started`. Thus a new alarming workflow needs nothing from the
-  one before it.
-- Its context has the alarm machines, the snooze machines and the periods of each machine. A page reads the periods.
-- A `check` event steps the machines with `alarms.Step`. A `snooze` event snoozes with `Machines.Snooze`. Thus an
-  alarming workflow pushes as the alarms DB does. A test compares the two with random checks and snoozes.
+- If no alarm alerts, an active alarm is snoozed or quiet. A quiet alarm has a louder alarm that alerts or is
+  snoozed. Thus `alarming`, `snoozing` and `over` are all the states of an identity.
+- When the wait of `alarming` or `snoozing` ends, `check` uses the rules of the last check.
+- The next alarming workflow starts with no machines. An alarm that starts from `inactive` always pushes `started`.
+  Thus it needs nothing from the workflow before it.
+- Its context has the alarm machines, the snooze machines, the last check and the periods of each machine. A page
+  reads the periods. It keeps the newest 30 periods.
+- `check` and `snooze` move the machines with `alarms.Step` and `Machines.Snooze`. Thus an alarming workflow pushes as
+  the alarms DB does. A test compares the two with random checks, snoozes and waits.
 - A Nightscout ack snoozes only the alarms that alert (`only_alerting`).
 - Each push is an effect. It expires as the push does: `RepeatMs` and 2 minutes, or 1 hour for `cleared`.
 - A snooze or a check of an identity with no open alarming workflow uses `db.AddWorkflowEventOrStart`. It starts one
