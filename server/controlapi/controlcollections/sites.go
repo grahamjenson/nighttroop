@@ -90,13 +90,13 @@ func (s *SitesCollection) UpdateRow(ctx context.Context, controlContext *httputi
 	return s.GetRow(ctx, oldModel.ID, controlContext)
 }
 
+// disable stops serving a live site, by the site's workflow (db.MoveSite)
 func (s *SitesCollection) disable(ctx context.Context, controlContext *httputils.ControlContext, oldModel *controlmodels.Site) error {
-	result, err := controlContext.ControlDB.Queries.DisableSite(ctx, controldb.DisableSiteParams{ID: oldModel.ID})
-	if err != nil {
-		return err
-	}
-	if rows, _ := result.RowsAffected(); rows == 0 {
+	err := controlContext.ControlDB.MoveSite(ctx, oldModel.ID, "disable", controlContext.IdentityModel.Name)
+	if errors.Is(err, db.ErrSiteNotMoved) {
 		return apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.control.disable_live_only"))
+	} else if err != nil {
+		return err
 	}
 	controlContext.ControlDB.Logs.SiteDisabledEvent(ctx, oldModel.ID, controlContext.IdentityModel.Name)
 	return nil
@@ -104,12 +104,11 @@ func (s *SitesCollection) disable(ctx context.Context, controlContext *httputils
 
 // enable serves a disabled site again; its DB is still here, so nothing else is needed
 func (s *SitesCollection) enable(ctx context.Context, controlContext *httputils.ControlContext, oldModel *controlmodels.Site) error {
-	result, err := controlContext.ControlDB.Queries.EnableSite(ctx, controldb.EnableSiteParams{ID: oldModel.ID})
-	if err != nil {
-		return err
-	}
-	if rows, _ := result.RowsAffected(); rows == 0 {
+	err := controlContext.ControlDB.MoveSite(ctx, oldModel.ID, "enable", controlContext.IdentityModel.Name)
+	if errors.Is(err, db.ErrSiteNotMoved) {
 		return apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.control.enable_disabled_only"))
+	} else if err != nil {
+		return err
 	}
 	controlContext.ControlDB.Logs.SiteEnabledEvent(ctx, oldModel.ID, controlContext.IdentityModel.Name)
 	return nil
@@ -126,7 +125,7 @@ func (s *SitesCollection) archive(ctx context.Context, controlContext *httputils
 		return apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.control.archive_needs_s3"))
 	}
 	started := time.Now()
-	if err := controlContext.ControlDB.ArchiveSite(ctx, oldModel.ID, s3utils.NewS3Client(config).UploadFilesToS3); err != nil {
+	if err := controlContext.ControlDB.MoveSite(ctx, oldModel.ID, "archive", controlContext.IdentityModel.Name); err != nil {
 		return err
 	}
 	controlContext.ControlDB.Logs.SiteArchivedEvent(ctx, oldModel.ID, controlContext.IdentityModel.Name, started)

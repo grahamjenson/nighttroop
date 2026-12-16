@@ -324,7 +324,7 @@ func TestDeleteUnusedSitesForgetsThePushCredentialsTokens(t *testing.T) {
 	jobs := backup_sites.SetupBackupSiteJob(controlDB, cfg, &s3utils.S3Client{ServerConfig: cfg})
 	jobs.DeleteAfterInactivity = -time.Minute
 	forgotten := []int64{}
-	jobs.Forget = func(credentialID int64) { forgotten = append(forgotten, credentialID) }
+	controlDB.SiteEffects.Forget = func(credentialID int64) { forgotten = append(forgotten, credentialID) }
 
 	require.NoError(t, jobs.DeleteUnusedSites(ctx))
 

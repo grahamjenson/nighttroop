@@ -194,19 +194,21 @@ func (q *Queries) DeleteOldWorkflows(ctx context.Context, arg DeleteOldWorkflows
 }
 
 const deleteSiteWorkflows = `-- name: DeleteSiteWorkflows :exec
-DELETE FROM workflows WHERE site_id = ?1
-    AND (CAST(?2 AS INTEGER) IS NULL OR identity_id = ?2)
+DELETE FROM workflows WHERE site_id = ?1 AND kind <> CAST(?2 AS TEXT)
+    AND (CAST(?3 AS INTEGER) IS NULL OR identity_id = ?3)
 `
 
 type DeleteSiteWorkflowsParams struct {
 	SiteID     string
+	Keep       string
 	IdentityID *int64
 }
 
 // Every workflow of a site that is deleted or, with IdentityID, of one of its identities that is deleted, with their
-// records, events and effects
+// records, events and effects, but those of the kind Keep: the site's own workflow, whose effect deletes the site, ends
+// in its deleted state and is deleted 90 days later
 func (q *Queries) DeleteSiteWorkflows(ctx context.Context, arg DeleteSiteWorkflowsParams) error {
-	_, err := q.exec(ctx, q.deleteSiteWorkflowsStmt, deleteSiteWorkflows, arg.SiteID, arg.IdentityID)
+	_, err := q.exec(ctx, q.deleteSiteWorkflowsStmt, deleteSiteWorkflows, arg.SiteID, arg.Keep, arg.IdentityID)
 	return err
 }
 

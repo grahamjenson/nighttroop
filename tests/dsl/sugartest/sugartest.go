@@ -216,8 +216,7 @@ func (r *runner) step(command, rest string) error {
 		return nil
 	case "DISABLE":
 		if rest == "site" {
-			_, err := r.control.DisableSite(r.t.Context(), controldb.DisableSiteParams{ID: r.siteID()})
-			return err
+			return r.db.MoveSite(r.t.Context(), r.siteID(), "disable", "test")
 		}
 		identity, err := r.identity(rest)
 		if err != nil {

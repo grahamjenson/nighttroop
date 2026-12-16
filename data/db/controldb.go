@@ -22,6 +22,8 @@ import (
 	"nighttroop.t1d.nz/utils/aslog"
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/security"
+	"nighttroop.t1d.nz/utils/sitelife"
+	"nighttroop.t1d.nz/utils/workflow"
 )
 
 type ControlDB struct {
@@ -46,6 +48,9 @@ type ControlDB struct {
 	Workflows *workflowdb.DB
 	// WorkflowRunner steps the workflows of each kind added to it, and sends their effects (workflow_runner.go)
 	WorkflowRunner *WorkflowRunner
+	// SiteEffects are what the site workflow's effects use that the server or a test sets (site_workflow.go)
+	SiteEffects SiteEffects
+	siteMachine *workflow.Machine[sitelife.Site]
 	// Live is what the server keeps only while it runs, like each identity's alarms
 	Live *livedb.DB
 
@@ -127,6 +132,10 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 		// Each kind of workflow the server runs is added to it here
 		WorkflowRunner: NewWorkflowRunner(workflows),
 		sites:          openSites{bySubdomain: map[string]*SiteDB{}},
+	}
+
+	if err := controlDB.addSiteWorkflow(); err != nil {
+		return nil, fmt.Errorf("cannot load the site workflow: %w", err)
 	}
 
 	// Without a control admin the server starts in setup, see control_setup.go

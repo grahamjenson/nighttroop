@@ -210,6 +210,12 @@
     1. P4: Show a person the records of their workflow (`workflow.Explain`), so they see why an alarm pushed
     1. P4: A workflow of the server, not of a site, as a control admin's email to verify or a password recovery link,
        cannot be kept: `workflows.site_id` cannot be empty
+    1. P4: Show a control admin the records of a site's workflow (`utils/sitelife`) on the site's page: who disabled,
+       archived or restored it, and why an archive failed
+    1. P4: The site workflow has no wait: a site with no writes for `DISABLE_AFTER_INACTIVITY_DAYS` only gets a badge.
+       Disable it, then archive it, by a wait of the site workflow, if a control admin wants that
+    1. P5: A site that is unavailable (its DB is missing or does not open) is kept in memory, not in the site workflow,
+       and its restores are tried by `KeepRestoringUnavailableSites`
     1. P4: An effect that expires before it is sent gives its workflow no event, so a workflow that waits for it needs
        a wait with `after` too, as the connector example has
 
