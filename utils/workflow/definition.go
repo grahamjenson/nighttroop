@@ -19,12 +19,39 @@ import (
 
 // Definition is a workflow as its YAML writes it: the state it starts in, the events it waits for, and its states
 type Definition struct {
-	Name        string            `yaml:"name"`
-	Version     int               `yaml:"version"` // a change to what a step does is a new version, so old records replay
-	Description string            `yaml:"description"`
-	Start       string            `yaml:"start"`
-	Events      map[string]string `yaml:"events"` // each event a wait state can be moved by, and what it is
-	States      map[string]*State `yaml:"states"`
+	Name        string                `yaml:"name"`
+	Version     int                   `yaml:"version"` // a change to what a step does is a new version, so old records replay
+	Description string                `yaml:"description"`
+	Start       string                `yaml:"start"`
+	Events      map[string]string     `yaml:"events"` // each event a wait state can be moved by, and what it is
+	Effects     map[string]*EffectDef `yaml:"effects"`
+	States      map[string]*State     `yaml:"states"`
+}
+
+// EffectDef is an effect as the YAML declares it: what it does, how many times it is tried, and the events that tell
+// the workflow how it went. A step only records an effect; the runner (data/db) sends it after the step is kept.
+type EffectDef struct {
+	Description string `yaml:"description"`
+	// Tries is how many times it is tried before it fails, 0 for DefaultTries
+	Tries int `yaml:"tries"`
+	// Sent is the event the workflow is given when it is sent, with what the sender gave as its payload
+	Sent string `yaml:"sent"`
+	// Failed is the event the workflow is given when its last try fails, with {"error": why} as its payload
+	Failed string `yaml:"failed"`
+}
+
+// DefaultTries is how many times an effect is tried when its YAML does not say, and MaxTries the most it can say
+const (
+	DefaultTries = 5
+	MaxTries     = 20
+)
+
+// TriesOf is how many times an effect is tried
+func (e *EffectDef) TriesOf() int {
+	if e.Tries == 0 {
+		return DefaultTries
+	}
+	return e.Tries
 }
 
 // State is one state of a workflow. A task state runs its Go task and moves on by the outcome it gives. A wait state
@@ -76,6 +103,11 @@ func (d *Definition) check() error {
 			return fmt.Errorf("event %q is not snake case", event)
 		}
 	}
+	for _, id := range slices.Sorted(maps.Keys(d.Effects)) {
+		if err := d.checkEffect(id, d.Effects[id]); err != nil {
+			return fmt.Errorf("effect %s: %w", id, err)
+		}
+	}
 	for _, id := range slices.Sorted(maps.Keys(d.States)) {
 		if err := d.checkState(id, d.States[id]); err != nil {
 			return fmt.Errorf("state %s: %w", id, err)
@@ -124,8 +156,8 @@ func (d *Definition) checkState(id string, s *State) error {
 		}
 	}
 	for _, effect := range s.Effects {
-		if !name.MatchString(effect) {
-			return fmt.Errorf("effect %q is not snake case", effect)
+		if d.Effects[effect] == nil {
+			return fmt.Errorf("sends %q, which is not one of its effects", effect)
 		}
 	}
 	for _, event := range slices.Sorted(maps.Keys(s.On)) {
@@ -138,6 +170,25 @@ func (d *Definition) checkState(id string, s *State) error {
 			return fmt.Errorf("outcome %q is not snake case", way.by)
 		} else if d.States[way.to] == nil {
 			return fmt.Errorf("moves by %s to %q, which is not a state", way.by, way.to)
+		}
+	}
+	return nil
+}
+
+// checkEffect is an error if an effect's name is not snake case, it is tried less than one time or more than
+// MaxTries, it names an event there is not, or no state sends it
+func (d *Definition) checkEffect(id string, e *EffectDef) error {
+	switch {
+	case e == nil || !name.MatchString(id):
+		return fmt.Errorf("is not snake case, or is empty")
+	case e.Tries < 0 || e.Tries > MaxTries:
+		return fmt.Errorf("is tried %d times, not 1 to %d", e.Tries, MaxTries)
+	case !slices.ContainsFunc(slices.Collect(maps.Values(d.States)), func(s *State) bool { return s != nil && slices.Contains(s.Effects, id) }):
+		return fmt.Errorf("no state sends it")
+	}
+	for _, event := range []string{e.Sent, e.Failed} {
+		if _, ok := d.Events[event]; event != "" && !ok {
+			return fmt.Errorf("gives the event %q, which is not one of its events", event)
 		}
 	}
 	return nil

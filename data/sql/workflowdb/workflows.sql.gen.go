@@ -384,6 +384,57 @@ func (q *Queries) GetWorkflow(ctx context.Context, arg GetWorkflowParams) (*Work
 	return &i, err
 }
 
+const getWorkflowEffect = `-- name: GetWorkflowEffect :one
+SELECT workflow_id, effect_key, name, payload_json, attempts, next_attempt_at, sent_at, result_json, expires_at, occurred_at FROM workflow_effects WHERE workflow_id = ?1 AND effect_key = ?2
+`
+
+type GetWorkflowEffectParams struct {
+	WorkflowID string
+	EffectKey  string
+}
+
+func (q *Queries) GetWorkflowEffect(ctx context.Context, arg GetWorkflowEffectParams) (*WorkflowEffect, error) {
+	row := q.queryRow(ctx, q.getWorkflowEffectStmt, getWorkflowEffect, arg.WorkflowID, arg.EffectKey)
+	var i WorkflowEffect
+	err := row.Scan(
+		&i.WorkflowID,
+		&i.EffectKey,
+		&i.Name,
+		&i.PayloadJson,
+		&i.Attempts,
+		&i.NextAttemptAt,
+		&i.SentAt,
+		&i.ResultJson,
+		&i.ExpiresAt,
+		&i.OccurredAt,
+	)
+	return &i, err
+}
+
+const giveUpWorkflowEffect = `-- name: GiveUpWorkflowEffect :exec
+UPDATE workflow_effects SET expires_at = CAST(?1 AS INTEGER), result_json = ?2,
+    attempts = attempts + 1
+WHERE workflow_id = ?3 AND effect_key = ?4
+`
+
+type GiveUpWorkflowEffectParams struct {
+	At         int64
+	ResultJson *string
+	WorkflowID string
+	EffectKey  string
+}
+
+// An effect whose last try failed: it expires At, so it is not sent, with why it failed
+func (q *Queries) GiveUpWorkflowEffect(ctx context.Context, arg GiveUpWorkflowEffectParams) error {
+	_, err := q.exec(ctx, q.giveUpWorkflowEffectStmt, giveUpWorkflowEffect,
+		arg.At,
+		arg.ResultJson,
+		arg.WorkflowID,
+		arg.EffectKey,
+	)
+	return err
+}
+
 const openWorkflows = `-- name: OpenWorkflows :many
 SELECT id, kind, version, site_id, identity_id, subject, state, context_json, seq, entered_at, wake_at, started_at, updated_at, ended_at FROM workflows WHERE kind = CAST(?1 AS TEXT) AND ended_at IS NULL
 ORDER BY site_id, identity_id, subject LIMIT CAST(?2 AS INTEGER)
@@ -584,6 +635,53 @@ func (q *Queries) StepWorkflow(ctx context.Context, arg StepWorkflowParams) (int
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const workflowDueEffects = `-- name: WorkflowDueEffects :many
+SELECT workflow_id, effect_key, name, payload_json, attempts, next_attempt_at, sent_at, result_json, expires_at, occurred_at FROM workflow_effects WHERE workflow_id = CAST(?1 AS TEXT) AND sent_at IS NULL
+    AND next_attempt_at <= CAST(?2 AS INTEGER)
+    AND (expires_at IS NULL OR expires_at > CAST(?2 AS INTEGER))
+ORDER BY next_attempt_at, effect_key
+`
+
+type WorkflowDueEffectsParams struct {
+	WorkflowID string
+	Now        int64
+}
+
+// A workflow's effects not yet sent whose next attempt is by Now, and that have not expired, soonest first
+func (q *Queries) WorkflowDueEffects(ctx context.Context, arg WorkflowDueEffectsParams) ([]*WorkflowEffect, error) {
+	rows, err := q.query(ctx, q.workflowDueEffectsStmt, workflowDueEffects, arg.WorkflowID, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*WorkflowEffect
+	for rows.Next() {
+		var i WorkflowEffect
+		if err := rows.Scan(
+			&i.WorkflowID,
+			&i.EffectKey,
+			&i.Name,
+			&i.PayloadJson,
+			&i.Attempts,
+			&i.NextAttemptAt,
+			&i.SentAt,
+			&i.ResultJson,
+			&i.ExpiresAt,
+			&i.OccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const workflowEvents = `-- name: WorkflowEvents :many

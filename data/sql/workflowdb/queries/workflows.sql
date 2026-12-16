@@ -84,6 +84,16 @@ SELECT * FROM workflow_effects WHERE sent_at IS NULL AND next_attempt_at <= CAST
     AND (expires_at IS NULL OR expires_at > CAST(sqlc.arg('Now') AS INTEGER))
 ORDER BY next_attempt_at LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
 
+-- name: WorkflowDueEffects :many
+-- A workflow's effects not yet sent whose next attempt is by Now, and that have not expired, soonest first
+SELECT * FROM workflow_effects WHERE workflow_id = CAST(sqlc.arg('WorkflowID') AS TEXT) AND sent_at IS NULL
+    AND next_attempt_at <= CAST(sqlc.arg('Now') AS INTEGER)
+    AND (expires_at IS NULL OR expires_at > CAST(sqlc.arg('Now') AS INTEGER))
+ORDER BY next_attempt_at, effect_key;
+
+-- name: GetWorkflowEffect :one
+SELECT * FROM workflow_effects WHERE workflow_id = sqlc.arg('WorkflowID') AND effect_key = sqlc.arg('EffectKey');
+
 -------
 -- UPDATE
 --------
@@ -103,6 +113,12 @@ WHERE workflow_id = sqlc.arg('WorkflowID') AND effect_key = sqlc.arg('EffectKey'
 -- name: RetryWorkflowEffect :exec
 -- An effect was not sent, and is tried again at NextAttemptAt
 UPDATE workflow_effects SET next_attempt_at = sqlc.arg('NextAttemptAt'), result_json = sqlc.narg('ResultJson'),
+    attempts = attempts + 1
+WHERE workflow_id = sqlc.arg('WorkflowID') AND effect_key = sqlc.arg('EffectKey');
+
+-- name: GiveUpWorkflowEffect :exec
+-- An effect whose last try failed: it expires At, so it is not sent, with why it failed
+UPDATE workflow_effects SET expires_at = CAST(sqlc.arg('At') AS INTEGER), result_json = sqlc.narg('ResultJson'),
     attempts = attempts + 1
 WHERE workflow_id = sqlc.arg('WorkflowID') AND effect_key = sqlc.arg('EffectKey');
 

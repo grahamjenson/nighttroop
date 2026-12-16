@@ -7,6 +7,9 @@ start: send
 events:
   verified: "The admin opened the link"
   resend: "The admin asked for a new link"
+effects:
+  email:
+    description: Email the link to the address
 states:
   send:
     description: Send a link, if fewer than 3 were sent

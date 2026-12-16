@@ -63,6 +63,12 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getWorkflowStmt, err = db.PrepareContext(ctx, getWorkflow); err != nil {
 		return nil, fmt.Errorf("error preparing query GetWorkflow: %w", err)
 	}
+	if q.getWorkflowEffectStmt, err = db.PrepareContext(ctx, getWorkflowEffect); err != nil {
+		return nil, fmt.Errorf("error preparing query GetWorkflowEffect: %w", err)
+	}
+	if q.giveUpWorkflowEffectStmt, err = db.PrepareContext(ctx, giveUpWorkflowEffect); err != nil {
+		return nil, fmt.Errorf("error preparing query GiveUpWorkflowEffect: %w", err)
+	}
 	if q.openWorkflowsStmt, err = db.PrepareContext(ctx, openWorkflows); err != nil {
 		return nil, fmt.Errorf("error preparing query OpenWorkflows: %w", err)
 	}
@@ -77,6 +83,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.stepWorkflowStmt, err = db.PrepareContext(ctx, stepWorkflow); err != nil {
 		return nil, fmt.Errorf("error preparing query StepWorkflow: %w", err)
+	}
+	if q.workflowDueEffectsStmt, err = db.PrepareContext(ctx, workflowDueEffects); err != nil {
+		return nil, fmt.Errorf("error preparing query WorkflowDueEffects: %w", err)
 	}
 	if q.workflowEventsStmt, err = db.PrepareContext(ctx, workflowEvents); err != nil {
 		return nil, fmt.Errorf("error preparing query WorkflowEvents: %w", err)
@@ -154,6 +163,16 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing getWorkflowStmt: %w", cerr)
 		}
 	}
+	if q.getWorkflowEffectStmt != nil {
+		if cerr := q.getWorkflowEffectStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getWorkflowEffectStmt: %w", cerr)
+		}
+	}
+	if q.giveUpWorkflowEffectStmt != nil {
+		if cerr := q.giveUpWorkflowEffectStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing giveUpWorkflowEffectStmt: %w", cerr)
+		}
+	}
 	if q.openWorkflowsStmt != nil {
 		if cerr := q.openWorkflowsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing openWorkflowsStmt: %w", cerr)
@@ -177,6 +196,11 @@ func (q *Queries) Close() error {
 	if q.stepWorkflowStmt != nil {
 		if cerr := q.stepWorkflowStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing stepWorkflowStmt: %w", cerr)
+		}
+	}
+	if q.workflowDueEffectsStmt != nil {
+		if cerr := q.workflowDueEffectsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing workflowDueEffectsStmt: %w", cerr)
 		}
 	}
 	if q.workflowEventsStmt != nil {
@@ -241,11 +265,14 @@ type Queries struct {
 	dueWorkflowsStmt             *sql.Stmt
 	getOpenWorkflowStmt          *sql.Stmt
 	getWorkflowStmt              *sql.Stmt
+	getWorkflowEffectStmt        *sql.Stmt
+	giveUpWorkflowEffectStmt     *sql.Stmt
 	openWorkflowsStmt            *sql.Stmt
 	retryWorkflowEffectStmt      *sql.Stmt
 	sentWorkflowEffectStmt       *sql.Stmt
 	siteWorkflowsOfRangeStmt     *sql.Stmt
 	stepWorkflowStmt             *sql.Stmt
+	workflowDueEffectsStmt       *sql.Stmt
 	workflowEventsStmt           *sql.Stmt
 	workflowRecordsStmt          *sql.Stmt
 }
@@ -267,11 +294,14 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		dueWorkflowsStmt:             q.dueWorkflowsStmt,
 		getOpenWorkflowStmt:          q.getOpenWorkflowStmt,
 		getWorkflowStmt:              q.getWorkflowStmt,
+		getWorkflowEffectStmt:        q.getWorkflowEffectStmt,
+		giveUpWorkflowEffectStmt:     q.giveUpWorkflowEffectStmt,
 		openWorkflowsStmt:            q.openWorkflowsStmt,
 		retryWorkflowEffectStmt:      q.retryWorkflowEffectStmt,
 		sentWorkflowEffectStmt:       q.sentWorkflowEffectStmt,
 		siteWorkflowsOfRangeStmt:     q.siteWorkflowsOfRangeStmt,
 		stepWorkflowStmt:             q.stepWorkflowStmt,
+		workflowDueEffectsStmt:       q.workflowDueEffectsStmt,
 		workflowEventsStmt:           q.workflowEventsStmt,
 		workflowRecordsStmt:          q.workflowRecordsStmt,
 	}
