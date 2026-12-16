@@ -12,6 +12,7 @@ import (
 	"nighttroop.t1d.nz/background/cron"
 	"nighttroop.t1d.nz/background/liteq"
 	"nighttroop.t1d.nz/background/notices"
+	"nighttroop.t1d.nz/background/run_workflows"
 	"nighttroop.t1d.nz/background/summarise_jobs"
 	"nighttroop.t1d.nz/background/trim_logs"
 	"nighttroop.t1d.nz/data/db"
@@ -58,6 +59,8 @@ func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, 
 	// Check each identity's alarms on new readings, and periodically
 	checker := check_alarms.SetupCron(cron, config, controlDB)
 	notices.SetupCron(cron, controlDB)
+	// Step the workflows that are due, and send their effects
+	run_workflows.SetupCron(cron, controlDB)
 
 	// Watch the server's CPU, memory and disk, warning the control site when one gets high
 	check_resources.SetupCron(cron, config, controlDB)

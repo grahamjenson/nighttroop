@@ -194,21 +194,22 @@
        minutes, so a short clear is one alarm on the phone. The machine must keep "cleared, not yet told", which
        needs a new column or state after the migrations freeze, and a check each minute of a site with such a machine
 
-1. Workflows (`utils/workflow`, kept in the workflow DB by `data/db/workflows.go`): nothing runs one yet
-    1. P3: Run workflows: a job that steps each due workflow (`DueWorkflows`), and sends each due effect
-       (`DueWorkflowEffects`, which leaves out an expired effect) at least one time by its key, with retries, as the
-       alarm pushes are sent. A workflow kind needs its machine found by its name and version
+1. Workflows (`utils/workflow`, kept in the workflow DB by `data/db/workflows.go`, run by `data/db/workflow_runner.go`)
     1. P4: Move the alarms to the alarming workflow (`utils/alarms/alarming`, docs/alarms.md "Alarming workflow"):
         1. The checker sends a `check` event to each open alarming workflow each minute and after a change, and
            starts one only if `alarming.Opens`. The snooze API and the Nightscout ack send a `snooze` event, then step
            the workflow
         1. Cap the snoozes of a site in a day before the event is added, as `db.MaxSnoozeTransitionsADay` does
-        1. Tell the site one time of each start that reaches no phone: the sender gives the alarming workflow the
-           result of a push as an event, in place of `LastAlarmPushNoPhone`
+        1. Tell the site one time of each start that reaches no phone: the push effect's `sent` event gives the
+           alarming workflow the result of the push, in place of `LastAlarmPushNoPhone`
         1. The alarm banner, the summary, the interventions report, the Alarm Events page and the review read the
            alarming workflows (`SiteWorkflowsOfRange`) and their periods
         1. Replay the kept records in a test before each release, then delete the alarms DB
     1. P4: Show a person the records of their workflow (`workflow.Explain`), so they see why an alarm pushed
+    1. P4: A workflow of the server, not of a site, as a control admin's email to verify or a password recovery link,
+       cannot be kept: `workflows.site_id` cannot be empty
+    1. P4: An effect that expires before it is sent gives its workflow no event, so a workflow that waits for it needs
+       a wait with `after` too, as the connector example has
 
 1. Tests:
     1. P4: A browser test cannot check a text with a time of day in it that is not now, as the end of an alarm's

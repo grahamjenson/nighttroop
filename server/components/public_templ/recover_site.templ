@@ -11,6 +11,8 @@ import (
 // RecoverSite is the page a site's ID and backup key get a new admin login on, shown on the site's own address
 templ RecoverSite() {
 	@PublicBase() {
+		// The backup key's show button needs it, and a public page's head has only what every page uses
+		@input.Script()
 		<main class="min-h-screen flex flex-col items-center px-6 py-6 bg-gradient-to-b from-slate-100 via-slate-50 to-white">
 			<a href="/" class="flex items-center gap-3">
 				<img src="/logo.svg" alt="" class="size-10"/>

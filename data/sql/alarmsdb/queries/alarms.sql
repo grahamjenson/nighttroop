@@ -82,8 +82,10 @@ WHERE site_id = sqlc.arg('SiteID') AND occurred_at >= sqlc.arg('From') AND occur
 ORDER BY occurred_at DESC, id DESC LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
 
 -- name: CountSnoozeTransitionsSince :one
--- How many snooze transitions of a site occurred from Since, to cap how many a site writes
-SELECT COUNT(*) FROM snooze_transitions WHERE site_id = sqlc.arg('SiteID') AND occurred_at >= sqlc.arg('Since');
+-- How many snooze transitions of a site, of one identity or, with none, of all, occurred from Since, to cap how many
+-- a site and each of its identities write
+SELECT COUNT(*) FROM snooze_transitions WHERE site_id = sqlc.arg('SiteID') AND occurred_at >= sqlc.arg('Since')
+    AND (CAST(sqlc.narg('IdentityID') AS INTEGER) IS NULL OR identity_id = sqlc.narg('IdentityID'));
 
 -- name: UnsentAlarmPushes :many
 -- The open alarm transitions of every site that occurred from Since, and have a push that was never tried: those
