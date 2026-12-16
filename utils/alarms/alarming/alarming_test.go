@@ -1,0 +1,366 @@
+package alarming_test
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"math"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"nighttroop.t1d.nz/utils/alarms"
+	"nighttroop.t1d.nz/utils/alarms/alarming"
+	"nighttroop.t1d.nz/utils/settings"
+	"nighttroop.t1d.nz/utils/sugarql"
+	"nighttroop.t1d.nz/utils/workflow"
+)
+
+const minute = int64(60_000)
+
+// run is an identity's alarms as alarming workflows: none open, or one, with the records of its steps to replay as it
+// ends
+type run struct {
+	t       *testing.T
+	m       *workflow.Machine[alarming.Alarming]
+	start   workflow.Snapshot[alarming.Alarming]
+	s       *workflow.Snapshot[alarming.Alarming]
+	records []workflow.Record
+	lines   []string
+}
+
+func newRun(t *testing.T) *run {
+	m, err := alarming.Machine()
+	require.NoError(t, err)
+	return &run{t: t, m: m}
+}
+
+// event gives the open alarming workflow an event, opening one if there is none and the event opens it, and is the
+// pushes sent
+func (r *run) event(name string, payload any, at int64) []alarming.Push {
+	r.t.Helper()
+	if c, ok := payload.(alarming.Check); r.s == nil && ok && !alarming.Opens(c) {
+		return nil
+	}
+	if r.s == nil {
+		start, rec, err := r.m.Start(alarming.Alarming{}, at)
+		require.NoError(r.t, err)
+		r.start, r.s, r.records, r.lines = start, &start, nil, append(r.lines, r.m.Definition.Explain(rec)...)
+	}
+	packed, err := json.Marshal(payload)
+	require.NoError(r.t, err)
+	return r.step(workflow.Input{At: at, Event: name, Payload: packed})
+}
+
+// wake steps the open alarming workflow at the time its wait ends, if that is by at, and is the time and the pushes
+func (r *run) wake(at int64) (int64, []alarming.Push, bool) {
+	r.t.Helper()
+	if r.s == nil || r.s.WakeAt == nil || *r.s.WakeAt > at {
+		return 0, nil, false
+	}
+	wake := *r.s.WakeAt
+	return wake, r.step(workflow.Input{At: wake}), true
+}
+
+// step steps the open alarming workflow, and is the pushes sent. One that ends is replayed from its records.
+func (r *run) step(in workflow.Input) []alarming.Push {
+	next, rec, err := r.m.Step(*r.s, in)
+	require.NoError(r.t, err)
+	context, err := json.Marshal(next.Context)
+	require.NoError(r.t, err)
+	require.LessOrEqual(r.t, len(context), 16384, "the context fits its column")
+	r.s, r.records, r.lines = &next, append(r.records, rec), append(r.lines, r.m.Definition.Explain(rec)...)
+	var pushes []alarming.Push
+	for _, effect := range rec.Effects {
+		var push alarming.Push
+		require.NoError(r.t, json.Unmarshal(effect.Payload, &push))
+		pushes = append(pushes, push)
+	}
+	if r.s.State == "over" {
+		replayed, err := r.m.Replay(r.start, r.records)
+		require.NoError(r.t, err)
+		require.Equal(r.t, *r.s, replayed)
+		r.s = nil
+	}
+	return pushes
+}
+
+// state is the alarming workflow's state, or over when none is open
+func (r *run) state() string {
+	if r.s == nil {
+		return "over"
+	}
+	return r.s.State
+}
+
+// machines are the alarming workflow's machines, or none when no alarming workflow is open
+func (r *run) machines() alarms.Machines {
+	if r.s == nil {
+		return alarms.Machines{}
+	}
+	return r.s.Context.Machines
+}
+
+// stepOld is a check of the machines as the alarms DB keeps them, which never end, and is their pushes
+func stepOld(t *testing.T, m *alarms.Machines, c alarming.Check, now int64) []alarming.Push {
+	in := alarms.Input{Active: map[alarms.Type]bool{}, Now: now, WakeUrgent: c.WakeUrgent, Silent: c.Silent, Held: c.Held}
+	for _, alarm := range alarms.Every(settings.SettingsValues{}) {
+		if slices.Contains(c.On, alarm.Type()) {
+			in.Alarms = append(in.Alarms, alarm)
+		}
+	}
+	for _, t := range c.Active {
+		in.Active[t] = true
+	}
+	r, err := alarms.Step(*m, in)
+	require.NoError(t, err)
+	*m = r.Machines
+	var pushes []alarming.Push
+	for _, n := range r.Notifications {
+		pushes = append(pushes, alarming.Push{Type: n.Type, Kind: n.Kind, At: n.At})
+	}
+	return pushes
+}
+
+// snoozeOld is a snooze of the machines as the alarms DB keeps them
+func snoozeOld(t *testing.T, m *alarms.Machines, s alarming.Snooze, now int64) {
+	for _, alarm := range s.Types {
+		if s.OnlyAlerting && m.Alarms[alarm].State != alarms.Alerting {
+			continue
+		}
+		machine, _, err := m.Snooze(alarm, now, s.Until, s.Reason)
+		require.NoError(t, err)
+		if m.Snoozes == nil {
+			m.Snoozes = map[alarms.Type]alarms.SnoozeMachine{}
+		}
+		m.Snoozes[alarm] = machine
+	}
+}
+
+// states are each machine's state, a snooze with its end, with no state as inactive or awake
+func states(m alarms.Machines) []string {
+	var states []string
+	for _, t := range alarms.Types {
+		alarm, snooze := cmp.Or(m.Alarms[t].State, alarms.Inactive), cmp.Or(m.Snoozes[t].State, alarms.Awake)
+		until := int64(0)
+		if snooze == alarms.Asleep {
+			until = m.Snoozes[t].Until
+		}
+		states = append(states, fmt.Sprintf("%s %s %s %d", t, alarm, snooze, until))
+	}
+	return states
+}
+
+// An alarming workflow pushes as the alarms DB does, though it ends when no alarm is active or snoozed and the next
+// starts again from nothing: random checks and snoozes of each type give the same pushes and the same states both
+// ways. The alarms DB is checked at each time a wait of the workflow ends, with the rules of its last check, and a
+// snooze moves the alarms at once. The workflow's state is alarming exactly when an alarm alerts.
+func TestAlarmingPushesAsTheAlarmsDBDoes(t *testing.T) {
+	for seed := range uint64(200) {
+		rnd := rand.New(rand.NewPCG(seed, 1))
+		r, old, now, last := newRun(t), alarms.Machines{}, int64(0), alarming.Check{}
+		wake := rnd.IntN(2) == 0
+		var on, active []alarms.Type
+		same := func(oldPushes, pushes []alarming.Push, at string) {
+			require.Equal(t, oldPushes, pushes, "seed %d, %s", seed, at)
+			require.Equal(t, states(old), states(r.machines()), "seed %d, %s", seed, at)
+			alerting := slices.ContainsFunc(alarms.Types, func(t alarms.Type) bool { return old.Alarms[t].State == alarms.Alerting })
+			require.Equal(t, alerting, r.state() == "alarming", "seed %d, %s: %s", seed, at, r.state())
+			if r.s != nil && r.s.WakeAt != nil {
+				require.Equal(t, nextChange(old, r.state()), *r.s.WakeAt, "seed %d, %s: when it wakes", seed, at)
+			}
+		}
+		for i := range 150 {
+			now += int64(1+rnd.IntN(6)) * minute
+			for at, pushes, ok := r.wake(now); ok; at, pushes, ok = r.wake(now) {
+				same(stepOld(t, &old, last, at), pushes, fmt.Sprintf("the wait that ends at %d", at))
+			}
+			if i%40 == 0 {
+				on = random(rnd, alarms.Types, 2)
+			}
+			for _, t := range on {
+				if rnd.IntN(4) == 0 {
+					if slices.Contains(active, t) {
+						active = slices.DeleteFunc(active, func(a alarms.Type) bool { return a == t })
+					} else {
+						active = append(active, t)
+					}
+				}
+			}
+			var pushes, oldPushes []alarming.Push
+			switch rnd.IntN(10) {
+			case 0:
+				s := alarming.Snooze{Types: random(rnd, alarms.Types, 4), Until: now + int64(rnd.IntN(90)-5)*minute, Reason: alarms.BySite}
+				if rnd.IntN(2) == 0 {
+					s.Reason, s.OnlyAlerting = alarms.ByNightscout, true
+				}
+				snoozeOld(t, &old, s, now)
+				oldPushes = stepOld(t, &old, last, now)
+				pushes = r.event("snooze", s, now)
+			default:
+				last = alarming.Check{On: on, Active: slices.Clone(active), WakeUrgent: wake, Silent: rnd.IntN(20) == 0, Held: rnd.IntN(10) == 0}
+				oldPushes = stepOld(t, &old, last, now)
+				pushes = r.event("check", last, now)
+			}
+			same(oldPushes, pushes, fmt.Sprintf("input %d", i))
+		}
+	}
+}
+
+// nextChange is when the alarms DB next changes with no new check: the first repeat of an alerting alarm or end of a
+// snooze while alarming, or the first end of a snooze while snoozing
+func nextChange(m alarms.Machines, state string) int64 {
+	next := int64(math.MaxInt64)
+	for _, t := range alarms.Types {
+		if m.Snoozes[t].State == alarms.Asleep {
+			next = min(next, m.Snoozes[t].Until)
+		}
+		if state == "alarming" && m.Alarms[t].State == alarms.Alerting {
+			next = min(next, m.Alarms[t].NotifiedAt+t.RepeatMs())
+		}
+	}
+	return next
+}
+
+// random is about one in every n of types, in their order
+func random(rnd *rand.Rand, types []alarms.Type, n int) []alarms.Type {
+	var some []alarms.Type
+	for _, t := range types {
+		if rnd.IntN(n) == 0 {
+			some = append(some, t)
+		}
+	}
+	return some
+}
+
+// An urgent low pushes, repeats, is snoozed, pushes again when its snooze ends, and clears, which ends the alarming
+// workflow. Each step says why it moved each machine, and the periods are what a page shows.
+func TestAlarmingOfAnUrgentLow(t *testing.T) {
+	r := newRun(t)
+	low := func(active bool) alarming.Check {
+		c := alarming.Check{On: []alarms.Type{alarms.UrgentLow}, Vars: map[alarms.Type]sugarql.Vars{alarms.UrgentLow: {"urgent_low": 55.0}}}
+		if active {
+			c.Active = []alarms.Type{alarms.UrgentLow}
+		}
+		return c
+	}
+	assert.Nil(t, r.event("check", low(false), 0), "no alarm is active, so no alarming workflow opens")
+	assert.Nil(t, r.s)
+
+	assert.Equal(t, []alarming.Push{{Type: alarms.UrgentLow, Kind: alarms.Started, At: minute}}, r.event("check", low(true), minute))
+	assert.Nil(t, r.event("check", low(true), 3*minute), "it repeats only after 5 minutes")
+	assert.Equal(t, []alarming.Push{{Type: alarms.UrgentLow, Kind: alarms.Repeated, At: 6 * minute}}, r.event("check", low(true), 6*minute))
+	r.event("snooze", alarming.Snooze{Types: []alarms.Type{alarms.UrgentLow}, Until: 37 * minute, Reason: alarms.BySite}, 7*minute)
+	assert.Nil(t, r.event("check", low(true), 8*minute))
+	assert.Equal(t, []alarming.Push{{Type: alarms.UrgentLow, Kind: alarms.Repeated, At: 38 * minute}}, r.event("check", low(true), 38*minute))
+	assert.Equal(t, []alarming.Push{{Type: alarms.UrgentLow, Kind: alarms.Cleared, At: 40 * minute}}, r.event("check", low(false), 40*minute))
+	assert.Nil(t, r.s, "the alarming workflow is over")
+
+	assert.Equal(t, []string{
+		"1970-01-01 00:01:00: the start moved to starting, as the workflow started",
+		"1970-01-01 00:01:00: starting moved to check, as the event check",
+		"1970-01-01 00:01:00: check moved to alert, as the answer to \"Does an alarm need a push?\" is yes: urgent_low inactive to alerting by rule",
+		"1970-01-01 00:01:00: alert moved to any_alerting, as it is done: urgent_low started",
+		"1970-01-01 00:01:00: any_alerting moved to alarming, as the answer to \"Does an alarm alert?\" is yes: urgent_low alerts",
+		"1970-01-01 00:01:00: sent push (2.0)",
+		"1970-01-01 00:03:00: alarming moved to check, as the event check",
+		"1970-01-01 00:03:00: check moved to any_alerting, as the answer to \"Does an alarm need a push?\" is no",
+		"1970-01-01 00:03:00: any_alerting moved to alarming, as the answer to \"Does an alarm alert?\" is yes: urgent_low alerts",
+		"1970-01-01 00:06:00: alarming moved to check, as its wait ended",
+		"1970-01-01 00:06:00: check moved to alert, as the answer to \"Does an alarm need a push?\" is yes: urgent_low alerting to alerting by repeat",
+		"1970-01-01 00:06:00: alert moved to any_alerting, as it is done: urgent_low repeated",
+		"1970-01-01 00:06:00: any_alerting moved to alarming, as the answer to \"Does an alarm alert?\" is yes: urgent_low alerts",
+		"1970-01-01 00:06:00: alarming moved to check, as the event check",
+		"1970-01-01 00:06:00: check moved to any_alerting, as the answer to \"Does an alarm need a push?\" is no",
+		"1970-01-01 00:06:00: any_alerting moved to alarming, as the answer to \"Does an alarm alert?\" is yes: urgent_low alerts",
+		"1970-01-01 00:06:00: sent push (4.0)",
+		"1970-01-01 00:07:00: alarming moved to snooze, as the event snooze",
+		"1970-01-01 00:07:00: snooze moved to check, as it is done: the urgent_low snooze by site",
+		"1970-01-01 00:07:00: check moved to any_alerting, as the answer to \"Does an alarm need a push?\" is no: urgent_low alerting to snoozed by snooze",
+		"1970-01-01 00:07:00: any_alerting moved to any_snoozed, as the answer to \"Does an alarm alert?\" is no",
+		"1970-01-01 00:07:00: any_snoozed moved to snoozing, as the answer to \"Is an alarm snoozed?\" is yes: urgent_low is snoozed until 1970-01-01 00:37:00",
+		"1970-01-01 00:08:00: snoozing moved to check, as the event check",
+		"1970-01-01 00:08:00: check moved to any_alerting, as the answer to \"Does an alarm need a push?\" is no",
+		"1970-01-01 00:08:00: any_alerting moved to any_snoozed, as the answer to \"Does an alarm alert?\" is no",
+		"1970-01-01 00:08:00: any_snoozed moved to snoozing, as the answer to \"Is an alarm snoozed?\" is yes: urgent_low is snoozed until 1970-01-01 00:37:00",
+		"1970-01-01 00:38:00: snoozing moved to check, as its wait ended",
+		"1970-01-01 00:38:00: check moved to alert, as the answer to \"Does an alarm need a push?\" is yes: the urgent_low snooze expired, urgent_low snoozed to alerting by snooze",
+		"1970-01-01 00:38:00: alert moved to any_alerting, as it is done: urgent_low repeated",
+		"1970-01-01 00:38:00: any_alerting moved to alarming, as the answer to \"Does an alarm alert?\" is yes: urgent_low alerts",
+		"1970-01-01 00:38:00: alarming moved to check, as the event check",
+		"1970-01-01 00:38:00: check moved to any_alerting, as the answer to \"Does an alarm need a push?\" is no",
+		"1970-01-01 00:38:00: any_alerting moved to alarming, as the answer to \"Does an alarm alert?\" is yes: urgent_low alerts",
+		"1970-01-01 00:38:00: sent push (7.0)",
+		"1970-01-01 00:40:00: alarming moved to check, as the event check",
+		"1970-01-01 00:40:00: check moved to alert, as the answer to \"Does an alarm need a push?\" is yes: urgent_low alerting to inactive by rule",
+		"1970-01-01 00:40:00: alert moved to any_alerting, as it is done: urgent_low cleared",
+		"1970-01-01 00:40:00: any_alerting moved to any_snoozed, as the answer to \"Does an alarm alert?\" is no",
+		"1970-01-01 00:40:00: any_snoozed moved to over, as the answer to \"Is an alarm snoozed?\" is no",
+		"1970-01-01 00:40:00: sent push (8.0)",
+	}, r.lines)
+	last := r.records[len(r.records)-1].Effects[0]
+	assert.Equal(t, 100*minute, *last.ExpiresAt, "a cleared push expires after an hour")
+}
+
+// A snooze from the alarm banner before an alarm is active opens an alarming workflow, so the alarm starts as snoozed,
+// with no push, and pushes as it starts when its snooze ends
+func TestSnoozeBeforeTheAlarm(t *testing.T) {
+	r := newRun(t)
+	high := alarming.Check{On: []alarms.Type{alarms.High}, Active: []alarms.Type{alarms.High}, Vars: map[alarms.Type]sugarql.Vars{alarms.High: {"high": 180.0}}}
+	assert.Nil(t, r.event("snooze", alarming.Snooze{Types: []alarms.Type{alarms.High}, Until: 60 * minute, Reason: alarms.BySite}, 0))
+	require.NotNil(t, r.s, "the snooze opened an alarming workflow")
+	assert.Nil(t, r.event("check", high, 10*minute))
+	assert.Equal(t, []alarming.Push{{Type: alarms.High, Kind: alarms.Started, At: 61 * minute}}, r.event("check", high, 61*minute))
+
+	until, ended := int64(60*minute), int64(61*minute)
+	assert.Equal(t, []alarming.Period{
+		{Type: alarms.High, Snooze: true, State: "snoozed", Reason: alarms.BySite, StartedAt: 0, EndedAt: &until, EndedBy: alarms.Expired, Until: until},
+		{Type: alarms.High, State: "snoozed", Reason: alarms.ByRule, StartedAt: 10 * minute, EndedAt: &ended, EndedBy: alarms.BySnooze, Vars: sugarql.Vars{"high": 180.0}},
+		{Type: alarms.High, State: "alerting", Reason: alarms.BySnooze, StartedAt: 61 * minute, Vars: sugarql.Vars{"high": 180.0}},
+	}, r.s.Context.Periods)
+}
+
+// A Nightscout ack snoozes only the alarms that alert, so the low that the urgent low quiets is not snoozed, and a
+// snooze that snoozes nothing of an alarming workflow it opened ends it
+func TestNightscoutAckSnoozesOnlyAlerting(t *testing.T) {
+	r := newRun(t)
+	ack := alarming.Snooze{Types: []alarms.Type{alarms.UrgentLow, alarms.Low}, Until: 30 * minute, Reason: alarms.ByNightscout, OnlyAlerting: true}
+	r.event("snooze", ack, 0)
+	assert.Nil(t, r.s, "nothing alerts, so the ack snoozes nothing, and the alarming workflow it opened is over")
+
+	both := []alarms.Type{alarms.UrgentLow, alarms.Low}
+	r.event("check", alarming.Check{On: both, Active: both}, minute)
+	r.event("snooze", ack, 2*minute)
+	snoozes := r.s.Context.Machines.Snoozes
+	assert.Equal(t, alarms.Asleep, snoozes[alarms.UrgentLow].State)
+	assert.NotContains(t, snoozes, alarms.Low)
+}
+
+// An alarming workflow that never ends keeps its newest periods, so its context fits its column
+func TestAlarmingKeepsItsNewestPeriods(t *testing.T) {
+	r := newRun(t)
+	vars := map[alarms.Type]sugarql.Vars{}
+	for _, t := range alarms.Types {
+		vars[t] = sugarql.Vars{"device": strings.Repeat("d", 241)}
+	}
+	for i := range int64(300) {
+		active := alarms.Types[:1+i%int64(len(alarms.Types))]
+		r.event("check", alarming.Check{On: alarms.Types, Active: append([]alarms.Type{alarms.UrgentLow}, active...), Vars: vars}, i*minute)
+	}
+	require.NotNil(t, r.s)
+	assert.Len(t, r.s.Context.Periods, 30)
+}
+
+// A check opens an alarming workflow only with an alarm that is on and active, and a held check only with the device
+// battery
+func TestOpens(t *testing.T) {
+	assert.False(t, alarming.Opens(alarming.Check{On: []alarms.Type{alarms.Low}}))
+	assert.False(t, alarming.Opens(alarming.Check{Active: []alarms.Type{alarms.Low}}))
+	assert.True(t, alarming.Opens(alarming.Check{On: []alarms.Type{alarms.Low}, Active: []alarms.Type{alarms.Low}}))
+	assert.False(t, alarming.Opens(alarming.Check{On: []alarms.Type{alarms.Low}, Active: []alarms.Type{alarms.Low}, Held: true}))
+	assert.True(t, alarming.Opens(alarming.Check{On: []alarms.Type{alarms.DeviceBattery}, Active: []alarms.Type{alarms.DeviceBattery}, Held: true}))
+}

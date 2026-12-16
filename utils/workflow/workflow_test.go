@@ -25,11 +25,12 @@ states:
     on:
       press: switch
   switch:
+    question: Is the power on?
     task: switch
     effects: [click]
     next:
-      lit: on
-      no_power: off
+      "yes": on
+      "no": off
   on:
     on:
       press: off
@@ -49,10 +50,10 @@ func lightFuncs(task workflow.Task[Light]) workflow.Funcs[Light] {
 
 func switchLight(l *Light, _ workflow.Input) (workflow.Result, error) {
 	if l.PowerOut {
-		return workflow.Result{Outcome: "no_power", Reason: "the power is out"}, nil
+		return workflow.Result{Outcome: "no", Reason: "the power is out"}, nil
 	}
 	l.Lit++
-	return workflow.Result{Outcome: "lit", Reason: "the power is on", Sends: []workflow.Send{{Effect: "click", Payload: l.Lit, Expires: time.Minute}}}, nil
+	return workflow.Result{Outcome: "yes", Reason: "the power is on", Sends: []workflow.Send{{Effect: "click", Payload: l.Lit, Expires: time.Minute}}}, nil
 }
 
 func loadLight(t *testing.T, task workflow.Task[Light]) *workflow.Machine[Light] {
@@ -84,6 +85,11 @@ func TestParseRefuses(t *testing.T) {
 		{"after with no then", head + "  a:\n    after: 1m\n", "needs then"},
 		{"then with no wait", head + "  a:\n    on:\n      go: a\n    then: a\n", "needs then"},
 		{"a duration that is not one", head + "  a:\n    after: soon\n    then: a\n", `after "soon"`},
+		{"a question with no task", head + "  a:\n    question: Is it on?\n    on:\n      go: a\n", "has no task"},
+		{"two outcomes with no question", head + "  a:\n    task: t\n    next:\n      \"yes\": a\n      \"no\": b\n  b:\n    end: true\n", "needs a question"},
+		{"a question with no ?", head + "  a:\n    task: t\n    question: Is it on\n    next:\n      \"yes\": a\n      \"no\": b\n  b:\n    end: true\n", "needs a question"},
+		{"one outcome with a question", head + "  a:\n    task: t\n    question: Is it on?\n    next:\n      done: b\n  b:\n    end: true\n", "is an action"},
+		{"a question a diagram cannot show", head + "  a:\n    task: t\n    question: Is it \"on\"?\n    next:\n      \"yes\": a\n      \"no\": b\n  b:\n    end: true\n", "cannot show"},
 		{"a state no move reaches", head + "  a:\n    end: true\n  b:\n    end: true\n", "state b: no move reaches it"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -114,7 +120,7 @@ func TestStep(t *testing.T) {
 	s, rec, err = m.Step(s, press(minute))
 	require.NoError(t, err)
 	assert.Equal(t, "on", s.State)
-	assert.Equal(t, []workflow.Move{{From: "off", To: "switch", By: "press"}, {From: "switch", To: "on", By: "lit", Reason: "the power is on"}}, rec.Moves)
+	assert.Equal(t, []workflow.Move{{From: "off", To: "switch", By: "press"}, {From: "switch", To: "on", By: "yes", Reason: "the power is on"}}, rec.Moves)
 	assert.Equal(t, []workflow.Effect{{Name: "click", Key: "2.0", Payload: json.RawMessage("1"), ExpiresAt: new(2 * minute)}}, rec.Effects)
 	assert.Equal(t, 11*minute, *s.WakeAt)
 
@@ -128,7 +134,7 @@ func TestStep(t *testing.T) {
 	t.Run("its wait ends before an event that comes after it", func(t *testing.T) {
 		next, rec, err := m.Step(s, press(12*minute))
 		require.NoError(t, err)
-		assert.Equal(t, []string{"after", "press", "lit"}, []string{rec.Moves[0].By, rec.Moves[1].By, rec.Moves[2].By})
+		assert.Equal(t, []string{"after", "press", "yes"}, []string{rec.Moves[0].By, rec.Moves[1].By, rec.Moves[2].By})
 		assert.Equal(t, "on", next.State)
 		assert.Equal(t, 2, next.Context.Lit)
 		assert.Equal(t, "3.0", rec.Effects[0].Key)
@@ -158,11 +164,11 @@ func TestStepFails(t *testing.T) {
 		}, `outcome "dim", which has no next state`},
 		{"an effect not declared", func(l *Light, _ workflow.Input) (workflow.Result, error) {
 			l.Lit = 99
-			return workflow.Result{Outcome: "lit", Sends: []workflow.Send{{Effect: "bang"}}}, nil
+			return workflow.Result{Outcome: "yes", Sends: []workflow.Send{{Effect: "bang"}}}, nil
 		}, `sent "bang"`},
 		{"an effect that expires before it is sent", func(l *Light, _ workflow.Input) (workflow.Result, error) {
 			l.Lit = 99
-			return workflow.Result{Outcome: "lit", Sends: []workflow.Send{{Effect: "click", Expires: -time.Minute}}}, nil
+			return workflow.Result{Outcome: "yes", Sends: []workflow.Send{{Effect: "click", Expires: -time.Minute}}}, nil
 		}, "expires before it is sent"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -228,29 +234,36 @@ func TestExplain(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{
 		"1970-01-01 00:01:00: off moved to switch, as the event press",
-		"1970-01-01 00:01:00: switch moved to on, as the outcome lit: the power is on",
+		"1970-01-01 00:01:00: switch moved to on, as the answer to \"Is the power on?\" is yes: the power is on",
 		"1970-01-01 00:01:00: sent click (2.0)",
-	}, workflow.Explain(rec))
+	}, m.Definition.Explain(rec))
 
 	_, rec, err = m.Step(s, workflow.Input{At: 2 * minute})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"1970-01-01 00:02:00: The time passing did not move on"}, workflow.Explain(rec))
+	assert.Equal(t, []string{"1970-01-01 00:02:00: The time passing did not move on"}, m.Definition.Explain(rec))
 }
 
-// The diagram has each state from the start, its task and effects, and one arrow to each state it moves to
+// The diagram has each state from the start: a question as a diamond, with its effects, and one arrow to each state it
+// moves to, labelled by the answers
 func TestMermaid(t *testing.T) {
 	d, err := workflow.Parse([]byte(light))
 	require.NoError(t, err)
-	assert.Equal(t, `stateDiagram-v2
+	assert.Equal(t, `flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
-    [*] --> off
-    off --> switch: on press
-    switch : switch
-    switch : task switch
-    switch : sends click
-    class switch task
-    switch --> on: lit
-    switch --> off: no_power
-    on --> off: on press, after 10m
+    classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
+    start((" ")) --> s_off
+    s_off("off"):::wait
+    s_off -->|"on press"| s_switch
+    s_switch{"Is the power on?<br/><i>sends click</i>"}:::task
+    s_switch -->|"no"| s_off
+    s_switch -->|"yes"| s_on
+    s_on("on"):::wait
+    s_on -->|"on press, after 10m"| s_off
 `, workflow.Mermaid(d))
+
+	t.Run("an end state is a double circle, and a state named end is not Mermaid's end", func(t *testing.T) {
+		d, err := workflow.Parse([]byte("name: w\nversion: 1\nstart: a\nevents:\n  go: Go\nstates:\n  a:\n    on:\n      go: end\n  end:\n    end: true\n"))
+		require.NoError(t, err)
+		assert.Contains(t, workflow.Mermaid(d), "    s_a -->|\"on go\"| s_end\n    s_end(((\"end\"))):::wait\n")
+	})
 }

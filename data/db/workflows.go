@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -77,6 +78,28 @@ func AddWorkflowEvent(ctx context.Context, db *workflowdb.DB, id string, event s
 		return ErrTooManyWorkflowEvents
 	}
 	return db.Queries.CreateWorkflowEvent(ctx, workflowdb.CreateWorkflowEventParams{WorkflowID: id, Event: event, PayloadJson: jsonOrNil(payload), OccurredAt: at})
+}
+
+// AddWorkflowEventOrStart gives the open workflow of a kind of a thing an event and, if the thing has none open, first
+// starts one with c. A start at the same time as another, or an event as the workflow ends, reads the open one again.
+// It is the workflow's ID.
+func AddWorkflowEventOrStart[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], of WorkflowOf, c C, event string, payload json.RawMessage, at int64) (string, error) {
+	for range 3 {
+		row, err := db.Queries.GetOpenWorkflow(ctx, workflowdb.GetOpenWorkflowParams{Kind: m.Definition.Name, SiteID: of.SiteID, IdentityID: of.IdentityID, Subject: of.Subject})
+		var id string
+		if errors.Is(err, sql.ErrNoRows) {
+			id, err = StartWorkflow(ctx, db, m, of, c, at)
+		} else if err == nil {
+			id = row.ID
+		}
+		if err == nil {
+			err = AddWorkflowEvent(ctx, db, id, event, payload, at)
+		}
+		if !errors.Is(err, ErrWorkflowOpen) && !errors.Is(err, ErrWorkflowEnded) {
+			return id, err
+		}
+	}
+	return "", ErrWorkflowMoved
 }
 
 // StepWorkflow steps a workflow by each event it has not read, oldest first, then by now if its wait has ended, and is

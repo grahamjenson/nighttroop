@@ -1,0 +1,71 @@
+name: alarming
+version: 1
+description: >
+  The alarms of one identity, from when an alarm becomes active or is snoozed, until no alarm is active and no alarm
+  is snoozed. A check gives the rule of each alarm. An alarm pushes when it starts, pushes again each repeat while it
+  alerts, and pushes when it clears. A snooze, from the alarm banner or a Nightscout ack, stops the pushes of an alarm
+  until the snooze ends. An urgent alarm can wake the snoozes of its side.
+start: starting
+events:
+  check: "A check of the identity's alarms: the alarms that are on, those whose rule is true, and their settings"
+  snooze: "A person snoozes alarms until a time, from the alarm banner (site) or a Nightscout ack (nightscout)"
+states:
+  starting:
+    description: The workflow started. Wait for the check or the snooze that started it
+    on:
+      check: check
+      snooze: snooze
+  check:
+    description: >
+      End each snooze that expired, or that an urgent alarm of its side wakes. Then move each alarm, the louder
+      first: an alarm whose rule is true alerts, unless it is snoozed or a louder alarm is active. A wait that ended,
+      or a snooze, uses the rules of the last check
+    question: Does an alarm need a push?
+    task: check
+    next:
+      "yes": alert
+      "no": any_alerting
+  alert:
+    description: Push each alarm that started, that repeats, or that cleared
+    task: alert
+    effects: [push]
+    next:
+      pushed: any_alerting
+  any_alerting:
+    description: An alarm that alerts is one whose rule is true that nothing stops, so its person hears it
+    question: Does an alarm alert?
+    task: any_alerting
+    next:
+      "yes": alarming
+      "no": any_snoozed
+  any_snoozed:
+    description: >
+      No alarm alerts, so an active alarm is snoozed, or is quiet as a louder alarm is snoozed. Thus an alarm is
+      active only if an alarm is snoozed
+    question: Is an alarm snoozed?
+    task: any_snoozed
+    next:
+      "yes": snoozing
+      "no": over
+  alarming:
+    description: An alarm alerts, and the person hears it. Wait for the next check or snooze, or for its repeat
+    on:
+      check: check
+      snooze: snooze
+    until: repeat
+    then: check
+  snoozing:
+    description: No alarm alerts, and an alarm is snoozed. Wait for the next check or snooze, or for the snooze to end
+    on:
+      check: check
+      snooze: snooze
+    until: snooze_end
+    then: check
+  snooze:
+    description: Snooze the alarms asked. A Nightscout ack snoozes only the alarms that alert
+    task: snooze
+    next:
+      snoozed: check
+  over:
+    description: No alarm is active and no alarm is snoozed
+    end: true

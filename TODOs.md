@@ -198,13 +198,18 @@
     1. P3: Run workflows: a job that steps each due workflow (`DueWorkflows`), and sends each due effect
        (`DueWorkflowEffects`, which leaves out an expired effect) at least one time by its key, with retries, as the
        alarm pushes are sent. A workflow kind needs its machine found by its name and version
-    1. P4: An event of an identity with no open workflow, as a snooze before an alarm starts, has nowhere to go: keep
-       it in the context of the next one
     1. P5: The control page of the server's DBs does not show the workflow DB's size (`serverDBs` in
        `data/db/sizes.go`)
-    1. P4: Move the alarms (`utils/alarms`) to a workflow, with snoozes and acks as events, and replay the kept
-       records in a test before each release. The Alarm Events page and the review read the alarm periods in each
-       workflow's context (`SiteWorkflowsOfRange`), as `examples.Alarm` keeps them
+    1. P4: Move the alarms to the alarming workflow (`utils/alarms/alarming`, docs/alarms.md "Alarming workflow"):
+        1. The checker sends a `check` event to each open alarming workflow each minute and after a change, and
+           starts one only if `alarming.Opens`. The snooze API and the Nightscout ack send a `snooze` event, then step
+           the workflow
+        1. Cap the snoozes of a site in a day before the event is added, as `db.MaxSnoozeTransitionsADay` does
+        1. Tell the site one time of each start that reaches no phone: the sender gives the alarming workflow the
+           result of a push as an event, in place of `LastAlarmPushNoPhone`
+        1. The alarm banner, the summary, the interventions report, the Alarm Events page and the review read the
+           alarming workflows (`SiteWorkflowsOfRange`) and their periods
+        1. Replay the kept records in a test before each release, then delete the alarms DB
     1. P4: Show a person the records of their workflow (`workflow.Explain`), so they see why an alarm pushed
 
 1. Tests:

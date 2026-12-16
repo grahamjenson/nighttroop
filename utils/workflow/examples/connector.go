@@ -46,11 +46,11 @@ var ConnectorFuncs = workflow.Funcs[Connector]{
 				c.LastError = failed.Error
 			}
 			if !c.Synced {
-				return workflow.Result{Outcome: "never_synced", Reason: c.LastError + ", and it never synced"}, nil
+				return workflow.Result{Outcome: "no", Reason: c.LastError + ", and it never synced"}, nil
 			}
 			c.Backoff = min(time.Minute.Milliseconds()<<min(c.Failures, 10), maxBackoff.Milliseconds())
 			wait := time.Duration(c.Backoff) * time.Millisecond
-			return workflow.Result{Outcome: "retry", Reason: fmt.Sprintf("%s, %d in a row, so it waits %s", c.LastError, c.Failures, wait)}, nil
+			return workflow.Result{Outcome: "yes", Reason: fmt.Sprintf("%s, %d in a row, so it waits %s", c.LastError, c.Failures, wait)}, nil
 		},
 		"reset": func(c *Connector, in workflow.Input) (workflow.Result, error) {
 			*c = Connector{Records: c.Records}

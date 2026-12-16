@@ -11,6 +11,7 @@ import (
 
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
+	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/testutils"
 	"nighttroop.t1d.nz/utils/workflow"
 	"nighttroop.t1d.nz/utils/workflow/examples"
@@ -265,6 +266,39 @@ func TestSiteWorkflowsOfRange(t *testing.T) {
 			assert.Equal(t, tc.ids, ids)
 		})
 	}
+}
+
+// A snooze before an alarm starts an alarming workflow, and a check at the same time adds to it, not a second one. Once
+// it is over, the next event starts a new one.
+func TestAddWorkflowEventOrStart(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	ctx, w := t.Context(), controlDB.Workflows
+	m, err := alarming.Machine()
+	require.NoError(t, err)
+	of := db.WorkflowOf{SiteID: "site", IdentityID: 1}
+	snooze := json.RawMessage(`{"types": ["low"], "until": 600000, "reason": "site"}`)
+
+	id, err := db.AddWorkflowEventOrStart(ctx, w, m, of, alarming.Alarming{}, "snooze", snooze, 0)
+	require.NoError(t, err)
+	same, err := db.AddWorkflowEventOrStart(ctx, w, m, of, alarming.Alarming{}, "check", json.RawMessage(`{"on": ["low"], "active": []}`), 0)
+	require.NoError(t, err)
+	assert.Equal(t, id, same)
+	_, err = db.StepWorkflow(ctx, w, m, id, 0)
+	require.NoError(t, err)
+	row, err := w.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: id})
+	require.NoError(t, err)
+	assert.Equal(t, "snoozing", row.State, "the low is snoozed")
+
+	require.NoError(t, db.AddWorkflowEvent(ctx, w, id, "check", json.RawMessage(`{"on": ["low"], "active": []}`), 11*workflowMinute))
+	_, err = db.StepWorkflow(ctx, w, m, id, 11*workflowMinute)
+	require.NoError(t, err)
+	row, err = w.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: id})
+	require.NoError(t, err)
+	assert.Equal(t, "over", row.State, "the snooze expired")
+
+	next, err := db.AddWorkflowEventOrStart(ctx, w, m, of, alarming.Alarming{}, "snooze", snooze, 12*workflowMinute)
+	require.NoError(t, err)
+	assert.NotEqual(t, id, next)
 }
 
 // due are the workflows to step at a time

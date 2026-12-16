@@ -51,20 +51,20 @@ var AlarmFuncs = workflow.Funcs[Alarm]{
 			} else if a.Glucose < a.Below {
 				reason := fmt.Sprintf("%g mg/dL is under %g", a.Glucose, a.Below)
 				a.startPeriod(in.At, reason)
-				return workflow.Result{Outcome: "low", Reason: reason}, nil
+				return workflow.Result{Outcome: "yes", Reason: reason}, nil
 			}
 			a.endPeriod(in.At)
-			return workflow.Result{Outcome: "in_range", Reason: fmt.Sprintf("%g mg/dL is not under %g", a.Glucose, a.Below)}, nil
+			return workflow.Result{Outcome: "no", Reason: fmt.Sprintf("%g mg/dL is not under %g", a.Glucose, a.Below)}, nil
 		},
 		"alert": func(a *Alarm, in workflow.Input) (workflow.Result, error) {
 			a.Pushes++
 			sends := []workflow.Send{{Effect: "push", Payload: Push{Title: "Low", Glucose: a.Glucose}, Expires: pushExpires}}
 			if a.Pushes <= escalateAfter {
-				return workflow.Result{Outcome: "alerted", Reason: fmt.Sprintf("push %d", a.Pushes), Sends: sends}, nil
+				return workflow.Result{Outcome: "no", Reason: fmt.Sprintf("push %d", a.Pushes), Sends: sends}, nil
 			}
 			sends = append(sends, workflow.Send{Effect: "push_followers", Payload: Push{Title: "Low, with no answer", Glucose: a.Glucose},
 				Expires: pushExpires})
-			return workflow.Result{Outcome: "escalated", Reason: fmt.Sprintf("push %d, and %d had no answer", a.Pushes, escalateAfter), Sends: sends}, nil
+			return workflow.Result{Outcome: "yes", Reason: fmt.Sprintf("push %d, and %d had no answer", a.Pushes, escalateAfter), Sends: sends}, nil
 		},
 		"recheck": func(a *Alarm, in workflow.Input) (workflow.Result, error) {
 			if err := a.read(in); err != nil {
@@ -72,12 +72,16 @@ var AlarmFuncs = workflow.Funcs[Alarm]{
 			} else if a.Glucose >= a.Below {
 				a.Pushes = 0
 				a.endPeriod(in.At)
-				return workflow.Result{Outcome: "cleared", Reason: fmt.Sprintf("%g mg/dL is not under %g", a.Glucose, a.Below),
+				return workflow.Result{Outcome: "no", Reason: fmt.Sprintf("%g mg/dL is not under %g", a.Glucose, a.Below),
 					Sends: []workflow.Send{{Effect: "push", Payload: Push{Title: "Low cleared", Glucose: a.Glucose}, Expires: clearExpires}}}, nil
-			} else if a.Pushes > escalateAfter {
-				return workflow.Result{Outcome: "still_low_escalated", Reason: fmt.Sprintf("%g mg/dL is still under %g", a.Glucose, a.Below)}, nil
 			}
-			return workflow.Result{Outcome: "still_low", Reason: fmt.Sprintf("%g mg/dL is still under %g", a.Glucose, a.Below)}, nil
+			return workflow.Result{Outcome: "yes", Reason: fmt.Sprintf("%g mg/dL is still under %g", a.Glucose, a.Below)}, nil
+		},
+		"no_answer": func(a *Alarm, in workflow.Input) (workflow.Result, error) {
+			if a.Pushes > escalateAfter {
+				return workflow.Result{Outcome: "yes", Reason: fmt.Sprintf("%d pushes had no answer", a.Pushes)}, nil
+			}
+			return workflow.Result{Outcome: "no", Reason: fmt.Sprintf("%d of %d pushes had no answer", a.Pushes, escalateAfter)}, nil
 		},
 		"snooze": func(a *Alarm, in workflow.Input) (workflow.Result, error) {
 			wait := ackSnooze

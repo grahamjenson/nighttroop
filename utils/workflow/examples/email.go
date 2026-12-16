@@ -20,10 +20,10 @@ var EmailFuncs = workflow.Funcs[Email]{
 	Tasks: map[string]workflow.Task[Email]{
 		"send_link": func(e *Email, in workflow.Input) (workflow.Result, error) {
 			if e.Links == maxLinks {
-				return workflow.Result{Outcome: "too_many", Reason: fmt.Sprintf("%d links were sent", maxLinks)}, nil
+				return workflow.Result{Outcome: "no", Reason: fmt.Sprintf("%d links were sent", maxLinks)}, nil
 			}
 			e.Links++
-			return workflow.Result{Outcome: "sent", Reason: fmt.Sprintf("link %d of %d", e.Links, maxLinks),
+			return workflow.Result{Outcome: "yes", Reason: fmt.Sprintf("link %d of %d", e.Links, maxLinks),
 				Sends: []workflow.Send{{Effect: "email", Payload: map[string]int{"link": e.Links}, Expires: 24 * time.Hour}}}, nil
 		},
 	},

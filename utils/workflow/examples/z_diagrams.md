@@ -2,48 +2,44 @@
 
 # Example workflows
 
-A filled state runs a Go task, and its moves are the task's outcomes. A move labelled `on` is an event, and `after` or `until` is a wait that ended.
+A diamond asks a question, and each line out of it is an answer. A yellow box is an action. A purple box waits, and a double circle ends. A move labelled `on` is an event, and `after` or `until` is a wait that ended.
 
 ## alarm (`alarm.yaml`)
 
 One low alarm of a person. It watches each reading. Under the alarm's level it pushes, and pushes again each 5 minutes. After 3 pushes with no answer it also pushes to the person's followers. A snooze or an ack stops it until the snooze ends.
 
 ```mermaid
-stateDiagram-v2
+flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
-    [*] --> watching
-    watching --> check: on reading
-    check : check
-    check : task check
-    class check task
-    check --> watching: in_range
-    check --> alert: low
-    alert : alert
-    alert : task alert
-    alert : sends push
-    alert : sends push_followers
-    class alert task
-    alert --> alarming: alerted
-    alert --> escalated: escalated
-    alarming --> snooze: on ack, on snooze
-    alarming --> recheck: on reading
-    alarming --> alert: after 5m
-    escalated --> snooze: on ack, on snooze
-    escalated --> recheck: on reading
-    escalated --> alert: after 5m
-    snooze : snooze
-    snooze : task snooze
-    class snooze task
-    snooze --> snoozed: snoozed
-    recheck : recheck
-    recheck : task recheck
-    recheck : sends push
-    class recheck task
-    recheck --> watching: cleared
-    recheck --> alarming: still_low
-    recheck --> escalated: still_low_escalated
-    snoozed --> snooze: on snooze
-    snoozed --> watching: until snooze_end
+    classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
+    start((" ")) --> s_watching
+    s_watching("watching"):::wait
+    s_watching -->|"on reading"| s_check
+    s_check{"Is the reading under the alarm's level?"}:::task
+    s_check -->|"no"| s_watching
+    s_check -->|"yes"| s_alert
+    s_alert{"Did 3 pushes have no answer?<br/><i>sends push</i><br/><i>sends push_followers</i>"}:::task
+    s_alert -->|"no"| s_alarming
+    s_alert -->|"yes"| s_escalated
+    s_alarming("alarming"):::wait
+    s_alarming -->|"on ack, on snooze"| s_snooze
+    s_alarming -->|"on reading"| s_recheck
+    s_alarming -->|"after 5m"| s_alert
+    s_escalated("escalated"):::wait
+    s_escalated -->|"on ack, on snooze"| s_snooze
+    s_escalated -->|"on reading"| s_recheck
+    s_escalated -->|"after 5m"| s_alert
+    s_snooze["snooze"]:::task
+    s_snooze --> s_snoozed
+    s_recheck{"Is the reading still under the alarm's level?<br/><i>sends push</i>"}:::task
+    s_recheck -->|"no"| s_watching
+    s_recheck -->|"yes"| s_no_answer
+    s_snoozed("snoozed"):::wait
+    s_snoozed -->|"on snooze"| s_snooze
+    s_snoozed -->|"until snooze_end"| s_watching
+    s_no_answer{"Did 3 pushes have no answer?"}:::task
+    s_no_answer -->|"no"| s_alarming
+    s_no_answer -->|"yes"| s_escalated
 ```
 
 | Event | What it is |
@@ -55,47 +51,44 @@ stateDiagram-v2
 | State | Kind | What it does |
 | --- | --- | --- |
 | `watching` | wait | The alarm is off, and waits for the next reading |
-| `check` | task `check` | Is the reading under the alarm's level? |
+| `check` | task `check` | Keep the reading, and start a low period if it is under the alarm's level |
 | `alert` | task `alert` | Push the alarm, and push to the followers too after 3 pushes with no answer |
 | `alarming` | wait | The person was pushed, and the alarm waits for an answer or the next reading |
 | `escalated` | wait | The person and their followers were pushed, and the alarm waits for an answer or the next reading |
 | `snooze` | task `snooze` | Snooze the alarm for the minutes asked, or 30 for an ack |
-| `recheck` | task `recheck` | Is the reading still under the alarm's level? If it is not, push that the alarm cleared |
+| `recheck` | task `recheck` | Keep the reading. If it is not under the alarm's level, push that the alarm cleared |
 | `snoozed` | wait | The alarm makes no push until the snooze ends. A new snooze changes when it ends |
+| `no_answer` | task `no_answer` | The alarm is still low, so it waits as it did before the reading |
 
 ## connector (`connector.yaml`)
 
 A site's connector, as Dexcom or Nightscout. It asks for a sync each minute. A sync that fails waits longer each time, to at most an hour. If it has never synced since its credentials were saved, a failed sync disables it until they are saved again.
 
 ```mermaid
-stateDiagram-v2
+flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
-    [*] --> request
-    request : request
-    request : task request
-    request : sends fetch
-    class request task
-    request --> fetching: requested
-    fetching --> failed: on sync_failed, after 2m
-    fetching --> succeeded: on synced
-    failed : failed
-    failed : task failed
-    class failed task
-    failed --> disabled: never_synced
-    failed --> backing_off: retry
-    succeeded : succeeded
-    succeeded : task succeeded
-    class succeeded task
-    succeeded --> waiting: ok
-    disabled --> reset: on saved
-    backing_off --> reset: on saved
-    backing_off --> request: until retry_at
-    waiting --> reset: on saved
-    waiting --> request: after 1m
-    reset : reset
-    reset : task reset
-    class reset task
-    reset --> request: ok
+    classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
+    start((" ")) --> s_request
+    s_request["request<br/><i>sends fetch</i>"]:::task
+    s_request --> s_fetching
+    s_fetching("fetching"):::wait
+    s_fetching -->|"on sync_failed, after 2m"| s_failed
+    s_fetching -->|"on synced"| s_succeeded
+    s_failed{"Did it ever sync?"}:::task
+    s_failed -->|"no"| s_disabled
+    s_failed -->|"yes"| s_backing_off
+    s_succeeded["succeeded"]:::task
+    s_succeeded --> s_waiting
+    s_disabled("disabled"):::wait
+    s_disabled -->|"on saved"| s_reset
+    s_backing_off("backing_off"):::wait
+    s_backing_off -->|"on saved"| s_reset
+    s_backing_off -->|"until retry_at"| s_request
+    s_waiting("waiting"):::wait
+    s_waiting -->|"on saved"| s_reset
+    s_waiting -->|"after 1m"| s_request
+    s_reset["reset"]:::task
+    s_reset --> s_request
 ```
 
 | Event | What it is |
@@ -120,21 +113,21 @@ stateDiagram-v2
 A site admin proves an email is theirs. It sends a link that works for a day. The admin can ask for a new link, but after 3 links it gives up, so the server sends no more email to an address that is not theirs.
 
 ```mermaid
-stateDiagram-v2
+flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
-    [*] --> send
-    send : send
-    send : task send_link
-    send : sends email
-    class send task
-    send --> waiting: sent
-    send --> given_up: too_many
-    waiting --> send: on resend
-    waiting --> verified: on verified
-    waiting --> expired: after 24h
-    given_up --> [*]
-    verified --> [*]
-    expired --> send: on resend
+    classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
+    start((" ")) --> s_send
+    s_send{"Were fewer than 3 links sent?<br/><i>sends email</i>"}:::task
+    s_send -->|"no"| s_given_up
+    s_send -->|"yes"| s_waiting
+    s_given_up((("given_up"))):::wait
+    s_waiting("waiting"):::wait
+    s_waiting -->|"on resend"| s_send
+    s_waiting -->|"on verified"| s_verified
+    s_waiting -->|"after 24h"| s_expired
+    s_verified((("verified"))):::wait
+    s_expired("expired"):::wait
+    s_expired -->|"on resend"| s_send
 ```
 
 | Event | What it is |
@@ -145,7 +138,7 @@ stateDiagram-v2
 | State | Kind | What it does |
 | --- | --- | --- |
 | `send` | task `send_link` | Send a link, if fewer than 3 were sent |
-| `waiting` | wait | Wait a day for the admin to open the link |
 | `given_up` | end | 3 links were sent and none opened. A control admin must clear the email |
+| `waiting` | wait | Wait a day for the admin to open the link |
 | `verified` | end | The email is the admin's, so the server can send email to it |
 | `expired` | wait | The link no longer works. The admin can ask for a new one |

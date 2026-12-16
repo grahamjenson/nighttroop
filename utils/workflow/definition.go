@@ -11,6 +11,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -30,15 +31,18 @@ type Definition struct {
 // waits for an event in On, or for its time: After a duration, or Until the time a Go timer gives, then moves to
 // Then. An end state moves no more.
 type State struct {
-	Description string            `yaml:"description"`
-	Task        string            `yaml:"task"`
-	Effects     []string          `yaml:"effects"` // the effects its task can send
-	Next        map[string]string `yaml:"next"`    // the state each outcome of its task moves to
-	On          map[string]string `yaml:"on"`
-	After       string            `yaml:"after"`
-	Until       string            `yaml:"until"`
-	Then        string            `yaml:"then"`
-	End         bool              `yaml:"end"`
+	Description string `yaml:"description"`
+	// Question is what a task with more than one outcome asks, and each outcome is an answer to it. A task with one
+	// outcome is an action, and asks nothing.
+	Question string            `yaml:"question"`
+	Task     string            `yaml:"task"`
+	Effects  []string          `yaml:"effects"` // the effects its task can send
+	Next     map[string]string `yaml:"next"`    // the state each outcome of its task moves to
+	On       map[string]string `yaml:"on"`
+	After    string            `yaml:"after"`
+	Until    string            `yaml:"until"`
+	Then     string            `yaml:"then"`
+	End      bool              `yaml:"end"`
 }
 
 // name is what a state, event, outcome, task, timer or effect is named, so each can be a key, and a word in a diagram
@@ -97,8 +101,14 @@ func (d *Definition) checkState(id string, s *State) error {
 		return fmt.Errorf("ends, so has no task and does not wait")
 	case s.Task != "" && (waits || !name.MatchString(s.Task) || len(s.Next) == 0):
 		return fmt.Errorf("runs a task, so needs a snake case task and a next state of each outcome, and does not wait")
-	case s.Task == "" && (len(s.Next) > 0 || len(s.Effects) > 0):
-		return fmt.Errorf("has no task, so has no next or effects")
+	case s.Task == "" && (len(s.Next) > 0 || len(s.Effects) > 0 || s.Question != ""):
+		return fmt.Errorf("has no task, so has no next, effects or question")
+	case strings.ContainsAny(s.Question, "\"<>|"):
+		return fmt.Errorf("question has \", <, > or |, which a diagram cannot show")
+	case len(s.Next) > 1 && !strings.HasSuffix(s.Question, "?"):
+		return fmt.Errorf("has more than one outcome, so needs a question that ends with ?, which each outcome answers")
+	case len(s.Next) == 1 && s.Question != "":
+		return fmt.Errorf("has one outcome, so is an action, and asks no question")
 	case s.After != "" && s.Until != "":
 		return fmt.Errorf("waits after a duration or until a timer, not both")
 	case (s.After != "" || s.Until != "") != (s.Then != ""):
