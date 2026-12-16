@@ -1,0 +1,35 @@
+name: alarm_episode
+version: 1
+description: >
+  The alarms and the snoozes of one identity, from when an alarm becomes active or is snoozed, until no alarm is
+  active and no alarm is snoozed. While it is open, the alarm checker gives it a check each minute, and at once after
+  a change. A check moves the alarm and snooze machines as utils/alarms does, and pushes what changed. A snooze, from
+  the alarm banner or a Nightscout ack, can open it before an alarm is active.
+start: open
+events:
+  check: "A check of the identity's alarms: the alarms that are on, those whose rule is true, and their settings"
+  snooze: "A person snoozes alarms until a time, from the alarm banner (site) or a Nightscout ack (nightscout)"
+states:
+  open:
+    description: An alarm is active or snoozed. Wait for the next check or snooze
+    on:
+      check: check
+      snooze: snooze
+  check:
+    description: >
+      End each snooze that expires or that an urgent alarm wakes, then move each alarm, the louder first, and push
+      each alarm that starts, repeats or clears
+    task: check
+    effects: [push]
+    next:
+      open: open
+      over: over
+  snooze:
+    description: Snooze the alarms asked. A Nightscout ack snoozes only those that alert now
+    task: snooze
+    next:
+      open: open
+      over: over
+  over:
+    description: No alarm is active and no alarm is snoozed
+    end: true

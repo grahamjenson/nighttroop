@@ -1,0 +1,290 @@
+package episode_test
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"nighttroop.t1d.nz/utils/alarms"
+	"nighttroop.t1d.nz/utils/alarms/episode"
+	"nighttroop.t1d.nz/utils/settings"
+	"nighttroop.t1d.nz/utils/sugarql"
+	"nighttroop.t1d.nz/utils/workflow"
+)
+
+const minute = int64(60_000)
+
+// run is an identity's alarms as episodes: none open, or one, with the records of its steps to replay as it ends
+type run struct {
+	t       *testing.T
+	m       *workflow.Machine[episode.Episode]
+	start   workflow.Snapshot[episode.Episode]
+	s       *workflow.Snapshot[episode.Episode]
+	records []workflow.Record
+	lines   []string
+}
+
+func newRun(t *testing.T) *run {
+	m, err := episode.Machine()
+	require.NoError(t, err)
+	return &run{t: t, m: m}
+}
+
+// event gives the open episode an event, opening one if there is none and the event opens it, and is the pushes sent.
+// An episode that ends is replayed from its records.
+func (r *run) event(name string, payload any, at int64) []episode.Push {
+	r.t.Helper()
+	if c, ok := payload.(episode.Check); r.s == nil && ok && !episode.Opens(c) {
+		return nil
+	}
+	if r.s == nil {
+		start, rec, err := r.m.Start(episode.Episode{}, at)
+		require.NoError(r.t, err)
+		r.start, r.s, r.records, r.lines = start, &start, nil, append(r.lines, workflow.Explain(rec)...)
+	}
+	packed, err := json.Marshal(payload)
+	require.NoError(r.t, err)
+	next, rec, err := r.m.Step(*r.s, workflow.Input{At: at, Event: name, Payload: packed})
+	require.NoError(r.t, err)
+	context, err := json.Marshal(next.Context)
+	require.NoError(r.t, err)
+	require.LessOrEqual(r.t, len(context), 16384, "the context fits its column")
+	r.s, r.records, r.lines = &next, append(r.records, rec), append(r.lines, workflow.Explain(rec)...)
+	var pushes []episode.Push
+	for _, effect := range rec.Effects {
+		var push episode.Push
+		require.NoError(r.t, json.Unmarshal(effect.Payload, &push))
+		pushes = append(pushes, push)
+	}
+	if r.s.State == "over" {
+		replayed, err := r.m.Replay(r.start, r.records)
+		require.NoError(r.t, err)
+		require.Equal(r.t, *r.s, replayed)
+		r.s = nil
+	}
+	return pushes
+}
+
+// machines are the episode's machines, or none when no episode is open
+func (r *run) machines() alarms.Machines {
+	if r.s == nil {
+		return alarms.Machines{}
+	}
+	return r.s.Context.Machines
+}
+
+// stepOld is a check of the machines as the alarms DB keeps them, which never end, and is their pushes
+func stepOld(t *testing.T, m *alarms.Machines, c episode.Check, now int64) []episode.Push {
+	in := alarms.Input{Active: map[alarms.Type]bool{}, Now: now, WakeUrgent: c.WakeUrgent, Silent: c.Silent, Held: c.Held}
+	for _, alarm := range alarms.Every(settings.SettingsValues{}) {
+		if slices.Contains(c.On, alarm.Type()) {
+			in.Alarms = append(in.Alarms, alarm)
+		}
+	}
+	for _, t := range c.Active {
+		in.Active[t] = true
+	}
+	r, err := alarms.Step(*m, in)
+	require.NoError(t, err)
+	*m = r.Machines
+	var pushes []episode.Push
+	for _, n := range r.Notifications {
+		pushes = append(pushes, episode.Push{Type: n.Type, Kind: n.Kind, At: n.At})
+	}
+	return pushes
+}
+
+// snoozeOld is a snooze of the machines as the alarms DB keeps them
+func snoozeOld(t *testing.T, m *alarms.Machines, s episode.Snooze, now int64) {
+	for _, alarm := range s.Types {
+		if s.OnlyAlerting && m.Alarms[alarm].State != alarms.Alerting {
+			continue
+		}
+		machine, _, err := m.Snooze(alarm, now, s.Until, s.Reason)
+		require.NoError(t, err)
+		if m.Snoozes == nil {
+			m.Snoozes = map[alarms.Type]alarms.SnoozeMachine{}
+		}
+		m.Snoozes[alarm] = machine
+	}
+}
+
+// states are each machine's state, a snooze with its end, with no state as inactive or awake
+func states(m alarms.Machines) []string {
+	var states []string
+	for _, t := range alarms.Types {
+		alarm, snooze := cmp.Or(m.Alarms[t].State, alarms.Inactive), cmp.Or(m.Snoozes[t].State, alarms.Awake)
+		until := int64(0)
+		if snooze == alarms.Asleep {
+			until = m.Snoozes[t].Until
+		}
+		states = append(states, fmt.Sprintf("%s %s %s %d", t, alarm, snooze, until))
+	}
+	return states
+}
+
+// An episode pushes as the alarms DB does, though it ends when no alarm is active or snoozed and the next starts
+// again from nothing: random checks and snoozes of each type give the same pushes and the same states both ways
+func TestEpisodesPushAsTheAlarmsDBDoes(t *testing.T) {
+	for seed := range uint64(200) {
+		rnd := rand.New(rand.NewPCG(seed, 1))
+		r, old, now := newRun(t), alarms.Machines{}, int64(0)
+		wake := rnd.IntN(2) == 0
+		var on, active []alarms.Type
+		for i := range 150 {
+			now += int64(1+rnd.IntN(6)) * minute
+			if i%40 == 0 {
+				on = random(rnd, alarms.Types, 2)
+			}
+			for _, t := range on {
+				if rnd.IntN(4) == 0 {
+					if slices.Contains(active, t) {
+						active = slices.DeleteFunc(active, func(a alarms.Type) bool { return a == t })
+					} else {
+						active = append(active, t)
+					}
+				}
+			}
+			var pushes, oldPushes []episode.Push
+			switch rnd.IntN(10) {
+			case 0:
+				s := episode.Snooze{Types: random(rnd, alarms.Types, 4), Until: now + int64(rnd.IntN(90)-5)*minute, Reason: alarms.BySite}
+				if rnd.IntN(2) == 0 {
+					s.Reason, s.OnlyAlerting = alarms.ByNightscout, true
+				}
+				snoozeOld(t, &old, s, now)
+				pushes = r.event("snooze", s, now)
+			default:
+				c := episode.Check{On: on, Active: active, WakeUrgent: wake, Silent: rnd.IntN(20) == 0, Held: rnd.IntN(10) == 0}
+				oldPushes = stepOld(t, &old, c, now)
+				pushes = r.event("check", c, now)
+			}
+			require.Equal(t, oldPushes, pushes, "seed %d, input %d", seed, i)
+			require.Equal(t, states(old), states(r.machines()), "seed %d, input %d", seed, i)
+		}
+	}
+}
+
+// random is about one in every n of types, in their order
+func random(rnd *rand.Rand, types []alarms.Type, n int) []alarms.Type {
+	var some []alarms.Type
+	for _, t := range types {
+		if rnd.IntN(n) == 0 {
+			some = append(some, t)
+		}
+	}
+	return some
+}
+
+// An urgent low pushes, repeats, is snoozed, pushes again when its snooze ends, and clears, which ends the episode.
+// Each step says why it moved each machine, and the periods are what a page shows.
+func TestEpisodeOfAnUrgentLow(t *testing.T) {
+	r := newRun(t)
+	low := func(active bool) episode.Check {
+		c := episode.Check{On: []alarms.Type{alarms.UrgentLow}, Vars: map[alarms.Type]sugarql.Vars{alarms.UrgentLow: {"urgent_low": 55.0}}}
+		if active {
+			c.Active = []alarms.Type{alarms.UrgentLow}
+		}
+		return c
+	}
+	assert.Nil(t, r.event("check", low(false), 0), "no alarm is active, so no episode opens")
+	assert.Nil(t, r.s)
+
+	assert.Equal(t, []episode.Push{{Type: alarms.UrgentLow, Kind: alarms.Started, At: minute}}, r.event("check", low(true), minute))
+	assert.Nil(t, r.event("check", low(true), 3*minute), "it repeats only after 5 minutes")
+	assert.Equal(t, []episode.Push{{Type: alarms.UrgentLow, Kind: alarms.Repeated, At: 6 * minute}}, r.event("check", low(true), 6*minute))
+	r.event("snooze", episode.Snooze{Types: []alarms.Type{alarms.UrgentLow}, Until: 37 * minute, Reason: alarms.BySite}, 7*minute)
+	assert.Nil(t, r.event("check", low(true), 8*minute))
+	assert.Equal(t, []episode.Push{{Type: alarms.UrgentLow, Kind: alarms.Repeated, At: 38 * minute}}, r.event("check", low(true), 38*minute))
+	assert.Equal(t, []episode.Push{{Type: alarms.UrgentLow, Kind: alarms.Cleared, At: 40 * minute}}, r.event("check", low(false), 40*minute))
+	assert.Nil(t, r.s, "the episode is over")
+
+	assert.Equal(t, []string{
+		"1970-01-01 00:01:00: the start moved to open, as the workflow started",
+		"1970-01-01 00:01:00: open moved to check, as the event check",
+		"1970-01-01 00:01:00: check moved to open, as the outcome open: urgent_low inactive to alerting by rule",
+		"1970-01-01 00:01:00: sent push (2.0)",
+		"1970-01-01 00:03:00: open moved to check, as the event check",
+		"1970-01-01 00:03:00: check moved to open, as the outcome open",
+		"1970-01-01 00:06:00: open moved to check, as the event check",
+		"1970-01-01 00:06:00: check moved to open, as the outcome open: urgent_low alerting to alerting by repeat",
+		"1970-01-01 00:06:00: sent push (4.0)",
+		"1970-01-01 00:07:00: open moved to snooze, as the event snooze",
+		"1970-01-01 00:07:00: snooze moved to open, as the outcome open: snoozed [urgent_low] by site",
+		"1970-01-01 00:08:00: open moved to check, as the event check",
+		"1970-01-01 00:08:00: check moved to open, as the outcome open: urgent_low alerting to snoozed by snooze",
+		"1970-01-01 00:38:00: open moved to check, as the event check",
+		"1970-01-01 00:38:00: check moved to open, as the outcome open: the urgent_low snooze expired, urgent_low snoozed to alerting by snooze",
+		"1970-01-01 00:38:00: sent push (7.0)",
+		"1970-01-01 00:40:00: open moved to check, as the event check",
+		"1970-01-01 00:40:00: check moved to over, as the outcome over: urgent_low alerting to inactive by rule",
+		"1970-01-01 00:40:00: sent push (8.0)",
+	}, r.lines)
+	last := r.records[len(r.records)-1].Effects[0]
+	assert.Equal(t, 100*minute, *last.ExpiresAt, "a cleared push expires after an hour")
+}
+
+// A snooze from the alarm banner before an alarm is active opens an episode, so the alarm starts as snoozed, with no
+// push, and pushes as it starts when its snooze ends
+func TestSnoozeBeforeTheAlarm(t *testing.T) {
+	r := newRun(t)
+	high := episode.Check{On: []alarms.Type{alarms.High}, Active: []alarms.Type{alarms.High}, Vars: map[alarms.Type]sugarql.Vars{alarms.High: {"high": 180.0}}}
+	assert.Nil(t, r.event("snooze", episode.Snooze{Types: []alarms.Type{alarms.High}, Until: 60 * minute, Reason: alarms.BySite}, 0))
+	require.NotNil(t, r.s, "the snooze opened an episode")
+	assert.Nil(t, r.event("check", high, 10*minute))
+	assert.Equal(t, []episode.Push{{Type: alarms.High, Kind: alarms.Started, At: 61 * minute}}, r.event("check", high, 61*minute))
+
+	until, ended := int64(60*minute), int64(61*minute)
+	assert.Equal(t, []episode.Period{
+		{Type: alarms.High, Snooze: true, State: "snoozed", Reason: alarms.BySite, StartedAt: 0, EndedAt: &until, EndedBy: alarms.Expired, Until: until},
+		{Type: alarms.High, State: "snoozed", Reason: alarms.ByRule, StartedAt: 10 * minute, EndedAt: &ended, EndedBy: alarms.BySnooze, Vars: sugarql.Vars{"high": 180.0}},
+		{Type: alarms.High, State: "alerting", Reason: alarms.BySnooze, StartedAt: 61 * minute, Vars: sugarql.Vars{"high": 180.0}},
+	}, r.s.Context.Periods)
+}
+
+// A Nightscout ack snoozes only the alarms that alert, so the low that the urgent low quiets is not snoozed, and a
+// snooze that snoozes nothing of an episode it opened ends it
+func TestNightscoutAckSnoozesOnlyAlerting(t *testing.T) {
+	r := newRun(t)
+	ack := episode.Snooze{Types: []alarms.Type{alarms.UrgentLow, alarms.Low}, Until: 30 * minute, Reason: alarms.ByNightscout, OnlyAlerting: true}
+	r.event("snooze", ack, 0)
+	assert.Nil(t, r.s, "nothing alerts, so the ack snoozes nothing, and the episode it opened is over")
+
+	both := []alarms.Type{alarms.UrgentLow, alarms.Low}
+	r.event("check", episode.Check{On: both, Active: both}, minute)
+	r.event("snooze", ack, 2*minute)
+	snoozes := r.s.Context.Machines.Snoozes
+	assert.Equal(t, alarms.Asleep, snoozes[alarms.UrgentLow].State)
+	assert.NotContains(t, snoozes, alarms.Low)
+}
+
+// An episode that never ends keeps its newest periods, so its context fits its column
+func TestEpisodeKeepsItsNewestPeriods(t *testing.T) {
+	r := newRun(t)
+	vars := map[alarms.Type]sugarql.Vars{}
+	for _, t := range alarms.Types {
+		vars[t] = sugarql.Vars{"device": strings.Repeat("d", 200)}
+	}
+	for i := range int64(300) {
+		active := alarms.Types[:1+i%int64(len(alarms.Types))]
+		r.event("check", episode.Check{On: alarms.Types, Active: append([]alarms.Type{alarms.UrgentLow}, active...), Vars: vars}, i*minute)
+	}
+	require.NotNil(t, r.s)
+	assert.Len(t, r.s.Context.Periods, 40)
+}
+
+// A check opens an episode only with an alarm that is on and active, and a held check only with the device battery
+func TestOpens(t *testing.T) {
+	assert.False(t, episode.Opens(episode.Check{On: []alarms.Type{alarms.Low}}))
+	assert.False(t, episode.Opens(episode.Check{Active: []alarms.Type{alarms.Low}}))
+	assert.True(t, episode.Opens(episode.Check{On: []alarms.Type{alarms.Low}, Active: []alarms.Type{alarms.Low}}))
+	assert.False(t, episode.Opens(episode.Check{On: []alarms.Type{alarms.Low}, Active: []alarms.Type{alarms.Low}, Held: true}))
+	assert.True(t, episode.Opens(episode.Check{On: []alarms.Type{alarms.DeviceBattery}, Active: []alarms.Type{alarms.DeviceBattery}, Held: true}))
+}
