@@ -20,7 +20,7 @@ states:
       End each snooze that expired, or that an urgent alarm of its side wakes. Then move each alarm, the louder
       first: an alarm whose rule is true alerts, unless it is snoozed or a louder alarm is active. A wait that ended,
       or a snooze, uses the rules of the last check
-    question: Did an alarm start, repeat or clear?
+    question: Does an alarm need a push?
     task: check
     next:
       "yes": alert
@@ -40,9 +40,9 @@ states:
       "no": any_snoozed
   any_snoozed:
     description: >
-      An active alarm that does not alert is snoozed, or is quiet as a louder alarm is snoozed. A snooze can also
-      be open on an alarm that is not active
-    question: Is an alarm active or snoozed?
+      No alarm alerts, so an active alarm is snoozed, or is quiet as a louder alarm is snoozed. Thus an alarm is
+      active only if an alarm is snoozed
+    question: Is an alarm snoozed?
     task: any_snoozed
     next:
       "yes": snoozing

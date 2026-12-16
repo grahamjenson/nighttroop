@@ -344,10 +344,10 @@ does not use it yet.
 | State | Kind | What it does |
 |---|---|---|
 | `starting` | wait | The workflow started. It waits for the check or the snooze that started it. |
-| `check` | question | It ends the snoozes that expired or that an urgent alarm wakes, then moves each alarm by its rule. It asks "Did an alarm start, repeat or clear?" |
+| `check` | question | It ends the snoozes that expired or that an urgent alarm wakes, then moves each alarm by its rule. It asks "Does an alarm need a push?" An alarm that starts, repeats or clears needs a push. |
 | `alert` | action | It pushes each alarm that started, that repeats, or that cleared. |
 | `any_alerting` | question | It asks "Does an alarm alert?" |
-| `any_snoozed` | question | It asks "Is an alarm active or snoozed?" |
+| `any_snoozed` | question | It asks "Is an alarm snoozed?" No alarm alerts, so an active alarm is snoozed or quiet, and a quiet alarm has a louder alarm that is snoozed. Thus no alarm is active when none is snoozed. |
 | `alarming` | wait | An alarm alerts. It waits for a check, a snooze, or the next repeat. |
 | `snoozing` | wait | No alarm alerts, and an alarm is snoozed. It waits for a check, a snooze, or the end of a snooze. |
 | `snooze` | action | It snoozes the alarms asked. Then `check` moves the alarms. |

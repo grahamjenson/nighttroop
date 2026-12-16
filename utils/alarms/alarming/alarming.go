@@ -160,7 +160,7 @@ func alert(a *Alarming, _ workflow.Input) (workflow.Result, error) {
 }
 
 // step moves the machines at a time by the last check, as utils/alarms does, and keeps the period of each transition.
-// It is yes when a notification is to send.
+// It is yes when an alarm started, repeats or cleared, as each needs a push.
 func (a *Alarming) step(at int64) (workflow.Result, error) {
 	var changes []string
 	c := a.Last
@@ -254,19 +254,14 @@ func anyAlerting(a *Alarming, _ workflow.Input) (workflow.Result, error) {
 	return workflow.Result{Outcome: "no"}, nil
 }
 
-// anySnoozed is whether an alarm is active or snoozed, when none alerts: an alarm that is snoozed, or quiet as a louder
-// alarm is snoozed, or a snooze still open. When no alarm is active or snoozed the workflow ends. A new alarming
+// anySnoozed is whether an alarm is snoozed. No alarm alerts, so an active alarm is snoozed, or quiet as a louder alarm
+// is snoozed: thus no alarm is active when none is snoozed, and the workflow ends. A new alarming
 // workflow starts as the machines' zero state: an alarm that starts from inactive always pushes, so it needs no time
 // from the one before.
 func anySnoozed(a *Alarming, _ workflow.Input) (workflow.Result, error) {
-	for _, t := range slices.Sorted(maps.Keys(a.Machines.Alarms)) {
-		if m := a.Machines.Alarms[t]; m.State != alarms.Inactive {
-			return workflow.Result{Outcome: "yes", Reason: fmt.Sprintf("%s is %s", t, m.State)}, nil
-		}
-	}
 	for _, t := range slices.Sorted(maps.Keys(a.Machines.Snoozes)) {
 		if a.Machines.Snoozes[t].State == alarms.Asleep {
-			return workflow.Result{Outcome: "yes", Reason: fmt.Sprintf("the %s snooze is open", t)}, nil
+			return workflow.Result{Outcome: "yes", Reason: fmt.Sprintf("%s is snoozed until %s", t, time.UnixMilli(a.Machines.Snoozes[t].Until).UTC().Format(time.DateTime))}, nil
 		}
 	}
 	return workflow.Result{Outcome: "no"}, nil
