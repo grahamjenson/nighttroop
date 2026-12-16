@@ -1,0 +1,26 @@
+# A Nightscout ack is the identity's own, as a snooze from the site is: the others' alarm still alerts and repeats.
+# The ack is of the identity of the API's token, pwd_phone, and snoozes from the real time, so the clock starts at it
+START NOW
+SET site alarm_urgent_low_enabled true
+GLUCOSE 50
+CHECK
+ASSERT_SENT admin urgent_low started
+ASSERT_SENT pwd_phone urgent_low started
+ASSERT_SENT read_only urgent_low started
+
+# The ack snoozes the alarm of pwd_phone only
+WAIT 1m
+ACK urgent
+ASSERT_SNOOZED pwd_phone urgent_low
+ASSERT_SNOOZED admin
+ASSERT_SNOOZED read_only
+CHECK
+ASSERT_NOTHING_SENT
+ASSERT_MACHINES admin urgent_low alerting, pwd_phone urgent_low snoozed, read_only urgent_low alerting
+
+# The others still repeat, and pwd_phone does not while its snooze lasts
+WAIT 4m
+CHECK ALL
+ASSERT_SENT admin urgent_low repeated
+ASSERT_NOT_SENT pwd_phone
+ASSERT_SENT read_only urgent_low repeated
