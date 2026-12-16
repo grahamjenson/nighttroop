@@ -280,9 +280,10 @@ func TestDownloadDBHandler(t *testing.T) {
 
 // An admin downloads the DB here of a site unavailable as its migration failed, as it is, to fix it
 func TestDownloadDBHandlerOfAnUnavailableSite(t *testing.T) {
-	cfg := testutils.GetTestServerConfig()
+	// A copy, as the config is every test's here: the tests after this one must not get its mode and its folder
+	cfg := *testutils.GetTestServerConfig()
 	cfg.Mode, cfg.DataDir = consts.Development, t.TempDir()
-	controlDB, err := db.NewControlDB(t.Context(), cfg)
+	controlDB, err := db.NewControlDB(t.Context(), &cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { controlDB.Close() })
 	_, err = controlDB.CreateSiteWithID(t.Context(), "migrfail")
