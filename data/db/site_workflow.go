@@ -1,0 +1,132 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
+	"nighttroop.t1d.nz/utils/s3utils"
+	"nighttroop.t1d.nz/utils/sitelife"
+)
+
+// The site workflow (utils/sitelife) moves each site between live, disabled, archived and deleted. Its effects here
+// write the site's row, which each query reads, and its files. MoveSite is how a request or a job moves a site.
+
+// SiteEffects are what the site workflow's effects use that the server or a test sets: an upload and a download in
+// place of S3's, and the forget of a deleted push credential's tokens (push.Forget, which this package cannot import)
+type SiteEffects struct {
+	// Upload and Download are S3's when nil, and an archive or a restore that needs S3 is refused without it
+	Upload   s3utils.UploadFunc
+	Download s3utils.DownloadFunc
+	Forget   func(credentialID int64)
+}
+
+// ErrSiteNotMoved is a move a site's state does not have, as an enable of a site that is not disabled
+var ErrSiteNotMoved = errors.New("site: its state has no such move")
+
+// addSiteWorkflow adds the site workflow to the runner, with its effects
+func (db *ControlDB) addSiteWorkflow() error {
+	m, err := sitelife.Machine()
+	if err != nil {
+		return err
+	}
+	db.siteMachine = m
+	return db.WorkflowRunner.Add(KindOf(m), map[string]SendEffect{
+		"disable": db.siteEffect(func(ctx context.Context, id string) (int64, error) {
+			res, err := db.Queries.DisableSite(ctx, controldb.DisableSiteParams{ID: id})
+			return rowsOf(res, err)
+		}, "disabled"),
+		"enable": db.siteEffect(func(ctx context.Context, id string) (int64, error) {
+			res, err := db.Queries.EnableSite(ctx, controldb.EnableSiteParams{ID: id})
+			return rowsOf(res, err)
+		}, "live"),
+		"archive": db.siteEffect(func(ctx context.Context, id string) (int64, error) {
+			upload := db.SiteEffects.Upload
+			if upload == nil && db.ServerConfig.Status.S3Working {
+				upload = s3utils.NewS3Client(db.ServerConfig).UploadFilesToS3
+			} else if upload == nil {
+				return 0, fmt.Errorf("site %s cannot be archived without S3", id)
+			}
+			return 1, db.ArchiveSite(ctx, id, upload)
+		}, "archived"),
+		"restore": db.siteEffect(func(ctx context.Context, id string) (int64, error) {
+			download := db.SiteEffects.Download
+			if download == nil && db.ServerConfig.Status.S3Working {
+				download = s3utils.NewS3Client(db.ServerConfig).DownloadFilesFromS3
+			}
+			return 1, db.HydrateSite(ctx, id, download)
+		}, "live"),
+		"delete": db.siteEffect(func(ctx context.Context, id string) (int64, error) {
+			credentials, err := db.DeleteSites(ctx, []string{id})
+			for _, credential := range credentials {
+				if db.SiteEffects.Forget != nil {
+					db.SiteEffects.Forget(credential)
+				}
+			}
+			return int64(len(credentials)), err
+		}, "deleted"),
+	})
+}
+
+// siteEffect is an effect that does nothing to a site whose row is already in the state it makes, as an effect sent
+// again after a stop, and is an error if it moved no row
+func (db *ControlDB) siteEffect(do func(ctx context.Context, id string) (int64, error), makes string) SendEffect {
+	return func(ctx context.Context, e WorkflowEffect) (any, error) {
+		row, err := db.Queries.GetSiteInAnyState(ctx, controldb.GetSiteInAnyStateParams{ID: e.Of.SiteID})
+		if err != nil {
+			return nil, err
+		} else if row.State == makes {
+			return nil, nil
+		}
+		if rows, err := do(ctx, e.Of.SiteID); err != nil {
+			return nil, err
+		} else if rows == 0 && makes != "deleted" {
+			return nil, fmt.Errorf("site %s is %s, so it cannot be made %s", e.Of.SiteID, row.State, makes)
+		}
+		return nil, nil
+	}
+}
+
+func rowsOf(res interface{ RowsAffected() (int64, error) }, err error) (int64, error) {
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// MoveSite gives a site's workflow an event, with who asked, and runs it, so its effects are done when it returns. A
+// site with no workflow starts one in the state of its row. It is the effect's error, or ErrSiteNotMoved if the site's
+// state has no such move.
+func (db *ControlDB) MoveSite(ctx context.Context, siteID, event, by string) error {
+	row, err := db.Queries.GetSiteInAnyState(ctx, controldb.GetSiteInAnyStateParams{ID: siteID})
+	if err != nil {
+		return err
+	}
+	of := WorkflowOf{SiteID: siteID}
+	// A workflow started for the event is at seq 1, so the event moved it if it is past that
+	seq := int64(1)
+	if open, err := db.Workflows.Queries.GetOpenWorkflow(ctx, workflowdb.GetOpenWorkflowParams{Kind: db.siteMachine.Definition.Name, SiteID: siteID}); err == nil {
+		seq = open.Seq
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	now := time.Now().UnixMilli()
+	id, err := AddWorkflowEventOrStart(ctx, db.Workflows, db.siteMachine, of, sitelife.Site{State: row.State}, event, sitelife.Event(by), now)
+	if err != nil {
+		return err
+	}
+	if err := db.WorkflowRunner.RunWorkflow(ctx, id, now); err != nil {
+		return err
+	}
+	after, err := db.Workflows.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: id})
+	if err != nil {
+		return err
+	} else if after.Seq <= seq {
+		return ErrSiteNotMoved
+	}
+	return nil
+}

@@ -18,6 +18,7 @@ import (
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/utils/aslog"
 	"nighttroop.t1d.nz/utils/config"
+	"nighttroop.t1d.nz/utils/push"
 	"nighttroop.t1d.nz/utils/s3utils"
 )
 
@@ -45,6 +46,8 @@ func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, 
 	summariseManager := summarise_jobs.SetupSummariseJobManager(config, controlDB)
 	connectorJobManager := connectors.SetupConnectorJobManager(config, controlDB)
 
+	// The site workflow's delete forgets the tokens kept in memory of the push credentials it deletes
+	controlDB.SiteEffects.Forget = push.Forget
 	// Record each site written to by a model change, such as a connector's sync, for the site backup job
 	controlDB.RecordModelWrites(config.Events)
 	// The site job: packages the sites written to a tick, and backs them up
