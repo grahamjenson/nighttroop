@@ -1,8 +1,8 @@
-// Package episode is the alarm episode workflow (episode.yaml): the alarms and the snoozes of one identity, from when an
+// Package alarming is the alarming workflow (alarming.yaml): the alarms and the snoozes of one identity, from when an
 // alarm becomes active or is snoozed, until none is. Its tasks move the machines of utils/alarms, kept in the
-// workflow's context, so a check of an episode does what a check of the alarms DB does. The snoozes are in the same
-// context as the alarms, so one step both wakes a snooze and starts the alarm that it stopped.
-package episode
+// workflow's context, so a check of an alarming workflow does what a check of the alarms DB does. The snoozes are in
+// the same context as the alarms, so one step both wakes a snooze and starts the alarm that it stopped.
+package alarming
 
 import (
 	_ "embed"
@@ -18,12 +18,12 @@ import (
 	"nighttroop.t1d.nz/utils/workflow"
 )
 
-//go:embed episode.yaml
+//go:embed alarming.yaml
 var yml []byte
 
-// Episode is the context of an episode: the machines of utils/alarms, and each period of a machine in a state that is
-// not inactive or awake, which the pages show with no other table
-type Episode struct {
+// Alarming is the context of an alarming workflow: the machines of utils/alarms, and each period of a machine in a
+// state that is not inactive or awake, which the pages show with no other table
+type Alarming struct {
 	Machines alarms.Machines `json:"machines"`
 	Periods  []Period        `json:"periods"`
 }
@@ -74,28 +74,30 @@ const (
 	// (docs/alarms.md)
 	clearedExpires = time.Hour
 	sendTime       = 2 * time.Minute
-	// maxPeriods is how many periods an episode keeps: the oldest that ended go first, and its records still have them
+	// maxPeriods is how many periods an alarming workflow keeps: the oldest that ended go first, and its records still
+	// have them
 	maxPeriods = 40
 	// maxVars is the longest a period's vars are as JSON, as a device name is the person's
 	maxVars = 256
 )
 
-// Opens is whether a check of an identity with no open episode starts one: an alarm on whose rule is true. A held
-// check keeps each alarm of the readings as it is, inactive with no episode, so only the device battery can open it.
+// Opens is whether a check of an identity with no open alarming workflow starts one: an alarm on whose rule is true. A
+// held check keeps each alarm of the readings as it is, inactive with no alarming workflow, so only the device battery
+// can open it.
 func Opens(c Check) bool {
 	return slices.ContainsFunc(c.Active, func(t alarms.Type) bool {
 		return slices.Contains(c.On, t) && (!c.Held || t == alarms.DeviceBattery)
 	})
 }
 
-// Machine is the episode workflow with its tasks
-func Machine() (*workflow.Machine[Episode], error) {
-	return workflow.Load(yml, workflow.Funcs[Episode]{Tasks: map[string]workflow.Task[Episode]{"check": check, "snooze": snooze}})
+// Machine is the alarming workflow with its tasks
+func Machine() (*workflow.Machine[Alarming], error) {
+	return workflow.Load(yml, workflow.Funcs[Alarming]{Tasks: map[string]workflow.Task[Alarming]{"check": check, "snooze": snooze}})
 }
 
 // check steps the machines by a check, as utils/alarms does, keeps the periods of each transition, and pushes each
 // notification
-func check(e *Episode, in workflow.Input) (workflow.Result, error) {
+func check(a *Alarming, in workflow.Input) (workflow.Result, error) {
 	var c Check
 	if err := json.Unmarshal(in.Payload, &c); err != nil {
 		return workflow.Result{}, err
@@ -109,18 +111,18 @@ func check(e *Episode, in workflow.Input) (workflow.Result, error) {
 	for _, t := range c.Active {
 		input.Active[t] = true
 	}
-	r, err := alarms.Step(e.Machines, input)
+	r, err := alarms.Step(a.Machines, input)
 	if err != nil {
 		return workflow.Result{}, err
 	}
-	e.Machines = r.Machines
+	a.Machines = r.Machines
 	var changes []string
 	for _, tr := range r.SnoozeTransitions {
-		e.move(tr.Type, true, string(tr.To), tr.Reason, tr.At, tr.Until, nil)
+		a.move(tr.Type, true, string(tr.To), tr.Reason, tr.At, tr.Until, nil)
 		changes = append(changes, fmt.Sprintf("the %s snooze %s", tr.Type, tr.Reason))
 	}
 	for _, tr := range r.AlarmTransitions {
-		e.move(tr.Type, false, string(tr.To), tr.Reason, tr.At, 0, c.Vars[tr.Type])
+		a.move(tr.Type, false, string(tr.To), tr.Reason, tr.At, 0, c.Vars[tr.Type])
 		changes = append(changes, fmt.Sprintf("%s %s to %s by %s", tr.Type, tr.From, tr.To, tr.Reason))
 	}
 	var sends []workflow.Send
@@ -131,43 +133,43 @@ func check(e *Episode, in workflow.Input) (workflow.Result, error) {
 		}
 		sends = append(sends, workflow.Send{Effect: "push", Payload: Push{Type: n.Type, Kind: n.Kind, At: n.At}, Expires: expires})
 	}
-	return workflow.Result{Outcome: e.outcome(), Reason: strings.Join(changes, ", "), Sends: sends}, nil
+	return workflow.Result{Outcome: a.outcome(), Reason: strings.Join(changes, ", "), Sends: sends}, nil
 }
 
 // snooze snoozes the alarms of a snooze, as utils/alarms does. The next check moves the alarms.
-func snooze(e *Episode, in workflow.Input) (workflow.Result, error) {
+func snooze(a *Alarming, in workflow.Input) (workflow.Result, error) {
 	var s Snooze
 	if err := json.Unmarshal(in.Payload, &s); err != nil {
 		return workflow.Result{}, err
 	}
 	var snoozed []string
 	for _, t := range s.Types {
-		if s.OnlyAlerting && e.Machines.Alarms[t].State != alarms.Alerting {
+		if s.OnlyAlerting && a.Machines.Alarms[t].State != alarms.Alerting {
 			continue
 		}
-		machine, tr, err := e.Machines.Snooze(t, in.At, s.Until, s.Reason)
+		machine, tr, err := a.Machines.Snooze(t, in.At, s.Until, s.Reason)
 		if err != nil {
 			return workflow.Result{}, err
 		}
-		if e.Machines.Snoozes == nil {
-			e.Machines.Snoozes = map[alarms.Type]alarms.SnoozeMachine{}
+		if a.Machines.Snoozes == nil {
+			a.Machines.Snoozes = map[alarms.Type]alarms.SnoozeMachine{}
 		}
-		e.Machines.Snoozes[t] = machine
-		e.move(t, true, string(tr.To), tr.Reason, tr.At, tr.Until, nil)
+		a.Machines.Snoozes[t] = machine
+		a.move(t, true, string(tr.To), tr.Reason, tr.At, tr.Until, nil)
 		snoozed = append(snoozed, string(t))
 	}
-	return workflow.Result{Outcome: e.outcome(), Reason: fmt.Sprintf("snoozed %v by %s", snoozed, s.Reason)}, nil
+	return workflow.Result{Outcome: a.outcome(), Reason: fmt.Sprintf("snoozed %v by %s", snoozed, s.Reason)}, nil
 }
 
 // move keeps a transition of a machine: it ends the machine's open period, and starts one for a state that is not
 // inactive or awake. An alarm that repeats stays in its period.
-func (e *Episode) move(t alarms.Type, isSnooze bool, to string, reason alarms.Reason, at, until int64, vars sugarql.Vars) {
-	open := slices.IndexFunc(e.Periods, func(p Period) bool { return p.Type == t && p.Snooze == isSnooze && p.EndedAt == nil })
+func (a *Alarming) move(t alarms.Type, isSnooze bool, to string, reason alarms.Reason, at, until int64, vars sugarql.Vars) {
+	open := slices.IndexFunc(a.Periods, func(p Period) bool { return p.Type == t && p.Snooze == isSnooze && p.EndedAt == nil })
 	if open >= 0 && reason == alarms.ByRepeat {
-		e.Periods[open].Repeats++
+		a.Periods[open].Repeats++
 		return
 	} else if open >= 0 {
-		e.Periods[open].EndedAt, e.Periods[open].EndedBy = &at, reason
+		a.Periods[open].EndedAt, a.Periods[open].EndedBy = &at, reason
 	}
 	if to == string(alarms.Inactive) || to == string(alarms.Awake) {
 		return
@@ -175,25 +177,25 @@ func (e *Episode) move(t alarms.Type, isSnooze bool, to string, reason alarms.Re
 	if packed, _ := json.Marshal(vars); len(packed) > maxVars {
 		vars = nil
 	}
-	e.Periods = append(e.Periods, Period{Type: t, Snooze: isSnooze, State: to, Reason: reason, StartedAt: at, Until: until, Vars: vars})
-	for len(e.Periods) > maxPeriods {
-		ended := slices.IndexFunc(e.Periods, func(p Period) bool { return p.EndedAt != nil })
+	a.Periods = append(a.Periods, Period{Type: t, Snooze: isSnooze, State: to, Reason: reason, StartedAt: at, Until: until, Vars: vars})
+	for len(a.Periods) > maxPeriods {
+		ended := slices.IndexFunc(a.Periods, func(p Period) bool { return p.EndedAt != nil })
 		if ended < 0 {
 			break
 		}
-		e.Periods = slices.Delete(e.Periods, ended, ended+1)
+		a.Periods = slices.Delete(a.Periods, ended, ended+1)
 	}
 }
 
-// outcome is over when no alarm is active and no alarm is snoozed, so a new episode starts as the machines' zero
-// state: an alarm that starts from inactive always pushes, so it needs no time from the episode before
-func (e *Episode) outcome() string {
-	for _, m := range e.Machines.Alarms {
+// outcome is over when no alarm is active and no alarm is snoozed, so a new alarming workflow starts as the machines'
+// zero state: an alarm that starts from inactive always pushes, so it needs no time from the alarming workflow before
+func (a *Alarming) outcome() string {
+	for _, m := range a.Machines.Alarms {
 		if m.State != alarms.Inactive {
 			return "open"
 		}
 	}
-	for _, s := range e.Machines.Snoozes {
+	for _, s := range a.Machines.Snoozes {
 		if s.State == alarms.Asleep {
 			return "open"
 		}

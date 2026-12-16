@@ -200,14 +200,15 @@
        alarm pushes are sent. A workflow kind needs its machine found by its name and version
     1. P5: The control page of the server's DBs does not show the workflow DB's size (`serverDBs` in
        `data/db/sizes.go`)
-    1. P4: Move the alarms to the episode workflow (`utils/alarms/episode`, docs/alarms.md "Episode workflow"):
-        1. The checker sends a `check` event to each open episode each minute and after a change, and starts one only
-           if `episode.Opens`. The snooze API and the Nightscout ack send a `snooze` event, then step the episode
+    1. P4: Move the alarms to the alarming workflow (`utils/alarms/alarming`, docs/alarms.md "Alarming workflow"):
+        1. The checker sends a `check` event to each open alarming workflow each minute and after a change, and
+           starts one only if `alarming.Opens`. The snooze API and the Nightscout ack send a `snooze` event, then step
+           the workflow
         1. Cap the snoozes of a site in a day before the event is added, as `db.MaxSnoozeTransitionsADay` does
-        1. Tell the site one time of each start that reaches no phone: the sender gives the episode the result of a
-           push as an event, in place of `LastAlarmPushNoPhone`
+        1. Tell the site one time of each start that reaches no phone: the sender gives the alarming workflow the
+           result of a push as an event, in place of `LastAlarmPushNoPhone`
         1. The alarm banner, the summary, the interventions report, the Alarm Events page and the review read the
-           episodes (`SiteWorkflowsOfRange`) and their periods
+           alarming workflows (`SiteWorkflowsOfRange`) and their periods
         1. Replay the kept records in a test before each release, then delete the alarms DB
     1. P4: Show a person the records of their workflow (`workflow.Explain`), so they see why an alarm pushed
 

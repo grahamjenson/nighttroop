@@ -11,7 +11,7 @@ import (
 
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
-	"nighttroop.t1d.nz/utils/alarms/episode"
+	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/testutils"
 	"nighttroop.t1d.nz/utils/workflow"
 	"nighttroop.t1d.nz/utils/workflow/examples"
@@ -268,19 +268,19 @@ func TestSiteWorkflowsOfRange(t *testing.T) {
 	}
 }
 
-// A snooze before an alarm starts an episode, and a check at the same time adds to it, not a second one. Once it is
-// over, the next event starts a new one.
+// A snooze before an alarm starts an alarming workflow, and a check at the same time adds to it, not a second one. Once
+// it is over, the next event starts a new one.
 func TestAddWorkflowEventOrStart(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)
 	ctx, w := t.Context(), controlDB.Workflows
-	m, err := episode.Machine()
+	m, err := alarming.Machine()
 	require.NoError(t, err)
 	of := db.WorkflowOf{SiteID: "site", IdentityID: 1}
 	snooze := json.RawMessage(`{"types": ["low"], "until": 600000, "reason": "site"}`)
 
-	id, err := db.AddWorkflowEventOrStart(ctx, w, m, of, episode.Episode{}, "snooze", snooze, 0)
+	id, err := db.AddWorkflowEventOrStart(ctx, w, m, of, alarming.Alarming{}, "snooze", snooze, 0)
 	require.NoError(t, err)
-	same, err := db.AddWorkflowEventOrStart(ctx, w, m, of, episode.Episode{}, "check", json.RawMessage(`{"on": ["low"], "active": []}`), 0)
+	same, err := db.AddWorkflowEventOrStart(ctx, w, m, of, alarming.Alarming{}, "check", json.RawMessage(`{"on": ["low"], "active": []}`), 0)
 	require.NoError(t, err)
 	assert.Equal(t, id, same)
 	_, err = db.StepWorkflow(ctx, w, m, id, 0)
@@ -296,7 +296,7 @@ func TestAddWorkflowEventOrStart(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "over", row.State, "the snooze expired")
 
-	next, err := db.AddWorkflowEventOrStart(ctx, w, m, of, episode.Episode{}, "snooze", snooze, 12*workflowMinute)
+	next, err := db.AddWorkflowEventOrStart(ctx, w, m, of, alarming.Alarming{}, "snooze", snooze, 12*workflowMinute)
 	require.NoError(t, err)
 	assert.NotEqual(t, id, next)
 }

@@ -1,4 +1,4 @@
-name: alarm_episode
+name: alarming
 version: 1
 description: >
   The alarms and the snoozes of one identity, from when an alarm becomes active or is snoozed, until no alarm is

@@ -336,22 +336,22 @@ A Nightscout client shows one alarm. Thus, when an urgent alarm clears and the a
 - When an identity is deleted, its machines and transitions are deleted. This includes the identity that a site
   recovery removes because it has the name of the admin.
 
-## Episode workflow
+## Alarming workflow
 
-`utils/alarms/episode` is the alarms of one identity as a workflow (`utils/workflow`), in the workflow DB. The checker
+`utils/alarms/alarming` is the alarms of one identity as a workflow (`utils/workflow`), in the workflow DB. The checker
 does not use it yet.
 
-- An episode starts when an alarm becomes active (`episode.Opens`), or when the identity snoozes an alarm.
-- An episode ends when no alarm is active and no alarm is snoozed. The next episode starts with no machines.
-- An alarm that starts from `inactive` always pushes `started`. Thus a new episode needs nothing from the episode
-  before it.
+- An alarming workflow starts when an alarm becomes active (`alarming.Opens`), or when the identity snoozes an alarm.
+- It ends when no alarm is active and no alarm is snoozed. The next alarming workflow starts with no machines.
+- An alarm that starts from `inactive` always pushes `started`. Thus a new alarming workflow needs nothing from the
+  one before it.
 - Its context has the alarm machines, the snooze machines and the periods of each machine. A page reads the periods.
 - A `check` event steps the machines with `alarms.Step`. A `snooze` event snoozes with `Machines.Snooze`. Thus an
-  episode pushes as the alarms DB does. A test compares the two with random checks and snoozes.
+  alarming workflow pushes as the alarms DB does. A test compares the two with random checks and snoozes.
 - A Nightscout ack snoozes only the alarms that alert (`only_alerting`).
 - Each push is an effect. It expires as the push does: `RepeatMs` and 2 minutes, or 1 hour for `cleared`.
-- A snooze or a check of an identity with no open episode uses `db.AddWorkflowEventOrStart`. It starts one episode,
-  also if two events arrive at the same time.
+- A snooze or a check of an identity with no open alarming workflow uses `db.AddWorkflowEventOrStart`. It starts one
+  alarming workflow, also if two events arrive at the same time.
 
 ## Reads
 
