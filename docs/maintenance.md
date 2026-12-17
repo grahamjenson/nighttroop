@@ -220,7 +220,7 @@ Each 3 months, prove that the backups restore. Steps 2 to 7 only read the bucket
 | `TrimLogsDB` | Minute (`UPKEEP_INTERVAL_IN_SECONDS`) | Logs DB grows |
 | `SumRefusedRequests` | Minute | No summary of requests refused before sign in |
 | `DeleteExpiredNotices` | 10 minutes | Expired notices stay |
-| `RunWorkflows` | 5 seconds | No workflow moves by its time, and no effect of a workflow is sent |
+| `RunWorkflows` | 5 seconds | No workflow moves by its time, and no effect of a workflow is sent. An effect that is not sent is a log line, not a failure of the job. |
 
 ### Site size levels
 
