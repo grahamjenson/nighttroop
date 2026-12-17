@@ -684,11 +684,13 @@ func TestRestoreUnavailableSites(t *testing.T) {
 	backup := filepath.Join(t.TempDir(), "kostsite.sqlite")
 	require.NoError(t, os.Rename(sitedb.GetPath("kostsite", &cfg), backup))
 	require.NoError(t, os.Remove(sitedb.GetPath("kingsite", &cfg)))
-	downloads := []string{}
+	downloads, downloading := []string{}, sync.Mutex{} // the start restores many sites at one time
 	// Like s3utils.DownloadFilesFromS3 it makes its staging folder beside outpath, and it leaves it there, as a start
 	// killed part way through the download does
 	download := func(_ context.Context, key string, outpath string) (int64, bool, error) {
+		downloading.Lock()
 		downloads = append(downloads, key)
+		downloading.Unlock()
 		if key != sitedb.GetS3SitePath("kostsite", &cfg) {
 			return 0, false, nil
 		}
