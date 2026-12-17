@@ -90,8 +90,9 @@ func (c *stmtCache) Close() {
 	})
 }
 
-// prepareInTxWait is how long a transaction waits for another connection to prepare a query on
-const prepareInTxWait = 20 * time.Millisecond
+// prepareInTxWait is how long a transaction waits for another connection to prepare a query on. It is a variable so a
+// test on a slow machine can give the prepare more time.
+var prepareInTxWait = 20 * time.Millisecond
 
 // txStmts runs a site's queries in a transaction, each with its cached statement on the transaction's connection
 type txStmts struct {
