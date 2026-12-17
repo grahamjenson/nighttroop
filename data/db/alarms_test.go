@@ -196,9 +196,7 @@ func TestSnoozeAlarmsAreCappedForASiteADay(t *testing.T) {
 	snooze := func(of string, at int64) error {
 		return controlDB.SnoozeAlarms(ctx, of, 7, []alarms.Type{alarms.UrgentLow, alarms.Low}, at, at+1, alarms.ByNightscout, false)
 	}
-	for i := range int64(db.MaxSnoozeTransitionsADay / 2) {
-		require.NoError(t, controlDB.SnoozeAlarms(ctx, siteID, 100+i%5, []alarms.Type{alarms.UrgentLow, alarms.Low}, now+i, now+i+1, alarms.ByNightscout, false))
-	}
+	testutils.FillSnoozes(t, controlDB, siteID, db.MaxSnoozeTransitionsADay, now, alarms.ByNightscout)
 	require.EqualValues(t, db.MaxSnoozeTransitionsADay, count(siteID))
 
 	require.ErrorIs(t, snooze(siteID, now+time.Hour.Milliseconds()), db.ErrTooManySnoozes)
@@ -223,8 +221,9 @@ func TestSnoozeAlarmsAreCappedForAnIdentityADay(t *testing.T) {
 		return controlDB.SnoozeAlarms(ctx, siteID, identityID, []alarms.Type{alarms.High}, at, at+1, alarms.BySite, false)
 	}
 	const follower, person = 8, 7
-	for i := range int64(db.MaxIdentitySnoozeTransitionsADay) {
-		require.NoError(t, snooze(follower, now+i))
+	// 5 alarms a snooze, as the cap counts the alarms snoozed and each snooze reads every one before it
+	for i := range int64(db.MaxIdentitySnoozeTransitionsADay / 5) {
+		require.NoError(t, controlDB.SnoozeAlarms(ctx, siteID, follower, alarms.Types[:5], now+i, now+i+1, alarms.BySite, false))
 	}
 	require.EqualValues(t, db.MaxIdentitySnoozeTransitionsADay, count(follower))
 	require.ErrorIs(t, snooze(follower, now+time.Hour.Milliseconds()), db.ErrTooManySnoozes, "the follower's snoozes stop at its share")
