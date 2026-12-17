@@ -41,6 +41,18 @@ func openDisposable[D any](ctx context.Context, path string, open func() (*D, er
 	return open()
 }
 
+// removeOldAlarmsDB deletes the alarms DB of a server from before the alarms moved to the workflow DB, with its
+// write-ahead log, as no server reads it. A file that is not deleted is logged, and does not stop the start.
+func removeOldAlarmsDB(ctx context.Context, cfg *config.ServerConfig) {
+	for _, file := range dbFiles(cfg.DBDir() + "/alarmsdb.sqlite") {
+		if err := os.Remove(file); err == nil {
+			slog.InfoContext(ctx, "Deleted the alarms DB of an older server, which no server reads", "path", file)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			slog.ErrorContext(ctx, "cannot delete the alarms DB of an older server", "path", file, "error", err)
+		}
+	}
+}
+
 func (j *JobsDB) BuildDailyReports(ctx context.Context, secondsAgo int64) error {
 	q := j.Queries
 

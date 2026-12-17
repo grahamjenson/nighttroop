@@ -61,6 +61,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - If a stored secret has the key of no generation, the start pages the admin with an SMS and names each secret
     (column, site, row, connector). The secret is not changed. When its generation is set again, it works.
 - If the jobs DB or the logs DB does not open, the server removes it, makes an empty one, logs an error, and starts.
+- If the alarms DB of an older server (`db/alarmsdb.sqlite`) is on the disk, the server deletes it at the start, with
+  its write-ahead log. No server reads it.
 - If the DBs' disk has less than 100 MB free at start, the server makes room from what it makes again:
   - It removes its local copies of the backups. If the disk is still short, it removes the logs DB.
   - It pages the admin with an SMS, with the space free before and after.

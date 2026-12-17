@@ -109,6 +109,7 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 		return nil, err
 	}
 
+	removeOldAlarmsDB(ctx, serverConfig)
 	workflows, err := openDisposable(ctx, workflowdb.GetPath(serverConfig), func() (*workflowdb.DB, error) { return workflowdb.NewDB(ctx, serverConfig) })
 	if err != nil {
 		return nil, fmt.Errorf("cannot open workflow db: %w", err)

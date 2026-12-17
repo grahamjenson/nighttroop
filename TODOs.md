@@ -202,8 +202,6 @@
     1. P4: The alarm transitions are made again from the records at each read (`db.AlarmTransitions`), and a read of a
        time reads the records of each workflow open in it. Keep the periods of the context (`Alarming.Periods`) for
        the summary, and read them in place of the records, if a read is slow
-    1. P5: A server from before the alarms moved to the workflow DB keeps `db/alarmsdb.sqlite` on its disk. Delete it
-       at the start, if a server still has one
     1. P4: A `snooze` moves the alarms with the rules of the last check, at most 1 minute old, so it can push a
        `repeated` of an alarm that cleared in that minute: send a `check` with each snooze
     1. P4: Show a person the records of their workflow (`workflow.Explain`), so they see why an alarm pushed
