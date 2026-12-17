@@ -5,8 +5,12 @@ description: >
   but after 3 links it gives up, so the server sends no more email to an address that is not theirs.
 start: send
 events:
-  verified: "The admin opened the link"
-  resend: "The admin asked for a new link"
+  verified:
+    label: The admin opens the link
+    description: "The admin opened the link"
+  resend:
+    label: The admin asks for a new link
+    description: "The admin asked for a new link"
 effects:
   email:
     description: Email the link to the address

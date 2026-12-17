@@ -3,8 +3,11 @@
 -- that its Go tasks keep, so no other table is read to step it. Each step is one transaction: it moves the row, only
 -- if its seq is the one read, adds its record and its effects, and deletes the event it read. A state, an event and an
 -- effect are not a list here, so a new one needs no migration: each workflow's YAML lists them. site_id is always the
--- site's own, from the request or the checker. This DB is not backed up, as the alarms DB is not. A workflow's context
--- also keeps what a page shows of it, as the periods an alarm was low, so a page reads a site's workflows of a time.
+-- site's own, from the request or the checker: '' is for a workflow of the server, not of a site, which data/db does
+-- not start yet, and no site's ID is ''. An effect's result is its next event's payload, and a record keeps a step's
+-- event and effects, so an effect takes what an event does and a record more. This DB is not backed up, as the alarms
+-- DB is not. A workflow's context also keeps what a page shows of it, as the periods an alarm was low, so a page reads
+-- a site's workflows of a time.
 
 -- workflows are each workflow: open until it moves to an end state (ended_at). seq is how many steps moved it, and
 -- wake_at is when its wait ends, if it waits for a time.
@@ -12,7 +15,7 @@ CREATE TABLE workflows (
     id TEXT PRIMARY KEY CHECK(length(id) <= 36 AND id <> ''),
     kind TEXT NOT NULL CHECK(length(kind) <= 64 AND kind <> ''), -- the workflow's name in its YAML
     version INTEGER NOT NULL CHECK(version BETWEEN 1 AND 1000000), -- the version of its YAML and tasks
-    site_id TEXT NOT NULL CHECK(length(site_id) <= 32 AND site_id <> ''),
+    site_id TEXT NOT NULL CHECK(length(site_id) <= 32), -- '' for a workflow of the server, not of a site
     identity_id INTEGER NOT NULL CHECK(identity_id >= 0), -- 0 for a workflow of the site, not of an identity
     subject TEXT NOT NULL CHECK(length(subject) <= 64),
     state TEXT NOT NULL CHECK(length(state) <= 64 AND state <> ''),
@@ -32,7 +35,7 @@ CREATE TABLE workflow_records (
     seq INTEGER NOT NULL CHECK(seq >= 1),
     from_state TEXT NOT NULL CHECK(length(from_state) <= 64), -- '' for the step that started it
     to_state TEXT NOT NULL CHECK(length(to_state) <= 64 AND to_state <> ''),
-    record_json TEXT NOT NULL CHECK(length(record_json) <= 32768 AND json_valid(record_json)),
+    record_json TEXT NOT NULL CHECK(length(record_json) <= 65536 AND json_valid(record_json)),
     occurred_at INTEGER NOT NULL CHECK(occurred_at BETWEEN 0 AND 253402300799999),
     PRIMARY KEY (workflow_id, seq)
 ) STRICT;
@@ -54,11 +57,11 @@ CREATE TABLE workflow_effects (
     workflow_id TEXT NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
     effect_key TEXT NOT NULL CHECK(length(effect_key) <= 32 AND effect_key <> ''),
     name TEXT NOT NULL CHECK(length(name) <= 64 AND name <> ''),
-    payload_json TEXT CHECK(length(payload_json) <= 2048 AND json_valid(payload_json)),
+    payload_json TEXT CHECK(length(payload_json) <= 16384 AND json_valid(payload_json)),
     attempts INTEGER NOT NULL CHECK(attempts BETWEEN 0 AND 1000),
     next_attempt_at INTEGER NOT NULL CHECK(next_attempt_at BETWEEN 0 AND 253402300799999),
     sent_at INTEGER CHECK(sent_at BETWEEN 0 AND 253402300799999),
-    result_json TEXT CHECK(length(result_json) <= 2048 AND json_valid(result_json)),
+    result_json TEXT CHECK(length(result_json) <= 16384 AND json_valid(result_json)),
     expires_at INTEGER CHECK(expires_at BETWEEN 0 AND 253402300799999),
     occurred_at INTEGER NOT NULL CHECK(occurred_at BETWEEN 0 AND 253402300799999),
     PRIMARY KEY (workflow_id, effect_key)

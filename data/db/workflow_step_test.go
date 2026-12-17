@@ -32,14 +32,22 @@ name: box
 version: 1
 start: waiting
 events:
-  add: "Count one"
-  grow: "Grow the context past what the DB keeps"
-  stop: "End"
-  ring: "Send the bell"
-  arm: "Grow when the next wait ends"
-  pause: "Call the test while the step runs"
-  rang: "The bell was sent"
-  ring_failed: "The bell was not sent"
+  add:
+    label: Count one
+  grow:
+    label: Grow the context past what the DB keeps
+  stop:
+    label: End
+  ring:
+    label: Send the bell
+  arm:
+    label: Grow when the next wait ends
+  pause:
+    label: Call the test while the step runs
+  rang:
+    label: The bell was sent
+  ring_failed:
+    label: The bell was not sent
 effects:
   bell:
     description: A bell

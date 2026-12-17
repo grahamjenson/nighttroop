@@ -57,6 +57,9 @@ func StartWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Ma
 
 // startWorkflow starts a workflow in a transaction, as StartWorkflow does
 func startWorkflow[C any](ctx context.Context, q *workflowdb.Queries, m *workflow.Machine[C], of WorkflowOf, c C, at int64) (string, error) {
+	if of.SiteID == "" { // the schema takes a workflow of the server, not of a site, but none is started yet
+		return "", errors.New("workflow: it must be of a site, so its site ID cannot be empty")
+	}
 	s, rec, err := m.Start(c, at)
 	if err != nil {
 		return "", err
