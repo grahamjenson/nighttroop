@@ -23,15 +23,20 @@ flowchart TD
     s_live -->|"on archive"| s_archive
     s_live -->|"on disable"| s_disable
     s_live -->|"on unused"| s_delete
-    s_restore["restore<br/><i>sends restore</i>"]:::task
+    s_restore["`restore
+*sends restore*`"]:::task
     s_restore --> s_restoring
-    s_archive["archive<br/><i>sends archive</i>"]:::task
+    s_archive["`archive
+*sends archive*`"]:::task
     s_archive --> s_archiving
-    s_enable["enable<br/><i>sends enable</i>"]:::task
+    s_enable["`enable
+*sends enable*`"]:::task
     s_enable --> s_live
-    s_delete["delete<br/><i>sends delete</i>"]:::task
+    s_delete["`delete
+*sends delete*`"]:::task
     s_delete --> s_deleting
-    s_disable["disable<br/><i>sends disable</i>"]:::task
+    s_disable["`disable
+*sends disable*`"]:::task
     s_disable --> s_disabled
     s_restoring("restoring"):::wait
     s_restoring -->|"on restore_failed"| s_archived
