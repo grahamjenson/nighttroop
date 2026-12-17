@@ -170,6 +170,9 @@ error for a record of a different version. Replay that record with the machine o
 - The runner reads the clock at each send, for the `expires_at` check, the `sent_at` and the time of the next try.
 - An effect is sent at least one time, not exactly one time. A lock for each workflow and a read of the effect again
   stop two runs from sending it at the same time. But a send that the server stops before it is kept is sent again.
+- These locks are in the memory of the server, not in the DB. The server runs on one machine only, and a second
+  server waits for the S3 lock ([docs/deploy.md](../../docs/deploy.md)), so no other server sends the same effect.
+  Thus an effect has no lease in the DB, and does not need one.
 - **Warning:** Make each sender safe to call again, because the runner can send an effect two times. Give the
   receiver the effect's key, or read first if the effect is still necessary, as an alarm's push reads its alarm.
 - If the run stops during a send, the runner does not count the try. If the send was done, the runner keeps it.

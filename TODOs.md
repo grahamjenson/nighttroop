@@ -221,9 +221,6 @@
        last, then keep only the newest records of each open workflow that `workflow.Explain` needs
     1. P4: A wait whose step the DB limits refuse (`ErrWorkflowStepRefused`) fails at each run, as there is no event
        to delete. Its workflow stops no other. End such a workflow, or move its wait, after some runs
-    1. P3: An effect has no lease in the DB: only locks in memory stop two runs from sending it at one time, so two
-       machines send each effect two times. Today's deploy is one machine. Add a lease before a second machine runs
-       the `RunWorkflows` job
     1. P4: The runner sends the effects of 32 workflows at a time with no share for each site: one site with many
        workflows whose senders do not answer takes the places of the others for 20 seconds
     1. P4: A sender that does not return when its context ends holds its place and its workflow's lock: the runner
