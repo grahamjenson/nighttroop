@@ -54,3 +54,10 @@ func (db *ControlDB) PackageDays(ctx context.Context, site *SiteDB, since int64,
 func StoredSecretKinds() []string {
 	return slices.Sorted(maps.Keys(storedSecrets))
 }
+
+// SetMaxRunWait makes a run of the workflows wait for its sends for d, until the test ends
+func SetMaxRunWait(t testing.TB, d time.Duration) {
+	was := maxRunWait
+	maxRunWait = d
+	t.Cleanup(func() { maxRunWait = was })
+}

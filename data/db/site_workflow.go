@@ -35,6 +35,8 @@ func (db *ControlDB) addSiteWorkflow() error {
 		return err
 	}
 	db.siteMachine = m
+	// An archive or a restore has the time S3 gives a transfer (30 minutes), and time to write what it moved
+	defer db.WorkflowRunner.SetSendTimeout(KindOf(m), 35*time.Minute)
 	return db.WorkflowRunner.Add(KindOf(m), map[string]SendEffect{
 		"disable": db.siteEffect(func(ctx context.Context, id string) (int64, error) {
 			res, err := db.Queries.DisableSite(ctx, controldb.DisableSiteParams{ID: id})

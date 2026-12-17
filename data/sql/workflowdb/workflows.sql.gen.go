@@ -639,6 +639,53 @@ func (q *Queries) StepWorkflow(ctx context.Context, arg StepWorkflowParams) (int
 	return result.RowsAffected()
 }
 
+const urgentWorkflowEffects = `-- name: UrgentWorkflowEffects :many
+SELECT workflow_id, effect_key, name, payload_json, attempts, next_attempt_at, sent_at, result_json, expires_at, occurred_at FROM workflow_effects WHERE sent_at IS NULL AND next_attempt_at <= CAST(?1 AS INTEGER)
+    AND expires_at > CAST(?1 AS INTEGER)
+ORDER BY expires_at, next_attempt_at LIMIT CAST(?2 AS INTEGER)
+`
+
+type UrgentWorkflowEffectsParams struct {
+	Now   int64
+	Limit int64
+}
+
+// The due effects, of every site, that expire soonest: a run sends them before the others, as an urgent push expires
+// soonest. An effect with no expiry is not one of them, and DueWorkflowEffects gives the oldest, so none waits for ever.
+func (q *Queries) UrgentWorkflowEffects(ctx context.Context, arg UrgentWorkflowEffectsParams) ([]*WorkflowEffect, error) {
+	rows, err := q.query(ctx, q.urgentWorkflowEffectsStmt, urgentWorkflowEffects, arg.Now, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*WorkflowEffect
+	for rows.Next() {
+		var i WorkflowEffect
+		if err := rows.Scan(
+			&i.WorkflowID,
+			&i.EffectKey,
+			&i.Name,
+			&i.PayloadJson,
+			&i.Attempts,
+			&i.NextAttemptAt,
+			&i.SentAt,
+			&i.ResultJson,
+			&i.ExpiresAt,
+			&i.OccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const workflowDueEffects = `-- name: WorkflowDueEffects :many
 SELECT workflow_id, effect_key, name, payload_json, attempts, next_attempt_at, sent_at, result_json, expires_at, occurred_at FROM workflow_effects WHERE workflow_id = CAST(?1 AS TEXT) AND sent_at IS NULL
     AND next_attempt_at <= CAST(?2 AS INTEGER)

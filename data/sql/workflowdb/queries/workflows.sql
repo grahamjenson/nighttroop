@@ -84,6 +84,13 @@ SELECT * FROM workflow_effects WHERE sent_at IS NULL AND next_attempt_at <= CAST
     AND (expires_at IS NULL OR expires_at > CAST(sqlc.arg('Now') AS INTEGER))
 ORDER BY next_attempt_at LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
 
+-- name: UrgentWorkflowEffects :many
+-- The due effects, of every site, that expire soonest: a run sends them before the others, as an urgent push expires
+-- soonest. An effect with no expiry is not one of them, and DueWorkflowEffects gives the oldest, so none waits for ever.
+SELECT * FROM workflow_effects WHERE sent_at IS NULL AND next_attempt_at <= CAST(sqlc.arg('Now') AS INTEGER)
+    AND expires_at > CAST(sqlc.arg('Now') AS INTEGER)
+ORDER BY expires_at, next_attempt_at LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
+
 -- name: WorkflowDueEffects :many
 -- A workflow's effects not yet sent whose next attempt is by Now, and that have not expired, soonest first
 SELECT * FROM workflow_effects WHERE workflow_id = CAST(sqlc.arg('WorkflowID') AS TEXT) AND sent_at IS NULL
