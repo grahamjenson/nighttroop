@@ -27,9 +27,12 @@ name: bell
 version: 1
 start: waiting
 events:
-  ring: "Ring the bell"
-  rang: "The bell rang"
-  ring_failed: "The bell did not ring"
+  ring:
+    label: Ring the bell
+  rang:
+    label: The bell rang
+  ring_failed:
+    label: The bell did not ring
 effects:
   bell:
     description: A bell
