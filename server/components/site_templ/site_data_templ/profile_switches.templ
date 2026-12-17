@@ -112,6 +112,7 @@ templ ProfileSwitchModal(profileSwitch *sitemodels.SiteProfileSwitch) {
 
 templ ProfileSwitchCreated(profileSwitch *sitemodels.SiteProfileSwitch) {
 	@profileSwitchRow(profileSwitch)
+	@totalsChanged("site--profile-switch", "site.data.profile_switches.noun")
 }
 
 // ProfileSwitchUpdated replaces the profile switch's row, closes its details and shows a toast
@@ -119,8 +120,10 @@ templ ProfileSwitchUpdated(profileSwitch *sitemodels.SiteProfileSwitch) {
 	@profileSwitchRow(profileSwitch)
 	@modal.CloseOOB()
 	@successtoast.OOB(i18n.T(ctx, "site.data.profile_switches.updated"))
+	@totalsChanged("site--profile-switch", "site.data.profile_switches.noun")
 }
 
 templ ProfileSwitchDeleted() {
 	@successtoast.Toast(i18n.T(ctx, "site.data.profile_switches.deleted"))
+	@totalsChanged("site--profile-switch", "site.data.profile_switches.noun")
 }

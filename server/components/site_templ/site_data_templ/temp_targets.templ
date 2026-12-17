@@ -103,6 +103,7 @@ templ TempTargetModal(tempTarget *sitemodels.SiteTempTarget) {
 
 templ TempTargetCreated(tempTarget *sitemodels.SiteTempTarget) {
 	@tempTargetRow(tempTarget)
+	@totalsChanged("site--temp-target", "site.data.temp_targets.noun")
 }
 
 // TempTargetUpdated replaces the temp target's row, closes its details and shows a toast
@@ -110,8 +111,10 @@ templ TempTargetUpdated(tempTarget *sitemodels.SiteTempTarget) {
 	@tempTargetRow(tempTarget)
 	@modal.CloseOOB()
 	@successtoast.OOB(i18n.T(ctx, "site.data.temp_targets.updated"))
+	@totalsChanged("site--temp-target", "site.data.temp_targets.noun")
 }
 
 templ TempTargetDeleted() {
 	@successtoast.Toast(i18n.T(ctx, "site.data.temp_targets.deleted"))
+	@totalsChanged("site--temp-target", "site.data.temp_targets.noun")
 }
