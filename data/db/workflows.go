@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils"
@@ -16,7 +17,8 @@ import (
 // The workflows of each site (utils/workflow) in the workflow DB. A workflow's row is its state and its context, so
 // it is all its Go tasks keep. StartWorkflow starts one, AddWorkflowEvent gives one an event, and StepWorkflow steps
 // one by its events and its wait. Each step is one transaction: it moves the row only if no other step moved it since
-// it was read, and adds the step's record and effects, and deletes the event it read.
+// it was read, and adds the step's record and effects, and deletes the event it read. The step that ends a workflow
+// deletes each event it has not read.
 
 // WorkflowOf is what a workflow is of: an identity of a site, or 0 for the site itself, and a subject, as a connector's
 // type, for a site or an identity with more than one workflow of a kind
@@ -35,6 +37,9 @@ var (
 	ErrWorkflowEnded = errors.New("workflow: it ended")
 	// ErrTooManyWorkflowEvents is an event for a workflow with MaxWorkflowEvents not yet read
 	ErrTooManyWorkflowEvents = errors.New("workflow: too many events not yet read")
+	// ErrWorkflowStepRefused is a step that cannot be kept, now or when it is run again, as its context is more than
+	// the DB keeps. A step that the DB did not keep this time, as it was busy, is not one.
+	ErrWorkflowStepRefused = errors.New("workflow: the step cannot be kept")
 )
 
 // MaxWorkflowEvents is how many events a workflow can have not yet read, and how many a step of it reads
@@ -42,6 +47,16 @@ const MaxWorkflowEvents = 100
 
 // StartWorkflow starts a workflow of a thing with its context, at a time, and is its ID
 func StartWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], of WorkflowOf, c C, at int64) (string, error) {
+	var id string
+	err := writeWorkflows(ctx, db, func(q *workflowdb.Queries) (err error) {
+		id, err = startWorkflow(ctx, q, m, of, c, at)
+		return err
+	})
+	return id, err
+}
+
+// startWorkflow starts a workflow in a transaction, as StartWorkflow does
+func startWorkflow[C any](ctx context.Context, q *workflowdb.Queries, m *workflow.Machine[C], of WorkflowOf, c C, at int64) (string, error) {
 	s, rec, err := m.Start(c, at)
 	if err != nil {
 		return "", err
@@ -51,17 +66,15 @@ func StartWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Ma
 		return "", err
 	}
 	id := utils.NextID()
-	return id, writeWorkflows(ctx, db, func(q *workflowdb.Queries) error {
-		err := q.CreateWorkflow(ctx, workflowdb.CreateWorkflowParams{ID: id, Kind: m.Definition.Name, Version: int64(m.Definition.Version),
-			SiteID: of.SiteID, IdentityID: of.IdentityID, Subject: of.Subject, State: s.State, ContextJson: string(contextJSON),
-			Seq: s.Seq, EnteredAt: s.EnteredAt, WakeAt: s.WakeAt, StartedAt: at, UpdatedAt: at, EndedAt: endedAt(m, s, at)})
-		if nterrors.IsSQLUniqueViolationError(err) {
-			return ErrWorkflowOpen
-		} else if err != nil {
-			return err
-		}
-		return keepStep(ctx, q, id, s.Seq, rec)
-	})
+	err = q.CreateWorkflow(ctx, workflowdb.CreateWorkflowParams{ID: id, Kind: m.Definition.Name, Version: int64(m.Definition.Version),
+		SiteID: of.SiteID, IdentityID: of.IdentityID, Subject: of.Subject, State: s.State, ContextJson: string(contextJSON),
+		Seq: s.Seq, EnteredAt: s.EnteredAt, WakeAt: s.WakeAt, StartedAt: at, UpdatedAt: at, EndedAt: endedAt(m, s, at)})
+	if nterrors.IsSQLUniqueViolationError(err) {
+		return "", ErrWorkflowOpen
+	} else if err != nil {
+		return "", err
+	}
+	return id, keepStep(ctx, q, id, s.Seq, rec)
 }
 
 // AddWorkflowEvent gives a workflow an event, which its next step reads
@@ -88,57 +101,75 @@ func addEvent(ctx context.Context, q *workflowdb.Queries, id string, event strin
 	return q.CreateWorkflowEvent(ctx, workflowdb.CreateWorkflowEventParams{WorkflowID: id, Event: event, PayloadJson: jsonOrNil(payload), OccurredAt: at})
 }
 
-// AddWorkflowEventOrStart gives the open workflow of a kind of a thing an event and, if the thing has none open, first
-// starts one with c. A start at the same time as another, or an event as the workflow ends, reads the open one again.
-// It is the workflow's ID.
+// AddWorkflowEventOrStart gives the open workflow of a kind of a thing an event and, if the thing has none open, as
+// its last one ended, first starts one with c. It is one transaction, so a workflow is not started without its event,
+// and of two at the same time one starts the workflow and the other adds to it. It is the workflow's ID.
 func AddWorkflowEventOrStart[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], of WorkflowOf, c C, event string, payload json.RawMessage, at int64) (string, error) {
-	for range 3 {
-		row, err := db.Queries.GetOpenWorkflow(ctx, workflowdb.GetOpenWorkflowParams{Kind: m.Definition.Name, SiteID: of.SiteID, IdentityID: of.IdentityID, Subject: of.Subject})
-		var id string
+	var id string
+	err := writeWorkflows(ctx, db, func(q *workflowdb.Queries) error {
+		row, err := q.GetOpenWorkflow(ctx, workflowdb.GetOpenWorkflowParams{Kind: m.Definition.Name, SiteID: of.SiteID, IdentityID: of.IdentityID, Subject: of.Subject})
 		if errors.Is(err, sql.ErrNoRows) {
-			id, err = StartWorkflow(ctx, db, m, of, c, at)
+			id, err = startWorkflow(ctx, q, m, of, c, at)
 		} else if err == nil {
 			id = row.ID
 		}
-		if err == nil {
-			err = AddWorkflowEvent(ctx, db, id, event, payload, at)
+		if err != nil {
+			return err
 		}
-		if !errors.Is(err, ErrWorkflowOpen) && !errors.Is(err, ErrWorkflowEnded) {
-			return id, err
-		}
+		return addEvent(ctx, q, id, event, payload, at)
+	})
+	if err != nil {
+		return "", err
 	}
-	return "", ErrWorkflowMoved
+	return id, nil
 }
 
 // StepWorkflow steps a workflow by each event it has not read, oldest first, then by now if its wait has ended, and is
 // how many steps moved it. An event is read at its time, or at the time the workflow entered its state, if later. An
-// event whose step fails is deleted, so it does not stop the events after it, and its error is returned.
+// event whose step fails, or cannot be kept (ErrWorkflowStepRefused), is deleted, so it does not stop the events after
+// it, and its error is returned. A step that ends the workflow is its last.
 func StepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], id string, now int64) (int, error) {
 	row, err := db.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: id})
-	if err != nil || row.EndedAt != nil {
-		return 0, err
-	}
-	if row.Kind != m.Definition.Name || row.Version != int64(m.Definition.Version) {
-		return 0, fmt.Errorf("workflow %s is %s version %d, not %s version %d", id, row.Kind, row.Version, m.Definition.Name, m.Definition.Version)
-	}
-	s := workflow.Snapshot[C]{State: row.State, Seq: row.Seq, EnteredAt: row.EnteredAt, WakeAt: row.WakeAt}
-	if err := json.Unmarshal([]byte(row.ContextJson), &s.Context); err != nil {
-		return 0, err
-	}
-	events, err := db.Queries.WorkflowEvents(ctx, workflowdb.WorkflowEventsParams{WorkflowID: id, Limit: MaxWorkflowEvents})
 	if err != nil {
 		return 0, err
 	}
-	moved, failed := 0, []error{}
-	step := func(in workflow.Input, eventID *int64) error {
+	moved, dropped, err := stepWorkflow(ctx, db, m, row, now)
+	return moved, errors.Join(append(dropped, err)...)
+}
+
+// stepWorkflow is StepWorkflow of a workflow's row as it was just read, with the error of each event it deleted apart
+// from the error that stopped it
+func stepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], row *workflowdb.Workflow, now int64) (moved int, dropped []error, err error) {
+	id := row.ID
+	if row.EndedAt != nil {
+		return 0, nil, nil
+	}
+	if row.Kind != m.Definition.Name || row.Version != int64(m.Definition.Version) {
+		return 0, nil, fmt.Errorf("workflow %s is %s version %d, not %s version %d", id, row.Kind, row.Version, m.Definition.Name, m.Definition.Version)
+	} else if m.Definition.States[row.State] == nil {
+		return 0, nil, fmt.Errorf("workflow %s is in state %s, which %s version %d does not have", id, row.State, row.Kind, row.Version)
+	}
+	s := workflow.Snapshot[C]{State: row.State, Seq: row.Seq, EnteredAt: row.EnteredAt, WakeAt: row.WakeAt}
+	if err := json.Unmarshal([]byte(row.ContextJson), &s.Context); err != nil {
+		return 0, nil, err
+	}
+	events, err := db.Queries.WorkflowEvents(ctx, workflowdb.WorkflowEventsParams{WorkflowID: id, Limit: MaxWorkflowEvents})
+	if err != nil {
+		return 0, nil, err
+	}
+	step := func(in workflow.Input, event *workflowdb.WorkflowEvent) error {
 		next, rec, err := m.Step(s, in)
-		if err != nil && eventID != nil {
-			failed = append(failed, err)
-			return db.Queries.DeleteWorkflowEvent(ctx, workflowdb.DeleteWorkflowEventParams{ID: *eventID})
-		} else if err != nil {
-			return err
+		refused := err != nil
+		if err == nil {
+			err = commitStep(ctx, db, m, id, s, next, rec, event)
+			refused = errors.Is(err, ErrWorkflowStepRefused)
 		}
-		if err := commitStep(ctx, db, m, id, s, next, rec, eventID); err != nil {
+		if refused && event != nil {
+			dropped = append(dropped, fmt.Errorf("workflow %s: event %s: %w", id, event.Event, err))
+			return writeWorkflows(ctx, db, func(q *workflowdb.Queries) error {
+				return q.DeleteWorkflowEvent(ctx, workflowdb.DeleteWorkflowEventParams{ID: event.ID})
+			})
+		} else if err != nil {
 			return err
 		}
 		if len(rec.Moves) > 0 {
@@ -152,29 +183,29 @@ func StepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Mac
 		if event.PayloadJson != nil {
 			in.Payload = json.RawMessage(*event.PayloadJson)
 		}
-		if err := step(in, &event.ID); err != nil {
-			return moved, errors.Join(append(failed, err)...)
+		if err := step(in, event); err != nil || endedAt(m, s, in.At) != nil {
+			return moved, dropped, err
 		}
 	}
 	if s.WakeAt != nil && now >= *s.WakeAt {
-		if err := step(workflow.Input{At: now}, nil); err != nil {
-			return moved, errors.Join(append(failed, err)...)
-		}
+		return moved, dropped, step(workflow.Input{At: now}, nil)
 	}
-	return moved, errors.Join(failed...)
+	return moved, dropped, nil
 }
 
 // commitStep keeps a step: the workflow's row, only if its seq is still the one it was stepped from, the step's record
-// and effects if it moved, and the deletion of the event it read. A step that did not move is kept too, so the event
-// it read is deleted only if no other step moved the workflow since, as the event could move it from where that left it.
-func commitStep[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], id string, was, next workflow.Snapshot[C], rec workflow.Record, eventID *int64) error {
+// and effects if it moved, and the deletion of the event it read, or of each event it has if the step ended it. A step
+// that did not move is kept too, so the event it read is deleted only if no other step moved the workflow since, as the
+// event could move it from where that left it. A step with a row the DB's limits refuse is ErrWorkflowStepRefused.
+func commitStep[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], id string, was, next workflow.Snapshot[C], rec workflow.Record, event *workflowdb.WorkflowEvent) error {
 	contextJSON, err := json.Marshal(next.Context)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrWorkflowStepRefused, err)
 	}
-	return writeWorkflows(ctx, db, func(q *workflowdb.Queries) error {
+	ended := endedAt(m, next, rec.Input.At)
+	err = writeWorkflows(ctx, db, func(q *workflowdb.Queries) error {
 		n, err := q.StepWorkflow(ctx, workflowdb.StepWorkflowParams{ID: id, Was: was.Seq, State: next.State, ContextJson: string(contextJSON),
-			Seq: next.Seq, EnteredAt: next.EnteredAt, WakeAt: next.WakeAt, UpdatedAt: rec.Input.At, EndedAt: endedAt(m, next, rec.Input.At)})
+			Seq: next.Seq, EnteredAt: next.EnteredAt, WakeAt: next.WakeAt, UpdatedAt: rec.Input.At, EndedAt: ended})
 		if err != nil {
 			return err
 		} else if n == 0 {
@@ -185,18 +216,24 @@ func commitStep[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machi
 				return err
 			}
 		}
-		if eventID != nil {
-			return q.DeleteWorkflowEvent(ctx, workflowdb.DeleteWorkflowEventParams{ID: *eventID})
+		if ended != nil {
+			return q.DeleteWorkflowEvents(ctx, workflowdb.DeleteWorkflowEventsParams{WorkflowID: id})
+		} else if event != nil {
+			return q.DeleteWorkflowEvent(ctx, workflowdb.DeleteWorkflowEventParams{ID: event.ID})
 		}
 		return nil
 	})
+	if nterrors.IsSQLConstraint(err) {
+		return fmt.Errorf("%w: %w", ErrWorkflowStepRefused, err)
+	}
+	return err
 }
 
 // keepStep adds a step's record, and each effect it sent, to send now
 func keepStep(ctx context.Context, q *workflowdb.Queries, id string, seq int64, rec workflow.Record) error {
 	recordJSON, err := json.Marshal(rec)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrWorkflowStepRefused, err)
 	}
 	if err := q.CreateWorkflowRecord(ctx, workflowdb.CreateWorkflowRecordParams{WorkflowID: id, Seq: seq, FromState: rec.From,
 		ToState: rec.To, RecordJson: string(recordJSON), OccurredAt: rec.Input.At}); err != nil {
@@ -211,9 +248,9 @@ func keepStep(ctx context.Context, q *workflowdb.Queries, id string, seq int64, 
 	return nil
 }
 
-// endedAt is the time a workflow ended, if it is in an end state
+// endedAt is the time a workflow ended, if it is in an end state. A state the definition does not have is not one.
 func endedAt[C any](m *workflow.Machine[C], s workflow.Snapshot[C], at int64) *int64 {
-	if m.Definition.States[s.State].End {
+	if state := m.Definition.States[s.State]; state != nil && state.End {
 		return &at
 	}
 	return nil
@@ -228,8 +265,15 @@ func jsonOrNil(b json.RawMessage) *string {
 	return &s
 }
 
+// workflowWrites is held for each write transaction of the workflow DB, so the writes of this server take turns in
+// the order they came. Without it they each wait on the DB's write lock, which is not given in order: with many
+// writers at once, one waited more than the 5 seconds the DB allows and failed as busy.
+var workflowWrites sync.Mutex
+
 // writeWorkflows runs write in one write transaction of the workflow DB, and commits it if write returns no error
 func writeWorkflows(ctx context.Context, db *workflowdb.DB, write func(q *workflowdb.Queries) error) error {
+	workflowWrites.Lock()
+	defer workflowWrites.Unlock()
 	tx, err := db.SQLiteDB.BeginTx(ctx, nil)
 	if err != nil {
 		return err

@@ -214,8 +214,11 @@
        Disable it, then archive it, by a wait of the site workflow, if a control admin wants that
     1. P5: A site that is unavailable (its DB is missing or does not open) is kept in memory, not in the site workflow,
        and its restores are tried by `KeepRestoringUnavailableSites`
-    1. P4: An effect that expires before it is sent gives its workflow no event, so a workflow that waits for it needs
-       a wait with `after` too, as the connector example has
+    1. P2: An open workflow keeps each record of 90 days. An alarm that is always active made 1440 records a day of
+       907 bytes, which is 118 MB in 90 days for one identity. Send its `check` event only when it differs from the
+       last, then keep only the newest records of each open workflow that `workflow.Explain` needs
+    1. P4: A wait whose step the DB limits refuse (`ErrWorkflowStepRefused`) fails at each run, as there is no event
+       to delete. Its workflow stops no other. End such a workflow, or move its wait, after some runs
 
 1. Tests:
     1. P4: A browser test cannot check a text with a time of day in it that is not now, as the end of an alarm's

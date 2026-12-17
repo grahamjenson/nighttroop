@@ -350,7 +350,7 @@ func SnoozeTransitions(ctx context.Context, q *alarmsdb.Queries, siteID string, 
 
 // TrimAlarmTransitions deletes the closed transitions of every site that started more than TransitionDays before now.
 // An open transition is its machine's state, so it is kept however old it is. It deletes, as old, the workflows that
-// ended and the records of those still open. It is how many were deleted.
+// ended, and the old records and the old effects of every workflow. It is how many were deleted.
 func (db *ControlDB) TrimAlarmTransitions(ctx context.Context, now time.Time) (int64, error) {
 	before := now.AddDate(0, 0, -TransitionDays).UnixMilli()
 	var deleted int64
@@ -366,6 +366,9 @@ func (db *ControlDB) TrimAlarmTransitions(ctx context.Context, now time.Time) (i
 		},
 		func(ctx context.Context, before int64) (int64, error) {
 			return db.Workflows.Queries.DeleteOldWorkflowRecords(ctx, workflowdb.DeleteOldWorkflowRecordsParams{Before: before})
+		},
+		func(ctx context.Context, before int64) (int64, error) {
+			return db.Workflows.Queries.DeleteOldWorkflowEffects(ctx, workflowdb.DeleteOldWorkflowEffectsParams{Before: before})
 		},
 	} {
 		// Each delete is of at most 10000 rows, so the write lock is not held long

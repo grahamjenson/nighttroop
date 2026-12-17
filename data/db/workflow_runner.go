@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,18 +19,20 @@ import (
 // the Go function added for it, and gives a workflow the event its YAML names for how an effect went. A workflow is
 // stepped by the machine of its kind and version, so a workflow started by an older version ends by it.
 
-// WorkflowKind is a workflow's machine as the runner steps it, whatever its context
+// WorkflowKind is a workflow's machine as the runner steps it, whatever its context. Step steps a workflow's row as it
+// was just read, and is the error of each event it deleted, and the error that stopped it.
 type WorkflowKind interface {
 	Definition() *workflow.Definition
-	Step(ctx context.Context, db *workflowdb.DB, id string, now int64) (int, error)
+	Step(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, now int64) (dropped []error, err error)
 }
 
 type workflowKind[C any] struct{ m *workflow.Machine[C] }
 
 func (k workflowKind[C]) Definition() *workflow.Definition { return k.m.Definition }
 
-func (k workflowKind[C]) Step(ctx context.Context, db *workflowdb.DB, id string, now int64) (int, error) {
-	return StepWorkflow(ctx, db, k.m, id, now)
+func (k workflowKind[C]) Step(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, now int64) ([]error, error) {
+	_, dropped, err := stepWorkflow(ctx, db, k.m, row, now)
+	return dropped, err
 }
 
 // KindOf is a machine as the runner steps it
@@ -67,8 +70,9 @@ type runnerKind struct {
 // EffectWaits are the waits after each failed try of an effect, the last for each try after
 var EffectWaits = []time.Duration{10 * time.Second, time.Minute, 5 * time.Minute, 30 * time.Minute, time.Hour}
 
-// MaxWorkflowRun is how many workflows, and how many effects, a run steps and sends at most each round, and
-// runRounds how many rounds a run makes, so an effect's event is stepped, and that step's effects sent, in one run
+// MaxWorkflowRun is how many due workflows a run reads at a time, of which it steps each one, and how many effects it
+// sends at most each round, and runRounds how many rounds a run makes, so an effect's event is stepped, and that
+// step's effects sent, in one run
 const (
 	MaxWorkflowRun = 500
 	runRounds      = 4
@@ -115,14 +119,15 @@ func (r *WorkflowRunner) lock(id string) func() {
 // Run steps each workflow that is due, then sends each effect that is due, of every site, in rounds, until no effect
 // gave its workflow an event. Each workflow's error is logged, so it stops no other, and is returned with the rest.
 func (r *WorkflowRunner) Run(ctx context.Context, now int64) error {
+	run := r.expireEffects(ctx, now)
 	var errs []error
 	for range runRounds {
-		ids, err := r.db.Queries.DueWorkflows(ctx, workflowdb.DueWorkflowsParams{Now: now, Limit: MaxWorkflowRun})
+		failed, err := r.stepDue(ctx, now, run)
 		if err != nil {
 			return err
 		}
-		for _, id := range ids {
-			errs = append(errs, r.logged(ctx, id, r.step(ctx, id, now)))
+		for _, cause := range failed {
+			errs = append(errs, cause)
 		}
 		effects, err := r.db.Queries.DueWorkflowEffects(ctx, workflowdb.DueWorkflowEffectsParams{Now: now, Limit: MaxWorkflowRun})
 		if err != nil {
@@ -139,6 +144,174 @@ func (r *WorkflowRunner) Run(ctx context.Context, now int64) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// workflowRun is what a run did, and logs for each round: how many workflows it stepped, how many events it deleted as
+// their step failed, and how many effects it parked as they expired. failed are the workflows whose step failed in the
+// run, and causes each cause of a failure in the round, in the order they were found.
+type workflowRun struct {
+	stepped, dropped, expired int
+	failed                    map[string]bool
+	causes                    []*runCause
+}
+
+// runCause is how many workflows failed by a cause, with the first of them and its error
+type runCause struct {
+	cause              string
+	workflows          int
+	workflowID, siteID string
+	err                error
+}
+
+// note counts a workflow that failed by its error, under what it has in common with the others that did
+func (run *workflowRun) note(row *workflowdb.Workflow, id, what string, err error) {
+	c := &runCause{cause: what, workflowID: id, err: err}
+	if errors.Is(err, errKindNotAdded) {
+		c.cause = "it is not added to the runner"
+	}
+	if row != nil {
+		c.cause, c.siteID = fmt.Sprintf("%s version %d: %s", row.Kind, row.Version, c.cause), row.SiteID
+	}
+	for _, was := range run.causes {
+		if was.cause == c.cause {
+			c = was
+		}
+	}
+	if c.workflows++; c.workflows == 1 {
+		run.causes = append(run.causes, c)
+	}
+}
+
+// log logs what a round did, if it did something, at info if more than steps, and each cause of a failure one time,
+// however many workflows failed by it, with the first of them. It is each cause as an error.
+func (run *workflowRun) log(ctx context.Context) (errs []error) {
+	failed := 0
+	for _, c := range run.causes {
+		failed += c.workflows
+		slog.ErrorContext(ctx, "Workflows did not run", "cause", c.cause, "workflows", c.workflows, "workflow_id", c.workflowID,
+			"site_id", c.siteID, "error", c.err)
+		errs = append(errs, fmt.Errorf("%s: %d workflows, the first %s: %w", c.cause, c.workflows, c.workflowID, c.err))
+	}
+	level := slog.LevelDebug
+	if failed+run.dropped+run.expired > 0 {
+		level = slog.LevelInfo
+	}
+	if run.stepped+run.expired+failed > 0 {
+		slog.Log(ctx, level, "Workflows ran", "stepped", run.stepped, "failed", failed, "events_dropped", run.dropped, "effects_expired", run.expired)
+	}
+	run.stepped, run.dropped, run.expired, run.causes = 0, 0, 0, nil
+	return errs
+}
+
+// stepDue steps each workflow that is due, of every site: those with an event not yet read, the oldest event first,
+// then those whose wait has ended, the soonest first. It reads a page of each at a time, after the last one read, so a
+// workflow that stays due, as its step failed, hides no other. Each is stepped one time, and one whose step failed
+// before in the run is not stepped. It logs what it did, and is each cause of a failure, one for however many
+// workflows failed by it.
+func (r *WorkflowRunner) stepDue(ctx context.Context, now int64, run *workflowRun) ([]error, error) {
+	tried := map[string]bool{}
+	try := func(id string) {
+		if tried[id] || run.failed[id] {
+			return
+		}
+		tried[id] = true
+		row, dropped, err := r.stepRow(ctx, id, now)
+		run.stepped++
+		run.dropped += len(dropped)
+		if len(dropped) > 0 {
+			run.note(row, id, "an event was deleted, as its step failed", dropped[0])
+		}
+		if err != nil && !errors.Is(err, sql.ErrNoRows) { // no row is a workflow deleted since it was read, as its site was
+			run.failed[id] = true
+			run.note(row, id, "a step failed", err)
+		}
+	}
+	for after := int64(0); ; {
+		events, err := r.db.Queries.DueWorkflowsByEvent(ctx, workflowdb.DueWorkflowsByEventParams{After: after, Limit: MaxWorkflowRun})
+		if err != nil {
+			return run.log(ctx), err
+		}
+		for _, event := range events {
+			try(event.WorkflowID)
+			after = event.ID
+		}
+		if len(events) < MaxWorkflowRun {
+			break
+		}
+	}
+	for wake, id := int64(0), ""; ; {
+		due, err := r.db.Queries.DueWorkflowsByWake(ctx, workflowdb.DueWorkflowsByWakeParams{Now: now, AfterWake: wake, AfterID: id, Limit: MaxWorkflowRun})
+		if err != nil {
+			return run.log(ctx), err
+		}
+		for _, row := range due {
+			try(row.ID)
+			wake, id = *row.WakeAt, row.ID
+		}
+		if len(due) < MaxWorkflowRun {
+			return run.log(ctx), nil
+		}
+	}
+}
+
+// expired is the payload of the failed event of an effect that expired before it was sent
+var expired = json.RawMessage(`{"error":"expired"}`)
+
+// expireEffects starts a run: it parks each effect not sent that expired before a try sent it, of every site, so it
+// is no more one of the effects to send, and gives its workflow the effect's failed event, one time. An effect that a
+// try gave up is parked by that (GiveUpWorkflowEffect), which gives the event, so it is not one of these. What it
+// could not park is a cause of the run's first round.
+func (r *WorkflowRunner) expireEffects(ctx context.Context, now int64) *workflowRun {
+	run := &workflowRun{failed: map[string]bool{}}
+	for at, id := int64(0), ""; ; {
+		effects, err := r.db.Queries.ExpiredWorkflowEffects(ctx, workflowdb.ExpiredWorkflowEffectsParams{Now: now, AfterAttempt: at, AfterID: id, Limit: MaxWorkflowRun})
+		if err != nil {
+			run.note(nil, "", "the effects that expired were not read", err)
+		}
+		for _, effect := range effects {
+			at, id = effect.NextAttemptAt, effect.WorkflowID
+			row, parked, err := r.expire(ctx, effect, now)
+			if err != nil {
+				run.note(row, id, "an effect that expired was not parked", err)
+			} else if parked {
+				run.expired++
+			}
+		}
+		if len(effects) < MaxWorkflowRun {
+			return run
+		}
+	}
+}
+
+// expire parks an effect that expired, if it was not sent or parked since it was read, and gives its workflow the
+// effect's failed event, in one transaction. A workflow that ended gets none. Nor does an effect with no try left: its
+// last try gave the event, in a server before a last try parked the effect.
+func (r *WorkflowRunner) expire(ctx context.Context, effect *workflowdb.WorkflowEffect, now int64) (*workflowdb.Workflow, bool, error) {
+	defer r.lock(effect.WorkflowID)()
+	row, err := r.db.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: effect.WorkflowID})
+	if err != nil {
+		return nil, false, err
+	}
+	k, err := r.kindOf(row)
+	if err != nil {
+		return row, false, err
+	}
+	event := ""
+	if def := k.kind.Definition().Effects[effect.Name]; def != nil && int(effect.Attempts) < def.TriesOf() {
+		event = def.Failed
+	}
+	var parked int64
+	err = writeWorkflows(ctx, r.db, func(q *workflowdb.Queries) (err error) {
+		parked, err = q.ParkWorkflowEffect(ctx, workflowdb.ParkWorkflowEffectParams{WorkflowID: effect.WorkflowID, EffectKey: effect.EffectKey})
+		if err != nil || parked == 0 {
+			return err
+		}
+		if err := addEvent(ctx, q, row.ID, event, expired, now); !errors.Is(err, ErrWorkflowEnded) {
+			return err
+		}
+		return nil
+	})
+	return row, parked > 0 && err == nil, err
 }
 
 // RunWorkflow steps one workflow, and sends its effects that are due, until they give it no event, so a request waits
@@ -179,26 +352,37 @@ func (r *WorkflowRunner) logged(ctx context.Context, id string, err error) error
 func (r *WorkflowRunner) kindOf(row *workflowdb.Workflow) (runnerKind, error) {
 	k, ok := r.kinds[kindKey(row.Kind, row.Version)]
 	if !ok {
-		return k, fmt.Errorf("workflow %s is %s version %d, which is not added to the runner", row.ID, row.Kind, row.Version)
+		return k, fmt.Errorf("workflow %s is %s version %d, %w", row.ID, row.Kind, row.Version, errKindNotAdded)
 	}
 	return k, nil
 }
 
-// step steps a workflow by its machine, once more if another step moved it first
-func (r *WorkflowRunner) step(ctx context.Context, id string, now int64) error {
+var errKindNotAdded = errors.New("which is not added to the runner")
+
+// stepRow steps a workflow by its machine, once more if another step moved it first. It is the workflow's row, the
+// error of each event the step deleted, and the error that stopped it.
+func (r *WorkflowRunner) stepRow(ctx context.Context, id string, now int64) (row *workflowdb.Workflow, dropped []error, err error) {
 	defer r.lock(id)()
-	row, err := r.db.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: id})
-	if err != nil {
-		return err
+	for range 2 {
+		if row, err = r.db.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: id}); err != nil {
+			return nil, dropped, err
+		}
+		k, err := r.kindOf(row)
+		if err != nil {
+			return row, dropped, err
+		}
+		more, err := k.kind.Step(ctx, r.db, row, now)
+		if dropped = append(dropped, more...); !errors.Is(err, ErrWorkflowMoved) {
+			return row, dropped, err
+		}
 	}
-	k, err := r.kindOf(row)
-	if err != nil {
-		return err
-	}
-	_, err = k.kind.Step(ctx, r.db, id, now)
-	if errors.Is(err, ErrWorkflowMoved) {
-		_, err = k.kind.Step(ctx, r.db, id, now)
-	}
+	return row, dropped, ErrWorkflowMoved
+}
+
+// step steps a workflow as stepRow does, and is the error of each event it deleted with the error that stopped it
+func (r *WorkflowRunner) step(ctx context.Context, id string, now int64) error {
+	_, dropped, err := r.stepRow(ctx, id, now)
+	err = errors.Join(append(dropped, err)...)
 	return err
 }
 

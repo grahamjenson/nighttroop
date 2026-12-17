@@ -157,6 +157,26 @@ func (q *Queries) CreateWorkflowRecord(ctx context.Context, arg CreateWorkflowRe
 	return err
 }
 
+const deleteOldWorkflowEffects = `-- name: DeleteOldWorkflowEffects :execrows
+DELETE FROM workflow_effects WHERE workflow_effects.occurred_at < CAST(?1 AS INTEGER)
+    AND workflow_effects.rowid IN (SELECT old.rowid FROM workflow_effects AS old ORDER BY old.rowid LIMIT 10000)
+`
+
+type DeleteOldWorkflowEffectsParams struct {
+	Before int64
+}
+
+// The effects of every site from before Before, of any workflow, so a workflow that stays open does not keep each
+// effect it sent: one not sent by then is never sent, as its tries are over long before. The table has no index by
+// time, so this reads only the 10000 effects added first, which are the oldest, not each effect.
+func (q *Queries) DeleteOldWorkflowEffects(ctx context.Context, arg DeleteOldWorkflowEffectsParams) (int64, error) {
+	result, err := q.exec(ctx, q.deleteOldWorkflowEffectsStmt, deleteOldWorkflowEffects, arg.Before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteOldWorkflowRecords = `-- name: DeleteOldWorkflowRecords :execrows
 DELETE FROM workflow_records WHERE workflow_records.rowid IN (
     SELECT old.rowid FROM workflow_records AS old WHERE old.occurred_at < ?1 LIMIT 10000)
@@ -166,7 +186,8 @@ type DeleteOldWorkflowRecordsParams struct {
 	Before int64
 }
 
-// At most 10000 records of every site from before Before, of the workflows that are still open
+// At most 10000 records of every site from before Before, of any workflow: one that is still open keeps only its
+// newer records
 func (q *Queries) DeleteOldWorkflowRecords(ctx context.Context, arg DeleteOldWorkflowRecordsParams) (int64, error) {
 	result, err := q.exec(ctx, q.deleteOldWorkflowRecordsStmt, deleteOldWorkflowRecords, arg.Before)
 	if err != nil {
@@ -229,6 +250,20 @@ func (q *Queries) DeleteWorkflowEvent(ctx context.Context, arg DeleteWorkflowEve
 	return err
 }
 
+const deleteWorkflowEvents = `-- name: DeleteWorkflowEvents :exec
+DELETE FROM workflow_events WHERE workflow_id = ?1
+`
+
+type DeleteWorkflowEventsParams struct {
+	WorkflowID string
+}
+
+// The events a workflow that ended did not read
+func (q *Queries) DeleteWorkflowEvents(ctx context.Context, arg DeleteWorkflowEventsParams) error {
+	_, err := q.exec(ctx, q.deleteWorkflowEventsStmt, deleteWorkflowEvents, arg.WorkflowID)
+	return err
+}
+
 const dueWorkflowEffects = `-- name: DueWorkflowEffects :many
 SELECT workflow_id, effect_key, name, payload_json, attempts, next_attempt_at, sent_at, result_json, expires_at, occurred_at FROM workflow_effects WHERE sent_at IS NULL AND next_attempt_at <= CAST(?1 AS INTEGER)
     AND (expires_at IS NULL OR expires_at > CAST(?1 AS INTEGER))
@@ -275,32 +310,145 @@ func (q *Queries) DueWorkflowEffects(ctx context.Context, arg DueWorkflowEffects
 	return items, nil
 }
 
-const dueWorkflows = `-- name: DueWorkflows :many
-SELECT id FROM workflows WHERE ended_at IS NULL AND wake_at IS NOT NULL AND wake_at <= CAST(?2 AS INTEGER)
-UNION
-SELECT workflow_id FROM workflow_events
-LIMIT CAST(?1 AS INTEGER)
+const dueWorkflowsByEvent = `-- name: DueWorkflowsByEvent :many
+SELECT workflow_events.id, workflow_events.workflow_id FROM workflow_events
+WHERE workflow_events.id > CAST(?1 AS INTEGER)
+    AND (SELECT workflows.ended_at IS NULL FROM workflows WHERE workflows.id = workflow_events.workflow_id)
+ORDER BY workflow_events.id LIMIT CAST(?2 AS INTEGER)
 `
 
-type DueWorkflowsParams struct {
+type DueWorkflowsByEventParams struct {
+	After int64
 	Limit int64
-	Now   int64
 }
 
-// The open workflows to step, of every site: those whose wait has ended by Now, and those with an event to read
-func (q *Queries) DueWorkflows(ctx context.Context, arg DueWorkflowsParams) ([]string, error) {
-	rows, err := q.query(ctx, q.dueWorkflowsStmt, dueWorkflows, arg.Limit, arg.Now)
+type DueWorkflowsByEventRow struct {
+	ID         int64
+	WorkflowID string
+}
+
+// The events not yet read of the open workflows, of every site, oldest first: a page of those after the event After
+func (q *Queries) DueWorkflowsByEvent(ctx context.Context, arg DueWorkflowsByEventParams) ([]*DueWorkflowsByEventRow, error) {
+	rows, err := q.query(ctx, q.dueWorkflowsByEventStmt, dueWorkflowsByEvent, arg.After, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []*DueWorkflowsByEventRow
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var i DueWorkflowsByEventRow
+		if err := rows.Scan(&i.ID, &i.WorkflowID); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const dueWorkflowsByWake = `-- name: DueWorkflowsByWake :many
+SELECT id, wake_at FROM workflows
+WHERE ended_at IS NULL AND wake_at IS NOT NULL AND wake_at <= CAST(?1 AS INTEGER)
+    AND wake_at >= CAST(?2 AS INTEGER)
+    AND (wake_at > CAST(?2 AS INTEGER) OR id > CAST(?3 AS TEXT))
+ORDER BY wake_at, id LIMIT CAST(?4 AS INTEGER)
+`
+
+type DueWorkflowsByWakeParams struct {
+	Now       int64
+	AfterWake int64
+	AfterID   string
+	Limit     int64
+}
+
+type DueWorkflowsByWakeRow struct {
+	ID     string
+	WakeAt *int64
+}
+
+// The open workflows whose wait has ended by Now, of every site, soonest first: a page of those after the last one
+// read (AfterWake, AfterID), so a workflow that stays due does not hide those after it
+func (q *Queries) DueWorkflowsByWake(ctx context.Context, arg DueWorkflowsByWakeParams) ([]*DueWorkflowsByWakeRow, error) {
+	rows, err := q.query(ctx, q.dueWorkflowsByWakeStmt, dueWorkflowsByWake,
+		arg.Now,
+		arg.AfterWake,
+		arg.AfterID,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*DueWorkflowsByWakeRow
+	for rows.Next() {
+		var i DueWorkflowsByWakeRow
+		if err := rows.Scan(&i.ID, &i.WakeAt); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const expiredWorkflowEffects = `-- name: ExpiredWorkflowEffects :many
+SELECT workflow_id, effect_key, name, payload_json, attempts, next_attempt_at, sent_at, result_json, expires_at, occurred_at FROM workflow_effects
+WHERE sent_at IS NULL AND next_attempt_at < 253402300799999
+    AND next_attempt_at >= CAST(?1 AS INTEGER)
+    AND (next_attempt_at > CAST(?1 AS INTEGER) OR workflow_id > CAST(?2 AS TEXT))
+    AND expires_at IS NOT NULL AND expires_at <= CAST(?3 AS INTEGER)
+ORDER BY next_attempt_at, workflow_id LIMIT CAST(?4 AS INTEGER)
+`
+
+type ExpiredWorkflowEffectsParams struct {
+	AfterAttempt int64
+	AfterID      string
+	Now          int64
+	Limit        int64
+}
+
+// The effects not sent that have expired by Now and are not parked, of every site: a page of those after the last one
+// read (AfterAttempt, AfterID). An effect that is parked has the last time there is as its next attempt, so it is
+// past what this and DueWorkflowEffects read of the index of the effects to send.
+func (q *Queries) ExpiredWorkflowEffects(ctx context.Context, arg ExpiredWorkflowEffectsParams) ([]*WorkflowEffect, error) {
+	rows, err := q.query(ctx, q.expiredWorkflowEffectsStmt, expiredWorkflowEffects,
+		arg.AfterAttempt,
+		arg.AfterID,
+		arg.Now,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*WorkflowEffect
+	for rows.Next() {
+		var i WorkflowEffect
+		if err := rows.Scan(
+			&i.WorkflowID,
+			&i.EffectKey,
+			&i.Name,
+			&i.PayloadJson,
+			&i.Attempts,
+			&i.NextAttemptAt,
+			&i.SentAt,
+			&i.ResultJson,
+			&i.ExpiresAt,
+			&i.OccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -415,7 +563,7 @@ func (q *Queries) GetWorkflowEffect(ctx context.Context, arg GetWorkflowEffectPa
 
 const giveUpWorkflowEffect = `-- name: GiveUpWorkflowEffect :exec
 UPDATE workflow_effects SET expires_at = CAST(?1 AS INTEGER), result_json = ?2,
-    attempts = attempts + 1
+    attempts = attempts + 1, next_attempt_at = 253402300799999
 WHERE workflow_id = ?3 AND effect_key = ?4
 `
 
@@ -426,7 +574,8 @@ type GiveUpWorkflowEffectParams struct {
 	EffectKey  string
 }
 
-// An effect whose last try failed: it expires At, so it is not sent, with why it failed
+// An effect whose last try failed: it expires At, so it is not sent, with why it failed. It is parked, as what gave
+// it up gives its workflow the failed event.
 func (q *Queries) GiveUpWorkflowEffect(ctx context.Context, arg GiveUpWorkflowEffectParams) error {
 	_, err := q.exec(ctx, q.giveUpWorkflowEffectStmt, giveUpWorkflowEffect,
 		arg.At,
@@ -484,6 +633,27 @@ func (q *Queries) OpenWorkflows(ctx context.Context, arg OpenWorkflowsParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const parkWorkflowEffect = `-- name: ParkWorkflowEffect :execrows
+UPDATE workflow_effects SET next_attempt_at = 253402300799999
+WHERE workflow_id = ?1 AND effect_key = ?2 AND sent_at IS NULL
+    AND next_attempt_at < 253402300799999
+`
+
+type ParkWorkflowEffectParams struct {
+	WorkflowID string
+	EffectKey  string
+}
+
+// An effect that expired before it was sent leaves the effects to send, one time: it is no rows if it was sent or
+// parked since it was read
+func (q *Queries) ParkWorkflowEffect(ctx context.Context, arg ParkWorkflowEffectParams) (int64, error) {
+	result, err := q.exec(ctx, q.parkWorkflowEffectStmt, parkWorkflowEffect, arg.WorkflowID, arg.EffectKey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const retryWorkflowEffect = `-- name: RetryWorkflowEffect :exec
