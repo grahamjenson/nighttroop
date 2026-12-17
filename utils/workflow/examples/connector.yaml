@@ -6,9 +6,17 @@ description: >
   they are saved again.
 start: request
 events:
-  synced: "A sync worked, {\"records\": the records it added}"
-  sync_failed: "A sync failed, {\"error\": why}"
-  saved: "A person saved the connector's credentials"
+  synced:
+    label: The sync worked
+    description: "A sync worked, {\"records\": the records it added}"
+  sync_failed:
+    label: The sync failed
+    description: "A sync failed, {\"error\": why}"
+  saved:
+    label: A person saves new credentials
+    description: "A person saved the connector's credentials"
+timers:
+  retry_at: The time to try again comes
 effects:
   fetch:
     description: >

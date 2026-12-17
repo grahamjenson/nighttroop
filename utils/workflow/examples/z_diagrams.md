@@ -2,7 +2,7 @@
 
 # Example workflows
 
-A diamond asks a question, and each line out of it is an answer. A yellow box is an action. A purple box waits, and a double circle ends. A move labelled `on` is an event, and `after` or `until` is a wait that ended.
+A diamond asks a question, and each line out of it is an answer. A yellow box is an action. A purple box waits, and a double circle ends. A line out of a purple box says the event that moved it, or the wait that ended.
 
 ## alarm (`alarm.yaml`)
 
@@ -14,7 +14,7 @@ flowchart TD
     classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
     start((" ")) --> s_watching
     s_watching("watching"):::wait
-    s_watching -->|"on reading"| s_check
+    s_watching -->|"A new reading"| s_check
     s_check{"Is the reading under the alarm's level?"}:::task
     s_check -->|"no"| s_watching
     s_check -->|"yes"| s_alert
@@ -24,13 +24,13 @@ flowchart TD
     s_alert -->|"no"| s_alarming
     s_alert -->|"yes"| s_escalated
     s_alarming("alarming"):::wait
-    s_alarming -->|"on ack, on snooze"| s_snooze
-    s_alarming -->|"on reading"| s_recheck
-    s_alarming -->|"after 5m"| s_alert
+    s_alarming -->|"The person acks it or the person snoozes it"| s_snooze
+    s_alarming -->|"A new reading"| s_recheck
+    s_alarming -->|"After 5 minutes"| s_alert
     s_escalated("escalated"):::wait
-    s_escalated -->|"on ack, on snooze"| s_snooze
-    s_escalated -->|"on reading"| s_recheck
-    s_escalated -->|"after 5m"| s_alert
+    s_escalated -->|"The person acks it or the person snoozes it"| s_snooze
+    s_escalated -->|"A new reading"| s_recheck
+    s_escalated -->|"After 5 minutes"| s_alert
     s_snooze["snooze"]:::task
     s_snooze --> s_snoozed
     s_recheck{"`Is the reading still under the alarm's level?
@@ -38,18 +38,18 @@ flowchart TD
     s_recheck -->|"no"| s_watching
     s_recheck -->|"yes"| s_no_answer
     s_snoozed("snoozed"):::wait
-    s_snoozed -->|"on snooze"| s_snooze
-    s_snoozed -->|"until snooze_end"| s_watching
+    s_snoozed -->|"The person snoozes it"| s_snooze
+    s_snoozed -->|"The snooze ends"| s_watching
     s_no_answer{"Did 3 pushes have no answer?"}:::task
     s_no_answer -->|"no"| s_alarming
     s_no_answer -->|"yes"| s_escalated
 ```
 
-| Event | What it is |
-| --- | --- |
-| `ack` | The person acks the alarm on their phone, which snoozes it for 30 minutes |
-| `reading` | A new glucose reading, {"glucose": mg/dL} |
-| `snooze` | The person snoozes the alarm, {"minutes": 1 to 1440} |
+| Event | Its line | What it is |
+| --- | --- | --- |
+| `ack` | The person acks it | The person acks the alarm on their phone, which snoozes it for 30 minutes |
+| `reading` | A new reading | A new glucose reading, {"glucose": mg/dL} |
+| `snooze` | The person snoozes it | The person snoozes the alarm, {"minutes": 1 to 1440} |
 
 | State | Kind | What it does |
 | --- | --- | --- |
@@ -76,30 +76,30 @@ flowchart TD
 *sends fetch*`"]:::task
     s_request --> s_fetching
     s_fetching("fetching"):::wait
-    s_fetching -->|"on sync_failed, after 2m"| s_failed
-    s_fetching -->|"on synced"| s_succeeded
+    s_fetching -->|"The sync failed or after 2 minutes"| s_failed
+    s_fetching -->|"The sync worked"| s_succeeded
     s_failed{"Did it ever sync?"}:::task
     s_failed -->|"no"| s_disabled
     s_failed -->|"yes"| s_backing_off
     s_succeeded["succeeded"]:::task
     s_succeeded --> s_waiting
     s_disabled("disabled"):::wait
-    s_disabled -->|"on saved"| s_reset
+    s_disabled -->|"A person saves new credentials"| s_reset
     s_backing_off("backing_off"):::wait
-    s_backing_off -->|"on saved"| s_reset
-    s_backing_off -->|"until retry_at"| s_request
+    s_backing_off -->|"A person saves new credentials"| s_reset
+    s_backing_off -->|"The time to try again comes"| s_request
     s_waiting("waiting"):::wait
-    s_waiting -->|"on saved"| s_reset
-    s_waiting -->|"after 1m"| s_request
+    s_waiting -->|"A person saves new credentials"| s_reset
+    s_waiting -->|"After 1 minute"| s_request
     s_reset["reset"]:::task
     s_reset --> s_request
 ```
 
-| Event | What it is |
-| --- | --- |
-| `saved` | A person saved the connector's credentials |
-| `sync_failed` | A sync failed, {"error": why} |
-| `synced` | A sync worked, {"records": the records it added} |
+| Event | Its line | What it is |
+| --- | --- | --- |
+| `saved` | A person saves new credentials | A person saved the connector's credentials |
+| `sync_failed` | The sync failed | A sync failed, {"error": why} |
+| `synced` | The sync worked | A sync worked, {"records": the records it added} |
 
 | State | Kind | What it does |
 | --- | --- | --- |
@@ -127,18 +127,18 @@ flowchart TD
     s_send -->|"yes"| s_waiting
     s_given_up((("given_up"))):::wait
     s_waiting("waiting"):::wait
-    s_waiting -->|"on resend"| s_send
-    s_waiting -->|"on verified"| s_verified
-    s_waiting -->|"after 24h"| s_expired
+    s_waiting -->|"The admin asks for a new link"| s_send
+    s_waiting -->|"The admin opens the link"| s_verified
+    s_waiting -->|"After 24 hours"| s_expired
     s_verified((("verified"))):::wait
     s_expired("expired"):::wait
-    s_expired -->|"on resend"| s_send
+    s_expired -->|"The admin asks for a new link"| s_send
 ```
 
-| Event | What it is |
-| --- | --- |
-| `resend` | The admin asked for a new link |
-| `verified` | The admin opened the link |
+| Event | Its line | What it is |
+| --- | --- | --- |
+| `resend` | The admin asks for a new link | The admin asked for a new link |
+| `verified` | The admin opens the link | The admin opened the link |
 
 | State | Kind | What it does |
 | --- | --- | --- |

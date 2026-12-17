@@ -15,7 +15,8 @@ the states and the moves between them. Go functions do the work of each task sta
 
 ## The YAML
 
-A workflow has a `name`, a `version`, a `description`, a `start` state, its `events`, its `effects` and its `states`.
+A workflow has a `name`, a `version`, a `description`, a `start` state, its `events`, its `timers`, its `effects` and
+its `states`.
 
 | Kind of state | Fields | What it does |
 | --- | --- | --- |
@@ -24,6 +25,12 @@ A workflow has a `name`, a `version`, a `description`, a `start` state, its `eve
 | End | `end: true` | Does not move again. |
 
 - `after` is a duration, as `5m`. `until` is the name of a Go timer, which gives the time.
+- Each event has a `label` and a `description`. The label is the words of its line in a diagram, as
+  `The archive failed`. The description tells what the event is, and its payload.
+- `timers` gives each `until` timer a label, as `snooze_end: The snooze ends`.
+- A label is a short sentence that a person can read. It has no `"`, `<`, `>`, `|`, `*` or backtick. In a diagram, a
+  line of `after` says the wait in words, as `After 5 minutes`. The labels of the moves to one state are joined by
+  `or`.
 - A task state's `effects` are the effects that its task can send, as a push or an email. Each one must be in the
   workflow's `effects`.
 - The workflow's `effects` declare each effect:
@@ -41,7 +48,7 @@ A workflow has a `name`, a `version`, a `description`, a `start` state, its `eve
 - Each name is snake case.
 
 `Parse` refuses a YAML that cannot run. Examples are an unknown field, a move to a state that does not exist, an
-event that is not in `events`, and a state that no move gets to.
+event that is not in `events`, an event or a timer with no label, and a state that no move gets to.
 
 ## The Go functions
 
