@@ -24,7 +24,7 @@ its `states`.
 | Wait | `on`, `after` or `until`, `then` | Waits for an event in `on`, or for its time. Then it moves to `then`. |
 | End | `end: true` | Does not move again. |
 
-- `after` is a duration, as `5m`. `until` is the name of a Go timer, which gives the time.
+- `after` is a duration of 1 ms or more, as `5m`. `until` is the name of a Go timer, which gives the time.
 - Each event has a `label` and a `description`. The label is the words of its line in a diagram, as
   `The archive failed`. The description tells what the event is, and its payload.
 - `timers` gives each `until` timer a label, as `snooze_end: The snooze ends`.
@@ -45,10 +45,26 @@ its `states`.
 - A question asks about one thing, so that each answer has one meaning. Do not ask "Is it A or B?", as `yes` does not
   tell which.
 - A task with one outcome is an action. It has no `question`.
-- Each name is snake case.
+- Each name is snake case. An event or an outcome cannot have the name `start`, `after` or `until`, because a
+  record uses these names for the moves that the workflow makes itself.
 
-`Parse` refuses a YAML that cannot run. Examples are an unknown field, a move to a state that does not exist, an
-event that is not in `events`, an event or a timer with no label, and a state that no move gets to.
+`Parse` refuses a YAML that cannot run. It refuses:
+
+- A field that it does not know, or a name that is not snake case.
+- No `name`, a `version` less than 1, or a `start` that is not a state.
+- A move to a state that does not exist, or a state that no move gets to.
+- A state that is not one kind: for example, a task state that also waits, or a state with no way out.
+- Task states that move back to the same task state with no wait state between them. A step of them does not stop.
+- An `after` that is not a duration, or is less than 1 ms. A step counts time in milliseconds.
+- A `then` with no `after` or `until`, or an `after` or `until` with no `then`.
+- A task with more than one outcome and no `question`, or a task with one outcome and a `question`.
+- An event in `on` that is not in `events`, or an event in `events` that no state waits on. Thus an effect cannot
+  give an event that no state waits on.
+- An effect in a state that is not in the workflow's `effects`, an effect that no state sends, the same effect two
+  times in one state, or `tries` that is not 0 to 20.
+- An event or an outcome with the name `start`, `after` or `until`.
+- An event or a timer with no label, or with a label that a diagram cannot show.
+- An `until` that is not in `timers`, or a timer in `timers` that no state waits until.
 
 ## The Go functions
 
@@ -67,11 +83,21 @@ also returns an error.
 
 - If the time of the wait is past, the step moves by the time first, then by the event.
 - If the state does not wait on the event, the step does not move.
+- Time does not go back. If the time of an input is before the time that the workflow entered its state, the step
+  uses the time that it entered its state.
+- If a timer gives a time that is not after the time of the step, the wait ends 1 ms after the step. Thus a wait
+  always ends after it starts.
 - A step runs each task state it moves to, until it gets to a wait state or an end state.
 - A step gives a `Record`: each move, the outcome and reason of each task, and each effect.
-- Each effect has a key, the same each time the step runs, so an effect is sent one time.
+- Each effect has a key, the same each time the step runs. The runner sends an effect at least one time, and can
+  send it again with the same key. Thus a sender must use the key to do its work one time only, or do work that is
+  safe to do again.
 - If a task gives a `Send` an `Expires`, the effect has an `ExpiresAt`. After that time, the effect is not sent.
 - `Explain` writes a record as lines that a person can read.
+- A step fails if the snapshot has a state that is not in the YAML, or if a task returns an error, panics, gives an
+  outcome that has no next state, or sends an effect that is not in its `effects`. A step that fails returns the
+  error, the snapshot with no change, and a record with no moves and no effects.
+- A step makes a maximum of 64 moves. More task states in a row than that is an error.
 
 **Warning:** Do not read the clock, a DB or the network in a task. A step must be the same each time it runs.
 
@@ -80,7 +106,8 @@ also returns an error.
 A step runs on a copy of the snapshot that JSON gives back. Thus a step uses only what is kept.
 
 `Replay` runs the inputs of kept records again, and compares each record. If a change to a task or to the YAML gives
-a different record, `Replay` returns an error. Then give the workflow a new `version`.
+a different record, `Replay` returns an error. Then give the workflow a new `version`. `Replay` also returns an
+error for a record of a different version. Replay that record with the machine of its version.
 
 ## The workflow DB
 
