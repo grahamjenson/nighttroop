@@ -112,7 +112,6 @@ func TestAlarm(t *testing.T) {
 	}, lines)
 }
 
-// A snooze is 1 to 1440 minutes, so a step with another fails, and the alarm is as it was
 // Each low is a period of the context, which a page of alarms shows, and a push expires when the next is sent
 func TestAlarmPeriods(t *testing.T) {
 	m, err := examples.AlarmMachine()
@@ -141,6 +140,7 @@ func TestAlarmPeriods(t *testing.T) {
 	assert.Equal(t, 33*minute, *s.Context.Periods[9].EndedAt)
 }
 
+// A snooze is 1 to 1440 minutes, so a step with another fails, and the alarm is as it was
 func TestAlarmRefusesALongSnooze(t *testing.T) {
 	m, err := examples.AlarmMachine()
 	require.NoError(t, err)

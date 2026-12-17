@@ -1,10 +1,11 @@
 // Package alarming is the alarming workflow (alarming.yaml): the alarms and the snoozes of one identity, from when an
 // alarm becomes active or is snoozed, until none is. Its tasks move the machines of utils/alarms, kept in the
-// workflow's context, so a check of an alarming workflow does what a check of the alarms DB does. The snoozes are in
+// workflow's context, so a check of an alarming workflow does what a check of alarms.Step does. The snoozes are in
 // the same context as the alarms, so one step both wakes a snooze and starts the alarm that it stopped.
 package alarming
 
 import (
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -30,6 +31,47 @@ type Alarming struct {
 	Last     Check           `json:"last"`
 	Pushes   []Push          `json:"pushes,omitempty"`
 	Periods  []Period        `json:"periods"`
+	// Moved are the transitions since the last notify, as a snooze's, which the check after it tells of
+	Moved []Transition `json:"moved,omitempty"`
+	// Alerting are the alarms alerting as the last notify told of them
+	Alerting []alarms.Type `json:"alerting,omitempty"`
+}
+
+// Transition is a move of one alarm or snooze machine. A step keeps its transitions in its record, as its move's
+// details (workflow.Result.Details): they are the alarm and snooze transitions that the pages read.
+type Transition struct {
+	Type   alarms.Type   `json:"type"`
+	Snooze bool          `json:"snooze,omitempty"`
+	From   string        `json:"from"`
+	To     string        `json:"to"`
+	Reason alarms.Reason `json:"reason"`
+	At     int64         `json:"at"`
+	// Until is when a snooze ends
+	Until int64 `json:"until,omitempty"`
+	// Rule and Vars are of an alarm that becomes active from inactive: its rule as text, and the settings that made
+	// it true
+	Rule string       `json:"rule,omitempty"`
+	Vars sugarql.Vars `json:"vars,omitempty"`
+	// Push is the notification the transition pushes, if it pushes one
+	Push alarms.Kind `json:"push,omitempty"`
+}
+
+// Notify is the payload of a notify: each alarm that moved, as it is now, and the check as the Nightscout sockets
+// take it
+type Notify struct {
+	Alarms        []NotifyAlarm         `json:"alarms,omitempty"`
+	Notifications []alarms.Notification `json:"notifications,omitempty"`
+	Alerting      []alarms.Type         `json:"alerting,omitempty"`
+	WasAlerting   []alarms.Type         `json:"was_alerting,omitempty"`
+}
+
+// NotifyAlarm is an alarm whose machine, or whose snooze, moved: the state it was in and is in, and when its snooze
+// ends, if it is snoozed
+type NotifyAlarm struct {
+	Type         alarms.Type  `json:"type"`
+	From         alarms.State `json:"from"`
+	State        alarms.State `json:"state"`
+	SnoozedUntil *int64       `json:"snoozed_until,omitempty"`
 }
 
 // Period is a machine in a state from StartedAt until EndedAt, if it ended: why it went to the state and why it left
@@ -50,12 +92,14 @@ type Period struct {
 // Check is the payload of a check: the alarms that are on, those whose rule is true now, their settings, and the
 // alarms.Input flags
 type Check struct {
-	On         []alarms.Type                `json:"on"`
-	Active     []alarms.Type                `json:"active"`
-	Vars       map[alarms.Type]sugarql.Vars `json:"vars,omitempty"`
-	WakeUrgent bool                         `json:"wake_urgent,omitempty"`
-	Silent     bool                         `json:"silent,omitempty"`
-	Held       bool                         `json:"held,omitempty"`
+	On     []alarms.Type                `json:"on"`
+	Active []alarms.Type                `json:"active"`
+	Vars   map[alarms.Type]sugarql.Vars `json:"vars,omitempty"`
+	// Rules are the rule of each alarm on, as text, by the identity's settings, which a transition from inactive keeps
+	Rules      map[alarms.Type]string `json:"rules,omitempty"`
+	WakeUrgent bool                   `json:"wake_urgent,omitempty"`
+	Silent     bool                   `json:"silent,omitempty"`
+	Held       bool                   `json:"held,omitempty"`
 }
 
 // Snooze is the payload of a snooze. OnlyAlerting snoozes only those of Types that alert now, as a Nightscout ack does.
@@ -66,11 +110,13 @@ type Snooze struct {
 	OnlyAlerting bool          `json:"only_alerting,omitempty"`
 }
 
-// Push is the payload of a push: a notification of utils/alarms
+// Push is the payload of a push: a notification of utils/alarms, and when its alarm became active, as the pushes
+// of one start of an alarm have one collapse ID
 type Push struct {
-	Type alarms.Type `json:"type"`
-	Kind alarms.Kind `json:"kind"`
-	At   int64       `json:"at"`
+	Type        alarms.Type `json:"type"`
+	Kind        alarms.Kind `json:"kind"`
+	At          int64       `json:"at"`
+	ActiveSince int64       `json:"active_since"`
 }
 
 const (
@@ -92,6 +138,22 @@ func Opens(c Check) bool {
 	return slices.ContainsFunc(c.Active, func(t alarms.Type) bool {
 		return slices.Contains(c.On, t) && (!c.Held || t == alarms.DeviceBattery)
 	})
+}
+
+// Due is that a check at at, in ms, moves an alarm though it is the last check: an alerting alarm's repeat is due,
+// or a snooze ended. The workflow has no timer, so a check that is the same as the last one is given only when Due.
+func (a *Alarming) Due(at int64) bool {
+	for t, m := range a.Machines.Alarms {
+		if m.State == alarms.Alerting && at >= m.NotifiedAt+t.RepeatMs() {
+			return true
+		}
+	}
+	for _, s := range a.Machines.Snoozes {
+		if s.State == alarms.Asleep && at >= s.Until {
+			return true
+		}
+	}
+	return false
 }
 
 // Machine is the alarming workflow with its tasks. It has no timer: alarms.Step finds each repeat that is due and
@@ -123,6 +185,7 @@ func snooze(a *Alarming, in workflow.Input) (workflow.Result, error) {
 		return workflow.Result{}, err
 	}
 	var snoozed []string
+	var transitions []Transition
 	for _, t := range s.Types {
 		if s.OnlyAlerting && a.Machines.Alarms[t].State != alarms.Alerting {
 			continue
@@ -136,12 +199,14 @@ func snooze(a *Alarming, in workflow.Input) (workflow.Result, error) {
 		}
 		a.Machines.Snoozes[t] = machine
 		a.move(t, true, string(tr.To), tr.Reason, tr.At, tr.Until, nil)
+		moved := Transition{Type: t, Snooze: true, From: string(tr.From), To: string(tr.To), Reason: tr.Reason, At: tr.At, Until: tr.Until}
+		a.Moved, transitions = append(a.Moved, moved), append(transitions, moved)
 		snoozed = append(snoozed, fmt.Sprintf("the %s snooze by %s", t, s.Reason))
 	}
 	if len(snoozed) == 0 {
 		return workflow.Result{Outcome: "snoozed", Reason: "it snoozes no alarm"}, nil
 	}
-	return workflow.Result{Outcome: "snoozed", Reason: strings.Join(snoozed, ", ")}, nil
+	return workflow.Result{Outcome: "snoozed", Reason: strings.Join(snoozed, ", "), Details: transitions}, nil
 }
 
 // alert sends the pushes that the step found. Each expires as docs/alarms.md says.
@@ -174,27 +239,85 @@ func (a *Alarming) step(at int64) (workflow.Result, error) {
 	for _, t := range c.Active {
 		input.Active[t] = true
 	}
+	before := a.Machines
 	r, err := alarms.Step(a.Machines, input)
 	if err != nil {
 		return workflow.Result{}, err
 	}
 	a.Machines = r.Machines
+	var transitions []Transition
 	for _, tr := range r.SnoozeTransitions {
 		a.move(tr.Type, true, string(tr.To), tr.Reason, tr.At, tr.Until, nil)
+		transitions = append(transitions, Transition{Type: tr.Type, Snooze: true, From: string(tr.From), To: string(tr.To), Reason: tr.Reason, At: tr.At, Until: tr.Until})
 		changes = append(changes, fmt.Sprintf("the %s snooze %s", tr.Type, tr.Reason))
 	}
 	for _, tr := range r.AlarmTransitions {
 		a.move(tr.Type, false, string(tr.To), tr.Reason, tr.At, 0, c.Vars[tr.Type])
+		moved := Transition{Type: tr.Type, From: string(tr.From), To: string(tr.To), Reason: tr.Reason, At: tr.At}
+		if tr.From == alarms.Inactive && tr.Alarm != nil {
+			moved.Rule, moved.Vars = cmp.Or(c.Rules[tr.Type], tr.Alarm.Rule().String()), c.Vars[tr.Type]
+		}
+		if tr.Push != nil {
+			moved.Push = tr.Push.Kind
+			// A cleared alarm is no longer active, so its pushes are of when it was
+			since := r.Machines.Alarms[tr.Type].ActiveSince
+			if tr.Push.Kind == alarms.Cleared {
+				since = before.Alarms[tr.Type].ActiveSince
+			}
+			a.Pushes = append(a.Pushes, Push{Type: tr.Type, Kind: tr.Push.Kind, At: tr.Push.At, ActiveSince: since})
+		}
+		transitions = append(transitions, moved)
 		changes = append(changes, fmt.Sprintf("%s %s to %s by %s", tr.Type, tr.From, tr.To, tr.Reason))
-	}
-	for _, n := range r.Notifications {
-		a.Pushes = append(a.Pushes, Push{Type: n.Type, Kind: n.Kind, At: n.At})
 	}
 	outcome := "no"
 	if len(a.Pushes) > 0 {
 		outcome = "yes"
 	}
-	return workflow.Result{Outcome: outcome, Reason: strings.Join(changes, ", ")}, nil
+	a.Moved = append(a.Moved, transitions...)
+	result := workflow.Result{Outcome: outcome, Reason: strings.Join(changes, ", "), Sends: a.notify(r)}
+	if len(transitions) > 0 {
+		result.Details = transitions
+	}
+	return result, nil
+}
+
+// notifyExpires is how long a notify can be sent: after it, a page reads the alarms as they are
+const notifyExpires = time.Minute
+
+// notify is the notify of a step, if an alarm or a snooze moved, the step notified, or the alarms alerting changed.
+// It tells of each alarm that moved since the last notify, as it is now.
+func (a *Alarming) notify(r alarms.Result) []workflow.Send {
+	n := Notify{Notifications: r.Notifications, Alerting: r.Alerting, WasAlerting: a.Alerting}
+	var types []alarms.Type
+	for _, tr := range a.Moved {
+		if !slices.Contains(types, tr.Type) {
+			types = append(types, tr.Type)
+		}
+	}
+	for _, t := range alarms.Types {
+		if !slices.Contains(types, t) {
+			continue
+		}
+		from := alarms.Inactive
+		if i := slices.IndexFunc(a.Moved, func(tr Transition) bool { return tr.Type == t && !tr.Snooze }); i >= 0 {
+			from = alarms.State(a.Moved[i].From)
+		} else if m, ok := a.Machines.Alarms[t]; ok {
+			from = m.State
+		}
+		alarm := NotifyAlarm{Type: t, From: from, State: alarms.Inactive}
+		if m, ok := a.Machines.Alarms[t]; ok {
+			alarm.State = m.State
+		}
+		if s := a.Machines.Snoozes[t]; s.State == alarms.Asleep {
+			alarm.SnoozedUntil = new(s.Until)
+		}
+		n.Alarms = append(n.Alarms, alarm)
+	}
+	a.Moved, a.Alerting = nil, r.Alerting
+	if len(n.Alarms) == 0 && len(n.Notifications) == 0 && slices.Equal(n.Alerting, n.WasAlerting) {
+		return nil
+	}
+	return []workflow.Send{{Effect: "notify", Payload: n, Expires: notifyExpires}}
 }
 
 // move keeps a transition of a machine: it ends the machine's open period, and starts one for a state that is not

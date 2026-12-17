@@ -9,7 +9,6 @@ import (
 	"github.com/a-h/templ"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/events"
-	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/site_templ"
 	"nighttroop.t1d.nz/server/siteapi/siteapiutils"
@@ -18,7 +17,7 @@ import (
 	"nighttroop.t1d.nz/utils/httputils"
 )
 
-// AlarmsCollection is the signed in identity's alarms that are not inactive, from their machines in the alarms DB
+// AlarmsCollection is the signed in identity's alarms that are not inactive, from its open alarming workflow
 // (docs/alarms.md). Deleting one snoozes it for the identity alone: it stays active, but stops alerting.
 type AlarmsCollection struct{}
 
@@ -34,11 +33,11 @@ func (s *AlarmsCollection) GetRoute() string {
 	return "alarms"
 }
 
-// Watches is whether a change is to the identity's alarms: the checker moving one, as the model, or the identity
-// snoozing one, which stops it alerting before the checker moves it. The stream sends an identity only its own.
+// Watches is whether a change is to the identity's alarms: its alarming workflow moving one, or snoozing one. The
+// stream sends an identity only its own.
 func (s *AlarmsCollection) Watches(event events.Event, _ *httputils.SiteContext) bool {
 	switch event.Model.(type) {
-	case *db.IdentityAlarm, *alarmsdb.Snooze:
+	case *db.IdentityAlarm:
 		return true
 	}
 	return false
@@ -57,38 +56,31 @@ func (s *AlarmsCollection) GetRow(ctx context.Context, collectionTx *siteapiutil
 	return nil, err
 }
 
-// ToModel is the alarm, not alerting once it is snoozed, before the checker moves it to snoozed
+// ToModel is the alarm, not alerting once it is snoozed
 func (s *AlarmsCollection) ToModel(row *db.IdentityAlarm, _ *httputils.SiteContext) *sitemodels.SiteAlarm {
 	return &sitemodels.SiteAlarm{ID: string(row.Type), Urgent: row.Type.Level() == alarms.Urgent, Active: row.State != alarms.Inactive,
 		Alerting: row.State == alarms.Alerting && row.SnoozedUntil == nil, SnoozedUntil: row.SnoozedUntil}
 }
 
 func (s *AlarmsCollection) SearchRows(ctx context.Context, collectionTx *siteapiutils.CollectionTx, _ *apiutils.Query, siteContext *httputils.SiteContext) ([]*db.IdentityAlarm, error) {
-	return db.IdentityAlarms(ctx, siteContext.ControlDB.Alarms.Queries, siteContext.SiteID, siteContext.IdentityModel.ID, false, time.Now().UnixMilli())
+	return siteContext.ControlDB.IdentityAlarms(ctx, siteContext.SiteID, siteContext.IdentityModel.ID, false, time.Now().UnixMilli())
 }
 
 func (s *AlarmsCollection) SearchHTMXResponse(models []*sitemodels.SiteAlarm, query *apiutils.Query) templ.Component {
 	return site_templ.AlarmBanner(models)
 }
 
-// DeleteRow snoozes the alarm for 30 minutes, as a soft delete: its snooze machine goes to snoozed, so it stops
-// alerting at once, and the snooze's event has the checker move the alarm to snoozed for the identity's other clients.
-// The snooze is in the alarms DB, so it is its own transaction, committed before the request's.
+// DeleteRow snoozes the alarm for 30 minutes, as a soft delete: the identity's alarming workflow snoozes it, so it
+// stops alerting at once, and tells the identity's other clients. The snooze is in the workflow DB, so it is its own
+// transaction, committed before the request's.
 func (s *AlarmsCollection) DeleteRow(ctx context.Context, collectionTx *siteapiutils.CollectionTx, id string, siteContext *httputils.SiteContext) error {
 	now, identityID := time.Now(), siteContext.IdentityModel.ID
-	var snoozed []*alarmsdb.Snooze
-	err := siteContext.ControlDB.WriteAlarms(ctx, func(q *alarmsdb.Queries) (err error) {
-		snoozed, err = db.SnoozeAlarms(ctx, q, siteContext.SiteID, identityID, []alarms.Type{alarms.Type(id)}, now.UnixMilli(), now.Add(snoozeFor).UnixMilli(), alarms.BySite)
-		return err
-	})
+	err := siteContext.ControlDB.SnoozeAlarms(ctx, siteContext.SiteID, identityID, []alarms.Type{alarms.Type(id)}, now.UnixMilli(), now.Add(snoozeFor).UnixMilli(), alarms.BySite, false)
 	if errors.Is(err, db.ErrTooManySnoozes) {
 		return apiutils.ErrRateLimitExceeded(3600)
 	}
 	if err != nil {
 		return err
-	}
-	for _, row := range snoozed {
-		collectionTx.ReportChange(events.Updated, row, nil)
 	}
 	collectionTx.OnCommit(func() {
 		siteContext.ControlDB.Logs.AlarmSnoozedEvent(context.WithoutCancel(ctx), siteContext.SiteID, identityID, []string{id}, now.Add(snoozeFor).UnixMilli(), "site")

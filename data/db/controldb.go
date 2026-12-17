@@ -14,12 +14,12 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"nighttroop.t1d.nz/data/replica"
-	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/livedb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils"
+	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/aslog"
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/security"
@@ -41,17 +41,18 @@ type ControlDB struct {
 
 	Jobs *JobsDB
 	Logs *LogsDB
-	// Alarms are each site's alarm and snooze machines and their transitions. It is not backed up, as a transition is
-	// kept only 90 days and a machine is remade by the next check (docs/alarms.md).
-	Alarms *alarmsdb.DB
-	// Workflows are each site's workflows (utils/workflow): their state and context, records, events and effects. It is
-	// not backed up, as the alarms DB is not.
+	// Workflows are each site's workflows (utils/workflow): their state and context, records, events and effects, which
+	// include each identity's alarms (alarms.go). It is not backed up, as a record is kept only 90 days and an alarm is
+	// remade by the next check (docs/alarms.md).
 	Workflows *workflowdb.DB
 	// WorkflowRunner steps the workflows of each kind added to it, and sends their effects (workflow_runner.go)
 	WorkflowRunner *WorkflowRunner
 	// SiteEffects are what the site workflow's effects use that the server or a test sets (site_workflow.go)
 	SiteEffects SiteEffects
 	siteMachine *workflow.Machine[sitelife.Site]
+	// AlarmEffects are the senders of the alarming workflow's effects that the alarm checker sets (alarms.go)
+	AlarmEffects    AlarmEffects
+	alarmingMachine *workflow.Machine[alarming.Alarming]
 	// Live is what the server keeps only while it runs, like each identity's alarms
 	Live *livedb.DB
 
@@ -108,11 +109,6 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 		return nil, err
 	}
 
-	alarms, err := openDisposable(ctx, alarmsdb.GetPath(serverConfig), func() (*alarmsdb.DB, error) { return alarmsdb.NewDB(ctx, serverConfig) })
-	if err != nil {
-		return nil, fmt.Errorf("cannot open alarms db: %w", err)
-	}
-
 	workflows, err := openDisposable(ctx, workflowdb.GetPath(serverConfig), func() (*workflowdb.DB, error) { return workflowdb.NewDB(ctx, serverConfig) })
 	if err != nil {
 		return nil, fmt.Errorf("cannot open workflow db: %w", err)
@@ -127,7 +123,6 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 		DB:        rawDB,
 		Jobs:      jobs,
 		Logs:      logs,
-		Alarms:    alarms,
 		Workflows: workflows,
 		Live:      live,
 		// Each kind of workflow the server runs is added to it here
@@ -138,6 +133,9 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 	controlDB.WorkflowRunner.Clock = func() int64 { return time.Now().UnixMilli() }
 	if err := controlDB.addSiteWorkflow(); err != nil {
 		return nil, fmt.Errorf("cannot load the site workflow: %w", err)
+	}
+	if err := controlDB.addAlarmingWorkflow(serverConfig.Events); err != nil {
+		return nil, fmt.Errorf("cannot load the alarming workflow: %w", err)
 	}
 
 	// Without a control admin the server starts in setup, see control_setup.go
@@ -265,10 +263,6 @@ func (db *ControlDB) Close() error {
 
 	if err := db.Logs.Close(); err != nil {
 		slog.Error("Failed to close logs db", "error", err)
-	}
-
-	if err := db.Alarms.Close(); err != nil {
-		slog.Error("Failed to close alarms db", "error", err)
 	}
 
 	if err := db.Workflows.Close(); err != nil {

@@ -1,4 +1,4 @@
-# The machines are in the alarms database, so a new checker, as after a restart, carries on from them: it does not
+# The machines are in the workflow database, so a new checker, as after a restart, carries on from them: it does not
 # start an alarm again, and repeats it when its repeat is due
 SET admin alarm_urgent_low_enabled true
 GLUCOSE 50

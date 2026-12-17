@@ -8,7 +8,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/background/check_alarms"
-	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/events"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
@@ -79,7 +78,7 @@ func TestASyncOfManyReadingsIsCheckedAsOneChange(t *testing.T) {
 			require.Equal(t, len(backlog), test.sync(t, SetupConnectorJobManager(cfg, controlDB), jobInfo))
 			require.Equal(t, []int{7, 7, 7, 7, 7, 7, 7}, seen)
 			require.True(t, checker.Stop(10*time.Second))
-			transitions, err := db.AlarmTransitions(t.Context(), controlDB.Alarms.Queries, siteID, 0, math.MaxInt64, nil, 100)
+			transitions, err := controlDB.AlarmTransitions(t.Context(), siteID, 0, math.MaxInt64, nil, 100)
 			require.NoError(t, err)
 			require.Empty(t, transitions)
 		})
