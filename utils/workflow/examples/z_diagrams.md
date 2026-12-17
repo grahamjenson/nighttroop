@@ -18,7 +18,9 @@ flowchart TD
     s_check{"Is the reading under the alarm's level?"}:::task
     s_check -->|"no"| s_watching
     s_check -->|"yes"| s_alert
-    s_alert{"Did 3 pushes have no answer?<br/><i>sends push</i><br/><i>sends push_followers</i>"}:::task
+    s_alert{"`Did 3 pushes have no answer?
+*sends push*
+*sends push_followers*`"}:::task
     s_alert -->|"no"| s_alarming
     s_alert -->|"yes"| s_escalated
     s_alarming("alarming"):::wait
@@ -31,7 +33,8 @@ flowchart TD
     s_escalated -->|"after 5m"| s_alert
     s_snooze["snooze"]:::task
     s_snooze --> s_snoozed
-    s_recheck{"Is the reading still under the alarm's level?<br/><i>sends push</i>"}:::task
+    s_recheck{"`Is the reading still under the alarm's level?
+*sends push*`"}:::task
     s_recheck -->|"no"| s_watching
     s_recheck -->|"yes"| s_no_answer
     s_snoozed("snoozed"):::wait
@@ -69,7 +72,8 @@ flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
     classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
     start((" ")) --> s_request
-    s_request["request<br/><i>sends fetch</i>"]:::task
+    s_request["`request
+*sends fetch*`"]:::task
     s_request --> s_fetching
     s_fetching("fetching"):::wait
     s_fetching -->|"on sync_failed, after 2m"| s_failed
@@ -117,7 +121,8 @@ flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
     classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
     start((" ")) --> s_send
-    s_send{"Were fewer than 3 links sent?<br/><i>sends email</i>"}:::task
+    s_send{"`Were fewer than 3 links sent?
+*sends email*`"}:::task
     s_send -->|"no"| s_given_up
     s_send -->|"yes"| s_waiting
     s_given_up((("given_up"))):::wait

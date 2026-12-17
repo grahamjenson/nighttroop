@@ -61,17 +61,18 @@ func Mermaid(d *Definition) string {
 	fmt.Fprintf(&b, "    start((\" \")) --> s_%s\n", d.Start)
 	for _, id := range d.Order() {
 		state := d.States[id]
-		var sends string
+		var lines []string
+		if state.Task != "" && state.Task != id && state.Question == "" {
+			lines = append(lines, "task "+state.Task)
+		}
 		for _, effect := range state.Effects {
-			sends += "<br/><i>sends " + effect + "</i>"
+			lines = append(lines, "sends "+effect)
 		}
 		switch {
 		case state.Question != "":
-			fmt.Fprintf(&b, "    s_%s{\"%s%s\"}:::task\n", id, state.Question, sends)
-		case state.Task != "" && state.Task != id:
-			fmt.Fprintf(&b, "    s_%s[\"%s<br/><i>task %s</i>%s\"]:::task\n", id, id, state.Task, sends)
+			fmt.Fprintf(&b, "    s_%s{%s}:::task\n", id, label(state.Question, lines))
 		case state.Task != "":
-			fmt.Fprintf(&b, "    s_%s[\"%s%s\"]:::task\n", id, id, sends)
+			fmt.Fprintf(&b, "    s_%s[%s]:::task\n", id, label(id, lines))
 		case state.End:
 			fmt.Fprintf(&b, "    s_%s(((\"%s\"))):::wait\n", id, id)
 		default:
@@ -95,6 +96,15 @@ func Mermaid(d *Definition) string {
 		}
 	}
 	return b.String()
+}
+
+// label is a node's text: its name, then each of lines in italics on a line of its own. The lines are a Mermaid
+// Markdown string, not HTML, as some viewers of Mermaid show HTML tags as text.
+func label(name string, lines []string) string {
+	if len(lines) == 0 {
+		return `"` + name + `"`
+	}
+	return "\"`" + name + "\n*" + strings.Join(lines, "*\n*") + "*`\""
 }
 
 // Replay steps a workflow from a snapshot by the input of each record, and is an error at the first step that is not

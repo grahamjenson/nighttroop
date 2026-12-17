@@ -261,12 +261,20 @@ func TestMermaid(t *testing.T) {
     start((" ")) --> s_off
     s_off("off"):::wait
     s_off -->|"on press"| s_switch
-    s_switch{"Is the power on?<br/><i>sends click</i>"}:::task
+    s_switch{"`+"`"+`Is the power on?
+*sends click*`+"`"+`"}:::task
     s_switch -->|"no"| s_off
     s_switch -->|"yes"| s_on
     s_on("on"):::wait
     s_on -->|"on press, after 10m"| s_off
 `, workflow.Mermaid(d))
+
+	t.Run("an action names its task in italics when the task has another name, in Markdown and not HTML", func(t *testing.T) {
+		d, err := workflow.Parse([]byte("name: w\nversion: 1\nstart: a\nevents:\n  go: Go\nstates:\n  a:\n    task: b\n    next:\n      done: z\n  z:\n    end: true\n"))
+		require.NoError(t, err)
+		assert.Contains(t, workflow.Mermaid(d), "    s_a[\"`a\n*task b*`\"]:::task\n")
+		assert.NotContains(t, workflow.Mermaid(d), "<i>")
+	})
 
 	t.Run("an end state is a double circle, and a state named end is not Mermaid's end", func(t *testing.T) {
 		d, err := workflow.Parse([]byte("name: w\nversion: 1\nstart: a\nevents:\n  go: Go\nstates:\n  a:\n    on:\n      go: end\n  end:\n    end: true\n"))
