@@ -1,0 +1,245 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"nighttroop.t1d.nz/data/sql/workflowdb"
+	"nighttroop.t1d.nz/utils"
+	nterrors "nighttroop.t1d.nz/utils/errors"
+	"nighttroop.t1d.nz/utils/workflow"
+)
+
+// The workflows of each site (utils/workflow) in the workflow DB. A workflow's row is its state and its context, so
+// it is all its Go tasks keep. StartWorkflow starts one, AddWorkflowEvent gives one an event, and StepWorkflow steps
+// one by its events and its wait. Each step is one transaction: it moves the row only if no other step moved it since
+// it was read, and adds the step's record and effects, and deletes the event it read.
+
+// WorkflowOf is what a workflow is of: an identity of a site, or 0 for the site itself, and a subject, as a connector's
+// type, for a site or an identity with more than one workflow of a kind
+type WorkflowOf struct {
+	SiteID     string
+	IdentityID int64
+	Subject    string
+}
+
+var (
+	// ErrWorkflowOpen is a start of a workflow of a kind for a thing that has one open already
+	ErrWorkflowOpen = errors.New("workflow: one of this kind is already open")
+	// ErrWorkflowMoved is a step of a workflow that another step moved since it was read: step it again
+	ErrWorkflowMoved = errors.New("workflow: another step moved it first")
+	// ErrWorkflowEnded is an event for a workflow that ended
+	ErrWorkflowEnded = errors.New("workflow: it ended")
+	// ErrTooManyWorkflowEvents is an event for a workflow with MaxWorkflowEvents not yet read
+	ErrTooManyWorkflowEvents = errors.New("workflow: too many events not yet read")
+)
+
+// MaxWorkflowEvents is how many events a workflow can have not yet read, and how many a step of it reads
+const MaxWorkflowEvents = 100
+
+// StartWorkflow starts a workflow of a thing with its context, at a time, and is its ID
+func StartWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], of WorkflowOf, c C, at int64) (string, error) {
+	if of.SiteID == "" { // the schema takes a workflow of the server, not of a site, but none is started yet
+		return "", errors.New("workflow: it must be of a site, so its site ID cannot be empty")
+	}
+	s, rec, err := m.Start(c, at)
+	if err != nil {
+		return "", err
+	}
+	contextJSON, err := json.Marshal(s.Context)
+	if err != nil {
+		return "", err
+	}
+	id := utils.NextID()
+	return id, writeWorkflows(ctx, db, func(q *workflowdb.Queries) error {
+		err := q.CreateWorkflow(ctx, workflowdb.CreateWorkflowParams{ID: id, Kind: m.Definition.Name, Version: int64(m.Definition.Version),
+			SiteID: of.SiteID, IdentityID: of.IdentityID, Subject: of.Subject, State: s.State, ContextJson: string(contextJSON),
+			Seq: s.Seq, EnteredAt: s.EnteredAt, WakeAt: s.WakeAt, StartedAt: at, UpdatedAt: at, EndedAt: endedAt(m, s, at)})
+		if nterrors.IsSQLUniqueViolationError(err) {
+			return ErrWorkflowOpen
+		} else if err != nil {
+			return err
+		}
+		return keepStep(ctx, q, id, s.Seq, rec)
+	})
+}
+
+// AddWorkflowEvent gives a workflow an event, which its next step reads
+func AddWorkflowEvent(ctx context.Context, db *workflowdb.DB, id string, event string, payload json.RawMessage, at int64) error {
+	return writeWorkflows(ctx, db, func(q *workflowdb.Queries) error { return addEvent(ctx, q, id, event, payload, at) })
+}
+
+// addEvent gives a workflow an event in a transaction, or does nothing for no event
+func addEvent(ctx context.Context, q *workflowdb.Queries, id string, event string, payload json.RawMessage, at int64) error {
+	if event == "" {
+		return nil
+	}
+	row, err := q.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: id})
+	if err != nil {
+		return err
+	} else if row.EndedAt != nil {
+		return ErrWorkflowEnded
+	}
+	if count, err := q.CountWorkflowEvents(ctx, workflowdb.CountWorkflowEventsParams{WorkflowID: id}); err != nil {
+		return err
+	} else if count >= MaxWorkflowEvents {
+		return ErrTooManyWorkflowEvents
+	}
+	return q.CreateWorkflowEvent(ctx, workflowdb.CreateWorkflowEventParams{WorkflowID: id, Event: event, PayloadJson: jsonOrNil(payload), OccurredAt: at})
+}
+
+// AddWorkflowEventOrStart gives the open workflow of a kind of a thing an event and, if the thing has none open, first
+// starts one with c. A start at the same time as another, or an event as the workflow ends, reads the open one again.
+// It is the workflow's ID.
+func AddWorkflowEventOrStart[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], of WorkflowOf, c C, event string, payload json.RawMessage, at int64) (string, error) {
+	for range 3 {
+		row, err := db.Queries.GetOpenWorkflow(ctx, workflowdb.GetOpenWorkflowParams{Kind: m.Definition.Name, SiteID: of.SiteID, IdentityID: of.IdentityID, Subject: of.Subject})
+		var id string
+		if errors.Is(err, sql.ErrNoRows) {
+			id, err = StartWorkflow(ctx, db, m, of, c, at)
+		} else if err == nil {
+			id = row.ID
+		}
+		if err == nil {
+			err = AddWorkflowEvent(ctx, db, id, event, payload, at)
+		}
+		if !errors.Is(err, ErrWorkflowOpen) && !errors.Is(err, ErrWorkflowEnded) {
+			return id, err
+		}
+	}
+	return "", ErrWorkflowMoved
+}
+
+// StepWorkflow steps a workflow by each event it has not read, oldest first, then by now if its wait has ended, and is
+// how many steps moved it. An event is read at its time, or at the time the workflow entered its state, if later. An
+// event whose step fails is deleted, so it does not stop the events after it, and its error is returned.
+func StepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], id string, now int64) (int, error) {
+	row, err := db.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: id})
+	if err != nil || row.EndedAt != nil {
+		return 0, err
+	}
+	if row.Kind != m.Definition.Name || row.Version != int64(m.Definition.Version) {
+		return 0, fmt.Errorf("workflow %s is %s version %d, not %s version %d", id, row.Kind, row.Version, m.Definition.Name, m.Definition.Version)
+	}
+	s := workflow.Snapshot[C]{State: row.State, Seq: row.Seq, EnteredAt: row.EnteredAt, WakeAt: row.WakeAt}
+	if err := json.Unmarshal([]byte(row.ContextJson), &s.Context); err != nil {
+		return 0, err
+	}
+	events, err := db.Queries.WorkflowEvents(ctx, workflowdb.WorkflowEventsParams{WorkflowID: id, Limit: MaxWorkflowEvents})
+	if err != nil {
+		return 0, err
+	}
+	moved, failed := 0, []error{}
+	step := func(in workflow.Input, eventID *int64) error {
+		next, rec, err := m.Step(s, in)
+		if err != nil && eventID != nil {
+			failed = append(failed, err)
+			return db.Queries.DeleteWorkflowEvent(ctx, workflowdb.DeleteWorkflowEventParams{ID: *eventID})
+		} else if err != nil {
+			return err
+		}
+		if err := commitStep(ctx, db, m, id, s, next, rec, eventID); err != nil {
+			return err
+		}
+		if len(rec.Moves) > 0 {
+			moved++
+		}
+		s = next
+		return nil
+	}
+	for _, event := range events {
+		in := workflow.Input{At: max(event.OccurredAt, s.EnteredAt), Event: event.Event}
+		if event.PayloadJson != nil {
+			in.Payload = json.RawMessage(*event.PayloadJson)
+		}
+		if err := step(in, &event.ID); err != nil {
+			return moved, errors.Join(append(failed, err)...)
+		}
+	}
+	if s.WakeAt != nil && now >= *s.WakeAt {
+		if err := step(workflow.Input{At: now}, nil); err != nil {
+			return moved, errors.Join(append(failed, err)...)
+		}
+	}
+	return moved, errors.Join(failed...)
+}
+
+// commitStep keeps a step: the workflow's row, only if its seq is still the one it was stepped from, the step's record
+// and effects if it moved, and the deletion of the event it read. A step that did not move is kept too, so the event
+// it read is deleted only if no other step moved the workflow since, as the event could move it from where that left it.
+func commitStep[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], id string, was, next workflow.Snapshot[C], rec workflow.Record, eventID *int64) error {
+	contextJSON, err := json.Marshal(next.Context)
+	if err != nil {
+		return err
+	}
+	return writeWorkflows(ctx, db, func(q *workflowdb.Queries) error {
+		n, err := q.StepWorkflow(ctx, workflowdb.StepWorkflowParams{ID: id, Was: was.Seq, State: next.State, ContextJson: string(contextJSON),
+			Seq: next.Seq, EnteredAt: next.EnteredAt, WakeAt: next.WakeAt, UpdatedAt: rec.Input.At, EndedAt: endedAt(m, next, rec.Input.At)})
+		if err != nil {
+			return err
+		} else if n == 0 {
+			return ErrWorkflowMoved
+		}
+		if len(rec.Moves) > 0 {
+			if err := keepStep(ctx, q, id, next.Seq, rec); err != nil {
+				return err
+			}
+		}
+		if eventID != nil {
+			return q.DeleteWorkflowEvent(ctx, workflowdb.DeleteWorkflowEventParams{ID: *eventID})
+		}
+		return nil
+	})
+}
+
+// keepStep adds a step's record, and each effect it sent, to send now
+func keepStep(ctx context.Context, q *workflowdb.Queries, id string, seq int64, rec workflow.Record) error {
+	recordJSON, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	if err := q.CreateWorkflowRecord(ctx, workflowdb.CreateWorkflowRecordParams{WorkflowID: id, Seq: seq, FromState: rec.From,
+		ToState: rec.To, RecordJson: string(recordJSON), OccurredAt: rec.Input.At}); err != nil {
+		return err
+	}
+	for _, effect := range rec.Effects {
+		if err := q.CreateWorkflowEffect(ctx, workflowdb.CreateWorkflowEffectParams{WorkflowID: id, EffectKey: effect.Key, Name: effect.Name,
+			PayloadJson: jsonOrNil(effect.Payload), OccurredAt: rec.Input.At, ExpiresAt: effect.ExpiresAt}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// endedAt is the time a workflow ended, if it is in an end state
+func endedAt[C any](m *workflow.Machine[C], s workflow.Snapshot[C], at int64) *int64 {
+	if m.Definition.States[s.State].End {
+		return &at
+	}
+	return nil
+}
+
+// jsonOrNil is JSON as a column keeps it: none for no JSON or null
+func jsonOrNil(b json.RawMessage) *string {
+	if len(b) == 0 || string(b) == "null" {
+		return nil
+	}
+	s := string(b)
+	return &s
+}
+
+// writeWorkflows runs write in one write transaction of the workflow DB, and commits it if write returns no error
+func writeWorkflows(ctx context.Context, db *workflowdb.DB, write func(q *workflowdb.Queries) error) error {
+	tx, err := db.SQLiteDB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := write(db.Queries.WithTx(tx)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

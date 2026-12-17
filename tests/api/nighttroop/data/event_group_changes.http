@@ -118,6 +118,27 @@ ASSERT_EQUALS "Sensor Start" "@0.eventType"
 ASSERT_EQUALS "1234" "@0.sensorCode"
 ASSERT_EQUALS "8G1234" "@0.transmitterId"
 
+// A sensor code sent empty is cleared, and the transmitter, which is not sent, stays
+NAME site_clear_sensor_code
+POST http://{{ site }}/data/event-groups/{{ .site_change_id }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"sensor_code": ""}
+ASSERT_STATUS 200
+ASSERT_EQUALS null "@result.sensor_code"
+ASSERT_EQUALS "8G1234" "@result.transmitter_id"
+ASSERT_EQUALS "New sensor" "@result.notes"
+
+// A transmitter sent empty is cleared too
+NAME site_clear_transmitter
+POST http://{{ site }}/data/event-groups/{{ .site_change_id }}
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+B {"transmitter_id": ""}
+ASSERT_STATUS 200
+ASSERT_EQUALS null "@result.sensor_code"
+ASSERT_EQUALS null "@result.transmitter_id"
+
 NAME site_code_too_long
 POST http://{{ site }}/data/event-groups
 H Authorization: Bearer {{ jwt }}

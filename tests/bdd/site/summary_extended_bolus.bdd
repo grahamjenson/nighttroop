@@ -33,3 +33,15 @@ ASSERT_VISIBLE #site--summary--insulin-carbs td span.text-gray-500 >> text=/over
 ASSERT_DRAWN #site--summary--graph >> text=2U over 2 h
 ASSERT_NOT_VISIBLE #site--summary--graph >> text=/^0U$/
 SCREENSHOT summary_extended_bolus
+
+// The Event Groups page says each group's insulin the same way, in its row and in its details, not only the dose
+// given at once
+GOTO /data/event-groups
+ASSERT_STATUS 200
+ASSERT_VISIBLE #eventGroupsTable td >> text=/^\s*1\.2\sU \+ 1\.8\sU over 2\sh insulin, 25\sg carbs\s*$/
+ASSERT_VISIBLE #eventGroupsTable td >> text=/^\s*2\sU over 2\sh insulin\s*$/
+ASSERT_NOT_VISIBLE #eventGroupsTable td >> text=/^\s*0\sU insulin/
+SCREENSHOT event_groups_extended_bolus
+CLICK #eventGroupsTable tbody tr:has(td:text-matches("^\\s*2\\sU over 2\\sh insulin"))
+ASSERT_VISIBLE #site--event-group--details
+ASSERT_VISIBLE #site--event-group--events li >> text=/^\s*2\sU over 2\sh insulin\s*$/

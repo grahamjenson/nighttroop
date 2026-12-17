@@ -1,0 +1,74 @@
+name: connector
+version: 1
+description: >
+  A site's connector, as Dexcom or Nightscout. It asks for a sync each minute. A sync that fails waits longer each
+  time, to at most an hour. If it has never synced since its credentials were saved, a failed sync disables it until
+  they are saved again.
+start: request
+events:
+  synced:
+    label: The sync worked
+    description: "A sync worked, {\"records\": the records it added}"
+  sync_failed:
+    label: The sync failed
+    description: "A sync failed, {\"error\": why}"
+  saved:
+    label: A person saves new credentials
+    description: "A person saved the connector's credentials"
+timers:
+  retry_at: The time to try again comes
+effects:
+  fetch:
+    description: >
+      A worker syncs the connector. Its result is the synced event with the records it added, or after 3 tries the
+      sync_failed event
+    tries: 3
+    sent: synced
+    failed: sync_failed
+states:
+  request:
+    description: Ask for a sync, which a worker does and answers with an event
+    task: request
+    effects: [fetch]
+    next:
+      requested: fetching
+  fetching:
+    description: Wait for the sync to answer. No answer in 2 minutes is a failed sync
+    on:
+      synced: succeeded
+      sync_failed: failed
+    after: 2m
+    then: failed
+  succeeded:
+    description: Count the records, and sync each minute again
+    task: succeeded
+    next:
+      ok: waiting
+  failed:
+    description: Count the failure. Disable a connector that never synced, or wait twice as long as the last time
+    question: Did it ever sync?
+    task: failed
+    next:
+      "yes": backing_off
+      "no": disabled
+  waiting:
+    description: Wait a minute for the next sync
+    on:
+      saved: reset
+    after: 1m
+    then: request
+  backing_off:
+    description: Wait longer after each failed sync, to at most an hour
+    on:
+      saved: reset
+    until: retry_at
+    then: request
+  disabled:
+    description: Sync no more until the credentials are saved again
+    on:
+      saved: reset
+  reset:
+    description: Forget the failures, as the credentials are new
+    task: reset
+    next:
+      ok: request

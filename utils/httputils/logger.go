@@ -120,7 +120,7 @@ func NewLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 
 				status := ww.Status()
 				attributes := []slog.Attr{
-					slog.Group("request",
+					slog.GroupAttrs("request",
 						slog.Time("time", start.UTC()),
 						slog.String("method", r.Method),
 						slog.String("host", r.Host),
@@ -132,7 +132,7 @@ func NewLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 						slog.String("ip", r.RemoteAddr),
 						slog.Int("length", br.bytes),
 					),
-					slog.Group("response",
+					slog.GroupAttrs("response",
 						slog.Time("time", end.UTC()),
 						slog.Duration("latency", end.Sub(start)),
 						slog.Int("status", status),

@@ -1,0 +1,145 @@
+name: site
+version: 1
+description: >
+  The life of a site, from its first move until it is deleted. A control admin disables a live site, makes a disabled
+  site live again, archives a disabled site, and restores an archived site. The site's admin deletes their live site,
+  which archives it. A site that was never used is deleted. The state of the site in the control DB (sites.state) is
+  what each query reads, so the workflow's effects write it.
+start: starting
+events:
+  disable:
+    label: A control admin disables the site
+    description: "A control admin disables the site, {\"by\": their name}"
+  enable:
+    label: A control admin enables the site
+    description: "A control admin makes the site live again, {\"by\": their name}"
+  archive:
+    label: An admin archives the site
+    description: "A control admin archives the site, or the site's admin deletes it, {\"by\": who}"
+  archived:
+    label: The archive is done
+    description: "The site's DB is in S3 and in the backup folder, and its DB here is deleted"
+  archive_failed:
+    label: The archive failed
+    description: "The archive failed, {\"error\": why}"
+  restore:
+    label: A control admin restores the site
+    description: "A control admin restores the site, {\"by\": their name}"
+  restored:
+    label: The restore is done
+    description: "The site's DB was restored, and the site is live"
+  restore_failed:
+    label: The restore failed
+    description: "The restore failed, {\"error\": why}"
+  unused:
+    label: The site was never used
+    description: "The site was never written to, and was not seen for DELETE_AFTER_INACTIVITY_MINS"
+  deleted:
+    label: The delete is done
+    description: "The site, its identities, its push credentials and its DB files were deleted"
+effects:
+  disable:
+    description: Mark the site disabled, so it is not served
+  enable:
+    description: Mark the site live, so it is served again
+  archive:
+    description: >
+      Upload a copy of the site's DB to S3, keep the copy in the backup folder, mark the site archived and delete its
+      DB here. A person waits for it, so it is tried one time
+    tries: 1
+    sent: archived
+    failed: archive_failed
+  restore:
+    description: >
+      Restore the site's DB from its backup here, or else from S3, and mark the site live. A person waits for it, so
+      it is tried one time
+    tries: 1
+    sent: restored
+    failed: restore_failed
+  delete:
+    description: Mark the site deleted, and delete its identities, its push credentials and its DB files
+    sent: deleted
+states:
+  starting:
+    description: The workflow starts at the first move of a site. The site is in the state of its row in the control DB
+    question: Which state is the site in?
+    task: starting
+    next:
+      live: live
+      disabled: disabled
+      archived: archived
+  live:
+    description: The site is served
+    on:
+      disable: disable
+      archive: archive
+      unused: delete
+  disable:
+    description: Stop serving the site. Its DB stays here
+    task: disable
+    effects: [disable]
+    next:
+      disabled: disabled
+  disabled:
+    description: The site is not served, and its DB is here
+    on:
+      enable: enable
+      archive: archive
+      unused: delete
+  enable:
+    description: Serve the site again
+    task: enable
+    effects: [enable]
+    next:
+      enabled: live
+  archive:
+    description: Archive the site
+    task: archive
+    effects: [archive]
+    next:
+      archiving: archiving
+  archiving:
+    description: Wait for the archive
+    on:
+      archived: archived
+      archive_failed: archive_failed
+  archive_failed:
+    description: The archive failed, so the site stays as it was, with its DB here
+    question: Was the site live before the archive?
+    task: archive_failed
+    next:
+      "yes": live
+      "no": disabled
+  archived:
+    description: The site is not served. Its DB is in S3 and in the backup folder, and not here
+    on:
+      restore: restore
+  restore:
+    description: Restore the site
+    task: restore
+    effects: [restore]
+    next:
+      restoring: restoring
+  restoring:
+    description: Wait for the restore
+    on:
+      restored: restored
+      restore_failed: archived
+  restored:
+    description: The site's DB is here again, and the site is served
+    task: restored
+    next:
+      live: live
+  delete:
+    description: Delete the site
+    task: delete
+    effects: [delete]
+    next:
+      deleting: deleting
+  deleting:
+    description: Wait for the delete
+    on:
+      deleted: deleted
+  deleted:
+    description: The site is deleted. Its ID is not used again
+    end: true

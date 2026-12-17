@@ -190,6 +190,33 @@
        minutes, so a short clear is one alarm on the phone. The machine must keep "cleared, not yet told", which
        needs a new column or state after the migrations freeze, and a check each minute of a site with such a machine
 
+1. Workflows (`utils/workflow`, kept in the workflow DB by `data/db/workflows.go`, run by `data/db/workflow_runner.go`)
+    1. P4: Move the alarms to the alarming workflow (`utils/alarms/alarming`, docs/alarms.md "Alarming workflow"):
+        1. The checker sends a `check` event to each open alarming workflow each minute and after a change, and
+           starts one only if `alarming.Opens`. The snooze API and the Nightscout ack send a `snooze` event, then step
+           the workflow
+        1. Cap the snoozes of a site in a day before the event is added, as `db.MaxSnoozeTransitionsADay` does
+        1. Tell the site one time of each start that reaches no phone: the push effect's `sent` event gives the
+           alarming workflow the result of the push, in place of `LastAlarmPushNoPhone`
+        1. The alarm banner, the summary, the interventions report, the Alarm Events page and the review read the
+           alarming workflows (`SiteWorkflowsOfRange`) and their periods
+        1. Replay the kept records in a test before each release, then delete the alarms DB
+    1. P4: Show a person the records of their workflow (`workflow.Explain`), so they see why an alarm pushed
+    1. P4: A workflow of the server, not of a site, as a control admin's email to verify or a password recovery link:
+       the schema takes an empty `workflows.site_id`, but `StartWorkflow` refuses it. Remove that refusal, and make
+       sure no site workflow query (`DeleteSiteWorkflows`, `SiteWorkflowsOfRange`) is called with an empty site ID
+    1. P4: `workflow_effects.result_json` takes 16384 characters as an event payload does, but `resultOrNil`
+       (`data/db/workflow_runner.go`) still does not keep a result over 2048: read the limit from
+       `workflowdb.ColumnLimits`
+    1. P4: Show a control admin the records of a site's workflow (`utils/sitelife`) on the site's page: who disabled,
+       archived or restored it, and why an archive failed
+    1. P4: The site workflow has no wait: a site with no writes for `DISABLE_AFTER_INACTIVITY_DAYS` only gets a badge.
+       Disable it, then archive it, by a wait of the site workflow, if a control admin wants that
+    1. P5: A site that is unavailable (its DB is missing or does not open) is kept in memory, not in the site workflow,
+       and its restores are tried by `KeepRestoringUnavailableSites`
+    1. P4: An effect that expires before it is sent gives its workflow no event, so a workflow that waits for it needs
+       a wait with `after` too, as the connector example has
+
 1. Tests:
     1. P4: A browser test cannot check a text with a time of day in it that is not now, as the end of an alarm's
        snooze 30 minutes on: `{{ now }}` takes no minutes to add, so a test checks only the words before the time
@@ -242,7 +269,6 @@
        other clients do not see them. Decide whether adding one on its page also adds its group
     1. P4: Only write a treatment's events that changed, rather than every one on each update
     1. P4: Keep when a site's settings last changed, for API v3 lastModified
-    1. P5: Let the site clear a sensor change's sensor code or transmitter ID, as an empty one keeps what it had
     1. P4: A temp basal sent as a percent with no absolute (AAPS on a percent pump) is given back with no `absolute`
        or `temp`, as Nightscout gives it, so Loop's NightscoutKit drops it. Check what LoopFollow and Loop Caregiver
        show for one

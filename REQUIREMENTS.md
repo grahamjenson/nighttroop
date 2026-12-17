@@ -207,6 +207,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - It works one time, for 1 hour, and only while the email is still the verified one it was sent to.
   - It removes the admin's passkeys and ends their sign ins, as a reset by another admin does.
   - The admin still needs their TOTP code to sign in.
+- **Send link** and **Get a new password** read only the first 1024 bytes of their body. A longer body returns 400.
 
 #### Global rate limit
 
@@ -704,7 +705,7 @@ change them.
   - pushes sent and failed today and this week (from midnight and Monday UTC), in memory since start;
   - memory: the server's total as htop's RES, with SQLite's (not in Go's figures), and the Go heap part;
   - CPU: the last 5 seconds as htop shows it, 100% for each core (up to 400% on 4 cores);
-  - the size of each server DB (control, logs with events, jobs, live);
+  - the size of each server DB, each with a label (control, logs with events, alarms, workflows, jobs, live);
   - each server DB's 5 largest tables with their records, size and share, as on a site's page. The resource check
     measures the tables every 5 minutes, if the size changed;
   - the 25 slowest DB queries by total time, of the `QUERY_SAMPLE_PERCENT` (10%) sampled since start: DB, name, runs,
@@ -1015,6 +1016,7 @@ change them.
   site a new backup key, and removes the admin's passkeys (a lost device cannot sign in).
 - The recover page ignores spaces and new lines around the site ID and the backup key, and capital letters in the
   site ID, as a pasted value can have them.
+- The backup key box hides the key. The button in the box shows the key, and hides it again.
 - A recovery disables every other admin identity of the site, so an admin that an attacker added cannot take the
   site back.
 - If the admin `admin` is deleted, a recovery makes it again. It first deletes an identity of that name that is not an
@@ -1729,6 +1731,7 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   Change, Pump Battery Change):
   - No events needed, and no separate page. Listed in the menu.
   - Modal: time, reason, notes, and for sensor start, stop or change a sensor code and transmitter ID.
+  - Edit: an emptied sensor code or transmitter ID is cleared; the other one stays.
   - Cannula Fill, Prime and Reservoir Change: "no events to pick". The others can have a glucose.
 - Carb Correction, Question, Exercise, D.A.D. Alert and OpenAPS Offline can also have a glucose, as Nightscout's
   careportal sends one with them.
@@ -1739,6 +1742,8 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
 - A group added with events is at its earliest event's time, not the time it was added.
 - Details: the pump its app named (ID, serial, type), as AAPS sends; a sensor change's sensor code and transmitter
   ID (also in its row's events).
+- A group's row and details show its insulin as the summary does ("1.2 U + 1.8 U over 2 h insulin"). An extended
+  bolus does not show as "0 U insulin".
 
 #### Value limits
 
@@ -2313,6 +2318,8 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
   - A site has at most 2000 snooze transitions in 24 hours. If a snooze goes over that, the API returns 429, and
     writes no transition and no event. The alarms DB is not in the size limit of a site, so a client that sends
     acks without end cannot fill it.
+  - One identity has at most 500 snooze transitions in 24 hours. If a snooze goes over that, the API returns 429, and
+    writes no transition and no event. The other identities of the site can still snooze their alarms.
 - A snooze ends at its `until` (`expired`).
 - If "Wake When Urgent" is on, an urgent alarm that starts ends the snoozes of its side (`woken`).
   - The low side: urgent low, low, low predicted, fast drop. The high side: urgent high, high, fast rise.
@@ -2689,7 +2696,8 @@ registrations".
   - Snoozes the identity's alarms in that group that are `alerting`, up to that level, for `time` ms, as the `/alarm`
     socket's ack does. See "Alarm transitions".
   - Answers `OK`. Any identity that can read can ack its own.
-  - If the site is over its write limit, or has its most snooze transitions of 24 hours, the API returns 429.
+  - If the site is over its write limit, or the site or the identity has its most snooze transitions of 24 hours, the
+    API returns 429.
 - `adminnotifies`: always empty. A Nighttroop app reads the site's notices with `notices` (see "Notices").
 - `experiments/test`: `{"status":"ok"}` for an identity that can upload readings, else 401. The Loop and xDrip4iOS
   connection tests pass with a PWD phone's token.

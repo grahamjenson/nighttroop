@@ -64,7 +64,7 @@ Notes:
 
 ## The DBs of the last release must migrate
 
-- `data/sql/release/<db>.sql` is the snapshot of a DB kept on disk (control, site, jobs, logs, alarms): its schema as
+- `data/sql/release/<db>.sql` is the snapshot of a DB kept on disk (control, site, jobs, logs, alarms, workflow): its schema as
   of the last production release, and the number of its last migration.
 - `go test ./data/sql/release` runs in CI. For each snapshot, it:
   1. Makes a DB from the snapshot.

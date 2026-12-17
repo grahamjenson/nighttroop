@@ -19,15 +19,16 @@ import (
 // and a write to the control DB beside it do not wait for the page. A handler that writes (NewCollectionTx) holds the
 // lock from its first query, so a write beside it waits.
 func TestReadCollectionTxTakesNoWriteLock(t *testing.T) {
-	cfg := testutils.GetTestServerConfig()
+	// A copy, as the config is every test's here: a test after this one must not get its mode and its folder
+	cfg := *testutils.GetTestServerConfig()
 	cfg.Mode, cfg.DataDir = consts.Development, t.TempDir()
-	controlDB, err := db.NewControlDB(t.Context(), cfg)
+	controlDB, err := db.NewControlDB(t.Context(), &cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { controlDB.Close() })
 	site, err := controlDB.CreateSite(t.Context())
 	require.NoError(t, err)
 	siteID := site.SiteDB.Subdomain
-	siteContext := &httputils.SiteContext{SiteID: siteID, ControlDB: controlDB, SiteDB: site.SiteDB, Config: cfg}
+	siteContext := &httputils.SiteContext{SiteID: siteID, ControlDB: controlDB, SiteDB: site.SiteDB, Config: &cfg}
 
 	tests := []struct {
 		name  string

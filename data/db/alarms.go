@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"nighttroop.t1d.nz/data/sql/alarmsdb"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/consts"
@@ -32,9 +33,12 @@ const (
 	// alarms DB is every site's, and is in no site's size limit, so a client that acks without end must not fill it.
 	// 10 identities that each snooze all their alarms 10 times a day write fewer.
 	MaxSnoozeTransitionsADay = 2000
+	// MaxIdentitySnoozeTransitionsADay is the most of them one identity has of a day: a quarter of the site's, so an
+	// identity that snoozes without end, as a follower's token can, leaves the site's other identities their snoozes
+	MaxIdentitySnoozeTransitionsADay = MaxSnoozeTransitionsADay / 4
 )
 
-// ErrTooManySnoozes is that a site has its most snooze transitions of a day, so a snooze of it is not written
+// ErrTooManySnoozes is that a site, or the identity, has its most snooze transitions of a day, so a snooze is not written
 var ErrTooManySnoozes = errors.New("too many snoozes of the site in a day")
 
 // AlarmDetails are the details of an alarm's transition to an active state from inactive: its rule as text, and the
@@ -218,13 +222,20 @@ func asJSON(value any) *string {
 // SnoozeAlarms snoozes an identity's alarms of types from now until until, in ms, by reason (alarms.BySite or
 // alarms.ByNightscout), in q's transaction, which must be a write's (ControlDB.WriteAlarms), so the snoozes it reads are not changed before it
 // commits. Each snooze machine goes to snoozed, and the checker then moves the alarms. It is the snoozes written, to
-// publish once committed. It is ErrTooManySnoozes, and writes nothing, when the site's snooze transitions of the day
-// before now would be more than MaxSnoozeTransitionsADay.
+// publish once committed. It is ErrTooManySnoozes, and writes nothing, when the snooze transitions of the day before
+// now would be more than MaxIdentitySnoozeTransitionsADay for the identity, or MaxSnoozeTransitionsADay for the site.
 func SnoozeAlarms(ctx context.Context, q *alarmsdb.Queries, siteID string, identityID int64, types []alarms.Type, now, until int64, reason alarms.Reason) ([]*alarmsdb.Snooze, error) {
-	if count, err := q.CountSnoozeTransitionsSince(ctx, alarmsdb.CountSnoozeTransitionsSinceParams{SiteID: siteID, Since: now - 24*time.Hour.Milliseconds()}); err != nil {
-		return nil, err
-	} else if count+int64(len(types)) > MaxSnoozeTransitionsADay {
-		return nil, ErrTooManySnoozes
+	// The identity's own share first, then the site's, which counts every identity's
+	for _, share := range []struct {
+		identityID *int64
+		most       int64
+	}{{&identityID, MaxIdentitySnoozeTransitionsADay}, {nil, MaxSnoozeTransitionsADay}} {
+		count, err := q.CountSnoozeTransitionsSince(ctx, alarmsdb.CountSnoozeTransitionsSinceParams{SiteID: siteID, IdentityID: share.identityID, Since: now - 24*time.Hour.Milliseconds()})
+		if err != nil {
+			return nil, err
+		} else if count+int64(len(types)) > share.most {
+			return nil, ErrTooManySnoozes
+		}
 	}
 	rows, err := q.IdentitySnoozes(ctx, alarmsdb.IdentitySnoozesParams{SiteID: siteID, IdentityID: identityID})
 	if err != nil {
@@ -338,7 +349,8 @@ func SnoozeTransitions(ctx context.Context, q *alarmsdb.Queries, siteID string, 
 }
 
 // TrimAlarmTransitions deletes the closed transitions of every site that started more than TransitionDays before now.
-// An open transition is its machine's state, so it is kept however old it is. It is how many were deleted.
+// An open transition is its machine's state, so it is kept however old it is. It deletes, as old, the workflows that
+// ended and the records of those still open. It is how many were deleted.
 func (db *ControlDB) TrimAlarmTransitions(ctx context.Context, now time.Time) (int64, error) {
 	before := now.AddDate(0, 0, -TransitionDays).UnixMilli()
 	var deleted int64
@@ -348,6 +360,12 @@ func (db *ControlDB) TrimAlarmTransitions(ctx context.Context, now time.Time) (i
 		},
 		func(ctx context.Context, before int64) (int64, error) {
 			return db.Alarms.Queries.DeleteOldSnoozeTransitions(ctx, alarmsdb.DeleteOldSnoozeTransitionsParams{Before: before})
+		},
+		func(ctx context.Context, before int64) (int64, error) {
+			return db.Workflows.Queries.DeleteOldWorkflows(ctx, workflowdb.DeleteOldWorkflowsParams{Before: before})
+		},
+		func(ctx context.Context, before int64) (int64, error) {
+			return db.Workflows.Queries.DeleteOldWorkflowRecords(ctx, workflowdb.DeleteOldWorkflowRecordsParams{Before: before})
 		},
 	} {
 		// Each delete is of at most 10000 rows, so the write lock is not held long
@@ -365,13 +383,15 @@ func (db *ControlDB) TrimAlarmTransitions(ctx context.Context, now time.Time) (i
 	return deleted, nil
 }
 
-// DeleteSiteAlarms deletes every machine and transition of a site, as the site is deleted, or with identityID, of one
-// of its identities, as the identity is deleted
+// DeleteSiteAlarms deletes every machine, transition and workflow of a site, as the site is deleted, or with identityID,
+// of one of its identities, as the identity is deleted. The site's own workflow is kept, as its effect deletes the site.
 func (db *ControlDB) DeleteSiteAlarms(ctx context.Context, siteID string, identityID *int64) error {
-	return db.WriteAlarms(ctx, func(q *alarmsdb.Queries) error {
+	err := db.Workflows.Queries.DeleteSiteWorkflows(ctx, workflowdb.DeleteSiteWorkflowsParams{SiteID: siteID, IdentityID: identityID,
+		Keep: db.siteMachine.Definition.Name})
+	return errors.Join(err, db.WriteAlarms(ctx, func(q *alarmsdb.Queries) error {
 		return errors.Join(q.DeleteSiteAlarms(ctx, alarmsdb.DeleteSiteAlarmsParams{SiteID: siteID, IdentityID: identityID}),
 			q.DeleteSiteSnoozes(ctx, alarmsdb.DeleteSiteSnoozesParams{SiteID: siteID, IdentityID: identityID}),
 			q.DeleteSiteAlarmTransitions(ctx, alarmsdb.DeleteSiteAlarmTransitionsParams{SiteID: siteID, IdentityID: identityID}),
 			q.DeleteSiteSnoozeTransitions(ctx, alarmsdb.DeleteSiteSnoozeTransitionsParams{SiteID: siteID, IdentityID: identityID}))
-	})
+	}))
 }

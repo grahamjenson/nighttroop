@@ -303,7 +303,7 @@ site:
     event_groups:
       # A group's events in words, in its row and its details
       glucose_event: "{{.Reading}} {{.Units}} glucose"
-      insulin_event: "{{.Dose}} U insulin"
+      insulin_event: "{{.Dose}} insulin"
       temp_basal_event: "{{.Rate}} U/hr temp basal for {{.Minutes}} min"
       temp_target_event: "{{.Low}}–{{.High}} {{.Units}} temp target for {{.Minutes}} min"
       profile_switch_event: "profile switch"

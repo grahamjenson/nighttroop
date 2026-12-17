@@ -112,13 +112,14 @@ type serverDB struct {
 	measure  func(context.Context) ([]DBTable, error)
 }
 
-// serverDBs are the server's own DBs, the control DB first, then its logs and events, its alarm machines, its jobs,
-// and what it keeps only while it runs
+// serverDBs are the server's own DBs, the control DB first, then its logs and events, its alarm machines, its
+// workflows, its jobs, and what it keeps only while it runs
 func (db *ControlDB) serverDBs() []serverDB {
 	return []serverDB{
 		{"control", db.Path, db.InMemory, func(ctx context.Context) ([]DBTable, error) { return dbTables(db.TableSizes(ctx)) }},
 		{"logs", db.Logs.Path, db.Logs.InMemory, func(ctx context.Context) ([]DBTable, error) { return dbTables(db.Logs.TableSizes(ctx)) }},
 		{"alarms", db.Alarms.Path, db.Alarms.InMemory, func(ctx context.Context) ([]DBTable, error) { return dbTables(db.Alarms.TableSizes(ctx)) }},
+		{"workflows", db.Workflows.Path, db.Workflows.InMemory, func(ctx context.Context) ([]DBTable, error) { return dbTables(db.Workflows.TableSizes(ctx)) }},
 		{"jobs", db.Jobs.Path, db.Jobs.InMemory, func(ctx context.Context) ([]DBTable, error) { return dbTables(db.Jobs.TableSizes(ctx)) }},
 		{"live", db.Live.Path, db.Live.InMemory, func(ctx context.Context) ([]DBTable, error) { return dbTables(db.Live.TableSizes(ctx)) }},
 	}

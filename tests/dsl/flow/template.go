@@ -169,9 +169,9 @@ func Render(input string, ctx map[string]any) (string, error) {
 	return buf.String(), nil
 }
 
-// templateTime is offset minutes ago, to the second, as RFC 3339
+// templateTime is offset minutes ago, to the second, as RFC 3339 in UTC, so it is the same on a machine in any time zone
 func templateTime(offset int) string {
-	t := time.Now().Add(-time.Duration(offset) * time.Minute)
+	t := time.Now().UTC().Add(-time.Duration(offset) * time.Minute)
 	return t.Format(time.RFC3339)
 }
 

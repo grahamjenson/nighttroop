@@ -25,7 +25,9 @@ import (
 // missingSite is a control DB on disk, opened again after its site's DB file is gone, so the site is unavailable, and a
 // copy of the DB as its backup
 func missingSite(t *testing.T) (*db.ControlDB, string, []byte) {
-	cfg := testutils.GetTestServerConfig()
+	// A copy of the test config, so the control DBs of the tests after it are still in memory
+	copied := *testutils.GetTestServerConfig()
+	cfg := &copied
 	cfg.Mode, cfg.DataDir, cfg.Status.S3Working = consts.Development, t.TempDir(), true
 	controlDB, err := db.NewControlDB(t.Context(), cfg)
 	require.NoError(t, err)

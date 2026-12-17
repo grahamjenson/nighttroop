@@ -426,7 +426,8 @@ WHERE e.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM event_groups g WHERE g.
 LIMIT 1000;
 
 -- RegroupEventGroup sets the group's events to exactly those given, as the site's edit page picks them, keeping its
--- type, time, notes, reason, sensor code and transmitter when not given
+-- type, time, notes, reason, sensor code and transmitter when not given. A sensor code or transmitter given empty is
+-- cleared
 -- name: RegroupEventGroup :one
 UPDATE event_groups SET
     group_type = COALESCE(sqlc.narg('GroupType'), group_type),
@@ -441,8 +442,8 @@ UPDATE event_groups SET
     notification_event_id = sqlc.narg('NotificationEventID'),
     notes = COALESCE(sqlc.narg('Notes'), notes),
     reason = COALESCE(sqlc.narg('Reason'), reason),
-    sensor_code = COALESCE(NULLIF(CAST(sqlc.narg('SensorCode') AS TEXT), ''), sensor_code),
-    transmitter_id = COALESCE(NULLIF(CAST(sqlc.narg('TransmitterID') AS TEXT), ''), transmitter_id),
+    sensor_code = CASE WHEN CAST(sqlc.narg('SensorCode') AS TEXT) IS NULL THEN sensor_code ELSE NULLIF(CAST(sqlc.narg('SensorCode') AS TEXT), '') END,
+    transmitter_id = CASE WHEN CAST(sqlc.narg('TransmitterID') AS TEXT) IS NULL THEN transmitter_id ELSE NULLIF(CAST(sqlc.narg('TransmitterID') AS TEXT), '') END,
     updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
     updated_by_identity_id = sqlc.narg('UpdatedByIdentityID'),
     updated_by_identity_name = sqlc.arg('UpdatedByIdentityName')

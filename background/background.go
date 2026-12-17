@@ -12,11 +12,13 @@ import (
 	"nighttroop.t1d.nz/background/cron"
 	"nighttroop.t1d.nz/background/liteq"
 	"nighttroop.t1d.nz/background/notices"
+	"nighttroop.t1d.nz/background/run_workflows"
 	"nighttroop.t1d.nz/background/summarise_jobs"
 	"nighttroop.t1d.nz/background/trim_logs"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/utils/aslog"
 	"nighttroop.t1d.nz/utils/config"
+	"nighttroop.t1d.nz/utils/push"
 	"nighttroop.t1d.nz/utils/s3utils"
 )
 
@@ -44,6 +46,8 @@ func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, 
 	summariseManager := summarise_jobs.SetupSummariseJobManager(config, controlDB)
 	connectorJobManager := connectors.SetupConnectorJobManager(config, controlDB)
 
+	// The site workflow's delete forgets the tokens kept in memory of the push credentials it deletes
+	controlDB.SiteEffects.Forget = push.Forget
 	// Record each site written to by a model change, such as a connector's sync, for the site backup job
 	controlDB.RecordModelWrites(config.Events)
 	// The site job: packages the sites written to a tick, and backs them up
@@ -58,6 +62,8 @@ func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, 
 	// Check each identity's alarms on new readings, and periodically
 	checker := check_alarms.SetupCron(cron, config, controlDB)
 	notices.SetupCron(cron, controlDB)
+	// Step the workflows that are due, and send their effects
+	run_workflows.SetupCron(cron, controlDB)
 
 	// Watch the server's CPU, memory and disk, warning the control site when one gets high
 	check_resources.SetupCron(cron, config, controlDB)

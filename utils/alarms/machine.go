@@ -79,29 +79,29 @@ func allowed[S ~string](table map[S][]S, from, to S) error {
 
 // AlarmMachine is an alarm machine's state, all times in milliseconds. The zero one is inactive, and never notified.
 type AlarmMachine struct {
-	State State
+	State State `json:"state"`
 	// Since is when it went to its state
-	Since int64
+	Since int64 `json:"since"`
 	// ActiveSince is when the alarm last became active, or 0 while it is inactive
-	ActiveSince int64
+	ActiveSince int64 `json:"active_since"`
 	// NotifiedAt is when it last started or repeated. One at or after ActiveSince is of the alarm as it is active now:
 	// its person was told of it, so its next notification is a repeat, or its clear.
-	NotifiedAt int64
+	NotifiedAt int64 `json:"notified_at"`
 }
 
 // SnoozeMachine is a snooze machine's state, all times in milliseconds. The zero one is awake.
 type SnoozeMachine struct {
-	State SnoozeState
+	State SnoozeState `json:"state"`
 	// Since is when it went to its state
-	Since int64
+	Since int64 `json:"since"`
 	// Until is when a snooze ends, if nothing ends it first
-	Until int64
+	Until int64 `json:"until"`
 }
 
 // Machines are a person's alarm and snooze machines, by type. One not in them is in its zero state.
 type Machines struct {
-	Alarms  map[Type]AlarmMachine
-	Snoozes map[Type]SnoozeMachine
+	Alarms  map[Type]AlarmMachine  `json:"alarms"`
+	Snoozes map[Type]SnoozeMachine `json:"snoozes"`
 }
 
 // Known is whether the code knows the state. A later version of the server, or a damaged row, can leave one it does not.

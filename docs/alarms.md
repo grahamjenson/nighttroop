@@ -62,6 +62,8 @@ Each alarm type of each identity has one snooze machine. A snooze is of one alar
 - A snooze is at most 24 hours (`alarms.MaxSnooze`).
 - A site has at most 2000 snooze transitions in 24 hours (`db.MaxSnoozeTransitionsADay`). A snooze over that is
   refused with 429. The alarms DB is not in the size limit of a site.
+- One identity has at most 500 of them (`db.MaxIdentitySnoozeTransitionsADay`). A snooze over that is refused with
+  429. Thus one identity cannot stop the snoozes of the other identities of the site.
 - A snooze from the Snooze button can start while the alarm is `inactive`. Then the alarm starts as `snoozed`.
 - A Nightscout ack has a level (1 is warn, 2 is urgent) and a group. It snoozes only the alarms of the group that are
   `alerting` and are at or below the level. Thus an alarm that starts after the ack notifies.
@@ -335,6 +337,40 @@ A Nightscout client shows one alarm. Thus, when an urgent alarm clears and the a
 - When a site is deleted, its machines and transitions are deleted.
 - When an identity is deleted, its machines and transitions are deleted. This includes the identity that a site
   recovery removes because it has the name of the admin.
+
+## Alarming workflow
+
+`utils/alarms/alarming` is the alarms of one identity as a workflow (`utils/workflow`), in the workflow DB. The checker
+does not use it yet.
+
+| State | Kind | What it does |
+|---|---|---|
+| `starting` | wait | The workflow started. It waits for the check or the snooze that started it. |
+| `check` | question | It ends the snoozes that expired or that an urgent alarm wakes, then moves each alarm by its rule. It asks "Does an alarm need a push?" An alarm that starts, repeats or clears needs a push. |
+| `alert` | action | It pushes each alarm that started, that repeats, or that cleared. |
+| `any_alerting` | question | It asks "Does an alarm alert?" |
+| `any_snoozed` | question | It asks "Is an alarm snoozed?" No alarm alerts, so an active alarm is snoozed or quiet, and a quiet alarm has a louder alarm that is snoozed. Thus no alarm is active when none is snoozed. |
+| `alarming` | wait | An alarm alerts. It waits for a check, a snooze, or the next repeat. |
+| `snoozing` | wait | No alarm alerts, and an alarm is snoozed. It waits for a check, a snooze, or the end of a snooze. |
+| `snooze` | action | It snoozes the alarms asked. Then `check` moves the alarms. |
+| `over` | end | No alarm is active and no alarm is snoozed. |
+
+- A question is a task with more than one outcome. Each outcome is an answer, `yes` or `no`. An action is a task
+  with one outcome.
+- An alarming workflow starts when an alarm becomes active (`alarming.Opens`), or when the identity snoozes an alarm.
+- If no alarm alerts, an active alarm is snoozed or quiet. A quiet alarm has a louder alarm that alerts or is
+  snoozed. Thus `alarming`, `snoozing` and `over` are all the states of an identity.
+- After `snooze`, and when the wait of `alarming` or `snoozing` ends, `check` uses the rules of the last check.
+- The next alarming workflow starts with no machines. An alarm that starts from `inactive` always pushes `started`.
+  Thus it needs nothing from the workflow before it.
+- Its context has the alarm machines, the snooze machines, the last check and the periods of each machine. A page
+  reads the periods. It keeps the newest 30 periods.
+- `check` and `snooze` move the machines with `alarms.Step` and `Machines.Snooze`. Thus an alarming workflow pushes as
+  the alarms DB does. A test compares the two with random checks, snoozes and waits.
+- A Nightscout ack snoozes only the alarms that alert (`only_alerting`).
+- Each push is an effect. It expires as the push does: `RepeatMs` and 2 minutes, or 1 hour for `cleared`.
+- A snooze or a check of an identity with no open alarming workflow uses `db.AddWorkflowEventOrStart`. It starts one
+  alarming workflow, also if two events arrive at the same time.
 
 ## Reads
 

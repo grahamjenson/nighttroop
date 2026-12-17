@@ -23,14 +23,15 @@ import (
 )
 
 // eventGroupEvents are the group's events in words, like "4 U insulin", "40 g carbs" and "5.5–6.7 mmol/L temp target for 30 min",
-// and a sensor change's sensor code and transmitter
+// and a sensor change's sensor code and transmitter. The insulin of a combo or extended bolus has its extended dose, as
+// DoseText writes it
 func eventGroupEvents(ctx context.Context, group *sitemodels.SiteEventGroup) []string {
 	events := []string{}
 	if r := group.GlucoseReading; r != nil {
 		events = append(events, i18n.T(ctx, "site.data.event_groups.glucose_event", i18n.Data{"Reading": formatGlucose(ctx, r.Reading, r.Units), "Units": orDash(r.Units)}))
 	}
 	if d := group.InsulinDose; d != nil {
-		events = append(events, i18n.T(ctx, "site.data.event_groups.insulin_event", i18n.Data{"Dose": fmt.Sprintf("%g", d.Dose)}))
+		events = append(events, i18n.T(ctx, "site.data.event_groups.insulin_event", i18n.Data{"Dose": DoseText(ctx, d, " U")}))
 	}
 	if f := group.FoodIntake; f != nil {
 		events = append(events, i18n.T(ctx, "site.data.common.carbs", i18n.Data{"Carbs": orDash(f.Carbs)}))

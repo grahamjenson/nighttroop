@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -200,7 +201,8 @@ func TestRecordPushKeepsEveryRegistration(t *testing.T) {
 
 // A site's snoozes are refused once it has its most snooze transitions of a day, as the alarms DB is every site's and
 // in no site's size limit: a client that acks without end, as a GET of /api/v1/notifications/ack is, writes no more.
-// A refused snooze writes nothing, another site's are not counted, and the site snoozes again a day later.
+// A refused snooze writes nothing, another site's are not counted, and the site snoozes again a day later. The site's
+// snoozes here are of 5 identities, each under its own share, and the one refused has none of its own.
 func TestSnoozeAlarmsAreCappedForASiteADay(t *testing.T) {
 	_, controlDB, site := testutils.NewControlDBWithSite(t)
 	ctx, siteID, now := t.Context(), site.SiteDB.Subdomain, time.Now().UnixMilli()
@@ -217,7 +219,7 @@ func TestSnoozeAlarmsAreCappedForASiteADay(t *testing.T) {
 	}
 	require.NoError(t, controlDB.WriteAlarms(ctx, func(q *alarmsdb.Queries) error {
 		for i := range int64(db.MaxSnoozeTransitionsADay / 2) {
-			if _, err := db.SnoozeAlarms(ctx, q, siteID, 7, []alarms.Type{alarms.UrgentLow, alarms.Low}, now+i, now+i+1, alarms.ByNightscout); err != nil {
+			if _, err := db.SnoozeAlarms(ctx, q, siteID, 100+i%5, []alarms.Type{alarms.UrgentLow, alarms.Low}, now+i, now+i+1, alarms.ByNightscout); err != nil {
 				return err
 			}
 		}
@@ -230,4 +232,41 @@ func TestSnoozeAlarmsAreCappedForASiteADay(t *testing.T) {
 	require.NoError(t, snooze("other", now+time.Hour.Milliseconds()))
 	require.NoError(t, snooze(siteID, now+25*time.Hour.Milliseconds()))
 	require.EqualValues(t, db.MaxSnoozeTransitionsADay+2, count(siteID))
+}
+
+// One identity has at most a quarter of the site's snooze transitions of a day, so an identity that snoozes without
+// end, as a follower's token can with the Snooze button's request, does not stop the site's other identities snoozing
+// their alarms. A refused snooze writes nothing, and the identity snoozes again a day later.
+func TestSnoozeAlarmsAreCappedForAnIdentityADay(t *testing.T) {
+	_, controlDB, site := testutils.NewControlDBWithSite(t)
+	ctx, siteID, now := t.Context(), site.SiteDB.Subdomain, time.Now().UnixMilli()
+	count := func(identityID int64) int64 {
+		n, err := controlDB.Alarms.Queries.CountSnoozeTransitionsSince(ctx, alarmsdb.CountSnoozeTransitionsSinceParams{SiteID: siteID, IdentityID: &identityID})
+		require.NoError(t, err)
+		return n
+	}
+	snooze := func(identityID int64, at int64) error {
+		return controlDB.WriteAlarms(ctx, func(q *alarmsdb.Queries) error {
+			_, err := db.SnoozeAlarms(ctx, q, siteID, identityID, []alarms.Type{alarms.High}, at, at+1, alarms.BySite)
+			return err
+		})
+	}
+	const follower, person = 8, 7
+	require.NoError(t, controlDB.WriteAlarms(ctx, func(q *alarmsdb.Queries) error {
+		for i := range int64(db.MaxSnoozeTransitionsADay) {
+			if _, err := db.SnoozeAlarms(ctx, q, siteID, follower, []alarms.Type{alarms.High}, now+i, now+i+1, alarms.BySite); errors.Is(err, db.ErrTooManySnoozes) {
+				break
+			} else if err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	require.EqualValues(t, db.MaxIdentitySnoozeTransitionsADay, count(follower), "the follower's snoozes stop at its share")
+	require.ErrorIs(t, snooze(follower, now+time.Hour.Milliseconds()), db.ErrTooManySnoozes)
+	require.EqualValues(t, db.MaxIdentitySnoozeTransitionsADay, count(follower), "nothing was written")
+
+	require.NoError(t, snooze(person, now+time.Hour.Milliseconds()), "another identity of the site still snoozes")
+	require.EqualValues(t, 1, count(person))
+	require.NoError(t, snooze(follower, now+25*time.Hour.Milliseconds()))
 }
