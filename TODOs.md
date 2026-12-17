@@ -228,9 +228,6 @@
        minutes (see Alarms), and keep only the newest effects of a workflow that the pages read
     1. P4: A wait whose step the DB limits refuse (`ErrWorkflowStepRefused`) fails at each run, as there is no event
        to delete. Its workflow stops no other. End such a workflow, or move its wait, after some runs
-    1. P3: An effect has no lease in the DB: only locks in memory stop two runs from sending it at one time, so two
-       machines send each effect two times. Today's deploy is one machine. Add a lease before a second machine runs
-       the `RunWorkflows` job
     1. P3: `/ready` shows a workflow runner that is late and workflows that are stuck (`workflows`), but nothing
        pages a person, and no control page and no metric shows them: add a banner of the control site and a gauge
        (`utils/metrics`), and page when the runner is late
