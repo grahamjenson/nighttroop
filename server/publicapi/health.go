@@ -41,7 +41,8 @@ type Ready struct {
 	// WorkflowsRunAt is when the runner's last run ended, in ms, or when the server opened its DBs if none has
 	WorkflowsRunAt int64 `json:"workflows_run_at"`
 	// WorkflowsLate are the workflows due for more than 5 minutes, WorkflowEffectsLate the effects not sent and not
-	// given up for more than 1 hour, and WorkflowEffectsFailed the effects given up or expired. Each is at most 1000.
+	// given up for more than 1 hour, and WorkflowEffectsFailed the effects given up or expired, of the last 24 hours. Each
+	// is at most 1000.
 	WorkflowsLate         int64 `json:"workflows_late"`
 	WorkflowEffectsLate   int64 `json:"workflow_effects_late"`
 	WorkflowEffectsFailed int64 `json:"workflow_effects_failed"`

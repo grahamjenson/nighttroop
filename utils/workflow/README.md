@@ -166,14 +166,15 @@ counts of the last run, and `GET /ready` shows them.
 | --- | --- | --- |
 | `Workflows` | Open workflows whose wait ended, or with an event that is not read | 5 minutes (`WorkflowLate`) |
 | `Effects` | Effects not sent, not parked and not expired, whatever their next try | 1 hour after their step (`EffectLate`) |
-| `Failed` | Effects that are parked: given up or expired | At once |
+| `Failed` | Effects that are parked: given up or expired, from the last 24 hours (`EffectFailedFor`) | At once |
 
 - `RanAt` is the time that the last run ended. A run with workflows that failed ends. A run that the DB refuses
   does not end.
 - The status is `late` if no run ended for 5 minutes. Else it is `stuck` if `Workflows` or `Effects` is not 0. Else
   it is `ok`.
 - Each count is at most 1000. The one query (`CountLateWorkflows`) reads at most 1000 rows of each of 3 indexes.
-- `Workflows` reads the 1000 oldest events that are not read. `Effects` reads the 1000 effects to send next.
+- `Workflows` reads the 1000 oldest events that are not read. `Effects` reads the 1000 effects to send next. `Failed`
+  reads the 1000 newest effects that are parked.
 - When the first workflow or effect becomes late, the runner logs the error `Workflows are stuck` one time.
 
 ### How the runner sends effects

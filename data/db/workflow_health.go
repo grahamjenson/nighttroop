@@ -17,6 +17,8 @@ const (
 	// EffectLate is how long an effect can be not sent, and not given up, before it is late: more than the 35 minutes
 	// one send of the site workflow has, and than the 5 tries of 37 minutes that an effect has if its YAML gives none
 	EffectLate = time.Hour
+	// EffectFailedFor is how long an effect that was given up or that expired is counted as failed
+	EffectFailedFor = 24 * time.Hour
 	// maxLateCount is the most that each count is, so a run reads no more rows than this of each index
 	maxLateCount = 1000
 )
@@ -27,7 +29,8 @@ type WorkflowHealth struct {
 	// ends though workflows failed in it, and does not end if the DB refused a read.
 	RanAt int64
 	// Workflows are the open workflows due for more than WorkflowLate, Effects the effects not sent and not given up
-	// for more than EffectLate, and Failed the effects given up or expired, of the 90 days kept. Each is at most 1000.
+	// for more than EffectLate, and Failed the effects given up or expired, of the last EffectFailedFor. Each is at
+	// most 1000.
 	Workflows, Effects, Failed int64
 }
 
@@ -49,7 +52,8 @@ func (r *WorkflowRunner) Health() WorkflowHealth { return *r.health.Load() }
 // ran ends a run at now: it counts what is late, and logs an error when that starts, not at each run
 func (r *WorkflowRunner) ran(ctx context.Context, now int64) error {
 	row, err := r.db.Queries.CountLateWorkflows(ctx, workflowdb.CountLateWorkflowsParams{Now: now, Limit: maxLateCount,
-		WorkflowsBefore: now - WorkflowLate.Milliseconds(), EffectsBefore: now - EffectLate.Milliseconds()})
+		WorkflowsBefore: now - WorkflowLate.Milliseconds(), EffectsBefore: now - EffectLate.Milliseconds(),
+		FailedAfter: now - EffectFailedFor.Milliseconds()})
 	if err != nil {
 		return err
 	}

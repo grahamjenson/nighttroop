@@ -300,7 +300,7 @@ curl -fsS https://<host>/ready
 | `s3` | `ok`, `off`, `down` | `off`: no `S3_URL` (not in production). `down`: `S3_URL` is set, and the server runs without S3. |
 | `workflows` | `ok`, `late`, `stuck` | `late`: no run of `RunWorkflows` ended for more than 5 minutes. `stuck`: a workflow or an effect is late ([maintenance.md](maintenance.md#workflows-that-are-stuck)). |
 | `workflows_run_at` | A time in ms | When the last run of `RunWorkflows` ended |
-| `workflows_late`, `workflow_effects_late`, `workflow_effects_failed` | Numbers, at most 1000 | Workflows due for more than 5 minutes, effects not sent after 1 hour, and effects given up or expired |
+| `workflows_late`, `workflow_effects_late`, `workflow_effects_failed` | Numbers, at most 1000 | Workflows due for more than 5 minutes, effects not sent after 1 hour, and effects given up or expired in the last 24 hours |
 
 - `sites_open` of `0` with `status` `ok` is a server with no sites. For a server that had sites, that is a failure.
 - After a restore from S3, `sites_unavailable` goes to 0 as the sites are restored. Ask again for some minutes.

@@ -157,7 +157,7 @@ The `RunWorkflows` job counts what is late when each run ends. `/ready` shows th
 | `workflows` is `late` | No run ended for more than 5 minutes: the job stopped, or the workflow DB refuses each run | [Background jobs](#background-jobs). Read the errors of `RunWorkflows` in **Job Stats**. |
 | `workflows_late` is not 0 | A workflow is due for more than 5 minutes: its step fails at each run, or its kind is not in this version | Read **Errors** for `Workflows did not run`. It has the cause, the first workflow and its site. |
 | `workflow_effects_late` is not 0 | An effect is not sent 1 hour after its step: its sender fails at each try, or it has no sender in this version | Read **Logs** for `An effect of a workflow was not sent` and `has no sender`. |
-| `workflow_effects_failed` is not 0 | Effects were given up or expired in the last 90 days. Their workflows got the `failed` event. | Read **Errors** for `An effect of a workflow failed`. No action if the cause is known. |
+| `workflow_effects_failed` is not 0 | Effects were given up or expired in the last 24 hours, as an alarm push that no try sent. Their workflows got the `failed` event. | Read **Errors** for `An effect of a workflow failed`. No action if the cause is known. |
 
 - The server logs the error `Workflows are stuck` one time, when the first workflow or effect becomes late.
 - Each count stops at 1000.

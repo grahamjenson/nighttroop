@@ -24,8 +24,10 @@ SELECT
         ORDER BY workflow_effects.next_attempt_at LIMIT CAST(?2 AS INTEGER)) AS pending
         WHERE pending.occurred_at < CAST(?3 AS INTEGER)
             AND (pending.expires_at IS NULL OR pending.expires_at > CAST(?4 AS INTEGER))) AS effects,
-    (SELECT COUNT(*) FROM (SELECT 1 FROM workflow_effects WHERE workflow_effects.sent_at IS NULL
-        AND workflow_effects.next_attempt_at = 253402300799999 LIMIT CAST(?2 AS INTEGER))) AS failed
+    (SELECT COUNT(*) FROM (SELECT workflow_effects.occurred_at FROM workflow_effects
+        WHERE workflow_effects.sent_at IS NULL AND workflow_effects.next_attempt_at = 253402300799999
+        ORDER BY workflow_effects.rowid DESC LIMIT CAST(?2 AS INTEGER)) AS parked
+        WHERE parked.occurred_at >= CAST(?5 AS INTEGER)) AS failed
 `
 
 type CountLateWorkflowsParams struct {
@@ -33,6 +35,7 @@ type CountLateWorkflowsParams struct {
 	Limit           int64
 	EffectsBefore   int64
 	Now             int64
+	FailedAfter     int64
 }
 
 type CountLateWorkflowsRow struct {
@@ -45,14 +48,16 @@ type CountLateWorkflowsRow struct {
 // Workflows are the open workflows whose wait ended before WorkflowsBefore, or with an event from before it that is
 // one of the Limit oldest not yet read. Effects are those of the Limit effects to send next that are from before
 // EffectsBefore and have not expired, whatever their next attempt, so one that is tried again and again is counted.
-// Failed are the effects that were given up or that expired, which are parked. Each reads an index, of the workflows
-// that wake, of the events by ID, and of the effects not sent, and no more than Limit of its rows.
+// Failed are those of the Limit newest effects that are parked, as given up or expired, that are from FailedAfter or
+// later. Each reads an index, of the workflows that wake, of the events by ID, and of the effects not sent, and no
+// more than Limit of its rows.
 func (q *Queries) CountLateWorkflows(ctx context.Context, arg CountLateWorkflowsParams) (*CountLateWorkflowsRow, error) {
 	row := q.queryRow(ctx, q.countLateWorkflowsStmt, countLateWorkflows,
 		arg.WorkflowsBefore,
 		arg.Limit,
 		arg.EffectsBefore,
 		arg.Now,
+		arg.FailedAfter,
 	)
 	var i CountLateWorkflowsRow
 	err := row.Scan(&i.Workflows, &i.Effects, &i.Failed)

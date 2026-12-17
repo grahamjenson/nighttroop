@@ -121,4 +121,8 @@ func TestWorkflowHealthCountsAnEffectThatFailed(t *testing.T) {
 	require.NoError(t, r.Run(t.Context(), 2*hour))
 	assert.Equal(t, db.WorkflowHealth{RanAt: 2 * hour, Failed: 1}, r.Health())
 	assert.Equal(t, "ok", r.Health().Status(2*hour))
+	require.NoError(t, r.Run(t.Context(), 24*hour))
+	assert.Equal(t, db.WorkflowHealth{RanAt: 24 * hour, Failed: 1}, r.Health())
+	require.NoError(t, r.Run(t.Context(), 24*hour+1))
+	assert.Equal(t, db.WorkflowHealth{RanAt: 24*hour + 1}, r.Health(), "it failed more than 24 hours ago")
 }

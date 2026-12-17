@@ -89,7 +89,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
     not read.
   - `workflow_effects_late` counts the effects that are not sent, not given up and not expired 1 hour after their
     step, as an effect with no sender.
-  - `workflow_effects_failed` counts the effects given up or expired, of the 90 days kept. Each count is at most 1000.
+  - `workflow_effects_failed` counts the effects given up or expired, of the last 24 hours. Each count is at most
+    1000.
   - `workflows` is `late` if no run ended for more than 5 minutes, which makes `status` `degraded`. Else it is `stuck`
     if `workflows_late` or `workflow_effects_late` is not 0, which does not change `status`. Else it is `ok`.
   - The counts are those of the last run that ended. `/ready` does not read the workflow DB.
