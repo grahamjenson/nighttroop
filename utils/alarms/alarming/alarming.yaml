@@ -21,8 +21,8 @@ states:
   check:
     description: >
       End each snooze that expired, or that an urgent alarm of its side wakes. Then move each alarm, the louder
-      first: an alarm whose rule is true alerts, unless it is snoozed or a louder alarm is active. A wait that ended,
-      or a snooze, uses the rules of the last check
+      first: an alarm whose rule is true alerts, unless it is snoozed or a louder alarm is active. A check uses its
+      own rules, and a snooze uses the rules of the last check
     question: Does an alarm need a push?
     task: check
     next:
@@ -51,24 +51,26 @@ states:
       "yes": snoozing
       "no": over
   alarming:
-    description: An alarm alerts, and the person hears it. Wait for the next check or snooze, or for its repeat
+    description: >
+      An alarm alerts, and the person hears it. Wait for the next check or snooze. It has no wait on time: a check
+      arrives each minute, and finds the repeat that is due and the snooze that ended
     on:
       check: check
       snooze: snooze
-    until: repeat
-    then: check
   snoozing:
-    description: No alarm alerts, and an alarm is snoozed. Wait for the next check or snooze, or for the snooze to end
+    description: >
+      No alarm alerts, and an alarm is snoozed. Wait for the next check or snooze. The first check after the snooze
+      ends finds that it ended, and uses its own rules
     on:
       check: check
       snooze: snooze
-    until: snooze_end
-    then: check
   snooze:
     description: Snooze the alarms asked. A Nightscout ack snoozes only the alarms that alert
     task: snooze
     next:
       snoozed: check
   over:
-    description: No alarm is active and no alarm is snoozed
+    description: >
+      No alarm is active and no alarm is snoozed, so only a new check or snooze can change an alarm, and that starts
+      the next alarming workflow
     end: true
