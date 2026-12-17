@@ -384,9 +384,10 @@ func (db *ControlDB) TrimAlarmTransitions(ctx context.Context, now time.Time) (i
 }
 
 // DeleteSiteAlarms deletes every machine, transition and workflow of a site, as the site is deleted, or with identityID,
-// of one of its identities, as the identity is deleted
+// of one of its identities, as the identity is deleted. The site's own workflow is kept, as its effect deletes the site.
 func (db *ControlDB) DeleteSiteAlarms(ctx context.Context, siteID string, identityID *int64) error {
-	err := db.Workflows.Queries.DeleteSiteWorkflows(ctx, workflowdb.DeleteSiteWorkflowsParams{SiteID: siteID, IdentityID: identityID})
+	err := db.Workflows.Queries.DeleteSiteWorkflows(ctx, workflowdb.DeleteSiteWorkflowsParams{SiteID: siteID, IdentityID: identityID,
+		Keep: db.siteMachine.Definition.Name})
 	return errors.Join(err, db.WriteAlarms(ctx, func(q *alarmsdb.Queries) error {
 		return errors.Join(q.DeleteSiteAlarms(ctx, alarmsdb.DeleteSiteAlarmsParams{SiteID: siteID, IdentityID: identityID}),
 			q.DeleteSiteSnoozes(ctx, alarmsdb.DeleteSiteSnoozesParams{SiteID: siteID, IdentityID: identityID}),

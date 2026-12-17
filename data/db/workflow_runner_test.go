@@ -124,14 +124,19 @@ states:
 
 type pinged struct{}
 
-func pingRunner(t *testing.T, send db.SendEffect) (*db.WorkflowRunner, *workflowdb.DB, *workflow.Machine[pinged]) {
-	_, controlDB := testutils.NewControlDB(t)
+func pingMachine(t *testing.T) *workflow.Machine[pinged] {
 	m, err := workflow.Load([]byte(ping), workflow.Funcs[pinged]{Tasks: map[string]workflow.Task[pinged]{
 		"ping": func(*pinged, workflow.Input) (workflow.Result, error) {
 			return workflow.Result{Outcome: "pinged", Sends: []workflow.Send{{Effect: "ping"}}}, nil
 		},
 	}})
 	require.NoError(t, err)
+	return m
+}
+
+func pingRunner(t *testing.T, send db.SendEffect) (*db.WorkflowRunner, *workflowdb.DB, *workflow.Machine[pinged]) {
+	_, controlDB := testutils.NewControlDB(t)
+	m := pingMachine(t)
 	r := db.NewWorkflowRunner(controlDB.Workflows)
 	require.NoError(t, r.Add(db.KindOf(m), map[string]db.SendEffect{"ping": send}))
 	return r, controlDB.Workflows, m
