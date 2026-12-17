@@ -1,8 +1,12 @@
 package db_test
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -10,10 +14,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/testutils"
 	"nighttroop.t1d.nz/utils/workflow"
 )
+
+// most is how many records a workflow keeps when its site has no control setting for it
+const most = int(controldb.DefaultMaxWorkflowRecords)
 
 // addToBox moves a box n times by an add, each a minute after the last, from the time at, and is the time after
 func addToBox(t *testing.T, w *workflowdb.DB, m *workflow.Machine[box], id string, at int64, n int) int64 {
@@ -69,19 +77,19 @@ func TestAnOpenWorkflowKeepsOnlyItsNewestRecords(t *testing.T) {
 	_, w, m, _ := boxRunner(t, bellSent)
 	id, err := db.StartWorkflow(t.Context(), w, m, db.WorkflowOf{SiteID: "site", IdentityID: 1}, box{}, 0)
 	require.NoError(t, err)
-	withRecords(t, w, id, db.MaxWorkflowRecords-1, 0)
+	withRecords(t, w, id, most-1, 0)
 	at := addToBox(t, w, m, id, 0, 1)
 	rows, bytes := recordsOf(t, w, id)
-	require.Equal(t, db.MaxWorkflowRecords, len(rows), "each record is kept up to the most it keeps")
+	require.Equal(t, most, len(rows), "each record is kept up to the most it keeps")
 	assert.Equal(t, int64(1), rows[len(rows)-1].Seq, "the record of its start too")
 
 	const more = 3
 	addToBox(t, w, m, id, at, more)
 	rows, after := recordsOf(t, w, id)
-	t.Logf("%d steps: %d bytes of the DB. %d steps: %d records, %d bytes", db.MaxWorkflowRecords, bytes, db.MaxWorkflowRecords+more, len(rows), after)
-	require.Equal(t, db.MaxWorkflowRecords, len(rows))
+	t.Logf("%d steps: %d bytes of the DB. %d steps: %d records, %d bytes", most, bytes, most+more, len(rows), after)
+	require.Equal(t, most, len(rows))
 	row := workflowRow(t, w, id)
-	assert.Equal(t, int64(db.MaxWorkflowRecords+more), row.Seq)
+	assert.Equal(t, int64(most+more), row.Seq)
 	assert.Equal(t, 1+more, boxOf(t, w, id).Adds, "the workflow is where each of its steps left it")
 	for i, kept := range rows {
 		require.Equal(t, row.Seq-int64(i), kept.Seq, "the newest records, with none left out")
@@ -101,7 +109,6 @@ func TestAWorkflowWithTooManyRecordsLosesThemABatchAStep(t *testing.T) {
 	_, w, m, _ := boxRunner(t, bellSent)
 	id, err := db.StartWorkflow(t.Context(), w, m, db.WorkflowOf{SiteID: "site"}, box{}, 0)
 	require.NoError(t, err)
-	const most = db.MaxWorkflowRecords
 	withRecords(t, w, id, most+250, 0)
 
 	at := int64(0)
@@ -128,7 +135,7 @@ func TestTheRecordsOfAnEndedWorkflowAndTheNewestOfAnOpenOneAreKept(t *testing.T)
 	}
 	at := addToBox(t, w, m, ids["short and ended"], now.UnixMilli(), 3)
 	for _, name := range []string{"long and ended", "open"} {
-		withRecords(t, w, ids[name], db.MaxWorkflowRecords, at)
+		withRecords(t, w, ids[name], most, at)
 		at = addToBox(t, w, m, ids[name], at, 50)
 	}
 	for _, name := range []string{"short and ended", "long and ended"} {
@@ -141,7 +148,7 @@ func TestTheRecordsOfAnEndedWorkflowAndTheNewestOfAnOpenOneAreKept(t *testing.T)
 	deleted, err := controlDB.TrimWorkflows(ctx, time.UnixMilli(at))
 	require.NoError(t, err)
 	assert.Zero(t, deleted)
-	for name, want := range map[string]int{"short and ended": 5, "long and ended": db.MaxWorkflowRecords, "open": db.MaxWorkflowRecords} {
+	for name, want := range map[string]int{"short and ended": 5, "long and ended": most, "open": most} {
 		rows, _ := recordsOf(t, w, ids[name])
 		require.Equal(t, want, len(rows), name)
 		assert.Equal(t, workflowRow(t, w, ids[name]).Seq, rows[0].Seq, name)
@@ -152,7 +159,7 @@ func TestTheRecordsOfAnEndedWorkflowAndTheNewestOfAnOpenOneAreKept(t *testing.T)
 
 	deleted, err = controlDB.TrimWorkflows(ctx, time.UnixMilli(at).AddDate(0, 0, db.TransitionDays+1))
 	require.NoError(t, err)
-	assert.Equal(t, int64(2+db.MaxWorkflowRecords), deleted, "the 2 workflows that ended, and each record of the open one")
+	assert.Equal(t, int64(2+most), deleted, "the 2 workflows that ended, and each record of the open one")
 }
 
 // The delete of a step reads only the records of its own workflow, by their key: with many records of another
@@ -195,4 +202,150 @@ func TestTheDeleteOfAStepDoesNotReadEachRecord(t *testing.T) {
 	assert.Less(t, one, each/10)
 	rows, _ := recordsOf(t, w, ids[0])
 	assert.Equal(t, many, len(rows), "the records of another workflow are not deleted")
+}
+
+// runBox moves a box one time by an add, as the server's runner does, half a minute after at, and is that time
+func runBox(t *testing.T, r *db.WorkflowRunner, w *workflowdb.DB, id string, at int64) int64 {
+	t.Helper()
+	at += workflowMinute / 2
+	seq := workflowRow(t, w, id).Seq
+	require.NoError(t, db.AddWorkflowEvent(t.Context(), w, id, "add", nil, at))
+	require.NoError(t, r.RunWorkflow(t.Context(), id, at))
+	require.Equal(t, seq+1, workflowRow(t, w, id).Seq, "the step is kept")
+	return at
+}
+
+// newestRecords are how many records a workflow has, which must be its newest, with none left out
+func newestRecords(t *testing.T, w *workflowdb.DB, id string) int {
+	t.Helper()
+	rows, _ := recordsOf(t, w, id)
+	seq := workflowRow(t, w, id).Seq
+	for i, kept := range rows {
+		require.Equal(t, seq-int64(i), kept.Seq, "the newest records, with none left out")
+	}
+	return len(rows)
+}
+
+func setRecordsKept(t *testing.T, controlDB *db.ControlDB, siteID string, stored string) {
+	t.Helper()
+	found, err := controlDB.SetSiteControlSettings(t.Context(), siteID, stored)
+	require.NoError(t, err)
+	require.True(t, found)
+}
+
+// The workflows of a site keep the records that its control setting says, and those of a site with none set keep the
+// default. A lower number deletes at most 100 of the oldest at each step, so a workflow far over it is not stopped
+// and no step is a long write. A higher number deletes nothing. The newest records are never deleted.
+func TestAWorkflowKeepsTheRecordsItsSiteIsSetToKeep(t *testing.T) {
+	_, controlDB, site := testutils.NewControlDBWithSite(t)
+	_, w, m, _ := boxRunnerOf(t, controlDB.Workflows, bellSent)
+	r := controlDB.WorkflowRunner // the server's own runner, which reads the control settings
+	require.NoError(t, r.Add(db.KindOf(m), map[string]db.SendEffect{"bell": bellSent}))
+	ctx := t.Context()
+	start := func(siteID string, records int) string {
+		id, err := db.StartWorkflow(ctx, w, m, db.WorkflowOf{SiteID: siteID}, box{}, 0)
+		require.NoError(t, err)
+		withRecords(t, w, id, records, 0)
+		return id
+	}
+	kept, err := controlDB.MaxWorkflowRecords(ctx, site.SiteDB.Subdomain)
+	require.NoError(t, err)
+	require.Equal(t, controldb.DefaultMaxWorkflowRecords, kept, "a site with none set keeps the default")
+
+	id, other, none := start(site.SiteDB.Subdomain, 450), start("othersite", 450), start(site.SiteDB.Subdomain+"x", most+5)
+	at := runBox(t, r, w, id, 0)
+	require.Equal(t, 451, newestRecords(t, w, id), "under the default, each record is kept")
+
+	setRecordsKept(t, controlDB, site.SiteDB.Subdomain, `{"max_workflow_records":100}`)
+	for _, want := range []int{352, 253, 154, 100, 100, 100} {
+		at = runBox(t, r, w, id, at)
+		require.Equal(t, want, newestRecords(t, w, id), "at most 100 of the oldest are deleted at each step")
+	}
+	assert.Equal(t, 7, boxOf(t, w, id).Adds, "the workflow is where each of its steps left it")
+	runBox(t, r, w, other, 0)
+	assert.Equal(t, 451, newestRecords(t, w, other), "a workflow of another site keeps its records")
+	runBox(t, r, w, none, 0)
+	assert.Equal(t, most, newestRecords(t, w, none), "a workflow of a site with no row keeps the default")
+
+	setRecordsKept(t, controlDB, site.SiteDB.Subdomain, `{"max_workflow_records":103}`)
+	for _, want := range []int{101, 102, 103, 103} {
+		at = runBox(t, r, w, id, at)
+		require.Equal(t, want, newestRecords(t, w, id), "a higher number deletes nothing")
+	}
+
+	// The site's row is read at most once a minute: a change that is not made by SetSiteControlSettings is used later
+	rows, err := controlDB.Queries.UpdateSiteControlSettings(ctx, controldb.UpdateSiteControlSettingsParams{ID: site.SiteDB.Subdomain, ControlSettingsJson: `{"max_workflow_records":100}`})
+	require.NoError(t, err)
+	require.Equal(t, int64(1), rows)
+	at = runBox(t, r, w, id, at)
+	require.Equal(t, 103, newestRecords(t, w, id))
+	setRecordsKept(t, controlDB, site.SiteDB.Subdomain, `{}`)
+	runBox(t, r, w, id, at)
+	require.Equal(t, 104, newestRecords(t, w, id), "with none set again, the default")
+}
+
+// A workflow of a site that is set to keep fewer records than the default has the newest of them, which are what the
+// pages read and Explain tells
+func TestTheNewestRecordsOfALoweredSiteAreKeptAndExplained(t *testing.T) {
+	_, controlDB, site := testutils.NewControlDBWithSite(t)
+	r, w, m, _ := boxRunnerOf(t, controlDB.Workflows, bellSent)
+	r.RecordsKept = controlDB.MaxWorkflowRecords
+	setRecordsKept(t, controlDB, site.SiteDB.Subdomain, fmt.Sprintf(`{"max_workflow_records":%d}`, controldb.MinMaxWorkflowRecords))
+	id, err := db.StartWorkflow(t.Context(), w, m, db.WorkflowOf{SiteID: site.SiteDB.Subdomain}, box{}, 0)
+	require.NoError(t, err)
+	at := int64(0)
+	for range 105 {
+		at = runBox(t, r, w, id, at)
+	}
+	require.Equal(t, 100, newestRecords(t, w, id))
+	rows, _ := recordsOf(t, w, id)
+	for _, kept := range rows {
+		var rec workflow.Record
+		require.NoError(t, json.Unmarshal([]byte(kept.RecordJson), &rec))
+		require.Contains(t, m.Definition.Explain(rec)[0], "waiting moved to add, as the event add")
+	}
+}
+
+// A step is kept when the delete of the old records fails after it: the workflow moves, its event is read, and its
+// records are all there. The failure is logged one time with the workflow and its site. The next step whose delete
+// does not fail deletes them.
+func TestAStepIsKeptWhenTheDeleteOfItsOldRecordsFails(t *testing.T) {
+	_, w, m, _ := boxRunner(t, bellSent)
+	id, err := db.StartWorkflow(t.Context(), w, m, db.WorkflowOf{SiteID: "site", IdentityID: 1}, box{}, 0)
+	require.NoError(t, err)
+	withRecords(t, w, id, most, 0)
+	var logged bytes.Buffer
+	testutils.UseLogHandler(t, slog.NewTextHandler(&logged, nil))
+
+	t.Run("the delete fails", func(t *testing.T) {
+		db.FailDeleteOfOldWorkflowRecords(t, errors.New("database or disk is full"))
+		addToBox(t, w, m, id, 0, 2) // each step is checked there: no error, and it moved
+		assert.Equal(t, most+2, newestRecords(t, w, id), "no record is deleted, and none is lost")
+		assert.Equal(t, 2, boxOf(t, w, id).Adds)
+		assert.Zero(t, unreadEvents(t, w, id))
+		assert.Equal(t, 2, bytes.Count(logged.Bytes(), []byte("level=WARN")), "one line for each step: %s", logged.String())
+		for _, want := range []string{"Cannot delete the old records of a workflow", "workflow_id=" + id, "site_id=site", "database or disk is full"} {
+			assert.Contains(t, logged.String(), want)
+		}
+	})
+	logged.Reset()
+	addToBox(t, w, m, id, workflowMinute, 1)
+	assert.Equal(t, most, newestRecords(t, w, id), "the next step deletes them")
+	assert.Empty(t, logged.String())
+}
+
+// A step is kept, and no record is deleted, when how many records the site keeps cannot be read: the site can be set
+// to keep more than the default
+func TestAStepIsKeptWhenTheRecordsItsSiteKeepsCannotBeRead(t *testing.T) {
+	r, w, m, _ := boxRunner(t, bellSent)
+	r.RecordsKept = func(context.Context, string) (int64, error) { return 0, errors.New("the control DB is closed") }
+	id, err := db.StartWorkflow(t.Context(), w, m, db.WorkflowOf{SiteID: "site"}, box{}, 0)
+	require.NoError(t, err)
+	withRecords(t, w, id, most, 0)
+	var logged bytes.Buffer
+	testutils.UseLogHandler(t, slog.NewTextHandler(&logged, nil))
+	runBox(t, r, w, id, 0)
+	assert.Equal(t, most+1, newestRecords(t, w, id))
+	assert.Contains(t, logged.String(), "the control DB is closed")
+	assert.Contains(t, logged.String(), "workflow_id="+id)
 }

@@ -40,10 +40,24 @@ func daysOf(days *int) string {
 	return strconv.Itoa(*days)
 }
 
+// recordsOf is a number of records as typed in the form, and nothing for none
+func recordsOf(records *int64) string {
+	if records == nil {
+		return ""
+	}
+	return strconv.FormatInt(*records, 10)
+}
+
+// recordsText is a number of records as people read it, such as 10,000
+func recordsText(ctx context.Context, records int64) string {
+	return display.Number(ctx, strconv.FormatInt(records, 10))
+}
+
 // controlSettingsConfirm is what an admin is asked before a site's control settings become set: the question, then a
 // paragraph for each setting that changes, saying what the change does to the site, by the site as it is now. Fewer
-// hot days delete rows, more grow its DB, a lower DB size limit can put the site over it at once, and a higher one
-// lets it take more of the server's disk.
+// hot days delete rows, more grow its DB, a lower DB size limit can put the site over it at once, a higher one lets
+// it take more of the server's disk, fewer workflow records delete the oldest records of each of its workflows, and
+// more grow the workflow DB.
 func controlSettingsConfirm(ctx context.Context, site *controlmodels.Site, set controldb.ControlSettings) string {
 	cfg, was := serverConfig(ctx), site.ControlSettings
 	text := []string{i18n.T(ctx, "control.site.control_settings.confirm", i18n.Data{"Site": site.ID})}
@@ -63,6 +77,13 @@ func controlSettingsConfirm(ctx context.Context, site *controlmodels.Site, set c
 		text = append(text, i18n.T(ctx, "control.site.control_settings.warn_lower_limit", sizes))
 	case set.MaxDBSizeKB() > was.MaxDBSizeKB():
 		text = append(text, i18n.T(ctx, "control.site.control_settings.warn_higher_limit", sizes))
+	}
+	records := i18n.Data{"From": recordsText(ctx, was.WorkflowRecords()), "To": recordsText(ctx, set.WorkflowRecords())}
+	switch {
+	case set.WorkflowRecords() < was.WorkflowRecords():
+		text = append(text, i18n.T(ctx, "control.site.control_settings.warn_fewer_workflow_records", records))
+	case set.WorkflowRecords() > was.WorkflowRecords():
+		text = append(text, i18n.T(ctx, "control.site.control_settings.warn_more_workflow_records", records))
 	}
 	if len(text) == 1 {
 		text = append(text, i18n.T(ctx, "control.site.control_settings.no_change"))

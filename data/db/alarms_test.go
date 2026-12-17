@@ -1,6 +1,7 @@
 package db_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -179,6 +180,36 @@ func TestRecordPushKeepsEveryRegistration(t *testing.T) {
 	require.Equal(t, db.PushSend{RegistrationID: 9, App: "t1dcarer"}, kept.Sends[9], "the registration that was sent is kept")
 	require.Equal(t, db.PushSend{RegistrationID: 0, App: "t1dcarer", Error: strings.Repeat("e", 128), Attempts: 3}, kept.Sends[0])
 	require.Len(t, push.Sends[0].Error, 256, "the caller's sends are not changed")
+}
+
+// A push that ends before the runner keeps that its effect was sent, as one to a push service that answers at once
+// does, still keeps what it sent: the runner's write of what the sender returned does not take its place
+func TestAPushThatEndsBeforeItsSendIsKeptKeepsWhatItSent(t *testing.T) {
+	_, controlDB, site := testutils.NewControlDBWithSite(t)
+	ctx, siteID, now := t.Context(), site.SiteDB.Subdomain, time.Now().UnixMilli()
+	recorded := make(chan error, 1)
+	controlDB.AlarmEffects.Push = func(ctx context.Context, e db.WorkflowEffect) (any, error) {
+		push, err := db.AlarmPushOf(e)
+		if err != nil {
+			return nil, err
+		}
+		sent := push
+		sent.Sends = []db.PushSend{{RegistrationID: 9, App: "t1dcarer"}}
+		go func() { recorded <- controlDB.RecordPush(context.WithoutCancel(ctx), sent) }()
+		// The push has the time to end before the sender returns
+		time.Sleep(100 * time.Millisecond)
+		return push.PushNotification, nil
+	}
+	_, err := controlDB.CheckAlarming(ctx, siteID, 1, nil, alerting, now)
+	require.NoError(t, err)
+	require.NoError(t, <-recorded)
+	rows, err := controlDB.AlarmTransitions(ctx, siteID, 0, now+1, nil, 100)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	var kept db.PushNotification
+	require.NoError(t, json.Unmarshal([]byte(*rows[0].PushNotificationJson), &kept))
+	require.Equal(t, []db.PushSend{{RegistrationID: 9, App: "t1dcarer"}}, kept.Sends, "what the push sent is kept")
+	require.NotNil(t, rows[0].PushNotificationAt, "with when the runner sent it")
 }
 
 // A site's snoozes are refused once it has its most snoozes of a day, as the workflow DB is every site's and in no

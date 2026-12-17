@@ -59,6 +59,8 @@ type ControlDB struct {
 	setup setup
 	// unavailable are the live and disabled sites whose DB is not open, as it was missing or did not open at start
 	unavailable unavailableSites
+	// recordsKept are how many records the workflows of each site keep, as last read (workflow_records.go)
+	recordsKept recordsKept
 	// measured are the server's own DBs' tables as last measured, by DB name, to *measuredTables, kept in memory as those
 	// DBs have no row of their own to keep them in
 	measured sync.Map
@@ -131,6 +133,7 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 	}
 
 	controlDB.WorkflowRunner.Clock = func() int64 { return time.Now().UnixMilli() }
+	controlDB.WorkflowRunner.RecordsKept = controlDB.MaxWorkflowRecords
 	if err := controlDB.addSiteWorkflow(); err != nil {
 		return nil, fmt.Errorf("cannot load the site workflow: %w", err)
 	}

@@ -18,8 +18,8 @@ import (
 )
 
 // controlSettingsOf are the control settings a request sets for a site, as they are stored: its DB size limit, in KB
-// as max_db_size_kb or, as the page's form has it, in MB as max_db_size_mb, and its hot days. One that is null, empty
-// or not sent is not set, so the site has the server's default again. One outside its bounds is refused.
+// as max_db_size_kb or, as the page's form has it, in MB as max_db_size_mb, its hot days, and how many records each of
+// its workflows keeps. One that is null, empty or not sent is not set, so the site has the server's default again. One outside its bounds is refused.
 func controlSettingsOf(r *http.Request, controlContext *httputils.ControlContext, site *controlmodels.Site) (controldb.ControlSettings, *apiutils.HTTPError) {
 	set, herr := apiutils.ExtractModelFromRequest[controldb.ControlSettings](httputils.GetContentType(r), r)
 	if herr != nil {
@@ -33,13 +33,15 @@ func controlSettingsOf(r *http.Request, controlContext *httputils.ControlContext
 		herr = apiutils.ErrBadBodyWithHint(i18n.NewError("errors.control.max_db_size", i18n.Data{"Min": controldb.MinMaxDBSizeKB / 1024, "Max": controldb.MaxMaxDBSizeKB / 1024}))
 	case controldb.ErrRetentionHotDays:
 		herr = apiutils.ErrBadBodyWithHint(i18n.NewError("errors.control.retention_hot_days", i18n.Data{"Min": retention.MinHotDays, "Max": controldb.MaxRetentionHotDays}))
+	case controldb.ErrMaxWorkflowRecords:
+		herr = apiutils.ErrBadBodyWithHint(i18n.NewError("errors.control.max_workflow_records", i18n.Data{"Min": controldb.MinMaxWorkflowRecords, "Max": controldb.MaxMaxWorkflowRecords}))
 	}
 	return set.ReplacingAt(site.ControlSettings, time.Now(), controlContext.ControlDB.ServerConfig), herr
 }
 
 // ConfirmControlSettingsHandler changes nothing: it checks the control settings a request sets for the site in the URL
-// and answers with what asks the admin to confirm them, with a warning for each change that deletes rows, grows the
-// site's DB or puts the site over its limit. Only admins can.
+// and answers with what asks the admin to confirm them, with a warning for each change that deletes rows or records,
+// grows the site's DB or the workflow DB, or puts the site over its limit. Only admins can.
 func (s *SitesCollection) ConfirmControlSettingsHandler(w http.ResponseWriter, r *http.Request) {
 	var set controldb.ControlSettings
 	s.siteAction(w, r, func(site *controlmodels.Site) templ.Component {
@@ -60,8 +62,8 @@ func (s *SitesCollection) ControlSettingsHandler(w http.ResponseWriter, r *http.
 		if herr != nil {
 			return herr
 		}
-		rows, err := controlContext.ControlDB.Queries.UpdateSiteControlSettings(r.Context(), controldb.UpdateSiteControlSettingsParams{ID: site.ID, ControlSettingsJson: set.Stored()})
-		if herr := apiutils.ErrorFor(err, s.GetName()); herr != nil || rows == 0 {
+		found, err := controlContext.ControlDB.SetSiteControlSettings(r.Context(), site.ID, set.Stored())
+		if herr := apiutils.ErrorFor(err, s.GetName()); herr != nil || !found {
 			return cmp.Or(herr, apiutils.ErrNotFound)
 		}
 		controlContext.ControlDB.Logs.SiteControlSettingsChangedEvent(r.Context(), site.ID, controlContext.IdentityModel.Name, site.ControlSettings.Stored(), set.Stored())

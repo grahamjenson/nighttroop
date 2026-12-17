@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 
+	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils"
 	nterrors "nighttroop.t1d.nz/utils/errors"
@@ -49,13 +51,10 @@ const (
 	maxRefusedReason  = 512
 )
 
-// MaxWorkflowRecords is how many records a workflow keeps, the newest, so one that stays open and moves each minute
-// keeps 7 days of them, not the 129600 of 90 days. The records are the alarm history that the pages read for 90 days
-// (AlarmTransitions), so it is more than any alarm writes in that time but an urgent one that repeats each 5 minutes
-// and does not clear for 35 days: an alarm that repeats each 15 minutes writes 8640. A record of an alarm is about
-// 1 KB, so a workflow keeps about 15 MB of them. No step reads a record, and a replay of them (workflow.Replay) needs
-// the snapshot from before the oldest, which is only the start of a workflow that still has each record.
-const MaxWorkflowRecords = 10_000
+// RecordsKept is how many records each workflow of a site keeps, the newest: its control setting max_workflow_records
+// in effect (ControlDB.MaxWorkflowRecords). With none, as in a test with no control DB, and for a workflow of the
+// server, it is controldb.DefaultMaxWorkflowRecords.
+type RecordsKept func(ctx context.Context, siteID string) (int64, error)
 
 // StartWorkflow starts a workflow of a thing with its context, at a time, and is its ID
 func StartWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], of WorkflowOf, c C, at int64) (string, error) {
@@ -149,13 +148,14 @@ func StepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Mac
 	if err != nil {
 		return 0, err
 	}
-	moved, dropped, err := stepWorkflow(ctx, db, m, row, now)
+	moved, dropped, err := stepWorkflow(ctx, db, m, row, now, nil)
 	return moved, errors.Join(append(dropped, err)...)
 }
 
 // stepWorkflow is StepWorkflow of a workflow's row as it was just read, with the error of each event it deleted apart
-// from the error that stopped it
-func stepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], row *workflowdb.Workflow, now int64) (moved int, dropped []error, err error) {
+// from the error that stopped it. After each step that moved it, it deletes the oldest records it has more of than
+// kept says its site keeps (trimRecords).
+func stepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], row *workflowdb.Workflow, now int64, kept RecordsKept) (moved int, dropped []error, err error) {
 	id := row.ID
 	if row.EndedAt != nil {
 		return 0, nil, nil
@@ -192,6 +192,7 @@ func stepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Mac
 		}
 		if len(rec.Moves) > 0 {
 			moved++
+			trimRecords(ctx, db, row, next.Seq, kept)
 		}
 		s = next
 		return nil
@@ -277,8 +278,7 @@ func commitStep[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machi
 	return err
 }
 
-// keepStep adds a step's record, and each effect it sent, to send now, and deletes the records older than the
-// MaxWorkflowRecords newest, at most 100 of them
+// keepStep adds a step's record, and each effect it sent, to send now
 func keepStep(ctx context.Context, q *workflowdb.Queries, id string, seq int64, rec workflow.Record) error {
 	recordJSON, err := json.Marshal(rec)
 	if err != nil {
@@ -288,11 +288,6 @@ func keepStep(ctx context.Context, q *workflowdb.Queries, id string, seq int64, 
 		ToState: rec.To, RecordJson: string(recordJSON), OccurredAt: rec.Input.At}); err != nil {
 		return err
 	}
-	if seq > MaxWorkflowRecords { // by the records' key, in the step's own transaction, so it is no other write to wait for
-		if _, err := q.DeleteWorkflowRecordsUpTo(ctx, workflowdb.DeleteWorkflowRecordsUpToParams{WorkflowID: id, Seq: seq - MaxWorkflowRecords}); err != nil {
-			return err
-		}
-	}
 	for _, effect := range rec.Effects {
 		if err := q.CreateWorkflowEffect(ctx, workflowdb.CreateWorkflowEffectParams{WorkflowID: id, EffectKey: effect.Key, Name: effect.Name,
 			PayloadJson: jsonOrNil(effect.Payload), OccurredAt: rec.Input.At, ExpiresAt: effect.ExpiresAt}); err != nil {
@@ -300,6 +295,34 @@ func keepStep(ctx context.Context, q *workflowdb.Queries, id string, seq int64, 
 		}
 	}
 	return nil
+}
+
+// deleteOldRecords deletes at most 100 of a workflow's oldest records, up to a step. A test makes it fail.
+var deleteOldRecords = (*workflowdb.Queries).DeleteWorkflowRecordsUpTo
+
+// trimRecords deletes the records of a workflow that are older than the newest its site keeps, at most 100 of them,
+// after the step seq that added a record is kept. It is a write of its own, and returns no error, so it cannot stop
+// or undo the step: a delete that fails, as of a full disk, can undo the whole of the transaction it is in. If the
+// delete fails, or how many the site keeps cannot be read, it logs that and deletes nothing. The next step that moves
+// the workflow then deletes them. No site keeps fewer than controldb.MinMaxWorkflowRecords, so up to that step it
+// reads nothing.
+func trimRecords(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, seq int64, kept RecordsKept) {
+	if seq <= controldb.MinMaxWorkflowRecords {
+		return
+	}
+	most, err := controldb.DefaultMaxWorkflowRecords, error(nil)
+	if kept != nil && row.SiteID != "" {
+		most, err = kept(ctx, row.SiteID)
+	}
+	if err == nil && seq > most {
+		err = writeWorkflows(ctx, db, func(q *workflowdb.Queries) error {
+			_, err := deleteOldRecords(q, ctx, workflowdb.DeleteWorkflowRecordsUpToParams{WorkflowID: row.ID, Seq: seq - most})
+			return err
+		})
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "Cannot delete the old records of a workflow, so it keeps them until its next step", "workflow_id", row.ID, "site_id", row.SiteID, "error", err)
+	}
 }
 
 // endedAt is the time a workflow ended, if it is in an end state. A state the definition does not have is not one.

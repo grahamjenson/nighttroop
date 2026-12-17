@@ -100,6 +100,18 @@ in `data/db/package.go`.
   does not come back.
 - Rules: `REQUIREMENTS.md`, [Delete of packaged treatments](../REQUIREMENTS.md#delete-of-packaged-treatments).
 
+## Workflow records of one site
+
+The alarm history of a site is in the records of its workflows, in the workflow DB. It is not in the site DB.
+
+- Each workflow keeps at most its 10,000 newest records.
+- A site has its own number if a control admin sets `max_workflow_records` in its control settings, from 100 to
+  100,000.
+- A lower number deletes the oldest records of each workflow of the site, at most 100 at each step. The deleted
+  records do not come back.
+- A higher number deletes nothing.
+- Rules: [docs/alarms.md](alarms.md#retention).
+
 ## Hot days of one site
 
 A site has its own hot days if a control admin sets `retention_hot_days` in its control settings
