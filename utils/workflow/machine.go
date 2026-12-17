@@ -75,6 +75,9 @@ type Record struct {
 	To      string   `json:"to"`
 	Moves   []Move   `json:"moves,omitempty"`
 	Effects []Effect `json:"effects,omitempty"`
+	// Refused is why what keeps the workflows ended this one where it was, with no step: its wait ended in a step
+	// that cannot be kept. No step gives it, so Replay does not take such a record.
+	Refused string `json:"refused,omitempty"`
 }
 
 // Move is one move of a step: from a state to another, by an event, its time ("after" or "until"), or the outcome of

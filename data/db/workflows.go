@@ -42,8 +42,12 @@ var (
 	ErrWorkflowStepRefused = errors.New("workflow: the step cannot be kept")
 )
 
-// MaxWorkflowEvents is how many events a workflow can have not yet read, and how many a step of it reads
-const MaxWorkflowEvents = 100
+// MaxWorkflowEvents is how many events a workflow can have not yet read, and how many a step of it reads, and
+// maxRefusedReason how many characters of why a step was refused a record keeps
+const (
+	MaxWorkflowEvents = 100
+	maxRefusedReason  = 512
+)
 
 // StartWorkflow starts a workflow of a thing with its context, at a time, and is its ID
 func StartWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], of WorkflowOf, c C, at int64) (string, error) {
@@ -130,7 +134,8 @@ func AddWorkflowEventOrStart[C any](ctx context.Context, db *workflowdb.DB, m *w
 // StepWorkflow steps a workflow by each event it has not read, oldest first, then by now if its wait has ended, and is
 // how many steps moved it. An event is read at its time, or at the time the workflow entered its state, if later. An
 // event whose step fails, or cannot be kept (ErrWorkflowStepRefused), is deleted, so it does not stop the events after
-// it, and its error is returned. A step that ends the workflow is its last.
+// it, and its error is returned. A wait that ends in a step that cannot be kept ends the workflow where it is
+// (endRefused), and its error is returned. A step that ends the workflow is its last.
 func StepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], id string, now int64) (int, error) {
 	row, err := db.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: id})
 	if err != nil {
@@ -172,6 +177,8 @@ func stepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Mac
 			return writeWorkflows(ctx, db, func(q *workflowdb.Queries) error {
 				return q.DeleteWorkflowEvent(ctx, workflowdb.DeleteWorkflowEventParams{ID: event.ID})
 			})
+		} else if event == nil && errors.Is(err, ErrWorkflowStepRefused) {
+			return endRefused(ctx, db, m, id, s, in.At, err)
 		} else if err != nil {
 			return err
 		}
@@ -194,6 +201,36 @@ func stepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Mac
 		return moved, dropped, step(workflow.Input{At: now}, nil)
 	}
 	return moved, dropped, nil
+}
+
+// endRefused ends a workflow whose wait ended in a step that cannot be kept (cause), and is that error. Such a step
+// has no event to delete, and is refused each time it is run again, so the workflow would be due at each run for ever.
+// It ends in the state and with the context it has, with a record that says why, and its events not read are deleted,
+// in one transaction, only if no other step moved it. So the thing's next event starts a new workflow.
+func endRefused[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], id string, s workflow.Snapshot[C], at int64, cause error) error {
+	contextJSON, err := json.Marshal(s.Context)
+	if err != nil {
+		return err
+	}
+	why := cause.Error()
+	rec := workflow.Record{Version: m.Definition.Version, Input: workflow.Input{At: at}, From: s.State, To: s.State, Refused: why[:min(len(why), maxRefusedReason)]}
+	err = writeWorkflows(ctx, db, func(q *workflowdb.Queries) error {
+		n, err := q.StepWorkflow(ctx, workflowdb.StepWorkflowParams{ID: id, Was: s.Seq, State: s.State, ContextJson: string(contextJSON),
+			Seq: s.Seq + 1, EnteredAt: s.EnteredAt, WakeAt: s.WakeAt, UpdatedAt: at, EndedAt: &at})
+		if err != nil {
+			return err
+		} else if n == 0 {
+			return ErrWorkflowMoved
+		}
+		if err := keepStep(ctx, q, id, s.Seq+1, rec); err != nil {
+			return err
+		}
+		return q.DeleteWorkflowEvents(ctx, workflowdb.DeleteWorkflowEventsParams{WorkflowID: id})
+	})
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("workflow %s: its wait ended in a step that cannot be kept, so the workflow is ended: %w", id, cause)
 }
 
 // commitStep keeps a step: the workflow's row, only if its seq is still the one it was stepped from, the step's record

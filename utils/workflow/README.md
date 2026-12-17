@@ -94,6 +94,8 @@ also returns an error.
   safe to do again.
 - If a task gives a `Send` an `Expires`, the effect has an `ExpiresAt`. After that time, the effect is not sent.
 - `Explain` writes a record as lines that a person can read.
+- A record with a `refused` text is not a step. The workflow DB writes it when it ends a workflow (see "The workflow
+  DB"). `Explain` gives its text, and `Replay` returns an error for it.
 - A step fails if the snapshot has a state that is not in the YAML, or if a task returns an error, panics, gives an
   outcome that has no next state, or sends an effect that is not in its `effects`. A step that fails returns the
   error, the snapshot with no change, and a record with no moves and no effects.
@@ -125,6 +127,14 @@ error for a record of a different version. Replay that record with the machine o
 - If the step of an event fails, the event is deleted and the step returns its error. The next event is then read.
 - If the DB limits refuse a step, as a context of more than 16384 characters, the error is
   `ErrWorkflowStepRefused`, and the event is deleted. If the DB is busy or the request ends, the event is kept.
+- If the DB limits refuse the step of a wait that ended, there is no event to delete. The DB limits refuse that step
+  each time, so the step ends the workflow:
+  - The workflow keeps its state and its context. It is not in an end state, but it has an end time.
+  - Its last record has a `refused` text that tells why. The text has at most 512 characters.
+  - Its events that are not read are deleted. Its effects that are not sent are sent.
+  - The step returns `ErrWorkflowStepRefused` one time. The next event of the thing starts a new workflow.
+  - If the DB is busy or the request ends, the workflow does not end. The next run does the step again.
+- If a task of a wait that ended returns an error or panics, the workflow does not end. The step fails at each run.
 - A workflow in an end state ends. The step that ends it deletes its events that are not read. The next event of the
   thing starts a new workflow.
 - The DB deletes a workflow that ended, with its records, 90 days later.
@@ -145,6 +155,8 @@ error for a record of a different version. Replay that record with the machine o
   the soonest first. It steps each one that is due, 500 at a time.
 - A wait that ends is late by at most 5 seconds and the time of the run.
 - If a step fails, the workflow stops no other workflow. `Run` does not step it again in the same run.
+- If the DB limits refuse the step of a wait that ended, `Run` logs one error with the workflow and its site, and the
+  workflow ends. The next runs do not step it.
 - Each round of `Run` logs `Workflows ran` with 4 counts: workflows stepped, workflows that failed, events deleted
   and effects expired. The level is info if a count other than the first is not 0.
 - Each round logs each cause of a failure one time (`Workflows did not run`), with the number of workflows, and the

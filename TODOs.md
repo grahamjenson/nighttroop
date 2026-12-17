@@ -231,8 +231,15 @@
     1. P2: An open workflow keeps each record of 90 days. An alarm that is always active made 1440 records a day of
        907 bytes, which is 118 MB in 90 days for one identity. Send its `check` event only when it differs from the
        last, then keep only the newest records of each open workflow that `workflow.Explain` needs
-    1. P4: A wait whose step the DB limits refuse (`ErrWorkflowStepRefused`) fails at each run, as there is no event
-       to delete. Its workflow stops no other. End such a workflow, or move its wait, after some runs
+    1. P4: A wait that ends in a task that returns an error or panics fails at each run, with an error log each 5
+       seconds, as there is no event to delete. Its workflow stops no other. Only a step that the DB limits refuse
+       ends its workflow. A deploy can correct a task, so try such a step less often, not each run
+    1. P4: A workflow whose wait ended, and whose step by the time fails or is refused, reads each of its events
+       after the time, so each event is deleted with that error before the workflow ends or the step passes
+    1. P5: A workflow that the DB limits ended (a record with `refused`) is only in the log. Show it to a control
+       admin, with the records of the site's workflows
+    1. P4: `TestWorkflowRunnerStoppedWhileItSends` fails about 1 time in 10: the second run starts while the send of
+       the first still holds the lock of its workflow, so it sends nothing
     1. P3: An effect has no lease in the DB: only locks in memory stop two runs from sending it at one time, so two
        machines send each effect two times. Today's deploy is one machine. Add a lease before a second machine runs
        the `RunWorkflows` job
