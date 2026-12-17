@@ -57,8 +57,8 @@ states:
       ok: waiting
 `
 
-// belfry is the context of a bell workflow: how many bells rang and failed, the last one's payload, and how long a
-// bell can be sent for, in milliseconds, 0 for ever
+// belfry is the context of a bell workflow: how many bells rang and failed, the last one's payload if it is small (a
+// context cannot hold all that an event can), and how long a bell can be sent for, in milliseconds, 0 for ever
 type belfry struct {
 	Rang    int             `json:"rang"`
 	Failed  int             `json:"failed"`
@@ -72,7 +72,10 @@ func bellMachine(t testing.TB) *workflow.Machine[belfry] {
 			return workflow.Result{Outcome: "ok", Sends: []workflow.Send{{Effect: "bell", Expires: time.Duration(b.Expires) * time.Millisecond}}}, nil
 		},
 		"rang": func(b *belfry, in workflow.Input) (workflow.Result, error) {
-			b.Rang, b.Last = b.Rang+1, in.Payload
+			b.Rang, b.Last = b.Rang+1, nil
+			if len(in.Payload) <= 1024 {
+				b.Last = in.Payload
+			}
 			return workflow.Result{Outcome: "ok"}, nil
 		},
 		"failed": func(b *belfry, in workflow.Input) (workflow.Result, error) {
@@ -396,7 +399,7 @@ func TestWorkflowRunnerKeepsASentEffectWhoseEventIsRefused(t *testing.T) {
 		assert.JSONEq(t, `{"truncated": true, "size": 17010}`, string(b.Last))
 	})
 
-	t.Run("a result larger than the effect's column holds is kept in its event only", func(t *testing.T) {
+	t.Run("a result larger than the effect's column holds is not kept in the column", func(t *testing.T) {
 		limit, ok := workflowdb.ColumnLimitOf("workflow_effects", "ResultJson")
 		require.True(t, ok)
 		size := limit.MaxLength // with the quotes, 2 more than the column holds
