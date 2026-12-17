@@ -3,6 +3,8 @@ package nsquery
 import (
 	"fmt"
 	"net/url"
+	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -273,6 +275,44 @@ func TestQuery_DatesOnly(t *testing.T) {
 			qv, err := ParseQueryValues(values)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, QueryValueToQuery(qv).DatesOnly())
+		})
+	}
+}
+
+// Each filter of a query, set alone, makes the query more than its dates, and only what is asked of the documents
+// found (their order, page and fields) and the date range do not: a field added to Query is a filter until
+// DatesOnly leaves it out
+func TestQuery_DatesOnlyOfEachField(t *testing.T) {
+	notFilters := []string{"DateGTE", "DateGT", "DateEQ", "DateLTE", "DateLT", "IncludeDeleted", "Limit", "Skip", "CountGiven", "CountAsked",
+		"HasFilters", "SortOrder", "Fields", "Envelope"}
+	for i := range reflect.TypeFor[Query]().NumField() {
+		var q Query
+		field := reflect.ValueOf(&q).Elem().Field(i)
+		switch field.Kind() {
+		case reflect.Pointer:
+			field.Set(reflect.New(field.Type().Elem()))
+		case reflect.Bool:
+			field.SetBool(true)
+		case reflect.Int64:
+			field.SetInt(1)
+		case reflect.Slice:
+			field.Set(reflect.MakeSlice(field.Type(), 1, 1))
+		default:
+			t.Fatalf("%s is a %s, which this test does not set", reflect.TypeFor[Query]().Field(i).Name, field.Kind())
+		}
+		name := reflect.TypeFor[Query]().Field(i).Name
+		assert.Equal(t, slices.Contains(notFilters, name), q.DatesOnly(), name)
+	}
+}
+
+func BenchmarkQuery_DatesOnly(b *testing.B) {
+	sgv := "sgv"
+	for name, q := range map[string]Query{"dates": {Limit: 1, CountGiven: true, CountAsked: 1}, "type": {Limit: 288, TypeEq: &sgv}} {
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				q.DatesOnly()
+			}
 		})
 	}
 }

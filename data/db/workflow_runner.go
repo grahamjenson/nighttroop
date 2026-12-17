@@ -86,12 +86,16 @@ type WorkflowRunner struct {
 	// locks are each held while its workflow is stepped, and sending while a workflow's effects are sent, so the cron
 	// and a request do not send one effect twice at once. A send holds no lock of another workflow, or of a step.
 	locks, sending keyLocks
+	// kept are each held from when an effect's sender is called until how the send went is kept (afterKept)
+	kept keyLocks
 	// slots are the sends of the runs at one time, and inFlight those sends, for Wait
 	slots    chan struct{}
 	inFlight sync.WaitGroup
 	// keeping is held for each write of how a send went: the sends that end at one time take turns here, which is
 	// far faster than each waiting on the DB's write lock
 	keeping sync.Mutex
+	// health is what the last run that ended counted as late (workflow_health.go)
+	health atomic.Pointer[WorkflowHealth]
 }
 
 type runnerKind struct {
@@ -170,7 +174,9 @@ var maxRunWait = 30 * time.Second
 
 // NewWorkflowRunner is a runner of the workflows in db, with no kinds
 func NewWorkflowRunner(db *workflowdb.DB) *WorkflowRunner {
-	return &WorkflowRunner{db: db, kinds: map[string]runnerKind{}, slots: make(chan struct{}, MaxSending)}
+	r := &WorkflowRunner{db: db, kinds: map[string]runnerKind{}, slots: make(chan struct{}, MaxSending)}
+	r.health.Store(&WorkflowHealth{RanAt: time.Now().UnixMilli()})
+	return r
 }
 
 // SetSendTimeout gives each send of a kind that was added a time other than EffectTimeout, as an upload needs
@@ -231,6 +237,17 @@ func (r *WorkflowRunner) lock(id string) func() {
 	return unlock
 }
 
+func keptKey(workflowID, effectKey string) string { return workflowID + "/" + effectKey }
+
+// afterKept waits until the runner has kept how the send of an effect went, if a send of it is not yet kept, and is
+// the unlock: until it is called, the effect is not sent again. Work that a sender starts and does not wait for calls
+// it before it writes the effect's result, as an alarm's push does, so the runner's write, which is of what the sender
+// returned, does not take the place of that result. A sender must not call it before it returns.
+func (r *WorkflowRunner) afterKept(workflowID, effectKey string) func() {
+	unlock, _ := r.kept.lock(keptKey(workflowID, effectKey), false)
+	return unlock
+}
+
 // Run steps each workflow that is due, then sends each effect that is due, of every site, in rounds, until no effect
 // gave its workflow an event. Each workflow's error is logged, so it stops no other, and is returned with the rest.
 // An effect that was not sent is logged and tried again, and is not the run's error: only what the DB refused is.
@@ -254,7 +271,7 @@ func (r *WorkflowRunner) Run(ctx context.Context, now int64) error {
 			break
 		}
 	}
-	return errors.Join(append(errs, sends.errors()...)...)
+	return errors.Join(append(append(errs, sends.errors()...), r.ran(ctx, r.at(now)))...)
 }
 
 // dueEffects are the effects of every site to send now, each workflow's in the order they are sent in, and the
@@ -646,6 +663,8 @@ func (r *WorkflowRunner) send(ctx context.Context, read *workflowdb.WorkflowEffe
 	}
 	if sendErr == nil {
 		tries = def.TriesOf()
+		unlock, _ := r.kept.lock(keptKey(keys.WorkflowID, keys.EffectKey), false)
+		defer unlock()
 		result, sendErr = k.call(ctx, to)
 	} else {
 		quiet = !run.firstOf(kindKey(row.Kind, row.Version) + " " + effect.Name)

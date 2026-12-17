@@ -47,11 +47,9 @@ func TestSnoozeAlarmsRefusesASiteWithItsMostSnoozesOfADay(t *testing.T) {
 	require.True(t, nsutils.SnoozeAlarms(siteContext, 7, alarms.Urgent, "default", 60000))
 	require.EqualValues(t, 2, written(), "the urgent ack snoozes the urgent low, as the high is snoozed")
 	require.Equal(t, 2, events())
-	left := db.MaxSnoozeTransitionsADay - written()
-	for i := range left {
-		require.NoError(t, controlDB.SnoozeAlarms(ctx, siteID, 100+i%5, []alarms.Type{alarms.Low}, now+i, now+i+1, alarms.ByNightscout, false),
-			"a snooze of one alarm, of other identities each under its share, is written until the site has its most")
-	}
+	// The snoozes of other identities, each under its share, are written until the site has its most
+	testutils.FillSnoozes(t, controlDB, siteID, db.MaxSnoozeTransitionsADay-written(), now, alarms.ByNightscout)
+	require.EqualValues(t, db.MaxSnoozeTransitionsADay, written())
 	// The snoozes end, and the next check finds it, so the alarms alert again
 	_, err = controlDB.CheckAlarming(ctx, siteID, 7, nil, alerting, now+2*time.Minute.Milliseconds())
 	require.NoError(t, err)

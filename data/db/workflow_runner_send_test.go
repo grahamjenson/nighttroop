@@ -476,6 +476,9 @@ func TestWorkflowRunnerStoppedWhileItSends(t *testing.T) {
 		start := time.Now()
 		_ = r.Run(ctx, 0)
 		assert.Less(t, time.Since(start), 5*time.Second)
+		// The run returns when it is stopped, and its send ends a moment after: the next run does not send the
+		// effects of a workflow that still has a send
+		require.True(t, r.Wait(5*time.Second))
 		effect := bellOf(t, w, id)
 		assert.Nil(t, effect.SentAt)
 		assert.Zero(t, effect.Attempts)
@@ -499,6 +502,7 @@ func TestWorkflowRunnerStoppedWhileItSends(t *testing.T) {
 		ctx, stop = context.WithCancel(t.Context())
 		defer stop()
 		_ = r.Run(ctx, 0)
+		require.True(t, r.Wait(5*time.Second)) // the send is kept a moment after the run that was stopped returns
 		assert.NotNil(t, bellOf(t, w, id).SentAt)
 		require.NoError(t, r.Run(t.Context(), 5000))
 		assert.Equal(t, 1, sends)

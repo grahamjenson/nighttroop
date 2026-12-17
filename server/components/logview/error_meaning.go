@@ -61,7 +61,7 @@ func ErrorMeaning(ctx context.Context, raw json.RawMessage) string {
 		return i18n.T(ctx, "common.log_view.meaning.not_found")
 	case about.Status == 429:
 		return i18n.T(ctx, "common.log_view.meaning.too_many")
-	case about.Status >= 500:
+	case about.Status >= 500 && about.Status != 501: // a 501 is the app's request, which the site does not do
 		return i18n.T(ctx, "common.log_view.meaning.server")
 	case about.Status >= 400:
 		return i18n.T(ctx, "common.log_view.meaning.refused")
