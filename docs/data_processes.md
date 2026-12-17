@@ -167,7 +167,7 @@ What a packaged day keeps and loses is in [docs/retention.md](retention.md#what-
 | --- | --- | --- |
 | Records as rows: readings, treatments, events | 31 days. Then the site job deletes the rows of a packaged day. | `RETENTION_HOT_DAYS`, `RETENTION_DELETE_ROWS` |
 | Cold days: each day's glucose, IOB, COB, basal, insulin, carbs, events | Life of the site | None |
-| Alarm and snooze transitions (workflow DB records) | 90 days from when each occurred, then deleted by `TrimWorkflows`. A workflow keeps at most its 10,000 newest records. Deleted with the site. | `db.TransitionDays`, `db.MaxWorkflowRecords` |
+| Alarm and snooze transitions (workflow DB records) | 90 days from when each occurred, then deleted by `TrimWorkflows`. A workflow keeps at most its 10,000 newest records, or the number set for its site. Deleted with the site. | `db.TransitionDays`, the control setting `max_workflow_records` |
 | Device statuses | 7 days: one for each 5 minutes after the first hour. Numbers in cold days. | [docs/retention.md](retention.md#thinning-step-6) |
 | Soft-deleted record | Row marked deleted, until its rows are deleted as above. Not in a cold day. | |
 | Site backup in S3 | Newest: until the next backup. Replaced versions: 30 days. | `SITE_BACKUP_RETENTION_DAYS` |

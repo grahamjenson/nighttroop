@@ -18,12 +18,25 @@ const (
 	MinMaxDBSizeKB, MaxMaxDBSizeKB int64 = 1024, 1 << 20
 	// MaxRetentionHotDays is the most hot days a site can be set to, 10 years: more is a typing mistake
 	MaxRetentionHotDays = 3650
+	// DefaultMaxWorkflowRecords is how many records a workflow of a site keeps, the newest, unless a control admin set
+	// another for the site, so one that stays open and moves each minute keeps 7 days of them, not the 129600 of 90
+	// days. The records are the alarm history that the pages read for 90 days (AlarmTransitions), so it is more than
+	// any alarm writes in that time but an urgent one that repeats each 5 minutes and does not clear for 35 days: an
+	// alarm that repeats each 15 minutes writes 8640. A record of an alarm is about 1 KB, so a workflow keeps about
+	// 15 MB of them. No step reads a record, and a replay of them (workflow.Replay) needs the snapshot from before the
+	// oldest, which is only the start of a workflow that still has each record.
+	DefaultMaxWorkflowRecords int64 = 10_000
+	// MinMaxWorkflowRecords and MaxMaxWorkflowRecords are the least and the most records a site's workflows can be set
+	// to keep: 100, which is what one step deletes and 8 hours of an alarm that repeats each 5 minutes, and 100,000,
+	// about 150 MB of one workflow, as a workflow that moves each minute writes 129600 in the 90 days a record is kept
+	MinMaxWorkflowRecords, MaxMaxWorkflowRecords int64 = 100, 100_000
 )
 
-// ErrMaxDBSizeKB and ErrRetentionHotDays are a control setting outside its bounds
+// ErrMaxDBSizeKB, ErrRetentionHotDays and ErrMaxWorkflowRecords are a control setting outside its bounds
 var (
-	ErrMaxDBSizeKB      = errors.New("the DB size limit is outside its bounds")
-	ErrRetentionHotDays = errors.New("the hot days are outside their bounds")
+	ErrMaxDBSizeKB        = errors.New("the DB size limit is outside its bounds")
+	ErrRetentionHotDays   = errors.New("the hot days are outside their bounds")
+	ErrMaxWorkflowRecords = errors.New("the workflow records are outside their bounds")
 )
 
 // ControlSettings are what a control admin sets for one site, sites.control_settings_json. The site's people see them
@@ -37,6 +50,9 @@ type ControlSettings struct {
 	// RetentionColdBefore is a time, in ms, the server sets when the hot days are raised: the days before it stay
 	// read from cold days, as their rows were deleted while the site had fewer hot days. No one sets it.
 	RetentionColdBefore *int64 `json:"retention_cold_before"`
+	// MaxWorkflowRecords is how many records each workflow of the site keeps, the newest. The default is
+	// DefaultMaxWorkflowRecords.
+	MaxWorkflowRecords *int64 `json:"max_workflow_records"`
 	// later are the keys this release does not know, as a later release stored them: they are stored again as they are
 	later map[string]json.RawMessage
 }
@@ -49,7 +65,7 @@ func ParseControlSettings(raw string) (ControlSettings, error) {
 		return ControlSettings{}, err
 	}
 	err := json.Unmarshal([]byte(raw), &settings.later)
-	for _, name := range []string{"max_db_size_kb", "retention_hot_days", "retention_cold_before"} {
+	for _, name := range []string{"max_db_size_kb", "retention_hot_days", "retention_cold_before", "max_workflow_records"} {
 		delete(settings.later, name)
 	}
 	return ControlSettings(settings), err
@@ -70,11 +86,14 @@ func (s ControlSettings) Stored() string {
 	if s.RetentionColdBefore != nil {
 		doc["retention_cold_before"] = *s.RetentionColdBefore
 	}
+	if s.MaxWorkflowRecords != nil {
+		doc["max_workflow_records"] = *s.MaxWorkflowRecords
+	}
 	stored, _ := json.Marshal(doc)
 	return string(stored)
 }
 
-// Validate is ErrMaxDBSizeKB or ErrRetentionHotDays when a setting that is set is outside its bounds
+// Validate is ErrMaxDBSizeKB, ErrRetentionHotDays or ErrMaxWorkflowRecords when a setting that is set is outside its bounds
 func (s ControlSettings) Validate() error {
 	if s.MaxDbSizeKb != nil && (*s.MaxDbSizeKb < MinMaxDBSizeKB || *s.MaxDbSizeKb > MaxMaxDBSizeKB) {
 		return ErrMaxDBSizeKB
@@ -82,7 +101,18 @@ func (s ControlSettings) Validate() error {
 	if s.RetentionHotDays != nil && (*s.RetentionHotDays < retention.MinHotDays || *s.RetentionHotDays > MaxRetentionHotDays) {
 		return ErrRetentionHotDays
 	}
+	if s.MaxWorkflowRecords != nil && (*s.MaxWorkflowRecords < MinMaxWorkflowRecords || *s.MaxWorkflowRecords > MaxMaxWorkflowRecords) {
+		return ErrMaxWorkflowRecords
+	}
 	return nil
+}
+
+// WorkflowRecords is how many records each workflow of the site keeps in effect: the site's, or the default
+func (s ControlSettings) WorkflowRecords() int64 {
+	if s.MaxWorkflowRecords != nil {
+		return *s.MaxWorkflowRecords
+	}
+	return DefaultMaxWorkflowRecords
 }
 
 // MaxDBSizeKB is the DB size limit in effect: the site's, or the default

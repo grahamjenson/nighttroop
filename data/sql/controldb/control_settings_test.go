@@ -46,26 +46,46 @@ func TestControlSettingsInEffect(t *testing.T) {
 // A control setting is refused outside its bounds, and not set is never refused
 func TestControlSettingsBounds(t *testing.T) {
 	for _, test := range []struct {
-		name   string
-		sizeKB *int64
-		days   *int
-		want   error
+		name    string
+		sizeKB  *int64
+		days    *int
+		records *int64
+		want    error
 	}{
-		{"none set", nil, nil, nil},
-		{"the least", new(int64(1024)), new(3), nil},
-		{"the most", new(int64(1 << 20)), new(3650), nil},
-		{"a limit under 1 MB", new(int64(1023)), nil, controldb.ErrMaxDBSizeKB},
-		{"a limit of nothing", new(int64(0)), nil, controldb.ErrMaxDBSizeKB},
-		{"a limit below nothing", new(int64(-20480)), nil, controldb.ErrMaxDBSizeKB},
-		{"a limit over 1 GB", new(int64(1<<20 + 1)), nil, controldb.ErrMaxDBSizeKB},
-		{"fewer hot days than the least", nil, new(retention.MinHotDays - 1), controldb.ErrRetentionHotDays},
-		{"no hot days", nil, new(0), controldb.ErrRetentionHotDays},
-		{"more than 10 years of hot days", nil, new(3651), controldb.ErrRetentionHotDays},
+		{"none set", nil, nil, nil, nil},
+		{"the least", new(int64(1024)), new(3), new(int64(100)), nil},
+		{"the most", new(int64(1 << 20)), new(3650), new(int64(100_000)), nil},
+		{"a limit under 1 MB", new(int64(1023)), nil, nil, controldb.ErrMaxDBSizeKB},
+		{"a limit of nothing", new(int64(0)), nil, nil, controldb.ErrMaxDBSizeKB},
+		{"a limit below nothing", new(int64(-20480)), nil, nil, controldb.ErrMaxDBSizeKB},
+		{"a limit over 1 GB", new(int64(1<<20 + 1)), nil, nil, controldb.ErrMaxDBSizeKB},
+		{"fewer hot days than the least", nil, new(retention.MinHotDays - 1), nil, controldb.ErrRetentionHotDays},
+		{"no hot days", nil, new(0), nil, controldb.ErrRetentionHotDays},
+		{"more than 10 years of hot days", nil, new(3651), nil, controldb.ErrRetentionHotDays},
+		{"fewer workflow records than the least", nil, nil, new(int64(99)), controldb.ErrMaxWorkflowRecords},
+		{"no workflow records", nil, nil, new(int64(0)), controldb.ErrMaxWorkflowRecords},
+		{"workflow records below nothing", nil, nil, new(int64(-10_000)), controldb.ErrMaxWorkflowRecords},
+		{"more workflow records than the most", nil, nil, new(int64(100_001)), controldb.ErrMaxWorkflowRecords},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			require.Equal(t, test.want, controldb.ControlSettings{MaxDbSizeKb: test.sizeKB, RetentionHotDays: test.days}.Validate())
+			require.Equal(t, test.want, controldb.ControlSettings{MaxDbSizeKb: test.sizeKB, RetentionHotDays: test.days, MaxWorkflowRecords: test.records}.Validate())
 		})
 	}
+}
+
+// How many records each workflow of a site keeps is the default, 10,000, with none set, a row that cannot be read or
+// no row, and the site's own when set. It is stored only when set, and read again as it was stored.
+func TestControlSettingsWorkflowRecords(t *testing.T) {
+	require.Equal(t, int64(10_000), controldb.DefaultMaxWorkflowRecords)
+	for _, site := range []*controldb.Site{{ControlSettingsJson: `{}`}, {ControlSettingsJson: `{"max_workflow_records":"many"}`}, {ControlSettingsJson: `{"retention_hot_days":7}`}, {}, nil} {
+		require.Equal(t, controldb.DefaultMaxWorkflowRecords, site.ControlSettings().WorkflowRecords())
+	}
+	own := (&controldb.Site{ControlSettingsJson: `{"max_workflow_records":500,"retention_hot_days":7}`}).ControlSettings()
+	require.Equal(t, int64(500), own.WorkflowRecords())
+	require.Equal(t, `{"max_workflow_records":500,"retention_hot_days":7}`, own.Stored())
+	require.NotContains(t, controldb.ControlSettings{RetentionHotDays: new(7)}.Stored(), "max_workflow_records")
+	// It is not a key of a later release: an admin who clears it clears it
+	require.Equal(t, `{"retention_hot_days":7}`, controldb.ControlSettings{RetentionHotDays: new(7)}.ReplacingAt(own, time.Now(), nil).Stored())
 }
 
 // Only what is set is stored. A key of a later release is read without error, is not in effect, and is stored again

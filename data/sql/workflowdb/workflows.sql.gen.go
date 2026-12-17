@@ -367,7 +367,8 @@ type DeleteWorkflowRecordsUpToParams struct {
 }
 
 // At most 100 records of one workflow up to the step Seq, oldest first, so a workflow keeps only its newest records.
-// The step that adds a record runs it, so it deletes one record, or 100 of a workflow that has more than it keeps.
+// It runs after each step that adds a record, in a write of its own, so it deletes one record, or 100 of a workflow
+// that has more than its site keeps (max_workflow_records of the site's control settings).
 func (q *Queries) DeleteWorkflowRecordsUpTo(ctx context.Context, arg DeleteWorkflowRecordsUpToParams) (int64, error) {
 	result, err := q.exec(ctx, q.deleteWorkflowRecordsUpToStmt, deleteWorkflowRecordsUpTo, arg.WorkflowID, arg.Seq)
 	if err != nil {

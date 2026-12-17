@@ -457,7 +457,7 @@ templ dbSize(site *controlmodels.Site, tables []*controlmodels.SiteTable) {
 }
 
 // controlSettings are the site's control settings, which only a control admin sets and the site's admins see: its DB
-// size limit and its hot days, each with its value in effect and whether that is the server's default or set for this
+// size limit, its hot days and how many records each of its workflows keeps, each with its value in effect and whether that is the server's default or set for this
 // site. An admin types another value, or empties the box for the server's default, which Use default does, and is
 // asked to confirm with what the change does (ControlSettingsConfirm). A read only identity sees the values alone.
 templ controlSettings(site *controlmodels.Site) {
@@ -484,6 +484,12 @@ templ controlSettings(site *controlmodels.Site) {
 					@input.Input(input.Props{ID: "control--site--hot-days--input", Name: "retention_hot_days", Type: input.TypeNumber, Value: daysOf(set.RetentionHotDays),
 						Placeholder: daysOf(new(controldb.ControlSettings{}.HotDays(cfg))),
 						Attributes:  templ.Attributes{"min": strconv.Itoa(retention.MinHotDays), "max": strconv.Itoa(controldb.MaxRetentionHotDays), "step": "1", "aria-label": i18n.T(ctx, "control.site.control_settings.hot_days")}})
+				}
+				@controlSetting("control--site--workflow-records", i18n.T(ctx, "control.site.control_settings.workflow_records"), i18n.T(ctx, "control.site.control_settings.workflow_records_intro"),
+					i18n.N(ctx, "control.site.control_settings.records", int(set.WorkflowRecords()), i18n.Data{"Count": recordsText(ctx, set.WorkflowRecords())}), i18n.T(ctx, "control.site.control_settings.records_unit"), set.MaxWorkflowRecords != nil) {
+					@input.Input(input.Props{ID: "control--site--workflow-records--input", Name: "max_workflow_records", Type: input.TypeNumber, Value: recordsOf(set.MaxWorkflowRecords),
+						Placeholder: recordsOf(new(controldb.DefaultMaxWorkflowRecords)),
+						Attributes:  templ.Attributes{"min": recordsOf(new(controldb.MinMaxWorkflowRecords)), "max": recordsOf(new(controldb.MaxMaxWorkflowRecords)), "step": "1", "aria-label": i18n.T(ctx, "control.site.control_settings.workflow_records")}})
 				}
 			</div>
 			if httputils.IsControlAdmin(ctx) {
@@ -548,6 +554,7 @@ templ ControlSettingsConfirm(site *controlmodels.Site, set controldb.ControlSett
 	>
 		<input type="hidden" name="max_db_size_mb" value={ mbOf(set.MaxDbSizeKb) }/>
 		<input type="hidden" name="retention_hot_days" value={ daysOf(set.RetentionHotDays) }/>
+		<input type="hidden" name="max_workflow_records" value={ recordsOf(set.MaxWorkflowRecords) }/>
 	</form>
 }
 

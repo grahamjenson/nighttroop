@@ -107,6 +107,10 @@
        uploaded again
     1. P2: Page when a background job stops or fails again and again: only Job Stats shows it
     1. P3: Restore a record a person deleted by mistake, while its row is kept
+    1. P4: The default of `max_workflow_records`, 10,000, is probably more than the pages need. Measure what the
+       alarm pages read of a long alarm, then lower `controldb.DefaultMaxWorkflowRecords`
+    1. P5: A workflow that ended with more records than its site keeps, as the number was lowered after, keeps them
+       until `TrimWorkflows` deletes it 90 days later, as only a step deletes old records
     1. P4: More control settings of a site (`sites.control_settings_json`): its rate limits, and its most identities
        and devices
     1. P4: `RETENTION_DELETE_ROWS` for one site, as a control setting, if an operator needs it
@@ -212,16 +216,14 @@
        Disable it, then archive it, by a wait of the site workflow, if a control admin wants that
     1. P5: A site that is unavailable (its DB is missing or does not open) is kept in memory, not in the site workflow,
        and its restores are tried by `KeepRestoringUnavailableSites`
-    1. P3: A workflow keeps its 10,000 newest records (`db.MaxWorkflowRecords`), about 15 MB of an alarming workflow,
+    1. P3: A workflow keeps its 10,000 newest records, or what a control admin set for its site
+       (`max_workflow_records`, 100 to 100,000), about 15 MB of an alarming workflow with 10,000,
        but an identity has no limit of records: an alarm that starts and clears each minute makes a new workflow each
        time, about 2000 records a day, 190,000 of 90 days. Its effects have no limit of their own either: an urgent alarm
        that does not clear keeps 576 a day (`push`, `notify`), 51,840 of 90 days, about 16 MB. Hold a clear for some
        minutes (see Alarms), and keep only the newest effects of a workflow that the pages read
     1. P4: A wait whose step the DB limits refuse (`ErrWorkflowStepRefused`) fails at each run, as there is no event
        to delete. Its workflow stops no other. End such a workflow, or move its wait, after some runs
-    1. P3: An effect has no lease in the DB: only locks in memory stop two runs from sending it at one time, so two
-       machines send each effect two times. Today's deploy is one machine. Add a lease before a second machine runs
-       the `RunWorkflows` job
     1. P3: `/ready` shows a workflow runner that is late and workflows that are stuck (`workflows`), but nothing
        pages a person, and no control page and no metric shows them: add a banner of the control site and a gauge
        (`utils/metrics`), and page when the runner is late
