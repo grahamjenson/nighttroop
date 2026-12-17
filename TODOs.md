@@ -158,12 +158,16 @@
     1. P4: A Nightscout ack of an urgent alarm does not snooze the alarm that it quiets (the low under the urgent
        low), so that alarm notifies when the urgent alarm ends. Nightscout's ack of level 2 also acks level 1: decide
        if an ack also snoozes the `quiet` alarms of the alarms that it snoozes
-    1. P4: The site's export has no alarm transitions, as they are in the alarms DB: add them to the export as a CSV
-    1. P2: The alarms DB is not backed up to S3. A deploy to a new machine or volume starts with it empty: each active
-       alarm pushes `started` again with a new collapse ID, and the snoozes are lost. Back it up and restore it as the
-       control DB is, or at least its `alarms` and `snoozes` rows
-    1. P4: An alarm push that the next start sends (`PushUnsent`) says the newest reading at the start, not the reading
-       of its check: write `reading_mgdl` with the transition
+    1. P4: The site's export has no alarm transitions, as they are in the workflow DB: add them to the export as a CSV
+    1. P2: The workflow DB, with the alarms, is not backed up to S3. A deploy to a new machine or volume starts with it
+       empty: each active alarm pushes `started` again with a new collapse ID, and the snoozes are lost. Back it up and
+       restore it as the control DB is, or at least the open workflows
+    1. P4: An alarm push of a wait that ended (a repeat) says the newest reading as it is sent, not as the check before
+       it: give the push effect the reading of the check
+    1. P4: A start that reaches no phone, as no device is registered or the app has no push credential, is not sent
+       again when one is added: the next push is the repeat
+    1. P4: A server that stops after a push started and before it is recorded loses what the push sent: its effect is
+       sent, so the next server does not send it again
     1. P4: A change of settings through the Nightscout v3 `settings` API publishes no event, so it changes the alarms
        at the next check, up to a minute later: publish one
     1. P3: An uploader that sends one request for each reading of its backlog, the oldest first, still starts and
@@ -191,33 +195,17 @@
        needs a new column or state after the migrations freeze, and a check each minute of a site with such a machine
 
 1. Workflows (`utils/workflow`, kept in the workflow DB by `data/db/workflows.go`, run by `data/db/workflow_runner.go`)
-    1. P4: Move the alarms to the alarming workflow (`utils/alarms/alarming`, docs/alarms.md "Alarming workflow"):
-        1. The checker sends a `check` event to each open alarming workflow each minute and after a change, and
-           starts one only if `alarming.Opens`. The snooze API and the Nightscout ack send a `snooze` event, then step
-           the workflow. The workflow has no timer, so a repeat or the end of a snooze waits for this check
-        1. P1: A move with no push (to `snoozed` or `quiet`) sends nothing, so the banner update, the Nightscout
-           `/alarm` socket and the `alarm_created` and `alarm_deleted` events have no carrier
-        1. P1: `alarming.Push` has no reading (`reading_mgdl`, `reading_minutes`) and no collapse ID
-        1. P2: Load `alarming.Machine()` at the server start, so a definition error stops the start: today only
-           `go test` loads it
-        1. P3: Each check that changes nothing is a step and a DB write of each open workflow each minute, and
-           today's checker writes nothing then: send `check` only if its payload changed or a repeat or the end of
-           a snooze is due, or let the engine answer "moved nothing" with no write
-        1. P4: A `snooze` moves the alarms with the rules of the last check, at most 1 minute old, so it can push a
-           `repeated` of an alarm that cleared in that minute: send a `check` with each snooze
-        1. Cap the snoozes of a site in a day before the event is added, as `db.MaxSnoozeTransitionsADay` does
-        1. Tell the site one time of each start that reaches no phone: the push effect's `sent` event gives the
-           alarming workflow the result of the push, in place of `LastAlarmPushNoPhone`
-        1. The alarm banner, the summary, the interventions report, the Alarm Events page and the review read the
-           alarming workflows (`SiteWorkflowsOfRange`) and their periods
-        1. Replay the kept records in a test before each release, then delete the alarms DB
+    1. P4: The alarm transitions are made again from the records at each read (`db.AlarmTransitions`), and a read of a
+       time reads the records of each workflow open in it. Keep the periods of the context (`Alarming.Periods`) for
+       the summary, and read them in place of the records, if a read is slow
+    1. P5: A server from before the alarms moved to the workflow DB keeps `db/alarmsdb.sqlite` on its disk. Delete it
+       at the start, if a server still has one
+    1. P4: A `snooze` moves the alarms with the rules of the last check, at most 1 minute old, so it can push a
+       `repeated` of an alarm that cleared in that minute: send a `check` with each snooze
     1. P4: Show a person the records of their workflow (`workflow.Explain`), so they see why an alarm pushed
     1. P4: A workflow of the server, not of a site, as a control admin's email to verify or a password recovery link:
        the schema takes an empty `workflows.site_id`, but `StartWorkflow` refuses it. Remove that refusal, and make
        sure no site workflow query (`DeleteSiteWorkflows`, `SiteWorkflowsOfRange`) is called with an empty site ID
-    1. P4: `workflow_effects.result_json` takes 16384 characters as an event payload does, but `resultOrNil`
-       (`data/db/workflow_runner.go`) still does not keep a result over 2048: read the limit from
-       `workflowdb.ColumnLimits`
     1. P4: Show a control admin the records of a site's workflow (`utils/sitelife`) on the site's page: who disabled,
        archived or restored it, and why an archive failed
     1. P4: The site workflow has no wait: a site with no writes for `DISABLE_AFTER_INACTIVITY_DAYS` only gets a badge.

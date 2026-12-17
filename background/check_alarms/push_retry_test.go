@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/utils/alarms"
+	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"strconv"
 	"strings"
 	"sync"
@@ -273,7 +274,7 @@ func TestHangingDevicesDoNotDelayTheOtherPhones(t *testing.T) {
 	require.Len(t, apple.to(deadToken2), 3)
 	require.Len(t, apple.to(carerToken), 1, "a phone that was sent the push is not sent it again")
 
-	rows, err := db.AlarmTransitions(t.Context(), r.alarms, r.site, r.now.UnixMilli(), r.now.UnixMilli()+1, nil, 100)
+	rows, err := r.alarms.AlarmTransitions(t.Context(), r.site, r.now.UnixMilli(), r.now.UnixMilli()+1, nil, 100)
 	require.NoError(t, err)
 	require.Len(t, rows, 2)
 	for _, row := range rows {
@@ -396,7 +397,7 @@ func TestACheckWithManyPushesSendsThemAll(t *testing.T) {
 	}
 	var pushes []db.AlarmPush
 	for i := range 5 {
-		pushes = append(pushes, db.AlarmPush{TransitionID: strconv.Itoa(i), IdentityID: identity, Notification: alarms.Notification{Type: alarms.UrgentLow, Kind: alarms.Started},
+		pushes = append(pushes, db.AlarmPush{EffectKey: strconv.Itoa(i), IdentityID: identity, Notification: alarms.Notification{Type: alarms.UrgentLow, Kind: alarms.Started},
 			PushNotification: db.PushNotification{Notification: "started", CollapseID: strconv.Itoa(i)}})
 	}
 	// The site's push limit is 30, of which alarms have 15
@@ -406,4 +407,25 @@ func TestACheckWithManyPushesSendsThemAll(t *testing.T) {
 	require.GreaterOrEqual(t, len(apple.pushes()), 15, "45 sends, more than maxSending, of which the push limit lets 15 through")
 	require.Less(t, len(apple.pushes()), 20)
 	require.Empty(t, r.checker.pushTurns)
+}
+
+// A push of a check after the checker stopped does not start, as the stop would not wait for it. Its effect is not
+// sent, so the next server's workflow runner sends it, after the runner's first wait, if it has not expired.
+func TestAPushThatDidNotStartAsTheServerStoppedIsSentByTheNextServer(t *testing.T) {
+	apple := newFakeApple(t)
+	r, _, _ := pushRig(t)
+	r.credential()
+	require.True(t, r.checker.Stop(time.Second))
+	r.reading(50)
+	_, err := r.alarms.CheckAlarming(t.Context(), r.site, r.identities()[0].ID, nil,
+		alarming.Check{On: []alarms.Type{alarms.UrgentLow}, Active: []alarms.Type{alarms.UrgentLow}}, r.now.UnixMilli())
+	require.Error(t, err, "the push did not start")
+	require.Empty(t, apple.sent())
+
+	r.now = r.now.Add(db.EffectWaits[0])
+	r.restart()
+	require.Len(t, apple.sent(), 1)
+	rows, err := r.alarms.AlarmTransitions(t.Context(), r.site, 0, r.now.UnixMilli(), nil, 10)
+	require.NoError(t, err)
+	require.NotNil(t, rows[0].PushNotificationAt, "what it sent is recorded")
 }
