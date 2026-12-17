@@ -141,6 +141,7 @@ DELETE FROM workflow_records WHERE workflow_records.rowid IN (
 
 -- name: DeleteSiteWorkflows :exec
 -- Every workflow of a site that is deleted or, with IdentityID, of one of its identities that is deleted, with their
--- records, events and effects
-DELETE FROM workflows WHERE site_id = sqlc.arg('SiteID')
+-- records, events and effects, but those of the kind Keep: the site's own workflow, whose effect deletes the site, ends
+-- in its deleted state and is deleted 90 days later
+DELETE FROM workflows WHERE site_id = sqlc.arg('SiteID') AND kind <> CAST(sqlc.arg('Keep') AS TEXT)
     AND (CAST(sqlc.narg('IdentityID') AS INTEGER) IS NULL OR identity_id = sqlc.narg('IdentityID'));

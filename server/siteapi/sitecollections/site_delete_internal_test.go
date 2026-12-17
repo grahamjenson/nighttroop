@@ -21,12 +21,13 @@ func TestDeleteSite(t *testing.T) {
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
 	siteID := site.SiteDB.Subdomain
 	uploaded := ""
-	upload := func(_ context.Context, key string, _ s3utils.Retention, _ []string) error { uploaded = key; return nil }
-	deleteAs := func(role consts.IdentityRole, upload s3utils.UploadFunc) *httptest.ResponseRecorder {
+	controlDB.SiteEffects.Upload = func(_ context.Context, key string, _ s3utils.Retention, _ []string) error { uploaded = key; return nil }
+	deleteAs := func(role consts.IdentityRole, s3Working bool) *httptest.ResponseRecorder {
+		cfg.Status.S3Working = s3Working
 		ctx := httputils.CreateSiteContext(context.Background(), cfg, controlDB, site.SiteDB, nil, siteID, "", httputils.HTTPActionWrite, httputils.AcceptTypeHTMX, httputils.ContentTypeForm)
 		ctx = httputils.SetIdentityModelInSiteContext(ctx, &controldb.SiteIdentity{Name: "someone", Role: role})
 		w := httptest.NewRecorder()
-		deleteSite(w, httptest.NewRequest(http.MethodPost, "/settings/site/delete", nil).WithContext(ctx), upload)
+		DeleteSiteHandler(w, httptest.NewRequest(http.MethodPost, "/settings/site/delete", nil).WithContext(ctx))
 		return w
 	}
 	state := func() string {
@@ -35,13 +36,13 @@ func TestDeleteSite(t *testing.T) {
 		return row.State
 	}
 
-	require.Equal(t, http.StatusForbidden, deleteAs(consts.IdentityRoleDevicePWDPhone, upload).Code)
-	w := deleteAs(consts.IdentityRoleAdmin, nil)
+	require.Equal(t, http.StatusForbidden, deleteAs(consts.IdentityRoleDevicePWDPhone, true).Code)
+	w := deleteAs(consts.IdentityRoleAdmin, false)
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.Contains(t, w.Body.String(), "a site can only be deleted when its data can be archived to S3")
 	require.Equal(t, "live", state())
 
-	w = deleteAs(consts.IdentityRoleAdmin, upload)
+	w = deleteAs(consts.IdentityRoleAdmin, true)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, cfg.HostURLWithPort, w.Header().Get("HX-Redirect"))
 	require.Contains(t, w.Header().Get("Set-Cookie"), "Max-Age=0", "the admin is signed out")
