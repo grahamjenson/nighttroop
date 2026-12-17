@@ -791,7 +791,7 @@ func Usage(model controlmodels.Usage) templ.Component {
 
 // serverDBLabels are each of the server's own DBs' labels, by name
 var serverDBLabels = map[string]string{"control": "control.usage.db_control", "logs": "control.usage.db_logs",
-	"alarms": "control.usage.db_alarms", "workflows": "control.usage.db_workflows", "jobs": "control.usage.db_jobs",
+	"workflows": "control.usage.db_workflows", "jobs": "control.usage.db_jobs",
 	"live": "control.usage.db_live"}
 
 // resourceRangeLabels are each of controlmodels.ResourceRanges' toggle labels

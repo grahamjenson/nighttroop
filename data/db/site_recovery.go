@@ -90,8 +90,8 @@ func (db *ControlDB) RecoverSiteAdmin(ctx context.Context, siteID string, backup
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	// The alarms DB is not the control DB, so the alarms of the identity removed go after the commit. The recovery is
-	// done, so a failure is logged, and the machines left go to rest at the next CheckAlarms.
+	// The workflow DB is not the control DB, so the alarms of the identity removed go after the commit. The recovery is
+	// done, so a failure is logged, and a workflow left ends at the next check of the site.
 	for _, identityID := range deleted {
 		if err := db.DeleteSiteAlarms(ctx, siteID, &identityID); err != nil {
 			slog.ErrorContext(ctx, "cannot delete the alarms of the identity removed by a recovery", "error", err)

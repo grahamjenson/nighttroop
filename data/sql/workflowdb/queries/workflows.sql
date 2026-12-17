@@ -58,6 +58,66 @@ SELECT * FROM workflows WHERE site_id = CAST(sqlc.arg('SiteID') AS TEXT) AND kin
     AND (CAST(sqlc.narg('IdentityID') AS INTEGER) IS NULL OR identity_id = sqlc.narg('IdentityID'))
 ORDER BY started_at DESC, id DESC LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
 
+-- name: SiteOpenWorkflows :many
+-- A site's open workflows of a kind, as the identities that are alarming now
+SELECT * FROM workflows WHERE kind = CAST(sqlc.arg('Kind') AS TEXT) AND site_id = CAST(sqlc.arg('SiteID') AS TEXT)
+    AND ended_at IS NULL
+ORDER BY identity_id, subject LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
+
+-- name: OpenWorkflowSites :many
+-- The sites with an open workflow of a kind, as the sites with an identity that is alarming now
+SELECT DISTINCT site_id FROM workflows WHERE kind = CAST(sqlc.arg('Kind') AS TEXT) AND ended_at IS NULL
+LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
+
+-- name: SiteWorkflowRecordsOfRange :many
+-- The records of a site's workflows of a kind from From up to To, newest first, with the identity of each, or with
+-- IdentityID of one identity, or with Event only those of steps by that event. The site's workflows open in the time
+-- are found first, so only their records are read.
+SELECT workflow_records.workflow_id, workflow_records.seq, workflow_records.record_json, workflow_records.occurred_at,
+    workflows.identity_id
+FROM workflows JOIN workflow_records ON workflow_records.workflow_id = workflows.id
+WHERE workflows.site_id = CAST(sqlc.arg('SiteID') AS TEXT) AND workflows.kind = CAST(sqlc.arg('Kind') AS TEXT)
+    AND workflows.started_at < CAST(sqlc.arg('To') AS INTEGER)
+    AND (workflows.ended_at IS NULL OR workflows.ended_at >= CAST(sqlc.arg('From') AS INTEGER))
+    AND (CAST(sqlc.narg('IdentityID') AS INTEGER) IS NULL OR workflows.identity_id = sqlc.narg('IdentityID'))
+    AND workflow_records.occurred_at >= CAST(sqlc.arg('From') AS INTEGER)
+    AND workflow_records.occurred_at < CAST(sqlc.arg('To') AS INTEGER)
+    AND (CAST(sqlc.narg('Event') AS TEXT) IS NULL OR json_extract(workflow_records.record_json, '$.input.event') = sqlc.narg('Event'))
+ORDER BY workflow_records.occurred_at DESC, workflow_records.seq DESC LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
+
+-- name: CountSiteWorkflowEventItems :one
+-- How many items the arrays at Path of the payloads of a site's events of a workflow kind have, of the events read
+-- from Since, of one identity with IdentityID or else of the site: the alarms that its snoozes of a day snoozed
+SELECT CAST(COALESCE(SUM(json_array_length(workflow_records.record_json, CAST(sqlc.arg('Path') AS TEXT))), 0) AS INTEGER) AS items
+FROM workflows JOIN workflow_records ON workflow_records.workflow_id = workflows.id
+WHERE workflows.site_id = CAST(sqlc.arg('SiteID') AS TEXT) AND workflows.kind = CAST(sqlc.arg('Kind') AS TEXT)
+    AND (workflows.ended_at IS NULL OR workflows.ended_at >= CAST(sqlc.arg('Since') AS INTEGER))
+    AND (CAST(sqlc.narg('IdentityID') AS INTEGER) IS NULL OR workflows.identity_id = sqlc.narg('IdentityID'))
+    AND workflow_records.occurred_at >= CAST(sqlc.arg('Since') AS INTEGER)
+    AND json_extract(workflow_records.record_json, '$.input.event') = CAST(sqlc.arg('Event') AS TEXT);
+
+-- name: SiteWorkflowEffectsOfRange :many
+-- The effects of a name of a site's workflows of a kind from From up to To, as the pushes of the alarms of a page
+SELECT workflow_effects.* FROM workflows JOIN workflow_effects ON workflow_effects.workflow_id = workflows.id
+WHERE workflows.site_id = CAST(sqlc.arg('SiteID') AS TEXT) AND workflows.kind = CAST(sqlc.arg('Kind') AS TEXT)
+    AND workflows.started_at < CAST(sqlc.arg('To') AS INTEGER)
+    AND (workflows.ended_at IS NULL OR workflows.ended_at >= CAST(sqlc.arg('From') AS INTEGER))
+    AND (CAST(sqlc.narg('IdentityID') AS INTEGER) IS NULL OR workflows.identity_id = sqlc.narg('IdentityID'))
+    AND workflow_effects.name = CAST(sqlc.arg('Name') AS TEXT)
+    AND workflow_effects.occurred_at >= CAST(sqlc.arg('From') AS INTEGER)
+    AND workflow_effects.occurred_at < CAST(sqlc.arg('To') AS INTEGER)
+LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
+
+-- name: LastWorkflowEffectResult :one
+-- The result of a workflow's newest effect of a name, before the effect Before, whose result has Field equal to
+-- Value and has NotNull: the push of one start of an alarm that reached no phone before this one
+SELECT result_json FROM workflow_effects WHERE workflow_id = CAST(sqlc.arg('WorkflowID') AS TEXT)
+    AND name = CAST(sqlc.arg('Name') AS TEXT) AND effect_key <> CAST(sqlc.arg('Before') AS TEXT)
+    AND occurred_at <= CAST(sqlc.arg('At') AS INTEGER)
+    AND json_extract(result_json, '$.collapse_id') = CAST(sqlc.arg('CollapseID') AS TEXT)
+    AND json_extract(result_json, '$.no_phone') IS NOT NULL
+ORDER BY occurred_at DESC, effect_key DESC LIMIT 1;
+
 -- name: DueWorkflowsByWake :many
 -- The open workflows whose wait has ended by Now, of every site, soonest first: a page of those after the last one
 -- read (AfterWake, AfterID), so a workflow that stays due does not hide those after it
@@ -159,6 +219,11 @@ WHERE id = sqlc.arg('ID') AND seq = sqlc.arg('Was') AND ended_at IS NULL;
 -- name: SentWorkflowEffect :exec
 -- An effect was sent, with what it sent to each
 UPDATE workflow_effects SET sent_at = CAST(sqlc.arg('SentAt') AS INTEGER), result_json = sqlc.narg('ResultJson'), attempts = attempts + 1
+WHERE workflow_id = sqlc.arg('WorkflowID') AND effect_key = sqlc.arg('EffectKey');
+
+-- name: SetWorkflowEffectResult :exec
+-- What an effect sent once it is done, as a push records what each phone was sent after the runner handed it on
+UPDATE workflow_effects SET result_json = sqlc.narg('ResultJson')
 WHERE workflow_id = sqlc.arg('WorkflowID') AND effect_key = sqlc.arg('EffectKey');
 
 -- name: RetryWorkflowEffect :exec

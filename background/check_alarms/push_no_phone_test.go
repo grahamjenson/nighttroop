@@ -133,7 +133,7 @@ func TestAnAlarmThatNoLongerReachesAPhoneTellsItsSite(t *testing.T) {
 	r.reading(50)
 	r.check(false)
 	require.Empty(t, r.noPhone(), "one device was reached")
-	rows, err := db.AlarmTransitions(t.Context(), r.alarms, r.site, 0, r.now.UnixMilli()+1, &identity, 100)
+	rows, err := r.alarms.AlarmTransitions(t.Context(), r.site, 0, r.now.UnixMilli()+1, &identity, 100)
 	require.NoError(t, err)
 	var pushed db.PushNotification
 	require.NoError(t, json.Unmarshal([]byte(*rows[0].PushNotificationJson), &pushed))
@@ -166,8 +166,8 @@ func TestAnAlarmThatNoLongerReachesAPhoneTellsItsSite(t *testing.T) {
 	require.Equal(t, []string{"credential repeated", "service repeated", "service started"}, r.noPhone())
 }
 
-// A start that reached no phone, as no device is registered, was never tried, so a server that starts sends it again
-// (PushUnsent): the site is not told a second time. Another site has no error of it.
+// A start that reached no phone, as no device is registered, was never tried, but its push effect was sent, so a
+// server that starts does not send it again, and the site is not told a second time. Another site has no error of it.
 func TestAStartThatReachedNoPhoneIsToldOnceOverARestart(t *testing.T) {
 	r, identity, _ := noPhoneRig(t, 0, "")
 	other, err := r.checker.controlDB.CreateSite(t.Context())
@@ -175,7 +175,7 @@ func TestAStartThatReachedNoPhoneIsToldOnceOverARestart(t *testing.T) {
 	r.reading(50)
 	r.check(false)
 	require.Equal(t, []string{"no_device started"}, r.noPhone())
-	rows, err := db.AlarmTransitions(t.Context(), r.alarms, r.site, 0, r.now.UnixMilli()+1, &identity, 100)
+	rows, err := r.alarms.AlarmTransitions(t.Context(), r.site, 0, r.now.UnixMilli()+1, &identity, 100)
 	require.NoError(t, err)
 	require.Nil(t, rows[0].PushNotificationAt, "it was not tried")
 	require.JSONEq(t, `{"notification":"started","collapse_id":"`+db.CollapseID(r.site, identity, alarms.UrgentLow, r.now.UnixMilli())+`","no_phone":"no_device","reading_mgdl":50}`, *rows[0].PushNotificationJson)
