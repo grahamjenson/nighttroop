@@ -68,9 +68,11 @@ type SiteTable struct {
 type SiteUsage struct {
 	SizeKB  *int64       `json:"size_kb"`
 	LimitKB *int64       `json:"limit_kb"`
-	// RetentionHotDays is how many days of the site the server keeps as rows. It and LimitKB are the site's control
-	// settings in effect, which only a control admin sets.
+	// RetentionHotDays is how many days of the site the server keeps as rows. It, LimitKB and MaxWorkflowRecords are
+	// the site's control settings in effect, which only a control admin sets.
 	RetentionHotDays int `json:"retention_hot_days"`
+	// MaxWorkflowRecords is how many records each workflow of the site keeps, the newest: its alarm history
+	MaxWorkflowRecords int64 `json:"max_workflow_records"`
 	Tables  []*SiteTable `json:"tables"`
 }
 

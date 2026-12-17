@@ -403,6 +403,10 @@ site:
       days:
         one: "{{.Count}} day"
         other: "{{.Count}} days"
+      workflow_records: "Alarm history kept while alarms stay active (newest records)"
+      records:
+        one: "{{.Count}} record"
+        other: "{{.Count}} records"
       download_note: "All the site's data as it is now, as a zipped SQLite file any SQLite browser can open."
     cold_storage:
       title: "Cold Storage"

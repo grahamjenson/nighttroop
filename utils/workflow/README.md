@@ -138,14 +138,22 @@ error for a record of a different version. Replay that record with the machine o
 ### The records that a workflow keeps
 
 - A step that moves the workflow writes one record. A step that does not move it writes no record.
-- A workflow keeps its 10,000 newest records (`MaxWorkflowRecords`). The step that writes a record deletes the
-  record that is 10,000 steps older, in the same transaction.
-- This is also true for a workflow that ended: it keeps the 10,000 records before its end, for 90 days.
-- If a workflow has more records than that, each step deletes at most 100 of the oldest.
+- A workflow keeps its 10,000 newest records (`controldb.DefaultMaxWorkflowRecords`), or the number that a control
+  admin set for its site: the control setting `max_workflow_records`, from 100 to 100,000.
+- The runner reads the number of a site at most one time each minute (`ControlDB.MaxWorkflowRecords`). A change on
+  the control site applies at the next step. `StepWorkflow`, with no runner, uses 10,000.
+- After the step that writes a record is committed, a second transaction deletes the record that is that number
+  of steps older (`trimRecords`).
+- If this delete fails, the step is kept. The server writes a warning to the log, and the next step deletes the
+  records. The delete is not in the transaction of the step, because a delete that fails can roll back all of its
+  transaction.
+- This is also true for a workflow that ended: it keeps the records before its end, for 90 days.
+- If a workflow has more records than that, each step deletes at most 100 of the oldest. Thus a lower number does
+  not make a long write.
 - No step reads a record. The state and the context are in the row of the workflow.
 - The pages read the records: the alarm transitions of 90 days are in the records of the alarming workflows
   ([docs/alarms.md](../../docs/alarms.md#retention)). `Explain` tells a person why a workflow made a move.
-- If a page must show more of a workflow than its 10,000 newest records, keep that in the context.
+- If a page must show more of a workflow than the newest records that it keeps, keep that in the context.
 - `DueWorkflowEffects` gives the effects to send. It does not give an effect after its `expires_at`.
 
 ## The runner

@@ -406,14 +406,15 @@ change them.
 | --- | --- | --- | --- |
 | DB size limit | `max_db_size_kb` | 20480 KB (20 MB) | 1024 KB to 1048576 KB (1 MB to 1 GB) |
 | Hot days | `retention_hot_days` | `RETENTION_HOT_DAYS` | 3 to 3650 |
+| Workflow records | `max_workflow_records` | 10,000 | 100 to 100,000 |
 
 - The site's page has a Control Settings card. Each setting shows its value in effect and a badge: "Server default"
   or "Set for this site".
 - If a setting is not set, the site has the server default. A change of `RETENTION_HOT_DAYS` changes only the sites
   with no hot days set.
 - `RETENTION_DELETE_ROWS` is not a control setting. It applies to all sites.
-- An admin types a value in the box of a setting: the DB size limit in MB, the hot days as a number. An empty box is
-  the server default. "Use default", shown for a setting that is set, empties the box.
+- An admin types a value in the box of a setting: the DB size limit in MB, the hot days and the workflow records as
+  a number. An empty box is the server default. "Use default", shown for a setting that is set, empties the box.
 - Save asks for confirmation in the confirm dialog. Cancel changes nothing. Continue saves, and a toast says "The
   site's control settings are saved."
 - The dialog shows only the warnings of the values that change:
@@ -425,6 +426,8 @@ change them.
 | Lower DB size limit, under the site's DB size | The site is over its limit at once: its pages show a warning, control shows "Over limit", and its abuse score rises. Over 1.5 times the limit the server clears the details of its old device statuses. Over 3 times the limit the server limits its writes harder. Over 4 times the limit the server refuses the writes that add data. |
 | Lower DB size limit, not under the site's DB size | The site is over its limit sooner. The dialog shows the size at which writes are refused. |
 | Higher DB size limit | The site can use more of the server's disk. The dialog shows the size at which writes are refused. |
+| Fewer workflow records | Each workflow of the site keeps only its newest records, to the new number. The server deletes the older records, at most 100 each time the workflow moves. They are the oldest alarm history of an alarm that stays active for a long time. This cannot be undone. |
+| More workflow records | Each workflow of the site keeps more records, so the workflow DB grows. No record is deleted. Deleted records do not come back. |
 | No value in effect changes | "No value in effect changes." |
 
 - A value outside its bounds is refused (400), and nothing changes.
@@ -436,9 +439,13 @@ change them.
 - The JSON API:
   - `GET /sites/{id}` gives `control_settings` (each setting, `null` if not set) and `max_db_size_kb` (the limit in
     effect).
-  - `POST /sites/{id}/control-settings` with `max_db_size_kb` and `retention_hot_days` replaces the settings. A setting
-    that is `null` or not sent is not set. The answer is the site.
+  - `POST /sites/{id}/control-settings` with `max_db_size_kb`, `retention_hot_days` and `max_workflow_records`
+    replaces the settings. A setting that is `null` or not sent is not set. The answer is the site.
   - `POST /sites/{id}/control-settings/confirm` checks the same body and changes nothing.
+- Workflow records:
+  - Each workflow of the site keeps at most this number of its newest records. See "Alarms", retention.
+  - A new number applies from the next step of each workflow of the site.
+  - A workflow of a site with no row has the server default.
 - Hot days and the days that are read:
   - The server uses one start of the hot days for a site, both to delete rows and to read cold days.
   - If the hot days of a site become fewer, the older days are read from cold days at once, before their rows are
@@ -2332,9 +2339,17 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
 - A transition is kept for 90 days from when it started. Then the `TrimWorkflows` job deletes its record, as often as
   `UPKEEP_INTERVAL_IN_SECONDS`.
   - An open workflow is kept until it ends, for any number of days. Its machines are the state of the alarms.
-  - A workflow keeps at most its 10,000 newest records, also after it ends. Each step that moves it deletes the older
-    ones. Thus an alarm that repeats each 5 minutes and does not clear for 35 days has the transitions of its last
+  - A workflow keeps at most its 10,000 newest records, also after it ends. A control admin can set a different
+    number for one site, from 100 to 100,000 (the control setting `max_workflow_records`).
+  - After each step that moves a workflow, the server deletes its older records, at most 100 for each step. The
+    newest records are not deleted.
+  - With 10,000, an alarm that repeats each 5 minutes and does not clear for 35 days has the transitions of its last
     35 days. An alarm that repeats each 15 minutes has each transition of 90 days.
+  - If the control setting becomes lower, a workflow with more records loses 100 of the oldest at each step. If it
+    becomes higher, no record is deleted.
+  - If the delete of the older records fails, or the server cannot read the control setting, the step is kept and
+    the workflow continues. The server writes a warning to the log, with the workflow and the site. The next step
+    deletes the records.
   - The transitions are not packaged into cold days.
 - When a site is deleted, its workflows, with their machines and transitions, are deleted.
 - When an identity is deleted, its workflows, with their machines and transitions, are deleted. This includes the identity that a site
@@ -4245,8 +4260,9 @@ device statuses harder:
   - a bar and key of the largest tables with records, size and share, the rest as Other, as last measured.
 - The key names each table by the page that shows it, such as Glucose Readings or Device Status, not by its table name.
 - On a phone the key fits the window, with no sideways scroll.
-- A card, "Set by the server's operator", shows the site's control settings in effect: the DB size limit and the days
-  kept as records (the hot days). It has no box and no button.
+- A card, "Set by the server's operator", shows the site's control settings in effect: the DB size limit, the days
+  kept as records (the hot days), and the newest records kept of the alarm history while alarms stay active (the
+  workflow records). It has no box and no button.
 - No route of a site changes a control setting: not the site's settings, an identity's settings or the Nightscout API,
   whatever names a request sends.
 - It has no button to package the site. The server packages each site before its backup, and an admin of the
@@ -4254,7 +4270,7 @@ device statuses harder:
 - "Download Data" downloads `<site>-<date>.zip`, with a DB snapshot `<site>-<date>.sqlite`.
 - A site has only a few downloads a minute.
 - The JSON API gives the same storage, in `result`:
-  - `GET /usage`: `size_kb`, `limit_kb`, `retention_hot_days` and `tables`.
+  - `GET /usage`: `size_kb`, `limit_kb`, `retention_hot_days`, `max_workflow_records` and `tables`.
   - Each table has `name`, `bytes` and `records`, the largest first, as last measured.
   - If the server cannot measure the tables, `tables` is empty.
   - `GET /usage/download`: the zip of Download Data.

@@ -9,6 +9,7 @@ ASSERT_VISIBLE #site--usage--control-settings >> text=Set by the server's operat
 ASSERT_VISIBLE #site--usage--control-settings >> text=The site cannot change them.
 ASSERT_VISIBLE #site--usage--limit >> text="20.0 MB"
 ASSERT_VISIBLE #site--usage--hot-days >> text="31 days"
+ASSERT_VISIBLE #site--usage--workflow-records >> text="10,000 records"
 ASSERT_COUNT #site--usage--control-settings input 0
 ASSERT_COUNT #site--usage--control-settings button 0
 SCREENSHOT site_usage_defaults
@@ -29,7 +30,12 @@ ASSERT_VISIBLE #control--site--hot-days--value >> text="31 days"
 ASSERT_VISIBLE #control--site--hot-days--default >> text=Server default
 ASSERT_VISIBLE #control--site--max-db-size--input[placeholder="20"]
 ASSERT_VISIBLE #control--site--hot-days--input[placeholder="31"]
+ASSERT_VISIBLE #control--site--workflow-records >> text=How many of its newest records each workflow of the site keeps. The alarm history is in them.
+ASSERT_VISIBLE #control--site--workflow-records--value >> text="10,000 records"
+ASSERT_VISIBLE #control--site--workflow-records--default >> text=Server default
+ASSERT_VISIBLE #control--site--workflow-records--input[placeholder="10000"]
 ASSERT_NOT_VISIBLE #control--site--hot-days--clear
+ASSERT_NOT_VISIBLE #control--site--workflow-records--clear
 SCREENSHOT control_settings
 
 // A value outside its bounds is not sent by the browser
@@ -37,6 +43,13 @@ INPUT #control--site--hot-days--input 2
 CLICK #control--site--control-settings--save
 ASSERT_VISIBLE #control--site--hot-days--input:invalid
 ASSERT_NOT_VISIBLE #confirm--message
+INPUT #control--site--hot-days--input 7
+INPUT #control--site--workflow-records--input 99
+CLICK #control--site--control-settings--save
+ASSERT_VISIBLE #control--site--workflow-records--input:invalid
+ASSERT_NOT_VISIBLE #confirm--message
+// The default, typed, changes no value in effect
+INPUT #control--site--workflow-records--input 10000
 
 // Fewer hot days and a higher limit: Save asks first, and warns of what each does. Cancel changes nothing.
 INPUT #control--site--hot-days--input 7
@@ -47,6 +60,7 @@ ASSERT_VISIBLE #confirm--message >> text=Hot days: 31 to 7. Unless RETENTION_DEL
 ASSERT_VISIBLE #confirm--message >> text=DB size limit: 20.0 MB to 40.0 MB. The site can use more of the server's disk: up to 160.0 MB before the server refuses its writes.
 ASSERT_NOT_VISIBLE #confirm--message >> text=The site keeps more records
 ASSERT_NOT_VISIBLE #confirm--message >> text=over its limit
+ASSERT_NOT_VISIBLE #confirm--message >> text=Workflow records
 SCREENSHOT control_settings_confirm_fewer_days
 CLICK #confirm--cancel
 ASSERT_NOT_VISIBLE #confirm--message
@@ -55,13 +69,20 @@ GOTO {{ .control_url }}/sites/{{ .create_new_site.site_subdomain }}
 ASSERT_VISIBLE #control--site--hot-days--value >> text="31 days"
 ASSERT_VISIBLE #control--site--max-db-size--value >> text="20.0 MB"
 
-// Continue sets them: each is now set for this site
+// Continue sets them: each is now set for this site. Fewer workflow records are asked about too: the oldest alarm
+// history is deleted, and that cannot be undone.
 INPUT #control--site--hot-days--input 7
 INPUT #control--site--max-db-size--input 40
+INPUT #control--site--workflow-records--input 500
 CLICK #control--site--control-settings--save
 ASSERT_VISIBLE #confirm--message >> text=Hot days: 31 to 7.
+ASSERT_VISIBLE #confirm--message >> text=Workflow records: 10,000 to 500. Each workflow of this site keeps only its 500 newest records. The server deletes the older records, at most 100 each time the workflow moves. They are the oldest alarm history of an alarm that stays active for a long time. This cannot be undone: a higher number later does not bring them back.
+SCREENSHOT control_settings_confirm_fewer_records
 CLICK #confirm--ok
 ASSERT_TEXT_VISIBLE The site's control settings are saved.
+ASSERT_VISIBLE #control--site--workflow-records--value >> text="500 records"
+ASSERT_VISIBLE #control--site--workflow-records--set >> text=Set for this site
+ASSERT_VISIBLE #control--site--workflow-records--input[value="500"]
 ASSERT_VISIBLE #control--site--hot-days--value >> text="7 days"
 ASSERT_VISIBLE #control--site--hot-days--set >> text=Set for this site
 ASSERT_VISIBLE #control--site--max-db-size--value >> text="40.0 MB"
@@ -78,6 +99,7 @@ GOTO {{ .site_url }}/usage
 ASSERT_STATUS 200
 ASSERT_VISIBLE #site--usage--limit >> text="40.0 MB"
 ASSERT_VISIBLE #site--usage--hot-days >> text="7 days"
+ASSERT_VISIBLE #site--usage--workflow-records >> text="500 records"
 ASSERT_VISIBLE #site--usage--db-limit >> text=of its 40.00 MB limit
 SCREENSHOT site_usage_set
 // The data pages say that only the last 7 days are listed
@@ -85,13 +107,16 @@ GOTO {{ .site_url }}/data/glucose
 ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE 7 days
 
-// More hot days, and a lower limit that the site's small DB is still under: the warnings are of those changes. (The
+// More hot days, more workflow records, and a lower limit that the site's small DB is still under: the warnings are of those changes. (The
 // warning of a limit under the site's size is in TestControlAdminSetsASitesControlSettings.)
 GOTO {{ .control_url }}/sites/{{ .create_new_site.site_subdomain }}
 ASSERT_STATUS 200
 INPUT #control--site--hot-days--input 14
 INPUT #control--site--max-db-size--input 1
+INPUT #control--site--workflow-records--input 20000
 CLICK #control--site--control-settings--save
+ASSERT_VISIBLE #confirm--message >> text=Workflow records: 500 to 20,000. Each workflow of this site keeps more records, so the server's workflow DB grows. No record is deleted, and records already deleted do not come back.
+ASSERT_NOT_VISIBLE #confirm--message >> text=cannot be undone
 ASSERT_VISIBLE #confirm--message >> text=Hot days: 7 to 14. The site keeps more records, so its DB grows. Days whose records are already deleted stay cold days.
 ASSERT_VISIBLE #confirm--message >> text=DB size limit: 40.0 MB to 1.0 MB. The site is over its limit sooner. Over 4 times the limit (4.0 MB) the server refuses the writes that add data.
 ASSERT_NOT_VISIBLE #confirm--message >> text=deletes this site's records
@@ -101,6 +126,7 @@ CLICK #confirm--ok
 ASSERT_TEXT_VISIBLE The site's control settings are saved.
 ASSERT_VISIBLE #control--site--hot-days--value >> text="14 days"
 ASSERT_VISIBLE #control--site--max-db-size--value >> text="1.0 MB"
+ASSERT_VISIBLE #control--site--workflow-records--value >> text="20,000 records"
 ASSERT_NOT_VISIBLE #control--site--over-limit
 
 // Use default empties a box. Saved, the site has the server's defaults again.
@@ -108,7 +134,9 @@ GOTO {{ .control_url }}/sites/{{ .create_new_site.site_subdomain }}
 ASSERT_STATUS 200
 CLICK #control--site--hot-days--clear
 CLICK #control--site--max-db-size--clear
+CLICK #control--site--workflow-records--clear
 CLICK #control--site--control-settings--save
+ASSERT_VISIBLE #confirm--message >> text=Workflow records: 20,000 to 10,000.
 ASSERT_VISIBLE #confirm--message >> text=Hot days: 14 to 31.
 ASSERT_VISIBLE #confirm--message >> text=DB size limit: 1.0 MB to 20.0 MB.
 CLICK #confirm--ok
@@ -117,6 +145,8 @@ ASSERT_VISIBLE #control--site--hot-days--value >> text="31 days"
 ASSERT_VISIBLE #control--site--hot-days--default
 ASSERT_VISIBLE #control--site--max-db-size--value >> text="20.0 MB"
 ASSERT_VISIBLE #control--site--max-db-size--default
+ASSERT_VISIBLE #control--site--workflow-records--value >> text="10,000 records"
+ASSERT_VISIBLE #control--site--workflow-records--default
 // Saving what is in effect says that nothing changes
 CLICK #control--site--control-settings--save
 ASSERT_VISIBLE #confirm--message >> text=No value in effect changes.
@@ -132,6 +162,6 @@ SCREENSHOT control_settings_phone
 WINDOW 390x1600
 GOTO {{ .site_url }}/usage
 ASSERT_STATUS 200
-ASSERT_VISIBLE #site--usage--hot-days
+ASSERT_VISIBLE #site--usage--workflow-records
 ASSERT_FITS
 SCREENSHOT site_usage_phone
