@@ -338,6 +338,14 @@ A Nightscout client shows one alarm. Thus, when an urgent alarm clears and the a
 - A record is kept for 90 days from when it occurred. Then the `TrimWorkflows` job deletes it. A workflow that ended
   is deleted 90 days after it ended.
 - An open workflow is not deleted, because its context is the state of its machines.
+- A workflow keeps at most its 10,000 newest records (`db.MaxWorkflowRecords`). Each step that moves it deletes the
+  older records.
+
+| Alarm that does not clear | Records each day | Its transitions that the pages show |
+| --- | --- | --- |
+| Repeats each 15 minutes or more | 96 or fewer | Each one of 90 days |
+| Repeats each 5 minutes (`urgent_low`, `urgent_high`) | 288 | Those of its last 35 days |
+| Its check changes each minute | 1440 | Those of its last 7 days |
 - The transitions are not packaged into cold days.
 - When a site is deleted, its workflows are deleted.
 - When an identity is deleted, its workflows are deleted. This includes the identity that a site recovery removes

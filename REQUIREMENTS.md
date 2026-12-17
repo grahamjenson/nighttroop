@@ -2349,6 +2349,9 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
 - A transition is kept for 90 days from when it started. Then the `TrimWorkflows` job deletes its record, as often as
   `UPKEEP_INTERVAL_IN_SECONDS`.
   - An open workflow is kept until it ends, for any number of days. Its machines are the state of the alarms.
+  - A workflow keeps at most its 10,000 newest records, also after it ends. Each step that moves it deletes the older
+    ones. Thus an alarm that repeats each 5 minutes and does not clear for 35 days has the transitions of its last
+    35 days. An alarm that repeats each 15 minutes has each transition of 90 days.
   - The transitions are not packaged into cold days.
 - When a site is deleted, its workflows, with their machines and transitions, are deleted.
 - When an identity is deleted, its workflows, with their machines and transitions, are deleted. This includes the identity that a site

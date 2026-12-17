@@ -63,6 +63,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.deleteWorkflowEventsStmt, err = db.PrepareContext(ctx, deleteWorkflowEvents); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteWorkflowEvents: %w", err)
 	}
+	if q.deleteWorkflowRecordsUpToStmt, err = db.PrepareContext(ctx, deleteWorkflowRecordsUpTo); err != nil {
+		return nil, fmt.Errorf("error preparing query DeleteWorkflowRecordsUpTo: %w", err)
+	}
 	if q.dueWorkflowEffectsStmt, err = db.PrepareContext(ctx, dueWorkflowEffects); err != nil {
 		return nil, fmt.Errorf("error preparing query DueWorkflowEffects: %w", err)
 	}
@@ -203,6 +206,11 @@ func (q *Queries) Close() error {
 	if q.deleteWorkflowEventsStmt != nil {
 		if cerr := q.deleteWorkflowEventsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing deleteWorkflowEventsStmt: %w", cerr)
+		}
+	}
+	if q.deleteWorkflowRecordsUpToStmt != nil {
+		if cerr := q.deleteWorkflowRecordsUpToStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing deleteWorkflowRecordsUpToStmt: %w", cerr)
 		}
 	}
 	if q.dueWorkflowEffectsStmt != nil {
@@ -377,6 +385,7 @@ type Queries struct {
 	deleteSiteWorkflowsStmt         *sql.Stmt
 	deleteWorkflowEventStmt         *sql.Stmt
 	deleteWorkflowEventsStmt        *sql.Stmt
+	deleteWorkflowRecordsUpToStmt   *sql.Stmt
 	dueWorkflowEffectsStmt          *sql.Stmt
 	dueWorkflowsByEventStmt         *sql.Stmt
 	dueWorkflowsByWakeStmt          *sql.Stmt
@@ -420,6 +429,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		deleteSiteWorkflowsStmt:         q.deleteSiteWorkflowsStmt,
 		deleteWorkflowEventStmt:         q.deleteWorkflowEventStmt,
 		deleteWorkflowEventsStmt:        q.deleteWorkflowEventsStmt,
+		deleteWorkflowRecordsUpToStmt:   q.deleteWorkflowRecordsUpToStmt,
 		dueWorkflowEffectsStmt:          q.dueWorkflowEffectsStmt,
 		dueWorkflowsByEventStmt:         q.dueWorkflowsByEventStmt,
 		dueWorkflowsByWakeStmt:          q.dueWorkflowsByWakeStmt,
