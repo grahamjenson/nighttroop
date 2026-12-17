@@ -136,7 +136,7 @@ func (r *rig) credential() {
 // pushed are the alarm transitions of the rig's time that were pushed, all the first identity's, as "alarm
 // push_notification_json"
 func (r *rig) pushed() []string {
-	rows, err := db.AlarmTransitions(r.t.Context(), r.alarms, r.site, r.now.UnixMilli(), r.now.UnixMilli()+1, nil, 100)
+	rows, err := r.alarms.AlarmTransitions(r.t.Context(), r.site, r.now.UnixMilli(), r.now.UnixMilli()+1, nil, 100)
 	require.NoError(r.t, err)
 	var all []string
 	for _, row := range rows {
@@ -296,7 +296,8 @@ func TestAFailingPushServiceDoesNotFailTheCheck(t *testing.T) {
 	apple.status, apple.hold = http.StatusOK, make(chan struct{})
 	r.now = r.now.Add(5 * time.Minute)
 	require.NoError(t, r.checker.Check(context.Background(), true))
-	require.Len(t, apple.sent(), 3, "the check ended before its push was answered")
+	require.NoError(t, r.alarms.WorkflowRunner.Run(context.Background(), r.now.UnixMilli()))
+	require.Len(t, apple.sent(), 3, "the repeat's step ended before its push was answered")
 	close(apple.hold)
 	r.checker.pushing.Wait()
 	require.Len(t, apple.sent(), 4)

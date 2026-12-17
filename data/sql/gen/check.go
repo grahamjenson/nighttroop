@@ -16,7 +16,6 @@ import (
 	"strings"
 
 	_ "modernc.org/sqlite"
-	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/gen"
 	"nighttroop.t1d.nz/data/sql/jobsdb"
@@ -58,11 +57,6 @@ func main() {
 		log.Fatalf("%sfailed to create logs DB: %v %s", topwrapper, err, bottomwrapper)
 	}
 
-	alarmsDB, err := alarmsdb.NewDB(ctx, &config)
-	if err != nil {
-		log.Fatalf("%sfailed to create alarms DB: %v %s", topwrapper, err, bottomwrapper)
-	}
-
 	liveDB, err := livedb.NewDB(ctx, &config)
 	if err != nil {
 		log.Fatalf("%sfailed to create live DB: %v %s", topwrapper, err, bottomwrapper)
@@ -97,9 +91,6 @@ func main() {
 	if err := executeAllQueries(ctx, logsDB.Queries); err != nil {
 		log.Fatalf("%sfailed to create logs DB: %v %s", topwrapper, err, bottomwrapper)
 	}
-	if err := executeAllQueries(ctx, alarmsDB.Queries); err != nil {
-		log.Fatalf("%sfailed to create alarms DB: %v %s", topwrapper, err, bottomwrapper)
-	}
 	if err := executeAllQueries(ctx, liveDB.Queries); err != nil {
 		log.Fatalf("%sfailed to create live DB: %v %s", topwrapper, err, bottomwrapper)
 	}
@@ -113,7 +104,7 @@ func main() {
 	for _, dbi := range []interface {
 		Name() string
 		GetRawDB() *sql.DB
-	}{siteDB, controlDB, jobsDB, logsDB, alarmsDB, liveDB, workflowDB} {
+	}{siteDB, controlDB, jobsDB, logsDB, liveDB, workflowDB} {
 		if err := assertAllTablesStrict(dbi.GetRawDB()); err != nil {
 			log.Fatalf("%s%s DB: %v %s", topwrapper, dbi.Name(), err, bottomwrapper)
 		}
@@ -139,10 +130,6 @@ func main() {
 
 	if err := checkMigrateDownDB(logsDB); err != nil {
 		log.Fatalf("%scheck migrate down logs DB failed: %v %s", topwrapper, err, bottomwrapper)
-	}
-
-	if err := checkMigrateDownDB(alarmsDB); err != nil {
-		log.Fatalf("%scheck migrate down alarms DB failed: %v %s", topwrapper, err, bottomwrapper)
 	}
 
 	if err := checkMigrateDownDB(liveDB); err != nil {
@@ -171,7 +158,6 @@ func main() {
 		{"control", controldb.Migrations, controldb.OpenSqliteDB},
 		{"jobs", jobsdb.Migrations, jobsdb.OpenSqliteDB},
 		{"logs", logsdb.Migrations, logsdb.OpenSqliteDB},
-		{"alarms", alarmsdb.Migrations, alarmsdb.OpenSqliteDB},
 		{"live", livedb.Migrations, livedb.OpenSqliteDB},
 		{"workflow", workflowdb.Migrations, workflowdb.OpenSqliteDB},
 	} {

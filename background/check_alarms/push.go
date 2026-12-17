@@ -3,7 +3,6 @@ package check_alarms
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"slices"
@@ -12,7 +11,6 @@ import (
 	"time"
 
 	"nighttroop.t1d.nz/data/db"
-	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/server/components/site_templ"
 	"nighttroop.t1d.nz/utils/alarms"
@@ -67,6 +65,52 @@ func (c *Checker) turn(key any) (wait func(), done func()) {
 		}
 		close(mine)
 	}
+}
+
+// errStopping is a push that is not sent as the checker stopped: the runner sends it again, at the next start
+var errStopping = errors.New("the alarm checker stopped, so the push is sent at the next start")
+
+// sendPush is the sender of the alarming workflow's push effect: it says the identity's units and the site's newest
+// reading, starts the push (push), and is the push's notification and collapse ID, which the push records what it sent
+// on once it is done. The people of a check are those it read, and a push of a wait that ended reads them. An identity
+// that is disabled or gone, or that turned its alarm pushes off, is not pushed.
+func (c *Checker) sendPush(ctx context.Context, e db.WorkflowEffect) (any, error) {
+	p, err := db.AlarmPushOf(e)
+	if err != nil {
+		return nil, err
+	}
+	people, ok := ctx.Value(peopleKey{}).(map[int64]person)
+	if !ok {
+		if people, err = c.sitePeople(ctx, e.Of.SiteID); err != nil {
+			return nil, err
+		}
+	}
+	person, enabled := people[p.IdentityID]
+	if !enabled || !person.push {
+		return p.PushNotification, nil
+	}
+	person.says(&p)
+	if !c.send(ctx, e.Of.SiteID, []db.AlarmPush{p}) {
+		return nil, errStopping
+	}
+	return p.PushNotification, nil
+}
+
+// sitePeople are the people of a site at now, as a check reads them: none, if the site is not live
+func (c *Checker) sitePeople(ctx context.Context, siteID string) (map[int64]person, error) {
+	siteDB, site, err := c.controlDB.GetSite(ctx, siteID)
+	if err == db.ErrSiteNotFound { //nolint:errorlint
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	identities, err := c.controlDB.Queries.AllSiteIdentities(ctx, controldb.AllSiteIdentitiesParams{SiteID: siteID})
+	if err != nil {
+		return nil, err
+	}
+	// An identity whose rules cannot be asked is not one of the people, so it is not pushed, as a check does not step it
+	people, _, _ := c.people(ctx, siteDB, site, identities, c.now().UnixMilli())
+	return people, nil
 }
 
 // push sends a site's committed pushes to their identities' devices, after the check and apart from it, so a slow or
@@ -177,7 +221,7 @@ func (c *Checker) pushAlarm(ctx context.Context, sending chan struct{}, siteID s
 		if len(p.Sends) == 0 && p.NoPhone == "" {
 			return
 		}
-		if err := db.RecordPush(ctx, c.controlDB.Alarms.Queries, siteID, p, c.now().UnixMilli()); err != nil {
+		if err := c.controlDB.RecordPush(ctx, p); err != nil {
 			slog.WarnContext(ctx, "A site's alarm push is not recorded", "error", err)
 		}
 	})
@@ -215,11 +259,7 @@ func (c *Checker) reachedNoPhone(ctx context.Context, siteID string, p *db.Alarm
 		return
 	}
 	p.NoPhone, p.NotAll = cmp.Or(failed, none), ""
-	alarm, last := string(p.Notification.Type), db.PushNotification{}
-	if row, err := c.controlDB.Alarms.Queries.LastAlarmPushNoPhone(ctx, alarmsdb.LastAlarmPushNoPhoneParams{SiteID: siteID, IdentityID: p.IdentityID,
-		Since: p.ActiveSince, At: p.Notification.At, CollapseID: p.CollapseID}); err == nil && row != nil {
-		_ = json.Unmarshal([]byte(*row), &last)
-	}
+	alarm, last := string(p.Notification.Type), c.controlDB.LastPushNoPhone(ctx, *p)
 	if last.NoPhone == p.NoPhone {
 		return
 	}

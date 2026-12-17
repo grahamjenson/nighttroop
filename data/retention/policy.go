@@ -1,6 +1,6 @@
 // Package retention is how a site's old data becomes small without the person losing what they look back for. See
 // docs/retention.md. Glucose, events, treatments and device statuses are packaged (packageDays in data/db/package.go).
-// The alarm machines are not in the site DB, but in the alarms DB, which keeps each transition 90 days (docs/alarms.md).
+// The alarm machines are not in the site DB, but in the workflow DB, which keeps each transition 90 days (docs/alarms.md).
 //
 // A site's data is in two forms. Hot rows are what the tables hold: one row a record, indexed, as the apps sent it,
 // for the days the apps and pages read row by row. A cold day is everything of one kind for one UTC day in one row

@@ -6,7 +6,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/db"
-	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/consts"
@@ -67,18 +66,15 @@ func TestRecoverSiteAdmin(t *testing.T) {
 	_, err = controlDB.CreateSiteIdentity(ctx, q, siteID, consts.FIRST_ADMIN_NAME, consts.IdentityRoleUserReadOnly, nil)
 	require.NoError(t, err)
 	impostor := admin()
-	require.NoError(t, controlDB.WriteAlarms(ctx, func(aq *alarmsdb.Queries) error {
-		_, err := db.SnoozeAlarms(ctx, aq, siteID, impostor.ID, []alarms.Type{alarms.UrgentLow}, 0, 1000, alarms.BySite)
-		return err
-	}))
+	require.NoError(t, controlDB.SnoozeAlarms(ctx, siteID, impostor.ID, []alarms.Type{alarms.UrgentLow}, 0, 1000, alarms.BySite, false))
 	_, err = controlDB.RecoverSiteAdmin(ctx, siteID, again.BackupKey)
 	require.NoError(t, err)
 	require.Equal(t, string(consts.IdentityRoleAdmin), string(admin().Role))
 	// The identity removed has its alarms, snoozes and their transitions removed too
-	snoozes, err := controlDB.Alarms.Queries.IdentitySnoozes(ctx, alarmsdb.IdentitySnoozesParams{SiteID: siteID, IdentityID: impostor.ID})
+	snoozes, err := controlDB.IdentityAlarms(ctx, siteID, impostor.ID, true, 0)
 	require.NoError(t, err)
 	require.Empty(t, snoozes)
-	transitions, err := db.SnoozeTransitions(ctx, controlDB.Alarms.Queries, siteID, 0, 2000, &impostor.ID, 10)
+	transitions, err := controlDB.SnoozeTransitions(ctx, siteID, 0, 2000, &impostor.ID, 10)
 	require.NoError(t, err)
 	require.Empty(t, transitions)
 	identity, err = q.GetSiteIdentity(ctx, controldb.GetSiteIdentityParams{SiteID: siteID, Name: "other"})
