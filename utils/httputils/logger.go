@@ -141,7 +141,7 @@ func NewLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 				}
 				level := slog.LevelInfo
 				switch {
-				case status >= http.StatusInternalServerError:
+				case isServerError(status):
 					level = slog.LevelError
 				case status >= http.StatusBadRequest:
 					level = slog.LevelWarn

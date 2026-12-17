@@ -22,6 +22,11 @@ func cached(db *DB, query string) *sql.Stmt {
 // A site's queries are each prepared the first time it runs one, then reused, in and out of a transaction, so SQLite
 // does not parse them again, while preparing all of them at open kept about 3.5MB of memory for each site
 func TestSiteQueriesArePreparedOnFirstUse(t *testing.T) {
+	// A prepare takes more than the 20 ms a transaction waits for it on a machine that is busy, or with the race
+	// detector, and the query then runs unprepared, which this test does not expect
+	wait := prepareInTxWait
+	prepareInTxWait = 10 * time.Second
+	t.Cleanup(func() { prepareInTxWait = wait })
 	for _, mode := range []consts.ServerMode{consts.Test, consts.Development} { // in memory, then in a file
 		t.Run(string(mode), func(t *testing.T) {
 			ctx := t.Context()

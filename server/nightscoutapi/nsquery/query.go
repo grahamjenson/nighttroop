@@ -1,6 +1,6 @@
 package nsquery
 
-import "encoding/json"
+import "reflect"
 
 // Because we cant support all mongo queries and filters
 // Nighttroop is just going to enumerate and translate all queries into a limited set of supported queries
@@ -104,6 +104,6 @@ type Query struct {
 func (q Query) DatesOnly() bool {
 	q.DateGTE, q.DateGT, q.DateEQ, q.DateLTE, q.DateLT, q.IncludeDeleted = nil, nil, nil, nil, nil, false
 	q.Limit, q.Skip, q.CountGiven, q.CountAsked, q.HasFilters, q.SortOrder, q.Fields, q.Envelope = 0, 0, false, 0, false, nil, nil, nil
-	others, err := json.Marshal(q)
-	return err == nil && string(others) == "{}"
+	// Every search of the entries and treatments asks, so the query is read as it is, with nothing encoded
+	return reflect.ValueOf(&q).Elem().IsZero()
 }

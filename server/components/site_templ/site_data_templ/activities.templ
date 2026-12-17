@@ -99,6 +99,7 @@ templ ActivityModal(activity *sitemodels.SiteActivity) {
 
 templ ActivityCreated(activity *sitemodels.SiteActivity) {
 	@activityRow(activity)
+	@totalsChanged("site--activity", "site.data.activities.noun")
 }
 
 // ActivityUpdated replaces the activity's row, closes its details and shows a toast
@@ -106,8 +107,10 @@ templ ActivityUpdated(activity *sitemodels.SiteActivity) {
 	@activityRow(activity)
 	@modal.CloseOOB()
 	@successtoast.OOB(i18n.T(ctx, "site.data.activities.updated"))
+	@totalsChanged("site--activity", "site.data.activities.noun")
 }
 
 templ ActivityDeleted() {
 	@successtoast.Toast(i18n.T(ctx, "site.data.activities.deleted"))
+	@totalsChanged("site--activity", "site.data.activities.noun")
 }

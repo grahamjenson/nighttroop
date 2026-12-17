@@ -166,6 +166,7 @@ templ FoodIntakeModal(foodIntake *sitemodels.SiteFoodIntake) {
 
 templ FoodIntakeCreated(foodIntake *sitemodels.SiteFoodIntake) {
 	@foodIntakeRow(foodIntake)
+	@totalsChanged("site--food", "site.data.food_intakes.noun")
 }
 
 // FoodIntakeUpdated replaces the food intake's row, closes its details and shows a toast
@@ -173,8 +174,10 @@ templ FoodIntakeUpdated(foodIntake *sitemodels.SiteFoodIntake) {
 	@foodIntakeRow(foodIntake)
 	@modal.CloseOOB()
 	@successtoast.OOB(i18n.T(ctx, "site.data.food_intakes.updated"))
+	@totalsChanged("site--food", "site.data.food_intakes.noun")
 }
 
 templ FoodIntakeDeleted() {
 	@successtoast.Toast(i18n.T(ctx, "site.data.food_intakes.deleted"))
+	@totalsChanged("site--food", "site.data.food_intakes.noun")
 }

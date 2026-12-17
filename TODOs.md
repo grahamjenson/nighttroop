@@ -216,9 +216,11 @@
        Disable it, then archive it, by a wait of the site workflow, if a control admin wants that
     1. P5: A site that is unavailable (its DB is missing or does not open) is kept in memory, not in the site workflow,
        and its restores are tried by `KeepRestoringUnavailableSites`
-    1. P2: An open workflow keeps each record of 90 days. An alarm that is always active made 1440 records a day of
-       907 bytes, which is 118 MB in 90 days for one identity. Send its `check` event only when it differs from the
-       last, then keep only the newest records of each open workflow that `workflow.Explain` needs
+    1. P3: A workflow keeps its 10,000 newest records (`db.MaxWorkflowRecords`), about 15 MB of an alarming workflow,
+       but an identity has no limit of records: an alarm that starts and clears each minute makes a new workflow each
+       time, about 2000 records a day, 190,000 of 90 days. Its effects have no limit of their own either: an urgent alarm
+       that does not clear keeps 576 a day (`push`, `notify`), 51,840 of 90 days, about 16 MB. Hold a clear for some
+       minutes (see Alarms), and keep only the newest effects of a workflow that the pages read
     1. P4: A wait that ends in a task that returns an error or panics fails at each run, with an error log each 5
        seconds, as there is no event to delete. Its workflow stops no other. Only a step that the DB limits refuse
        ends its workflow. A deploy can correct a task, so try such a step less often, not each run
@@ -229,6 +231,11 @@
     1. P3: An effect has no lease in the DB: only locks in memory stop two runs from sending it at one time, so two
        machines send each effect two times. Today's deploy is one machine. Add a lease before a second machine runs
        the `RunWorkflows` job
+    1. P3: `/ready` shows a workflow runner that is late and workflows that are stuck (`workflows`), but nothing
+       pages a person, and no control page and no metric shows them: add a banner of the control site and a gauge
+       (`utils/metrics`), and page when the runner is late
+    1. P5: An effect that expired and whose kind is not added to the runner is not parked, and is in no count of
+       `/ready`
     1. P4: The runner sends the effects of 32 workflows at a time with no share for each site: one site with many
        workflows whose senders do not answer takes the places of the others for 20 seconds
     1. P4: A sender that does not return when its context ends holds its place and its workflow's lock: the runner
@@ -237,6 +244,11 @@
 1. Tests:
     1. P4: A browser test cannot check a text with a time of day in it that is not now, as the end of an alarm's
        snooze 30 minutes on: `{{ now }}` takes no minutes to add, so a test checks only the words before the time
+    1. P3: The push tests of `background/check_alarms` (`push_test.go`, `push_retry_test.go`,
+       `push_no_phone_test.go`) fail on a busy machine: a push that Apple was sent is not yet in the alarm's
+       transitions, or a repeat is recorded two times. 8 copies of the package's tests at one time failed 30 of about
+       400 runs of them, and `TestAnAlarmIsPushedAsItStartsRepeatsAndClears` failed one time in a `go test ./...`
+       beside another. Find what the rig's `check` does not wait for, or if the runner sends an effect two times
 
 
 1. Push notifications (the control DB's `push_credentials` and `push_registrations`):

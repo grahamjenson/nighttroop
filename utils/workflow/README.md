@@ -111,6 +111,11 @@ A step runs on a copy of the snapshot that JSON gives back. Thus a step uses onl
 a different record, `Replay` returns an error. Then give the workflow a new `version`. `Replay` also returns an
 error for a record of a different version. Replay that record with the machine of its version.
 
+- `Replay` starts from the snapshot before the first record that you give it. Tests use it. The server does not.
+- The workflow DB keeps no snapshot before a record. Thus you can replay the records of the DB only from the start.
+- If the oldest record of a workflow in the DB does not have `seq` 1, the DB deleted its first records. Do not
+  replay those records from the start: `Replay` returns an error at the first record, or gives a wrong snapshot.
+
 ## The workflow DB
 
 `data/db/workflows.go` keeps workflows in the workflow DB (`data/sql/workflowdb`).
@@ -139,6 +144,18 @@ error for a record of a different version. Replay that record with the machine o
   thing starts a new workflow.
 - The DB deletes a workflow that ended, with its records, 90 days later.
 - The DB deletes a record, and an effect, 90 days after it occurred, also if its workflow is open.
+
+### The records that a workflow keeps
+
+- A step that moves the workflow writes one record. A step that does not move it writes no record.
+- A workflow keeps its 10,000 newest records (`MaxWorkflowRecords`). The step that writes a record deletes the
+  record that is 10,000 steps older, in the same transaction.
+- This is also true for a workflow that ended: it keeps the 10,000 records before its end, for 90 days.
+- If a workflow has more records than that, each step deletes at most 100 of the oldest.
+- No step reads a record. The state and the context are in the row of the workflow.
+- The pages read the records: the alarm transitions of 90 days are in the records of the alarming workflows
+  ([docs/alarms.md](../../docs/alarms.md#retention)). `Explain` tells a person why a workflow made a move.
+- If a page must show more of a workflow than its 10,000 newest records, keep that in the context.
 - `DueWorkflowEffects` gives the effects to send. It does not give an effect after its `expires_at`.
 
 ## The runner
@@ -168,6 +185,26 @@ error for a record of a different version. Replay that record with the machine o
 - The effects of a workflow that ended are sent too. Their events are not kept.
 - `RunWorkflow` runs one workflow, and returns the error of each effect that failed. A request uses it to wait for
   what it asked, as an archive.
+
+### What is late
+
+When a run ends, the runner counts what is late (`data/db/workflow_health.go`). `WorkflowRunner.Health` gives the
+counts of the last run, and `GET /ready` shows them.
+
+| Count | What it counts | Late after |
+| --- | --- | --- |
+| `Workflows` | Open workflows whose wait ended, or with an event that is not read | 5 minutes (`WorkflowLate`) |
+| `Effects` | Effects not sent, not parked and not expired, whatever their next try | 1 hour after their step (`EffectLate`) |
+| `Failed` | Effects that are parked: given up or expired, from the last 24 hours (`EffectFailedFor`) | At once |
+
+- `RanAt` is the time that the last run ended. A run with workflows that failed ends. A run that the DB refuses
+  does not end.
+- The status is `late` if no run ended for 5 minutes. Else it is `stuck` if `Workflows` or `Effects` is not 0. Else
+  it is `ok`.
+- Each count is at most 1000. The one query (`CountLateWorkflows`) reads at most 1000 rows of each of 3 indexes.
+- `Workflows` reads the 1000 oldest events that are not read. `Effects` reads the 1000 effects to send next. `Failed`
+  reads the 1000 newest effects that are parked.
+- When the first workflow or effect becomes late, the runner logs the error `Workflows are stuck` one time.
 
 ### How the runner sends effects
 

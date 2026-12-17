@@ -49,6 +49,14 @@ const (
 	maxRefusedReason  = 512
 )
 
+// MaxWorkflowRecords is how many records a workflow keeps, the newest, so one that stays open and moves each minute
+// keeps 7 days of them, not the 129600 of 90 days. The records are the alarm history that the pages read for 90 days
+// (AlarmTransitions), so it is more than any alarm writes in that time but an urgent one that repeats each 5 minutes
+// and does not clear for 35 days: an alarm that repeats each 15 minutes writes 8640. A record of an alarm is about
+// 1 KB, so a workflow keeps about 15 MB of them. No step reads a record, and a replay of them (workflow.Replay) needs
+// the snapshot from before the oldest, which is only the start of a workflow that still has each record.
+const MaxWorkflowRecords = 10_000
+
 // StartWorkflow starts a workflow of a thing with its context, at a time, and is its ID
 func StartWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], of WorkflowOf, c C, at int64) (string, error) {
 	var id string
@@ -269,7 +277,8 @@ func commitStep[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machi
 	return err
 }
 
-// keepStep adds a step's record, and each effect it sent, to send now
+// keepStep adds a step's record, and each effect it sent, to send now, and deletes the records older than the
+// MaxWorkflowRecords newest, at most 100 of them
 func keepStep(ctx context.Context, q *workflowdb.Queries, id string, seq int64, rec workflow.Record) error {
 	recordJSON, err := json.Marshal(rec)
 	if err != nil {
@@ -278,6 +287,11 @@ func keepStep(ctx context.Context, q *workflowdb.Queries, id string, seq int64, 
 	if err := q.CreateWorkflowRecord(ctx, workflowdb.CreateWorkflowRecordParams{WorkflowID: id, Seq: seq, FromState: rec.From,
 		ToState: rec.To, RecordJson: string(recordJSON), OccurredAt: rec.Input.At}); err != nil {
 		return err
+	}
+	if seq > MaxWorkflowRecords { // by the records' key, in the step's own transaction, so it is no other write to wait for
+		if _, err := q.DeleteWorkflowRecordsUpTo(ctx, workflowdb.DeleteWorkflowRecordsUpToParams{WorkflowID: id, Seq: seq - MaxWorkflowRecords}); err != nil {
+			return err
+		}
 	}
 	for _, effect := range rec.Effects {
 		if err := q.CreateWorkflowEffect(ctx, workflowdb.CreateWorkflowEffectParams{WorkflowID: id, EffectKey: effect.Key, Name: effect.Name,

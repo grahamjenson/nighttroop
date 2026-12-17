@@ -94,6 +94,7 @@ templ NotificationEventModal(event *sitemodels.SiteNotificationEvent) {
 
 templ NotificationEventCreated(event *sitemodels.SiteNotificationEvent) {
 	@notificationEventRow(event)
+	@totalsChanged("site--notification", "site.data.notification_events.noun")
 }
 
 // NotificationEventUpdated replaces the notification's row, closes its details and shows a toast
@@ -101,8 +102,10 @@ templ NotificationEventUpdated(event *sitemodels.SiteNotificationEvent) {
 	@notificationEventRow(event)
 	@modal.CloseOOB()
 	@successtoast.OOB(i18n.T(ctx, "site.data.notification_events.updated"))
+	@totalsChanged("site--notification", "site.data.notification_events.noun")
 }
 
 templ NotificationEventDeleted() {
 	@successtoast.Toast(i18n.T(ctx, "site.data.notification_events.deleted"))
+	@totalsChanged("site--notification", "site.data.notification_events.noun")
 }
