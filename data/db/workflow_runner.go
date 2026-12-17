@@ -493,7 +493,8 @@ func (r *WorkflowRunner) send(ctx context.Context, read *workflowdb.WorkflowEffe
 		why = why[:maxEffectError]
 	}
 	failed, _ := json.Marshal(map[string]string{"error": why})
-	if !fail.Permanent && to.Try < tries {
+	// An effect with no sender waits for one at each try: it has no event that tells its workflow that it failed
+	if !fail.Permanent && (def == nil || to.Try < tries) {
 		wait := max(EffectWaits[min(to.Try, len(EffectWaits))-1], min(fail.After, EffectWaits[len(EffectWaits)-1]))
 		if def == nil && !quiet {
 			log.ErrorContext(ctx, "An effect of a workflow has no sender, and waits for one", "wait", wait, "error", sendErr)

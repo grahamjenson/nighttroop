@@ -129,8 +129,8 @@ a different record, `Replay` returns an error. Then give the workflow a new `ver
 - When the last try fails, or the error is permanent, the effect expires and the workflow gets its `failed` event.
 - `Run` logs a try that failed as a warning, and an effect that failed as an error, with the workflow and the site.
   They are not errors of `Run`: only an error of the DB is.
-- If an effect's kind is not added to the runner, each run is a try that failed, at most 20 tries. The runner logs
-  it one time for each run.
+- If an effect's kind is not added to the runner, each run is a try that failed. The effect is not given up: it
+  waits for its sender, 1 hour between tries at most, until it expires. The runner logs it one time for each run.
 - If the sender's result is larger than an event's payload (16384 characters), the `sent` event has
   `{"truncated": true, "size": N}`.
 - If the workflow cannot get the event, because it has 100 events that are not read, the runner keeps the effect as

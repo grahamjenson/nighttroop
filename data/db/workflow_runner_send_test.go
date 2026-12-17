@@ -373,10 +373,21 @@ func TestWorkflowRunnerEffectWithNoSenderWaits(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, due, "it is not at the head of the effects to send")
 
+	at := int64(0)
+	for range workflow.MaxTries + 2 { // it waits for a sender for more tries than an effect that has one
+		at = bellOf(t, w, id).NextAttemptAt
+		require.NoError(t, r.Run(t.Context(), at))
+	}
+	effect = bellOf(t, w, id)
+	assert.Equal(t, int64(workflow.MaxTries+3), effect.Attempts)
+	assert.Equal(t, at+db.EffectWaits[len(db.EffectWaits)-1].Milliseconds(), effect.NextAttemptAt)
+	assert.Nil(t, effect.ExpiresAt, "it is not given up")
+
 	rang := 0
 	r, _, _ = bellRunnerOf(t, w, func(context.Context, db.WorkflowEffect) (any, error) { rang++; return nil, nil })
-	require.NoError(t, r.Run(t.Context(), 11_000))
+	require.NoError(t, r.Run(t.Context(), effect.NextAttemptAt))
 	assert.Equal(t, 1, rang, "the runner that has its kind sends it")
+	assert.Equal(t, 1, belfryOf(t, w, id).Rang)
 }
 
 // An effect that was sent is kept as sent though its event cannot be given, so it is not sent again at each run
