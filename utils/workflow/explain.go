@@ -1,8 +1,6 @@
 package workflow
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -21,16 +19,18 @@ func (d *Definition) Explain(rec Record) []string {
 	}
 	var lines []string
 	for _, move := range rec.Moves {
+		// No event or outcome is named start, after or until, and only a state with no task moves by an event
 		var why string
+		left := d.States[move.From]
 		switch {
 		case move.By == "start":
 			why = "the workflow started"
 		case move.By == "after" || move.By == "until":
 			why = "its wait ended"
-		case move.By == rec.Input.Event && move.Reason == "":
+		case left == nil || left.Task == "":
 			why = "the event " + move.By
-		case d.States[move.From] != nil && d.States[move.From].Question != "":
-			why = fmt.Sprintf("the answer to %q is %s", d.States[move.From].Question, move.By)
+		case left.Question != "":
+			why = fmt.Sprintf("the answer to %q is %s", left.Question, move.By)
 		default:
 			why = "it is done"
 		}
@@ -81,11 +81,11 @@ func Mermaid(d *Definition) string {
 		// The moves to one state are one line, with each of their labels
 		var tos []string
 		labels := map[string][]string{}
-		for _, way := range d.ways(state) {
-			if labels[way.to] == nil {
-				tos = append(tos, way.to)
+		for _, out := range d.ways(state) {
+			if labels[out.to] == nil {
+				tos = append(tos, out.to)
 			}
-			labels[way.to] = append(labels[way.to], way.label)
+			labels[out.to] = append(labels[out.to], out.label)
 		}
 		for _, to := range tos {
 			if state.Task != "" && state.Question == "" {
@@ -105,22 +105,4 @@ func label(name string, lines []string) string {
 		return `"` + name + `"`
 	}
 	return "\"`" + name + "\n*" + strings.Join(lines, "*\n*") + "*`\""
-}
-
-// Replay steps a workflow from a snapshot by the input of each record, and is an error at the first step that is not
-// the record: its definition or tasks changed what a step does, so its version needs to change
-func (m *Machine[C]) Replay(s Snapshot[C], records []Record) (Snapshot[C], error) {
-	for i, want := range records {
-		next, got, err := m.Step(s, want.Input)
-		if err != nil {
-			return s, fmt.Errorf("workflow %s: record %d: %w", m.Definition.Name, i, err)
-		}
-		wantJSON, _ := json.Marshal(want)
-		gotJSON, err := json.Marshal(got)
-		if err != nil || !bytes.Equal(wantJSON, gotJSON) {
-			return s, fmt.Errorf("workflow %s: record %d was %s, and is now %s", m.Definition.Name, i, wantJSON, gotJSON)
-		}
-		s = next
-	}
-	return s, nil
 }

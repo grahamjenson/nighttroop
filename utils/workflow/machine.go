@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -46,7 +47,8 @@ type Send struct {
 	Expires time.Duration
 }
 
-// Effect is a Send as a step records it, with a key of its own, the same each time the step is run, to send it once
+// Effect is a Send as a step records it, with a key of its own, the same each time the step is run. It is sent at
+// least once, so its sender uses the key to do its work one time.
 type Effect struct {
 	Name    string          `json:"name"`
 	Key     string          `json:"key"`
@@ -84,7 +86,8 @@ type Move struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-// maxMoves is how many moves one step makes at most, as tasks that move to each other would never stop
+// maxMoves is how many moves one step makes at most. Parse refuses tasks that move to each other, so this stops only
+// a workflow with more task states in a row than this.
 const maxMoves = 64
 
 // Machine is a workflow with the Go tasks and timers its states name
@@ -130,69 +133,86 @@ func same[F any](kind string, names map[string]bool, funcs map[string]F) error {
 	return nil
 }
 
-// Start moves a new workflow with a context into its start state, as a step at a time
+// Start moves a new workflow with a context into its start state, as a step at a time. If it fails, the snapshot is
+// empty and the record has no move.
 func (m *Machine[C]) Start(c C, at int64) (Snapshot[C], Record, error) {
-	s, err := clone(Snapshot[C]{Context: c})
-	if err != nil {
-		return s, Record{}, err
-	}
 	in := Input{At: at}
-	rec := Record{Version: m.Definition.Version, Input: in}
-	s.Seq = 1
-	err = m.move(&s, m.Definition.Start, "start", "", in, &rec)
+	none := Record{Version: m.Definition.Version, Input: in}
+	rec := none
+	s, err := m.clone(Snapshot[C]{Context: c, Seq: 1})
+	if err == nil {
+		err = m.move(&s, m.Definition.Start, "start", "", in, &rec)
+	}
+	if err != nil {
+		return Snapshot[C]{}, none, err
+	}
 	rec.To = s.State
-	return s, rec, err
+	return s, rec, nil
 }
 
 // Step moves a workflow by an input. Its time, if it has passed, moves it first, then its event. An event the state
-// does not wait on moves it nowhere. The snapshot given is not changed, so one whose step fails is kept as it was.
+// does not wait on moves it nowhere. Time does not go back: an input older than when the workflow entered its state
+// has that time. The snapshot given is not changed. A step that fails, or moves nowhere, gives the snapshot as it
+// was and a record with no move and no effect.
 func (m *Machine[C]) Step(s Snapshot[C], in Input) (Snapshot[C], Record, error) {
-	rec := Record{Version: m.Definition.Version, Input: in, From: s.State, To: s.State}
-	if _, ok := m.Definition.Events[in.Event]; in.Event != "" && !ok {
-		return s, rec, fmt.Errorf("workflow %s: no event %q", m.Definition.Name, in.Event)
-	}
-	next, err := clone(s)
-	if err != nil {
-		return s, rec, err
-	}
-	next.Seq++
-	if state := m.Definition.States[next.State]; next.WakeAt != nil && in.At >= *next.WakeAt {
-		by := "until"
-		if state.After != "" {
-			by = "after"
-		}
-		if err := m.move(&next, state.Then, by, "", Input{At: in.At}, &rec); err != nil {
-			return s, rec, err
-		}
-	}
-	if to, ok := m.Definition.States[next.State].On[in.Event]; ok && in.Event != "" {
-		if err := m.move(&next, to, in.Event, "", in, &rec); err != nil {
-			return s, rec, err
-		}
-	}
-	if len(rec.Moves) == 0 {
-		return s, rec, nil
+	in.At = max(in.At, s.EnteredAt)
+	none := Record{Version: m.Definition.Version, Input: in, From: s.State, To: s.State}
+	next, rec, err := m.step(s, in, none)
+	if err != nil || len(rec.Moves) == 0 {
+		return s, none, err
 	}
 	rec.To = next.State
 	return next, rec, nil
 }
 
+// step is a Step on a copy of the snapshot, with each move and effect added to the record
+func (m *Machine[C]) step(s Snapshot[C], in Input, rec Record) (Snapshot[C], Record, error) {
+	state := m.Definition.States[s.State]
+	if state == nil {
+		return s, rec, fmt.Errorf("workflow %s: no state %q", m.Definition.Name, s.State)
+	}
+	if _, ok := m.Definition.Events[in.Event]; in.Event != "" && !ok {
+		return s, rec, fmt.Errorf("workflow %s: no event %q", m.Definition.Name, in.Event)
+	}
+	next, err := m.clone(s)
+	if err != nil {
+		return s, rec, err
+	}
+	next.Seq++
+	if state.Then != "" && next.WakeAt != nil && in.At >= *next.WakeAt {
+		outs := m.Definition.ways(state)
+		timed := outs[len(outs)-1]
+		if err := m.move(&next, timed.to, timed.by, "", Input{At: in.At}, &rec); err != nil {
+			return s, rec, err
+		}
+	}
+	if to, ok := m.Definition.States[next.State].On[in.Event]; ok {
+		if err := m.move(&next, to, in.Event, "", in, &rec); err != nil {
+			return s, rec, err
+		}
+	}
+	return next, rec, nil
+}
+
 // move enters a state, by an event, a time or an outcome, and runs each task state it then moves to, until it is in a
-// state that waits or ends
-func (m *Machine[C]) move(s *Snapshot[C], to, by, reason string, in Input, rec *Record) error {
+// state that waits or ends. A task or timer that panics is an error, so the step fails as from any other error.
+func (m *Machine[C]) move(s *Snapshot[C], to, by, reason string, in Input, rec *Record) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("workflow %s: state %s: task panicked: %v", m.Definition.Name, to, r)
+		}
+	}()
 	for range maxMoves {
 		rec.Moves = append(rec.Moves, Move{From: s.State, To: to, By: by, Reason: reason})
 		s.State, s.EnteredAt, s.WakeAt = to, in.At, nil
 		state := m.Definition.States[to]
 		switch {
 		case state.After != "":
-			wait, _ := time.ParseDuration(state.After)
-			wake := in.At + wait.Milliseconds()
-			s.WakeAt = &wake
+			s.WakeAt = new(in.At + state.wait.Milliseconds())
 			return nil
 		case state.Until != "":
-			wake := m.funcs.Timers[state.Until](&s.Context, in)
-			s.WakeAt = &wake
+			// A timer that gives a time that is not after now waits 1 ms, so each wait ends after it starts
+			s.WakeAt = new(max(m.funcs.Timers[state.Until](&s.Context, in), in.At+1))
 			return nil
 		case state.Task == "":
 			return nil
@@ -201,7 +221,7 @@ func (m *Machine[C]) move(s *Snapshot[C], to, by, reason string, in Input, rec *
 		if err != nil {
 			return fmt.Errorf("workflow %s: state %s: %w", m.Definition.Name, to, err)
 		}
-		if err := m.send(state, *s, result.Sends, rec); err != nil {
+		if err := m.send(state, s.Seq, result.Sends, rec); err != nil {
 			return fmt.Errorf("workflow %s: state %s: %w", m.Definition.Name, to, err)
 		}
 		next, ok := state.Next[result.Outcome]
@@ -210,11 +230,11 @@ func (m *Machine[C]) move(s *Snapshot[C], to, by, reason string, in Input, rec *
 		}
 		to, by, reason = next, result.Outcome, result.Reason
 	}
-	return fmt.Errorf("workflow %s: a step made %d moves, so its tasks move to each other", m.Definition.Name, maxMoves)
+	return fmt.Errorf("workflow %s: a step made %d moves, which is the most a step can make", m.Definition.Name, maxMoves)
 }
 
-// send records the effects a task asked to send, each keyed by the step and its place in it
-func (m *Machine[C]) send(state *State, s Snapshot[C], sends []Send, rec *Record) error {
+// send records the effects a task asked to send, each keyed by the seq of the step and its place in it
+func (m *Machine[C]) send(state *State, seq int64, sends []Send, rec *Record) error {
 	for _, send := range sends {
 		if !slices.Contains(state.Effects, send.Effect) {
 			return fmt.Errorf("task %s sent %q, which is not one of its effects", state.Task, send.Effect)
@@ -226,8 +246,7 @@ func (m *Machine[C]) send(state *State, s Snapshot[C], sends []Send, rec *Record
 		if err != nil {
 			return err
 		}
-		key := fmt.Sprintf("%d.%d", s.Seq, len(rec.Effects))
-		effect := Effect{Name: send.Effect, Key: key, Payload: payload}
+		effect := Effect{Name: send.Effect, Key: fmt.Sprintf("%d.%d", seq, len(rec.Effects)), Payload: payload}
 		if send.Expires > 0 {
 			effect.ExpiresAt = new(rec.Input.At + send.Expires.Milliseconds())
 		}
@@ -237,11 +256,36 @@ func (m *Machine[C]) send(state *State, s Snapshot[C], sends []Send, rec *Record
 }
 
 // clone is a snapshot as JSON gives it back, so a step runs on what would be stored, and changes nothing it was given
-func clone[C any](s Snapshot[C]) (Snapshot[C], error) {
+func (m *Machine[C]) clone(s Snapshot[C]) (Snapshot[C], error) {
 	var c Snapshot[C]
 	b, err := json.Marshal(s)
-	if err != nil {
-		return c, fmt.Errorf("workflow: a snapshot is not JSON: %w", err)
+	if err == nil {
+		err = json.Unmarshal(b, &c)
 	}
-	return c, json.Unmarshal(b, &c)
+	if err != nil {
+		return c, fmt.Errorf("workflow %s: a snapshot is not JSON: %w", m.Definition.Name, err)
+	}
+	return c, nil
+}
+
+// Replay steps a workflow from a snapshot by the input of each record, and is an error at the first step that is not
+// the record: its definition or tasks changed what a step does, so its version needs to change. A record of another
+// version is an error, as the machine of that version replays it.
+func (m *Machine[C]) Replay(s Snapshot[C], records []Record) (Snapshot[C], error) {
+	for i, want := range records {
+		if want.Version != m.Definition.Version {
+			return s, fmt.Errorf("workflow %s: record %d is of version %d, not %d", m.Definition.Name, i, want.Version, m.Definition.Version)
+		}
+		next, got, err := m.Step(s, want.Input)
+		if err != nil {
+			return s, fmt.Errorf("workflow %s: record %d: %w", m.Definition.Name, i, err)
+		}
+		wantJSON, _ := json.Marshal(want)
+		gotJSON, err := json.Marshal(got)
+		if err != nil || !bytes.Equal(wantJSON, gotJSON) {
+			return s, fmt.Errorf("workflow %s: record %d was %s, and is now %s", m.Definition.Name, i, wantJSON, gotJSON)
+		}
+		s = next
+	}
+	return s, nil
 }
