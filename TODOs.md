@@ -219,6 +219,11 @@
        Disable it, then archive it, by a wait of the site workflow, if a control admin wants that
     1. P5: A site that is unavailable (its DB is missing or does not open) is kept in memory, not in the site workflow,
        and its restores are tried by `KeepRestoringUnavailableSites`
+    1. P2: An open workflow keeps each record of 90 days. An alarm that is always active made 1440 records a day of
+       907 bytes, which is 118 MB in 90 days for one identity. Send its `check` event only when it differs from the
+       last, then keep only the newest records of each open workflow that `workflow.Explain` needs
+    1. P4: A wait whose step the DB limits refuse (`ErrWorkflowStepRefused`) fails at each run, as there is no event
+       to delete. Its workflow stops no other. End such a workflow, or move its wait, after some runs
     1. P3: An effect has no lease in the DB: only locks in memory stop two runs from sending it at one time, so two
        machines send each effect two times. Today's deploy is one machine. Add a lease before a second machine runs
        the `RunWorkflows` job
@@ -226,11 +231,6 @@
        workflows whose senders do not answer takes the places of the others for 20 seconds
     1. P4: A sender that does not return when its context ends holds its place and its workflow's lock: the runner
        does not leave it
-    1. P4: With many writers at one time, a write to the workflow DB can wait more than the 5 seconds of
-       `_busy_timeout` and fail with `SQLITE_BUSY`. The runner's own writes take turns; make every write of
-       `writeWorkflows` take turns too
-    1. P4: An effect that expires before it is sent gives its workflow no event, so a workflow that waits for it needs
-       a wait with `after` too, as the connector example has
 
 1. Tests:
     1. P4: A browser test cannot check a text with a time of day in it that is not now, as the end of an alarm's

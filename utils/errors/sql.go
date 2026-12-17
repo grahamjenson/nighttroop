@@ -32,6 +32,13 @@ func IsSQLConstraintNotNull(err error) bool {
 	return sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_NOTNULL
 }
 
+// IsSQLConstraint is whether any constraint of the schema refused a write, as a CHECK, so the same write is refused
+// each time. A DB that is busy, or a context that ended, is not one.
+func IsSQLConstraint(err error) bool {
+	var sqliteErr *sqlite.Error
+	return errors.As(err, &sqliteErr) && sqliteErr.Code()&0xff == sqlite3.SQLITE_CONSTRAINT
+}
+
 func IsSQLConstraintCheck(err error) bool {
 	var sqliteErr *sqlite.Error
 	if !errors.As(err, &sqliteErr) {

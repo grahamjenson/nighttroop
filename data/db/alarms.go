@@ -522,8 +522,8 @@ func pushOf(row *workflowdb.SiteWorkflowRecordsOfRangeRow, tr alarming.Transitio
 	return nil, nil
 }
 
-// TrimWorkflows deletes the workflows of every site that ended more than TransitionDays before now, and the records
-// of those still open from before then. It is how many were deleted.
+// TrimWorkflows deletes the workflows of every site that ended more than TransitionDays before now, and the records and
+// the effects of those still open from before then. It is how many were deleted.
 func (db *ControlDB) TrimWorkflows(ctx context.Context, now time.Time) (int64, error) {
 	before := now.AddDate(0, 0, -TransitionDays).UnixMilli()
 	var deleted int64
@@ -533,6 +533,9 @@ func (db *ControlDB) TrimWorkflows(ctx context.Context, now time.Time) (int64, e
 		},
 		func(ctx context.Context, before int64) (int64, error) {
 			return db.Workflows.Queries.DeleteOldWorkflowRecords(ctx, workflowdb.DeleteOldWorkflowRecordsParams{Before: before})
+		},
+		func(ctx context.Context, before int64) (int64, error) {
+			return db.Workflows.Queries.DeleteOldWorkflowEffects(ctx, workflowdb.DeleteOldWorkflowEffectsParams{Before: before})
 		},
 	} {
 		// Each delete is of at most 10000 rows, so the write lock is not held long

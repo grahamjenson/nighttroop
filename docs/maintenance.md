@@ -220,7 +220,7 @@ Each 3 months, prove that the backups restore. Steps 2 to 7 only read the bucket
 | `TrimLogsDB` | Minute (`UPKEEP_INTERVAL_IN_SECONDS`) | Logs DB grows |
 | `SumRefusedRequests` | Minute | No summary of requests refused before sign in |
 | `DeleteExpiredNotices` | 10 minutes | Expired notices stay |
-| `RunWorkflows` | 5 seconds | No workflow moves by its time, and no effect of a workflow is sent. An effect that is not sent is a log line, not a failure of the job. |
+| `RunWorkflows` | 5 seconds | No workflow moves by its time, and no effect of a workflow is sent. Its log `Workflows ran` has the counts of a run, and `Workflows did not run` each cause of a failure. An effect that is not sent is a log line, not a failure of the job. |
 
 ### Site size levels
 
@@ -252,8 +252,8 @@ control site (`max_db_size_kb` in `sites.control_settings_json` of the control D
 
 - `backup/` has a compressed copy of each site DB, and each archive. It is smaller than the DBs.
 - `db/logsdb.sqlite` has at most `LOGS_DB_MAX_ROWS_PER_TABLE` rows in each table, of at most `LOGS_DB_MAX_DAYS` days.
-- `db/workflowdb.sqlite` has the open workflows, and the workflows and records of 90 days. The alarm machines and their
-  transitions are in it.
+- `db/workflowdb.sqlite` has the open workflows, and the workflows, records and effects of 90 days. The alarm machines
+  and their transitions are in it.
 - A server from before the alarms moved to the workflow DB has `db/alarmsdb.sqlite`. The server does not read it. You
   can delete it.
 - **Gap:** The server never deletes `*.unopened-<time>` and `*.replaced-<time>`, the DBs that it moved away before a

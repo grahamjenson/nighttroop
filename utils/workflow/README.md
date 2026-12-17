@@ -115,10 +115,20 @@ error for a record of a different version. Replay that record with the machine o
 
 - `StartWorkflow` starts a workflow of a site, or of an identity. A thing has at most one open workflow of a kind.
 - `AddWorkflowEvent` keeps an event until a step reads it. A workflow has at most 100 events that are not read.
+- `AddWorkflowEventOrStart` gives the open workflow an event. If the thing has no open workflow, it first starts
+  one. It is one transaction, so a workflow does not start without its event.
 - `StepWorkflow` steps a workflow by its events, oldest first, then by the time.
 - Each step is one transaction. It writes the state, the context, the record and the effects.
+- The write transactions of one server run one at a time, in the order they arrive. Thus no write waits longer than
+  the 5 seconds of the DB when many write at the same time.
 - If another step moved the workflow first, the step writes nothing and returns `ErrWorkflowMoved`.
-- A workflow in an end state ends. The DB deletes it, with its records, 90 days later.
+- If the step of an event fails, the event is deleted and the step returns its error. The next event is then read.
+- If the DB limits refuse a step, as a context of more than 16384 characters, the error is
+  `ErrWorkflowStepRefused`, and the event is deleted. If the DB is busy or the request ends, the event is kept.
+- A workflow in an end state ends. The step that ends it deletes its events that are not read. The next event of the
+  thing starts a new workflow.
+- The DB deletes a workflow that ended, with its records, 90 days later.
+- The DB deletes a record, and an effect, 90 days after it occurred, also if its workflow is open.
 - `DueWorkflowEffects` gives the effects to send. It does not give an effect after its `expires_at`.
 
 ## The runner
@@ -131,6 +141,18 @@ error for a record of a different version. Replay that record with the machine o
 - A workflow steps by the machine of its kind and its version. Thus add each old version until its workflows end.
 - `Run` steps each workflow that is due. Then it sends each effect that is due. If an effect gives an event, `Run`
   steps that workflow again in the same run.
+- `Run` steps the workflows with an event first, by the oldest event. Then it steps the workflows whose wait ended,
+  the soonest first. It steps each one that is due, 500 at a time.
+- A wait that ends is late by at most 5 seconds and the time of the run.
+- If a step fails, the workflow stops no other workflow. `Run` does not step it again in the same run.
+- Each round of `Run` logs `Workflows ran` with 4 counts: workflows stepped, workflows that failed, events deleted
+  and effects expired. The level is info if a count other than the first is not 0.
+- Each round logs each cause of a failure one time (`Workflows did not run`), with the number of workflows, and the
+  first workflow and its site. The error of the `RunWorkflows` job has one line for each cause.
+- If an effect expires before a try sends it, the next run parks it and gives the workflow its `failed` event with
+  `{"error": "expired"}`, one time. Thus a workflow that waits for an effect always gets `sent` or `failed`.
+- An effect that is parked, or that used its tries, has the last time (`253402300799999`) as its `next_attempt_at`.
+  It is not one of the effects to send.
 - The effects of a workflow that ended are sent too. Their events are not kept.
 - `RunWorkflow` runs one workflow, and returns the error of each effect that failed. A request uses it to wait for
   what it asked, as an archive.
