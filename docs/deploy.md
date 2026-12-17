@@ -288,7 +288,7 @@ curl -fsS https://<host>/ready
 ```
 
 ```json
-{"status":"ok","version":"v1.2.3","control_db":"ok","sites_open":120,"sites_unavailable":0,"background_jobs":"running","s3":"ok"}
+{"status":"ok","version":"v1.2.3","control_db":"ok","sites_open":120,"sites_unavailable":0,"background_jobs":"running","s3":"ok","workflows":"ok","workflows_run_at":1797508800000,"workflows_late":0,"workflow_effects_late":0,"workflow_effects_failed":0}
 ```
 
 | Field | Values | Meaning |
@@ -299,9 +299,14 @@ curl -fsS https://<host>/ready
 | `sites_open`, `sites_unavailable` | Numbers | Live and disabled sites with an open DB, and without one ([5.6](#56-open-every-site)) |
 | `background_jobs` | `running`, `stopped` | The jobs are started, and not stopped |
 | `s3` | `ok`, `off`, `down` | `off`: no `S3_URL` (not in production). `down`: `S3_URL` is set, and the server runs without S3. |
+| `workflows` | `ok`, `late`, `stuck` | `late`: no run of `RunWorkflows` ended for more than 5 minutes. `stuck`: a workflow or an effect is late ([maintenance.md](maintenance.md#workflows-that-are-stuck)). |
+| `workflows_run_at` | A time in ms | When the last run of `RunWorkflows` ended |
+| `workflows_late`, `workflow_effects_late`, `workflow_effects_failed` | Numbers, at most 1000 | Workflows due for more than 5 minutes, effects not sent after 1 hour, and effects given up or expired |
 
 - `sites_open` of `0` with `status` `ok` is a server with no sites. For a server that had sites, that is a failure.
 - After a restore from S3, `sites_unavailable` goes to 0 as the sites are restored. Ask again for some minutes.
+- `workflows` `late` makes `status` `degraded`. `stuck` does not, thus a deploy does not fail for the workflow of one
+  site.
 - `s3` is what the server last recorded. `/ready` sends no request to S3. The usual limits for each IP apply.
 
 ### After a version serves: fix forward

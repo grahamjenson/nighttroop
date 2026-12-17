@@ -24,6 +24,9 @@ func New(db DBTX) *Queries {
 func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	q := Queries{db: db}
 	var err error
+	if q.countLateWorkflowsStmt, err = db.PrepareContext(ctx, countLateWorkflows); err != nil {
+		return nil, fmt.Errorf("error preparing query CountLateWorkflows: %w", err)
+	}
 	if q.countWorkflowEventsStmt, err = db.PrepareContext(ctx, countWorkflowEvents); err != nil {
 		return nil, fmt.Errorf("error preparing query CountWorkflowEvents: %w", err)
 	}
@@ -116,6 +119,11 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 
 func (q *Queries) Close() error {
 	var err error
+	if q.countLateWorkflowsStmt != nil {
+		if cerr := q.countLateWorkflowsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing countLateWorkflowsStmt: %w", cerr)
+		}
+	}
 	if q.countWorkflowEventsStmt != nil {
 		if cerr := q.countWorkflowEventsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing countWorkflowEventsStmt: %w", cerr)
@@ -300,6 +308,7 @@ func (q *Queries) queryRow(ctx context.Context, stmt *sql.Stmt, query string, ar
 type Queries struct {
 	db                           DBTX
 	tx                           *sql.Tx
+	countLateWorkflowsStmt       *sql.Stmt
 	countWorkflowEventsStmt      *sql.Stmt
 	createWorkflowStmt           *sql.Stmt
 	createWorkflowEffectStmt     *sql.Stmt
@@ -335,6 +344,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 	return &Queries{
 		db:                           tx,
 		tx:                           tx,
+		countLateWorkflowsStmt:       q.countLateWorkflowsStmt,
 		countWorkflowEventsStmt:      q.countWorkflowEventsStmt,
 		createWorkflowStmt:           q.createWorkflowStmt,
 		createWorkflowEffectStmt:     q.createWorkflowEffectStmt,

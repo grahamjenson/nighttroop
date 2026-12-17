@@ -9,6 +9,56 @@ import (
 	"context"
 )
 
+const countLateWorkflows = `-- name: CountLateWorkflows :one
+SELECT
+    (SELECT COUNT(*) FROM (
+        SELECT late.id FROM (SELECT workflows.id FROM workflows WHERE workflows.ended_at IS NULL
+            AND workflows.wake_at IS NOT NULL AND workflows.wake_at < CAST(?1 AS INTEGER)
+            ORDER BY workflows.wake_at LIMIT CAST(?2 AS INTEGER)) AS late
+        UNION
+        SELECT unread.workflow_id FROM (SELECT workflow_events.workflow_id, workflow_events.occurred_at
+            FROM workflow_events ORDER BY workflow_events.id LIMIT CAST(?2 AS INTEGER)) AS unread
+        WHERE unread.occurred_at < CAST(?1 AS INTEGER))) AS workflows,
+    (SELECT COUNT(*) FROM (SELECT workflow_effects.occurred_at, workflow_effects.expires_at FROM workflow_effects
+        WHERE workflow_effects.sent_at IS NULL AND workflow_effects.next_attempt_at < 253402300799999
+        ORDER BY workflow_effects.next_attempt_at LIMIT CAST(?2 AS INTEGER)) AS pending
+        WHERE pending.occurred_at < CAST(?3 AS INTEGER)
+            AND (pending.expires_at IS NULL OR pending.expires_at > CAST(?4 AS INTEGER))) AS effects,
+    (SELECT COUNT(*) FROM (SELECT 1 FROM workflow_effects WHERE workflow_effects.sent_at IS NULL
+        AND workflow_effects.next_attempt_at = 253402300799999 LIMIT CAST(?2 AS INTEGER))) AS failed
+`
+
+type CountLateWorkflowsParams struct {
+	WorkflowsBefore int64
+	Limit           int64
+	EffectsBefore   int64
+	Now             int64
+}
+
+type CountLateWorkflowsRow struct {
+	Workflows int64
+	Effects   int64
+	Failed    int64
+}
+
+// What the runner did not do in its time, of every site, for the readiness check, each count at most Limit:
+// Workflows are the open workflows whose wait ended before WorkflowsBefore, or with an event from before it that is
+// one of the Limit oldest not yet read. Effects are those of the Limit effects to send next that are from before
+// EffectsBefore and have not expired, whatever their next attempt, so one that is tried again and again is counted.
+// Failed are the effects that were given up or that expired, which are parked. Each reads an index, of the workflows
+// that wake, of the events by ID, and of the effects not sent, and no more than Limit of its rows.
+func (q *Queries) CountLateWorkflows(ctx context.Context, arg CountLateWorkflowsParams) (*CountLateWorkflowsRow, error) {
+	row := q.queryRow(ctx, q.countLateWorkflowsStmt, countLateWorkflows,
+		arg.WorkflowsBefore,
+		arg.Limit,
+		arg.EffectsBefore,
+		arg.Now,
+	)
+	var i CountLateWorkflowsRow
+	err := row.Scan(&i.Workflows, &i.Effects, &i.Failed)
+	return &i, err
+}
+
 const countWorkflowEvents = `-- name: CountWorkflowEvents :one
 SELECT COUNT(*) FROM workflow_events WHERE workflow_id = CAST(?1 AS TEXT)
 `

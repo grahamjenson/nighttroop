@@ -79,9 +79,21 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 #### Readiness check
 
 - `GET /ready` on the main host answers 200 with `status`, `version`, `control_db`, `sites_open`,
-  `sites_unavailable`, `background_jobs` and `s3`. It has counts only: no site ID or name.
+  `sites_unavailable`, `background_jobs`, `s3` and the workflow fields. It has counts only: no site ID or name.
   - `status` is `ok` only if the control DB answers, the server is set up, no site is unavailable, the background
-    jobs run, and S3 works when `S3_URL` is set (`s3` is `off` without `S3_URL`, which is `ok`).
+    jobs run, the workflow runner is not late, and S3 works when `S3_URL` is set (`s3` is `off` without `S3_URL`,
+    which is `ok`).
+  - `workflows_run_at` is the time, in ms, that the last run of the `RunWorkflows` job ended. Before the first run, it
+    is the time that the server opened its DBs. A run that the workflow DB refuses does not end.
+  - `workflows_late` counts the open workflows that are due for more than 5 minutes: a wait that ended, or an event
+    not read.
+  - `workflow_effects_late` counts the effects that are not sent, not given up and not expired 1 hour after their
+    step, as an effect with no sender.
+  - `workflow_effects_failed` counts the effects given up or expired, of the 90 days kept. Each count is at most 1000.
+  - `workflows` is `late` if no run ended for more than 5 minutes, which makes `status` `degraded`. Else it is `stuck`
+    if `workflows_late` or `workflow_effects_late` is not 0, which does not change `status`. Else it is `ok`.
+  - The counts are those of the last run that ended. `/ready` does not read the workflow DB.
+  - When the first workflow or effect becomes late, the server logs the error `Workflows are stuck` one time.
   - `status` is `setup` on a server with no control admin, and `degraded` if a check fails. Both are 200.
   - `version` is the image's `VERSION` build argument, or `dev`.
   - While the server starts, it answers 503 `starting`.

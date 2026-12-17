@@ -236,6 +236,11 @@
     1. P3: An effect has no lease in the DB: only locks in memory stop two runs from sending it at one time, so two
        machines send each effect two times. Today's deploy is one machine. Add a lease before a second machine runs
        the `RunWorkflows` job
+    1. P3: `/ready` shows a workflow runner that is late and workflows that are stuck (`workflows`), but nothing
+       pages a person, and no control page and no metric shows them: add a banner of the control site and a gauge
+       (`utils/metrics`), and page when the runner is late
+    1. P5: An effect that expired and whose kind is not added to the runner is not parked, and is in no count of
+       `/ready`
     1. P4: The runner sends the effects of 32 workflows at a time with no share for each site: one site with many
        workflows whose senders do not answer takes the places of the others for 20 seconds
     1. P4: A sender that does not return when its context ends holds its place and its workflow's lock: the runner

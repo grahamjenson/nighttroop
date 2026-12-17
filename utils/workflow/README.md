@@ -157,6 +157,25 @@ error for a record of a different version. Replay that record with the machine o
 - `RunWorkflow` runs one workflow, and returns the error of each effect that failed. A request uses it to wait for
   what it asked, as an archive.
 
+### What is late
+
+When a run ends, the runner counts what is late (`data/db/workflow_health.go`). `WorkflowRunner.Health` gives the
+counts of the last run, and `GET /ready` shows them.
+
+| Count | What it counts | Late after |
+| --- | --- | --- |
+| `Workflows` | Open workflows whose wait ended, or with an event that is not read | 5 minutes (`WorkflowLate`) |
+| `Effects` | Effects not sent, not parked and not expired, whatever their next try | 1 hour after their step (`EffectLate`) |
+| `Failed` | Effects that are parked: given up or expired | At once |
+
+- `RanAt` is the time that the last run ended. A run with workflows that failed ends. A run that the DB refuses
+  does not end.
+- The status is `late` if no run ended for 5 minutes. Else it is `stuck` if `Workflows` or `Effects` is not 0. Else
+  it is `ok`.
+- Each count is at most 1000. The one query (`CountLateWorkflows`) reads at most 1000 rows of each of 3 indexes.
+- `Workflows` reads the 1000 oldest events that are not read. `Effects` reads the 1000 effects to send next.
+- When the first workflow or effect becomes late, the runner logs the error `Workflows are stuck` one time.
+
 ### How the runner sends effects
 
 - `Run` sends the effects of 32 workflows at the same time (`MaxSending`). It sends the effects of one workflow one

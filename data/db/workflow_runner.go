@@ -92,6 +92,8 @@ type WorkflowRunner struct {
 	// keeping is held for each write of how a send went: the sends that end at one time take turns here, which is
 	// far faster than each waiting on the DB's write lock
 	keeping sync.Mutex
+	// health is what the last run that ended counted as late (workflow_health.go)
+	health atomic.Pointer[WorkflowHealth]
 }
 
 type runnerKind struct {
@@ -170,7 +172,9 @@ var maxRunWait = 30 * time.Second
 
 // NewWorkflowRunner is a runner of the workflows in db, with no kinds
 func NewWorkflowRunner(db *workflowdb.DB) *WorkflowRunner {
-	return &WorkflowRunner{db: db, kinds: map[string]runnerKind{}, slots: make(chan struct{}, MaxSending)}
+	r := &WorkflowRunner{db: db, kinds: map[string]runnerKind{}, slots: make(chan struct{}, MaxSending)}
+	r.health.Store(&WorkflowHealth{RanAt: time.Now().UnixMilli()})
+	return r
 }
 
 // SetSendTimeout gives each send of a kind that was added a time other than EffectTimeout, as an upload needs
@@ -254,7 +258,7 @@ func (r *WorkflowRunner) Run(ctx context.Context, now int64) error {
 			break
 		}
 	}
-	return errors.Join(append(errs, sends.errors()...)...)
+	return errors.Join(append(append(errs, sends.errors()...), r.ran(ctx, r.at(now)))...)
 }
 
 // dueEffects are the effects of every site to send now, each workflow's in the order they are sent in, and the

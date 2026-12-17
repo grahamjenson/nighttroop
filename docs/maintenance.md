@@ -39,6 +39,7 @@ Sign in to the control site. The check takes 5 minutes.
 | **Sites** | Sites marked `Unavailable` | None | [One site DB is unavailable](disaster_recovery.md#one-site-db-is-corrupt-or-unavailable) |
 | **Connectors** | First rows (most recently failed first) | **State** is `syncing` | Read the connector's errors. `disabled after failing` needs the site's owner. |
 | **Usage** | **Memory**, **DB disk used**, **CPU** | Below the [alert levels](#alert-levels) | [Disk and memory](#disk-and-memory) |
+| `https://<HOST_NAME>/ready` | `workflows` | `ok` | [Workflows that are stuck](#workflows-that-are-stuck) |
 
 ### The banner
 
@@ -146,6 +147,22 @@ A page with the same message as an open incident does not page again.
 
 The daily and weekly checks find these.
 
+## Workflows that are stuck
+
+The `RunWorkflows` job counts what is late when each run ends. `/ready` shows the counts of the last run
+([deploy.md](deploy.md#check-what-a-server-serves)). The server does not page for them, and Fly does not restart it.
+
+| `/ready` | Cause | Action |
+| --- | --- | --- |
+| `workflows` is `late` | No run ended for more than 5 minutes: the job stopped, or the workflow DB refuses each run | [Background jobs](#background-jobs). Read the errors of `RunWorkflows` in **Job Stats**. |
+| `workflows_late` is not 0 | A workflow is due for more than 5 minutes: its step fails at each run, or its kind is not in this version | Read **Errors** for `Workflows did not run`. It has the cause, the first workflow and its site. |
+| `workflow_effects_late` is not 0 | An effect is not sent 1 hour after its step: its sender fails at each try, or it has no sender in this version | Read **Logs** for `An effect of a workflow was not sent` and `has no sender`. |
+| `workflow_effects_failed` is not 0 | Effects were given up or expired in the last 90 days. Their workflows got the `failed` event. | Read **Errors** for `An effect of a workflow failed`. No action if the cause is known. |
+
+- The server logs the error `Workflows are stuck` one time, when the first workflow or effect becomes late.
+- Each count stops at 1000.
+- An effect that expired, and whose kind is not in this version, is in no count.
+
 ## Certificates
 
 Fly.io renews the certificates, from Let's Encrypt. The server does not check them.
@@ -220,7 +237,7 @@ Each 3 months, prove that the backups restore. Steps 2 to 7 only read the bucket
 | `TrimLogsDB` | Minute (`UPKEEP_INTERVAL_IN_SECONDS`) | Logs DB grows |
 | `SumRefusedRequests` | Minute | No summary of requests refused before sign in |
 | `DeleteExpiredNotices` | 10 minutes | Expired notices stay |
-| `RunWorkflows` | 5 seconds | No workflow moves by its time, and no effect of a workflow is sent. Its log `Workflows ran` has the counts of a run, and `Workflows did not run` each cause of a failure. An effect that is not sent is a log line, not a failure of the job. |
+| `RunWorkflows` | 5 seconds | No workflow moves by its time, and no effect of a workflow is sent. Its log `Workflows ran` has the counts of a run, and `Workflows did not run` each cause of a failure. An effect that is not sent is a log line, not a failure of the job. `/ready` shows a run that is late, and what is [stuck](#workflows-that-are-stuck). |
 
 ### Site size levels
 

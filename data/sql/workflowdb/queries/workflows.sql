@@ -121,6 +121,30 @@ WHERE sent_at IS NULL AND next_attempt_at < 253402300799999
     AND expires_at IS NOT NULL AND expires_at <= CAST(sqlc.arg('Now') AS INTEGER)
 ORDER BY next_attempt_at, workflow_id LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
 
+-- name: CountLateWorkflows :one
+-- What the runner did not do in its time, of every site, for the readiness check, each count at most Limit:
+-- Workflows are the open workflows whose wait ended before WorkflowsBefore, or with an event from before it that is
+-- one of the Limit oldest not yet read. Effects are those of the Limit effects to send next that are from before
+-- EffectsBefore and have not expired, whatever their next attempt, so one that is tried again and again is counted.
+-- Failed are the effects that were given up or that expired, which are parked. Each reads an index, of the workflows
+-- that wake, of the events by ID, and of the effects not sent, and no more than Limit of its rows.
+SELECT
+    (SELECT COUNT(*) FROM (
+        SELECT late.id FROM (SELECT workflows.id FROM workflows WHERE workflows.ended_at IS NULL
+            AND workflows.wake_at IS NOT NULL AND workflows.wake_at < CAST(sqlc.arg('WorkflowsBefore') AS INTEGER)
+            ORDER BY workflows.wake_at LIMIT CAST(sqlc.arg('Limit') AS INTEGER)) AS late
+        UNION
+        SELECT unread.workflow_id FROM (SELECT workflow_events.workflow_id, workflow_events.occurred_at
+            FROM workflow_events ORDER BY workflow_events.id LIMIT CAST(sqlc.arg('Limit') AS INTEGER)) AS unread
+        WHERE unread.occurred_at < CAST(sqlc.arg('WorkflowsBefore') AS INTEGER))) AS workflows,
+    (SELECT COUNT(*) FROM (SELECT workflow_effects.occurred_at, workflow_effects.expires_at FROM workflow_effects
+        WHERE workflow_effects.sent_at IS NULL AND workflow_effects.next_attempt_at < 253402300799999
+        ORDER BY workflow_effects.next_attempt_at LIMIT CAST(sqlc.arg('Limit') AS INTEGER)) AS pending
+        WHERE pending.occurred_at < CAST(sqlc.arg('EffectsBefore') AS INTEGER)
+            AND (pending.expires_at IS NULL OR pending.expires_at > CAST(sqlc.arg('Now') AS INTEGER))) AS effects,
+    (SELECT COUNT(*) FROM (SELECT 1 FROM workflow_effects WHERE workflow_effects.sent_at IS NULL
+        AND workflow_effects.next_attempt_at = 253402300799999 LIMIT CAST(sqlc.arg('Limit') AS INTEGER))) AS failed;
+
 -------
 -- UPDATE
 --------
