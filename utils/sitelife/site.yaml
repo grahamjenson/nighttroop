@@ -7,16 +7,36 @@ description: >
   what each query reads, so the workflow's effects write it.
 start: starting
 events:
-  disable: "A control admin disables the site, {\"by\": their name}"
-  enable: "A control admin makes the site live again, {\"by\": their name}"
-  archive: "A control admin archives the site, or the site's admin deletes it, {\"by\": who}"
-  archived: "The site's DB is in S3 and in the backup folder, and its DB here is deleted"
-  archive_failed: "The archive failed, {\"error\": why}"
-  restore: "A control admin restores the site, {\"by\": their name}"
-  restored: "The site's DB was restored, and the site is live"
-  restore_failed: "The restore failed, {\"error\": why}"
-  unused: "The site was never written to, and was not seen for DELETE_AFTER_INACTIVITY_MINS"
-  deleted: "The site, its identities, its push credentials and its DB files were deleted"
+  disable:
+    label: A control admin disables the site
+    description: "A control admin disables the site, {\"by\": their name}"
+  enable:
+    label: A control admin enables the site
+    description: "A control admin makes the site live again, {\"by\": their name}"
+  archive:
+    label: An admin archives the site
+    description: "A control admin archives the site, or the site's admin deletes it, {\"by\": who}"
+  archived:
+    label: The archive is done
+    description: "The site's DB is in S3 and in the backup folder, and its DB here is deleted"
+  archive_failed:
+    label: The archive failed
+    description: "The archive failed, {\"error\": why}"
+  restore:
+    label: A control admin restores the site
+    description: "A control admin restores the site, {\"by\": their name}"
+  restored:
+    label: The restore is done
+    description: "The site's DB was restored, and the site is live"
+  restore_failed:
+    label: The restore failed
+    description: "The restore failed, {\"error\": why}"
+  unused:
+    label: The site was never used
+    description: "The site was never written to, and was not seen for DELETE_AFTER_INACTIVITY_MINS"
+  deleted:
+    label: The delete is done
+    description: "The site, its identities, its push credentials and its DB files were deleted"
 effects:
   disable:
     description: Mark the site disabled, so it is not served

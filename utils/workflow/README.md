@@ -15,7 +15,8 @@ the states and the moves between them. Go functions do the work of each task sta
 
 ## The YAML
 
-A workflow has a `name`, a `version`, a `description`, a `start` state, its `events`, its `effects` and its `states`.
+A workflow has a `name`, a `version`, a `description`, a `start` state, its `events`, its `timers`, its `effects` and
+its `states`.
 
 | Kind of state | Fields | What it does |
 | --- | --- | --- |
@@ -24,6 +25,12 @@ A workflow has a `name`, a `version`, a `description`, a `start` state, its `eve
 | End | `end: true` | Does not move again. |
 
 - `after` is a duration of 1 ms or more, as `5m`. `until` is the name of a Go timer, which gives the time.
+- Each event has a `label` and a `description`. The label is the words of its line in a diagram, as
+  `The archive failed`. The description tells what the event is, and its payload.
+- `timers` gives each `until` timer a label, as `snooze_end: The snooze ends`.
+- A label is a short sentence that a person can read. It has no `"`, `<`, `>`, `|`, `*` or backtick. In a diagram, a
+  line of `after` says the wait in words, as `After 5 minutes`. The labels of the moves to one state are joined by
+  `or`.
 - A task state's `effects` are the effects that its task can send, as a push or an email. Each one must be in the
   workflow's `effects`.
 - The workflow's `effects` declare each effect:
@@ -56,6 +63,8 @@ A workflow has a `name`, a `version`, a `description`, a `start` state, its `eve
 - An effect in a state that is not in the workflow's `effects`, an effect that no state sends, the same effect two
   times in one state, or `tries` that is not 0 to 20.
 - An event or an outcome with the name `start`, `after` or `until`.
+- An event or a timer with no label, or with a label that a diagram cannot show.
+- An `until` that is not in `timers`, or a timer in `timers` that no state waits until.
 
 ## The Go functions
 

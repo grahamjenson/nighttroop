@@ -19,13 +19,22 @@ import (
 
 // Definition is a workflow as its YAML writes it: the state it starts in, the events it waits for, and its states
 type Definition struct {
-	Name        string                `yaml:"name"`
-	Version     int                   `yaml:"version"` // a change to what a step does is a new version, so old records replay
-	Description string                `yaml:"description"`
-	Start       string                `yaml:"start"`
-	Events      map[string]string     `yaml:"events"` // each event a wait state can be moved by, and what it is
-	Effects     map[string]*EffectDef `yaml:"effects"`
-	States      map[string]*State     `yaml:"states"`
+	Name        string               `yaml:"name"`
+	Version     int                  `yaml:"version"` // a change to what a step does is a new version, so old records replay
+	Description string               `yaml:"description"`
+	Start       string               `yaml:"start"`
+	Events      map[string]*EventDef `yaml:"events"` // each event a wait state can be moved by
+	// Timers are each until timer a wait state has, and the words of its line in a diagram as its time comes
+	Timers  map[string]string     `yaml:"timers"`
+	Effects map[string]*EffectDef `yaml:"effects"`
+	States  map[string]*State     `yaml:"states"`
+}
+
+// EventDef is an event as the YAML declares it: the words of its line in a diagram, as "The archive failed", and what
+// it is, with its payload
+type EventDef struct {
+	Label       string `yaml:"label"`
+	Description string `yaml:"description"`
 }
 
 // EffectDef is an effect as the YAML declares it: what it does, how many times it is tried, and the events that tell
@@ -117,6 +126,18 @@ func (d *Definition) check() error {
 	for _, event := range slices.Sorted(maps.Keys(d.Events)) {
 		if err := named("event", event); err != nil {
 			return err
+		} else if e := d.Events[event]; e == nil || !labelled(e.Label) {
+			return fmt.Errorf("event %s: %s", event, needsLabel)
+		}
+	}
+	for _, timer := range slices.Sorted(maps.Keys(d.Timers)) {
+		switch {
+		case !snakeCase.MatchString(timer):
+			return fmt.Errorf("timer %q is not snake case", timer)
+		case !labelled(d.Timers[timer]):
+			return fmt.Errorf("timer %s: %s", timer, needsLabel)
+		case !slices.ContainsFunc(slices.Collect(maps.Values(d.States)), func(s *State) bool { return s != nil && s.Until == timer }):
+			return fmt.Errorf("timer %s: no state waits until it", timer)
 		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(d.Effects)) {
@@ -229,6 +250,9 @@ func (d *Definition) checkState(id string, s *State) error {
 			return fmt.Errorf("waits on %q, which is not one of its events", event)
 		}
 	}
+	if _, ok := d.Timers[s.Until]; s.Until != "" && !ok {
+		return fmt.Errorf("waits until %q, which is not one of its timers", s.Until)
+	}
 	for _, out := range d.ways(s) {
 		if d.States[out.to] == nil {
 			return fmt.Errorf("moves by %s to %q, which is not a state", out.by, out.to)
@@ -269,14 +293,51 @@ func (d *Definition) ways(s *State) []way {
 		ways = append(ways, way{outcome, outcome, s.Next[outcome]})
 	}
 	for _, event := range slices.Sorted(maps.Keys(s.On)) {
-		ways = append(ways, way{event, "on " + event, s.On[event]})
+		var label string
+		if e := d.Events[event]; e != nil {
+			label = e.Label
+		}
+		ways = append(ways, way{event, label, s.On[event]})
 	}
 	if s.After != "" {
-		ways = append(ways, way{"after", "after " + s.After, s.Then})
+		ways = append(ways, way{"after", "After " + inWords(s.After), s.Then})
 	} else if s.Until != "" {
-		ways = append(ways, way{"until", "until " + s.Until, s.Then})
+		ways = append(ways, way{"until", d.Timers[s.Until], s.Then})
 	}
 	return ways
+}
+
+// needsLabel is the error of an event or a timer with no label, or with one that a diagram cannot show
+const needsLabel = "needs a label, the words of its line in a diagram, with no \", <, >, |, * or `"
+
+// labelled is whether a label is one a diagram can show
+func labelled(label string) bool {
+	return strings.TrimSpace(label) != "" && !strings.ContainsAny(label, "\"<>|*`")
+}
+
+// inWords is a duration as a person says it, as "1 hour 30 minutes" for 90m
+func inWords(after string) string {
+	wait, err := time.ParseDuration(after)
+	if err != nil {
+		return after
+	}
+	var words []string
+	for _, unit := range []struct {
+		d    time.Duration
+		name string
+	}{{time.Hour, "hour"}, {time.Minute, "minute"}, {time.Second, "second"}} {
+		if n := wait / unit.d; n > 0 {
+			word := fmt.Sprintf("%d %s", n, unit.name)
+			if n > 1 {
+				word += "s"
+			}
+			words, wait = append(words, word), wait-n*unit.d
+		}
+	}
+	if len(words) == 0 || wait > 0 {
+		return after
+	}
+	return strings.Join(words, " ")
 }
 
 // Order is the states a move reaches from the start, nearest first, so a diagram reads from the start

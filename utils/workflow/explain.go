@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Explain is a step in words, one line a move or an effect, for a person who asks why their workflow is where it is.
@@ -51,8 +52,9 @@ func (d *Definition) Explain(rec Record) []string {
 
 // Mermaid is a workflow as a Mermaid flowchart. A question is a diamond with its question and effects in it, and each
 // line out of it is labelled by its answer. An action, a task with one outcome, is a box with its name and effects, and
-// its task if it has another name. Its line has no label. A wait state is a round box, and its lines are labelled by their event
-// ("on ...") or time ("after ..." or "until ..."). An end state is a double circle. Each state's node is s_ and its
+// its task if it has another name. Its line has no label. A wait state is a round box, and each of its lines is
+// labelled by the label of its event or timer, or by its wait in words ("After 5 minutes"). The labels of the moves to
+// one state are joined by "or". An end state is a double circle. Each state's node is s_ and its
 // name, so no name is one of Mermaid's words, as end.
 func Mermaid(d *Definition) string {
 	var b strings.Builder
@@ -91,11 +93,22 @@ func Mermaid(d *Definition) string {
 			if state.Task != "" && state.Question == "" {
 				fmt.Fprintf(&b, "    s_%s --> s_%s\n", id, to)
 			} else {
-				fmt.Fprintf(&b, "    s_%s -->|\"%s\"| s_%s\n", id, strings.Join(labels[to], ", "), to)
+				fmt.Fprintf(&b, "    s_%s -->|\"%s\"| s_%s\n", id, joinLabels(labels[to]), to)
 			}
 		}
 	}
 	return b.String()
+}
+
+// joinLabels joins the labels of the moves to one state with "or", each after the first in lower case unless it
+// starts with an acronym, as "The switch is pressed or after 10 minutes"
+func joinLabels(labels []string) string {
+	for i := 1; i < len(labels); i++ {
+		if runes := []rune(labels[i]); len(runes) > 0 && (len(runes) == 1 || !unicode.IsUpper(runes[1])) {
+			labels[i] = string(unicode.ToLower(runes[0])) + string(runes[1:])
+		}
+	}
+	return strings.Join(labels, " or ")
 }
 
 // label is a node's text: its name, then each of lines in italics on a line of its own. The lines are a Mermaid

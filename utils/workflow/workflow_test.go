@@ -21,7 +21,9 @@ name: light
 version: 1
 start: off
 events:
-  press: "A press of the switch"
+  press:
+    label: The switch is pressed
+    description: A press of the switch
 effects:
   click:
     description: The switch clicks
@@ -73,7 +75,7 @@ func press(at int64) workflow.Input { return workflow.Input{At: at, Event: "pres
 
 // A YAML that cannot run is refused, with why
 func TestParseRefuses(t *testing.T) {
-	head := "name: w\nversion: 1\nstart: a\nevents:\n  go: \"\"\nstates:\n"
+	head := "name: w\nversion: 1\nstart: a\nevents:\n  go:\n    label: Go\nstates:\n"
 	bare := "name: w\nversion: 1\nstart: a\nstates:\n"
 	effect := "name: w\nversion: 1\nstart: a\neffects:\n  e:\n    description: x\nstates:\n"
 	for _, tc := range []struct{ name, yml, err string }{
@@ -104,14 +106,19 @@ func TestParseRefuses(t *testing.T) {
 		{"an effect no state sends", "name: w\nversion: 1\nstart: a\neffects:\n  e:\n    description: x\nstates:\n  a:\n    end: true\n", "effect e: no state sends it"},
 		{"an effect tried too many times", "name: w\nversion: 1\nstart: a\neffects:\n  e:\n    tries: 21\nstates:\n  a:\n    task: t\n    effects: [e]\n    next:\n      done: b\n  b:\n    end: true\n", "tried 21 times"},
 		{"an effect that gives an event not declared", "name: w\nversion: 1\nstart: a\neffects:\n  e:\n    sent: done\nstates:\n  a:\n    task: t\n    effects: [e]\n    next:\n      done: b\n  b:\n    end: true\n", `gives the event "done"`},
+		{"an event with no label", "name: w\nversion: 1\nstart: a\nevents:\n  go:\n    description: Go\nstates:\n  a:\n    on:\n      go: a\n", "event go: needs a label"},
+		{"a label a diagram cannot show", "name: w\nversion: 1\nstart: a\nevents:\n  go:\n    label: \"Go *now*\"\nstates:\n  a:\n    on:\n      go: a\n", "event go: needs a label"},
+		{"a timer not declared", head + "  a:\n    until: t\n    then: a\n", `waits until "t"`},
+		{"a timer with no label", "name: w\nversion: 1\nstart: a\ntimers:\n  t: \"\"\nstates:\n  a:\n    until: t\n    then: a\n", "timer t: needs a label"},
+		{"a timer no state waits until", "name: w\nversion: 1\nstart: a\ntimers:\n  t: Now\nstates:\n  a:\n    end: true\n", "timer t: no state waits until it"},
 		{"a state no move reaches", head + "  a:\n    end: true\n  b:\n    end: true\n", "state b: no move reaches it"},
 		{"an effect two times in a state", effect + "  a:\n    task: t\n    effects: [e, e]\n    next:\n      ok: z\n  z:\n    end: true\n", `state a: has the effect "e" two times`},
 		{"an outcome with a name the workflow uses", bare + "  a:\n    task: t\n    question: Q?\n    next:\n      after: z\n      ok: z\n  z:\n    end: true\n", `state a: outcome "after" has a name the workflow uses`},
-		{"an event with a name the workflow uses", "name: w\nversion: 1\nstart: a\nevents:\n  until: \"\"\nstates:\n  a:\n    on:\n      until: a\n", `event "until" has a name the workflow uses`},
+		{"an event with a name the workflow uses", "name: w\nversion: 1\nstart: a\nevents:\n  until:\n    label: Until\nstates:\n  a:\n    on:\n      until: a\n", `event "until" has a name the workflow uses`},
 		{"tasks that move only to each other", bare + "  a:\n    task: t\n    next:\n      ok: b\n  b:\n    task: t\n    next:\n      ok: a\n", "state a: its task moves back to it with no wait state between"},
 		{"a task that moves to itself", head + "  a:\n    on:\n      go: b\n  b:\n    task: t\n    question: Again?\n    next:\n      \"yes\": b\n      \"no\": a\n", "state b: its task moves back to it"},
 		{"an event no state waits on", head + "  a:\n    end: true\n", "event go: no state waits on it"},
-		{"an effect that gives an event no state waits on", "name: w\nversion: 1\nstart: a\nevents:\n  done: \"\"\neffects:\n  e:\n    sent: done\nstates:\n  a:\n    task: t\n    effects: [e]\n    next:\n      ok: z\n  z:\n    end: true\n", "event done: no state waits on it"},
+		{"an effect that gives an event no state waits on", "name: w\nversion: 1\nstart: a\nevents:\n  done:\n    label: Done\neffects:\n  e:\n    sent: done\nstates:\n  a:\n    task: t\n    effects: [e]\n    next:\n      ok: z\n  z:\n    end: true\n", "event done: no state waits on it"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := workflow.Parse([]byte(tc.yml))
@@ -252,7 +259,7 @@ func TestStepFailsWhenATaskOrTimerPanics(t *testing.T) {
 	assert.Equal(t, s, same)
 	assert.Empty(t, rec.Moves)
 
-	timed, err := workflow.Load([]byte("name: w\nversion: 1\nstart: a\nstates:\n  a:\n    until: t\n    then: a\n"), workflow.Funcs[Light]{
+	timed, err := workflow.Load([]byte("name: w\nversion: 1\nstart: a\ntimers:\n  t: The time comes\nstates:\n  a:\n    until: t\n    then: a\n"), workflow.Funcs[Light]{
 		Timers: map[string]workflow.Timer[Light]{"t": func(*Light, workflow.Input) int64 { panic("no time") }}})
 	require.NoError(t, err)
 	_, _, err = timed.Start(Light{}, 0)
@@ -279,7 +286,7 @@ func TestStepOfASnapshotTheDefinitionDoesNotMatch(t *testing.T) {
 
 // A timer that gives a time that is not after now waits 1 ms, so a step at the same time does not move it again
 func TestTimerInThePastWaits(t *testing.T) {
-	m, err := workflow.Load([]byte("name: w\nversion: 1\nstart: a\nstates:\n  a:\n    until: t\n    then: a\n"), workflow.Funcs[Light]{
+	m, err := workflow.Load([]byte("name: w\nversion: 1\nstart: a\ntimers:\n  t: The time comes\nstates:\n  a:\n    until: t\n    then: a\n"), workflow.Funcs[Light]{
 		Timers: map[string]workflow.Timer[Light]{"t": func(*Light, workflow.Input) int64 { return 0 }}})
 	require.NoError(t, err)
 	s, _, err := m.Start(Light{}, 5*minute)
@@ -365,7 +372,7 @@ func TestExplain(t *testing.T) {
 
 // An outcome with the name of the step's event is not explained as the event, as the state it left runs a task
 func TestExplainAnOutcomeWithTheNameOfAnEvent(t *testing.T) {
-	yml := "name: w\nversion: 1\nstart: a\nevents:\n  go: \"\"\nstates:\n  a:\n    on:\n      go: b\n  b:\n    task: t\n    next:\n      go: z\n  z:\n    end: true\n"
+	yml := "name: w\nversion: 1\nstart: a\nevents:\n  go:\n    label: Go\nstates:\n  a:\n    on:\n      go: b\n  b:\n    task: t\n    next:\n      go: z\n  z:\n    end: true\n"
 	m, err := workflow.Load([]byte(yml), workflow.Funcs[Light]{Tasks: map[string]workflow.Task[Light]{
 		"t": func(*Light, workflow.Input) (workflow.Result, error) { return workflow.Result{Outcome: "go"}, nil }}})
 	require.NoError(t, err)
@@ -380,7 +387,7 @@ func TestExplainAnOutcomeWithTheNameOfAnEvent(t *testing.T) {
 }
 
 // The diagram has each state from the start: a question as a diamond, with its effects, and one arrow to each state it
-// moves to, labelled by the answers
+// moves to, labelled by the answers, or by the labels of the events and the wait in words
 func TestMermaid(t *testing.T) {
 	d, err := workflow.Parse([]byte(light))
 	require.NoError(t, err)
@@ -389,13 +396,13 @@ func TestMermaid(t *testing.T) {
     classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
     start((" ")) --> s_off
     s_off("off"):::wait
-    s_off -->|"on press"| s_switch
+    s_off -->|"The switch is pressed"| s_switch
     s_switch{"`+"`"+`Is the power on?
 *sends click*`+"`"+`"}:::task
     s_switch -->|"no"| s_off
     s_switch -->|"yes"| s_on
     s_on("on"):::wait
-    s_on -->|"on press, after 10m"| s_off
+    s_on -->|"The switch is pressed or after 10 minutes"| s_off
 `, workflow.Mermaid(d))
 
 	t.Run("an action names its task in italics when the task has another name, in Markdown and not HTML", func(t *testing.T) {
@@ -405,10 +412,18 @@ func TestMermaid(t *testing.T) {
 		assert.NotContains(t, workflow.Mermaid(d), "<i>")
 	})
 
-	t.Run("an end state is a double circle, and a state named end is not Mermaid's end", func(t *testing.T) {
-		d, err := workflow.Parse([]byte("name: w\nversion: 1\nstart: a\nevents:\n  go: Go\nstates:\n  a:\n    on:\n      go: end\n  end:\n    end: true\n"))
+	t.Run("a wait says its time in words, and a timer its label", func(t *testing.T) {
+		d, err := workflow.Parse([]byte("name: w\nversion: 1\nstart: a\ntimers:\n  due: The time is due\nstates:\n" +
+			"  a:\n    after: 90m\n    then: b\n  b:\n    until: due\n    then: c\n  c:\n    end: true\n"))
 		require.NoError(t, err)
-		assert.Contains(t, workflow.Mermaid(d), "    s_a -->|\"on go\"| s_end\n    s_end(((\"end\"))):::wait\n")
+		assert.Contains(t, workflow.Mermaid(d), "    s_a -->|\"After 1 hour 30 minutes\"| s_b\n")
+		assert.Contains(t, workflow.Mermaid(d), "    s_b -->|\"The time is due\"| s_c\n")
+	})
+
+	t.Run("an end state is a double circle, and a state named end is not Mermaid's end", func(t *testing.T) {
+		d, err := workflow.Parse([]byte("name: w\nversion: 1\nstart: a\nevents:\n  go:\n    label: Go\nstates:\n  a:\n    on:\n      go: end\n  end:\n    end: true\n"))
+		require.NoError(t, err)
+		assert.Contains(t, workflow.Mermaid(d), "    s_a -->|\"Go\"| s_end\n    s_end(((\"end\"))):::wait\n")
 	})
 }
 
