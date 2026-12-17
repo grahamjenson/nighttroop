@@ -52,7 +52,10 @@ func TestControlSettingsAreSetByAdminsOnly(t *testing.T) {
 		require.Contains(t, page, `id="control--site--max-db-size--default"`, role)
 		require.Contains(t, page, "7 days", role)
 		require.Contains(t, page, "20.0 MB", role)
+		require.Contains(t, page, `id="control--site--workflow-records--default"`, role)
+		require.Contains(t, page, "10,000 records", role)
 		for _, part := range []string{`hx-post="/sites/site/control-settings/confirm"`, `id="control--site--hot-days--input"`, `id="control--site--max-db-size--input"`,
+			`id="control--site--workflow-records--input"`,
 			`id="control--site--hot-days--clear"`, `id="control--site--control-settings--save"`} {
 			require.Equal(t, form, bytes.Contains(buf.Bytes(), []byte(part)), "%s: %s", role, part)
 		}

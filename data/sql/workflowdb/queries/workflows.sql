@@ -262,7 +262,8 @@ DELETE FROM workflow_events WHERE workflow_id = sqlc.arg('WorkflowID');
 
 -- name: DeleteWorkflowRecordsUpTo :execrows
 -- At most 100 records of one workflow up to the step Seq, oldest first, so a workflow keeps only its newest records.
--- The step that adds a record runs it, so it deletes one record, or 100 of a workflow that has more than it keeps.
+-- It runs after each step that adds a record, in a write of its own, so it deletes one record, or 100 of a workflow
+-- that has more than its site keeps (max_workflow_records of the site's control settings).
 DELETE FROM workflow_records WHERE workflow_records.workflow_id = CAST(sqlc.arg('WorkflowID') AS TEXT)
     AND workflow_records.seq IN (SELECT old.seq FROM workflow_records AS old
         WHERE old.workflow_id = CAST(sqlc.arg('WorkflowID') AS TEXT) AND old.seq <= CAST(sqlc.arg('Seq') AS INTEGER)

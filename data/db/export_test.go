@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/consts"
 
 	"nighttroop.t1d.nz/utils/aslog"
@@ -60,4 +61,13 @@ func SetMaxRunWait(t testing.TB, d time.Duration) {
 	was := maxRunWait
 	maxRunWait = d
 	t.Cleanup(func() { maxRunWait = was })
+}
+
+// FailDeleteOfOldWorkflowRecords makes each delete of a workflow's old records fail with err, until the test ends, as
+// a disk that is full would
+func FailDeleteOfOldWorkflowRecords(t testing.TB, err error) {
+	deleteOldRecords = func(*workflowdb.Queries, context.Context, workflowdb.DeleteWorkflowRecordsUpToParams) (int64, error) {
+		return 0, err
+	}
+	t.Cleanup(func() { deleteOldRecords = (*workflowdb.Queries).DeleteWorkflowRecordsUpTo })
 }

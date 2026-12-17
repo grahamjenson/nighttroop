@@ -25,15 +25,15 @@ import (
 // was just read, and is the error of each event it deleted, and the error that stopped it.
 type WorkflowKind interface {
 	Definition() *workflow.Definition
-	Step(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, now int64) (dropped []error, err error)
+	Step(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, now int64, kept RecordsKept) (dropped []error, err error)
 }
 
 type workflowKind[C any] struct{ m *workflow.Machine[C] }
 
 func (k workflowKind[C]) Definition() *workflow.Definition { return k.m.Definition }
 
-func (k workflowKind[C]) Step(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, now int64) ([]error, error) {
-	_, dropped, err := stepWorkflow(ctx, db, k.m, row, now)
+func (k workflowKind[C]) Step(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, now int64, kept RecordsKept) ([]error, error) {
+	_, dropped, err := stepWorkflow(ctx, db, k.m, row, now, kept)
 	return dropped, err
 }
 
@@ -83,6 +83,8 @@ type WorkflowRunner struct {
 	// Clock, if set, is read for the time of each send: what it expires by, when it was sent, and when it is tried
 	// next. The server sets it. With none, each send of a run is at the run's now, as a test with its own times needs.
 	Clock func() int64
+	// RecordsKept, if set, is how many records each workflow of a site keeps. The server sets it.
+	RecordsKept RecordsKept
 	// locks are each held while its workflow is stepped, and sending while a workflow's effects are sent, so the cron
 	// and a request do not send one effect twice at once. A send holds no lock of another workflow, or of a step.
 	locks, sending keyLocks
@@ -616,7 +618,7 @@ func (r *WorkflowRunner) stepRow(ctx context.Context, id string, now int64) (row
 		if err != nil {
 			return row, dropped, err
 		}
-		more, err := k.kind.Step(ctx, r.db, row, now)
+		more, err := k.kind.Step(ctx, r.db, row, now, r.RecordsKept)
 		if dropped = append(dropped, more...); !errors.Is(err, ErrWorkflowMoved) {
 			return row, dropped, err
 		}

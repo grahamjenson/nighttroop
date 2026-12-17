@@ -162,6 +162,9 @@ func TestControlAdminSetsASitesControlSettings(t *testing.T) {
 		{"a limit under 1 MB", `{"max_db_size_kb": 1023, "retention_hot_days": 7}`, consts.ControlRoleAdmin, consts.FIRST_ADMIN_NAME, http.StatusBadRequest, "a site's DB size limit is from 1 to 1024 MB"},
 		{"a limit over 1 GB", `{"max_db_size_kb": 1048577}`, consts.ControlRoleAdmin, consts.FIRST_ADMIN_NAME, http.StatusBadRequest, "a site's DB size limit is from 1 to 1024 MB"},
 		{"a limit below nothing", `{"max_db_size_kb": -1}`, consts.ControlRoleAdmin, consts.FIRST_ADMIN_NAME, http.StatusBadRequest, "a site's DB size limit is from 1 to 1024 MB"},
+		{"fewer workflow records than the least", `{"max_workflow_records": 99}`, consts.ControlRoleAdmin, consts.FIRST_ADMIN_NAME, http.StatusBadRequest, "a site's workflow records are from 100 to 100000"},
+		{"more workflow records than the most", `{"retention_hot_days": 7, "max_workflow_records": 100001}`, consts.ControlRoleAdmin, consts.FIRST_ADMIN_NAME, http.StatusBadRequest, "a site's workflow records are from 100 to 100000"},
+		{"workflow records below nothing", `{"max_workflow_records": -1}`, consts.ControlRoleAdmin, consts.FIRST_ADMIN_NAME, http.StatusBadRequest, "a site's workflow records are from 100 to 100000"},
 		{"words for a number", `{"retention_hot_days": "many"}`, consts.ControlRoleAdmin, consts.FIRST_ADMIN_NAME, http.StatusBadRequest, ""},
 		{"no body", ``, consts.ControlRoleAdmin, consts.FIRST_ADMIN_NAME, http.StatusBadRequest, ""},
 	} {
@@ -243,6 +246,74 @@ func TestControlAdminSetsASitesControlSettings(t *testing.T) {
 	require.Equal(t, []string{"admin", `{}`, `{"max_db_size_kb":40960,"retention_hot_days":7}`}, []string{first.By, first.From, first.To})
 	require.Equal(t, []string{"admin", `{"retention_hot_days":7}`, s.stored(s.site)}, []string{last.By, last.From, last.To})
 	require.Equal(t, `{}`, s.stored(s.other))
+}
+
+// A control admin sets how many records each workflow of a site keeps, by the API and by the page's form, and clears
+// it to the default. The site's admin reads it on Usage. The question before a lower number says that it deletes the
+// oldest alarm history and cannot be undone, and before a higher number that nothing is deleted. The workflows of the
+// site keep what is set from their next step, and another site has none of it.
+func TestControlAdminSetsHowManyRecordsASitesWorkflowsKeep(t *testing.T) {
+	s := newControlSettingsSites(t)
+	id, otherID := s.site.SiteDB.Subdomain, s.other.SiteDB.Subdomain
+	token := s.signIn(s.site)
+	usage := func() int64 {
+		status, body := s.call(http.MethodGet, "http://"+id+".localhost/usage", token, "", "", "application/json")
+		require.Equal(t, http.StatusOK, status, body)
+		var usage struct {
+			Result struct {
+				MaxWorkflowRecords int64 `json:"max_workflow_records"`
+			}
+		}
+		require.NoError(t, json.Unmarshal([]byte(body), &usage), body)
+		return usage.Result.MaxWorkflowRecords
+	}
+	kept := func(siteID string) int64 {
+		most, err := s.controlDB.MaxWorkflowRecords(t.Context(), siteID)
+		require.NoError(t, err)
+		return most
+	}
+	require.Equal(t, int64(10_000), usage())
+	require.Equal(t, int64(10_000), kept(id))
+
+	status, body := s.admin(http.MethodPost, "/sites/"+id+"/control-settings", `{"max_workflow_records": 500}`)
+	require.Equal(t, http.StatusOK, status, body)
+	require.Contains(t, body, `"max_workflow_records":500`)
+	require.Equal(t, `{"max_workflow_records":500}`, s.stored(s.site))
+	require.Equal(t, int64(500), usage())
+	require.Equal(t, int64(500), kept(id), "the next step of each of its workflows keeps what is set")
+	require.Equal(t, int64(10_000), kept(otherID))
+	require.Equal(t, `{}`, s.stored(s.other))
+
+	control, _, err := s.cfg.Security.GenerateControlJWTToken(consts.FIRST_ADMIN_NAME, string(consts.ControlRoleAdmin), 0)
+	require.NoError(t, err)
+	form := func(path string, records string) string {
+		status, body := s.call(http.MethodPost, "http://control.localhost/sites/"+id+path, control, "application/x-www-form-urlencoded",
+			url.Values{"max_db_size_mb": {""}, "retention_hot_days": {""}, "max_workflow_records": {records}}.Encode(), "text/html")
+		require.Equal(t, http.StatusOK, status, body)
+		return body
+	}
+	asked := form("/control-settings/confirm", "100")
+	require.Contains(t, asked, "Workflow records: 500 to 100. Each workflow of this site keeps only its 100 newest records. The server deletes the older records, at most 100 each time the workflow moves. "+
+		"They are the oldest alarm history of an alarm that stays active for a long time. This cannot be undone: a higher number later does not bring them back.")
+	require.Contains(t, asked, `name="max_workflow_records" value="100"`)
+	asked = form("/control-settings/confirm", "20000")
+	require.Contains(t, asked, "Workflow records: 500 to 20,000. Each workflow of this site keeps more records, so the server&#39;s workflow DB grows. No record is deleted, and records already deleted do not come back.")
+	require.NotContains(t, asked, "cannot be undone")
+	require.Equal(t, int64(500), kept(id), "asking changes nothing")
+
+	form("/control-settings", "100")
+	require.Equal(t, `{"max_workflow_records":100}`, s.stored(s.site))
+	require.Equal(t, []int64{100, 100}, []int64{usage(), kept(id)})
+	// An empty box is the default again
+	require.Contains(t, form("/control-settings/confirm", ""), "Workflow records: 100 to 10,000.")
+	form("/control-settings", "")
+	require.Equal(t, `{}`, s.stored(s.site))
+	require.Equal(t, []int64{10_000, 10_000}, []int64{usage(), kept(id)})
+
+	events, err := s.controlDB.Logs.Queries.SearchEvents(t.Context(), logsdb.SearchEventsParams{Type: new("site_control_settings_changed"), Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, events, 3)
+	require.Contains(t, *events[1].Attributes, `max_workflow_records`)
 }
 
 // A site over its own DB size limit is told so and, far over it, is refused writes, by its own limit: another site of
