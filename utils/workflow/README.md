@@ -97,13 +97,44 @@ a different record, `Replay` returns an error. Then give the workflow a new `ver
 - A workflow steps by the machine of its kind and its version. Thus add each old version until its workflows end.
 - `Run` steps each workflow that is due. Then it sends each effect that is due. If an effect gives an event, `Run`
   steps that workflow again in the same run.
-- An effect that fails is tried again after 10 seconds, 1 minute, 5 minutes, 30 minutes, then each hour, until its
-  `tries` are used. Then it expires, and the workflow gets its `failed` event.
-- An effect is sent at least one time. A lock and a read of the effect again stop two runs from sending it at the
-  same time, but a send that stops before it is kept is sent again.
 - The effects of a workflow that ended are sent too. Their events are not kept.
 - `RunWorkflow` runs one workflow, and returns the error of each effect that failed. A request uses it to wait for
   what it asked, as an archive.
+
+### How the runner sends effects
+
+- `Run` sends the effects of 32 workflows at the same time (`MaxSending`). It sends the effects of one workflow one
+  at a time, in their order. Thus a sender that does not answer does not delay the effects of another workflow.
+- `Run` sends first the effects that expire soonest, because an urgent push expires soonest. Then it sends the oldest
+  effects, thus an effect with no `expires_at` always gets its turn.
+- Each send has 20 seconds (`EffectTimeout`). `SetSendTimeout` gives the sends of a kind a different time: the site
+  workflow has 35 minutes, for an upload. When the time ends, the try failed.
+- `Run` waits 30 seconds for its sends. A send that takes longer continues, and no other run sends that workflow's
+  effects until it ends. When the server stops, it waits 20 seconds for these sends.
+- The runner reads the clock at each send, for the `expires_at` check, the `sent_at` and the time of the next try.
+- An effect is sent at least one time, not exactly one time. A lock for each workflow and a read of the effect again
+  stop two runs from sending it at the same time. But a send that the server stops before it is kept is sent again.
+- **Warning:** Make each sender safe to call again, because the runner can send an effect two times. Give the
+  receiver the effect's key, or read first if the effect is still necessary, as an alarm's push reads its alarm.
+- If the run stops during a send, the runner does not count the try. If the send was done, the runner keeps it.
+
+### An effect that fails
+
+| The sender returns | The runner |
+| --- | --- |
+| An error | Tries again after 10 seconds, 1 minute, 5 minutes, 30 minutes, then each hour, until the `tries` are used |
+| `db.EffectError` with `After` | Tries again after `After`, if that is longer. `After` is at most 1 hour. |
+| `db.EffectError` with `Permanent` | Does not try again |
+
+- When the last try fails, or the error is permanent, the effect expires and the workflow gets its `failed` event.
+- `Run` logs a try that failed as a warning, and an effect that failed as an error, with the workflow and the site.
+  They are not errors of `Run`: only an error of the DB is.
+- If an effect's kind is not added to the runner, each run is a try that failed, at most 20 tries. The runner logs
+  it one time for each run.
+- If the sender's result is larger than an event's payload (16384 characters), the `sent` event has
+  `{"truncated": true, "size": N}`.
+- If the workflow cannot get the event, because it has 100 events that are not read, the runner keeps the effect as
+  sent and logs an error.
 - An event payload can be 16384 characters, so one check event can give each alarm and its values.
 
 The context keeps what a page shows of a workflow, so a page reads no other table. For example, the alarm example

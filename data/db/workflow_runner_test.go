@@ -76,12 +76,13 @@ func TestWorkflowRunnerTriesAnEffectAgainThenFails(t *testing.T) {
 	id, err := db.StartWorkflow(t.Context(), w, m, db.WorkflowOf{SiteID: "site", Subject: "dexcom"}, examples.Connector{}, 0)
 	require.NoError(t, err)
 
-	assert.ErrorContains(t, r.Run(t.Context(), 0), "effect fetch 1.0, try 1: 401 Unauthorized")
+	require.NoError(t, r.Run(t.Context(), 0), "a try that failed is logged, and is not the run's error")
 	assert.Equal(t, "fetching", workflowRow(t, w, id).State)
 	require.NoError(t, r.Run(t.Context(), 9_000), "the next try waits 10s")
 	assert.Equal(t, 1, tries)
-	assert.ErrorContains(t, r.Run(t.Context(), 10_000), "try 2")
-	assert.ErrorContains(t, r.Run(t.Context(), 70_000), "try 3")
+	require.NoError(t, r.Run(t.Context(), 10_000))
+	assert.Equal(t, 2, tries)
+	require.NoError(t, r.Run(t.Context(), 70_000))
 	assert.Equal(t, 3, tries)
 
 	row := workflowRow(t, w, id)
@@ -210,7 +211,7 @@ func TestWorkflowRunnerKinds(t *testing.T) {
 	require.NoError(t, err)
 	id, err := db.StartWorkflow(t.Context(), w, connector, db.WorkflowOf{SiteID: "site"}, examples.Connector{}, 0)
 	require.NoError(t, err)
-	assert.ErrorContains(t, r.Run(t.Context(), 0), "workflow "+id+" is connector version 1, which is not added to the runner")
+	assert.ErrorContains(t, r.RunWorkflow(t.Context(), id, 0), "workflow "+id+" is connector version 1, which is not added to the runner")
 
 	pings, err := workflow.Load([]byte(ping), workflow.Funcs[pinged]{Tasks: map[string]workflow.Task[pinged]{
 		"ping": func(*pinged, workflow.Input) (workflow.Result, error) { return workflow.Result{}, nil }}})
