@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime"
-	"slices"
 	"sync"
 	"time"
 
@@ -17,13 +16,13 @@ import (
 	"nighttroop.t1d.nz/background/cron"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/events"
-	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/utils/alarms"
+	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/aslog"
-	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/config"
+	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/siteseries"
 	"nighttroop.t1d.nz/utils/sugarql"
@@ -65,7 +64,7 @@ type Checker struct {
 	// CheckChanges checks the site at once
 	changed chan struct{}
 
-	// checkLock lets one check run at a time, as they share the machines in the alarms DB
+	// checkLock lets one check run at a time, so two checks do not give an identity's workflow their checks out of order
 	checkLock sync.Mutex
 
 	// pushing are the checks' alarm pushes still being sent, which no check waits for
@@ -90,8 +89,8 @@ func SetupCron(c cron.CronScheduler, config *config.ServerConfig, controlDB *db.
 	checker := NewChecker(config, controlDB)
 	c.AddFunc("CheckAlarmsOfNewReadings", "@every 5s", func(ctx context.Context) error { return checker.Check(ctx, false) })
 	c.AddFunc("CheckAlarms", "@every 60s", func(ctx context.Context) error { return checker.Check(ctx, true) })
-	c.AddFunc("TrimAlarmTransitions", fmt.Sprintf("@every %ds", config.UpkeepIntervalInSeconds), func(ctx context.Context) error {
-		_, err := controlDB.TrimAlarmTransitions(ctx, checker.now())
+	c.AddFunc("TrimWorkflows", fmt.Sprintf("@every %ds", config.UpkeepIntervalInSeconds), func(ctx context.Context) error {
+		_, err := controlDB.TrimWorkflows(ctx, checker.now())
 		return err
 	})
 	return checker
@@ -106,10 +105,11 @@ func NewChecker(config *config.ServerConfig, controlDB *db.ControlDB) *Checker {
 		pushTurns: map[any]chan struct{}{}, pushWaits: pushWaits, stopping: make(chan struct{}),
 	}
 	checker.StopPushRetries = sync.OnceFunc(func() { close(checker.stopping) })
+	controlDB.AlarmEffects = db.AlarmEffects{Push: checker.sendPush}
 	// A handler must not block its publisher, so it only notes the site, and signals CheckChanges
 	config.Events.SubscribeAll(func(event events.Event) {
 		switch event.Model.(type) {
-		case *sitedb.GlucoseReading, *sitedb.DeviceReport, *alarmsdb.Snooze:
+		case *sitedb.GlucoseReading, *sitedb.DeviceReport:
 		default:
 			return
 		}
@@ -179,7 +179,7 @@ func (c *Checker) Check(ctx context.Context, all bool) error {
 		if err != nil {
 			return err
 		}
-		moving, err := c.controlDB.Alarms.Queries.SitesWithMachinesOn(ctx)
+		moving, err := c.controlDB.AlarmingSites(ctx)
 		if err != nil {
 			return err
 		}
@@ -188,7 +188,7 @@ func (c *Checker) Check(ctx context.Context, all bool) error {
 		}
 	}
 	// The sites are checked a core each at a time, as a site's check is mostly its rules and its own DB. Their
-	// writes to the alarms DB take turns.
+	// writes to the workflow DB take turns.
 	var errsLock sync.Mutex
 	var errs []error
 	var group errgroup.Group
@@ -252,24 +252,37 @@ func (p person) says(push *db.AlarmPush) {
 	}
 }
 
-// changed is what a check wrote for an identity, published and pushed once it is committed
-type changed struct {
-	identityID  int64
-	transitions []alarms.AlarmTransition
-	machines    alarms.Machines
-	checked     alarms.Checked
-	pushes      []db.AlarmPush
+// check is the check of the person's alarms, as the alarming workflow takes it: the alarms on, with their rules
+// and settings, those whose rule is true, and whether they are silent, as the identity is disabled or gone, or held
+func (p person) check(enabled bool) alarming.Check {
+	c := alarming.Check{WakeUrgent: p.wakeUrgent, Silent: !enabled, Held: p.held}
+	for _, alarm := range p.on {
+		t := alarm.Type()
+		c.On = append(c.On, t)
+		if c.Vars == nil {
+			c.Vars, c.Rules = map[alarms.Type]sugarql.Vars{}, map[alarms.Type]string{}
+		}
+		c.Vars[t], c.Rules[t] = alarm.Vars(), alarm.Rule().String()
+		if p.active[t] {
+			c.Active = append(c.Active, t)
+		}
+	}
+	return c
 }
 
+// peopleKey is the context key of the people of the site a check checks, so the pushes of its workflows say their
+// readings without the series read again
+type peopleKey struct{}
+
 // checkSite checks the alarms of a site at now, in ms. The rules of each enabled identity with an alarm on are asked of
-// one series first, so the write does not wait on it. Then, if a step changes a machine, one write transaction of the
-// alarms DB reads every machine of the site, steps each identity's, and writes the transitions, which are published,
-// and their pushes sent, once it commits. An identity that is disabled or gone, or of a site that is not live, has its alarms moved to inactive, with
-// no push.
+// one series. Then each identity with an alarm on, or with an open alarming workflow, gives the workflow its check, if
+// it is not the last one, and the workflow moves the alarms, pushes them and notifies the pages (db.CheckAlarming). An
+// identity that is disabled or gone, or of a site that is not live, has a silent check, so its alarms move to
+// inactive, with no push.
 func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error {
 	people, skipped, err := map[int64]person{}, map[int64]bool{}, error(nil)
-	// A site that is not live has no people, so its machines go to rest. One live whose DB is not open is an error
-	// that wraps ErrSiteNotFound, and is not stepped.
+	// A site that is not live has no people, so its alarms go to rest. One live whose DB is not open is an error that
+	// wraps ErrSiteNotFound, and is not checked.
 	siteDB, site, siteErr := c.controlDB.GetSite(ctx, siteID)
 	if siteErr != nil && siteErr != db.ErrSiteNotFound { //nolint:errorlint
 		return siteErr
@@ -281,71 +294,28 @@ func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error
 		}
 		people, skipped, err = c.people(ctx, siteDB, site, identities, now)
 	}
-
-	// step steps every machine of the site, as q reads them, and writes the changes with q if write
-	var changes []changed
-	step := func(q *alarmsdb.Queries, write bool) error {
-		changes = nil
-		rows, err := db.ReadMachines(ctx, q, siteID)
-		if err != nil {
-			return err
-		}
-		ids := map[int64]bool{}
-		for id := range people {
-			ids[id] = true
-		}
-		for id := range rows.Alarms {
-			ids[id] = true
-		}
-		for id := range rows.Snoozes {
-			ids[id] = true
-		}
-		for id := range ids {
-			if skipped[id] {
-				continue
-			}
-			p, enabled := people[id]
-			before := rows.Of(id)
-			r, err := alarms.Step(before, alarms.Input{Alarms: p.on, Active: p.active, Now: now, WakeUrgent: p.wakeUrgent, Silent: !enabled, Held: p.held})
-			if err != nil {
-				return err
-			}
-			if len(r.AlarmTransitions) == 0 && len(r.SnoozeTransitions) == 0 {
-				continue
-			} else if !write {
-				changes = append(changes, changed{identityID: id})
-				continue
-			}
-			_, pushes, err := db.WriteStep(ctx, q, siteID, id, rows, r)
-			if err != nil {
-				return err
-			} else if !p.push {
-				pushes = nil // the identity turned its alarm pushes off, so its transitions record no sends
-			}
-			for i := range pushes {
-				p.says(&pushes[i])
-			}
-			changes = append(changes, changed{identityID: id, transitions: r.AlarmTransitions, machines: r.Machines, pushes: pushes,
-				checked: alarms.Checked{IdentityID: id, Notifications: r.Notifications, Alerting: r.Alerting, WasAlerting: alerting(before)}})
-		}
-		return nil
+	open, openErr := c.controlDB.OpenAlarmings(ctx, siteID)
+	if openErr != nil {
+		return errors.Join(err, openErr)
 	}
-	// Most checks change nothing, so the machines are first stepped with no write transaction, which would make the
-	// other writes of the alarms DB wait
-	if stepErr := step(c.controlDB.Alarms.Queries, false); stepErr != nil || len(changes) == 0 {
-		return errors.Join(err, stepErr)
+	ids := map[int64]bool{}
+	for id := range people {
+		ids[id] = true
 	}
-	err = errors.Join(err, c.controlDB.WriteAlarms(ctx, func(q *alarmsdb.Queries) error { return step(q, true) }))
-	if err != nil {
-		return err
+	for id := range open {
+		ids[id] = true
 	}
-	var pushes []db.AlarmPush
-	for _, change := range changes {
-		c.publish(ctx, siteID, change, now)
-		pushes = append(pushes, change.pushes...)
+	ctx = context.WithValue(ctx, peopleKey{}, people)
+	for id := range ids {
+		if skipped[id] {
+			continue
+		}
+		p, enabled := people[id]
+		if _, checkErr := c.controlDB.CheckAlarming(ctx, siteID, id, open[id], p.check(enabled), now); checkErr != nil {
+			err = errors.Join(err, checkErr)
+		}
 	}
-	c.send(ctx, siteID, pushes)
-	return nil
+	return err
 }
 
 // people are the enabled identities of a site with their alarms and rules at now, by identity, and those whose rules
@@ -388,41 +358,4 @@ func (c *Checker) people(ctx context.Context, siteDB *db.SiteDB, site *controldb
 		people[identity.ID] = p
 	}
 	return people, skipped, errors.Join(errs...)
-}
-
-// publish sends a committed change of an identity's alarms: each alarm as the alarms collection has it, created as it
-// becomes active, updated as it changes state, and deleted as it becomes inactive, with the logs DB's events of the
-// first and last; and, for the Nightscout socket, the alarm event of its notifications and alerting alarms
-func (c *Checker) publish(ctx context.Context, siteID string, change changed, now int64) {
-	for _, tr := range change.transitions {
-		alarm := &db.IdentityAlarm{IdentityID: change.identityID, Type: tr.Type, State: tr.To}
-		if snooze := change.machines.Snoozes[tr.Type]; snooze.State == alarms.Asleep {
-			alarm.SnoozedUntil = &snooze.Until
-		}
-		switch {
-		case tr.From == alarms.Inactive:
-			c.events.Publish(siteID, events.ModelChange(siteID, events.Created, alarm))
-			c.controlDB.Logs.AlarmCreatedEvent(ctx, siteID, change.identityID, string(tr.Type))
-		case tr.To == alarms.Inactive:
-			c.events.Publish(siteID, events.ModelChange(siteID, events.Deleted, alarm))
-			c.controlDB.Logs.AlarmDeletedEvent(ctx, siteID, change.identityID, string(tr.Type))
-		case tr.From != tr.To:
-			c.events.Publish(siteID, events.ModelChange(siteID, events.Updated, alarm))
-		}
-	}
-	checked := change.checked
-	if len(checked.Notifications) > 0 || !slices.Equal(checked.Alerting, checked.WasAlerting) {
-		c.events.Publish(siteID, events.Event{Name: events.Alarm, SiteID: siteID, Attributes: checked, StartedAt: time.UnixMilli(now)})
-	}
-}
-
-// alerting are the alarms of machines that are alerting, as alarms.Types orders them
-func alerting(m alarms.Machines) []alarms.Type {
-	var types []alarms.Type
-	for _, t := range alarms.Types {
-		if m.Alarms[t].State == alarms.Alerting {
-			types = append(types, t)
-		}
-	}
-	return types
 }

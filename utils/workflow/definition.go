@@ -78,7 +78,10 @@ type State struct {
 	After    string            `yaml:"after"`
 	Until    string            `yaml:"until"`
 	Then     string            `yaml:"then"`
-	End      bool              `yaml:"end"`
+	// EventFirst is that an event that moves the state to then moves it alone, though the wait's time passed before
+	// the event: the event's state does what the time's would, with newer input, as a check at an alarm's repeat
+	EventFirst bool `yaml:"event_first"`
+	End        bool `yaml:"end"`
 }
 
 // name is what a state, event, outcome, task, timer or effect is named, so each can be a key, and a word in a diagram
@@ -168,6 +171,8 @@ func (d *Definition) checkState(id string, s *State) error {
 		return fmt.Errorf("needs then with after or until, and after or until with then")
 	case s.Task == "" && !s.End && !waits:
 		return fmt.Errorf("has no way out: add a task, on, after or until, or end")
+	case s.EventFirst && (s.Then == "" || !slices.Contains(slices.Collect(maps.Values(s.On)), s.Then)):
+		return fmt.Errorf("has event_first, so needs then, and an event in on that moves to then")
 	case s.Until != "" && !name.MatchString(s.Until):
 		return fmt.Errorf("until timer %q is not snake case", s.Until)
 	}

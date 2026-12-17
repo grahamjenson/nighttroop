@@ -297,3 +297,19 @@ func TestMermaid(t *testing.T) {
 		assert.Contains(t, workflow.Mermaid(d), "    s_a -->|\"Go\"| s_end\n    s_end(((\"end\"))):::wait\n")
 	})
 }
+
+// A task's details are kept on the move out of its state, so a reader of the records knows what it did
+func TestMoveDetails(t *testing.T) {
+	yml := "name: w\nversion: 1\nstart: a\nstates:\n  a:\n    task: count\n    next:\n      done: z\n  z:\n    end: true\n"
+	m, err := workflow.Load([]byte(yml), workflow.Funcs[int]{Tasks: map[string]workflow.Task[int]{
+		"count": func(n *int, _ workflow.Input) (workflow.Result, error) {
+			*n++
+			return workflow.Result{Outcome: "done", Details: map[string]int{"counted": *n}}, nil
+		}}})
+	require.NoError(t, err)
+	_, rec, err := m.Start(0, 1)
+	require.NoError(t, err)
+	require.Len(t, rec.Moves, 2)
+	assert.Nil(t, rec.Moves[0].Details)
+	assert.JSONEq(t, `{"counted": 1}`, string(rec.Moves[1].Details))
+}

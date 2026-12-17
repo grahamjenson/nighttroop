@@ -3,7 +3,7 @@
 -- that its Go tasks keep, so no other table is read to step it. Each step is one transaction: it moves the row, only
 -- if its seq is the one read, adds its record and its effects, and deletes the event it read. A state, an event and an
 -- effect are not a list here, so a new one needs no migration: each workflow's YAML lists them. site_id is always the
--- site's own, from the request or the checker. This DB is not backed up, as the alarms DB is not. A workflow's context
+-- site's own, from the request or the checker. This DB is not backed up: a record is kept 90 days. A workflow's context
 -- also keeps what a page shows of it, as the periods an alarm was low, so a page reads a site's workflows of a time.
 
 -- workflows are each workflow: open until it moves to an end state (ended_at). seq is how many steps moved it, and

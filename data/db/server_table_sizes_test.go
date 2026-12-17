@@ -17,7 +17,7 @@ func TestServerTableSizes(t *testing.T) {
 		names = append(names, serverDB.Name)
 		require.Empty(t, serverDB.Tables, "none before the first measure: %s", serverDB.Name)
 	}
-	require.Equal(t, []string{"control", "logs", "alarms", "workflows", "jobs", "live"}, names)
+	require.Equal(t, []string{"control", "logs", "workflows", "jobs", "live"}, names)
 
 	records := func() map[string]map[string]int64 {
 		require.NoError(t, controlDB.RecordServerTableSizes(t.Context()))
@@ -30,7 +30,6 @@ func TestServerTableSizes(t *testing.T) {
 	before := records()
 	require.Contains(t, before["control"], "sites")
 	require.Contains(t, before["logs"], "events")
-	require.Contains(t, before["alarms"], "alarms")
 	require.Contains(t, before["workflows"], "workflows")
 	require.Contains(t, before["jobs"], "jobs")
 	require.Contains(t, before["live"], "resource_readings")

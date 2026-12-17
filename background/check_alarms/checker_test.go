@@ -15,12 +15,13 @@ import (
 
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/events"
-	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/data/sql/sqltiming"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/alarms"
+	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/testutils"
@@ -33,7 +34,7 @@ type rig struct {
 	checker *Checker
 	site    string
 	db      *sitedb.Queries
-	alarms  *alarmsdb.Queries
+	alarms  *db.ControlDB
 	control *controldb.Queries
 	now     time.Time
 	sent    []alarms.Checked
@@ -42,7 +43,7 @@ type rig struct {
 
 func newRig(t *testing.T) *rig {
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
-	r := &rig{t: t, cfg: cfg, site: site.SiteDB.Subdomain, db: site.SiteDB.Queries(), alarms: controlDB.Alarms.Queries, control: controlDB.Queries, now: time.Date(2026, 10, 28, 0, 0, 0, 0, time.UTC)}
+	r := &rig{t: t, cfg: cfg, site: site.SiteDB.Subdomain, db: site.SiteDB.Queries(), alarms: controlDB, control: controlDB.Queries, now: time.Date(2026, 10, 28, 0, 0, 0, 0, time.UTC)}
 	r.checker = NewChecker(cfg, controlDB)
 	r.checker.now = func() time.Time { return r.now }
 	// A push that failed is sent again soon, so no test waits the server's seconds
@@ -67,7 +68,9 @@ func (r *rig) reading(mgdl float64) {
 // check runs a check, of the changed sites or all, and is what it sent, by identity
 func (r *rig) check(all bool) map[int64]alarms.Checked {
 	r.sent = nil
+	// The check gives each workflow its check, and the runner moves those whose wait ended, as a repeat
 	require.NoError(r.t, r.checker.Check(context.Background(), all))
+	require.NoError(r.t, r.alarms.WorkflowRunner.Run(context.Background(), r.now.UnixMilli()))
 	r.checker.pushing.Wait()
 	sent := map[int64]alarms.Checked{}
 	for _, checked := range r.sent {
@@ -132,25 +135,40 @@ func TestAChangeIsCheckedAtOnce(t *testing.T) {
 	require.Contains(t, r.machines(), fmt.Sprint(snoozer, " urgent_low snoozed"))
 }
 
-// snooze snoozes an identity's alarm until a time, and publishes it, as the site and a socket's ack do
-func (r *rig) snooze(identityID int64, alarm alarms.Type, until time.Time) {
-	var rows []*alarmsdb.Snooze
-	require.NoError(r.t, r.checker.controlDB.WriteAlarms(r.t.Context(), func(q *alarmsdb.Queries) (err error) {
-		rows, err = db.SnoozeAlarms(r.t.Context(), q, r.site, identityID, []alarms.Type{alarm}, r.now.UnixMilli(), until.UnixMilli(), alarms.BySite)
-		return err
-	}))
-	for _, row := range rows {
-		r.checker.events.Publish(r.site, events.ModelChange(r.site, events.Updated, row))
-	}
+// restart makes a new checker, as the server's next start does, and runs the workflow runner, which sends the effects
+// that are due as the server starts
+func (r *rig) restart() {
+	r.checker = NewChecker(r.cfg, r.alarms)
+	r.checker.now = func() time.Time { return r.now }
+	require.NoError(r.t, r.alarms.WorkflowRunner.Run(context.Background(), r.now.UnixMilli()))
+	r.checker.pushing.Wait()
 }
 
-// machines are the site's alarm machines, as "identity type state"
+// snooze snoozes an identity's alarm until a time, as the site and a socket's ack do
+func (r *rig) snooze(identityID int64, alarm alarms.Type, until time.Time) {
+	require.NoError(r.t, r.alarms.SnoozeAlarms(r.t.Context(), r.site, identityID, []alarms.Type{alarm}, r.now.UnixMilli(), until.UnixMilli(), alarms.BySite, false))
+}
+
+// machines are the site's alarm machines, as "identity type state", as each identity's newest alarming workflow keeps
+// them, open or ended
 func (r *rig) machines() []string {
-	rows, err := r.alarms.SiteAlarms(r.t.Context(), alarmsdb.SiteAlarmsParams{SiteID: r.site})
+	rows, err := r.alarms.Workflows.Queries.SiteWorkflowsOfRange(r.t.Context(), workflowdb.SiteWorkflowsOfRangeParams{SiteID: r.site, Kind: db.AlarmingKind,
+		To: r.now.UnixMilli() + 1, Limit: 1000})
 	require.NoError(r.t, err)
 	var all []string
+	seen := map[int64]bool{}
 	for _, row := range rows {
-		all = append(all, fmt.Sprint(row.IdentityID, " ", row.AlarmType, " ", row.State))
+		if seen[row.IdentityID] {
+			continue
+		}
+		seen[row.IdentityID] = true
+		var a alarming.Alarming
+		require.NoError(r.t, json.Unmarshal([]byte(row.ContextJson), &a))
+		for _, t := range alarms.Types {
+			if m, ok := a.Machines.Alarms[t]; ok {
+				all = append(all, fmt.Sprint(row.IdentityID, " ", t, " ", m.State))
+			}
+		}
 	}
 	return all
 }
@@ -158,7 +176,7 @@ func (r *rig) machines() []string {
 // transitions are an identity's alarm transitions, the newest first, as "type state reason at <minutes from the
 // rig's time> <lasted minutes, or open>"
 func (r *rig) transitions(identity int64) []string {
-	rows, err := db.AlarmTransitions(r.t.Context(), r.alarms, r.site, 0, r.now.UnixMilli()+1, &identity, 100)
+	rows, err := r.alarms.AlarmTransitions(r.t.Context(), r.site, 0, r.now.UnixMilli()+1, &identity, 100)
 	require.NoError(r.t, err)
 	var all []string
 	for _, row := range rows {
@@ -169,7 +187,7 @@ func (r *rig) transitions(identity int64) []string {
 
 // snoozes are an identity's snooze transitions, as transitions are its alarm transitions
 func (r *rig) snoozes(identity int64) []string {
-	rows, err := db.SnoozeTransitions(r.t.Context(), r.alarms, r.site, 0, r.now.UnixMilli()+1, &identity, 100)
+	rows, err := r.alarms.SnoozeTransitions(r.t.Context(), r.site, 0, r.now.UnixMilli()+1, &identity, 100)
 	require.NoError(r.t, err)
 	var all []string
 	for _, row := range rows {
@@ -236,8 +254,8 @@ func TestALongHighAtManyReadingsAMinute(t *testing.T) {
 	require.Equal(t, []alarms.Type{alarms.High}, r.check(false)[identity.ID].Alerting)
 }
 
-// A check that finds an alarm as the last check left it writes nothing: an alarm that stays active between its
-// repeats is checked at each reading, and at most of them nothing of it changes
+// A check that is the last check of an alarming workflow writes nothing: an alarm that stays active between its
+// repeats is checked at each reading, and at most of them nothing of it changes. Its repeat is the wait of its workflow.
 func TestAnAlarmThatStaysAsItWasIsNotWrittenAgain(t *testing.T) {
 	r := newRig(t)
 	require.NoError(t, r.control.UpdateSiteSettings(t.Context(), controldb.UpdateSiteSettingsParams{ID: r.site,
@@ -248,16 +266,16 @@ func TestAnAlarmThatStaysAsItWasIsNotWrittenAgain(t *testing.T) {
 		sqltiming.SetSlowThreshold(time.Nanosecond)
 		defer sqltiming.SetSlowThreshold(0)
 		r.check(false)
-		return strings.Count(logged.String(), "query=CreateAlarmTransition ")
+		return strings.Count(logged.String(), "query=CreateWorkflowRecord ")
 	}
-	// The urgent low starts for each identity, and is written
+	// The urgent low starts an alarming workflow for each identity, which keeps a record of its start and of its check
 	r.reading(40)
-	require.Equal(t, len(r.identities()), writes())
+	require.Equal(t, 2*len(r.identities()), writes())
 	// A minute after, the next reading finds it as it was: not yet to repeat, so nothing is written
 	r.now = r.now.Add(time.Minute)
 	r.reading(41)
 	require.Zero(t, writes())
-	// At its repeat it notifies again, which is written
+	// At its repeat the workflow's wait ends, and it notifies again, which is written
 	r.now = r.now.Add(5 * time.Minute)
 	r.reading(42)
 	require.Equal(t, len(r.identities()), writes())
@@ -275,7 +293,7 @@ func TestEachTransitionIsRecorded(t *testing.T) {
 	r.reading(60)
 	r.check(false)
 	require.Equal(t, []string{"urgent_low alerting rule at 0 open"}, r.transitions(identity))
-	rows, err := db.AlarmTransitions(ctx, r.alarms, r.site, 0, r.now.UnixMilli()+1, &identity, 100)
+	rows, err := r.alarms.AlarmTransitions(ctx, r.site, 0, r.now.UnixMilli()+1, &identity, 100)
 	require.NoError(t, err)
 	var details db.AlarmDetails
 	require.NoError(t, json.Unmarshal([]byte(*rows[0].DetailsJson), &details))
@@ -298,7 +316,7 @@ func TestEachTransitionIsRecorded(t *testing.T) {
 	r.check(false)
 	require.Equal(t, []string{"urgent_low inactive rule at 0 open", "urgent_low snoozed snooze at -1 lasted 1",
 		"urgent_low alerting repeat at -2 lasted 1", "urgent_low alerting rule at -7 lasted 5"}, r.transitions(identity))
-	rows, err = db.AlarmTransitions(ctx, r.alarms, r.site, 0, r.now.UnixMilli()+1, &identity, 100)
+	rows, err = r.alarms.AlarmTransitions(ctx, r.site, 0, r.now.UnixMilli()+1, &identity, 100)
 	require.NoError(t, err)
 	require.Nil(t, rows[0].DetailsJson)
 	require.Contains(t, *rows[0].PushNotificationJson, `"notification":"cleared"`, "it notified while active, so it clears")

@@ -34,6 +34,9 @@ type Result struct {
 	Outcome string
 	Reason  string
 	Sends   []Send
+	// Details are what the task did, as JSON, which its move keeps for a reader of the records, as the alarms that
+	// moved. A replay compares them too.
+	Details any
 }
 
 // Send is an effect a task asks to be sent, as a push or an email. A step only records it: what sends it does so
@@ -82,6 +85,8 @@ type Move struct {
 	To     string `json:"to"`
 	By     string `json:"by"`
 	Reason string `json:"reason,omitempty"`
+	// Details are the details of the task's result (Result.Details)
+	Details json.RawMessage `json:"details,omitempty"`
 }
 
 // maxMoves is how many moves one step makes at most, as tasks that move to each other would never stop
@@ -139,13 +144,14 @@ func (m *Machine[C]) Start(c C, at int64) (Snapshot[C], Record, error) {
 	in := Input{At: at}
 	rec := Record{Version: m.Definition.Version, Input: in}
 	s.Seq = 1
-	err = m.move(&s, m.Definition.Start, "start", "", in, &rec)
+	err = m.move(&s, m.Definition.Start, "start", "", nil, in, &rec)
 	rec.To = s.State
 	return s, rec, err
 }
 
-// Step moves a workflow by an input. Its time, if it has passed, moves it first, then its event. An event the state
-// does not wait on moves it nowhere. The snapshot given is not changed, so one whose step fails is kept as it was.
+// Step moves a workflow by an input. Its time, if it has passed, moves it first, then its event, unless the state is
+// event_first and the event moves it to the state its time would: then it moves once, by the event, which is newer.
+// An event the state does not wait on moves it nowhere. The snapshot given is not changed, so one whose step fails is kept as it was.
 func (m *Machine[C]) Step(s Snapshot[C], in Input) (Snapshot[C], Record, error) {
 	rec := Record{Version: m.Definition.Version, Input: in, From: s.State, To: s.State}
 	if _, ok := m.Definition.Events[in.Event]; in.Event != "" && !ok {
@@ -156,17 +162,18 @@ func (m *Machine[C]) Step(s Snapshot[C], in Input) (Snapshot[C], Record, error) 
 		return s, rec, err
 	}
 	next.Seq++
-	if state := m.Definition.States[next.State]; next.WakeAt != nil && in.At >= *next.WakeAt {
+	state := m.Definition.States[next.State]
+	if to, takes := state.On[in.Event]; next.WakeAt != nil && in.At >= *next.WakeAt && !(state.EventFirst && takes && in.Event != "" && to == state.Then) {
 		by := "until"
 		if state.After != "" {
 			by = "after"
 		}
-		if err := m.move(&next, state.Then, by, "", Input{At: in.At}, &rec); err != nil {
+		if err := m.move(&next, state.Then, by, "", nil, Input{At: in.At}, &rec); err != nil {
 			return s, rec, err
 		}
 	}
 	if to, ok := m.Definition.States[next.State].On[in.Event]; ok && in.Event != "" {
-		if err := m.move(&next, to, in.Event, "", in, &rec); err != nil {
+		if err := m.move(&next, to, in.Event, "", nil, in, &rec); err != nil {
 			return s, rec, err
 		}
 	}
@@ -179,9 +186,9 @@ func (m *Machine[C]) Step(s Snapshot[C], in Input) (Snapshot[C], Record, error) 
 
 // move enters a state, by an event, a time or an outcome, and runs each task state it then moves to, until it is in a
 // state that waits or ends
-func (m *Machine[C]) move(s *Snapshot[C], to, by, reason string, in Input, rec *Record) error {
+func (m *Machine[C]) move(s *Snapshot[C], to, by, reason string, details json.RawMessage, in Input, rec *Record) error {
 	for range maxMoves {
-		rec.Moves = append(rec.Moves, Move{From: s.State, To: to, By: by, Reason: reason})
+		rec.Moves = append(rec.Moves, Move{From: s.State, To: to, By: by, Reason: reason, Details: details})
 		s.State, s.EnteredAt, s.WakeAt = to, in.At, nil
 		state := m.Definition.States[to]
 		switch {
@@ -207,6 +214,12 @@ func (m *Machine[C]) move(s *Snapshot[C], to, by, reason string, in Input, rec *
 		next, ok := state.Next[result.Outcome]
 		if !ok {
 			return fmt.Errorf("workflow %s: state %s: task %s gave outcome %q, which has no next state", m.Definition.Name, to, state.Task, result.Outcome)
+		}
+		details = nil
+		if result.Details != nil {
+			if details, err = json.Marshal(result.Details); err != nil {
+				return fmt.Errorf("workflow %s: state %s: %w", m.Definition.Name, to, err)
+			}
 		}
 		to, by, reason = next, result.Outcome, result.Reason
 	}

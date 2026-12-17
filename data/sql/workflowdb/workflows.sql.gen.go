@@ -9,6 +9,41 @@ import (
 	"context"
 )
 
+const countSiteWorkflowEventItems = `-- name: CountSiteWorkflowEventItems :one
+SELECT CAST(COALESCE(SUM(json_array_length(workflow_records.record_json, CAST(?1 AS TEXT))), 0) AS INTEGER) AS items
+FROM workflows JOIN workflow_records ON workflow_records.workflow_id = workflows.id
+WHERE workflows.site_id = CAST(?2 AS TEXT) AND workflows.kind = CAST(?3 AS TEXT)
+    AND (workflows.ended_at IS NULL OR workflows.ended_at >= CAST(?4 AS INTEGER))
+    AND (CAST(?5 AS INTEGER) IS NULL OR workflows.identity_id = ?5)
+    AND workflow_records.occurred_at >= CAST(?4 AS INTEGER)
+    AND json_extract(workflow_records.record_json, '$.input.event') = CAST(?6 AS TEXT)
+`
+
+type CountSiteWorkflowEventItemsParams struct {
+	Path       string
+	SiteID     string
+	Kind       string
+	Since      int64
+	IdentityID *int64
+	Event      string
+}
+
+// How many items the arrays at Path of the payloads of a site's events of a workflow kind have, of the events read
+// from Since, of one identity with IdentityID or else of the site: the alarms that its snoozes of a day snoozed
+func (q *Queries) CountSiteWorkflowEventItems(ctx context.Context, arg CountSiteWorkflowEventItemsParams) (int64, error) {
+	row := q.queryRow(ctx, q.countSiteWorkflowEventItemsStmt, countSiteWorkflowEventItems,
+		arg.Path,
+		arg.SiteID,
+		arg.Kind,
+		arg.Since,
+		arg.IdentityID,
+		arg.Event,
+	)
+	var items int64
+	err := row.Scan(&items)
+	return items, err
+}
+
 const countWorkflowEvents = `-- name: CountWorkflowEvents :one
 SELECT COUNT(*) FROM workflow_events WHERE workflow_id = CAST(?1 AS TEXT)
 `
@@ -437,6 +472,72 @@ func (q *Queries) GiveUpWorkflowEffect(ctx context.Context, arg GiveUpWorkflowEf
 	return err
 }
 
+const lastWorkflowEffectResult = `-- name: LastWorkflowEffectResult :one
+SELECT result_json FROM workflow_effects WHERE workflow_id = CAST(?1 AS TEXT)
+    AND name = CAST(?2 AS TEXT) AND effect_key <> CAST(?3 AS TEXT)
+    AND occurred_at <= CAST(?4 AS INTEGER)
+    AND json_extract(result_json, '$.collapse_id') = CAST(?5 AS TEXT)
+    AND json_extract(result_json, '$.no_phone') IS NOT NULL
+ORDER BY occurred_at DESC, effect_key DESC LIMIT 1
+`
+
+type LastWorkflowEffectResultParams struct {
+	WorkflowID string
+	Name       string
+	Before     string
+	At         int64
+	CollapseID string
+}
+
+// The result of a workflow's newest effect of a name, before the effect Before, whose result has Field equal to
+// Value and has NotNull: the push of one start of an alarm that reached no phone before this one
+func (q *Queries) LastWorkflowEffectResult(ctx context.Context, arg LastWorkflowEffectResultParams) (*string, error) {
+	row := q.queryRow(ctx, q.lastWorkflowEffectResultStmt, lastWorkflowEffectResult,
+		arg.WorkflowID,
+		arg.Name,
+		arg.Before,
+		arg.At,
+		arg.CollapseID,
+	)
+	var result_json *string
+	err := row.Scan(&result_json)
+	return result_json, err
+}
+
+const openWorkflowSites = `-- name: OpenWorkflowSites :many
+SELECT DISTINCT site_id FROM workflows WHERE kind = CAST(?1 AS TEXT) AND ended_at IS NULL
+LIMIT CAST(?2 AS INTEGER)
+`
+
+type OpenWorkflowSitesParams struct {
+	Kind  string
+	Limit int64
+}
+
+// The sites with an open workflow of a kind, as the sites with an identity that is alarming now
+func (q *Queries) OpenWorkflowSites(ctx context.Context, arg OpenWorkflowSitesParams) ([]string, error) {
+	rows, err := q.query(ctx, q.openWorkflowSitesStmt, openWorkflowSites, arg.Kind, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var site_id string
+		if err := rows.Scan(&site_id); err != nil {
+			return nil, err
+		}
+		items = append(items, site_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openWorkflows = `-- name: OpenWorkflows :many
 SELECT id, kind, version, site_id, identity_id, subject, state, context_json, seq, entered_at, wake_at, started_at, updated_at, ended_at FROM workflows WHERE kind = CAST(?1 AS TEXT) AND ended_at IS NULL
 ORDER BY site_id, identity_id, subject LIMIT CAST(?2 AS INTEGER)
@@ -531,6 +632,211 @@ func (q *Queries) SentWorkflowEffect(ctx context.Context, arg SentWorkflowEffect
 		arg.EffectKey,
 	)
 	return err
+}
+
+const setWorkflowEffectResult = `-- name: SetWorkflowEffectResult :exec
+UPDATE workflow_effects SET result_json = ?1
+WHERE workflow_id = ?2 AND effect_key = ?3
+`
+
+type SetWorkflowEffectResultParams struct {
+	ResultJson *string
+	WorkflowID string
+	EffectKey  string
+}
+
+// What an effect sent once it is done, as a push records what each phone was sent after the runner handed it on
+func (q *Queries) SetWorkflowEffectResult(ctx context.Context, arg SetWorkflowEffectResultParams) error {
+	_, err := q.exec(ctx, q.setWorkflowEffectResultStmt, setWorkflowEffectResult, arg.ResultJson, arg.WorkflowID, arg.EffectKey)
+	return err
+}
+
+const siteOpenWorkflows = `-- name: SiteOpenWorkflows :many
+SELECT id, kind, version, site_id, identity_id, subject, state, context_json, seq, entered_at, wake_at, started_at, updated_at, ended_at FROM workflows WHERE kind = CAST(?1 AS TEXT) AND site_id = CAST(?2 AS TEXT)
+    AND ended_at IS NULL
+ORDER BY identity_id, subject LIMIT CAST(?3 AS INTEGER)
+`
+
+type SiteOpenWorkflowsParams struct {
+	Kind   string
+	SiteID string
+	Limit  int64
+}
+
+// A site's open workflows of a kind, as the identities that are alarming now
+func (q *Queries) SiteOpenWorkflows(ctx context.Context, arg SiteOpenWorkflowsParams) ([]*Workflow, error) {
+	rows, err := q.query(ctx, q.siteOpenWorkflowsStmt, siteOpenWorkflows, arg.Kind, arg.SiteID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*Workflow
+	for rows.Next() {
+		var i Workflow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Version,
+			&i.SiteID,
+			&i.IdentityID,
+			&i.Subject,
+			&i.State,
+			&i.ContextJson,
+			&i.Seq,
+			&i.EnteredAt,
+			&i.WakeAt,
+			&i.StartedAt,
+			&i.UpdatedAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const siteWorkflowEffectsOfRange = `-- name: SiteWorkflowEffectsOfRange :many
+SELECT workflow_effects.workflow_id, workflow_effects.effect_key, workflow_effects.name, workflow_effects.payload_json, workflow_effects.attempts, workflow_effects.next_attempt_at, workflow_effects.sent_at, workflow_effects.result_json, workflow_effects.expires_at, workflow_effects.occurred_at FROM workflows JOIN workflow_effects ON workflow_effects.workflow_id = workflows.id
+WHERE workflows.site_id = CAST(?1 AS TEXT) AND workflows.kind = CAST(?2 AS TEXT)
+    AND workflows.started_at < CAST(?3 AS INTEGER)
+    AND (workflows.ended_at IS NULL OR workflows.ended_at >= CAST(?4 AS INTEGER))
+    AND (CAST(?5 AS INTEGER) IS NULL OR workflows.identity_id = ?5)
+    AND workflow_effects.name = CAST(?6 AS TEXT)
+    AND workflow_effects.occurred_at >= CAST(?4 AS INTEGER)
+    AND workflow_effects.occurred_at < CAST(?3 AS INTEGER)
+LIMIT CAST(?7 AS INTEGER)
+`
+
+type SiteWorkflowEffectsOfRangeParams struct {
+	SiteID     string
+	Kind       string
+	To         int64
+	From       int64
+	IdentityID *int64
+	Name       string
+	Limit      int64
+}
+
+// The effects of a name of a site's workflows of a kind from From up to To, as the pushes of the alarms of a page
+func (q *Queries) SiteWorkflowEffectsOfRange(ctx context.Context, arg SiteWorkflowEffectsOfRangeParams) ([]*WorkflowEffect, error) {
+	rows, err := q.query(ctx, q.siteWorkflowEffectsOfRangeStmt, siteWorkflowEffectsOfRange,
+		arg.SiteID,
+		arg.Kind,
+		arg.To,
+		arg.From,
+		arg.IdentityID,
+		arg.Name,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*WorkflowEffect
+	for rows.Next() {
+		var i WorkflowEffect
+		if err := rows.Scan(
+			&i.WorkflowID,
+			&i.EffectKey,
+			&i.Name,
+			&i.PayloadJson,
+			&i.Attempts,
+			&i.NextAttemptAt,
+			&i.SentAt,
+			&i.ResultJson,
+			&i.ExpiresAt,
+			&i.OccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const siteWorkflowRecordsOfRange = `-- name: SiteWorkflowRecordsOfRange :many
+SELECT workflow_records.workflow_id, workflow_records.seq, workflow_records.record_json, workflow_records.occurred_at,
+    workflows.identity_id
+FROM workflows JOIN workflow_records ON workflow_records.workflow_id = workflows.id
+WHERE workflows.site_id = CAST(?1 AS TEXT) AND workflows.kind = CAST(?2 AS TEXT)
+    AND workflows.started_at < CAST(?3 AS INTEGER)
+    AND (workflows.ended_at IS NULL OR workflows.ended_at >= CAST(?4 AS INTEGER))
+    AND (CAST(?5 AS INTEGER) IS NULL OR workflows.identity_id = ?5)
+    AND workflow_records.occurred_at >= CAST(?4 AS INTEGER)
+    AND workflow_records.occurred_at < CAST(?3 AS INTEGER)
+    AND (CAST(?6 AS TEXT) IS NULL OR json_extract(workflow_records.record_json, '$.input.event') = ?6)
+ORDER BY workflow_records.occurred_at DESC, workflow_records.seq DESC LIMIT CAST(?7 AS INTEGER)
+`
+
+type SiteWorkflowRecordsOfRangeParams struct {
+	SiteID     string
+	Kind       string
+	To         int64
+	From       int64
+	IdentityID *int64
+	Event      *string
+	Limit      int64
+}
+
+type SiteWorkflowRecordsOfRangeRow struct {
+	WorkflowID string
+	Seq        int64
+	RecordJson string
+	OccurredAt int64
+	IdentityID int64
+}
+
+// The records of a site's workflows of a kind from From up to To, newest first, with the identity of each, or with
+// IdentityID of one identity, or with Event only those of steps by that event. The site's workflows open in the time
+// are found first, so only their records are read.
+func (q *Queries) SiteWorkflowRecordsOfRange(ctx context.Context, arg SiteWorkflowRecordsOfRangeParams) ([]*SiteWorkflowRecordsOfRangeRow, error) {
+	rows, err := q.query(ctx, q.siteWorkflowRecordsOfRangeStmt, siteWorkflowRecordsOfRange,
+		arg.SiteID,
+		arg.Kind,
+		arg.To,
+		arg.From,
+		arg.IdentityID,
+		arg.Event,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*SiteWorkflowRecordsOfRangeRow
+	for rows.Next() {
+		var i SiteWorkflowRecordsOfRangeRow
+		if err := rows.Scan(
+			&i.WorkflowID,
+			&i.Seq,
+			&i.RecordJson,
+			&i.OccurredAt,
+			&i.IdentityID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const siteWorkflowsOfRange = `-- name: SiteWorkflowsOfRange :many

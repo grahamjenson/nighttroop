@@ -21,7 +21,7 @@ its `states`.
 | Kind of state | Fields | What it does |
 | --- | --- | --- |
 | Task | `task`, `next`, `effects`, `question` | Runs the Go task. The outcome of the task selects the next state in `next`. |
-| Wait | `on`, `after` or `until`, `then` | Waits for an event in `on`, or for its time. Then it moves to `then`. |
+| Wait | `on`, `after` or `until`, `then`, `event_first` | Waits for an event in `on`, or for its time. Then it moves to `then`. |
 | End | `end: true` | Does not move again. |
 
 - `after` is a duration, as `5m`. `until` is the name of a Go timer, which gives the time.
@@ -66,6 +66,11 @@ also returns an error.
 `Start` puts a new workflow in its start state. `Step` moves it by an `Input`: a time, and an event or no event.
 
 - If the time of the wait is past, the step moves by the time first, then by the event.
+  - A wait state with `event_first: true` is different. If the event and the time move to the same state, the step
+    moves one time, by the event. The event is newer than the time, so the state runs with the event. Use it only
+    when the state does with the event what it does with the time. Example: a check of the alarms at the time of a
+    repeat moves the alarms by the rules of that check, not by the rules of the check before it
+    (`utils/alarms/alarming`).
 - If the state does not wait on the event, the step does not move.
 - A step runs each task state it moves to, until it gets to a wait state or an end state.
 - A step gives a `Record`: each move, the outcome and reason of each task, and each effect.
