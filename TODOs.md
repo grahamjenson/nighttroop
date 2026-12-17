@@ -198,7 +198,17 @@
     1. P4: Move the alarms to the alarming workflow (`utils/alarms/alarming`, docs/alarms.md "Alarming workflow"):
         1. The checker sends a `check` event to each open alarming workflow each minute and after a change, and
            starts one only if `alarming.Opens`. The snooze API and the Nightscout ack send a `snooze` event, then step
-           the workflow
+           the workflow. The workflow has no timer, so a repeat or the end of a snooze waits for this check
+        1. P1: A move with no push (to `snoozed` or `quiet`) sends nothing, so the banner update, the Nightscout
+           `/alarm` socket and the `alarm_created` and `alarm_deleted` events have no carrier
+        1. P1: `alarming.Push` has no reading (`reading_mgdl`, `reading_minutes`) and no collapse ID
+        1. P2: Load `alarming.Machine()` at the server start, so a definition error stops the start: today only
+           `go test` loads it
+        1. P3: Each check that changes nothing is a step and a DB write of each open workflow each minute, and
+           today's checker writes nothing then: send `check` only if its payload changed or a repeat or the end of
+           a snooze is due, or let the engine answer "moved nothing" with no write
+        1. P4: A `snooze` moves the alarms with the rules of the last check, at most 1 minute old, so it can push a
+           `repeated` of an alarm that cleared in that minute: send a `check` with each snooze
         1. Cap the snoozes of a site in a day before the event is added, as `db.MaxSnoozeTransitionsADay` does
         1. Tell the site one time of each start that reaches no phone: the push effect's `sent` event gives the
            alarming workflow the result of the push, in place of `LastAlarmPushNoPhone`
@@ -223,6 +233,13 @@
        last, then keep only the newest records of each open workflow that `workflow.Explain` needs
     1. P4: A wait whose step the DB limits refuse (`ErrWorkflowStepRefused`) fails at each run, as there is no event
        to delete. Its workflow stops no other. End such a workflow, or move its wait, after some runs
+    1. P3: An effect has no lease in the DB: only locks in memory stop two runs from sending it at one time, so two
+       machines send each effect two times. Today's deploy is one machine. Add a lease before a second machine runs
+       the `RunWorkflows` job
+    1. P4: The runner sends the effects of 32 workflows at a time with no share for each site: one site with many
+       workflows whose senders do not answer takes the places of the others for 20 seconds
+    1. P4: A sender that does not return when its context ends holds its place and its workflow's lock: the runner
+       does not leave it
 
 1. Tests:
     1. P4: A browser test cannot check a text with a time of day in it that is not now, as the end of an alarm's

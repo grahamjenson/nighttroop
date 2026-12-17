@@ -130,6 +130,9 @@ func (b *BackGroundManager) Stop() {
 		slog.Error("Stopping background jobs: cron jobs are still running", "timeout", stopCronTimeout)
 	}
 
+	// A workflow's effect that went on after its run is kept as sent if it ends in the time a send has
+	b.db.WorkflowRunner.Wait(db.EffectTimeout)
+
 	if b.stopChanges != nil {
 		b.stopChanges()
 		<-b.changesDone

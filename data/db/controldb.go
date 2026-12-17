@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 
@@ -134,6 +135,7 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 		sites:          openSites{bySubdomain: map[string]*SiteDB{}},
 	}
 
+	controlDB.WorkflowRunner.Clock = func() int64 { return time.Now().UnixMilli() }
 	if err := controlDB.addSiteWorkflow(); err != nil {
 		return nil, fmt.Errorf("cannot load the site workflow: %w", err)
 	}
