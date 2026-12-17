@@ -206,8 +206,12 @@
            alarming workflows (`SiteWorkflowsOfRange`) and their periods
         1. Replay the kept records in a test before each release, then delete the alarms DB
     1. P4: Show a person the records of their workflow (`workflow.Explain`), so they see why an alarm pushed
-    1. P4: A workflow of the server, not of a site, as a control admin's email to verify or a password recovery link,
-       cannot be kept: `workflows.site_id` cannot be empty
+    1. P4: A workflow of the server, not of a site, as a control admin's email to verify or a password recovery link:
+       the schema takes an empty `workflows.site_id`, but `StartWorkflow` refuses it. Remove that refusal, and make
+       sure no site workflow query (`DeleteSiteWorkflows`, `SiteWorkflowsOfRange`) is called with an empty site ID
+    1. P4: `workflow_effects.result_json` takes 16384 characters as an event payload does, but `resultOrNil`
+       (`data/db/workflow_runner.go`) still does not keep a result over 2048: read the limit from
+       `workflowdb.ColumnLimits`
     1. P4: Show a control admin the records of a site's workflow (`utils/sitelife`) on the site's page: who disabled,
        archived or restored it, and why an archive failed
     1. P4: The site workflow has no wait: a site with no writes for `DISABLE_AFTER_INACTIVITY_DAYS` only gets a badge.

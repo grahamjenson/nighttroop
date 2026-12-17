@@ -6,9 +6,17 @@ description: >
   the snooze ends.
 start: watching
 events:
-  reading: "A new glucose reading, {\"glucose\": mg/dL}"
-  snooze: "The person snoozes the alarm, {\"minutes\": 1 to 1440}"
-  ack: "The person acks the alarm on their phone, which snoozes it for 30 minutes"
+  reading:
+    label: A new reading
+    description: "A new glucose reading, {\"glucose\": mg/dL}"
+  snooze:
+    label: The person snoozes it
+    description: "The person snoozes the alarm, {\"minutes\": 1 to 1440}"
+  ack:
+    label: The person acks it
+    description: "The person acks the alarm on their phone, which snoozes it for 30 minutes"
+timers:
+  snooze_end: The snooze ends
 effects:
   push:
     description: Push the alarm to the person's phones
