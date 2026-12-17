@@ -204,15 +204,31 @@
        the summary, and read them in place of the records, if a read is slow
     1. P5: A server from before the alarms moved to the workflow DB keeps `db/alarmsdb.sqlite` on its disk. Delete it
        at the start, if a server still has one
+    1. P4: A `snooze` moves the alarms with the rules of the last check, at most 1 minute old, so it can push a
+       `repeated` of an alarm that cleared in that minute: send a `check` with each snooze
     1. P4: Show a person the records of their workflow (`workflow.Explain`), so they see why an alarm pushed
-    1. P4: A workflow of the server, not of a site, as a control admin's email to verify or a password recovery link,
-       cannot be kept: `workflows.site_id` cannot be empty
+    1. P4: A workflow of the server, not of a site, as a control admin's email to verify or a password recovery link:
+       the schema takes an empty `workflows.site_id`, but `StartWorkflow` refuses it. Remove that refusal, and make
+       sure no site workflow query (`DeleteSiteWorkflows`, `SiteWorkflowsOfRange`) is called with an empty site ID
+    1. P4: `workflow_effects.result_json` takes 16384 characters as an event payload does, but `resultOrNil`
+       (`data/db/workflow_runner.go`) still does not keep a result over 2048: read the limit from
+       `workflowdb.ColumnLimits`
     1. P4: Show a control admin the records of a site's workflow (`utils/sitelife`) on the site's page: who disabled,
        archived or restored it, and why an archive failed
     1. P4: The site workflow has no wait: a site with no writes for `DISABLE_AFTER_INACTIVITY_DAYS` only gets a badge.
        Disable it, then archive it, by a wait of the site workflow, if a control admin wants that
     1. P5: A site that is unavailable (its DB is missing or does not open) is kept in memory, not in the site workflow,
        and its restores are tried by `KeepRestoringUnavailableSites`
+    1. P3: An effect has no lease in the DB: only locks in memory stop two runs from sending it at one time, so two
+       machines send each effect two times. Today's deploy is one machine. Add a lease before a second machine runs
+       the `RunWorkflows` job
+    1. P4: The runner sends the effects of 32 workflows at a time with no share for each site: one site with many
+       workflows whose senders do not answer takes the places of the others for 20 seconds
+    1. P4: A sender that does not return when its context ends holds its place and its workflow's lock: the runner
+       does not leave it
+    1. P4: With many writers at one time, a write to the workflow DB can wait more than the 5 seconds of
+       `_busy_timeout` and fail with `SQLITE_BUSY`. The runner's own writes take turns; make every write of
+       `writeWorkflows` take turns too
     1. P4: An effect that expires before it is sent gives its workflow no event, so a workflow that waits for it needs
        a wait with `after` too, as the connector example has
 

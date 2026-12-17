@@ -45,6 +45,8 @@ func newRig(t *testing.T) *rig {
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
 	r := &rig{t: t, cfg: cfg, site: site.SiteDB.Subdomain, db: site.SiteDB.Queries(), alarms: controlDB, control: controlDB.Queries, now: time.Date(2026, 10, 28, 0, 0, 0, 0, time.UTC)}
 	r.checker = NewChecker(cfg, controlDB)
+	// Each send of the runner is at the rig's time, not the server's clock, so a push is not expired at once
+	controlDB.WorkflowRunner.Clock = nil
 	r.checker.now = func() time.Time { return r.now }
 	// A push that failed is sent again soon, so no test waits the server's seconds
 	r.checker.pushWaits = []time.Duration{10 * time.Millisecond, 30 * time.Millisecond}
@@ -68,7 +70,7 @@ func (r *rig) reading(mgdl float64) {
 // check runs a check, of the changed sites or all, and is what it sent, by identity
 func (r *rig) check(all bool) map[int64]alarms.Checked {
 	r.sent = nil
-	// The check gives each workflow its check, and the runner moves those whose wait ended, as a repeat
+	// The check gives each workflow its check, and the runner sends the effects that are due, as a push to try again
 	require.NoError(r.t, r.checker.Check(context.Background(), all))
 	require.NoError(r.t, r.alarms.WorkflowRunner.Run(context.Background(), r.now.UnixMilli()))
 	r.checker.pushing.Wait()

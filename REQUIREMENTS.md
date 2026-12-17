@@ -3995,7 +3995,7 @@ device statuses harder:
     not read it.
   - Push Credentials and Push Devices have a provider (`apns`, `fcm`). Another provider is refused (400). If a row has
     another provider, no push is sent, and the push fails with an error.
-  - The alarms DB does not list the alarm types, and the live DB does not list the connection kinds. The site API
+  - The workflow DB does not list the alarm types, and the live DB does not list the connection kinds. The site API
     snoozes only an active alarm (404 for another).
 - A Caregiver device is for a carer's or follower's app, such as LoopFollow, Nightguard or T1D Carer. On the
   Nightscout API:

@@ -19,6 +19,7 @@ import (
 // write limit is, with no event: a client that acks without end fills neither DB.
 func TestSnoozeAlarmsRefusesASiteWithItsMostSnoozesOfADay(t *testing.T) {
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
+	controlDB.WorkflowRunner.Clock = nil // each send is at the time of its run, as the test gives it
 	ctx, siteID, now := t.Context(), site.SiteDB.Subdomain, time.Now().UnixMilli()
 	siteContext := &httputils.SiteContext{SiteID: siteID, ControlDB: controlDB, SiteDB: site.SiteDB, Config: cfg}
 	events := func() int {
@@ -51,8 +52,9 @@ func TestSnoozeAlarmsRefusesASiteWithItsMostSnoozesOfADay(t *testing.T) {
 		require.NoError(t, controlDB.SnoozeAlarms(ctx, siteID, 100+i%5, []alarms.Type{alarms.Low}, now+i, now+i+1, alarms.ByNightscout, false),
 			"a snooze of one alarm, of other identities each under its share, is written until the site has its most")
 	}
-	// The snoozes end, so the alarms alert again
-	require.NoError(t, controlDB.WorkflowRunner.Run(ctx, now+2*time.Minute.Milliseconds()))
+	// The snoozes end, and the next check finds it, so the alarms alert again
+	_, err = controlDB.CheckAlarming(ctx, siteID, 7, nil, alerting, now+2*time.Minute.Milliseconds())
+	require.NoError(t, err)
 	require.False(t, nsutils.SnoozeAlarms(siteContext, 7, alarms.Urgent, "default", 60000))
 	require.Equal(t, 2, events(), "a refused ack is no event")
 }

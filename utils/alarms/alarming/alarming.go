@@ -23,8 +23,8 @@ import (
 //go:embed alarming.yaml
 var yml []byte
 
-// Alarming is the context of an alarming workflow: the machines of utils/alarms, the last check, which a wait that
-// ends steps by, the pushes a step found for alert to send, and each period of a machine in a state that is not
+// Alarming is the context of an alarming workflow: the machines of utils/alarms, the last check, which a snooze
+// steps by, the pushes a step found for alert to send, and each period of a machine in a state that is not
 // inactive or awake, which the pages show with no other table
 type Alarming struct {
 	Machines alarms.Machines `json:"machines"`
@@ -140,16 +140,33 @@ func Opens(c Check) bool {
 	})
 }
 
-// Machine is the alarming workflow with its tasks and timers
+// Due is that a check at at, in ms, moves an alarm though it is the last check: an alerting alarm's repeat is due,
+// or a snooze ended. The workflow has no timer, so a check that is the same as the last one is given only when Due.
+func (a *Alarming) Due(at int64) bool {
+	for t, m := range a.Machines.Alarms {
+		if m.State == alarms.Alerting && at >= m.NotifiedAt+t.RepeatMs() {
+			return true
+		}
+	}
+	for _, s := range a.Machines.Snoozes {
+		if s.State == alarms.Asleep && at >= s.Until {
+			return true
+		}
+	}
+	return false
+}
+
+// Machine is the alarming workflow with its tasks. It has no timer: alarms.Step finds each repeat that is due and
+// each snooze that ended from the time of a check, and a check arrives each minute. A timer would move the alarms by
+// the rules of the last check before the check that arrived with it, and push a repeat of an alarm that cleared.
 func Machine() (*workflow.Machine[Alarming], error) {
 	return workflow.Load(yml, workflow.Funcs[Alarming]{
 		Tasks: map[string]workflow.Task[Alarming]{"check": check, "alert": alert, "snooze": snooze,
 			"any_alerting": anyAlerting, "any_snoozed": anySnoozed},
-		Timers: map[string]workflow.Timer[Alarming]{"repeat": repeat, "snooze_end": snoozeEnd},
 	})
 }
 
-// check moves the machines by a check or, after a snooze or a wait that ended, by the last check
+// check moves the machines by a check or, after a snooze, by the last check
 func check(a *Alarming, in workflow.Input) (workflow.Result, error) {
 	if in.Event == "check" {
 		var c Check
@@ -301,28 +318,6 @@ func (a *Alarming) notify(r alarms.Result) []workflow.Send {
 		return nil
 	}
 	return []workflow.Send{{Effect: "notify", Payload: n, Expires: notifyExpires}}
-}
-
-// repeat is when an alerting alarm next repeats, or a snooze ends, if sooner
-func repeat(a *Alarming, in workflow.Input) int64 {
-	next := snoozeEnd(a, in)
-	for t, m := range a.Machines.Alarms {
-		if m.State == alarms.Alerting {
-			next = min(next, m.NotifiedAt+t.RepeatMs())
-		}
-	}
-	return next
-}
-
-// snoozeEnd is when the first snooze ends, or in a day if none is snoozed
-func snoozeEnd(a *Alarming, in workflow.Input) int64 {
-	next := in.At + alarms.MaxSnooze.Milliseconds()
-	for _, s := range a.Machines.Snoozes {
-		if s.State == alarms.Asleep {
-			next = min(next, s.Until)
-		}
-	}
-	return next
 }
 
 // move keeps a transition of a machine: it ends the machine's open period, and starts one for a state that is not

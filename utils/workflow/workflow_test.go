@@ -3,6 +3,8 @@ package workflow_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -74,6 +76,8 @@ func press(at int64) workflow.Input { return workflow.Input{At: at, Event: "pres
 // A YAML that cannot run is refused, with why
 func TestParseRefuses(t *testing.T) {
 	head := "name: w\nversion: 1\nstart: a\nevents:\n  go:\n    label: Go\nstates:\n"
+	bare := "name: w\nversion: 1\nstart: a\nstates:\n"
+	effect := "name: w\nversion: 1\nstart: a\neffects:\n  e:\n    description: x\nstates:\n"
 	for _, tc := range []struct{ name, yml, err string }{
 		{"an unknown field", head + "  a:\n    end: true\n    colour: red\n", "field colour not found"},
 		{"no version", "name: w\nstart: a\nstates:\n  a:\n    end: true\n", "version of 1 or more"},
@@ -82,15 +86,18 @@ func TestParseRefuses(t *testing.T) {
 		{"a move to no state", head + "  a:\n    on:\n      go: b\n", `moves by go to "b"`},
 		{"an event not declared", head + "  a:\n    on:\n      stop: a\n", `waits on "stop"`},
 		{"a state with no way out", head + "  a:\n    description: stuck\n", "has no way out"},
-		{"a task that waits", head + "  a:\n    task: t\n    next:\n      ok: a\n    after: 1m\n    then: a\n", "runs a task"},
-		{"a task with no next", head + "  a:\n    task: t\n", "runs a task"},
-		{"effects with no task", head + "  a:\n    effects: [e]\n    on:\n      go: a\n", "has no task"},
-		{"an end that waits", head + "  a:\n    end: true\n    on:\n      go: a\n", "ends, so"},
+		{"a task that waits", head + "  a:\n    task: t\n    next:\n      ok: a\n    after: 1m\n    then: a\n", "runs a task, so does not wait"},
+		{"a task with no next", head + "  a:\n    task: t\n", "runs a task, so needs a next state"},
+		{"a task that is not snake case", head + "  a:\n    task: T\n    next:\n      ok: a\n", `task "T" is not snake case`},
+		{"effects with no task", head + "  a:\n    effects: [e]\n    on:\n      go: a\n", "has no task, so sends no effects"},
+		{"an end that waits", head + "  a:\n    end: true\n    on:\n      go: a\n", "ends, so does not wait"},
+		{"an end with a task", head + "  a:\n    end: true\n    task: t\n", "ends, so has no task"},
 		{"after and until", head + "  a:\n    after: 1m\n    until: t\n    then: a\n", "not both"},
-		{"after with no then", head + "  a:\n    after: 1m\n", "needs then"},
-		{"then with no wait", head + "  a:\n    on:\n      go: a\n    then: a\n", "needs then"},
+		{"after with no then", head + "  a:\n    after: 1m\n", "waits for a time, so needs then"},
+		{"then with no wait", head + "  a:\n    on:\n      go: a\n    then: a\n", "has then, so needs after or until"},
 		{"a duration that is not one", head + "  a:\n    after: soon\n    then: a\n", `after "soon"`},
-		{"a question with no task", head + "  a:\n    question: Is it on?\n    on:\n      go: a\n", "has no task"},
+		{"a wait under a millisecond, which would not wait", head + "  a:\n    after: 500us\n    then: a\n", `after "500us" is not a duration of 1ms or more`},
+		{"a question with no task", head + "  a:\n    question: Is it on?\n    on:\n      go: a\n", "has no task, so asks no question"},
 		{"two outcomes with no question", head + "  a:\n    task: t\n    next:\n      \"yes\": a\n      \"no\": b\n  b:\n    end: true\n", "needs a question"},
 		{"a question with no ?", head + "  a:\n    task: t\n    question: Is it on\n    next:\n      \"yes\": a\n      \"no\": b\n  b:\n    end: true\n", "needs a question"},
 		{"one outcome with a question", head + "  a:\n    task: t\n    question: Is it on?\n    next:\n      done: b\n  b:\n    end: true\n", "is an action"},
@@ -105,6 +112,13 @@ func TestParseRefuses(t *testing.T) {
 		{"a timer with no label", "name: w\nversion: 1\nstart: a\ntimers:\n  t: \"\"\nstates:\n  a:\n    until: t\n    then: a\n", "timer t: needs a label"},
 		{"a timer no state waits until", "name: w\nversion: 1\nstart: a\ntimers:\n  t: Now\nstates:\n  a:\n    end: true\n", "timer t: no state waits until it"},
 		{"a state no move reaches", head + "  a:\n    end: true\n  b:\n    end: true\n", "state b: no move reaches it"},
+		{"an effect two times in a state", effect + "  a:\n    task: t\n    effects: [e, e]\n    next:\n      ok: z\n  z:\n    end: true\n", `state a: has the effect "e" two times`},
+		{"an outcome with a name the workflow uses", bare + "  a:\n    task: t\n    question: Q?\n    next:\n      after: z\n      ok: z\n  z:\n    end: true\n", `state a: outcome "after" has a name the workflow uses`},
+		{"an event with a name the workflow uses", "name: w\nversion: 1\nstart: a\nevents:\n  until:\n    label: Until\nstates:\n  a:\n    on:\n      until: a\n", `event "until" has a name the workflow uses`},
+		{"tasks that move only to each other", bare + "  a:\n    task: t\n    next:\n      ok: b\n  b:\n    task: t\n    next:\n      ok: a\n", "state a: its task moves back to it with no wait state between"},
+		{"a task that moves to itself", head + "  a:\n    on:\n      go: b\n  b:\n    task: t\n    question: Again?\n    next:\n      \"yes\": b\n      \"no\": a\n", "state b: its task moves back to it"},
+		{"an event no state waits on", head + "  a:\n    end: true\n", "event go: no state waits on it"},
+		{"an effect that gives an event no state waits on", "name: w\nversion: 1\nstart: a\nevents:\n  done:\n    label: Done\neffects:\n  e:\n    sent: done\nstates:\n  a:\n    task: t\n    effects: [e]\n    next:\n      ok: z\n  z:\n    end: true\n", "event done: no state waits on it"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := workflow.Parse([]byte(tc.yml))
@@ -196,15 +210,110 @@ func TestStepFails(t *testing.T) {
 		})
 	}
 
-	t.Run("tasks that move to each other", func(t *testing.T) {
-		loop := "name: w\nversion: 1\nstart: a\nstates:\n  a:\n    task: t\n    next:\n      ok: b\n  b:\n    task: t\n    next:\n      ok: a\n"
-		m, err := workflow.Load([]byte(loop), workflow.Funcs[Light]{Tasks: map[string]workflow.Task[Light]{
+	t.Run("more task states in a row than a step can make moves", func(t *testing.T) {
+		var chain strings.Builder
+		chain.WriteString("name: w\nversion: 1\nstart: s0\nstates:\n")
+		for i := range 65 {
+			fmt.Fprintf(&chain, "  s%d:\n    task: t\n    next:\n      ok: s%d\n", i, i+1)
+		}
+		chain.WriteString("  s65:\n    end: true\n")
+		m, err := workflow.Load([]byte(chain.String()), workflow.Funcs[Light]{Tasks: map[string]workflow.Task[Light]{
 			"t": func(*Light, workflow.Input) (workflow.Result, error) { return workflow.Result{Outcome: "ok"}, nil },
 		}})
 		require.NoError(t, err)
-		_, _, err = m.Start(Light{}, 0)
-		assert.ErrorContains(t, err, "64 moves")
+		s, rec, err := m.Start(Light{}, 0)
+		assert.ErrorContains(t, err, "workflow w: a step made 64 moves")
+		assert.Equal(t, workflow.Snapshot[Light]{}, s)
+		assert.Equal(t, workflow.Record{Version: 1}, rec)
 	})
+}
+
+// A step that fails after a task moved it and sent an effect gives a record of only what is true: no move, no effect,
+// and the state it was in
+func TestStepFailsWithNoMovesOrEffects(t *testing.T) {
+	yml := strings.Replace(light, "\"yes\": on", "\"yes\": second", 1) + "  second:\n    task: second\n    next:\n      done: on\n"
+	m, err := workflow.Load([]byte(yml), workflow.Funcs[Light]{Tasks: map[string]workflow.Task[Light]{
+		"switch": switchLight,
+		"second": func(*Light, workflow.Input) (workflow.Result, error) { return workflow.Result{Outcome: "typo"}, nil },
+	}})
+	require.NoError(t, err)
+	s, _, err := m.Start(Light{}, 0)
+	require.NoError(t, err)
+	same, rec, err := m.Step(s, press(minute))
+	assert.ErrorContains(t, err, `outcome "typo", which has no next state`)
+	assert.Equal(t, s, same)
+	assert.Equal(t, workflow.Record{Version: 1, Input: press(minute), From: "off", To: "off"}, rec)
+}
+
+// A task or a timer that panics fails the step with an error, and does not stop what stepped it
+func TestStepFailsWhenATaskOrTimerPanics(t *testing.T) {
+	m := loadLight(t, func(*Light, workflow.Input) (workflow.Result, error) {
+		var none map[string]int
+		none["x"] = 1
+		return workflow.Result{Outcome: "yes"}, nil
+	})
+	s, _, err := m.Start(Light{}, 0)
+	require.NoError(t, err)
+	same, rec, err := m.Step(s, press(minute))
+	assert.ErrorContains(t, err, "workflow light: state switch: task panicked: assignment to entry in nil map")
+	assert.Equal(t, s, same)
+	assert.Empty(t, rec.Moves)
+
+	timed, err := workflow.Load([]byte("name: w\nversion: 1\nstart: a\ntimers:\n  t: The time comes\nstates:\n  a:\n    until: t\n    then: a\n"), workflow.Funcs[Light]{
+		Timers: map[string]workflow.Timer[Light]{"t": func(*Light, workflow.Input) int64 { panic("no time") }}})
+	require.NoError(t, err)
+	_, _, err = timed.Start(Light{}, 0)
+	assert.ErrorContains(t, err, "workflow w: state a: task panicked: no time")
+}
+
+// A snapshot that the definition does not match, as a row of another version or a damaged row, is an error or moves
+// nowhere, and does not panic
+func TestStepOfASnapshotTheDefinitionDoesNotMatch(t *testing.T) {
+	m := loadLight(t, switchLight)
+	_, _, err := m.Step(workflow.Snapshot[Light]{State: "gone", Seq: 3}, press(minute))
+	assert.EqualError(t, err, `workflow light: no state "gone"`)
+	_, _, err = m.Step(workflow.Snapshot[Light]{State: "gone", Seq: 3, WakeAt: new(int64(0))}, workflow.Input{At: minute})
+	assert.EqualError(t, err, `workflow light: no state "gone"`)
+
+	t.Run("a wake time in a state that has no then moves it nowhere", func(t *testing.T) {
+		off := workflow.Snapshot[Light]{State: "off", Seq: 3, WakeAt: new(int64(0))}
+		same, rec, err := m.Step(off, workflow.Input{At: minute})
+		require.NoError(t, err)
+		assert.Equal(t, off, same)
+		assert.Empty(t, rec.Moves)
+	})
+}
+
+// A timer that gives a time that is not after now waits 1 ms, so a step at the same time does not move it again
+func TestTimerInThePastWaits(t *testing.T) {
+	m, err := workflow.Load([]byte("name: w\nversion: 1\nstart: a\ntimers:\n  t: The time comes\nstates:\n  a:\n    until: t\n    then: a\n"), workflow.Funcs[Light]{
+		Timers: map[string]workflow.Timer[Light]{"t": func(*Light, workflow.Input) int64 { return 0 }}})
+	require.NoError(t, err)
+	s, _, err := m.Start(Light{}, 5*minute)
+	require.NoError(t, err)
+	assert.Equal(t, 5*minute+1, *s.WakeAt)
+	same, rec, err := m.Step(s, workflow.Input{At: 5 * minute})
+	require.NoError(t, err)
+	assert.Equal(t, s, same)
+	assert.Empty(t, rec.Moves)
+	s, _, err = m.Step(s, workflow.Input{At: 5*minute + 1})
+	require.NoError(t, err)
+	assert.Equal(t, 5*minute+2, *s.WakeAt)
+}
+
+// Time does not go back: an input older than when the workflow entered its state has that time, in its record too
+func TestStepOfAnInputOlderThanTheState(t *testing.T) {
+	m := loadLight(t, switchLight)
+	s, _, err := m.Start(Light{}, 0)
+	require.NoError(t, err)
+	s, _, err = m.Step(s, press(100*minute))
+	require.NoError(t, err)
+	require.Equal(t, 110*minute, *s.WakeAt)
+	off, rec, err := m.Step(s, press(minute))
+	require.NoError(t, err)
+	assert.Equal(t, "off", off.State)
+	assert.Equal(t, 100*minute, off.EnteredAt)
+	assert.Equal(t, press(100*minute), rec.Input)
 }
 
 // The records of steps replay to the same records, as JSON keeps them, and a task that now does another thing is an
@@ -237,6 +346,10 @@ func TestReplay(t *testing.T) {
 	})
 	_, err = changed.Replay(start, kept)
 	assert.ErrorContains(t, err, "record 0 was")
+
+	kept[1].Version = 2
+	_, err = m.Replay(start, kept)
+	assert.EqualError(t, err, "workflow light: record 1 is of version 2, not 1")
 }
 
 // A step is explained one line a move or effect
@@ -255,6 +368,22 @@ func TestExplain(t *testing.T) {
 	_, rec, err = m.Step(s, workflow.Input{At: 2 * minute})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"1970-01-01 00:02:00: The time passing did not move on"}, m.Definition.Explain(rec))
+}
+
+// An outcome with the name of the step's event is not explained as the event, as the state it left runs a task
+func TestExplainAnOutcomeWithTheNameOfAnEvent(t *testing.T) {
+	yml := "name: w\nversion: 1\nstart: a\nevents:\n  go:\n    label: Go\nstates:\n  a:\n    on:\n      go: b\n  b:\n    task: t\n    next:\n      go: z\n  z:\n    end: true\n"
+	m, err := workflow.Load([]byte(yml), workflow.Funcs[Light]{Tasks: map[string]workflow.Task[Light]{
+		"t": func(*Light, workflow.Input) (workflow.Result, error) { return workflow.Result{Outcome: "go"}, nil }}})
+	require.NoError(t, err)
+	s, _, err := m.Start(Light{}, 0)
+	require.NoError(t, err)
+	_, rec, err := m.Step(s, workflow.Input{At: 0, Event: "go"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"1970-01-01 00:00:00: a moved to b, as the event go",
+		"1970-01-01 00:00:00: b moved to z, as it is done",
+	}, m.Definition.Explain(rec))
 }
 
 // The diagram has each state from the start: a question as a diamond, with its effects, and one arrow to each state it
@@ -277,7 +406,7 @@ func TestMermaid(t *testing.T) {
 `, workflow.Mermaid(d))
 
 	t.Run("an action names its task in italics when the task has another name, in Markdown and not HTML", func(t *testing.T) {
-		d, err := workflow.Parse([]byte("name: w\nversion: 1\nstart: a\nevents:\n  go:\n    label: Go\nstates:\n  a:\n    task: b\n    next:\n      done: z\n  z:\n    end: true\n"))
+		d, err := workflow.Parse([]byte("name: w\nversion: 1\nstart: a\nstates:\n  a:\n    task: b\n    next:\n      done: z\n  z:\n    end: true\n"))
 		require.NoError(t, err)
 		assert.Contains(t, workflow.Mermaid(d), "    s_a[\"`a\n*task b*`\"]:::task\n")
 		assert.NotContains(t, workflow.Mermaid(d), "<i>")
@@ -296,6 +425,43 @@ func TestMermaid(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, workflow.Mermaid(d), "    s_a -->|\"Go\"| s_end\n    s_end(((\"end\"))):::wait\n")
 	})
+}
+
+// A step costs the JSON of its snapshot, two times, as it runs on a copy. BenchmarkStep moves the light by a task and
+// an effect, and BenchmarkStepNoMove only copies. A step that gets much slower shows here.
+func BenchmarkStep(b *testing.B) {
+	m, err := workflow.Load([]byte(light), lightFuncs(switchLight))
+	require.NoError(b, err)
+	s, _, err := m.Start(Light{}, 0)
+	require.NoError(b, err)
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, _, err := m.Step(s, press(minute)); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkStepNoMove(b *testing.B) {
+	m, err := workflow.Load([]byte(light), lightFuncs(switchLight))
+	require.NoError(b, err)
+	s, _, err := m.Start(Light{}, 0)
+	require.NoError(b, err)
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, _, err := m.Step(s, workflow.Input{At: minute}); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkLoad(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := workflow.Load([]byte(light), lightFuncs(switchLight)); err != nil {
+			b.Fatal(err)
+		}
+	}
 }
 
 // A task's details are kept on the move out of its state, so a reader of the records knows what it did

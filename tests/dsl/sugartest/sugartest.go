@@ -161,6 +161,8 @@ type runner struct {
 
 func newRunner(t *testing.T) *runner {
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
+	// Each send of the runner is at the script's time, not the server's clock, so a push is not expired at once
+	controlDB.WorkflowRunner.Clock = nil
 	r := &runner{t: t, site: site, db: controlDB, cfg: cfg, control: controlDB.Queries, events: cfg.Events, handler: server.GetMainHandler(controlDB, cfg),
 		now: time.Now().UTC().Truncate(24 * time.Hour).Add(-24 * time.Hour), settings: map[string]*settings.Settings{}}
 	r.startApple()
@@ -545,7 +547,7 @@ func (r *runner) check(rest string) error {
 	}
 	r.sent, r.checking = map[int64]alarms.Checked{}, true
 	defer func() { r.checking = false }()
-	// The check gives each workflow its check, and the runner moves those whose wait ended, as a repeat or a snooze's end
+	// The check gives each workflow its check, and the runner sends the effects that are due, as a push to try again
 	err := errors.Join(r.checker.Check(r.t.Context(), rest == "ALL"), r.db.WorkflowRunner.Run(r.t.Context(), r.now.UnixMilli()))
 	r.checker.WaitForPushes()
 	return err

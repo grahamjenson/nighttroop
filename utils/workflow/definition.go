@@ -78,18 +78,30 @@ type State struct {
 	After    string            `yaml:"after"`
 	Until    string            `yaml:"until"`
 	Then     string            `yaml:"then"`
-	// EventFirst is that an event that moves the state to then moves it alone, though the wait's time passed before
-	// the event: the event's state does what the time's would, with newer input, as a check at an alarm's repeat
-	EventFirst bool `yaml:"event_first"`
-	End        bool `yaml:"end"`
+	End      bool              `yaml:"end"`
+
+	wait time.Duration // After, as Parse read it
 }
 
-// name is what a state, event, outcome, task, timer or effect is named, so each can be a key, and a word in a diagram
-var name = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+// snakeCase is what a state, event, outcome, task, timer or effect is named, so each can be a key, and a word in a
+// diagram
+var snakeCase = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 
-// Parse reads a workflow from its YAML, and is an error if a field is not known or the workflow cannot run: a name
-// that is not snake case, a move to a state there is not, an event not declared, a state no move reaches, or a state
-// that is a task and also waits
+// reserved are the names of the moves a workflow makes itself, so no event or outcome has one
+var reserved = []string{"start", "after", "until"}
+
+// named is an error if the name of an event or outcome is not snake case, or is reserved
+func named(kind, n string) error {
+	if !snakeCase.MatchString(n) {
+		return fmt.Errorf("%s %q is not snake case", kind, n)
+	} else if slices.Contains(reserved, n) {
+		return fmt.Errorf("%s %q has a name the workflow uses: start, after or until", kind, n)
+	}
+	return nil
+}
+
+// Parse reads a workflow from its YAML, and is an error if a field is not known or the workflow cannot run. The
+// README lists what it refuses.
 func Parse(yml []byte) (*Definition, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(yml))
 	decoder.KnownFields(true)
@@ -104,22 +116,23 @@ func Parse(yml []byte) (*Definition, error) {
 }
 
 func (d *Definition) check() error {
-	if !name.MatchString(d.Name) || d.Version < 1 {
-		return fmt.Errorf("needs a snake case name and a version of 1 or more")
-	}
-	if d.States[d.Start] == nil {
+	if !snakeCase.MatchString(d.Name) {
+		return fmt.Errorf("needs a snake case name")
+	} else if d.Version < 1 {
+		return fmt.Errorf("needs a version of 1 or more")
+	} else if d.States[d.Start] == nil {
 		return fmt.Errorf("starts in %q, which is not a state", d.Start)
 	}
 	for _, event := range slices.Sorted(maps.Keys(d.Events)) {
-		if !name.MatchString(event) {
-			return fmt.Errorf("event %q is not snake case", event)
+		if err := named("event", event); err != nil {
+			return err
 		} else if e := d.Events[event]; e == nil || !labelled(e.Label) {
 			return fmt.Errorf("event %s: %s", event, needsLabel)
 		}
 	}
 	for _, timer := range slices.Sorted(maps.Keys(d.Timers)) {
 		switch {
-		case !name.MatchString(timer):
+		case !snakeCase.MatchString(timer):
 			return fmt.Errorf("timer %q is not snake case", timer)
 		case !labelled(d.Timers[timer]):
 			return fmt.Errorf("timer %s: %s", timer, needsLabel)
@@ -137,28 +150,65 @@ func (d *Definition) check() error {
 			return fmt.Errorf("state %s: %w", id, err)
 		}
 	}
-	if order := d.Order(); len(order) < len(d.States) {
-		for _, id := range slices.Sorted(maps.Keys(d.States)) {
-			if !slices.Contains(order, id) {
-				return fmt.Errorf("state %s: no move reaches it", id)
-			}
+	order := d.Order()
+	for _, id := range slices.Sorted(maps.Keys(d.States)) {
+		if !slices.Contains(order, id) {
+			return fmt.Errorf("state %s: no move reaches it", id)
+		} else if d.tasksLoop(id) {
+			return fmt.Errorf("state %s: its task moves back to it with no wait state between, so a step would not stop", id)
+		}
+	}
+	// An event that no state waits on moves nothing, so it is a mistake, as is an effect that gives it
+	for _, event := range slices.Sorted(maps.Keys(d.Events)) {
+		if !slices.ContainsFunc(order, func(id string) bool { _, ok := d.States[id].On[event]; return ok }) {
+			return fmt.Errorf("event %s: no state waits on it", event)
 		}
 	}
 	return nil
 }
 
+// tasksLoop is whether moves through task states only get from a state back to it
+func (d *Definition) tasksLoop(id string) bool {
+	seen, todo := map[string]bool{}, []string{id}
+	for len(todo) > 0 {
+		at := todo[0]
+		todo = todo[1:]
+		for _, to := range d.States[at].Next {
+			if to == id {
+				return true
+			} else if d.States[to].Task != "" && !seen[to] {
+				seen[to] = true
+				todo = append(todo, to)
+			}
+		}
+	}
+	return false
+}
+
 func (d *Definition) checkState(id string, s *State) error {
-	if s == nil || !name.MatchString(id) {
-		return fmt.Errorf("is not snake case, or is empty")
+	if !snakeCase.MatchString(id) {
+		return fmt.Errorf("is not snake case")
+	} else if s == nil {
+		return fmt.Errorf("is empty")
 	}
 	waits := len(s.On) > 0 || s.After != "" || s.Until != "" || s.Then != ""
 	switch {
-	case s.End && (waits || s.Task != "" || len(s.Next) > 0 || len(s.Effects) > 0):
-		return fmt.Errorf("ends, so has no task and does not wait")
-	case s.Task != "" && (waits || !name.MatchString(s.Task) || len(s.Next) == 0):
-		return fmt.Errorf("runs a task, so needs a snake case task and a next state of each outcome, and does not wait")
-	case s.Task == "" && (len(s.Next) > 0 || len(s.Effects) > 0 || s.Question != ""):
-		return fmt.Errorf("has no task, so has no next, effects or question")
+	case s.End && waits:
+		return fmt.Errorf("ends, so does not wait")
+	case s.End && (s.Task != "" || len(s.Next) > 0 || len(s.Effects) > 0):
+		return fmt.Errorf("ends, so has no task")
+	case s.Task != "" && !snakeCase.MatchString(s.Task):
+		return fmt.Errorf("task %q is not snake case", s.Task)
+	case s.Task != "" && waits:
+		return fmt.Errorf("runs a task, so does not wait")
+	case s.Task != "" && len(s.Next) == 0:
+		return fmt.Errorf("runs a task, so needs a next state of each outcome")
+	case s.Task == "" && len(s.Next) > 0:
+		return fmt.Errorf("has no task, so has no next")
+	case s.Task == "" && len(s.Effects) > 0:
+		return fmt.Errorf("has no task, so sends no effects")
+	case s.Task == "" && s.Question != "":
+		return fmt.Errorf("has no task, so asks no question")
 	case strings.ContainsAny(s.Question, "\"<>|"):
 		return fmt.Errorf("question has \", <, > or |, which a diagram cannot show")
 	case len(s.Next) > 1 && !strings.HasSuffix(s.Question, "?"):
@@ -167,23 +217,32 @@ func (d *Definition) checkState(id string, s *State) error {
 		return fmt.Errorf("has one outcome, so is an action, and asks no question")
 	case s.After != "" && s.Until != "":
 		return fmt.Errorf("waits after a duration or until a timer, not both")
-	case (s.After != "" || s.Until != "") != (s.Then != ""):
-		return fmt.Errorf("needs then with after or until, and after or until with then")
+	case (s.After != "" || s.Until != "") && s.Then == "":
+		return fmt.Errorf("waits for a time, so needs then")
+	case s.After == "" && s.Until == "" && s.Then != "":
+		return fmt.Errorf("has then, so needs after or until")
 	case s.Task == "" && !s.End && !waits:
 		return fmt.Errorf("has no way out: add a task, on, after or until, or end")
-	case s.EventFirst && (s.Then == "" || !slices.Contains(slices.Collect(maps.Values(s.On)), s.Then)):
-		return fmt.Errorf("has event_first, so needs then, and an event in on that moves to then")
-	case s.Until != "" && !name.MatchString(s.Until):
+	case s.Until != "" && !snakeCase.MatchString(s.Until):
 		return fmt.Errorf("until timer %q is not snake case", s.Until)
 	}
 	if s.After != "" {
-		if wait, err := time.ParseDuration(s.After); err != nil || wait <= 0 {
-			return fmt.Errorf("after %q is not a duration over 0, as 5m", s.After)
+		// A step counts time in milliseconds, so a shorter wait would not wait
+		var err error
+		if s.wait, err = time.ParseDuration(s.After); err != nil || s.wait < time.Millisecond {
+			return fmt.Errorf("after %q is not a duration of 1ms or more, as 5m", s.After)
 		}
 	}
-	for _, effect := range s.Effects {
+	for i, effect := range s.Effects {
 		if d.Effects[effect] == nil {
 			return fmt.Errorf("sends %q, which is not one of its effects", effect)
+		} else if slices.Index(s.Effects, effect) != i {
+			return fmt.Errorf("has the effect %q two times", effect)
+		}
+	}
+	for _, outcome := range slices.Sorted(maps.Keys(s.Next)) {
+		if err := named("outcome", outcome); err != nil {
+			return err
 		}
 	}
 	for _, event := range slices.Sorted(maps.Keys(s.On)) {
@@ -194,22 +253,22 @@ func (d *Definition) checkState(id string, s *State) error {
 	if _, ok := d.Timers[s.Until]; s.Until != "" && !ok {
 		return fmt.Errorf("waits until %q, which is not one of its timers", s.Until)
 	}
-	for _, way := range d.ways(s) {
-		if !name.MatchString(way.by) {
-			return fmt.Errorf("outcome %q is not snake case", way.by)
-		} else if d.States[way.to] == nil {
-			return fmt.Errorf("moves by %s to %q, which is not a state", way.by, way.to)
+	for _, out := range d.ways(s) {
+		if d.States[out.to] == nil {
+			return fmt.Errorf("moves by %s to %q, which is not a state", out.by, out.to)
 		}
 	}
 	return nil
 }
 
-// checkEffect is an error if an effect's name is not snake case, it is tried less than one time or more than
-// MaxTries, it names an event there is not, or no state sends it
+// checkEffect is an error if an effect's name is not snake case, it is empty, it is tried less than one time or more
+// than MaxTries, it names an event there is not, or no state sends it
 func (d *Definition) checkEffect(id string, e *EffectDef) error {
 	switch {
-	case e == nil || !name.MatchString(id):
-		return fmt.Errorf("is not snake case, or is empty")
+	case !snakeCase.MatchString(id):
+		return fmt.Errorf("is not snake case")
+	case e == nil:
+		return fmt.Errorf("is empty")
 	case e.Tries < 0 || e.Tries > MaxTries:
 		return fmt.Errorf("is tried %d times, not 1 to %d", e.Tries, MaxTries)
 	case !slices.ContainsFunc(slices.Collect(maps.Values(d.States)), func(s *State) bool { return s != nil && slices.Contains(s.Effects, id) }):
@@ -226,7 +285,8 @@ func (d *Definition) checkEffect(id string, e *EffectDef) error {
 // way is a move out of a state: by an outcome of its task, an event, or its time, to a state
 type way struct{ by, label, to string }
 
-// ways are the moves out of a state, by outcome then by event, in the order of their names, then by its time
+// ways are the moves out of a state, by outcome then by event, in the order of their names, then by its time, which
+// is thus the last way of a state that has a then
 func (d *Definition) ways(s *State) []way {
 	var ways []way
 	for _, outcome := range slices.Sorted(maps.Keys(s.Next)) {
@@ -284,9 +344,9 @@ func inWords(after string) string {
 func (d *Definition) Order() []string {
 	order := []string{d.Start}
 	for i := 0; i < len(order); i++ {
-		for _, way := range d.ways(d.States[order[i]]) {
-			if d.States[way.to] != nil && !slices.Contains(order, way.to) {
-				order = append(order, way.to)
+		for _, out := range d.ways(d.States[order[i]]) {
+			if d.States[out.to] != nil && !slices.Contains(order, out.to) {
+				order = append(order, out.to)
 			}
 		}
 	}
