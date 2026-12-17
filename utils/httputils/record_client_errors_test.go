@@ -29,6 +29,7 @@ func TestRecordClientErrors(t *testing.T) {
 		{"a 400 is recorded with its JSON's message", http.StatusBadRequest, `{"status":400,"message":"invalid collection"}`, "", "400 Bad Request: invalid collection"},
 		{"a 422 is recorded with its text", http.StatusUnprocessableEntity, "glucose above 1000 mg/dL", "", "422 Unprocessable Entity: glucose above 1000 mg/dL"},
 		{"a 405 is recorded without a body", http.StatusMethodNotAllowed, "", "", "405 Method Not Allowed"},
+		{"a 501 is recorded, and limited, as the client asked for what the server does not do", http.StatusNotImplemented, `{"status":501,"message":"Not implemented"}`, "", "501 Not Implemented: Not implemented"},
 		{"a 401 is not recorded", http.StatusUnauthorized, `{"status":401,"message":"Missing or bad access token or JWT"}`, "", ""},
 		{"a 404 is not recorded", http.StatusNotFound, "Not Found", "", ""},
 		{"a 200 is not recorded", http.StatusOK, `{"message":"ok"}`, "", ""},

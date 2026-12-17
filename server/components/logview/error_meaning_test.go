@@ -19,6 +19,7 @@ func TestErrorFromAndMeaningReadAnErrorsAttributes(t *testing.T) {
 		{`{"kind":"client","status":400,"method":"POST","route":"/settings/identities","identity":"admin"}`, "admin · POST /settings/identities", "did not accept"},
 		{`{"kind":"client","status":404}`, "", "does not exist"},
 		{`{"kind":"server","status":500,"method":"GET","route":"/reports"}`, "GET /reports", "Nighttroop failed"},
+		{`{"kind":"client","status":501,"method":"DELETE","route":"/api/v1/{collection}","identity":"watch"}`, "watch · DELETE /api/v1/{collection}", "did not accept"},
 		{`{"kind":"connector","connector_type":"dexcom"}`, "dexcom connector", "Connectors page"},
 		{`{"kind":"site_backup"}`, "", "backup"},
 		{`{}`, "", ""},

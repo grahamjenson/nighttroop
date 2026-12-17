@@ -612,6 +612,8 @@ change them.
 - If a request to a site is not signed in, its client error has no site:
   - The Errors page of the site does not show it. A person not of the site chose its method and User-Agent.
   - It counts with the client errors that have no site, not in the 20 a minute of the site.
+- A request for what the server does not do (501), as a Nightscout delete of device statuses by query, is a `client`
+  error also. It is not a 5xx error: its log is a warning, and the limits of a client error apply to it.
 - Not client errors: missing credentials, permissions or records, and rate limits.
 
 #### Request bodies on errors
