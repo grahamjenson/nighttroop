@@ -5,12 +5,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/server/publicapi"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/testutils"
+	"nighttroop.t1d.nz/utils/workflow/examples"
 )
 
 // /ready has the status ok only when the server serves its data: its control DB answers, it is set up, every site is
@@ -31,10 +34,12 @@ func TestReady(t *testing.T) {
 		var answer publicapi.Ready
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answer), w.Body.String())
 		require.Equal(t, http.StatusOK, w.Code)
+		require.NotZero(t, answer.WorkflowsRunAt)
+		answer.WorkflowsRunAt = 0
 		return answer
 	}
 	open := controlDB.GetNSitesDBs()
-	ok := publicapi.Ready{Status: "ok", Version: consts.Version, ControlDB: "ok", SitesOpen: open, BackgroundJobs: "running", S3: "off"}
+	ok := publicapi.Ready{Status: "ok", Version: consts.Version, ControlDB: "ok", SitesOpen: open, BackgroundJobs: "running", S3: "off", Workflows: "ok"}
 
 	t.Run("ok, with S3 off", func(t *testing.T) {
 		answer := ready(t, handler)
@@ -63,6 +68,37 @@ func TestReady(t *testing.T) {
 		want.Status, want.BackgroundJobs = "degraded", "stopped"
 		require.Equal(t, want, answer)
 	})
+	t.Run("the workflow runner ended no run for more than 5 minutes", func(t *testing.T) {
+		runner, clock := controlDB.WorkflowRunner, controlDB.WorkflowRunner.Clock
+		defer func() { runner.Clock = clock }()
+		runner.Clock = func() int64 { return time.Now().Add(-db.WorkflowLate - time.Second).UnixMilli() }
+		require.NoError(t, runner.Run(t.Context(), runner.Clock()))
+		answer := ready(t, handler)
+		want := ok
+		want.Status, want.Workflows = "degraded", "late"
+		require.Equal(t, want, answer)
+
+		runner.Clock = clock
+		require.NoError(t, runner.Run(t.Context(), time.Now().UnixMilli()))
+		require.Equal(t, ok, ready(t, handler), "a run that ends is not late")
+	})
+	t.Run("a workflow is stuck, which is shown and is not degraded", func(t *testing.T) {
+		m, err := examples.ConnectorMachine() // a kind that is not added to the runner, so no run steps it
+		require.NoError(t, err)
+		was := time.Now().Add(-2 * time.Hour).UnixMilli()
+		id, err := db.StartWorkflow(t.Context(), controlDB.Workflows, m, db.WorkflowOf{SiteID: "site"}, examples.Connector{}, was)
+		require.NoError(t, err)
+		require.NoError(t, db.AddWorkflowEvent(t.Context(), controlDB.Workflows, id, "synced", nil, was))
+		require.Error(t, controlDB.WorkflowRunner.Run(t.Context(), time.Now().UnixMilli()))
+		answer := ready(t, handler)
+		want := ok
+		want.Workflows, want.WorkflowsLate = "stuck", 1
+		require.Equal(t, want, answer)
+
+		require.NoError(t, controlDB.Workflows.Queries.DeleteSiteWorkflows(t.Context(), workflowdb.DeleteSiteWorkflowsParams{SiteID: "site"}))
+		require.NoError(t, controlDB.WorkflowRunner.Run(t.Context(), time.Now().UnixMilli()))
+		require.Equal(t, ok, ready(t, handler))
+	})
 	t.Run("a site is unavailable", func(t *testing.T) {
 		controlDB.MakeSiteUnavailable(site.SiteDB.Subdomain, db.UnavailableMissing)
 		answer := ready(t, handler)
@@ -78,7 +114,7 @@ func TestReady(t *testing.T) {
 		defer newDB.Close()
 		newDB.JobsRunning.Store(true)
 		answer := ready(t, GetMainHandler(newDB, &config))
-		require.Equal(t, publicapi.Ready{Status: "setup", Version: consts.Version, ControlDB: "ok", BackgroundJobs: "running", S3: "off"}, answer)
+		require.Equal(t, publicapi.Ready{Status: "setup", Version: consts.Version, ControlDB: "ok", BackgroundJobs: "running", S3: "off", Workflows: "ok"}, answer)
 	})
 	t.Run("the control DB does not answer", func(t *testing.T) {
 		config := *shared
