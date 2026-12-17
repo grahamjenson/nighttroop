@@ -79,12 +79,19 @@ ASSERT_VISIBLE #control--usage--resources-range-hour.bg-primary
 
 // Each of the server's own DBs shows its size, as a site's does, with no limit, and its largest tables with their
 // records, size and share, as the resource check last measured them: the control DB, the logs with the events, the
-// jobs, and the live DB, which is in memory, so measured by its tables
+// alarms, the workflows, the jobs, and the live DB, which is in memory, so measured by its tables. Each has its label
 ASSERT_VISIBLE #control--usage--control--db-size >> text=/^\d+\.\d\d$/
 ASSERT_NOT_VISIBLE #control--usage--control--db-limit
 ASSERT_VISIBLE #control--usage--control--db-tables li >> nth=0 >> text=/[\d,]+ records? · \d+\.\d\d MB · \d+%$/
+ASSERT_VISIBLE #control--usage--control >> text=/^Control: /
 ASSERT_VISIBLE #control--usage--logs--db-tables
+ASSERT_VISIBLE #control--usage--logs >> text=/^Logs: /
+ASSERT_VISIBLE #control--usage--alarms--db-tables
+ASSERT_VISIBLE #control--usage--alarms >> text=/^Alarms: /
+ASSERT_VISIBLE #control--usage--workflows--db-tables
+ASSERT_VISIBLE #control--usage--workflows >> text=/^Workflows: /
 ASSERT_VISIBLE #control--usage--jobs--db-tables
+ASSERT_VISIBLE #control--usage--jobs >> text=/^Jobs: /
 ASSERT_VISIBLE #control--usage--live--db-size >> text=/^\d+\.\d\d$/
 ASSERT_VISIBLE #control--usage--live >> text=/in memory$/
 SCREENSHOT usage_server_dbs

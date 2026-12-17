@@ -195,8 +195,6 @@
        needs a new column or state after the migrations freeze, and a check each minute of a site with such a machine
 
 1. Workflows (`utils/workflow`, kept in the workflow DB by `data/db/workflows.go`, run by `data/db/workflow_runner.go`)
-    1. P5: The control page of the server's DBs does not show the workflow DB's size (`serverDBs` in
-       `data/db/sizes.go`)
     1. P4: Move the alarms to the alarming workflow (`utils/alarms/alarming`, docs/alarms.md "Alarming workflow"):
         1. The checker sends a `check` event to each open alarming workflow each minute and after a change, and
            starts one only if `alarming.Opens`. The snooze API and the Nightscout ack send a `snooze` event, then step
