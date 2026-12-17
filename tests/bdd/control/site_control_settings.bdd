@@ -153,7 +153,7 @@ ASSERT_VISIBLE #confirm--message >> text=No value in effect changes.
 CLICK #confirm--cancel
 
 // On a phone the card fits the window, which is tall enough for the whole page, so fitting it checks only its width
-WINDOW 390x3800
+WINDOW 390x4200
 GOTO {{ .control_url }}/sites/{{ .create_new_site.site_subdomain }}
 ASSERT_STATUS 200
 ASSERT_VISIBLE #control--site--control-settings--save
