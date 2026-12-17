@@ -115,6 +115,7 @@ func CreateHandler[R, M any](collection CollectionCreate[R, M]) http.HandlerFunc
 			return
 		}
 
+		r = withTotals(r, collection, siteContext)
 		WriteResponse(w, r, siteContext, http.StatusCreated, requestModel, collection.CreateHTMXResponse(requestModel), false)
 	}
 }
@@ -196,6 +197,7 @@ func updateHandler[R, M any](collection CollectionUpdate[R, M], creator Collecti
 			return
 		}
 
+		r = withTotals(r, collection, siteContext)
 		WriteResponse(w, r, siteContext, http.StatusOK, requestModel, collection.UpdateHTMXResponse(requestModel), false)
 	}
 }
@@ -313,7 +315,7 @@ func DeleteHandler[R, M any](collection CollectionDelete[R, M]) http.HandlerFunc
 
 		switch siteContext.AcceptType {
 		case httputils.AcceptTypeHTMX:
-			collection.DeleteHTMXResponse(model).Render(r.Context(), w)
+			collection.DeleteHTMXResponse(model).Render(withTotals(r, collection, siteContext).Context(), w)
 		default:
 			w.Write([]byte(`{"status":"deleted"}`))
 		}
@@ -339,6 +341,23 @@ func SiteContextFor(w http.ResponseWriter, r *http.Request, collectionName strin
 		}
 	}
 	return siteContext
+}
+
+// withTotals is the request with the totals of a collection that counts them as they are now, after a record of it
+// was added, edited or deleted, when HTMX is answered: the answer puts them in the totals box of the record's data page
+func withTotals(r *http.Request, collection any, siteContext *httputils.SiteContext) *http.Request {
+	counted, ok := collection.(CollectionTotals)
+	if !ok || siteContext.AcceptType != httputils.AcceptTypeHTMX {
+		return r
+	}
+	tx := siteapiutils.NewReadCollectionTx(r.Context(), siteContext)
+	defer tx.Rollback()
+	totals, err := counted.SearchTotals(r.Context(), tx, &apiutils.Query{}, siteContext)
+	if err != nil {
+		slog.WarnContext(r.Context(), "cannot count the records for the totals box", "error", err)
+		return r
+	}
+	return r.WithContext(apiutils.WithTotals(r.Context(), totals))
 }
 
 // WriteResponse sends HTMX the component, a browser the component (in the site's page when fullPage), and anything else

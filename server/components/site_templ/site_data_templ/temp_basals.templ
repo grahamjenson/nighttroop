@@ -101,6 +101,7 @@ templ TempBasalModal(tempBasal *sitemodels.SiteTempBasal) {
 
 templ TempBasalCreated(tempBasal *sitemodels.SiteTempBasal) {
 	@tempBasalRow(tempBasal)
+	@totalsChanged("site--temp-basal", "site.data.temp_basals.noun")
 }
 
 // TempBasalUpdated replaces the temp basal's row, closes its details and shows a toast
@@ -108,8 +109,10 @@ templ TempBasalUpdated(tempBasal *sitemodels.SiteTempBasal) {
 	@tempBasalRow(tempBasal)
 	@modal.CloseOOB()
 	@successtoast.OOB(i18n.T(ctx, "site.data.temp_basals.updated"))
+	@totalsChanged("site--temp-basal", "site.data.temp_basals.noun")
 }
 
 templ TempBasalDeleted() {
 	@successtoast.Toast(i18n.T(ctx, "site.data.temp_basals.deleted"))
+	@totalsChanged("site--temp-basal", "site.data.temp_basals.noun")
 }

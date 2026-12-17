@@ -231,6 +231,11 @@
     1. P3: An effect has no lease in the DB: only locks in memory stop two runs from sending it at one time, so two
        machines send each effect two times. Today's deploy is one machine. Add a lease before a second machine runs
        the `RunWorkflows` job
+    1. P3: `/ready` shows a workflow runner that is late and workflows that are stuck (`workflows`), but nothing
+       pages a person, and no control page and no metric shows them: add a banner of the control site and a gauge
+       (`utils/metrics`), and page when the runner is late
+    1. P5: An effect that expired and whose kind is not added to the runner is not parked, and is in no count of
+       `/ready`
     1. P4: The runner sends the effects of 32 workflows at a time with no share for each site: one site with many
        workflows whose senders do not answer takes the places of the others for 20 seconds
     1. P4: A sender that does not return when its context ends holds its place and its workflow's lock: the runner
@@ -239,6 +244,11 @@
 1. Tests:
     1. P4: A browser test cannot check a text with a time of day in it that is not now, as the end of an alarm's
        snooze 30 minutes on: `{{ now }}` takes no minutes to add, so a test checks only the words before the time
+    1. P3: The push tests of `background/check_alarms` (`push_test.go`, `push_retry_test.go`,
+       `push_no_phone_test.go`) fail on a busy machine: a push that Apple was sent is not yet in the alarm's
+       transitions, or a repeat is recorded two times. 8 copies of the package's tests at one time failed 30 of about
+       400 runs of them, and `TestAnAlarmIsPushedAsItStartsRepeatsAndClears` failed one time in a `go test ./...`
+       beside another. Find what the rig's `check` does not wait for, or if the runner sends an effect two times
 
 
 1. Push notifications (the control DB's `push_credentials` and `push_registrations`):

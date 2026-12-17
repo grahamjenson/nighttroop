@@ -273,6 +273,7 @@ templ EventGroupNew(groupType string) {
 
 templ EventGroupCreated(eventGroup *sitemodels.SiteEventGroup) {
 	@eventGroupRow(eventGroup)
+	@totalsChanged("site--event-group", "site.data.event_groups.noun")
 }
 
 // EventGroupUpdated replaces the group's row, closes its details and shows a toast
@@ -280,6 +281,7 @@ templ EventGroupUpdated(eventGroup *sitemodels.SiteEventGroup) {
 	@eventGroupRow(eventGroup)
 	@modal.CloseOOB()
 	@successtoast.OOB(i18n.T(ctx, "site.data.event_groups.updated"))
+	@totalsChanged("site--event-group", "site.data.event_groups.noun")
 }
 
 // EventGroupModal is the group's details, and a form to change its type, time and events
@@ -306,4 +308,5 @@ templ EventGroupModal(eventGroup *sitemodels.SiteEventGroup) {
 
 templ EventGroupDeleted() {
 	@successtoast.Toast(i18n.T(ctx, "site.data.event_groups.deleted"))
+	@totalsChanged("site--event-group", "site.data.event_groups.noun")
 }
