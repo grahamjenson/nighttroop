@@ -37,8 +37,15 @@ const (
 
 // clientErrorStatuses are the client errors recorded: a request refused for what it sent, which shows what a client
 // gets wrong. Missing credentials or permissions, a record not found and rate limits are left out, being expected.
+// A 501 is one: the server does not do what the client asked, as a Nightscout delete by query of the device statuses.
 var clientErrorStatuses = []int{http.StatusBadRequest, http.StatusMethodNotAllowed, http.StatusRequestEntityTooLarge,
-	http.StatusUnprocessableEntity}
+	http.StatusUnprocessableEntity, http.StatusNotImplemented}
+
+// isServerError is whether a status says the server failed. A 501 does not: a client can ask for it without end, so
+// it is recorded and limited as a client error, and does not fill the errors of every site, or Sentry.
+func isServerError(status int) bool {
+	return status >= http.StatusInternalServerError && status != http.StatusNotImplemented
+}
 
 // errorBody keeps the start of a response refused with a client error, to say why
 type errorBody struct {

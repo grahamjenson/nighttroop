@@ -199,7 +199,8 @@ func SetErrorReason(ctx context.Context, reason string) {
 }
 
 // RecordServerErrors records each response with a 5xx status in the logs DB's errors, with its site when it has one,
-// why, when the handler said with SetErrorReason, and what the request sent, its credentials redacted.
+// why, when the handler said with SetErrorReason, and what the request sent, its credentials redacted. A 501 is not
+// one (isServerError).
 // It records the route's pattern rather than the path, as a Nightscout path can carry a token.
 func RecordServerErrors(logs *db.LogsDB) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
@@ -207,7 +208,7 @@ func RecordServerErrors(logs *db.LogsDB) func(http.Handler) http.Handler {
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 			r, reason := withErrorReason(r)
 			next.ServeHTTP(ww, r)
-			if ww.Status() < http.StatusInternalServerError {
+			if !isServerError(ww.Status()) {
 				return
 			}
 			var siteID *string

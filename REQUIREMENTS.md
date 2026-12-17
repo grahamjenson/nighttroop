@@ -79,9 +79,22 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
 #### Readiness check
 
 - `GET /ready` on the main host answers 200 with `status`, `version`, `control_db`, `sites_open`,
-  `sites_unavailable`, `background_jobs` and `s3`. It has counts only: no site ID or name.
+  `sites_unavailable`, `background_jobs`, `s3` and the workflow fields. It has counts only: no site ID or name.
   - `status` is `ok` only if the control DB answers, the server is set up, no site is unavailable, the background
-    jobs run, and S3 works when `S3_URL` is set (`s3` is `off` without `S3_URL`, which is `ok`).
+    jobs run, the workflow runner is not late, and S3 works when `S3_URL` is set (`s3` is `off` without `S3_URL`,
+    which is `ok`).
+  - `workflows_run_at` is the time, in ms, that the last run of the `RunWorkflows` job ended. Before the first run, it
+    is the time that the server opened its DBs. A run that the workflow DB refuses does not end.
+  - `workflows_late` counts the open workflows that are due for more than 5 minutes: a wait that ended, or an event
+    not read.
+  - `workflow_effects_late` counts the effects that are not sent, not given up and not expired 1 hour after their
+    step, as an effect with no sender.
+  - `workflow_effects_failed` counts the effects given up or expired, of the last 24 hours. Each count is at most
+    1000.
+  - `workflows` is `late` if no run ended for more than 5 minutes, which makes `status` `degraded`. Else it is `stuck`
+    if `workflows_late` or `workflow_effects_late` is not 0, which does not change `status`. Else it is `ok`.
+  - The counts are those of the last run that ended. `/ready` does not read the workflow DB.
+  - When the first workflow or effect becomes late, the server logs the error `Workflows are stuck` one time.
   - `status` is `setup` on a server with no control admin, and `degraded` if a check fails. Both are 200.
   - `version` is the image's `VERSION` build argument, or `dev`.
   - While the server starts, it answers 503 `starting`.
@@ -612,6 +625,8 @@ change them.
 - If a request to a site is not signed in, its client error has no site:
   - The Errors page of the site does not show it. A person not of the site chose its method and User-Agent.
   - It counts with the client errors that have no site, not in the 20 a minute of the site.
+- A request for what the server does not do (501), as a Nightscout delete of device statuses by query, is a `client`
+  error also. It is not a 5xx error: its log is a warning, and the limits of a client error apply to it.
 - Not client errors: missing credentials, permissions or records, and rate limits.
 
 #### Request bodies on errors
@@ -2334,6 +2349,9 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
 - A transition is kept for 90 days from when it started. Then the `TrimWorkflows` job deletes its record, as often as
   `UPKEEP_INTERVAL_IN_SECONDS`.
   - An open workflow is kept until it ends, for any number of days. Its machines are the state of the alarms.
+  - A workflow keeps at most its 10,000 newest records, also after it ends. Each step that moves it deletes the older
+    ones. Thus an alarm that repeats each 5 minutes and does not clear for 35 days has the transitions of its last
+    35 days. An alarm that repeats each 15 minutes has each transition of 90 days.
   - The transitions are not packaged into cold days.
 - When a site is deleted, its workflows, with their machines and transitions, are deleted.
 - When an identity is deleted, its workflows, with their machines and transitions, are deleted. This includes the identity that a site

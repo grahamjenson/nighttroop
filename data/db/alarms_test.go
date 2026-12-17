@@ -1,6 +1,7 @@
 package db_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -181,6 +182,36 @@ func TestRecordPushKeepsEveryRegistration(t *testing.T) {
 	require.Len(t, push.Sends[0].Error, 256, "the caller's sends are not changed")
 }
 
+// A push that ends before the runner keeps that its effect was sent, as one to a push service that answers at once
+// does, still keeps what it sent: the runner's write of what the sender returned does not take its place
+func TestAPushThatEndsBeforeItsSendIsKeptKeepsWhatItSent(t *testing.T) {
+	_, controlDB, site := testutils.NewControlDBWithSite(t)
+	ctx, siteID, now := t.Context(), site.SiteDB.Subdomain, time.Now().UnixMilli()
+	recorded := make(chan error, 1)
+	controlDB.AlarmEffects.Push = func(ctx context.Context, e db.WorkflowEffect) (any, error) {
+		push, err := db.AlarmPushOf(e)
+		if err != nil {
+			return nil, err
+		}
+		sent := push
+		sent.Sends = []db.PushSend{{RegistrationID: 9, App: "t1dcarer"}}
+		go func() { recorded <- controlDB.RecordPush(context.WithoutCancel(ctx), sent) }()
+		// The push has the time to end before the sender returns
+		time.Sleep(100 * time.Millisecond)
+		return push.PushNotification, nil
+	}
+	_, err := controlDB.CheckAlarming(ctx, siteID, 1, nil, alerting, now)
+	require.NoError(t, err)
+	require.NoError(t, <-recorded)
+	rows, err := controlDB.AlarmTransitions(ctx, siteID, 0, now+1, nil, 100)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	var kept db.PushNotification
+	require.NoError(t, json.Unmarshal([]byte(*rows[0].PushNotificationJson), &kept))
+	require.Equal(t, []db.PushSend{{RegistrationID: 9, App: "t1dcarer"}}, kept.Sends, "what the push sent is kept")
+	require.NotNil(t, rows[0].PushNotificationAt, "with when the runner sent it")
+}
+
 // A site's snoozes are refused once it has its most snoozes of a day, as the workflow DB is every site's and in no
 // site's size limit: a client that acks without end, as a GET of /api/v1/notifications/ack is, gives no more. A
 // refused snooze gives nothing, another site's are not counted, and the site snoozes again a day later. The site's
@@ -196,9 +227,7 @@ func TestSnoozeAlarmsAreCappedForASiteADay(t *testing.T) {
 	snooze := func(of string, at int64) error {
 		return controlDB.SnoozeAlarms(ctx, of, 7, []alarms.Type{alarms.UrgentLow, alarms.Low}, at, at+1, alarms.ByNightscout, false)
 	}
-	for i := range int64(db.MaxSnoozeTransitionsADay / 2) {
-		require.NoError(t, controlDB.SnoozeAlarms(ctx, siteID, 100+i%5, []alarms.Type{alarms.UrgentLow, alarms.Low}, now+i, now+i+1, alarms.ByNightscout, false))
-	}
+	testutils.FillSnoozes(t, controlDB, siteID, db.MaxSnoozeTransitionsADay, now, alarms.ByNightscout)
 	require.EqualValues(t, db.MaxSnoozeTransitionsADay, count(siteID))
 
 	require.ErrorIs(t, snooze(siteID, now+time.Hour.Milliseconds()), db.ErrTooManySnoozes)
@@ -223,8 +252,9 @@ func TestSnoozeAlarmsAreCappedForAnIdentityADay(t *testing.T) {
 		return controlDB.SnoozeAlarms(ctx, siteID, identityID, []alarms.Type{alarms.High}, at, at+1, alarms.BySite, false)
 	}
 	const follower, person = 8, 7
-	for i := range int64(db.MaxIdentitySnoozeTransitionsADay) {
-		require.NoError(t, snooze(follower, now+i))
+	// 5 alarms a snooze, as the cap counts the alarms snoozed and each snooze reads every one before it
+	for i := range int64(db.MaxIdentitySnoozeTransitionsADay / 5) {
+		require.NoError(t, controlDB.SnoozeAlarms(ctx, siteID, follower, alarms.Types[:5], now+i, now+i+1, alarms.BySite, false))
 	}
 	require.EqualValues(t, db.MaxIdentitySnoozeTransitionsADay, count(follower))
 	require.ErrorIs(t, snooze(follower, now+time.Hour.Milliseconds()), db.ErrTooManySnoozes, "the follower's snoozes stop at its share")
