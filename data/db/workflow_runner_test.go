@@ -102,8 +102,10 @@ name: ping
 version: 1
 start: ping
 events:
-  pong: "The ping was sent"
-  stop: "Stop pinging"
+  pong:
+    label: The ping was sent
+  stop:
+    label: Stop pinging
 effects:
   ping:
     description: A ping
