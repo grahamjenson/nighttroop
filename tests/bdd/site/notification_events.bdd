@@ -31,6 +31,8 @@ INPUT #site--notification--create--severity 1
 CLICK #site--notification--create--submit
 ASSERT_STATUS 201
 ASSERT_TEXT_VISIBLE Swimming
+// The totals above the table count both, without a reload
+ASSERT_TEXT_EQUALS #site--notification--total 2
 SCREENSHOT notification_events
 
 // Clicking a notification shows all its details, which can be edited

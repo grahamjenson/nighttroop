@@ -240,6 +240,7 @@ func orEmpty(value *string) string {
 
 templ GlucoseReadingCreated(reading *sitemodels.SiteGlucoseReading) {
 	@glucoseReadingRow(reading)
+	@totalsChanged("site--glucose", "site.data.glucose_readings.noun")
 }
 
 // GlucoseReadingUpdated replaces the reading's row, closes its details and shows a toast
@@ -247,8 +248,10 @@ templ GlucoseReadingUpdated(reading *sitemodels.SiteGlucoseReading) {
 	@glucoseReadingRow(reading)
 	@modal.CloseOOB()
 	@successtoast.OOB(i18n.T(ctx, "site.data.glucose_readings.updated"))
+	@totalsChanged("site--glucose", "site.data.glucose_readings.noun")
 }
 
 templ GlucoseReadingDeleted() {
 	@successtoast.Toast(i18n.T(ctx, "site.data.glucose_readings.deleted"))
+	@totalsChanged("site--glucose", "site.data.glucose_readings.noun")
 }

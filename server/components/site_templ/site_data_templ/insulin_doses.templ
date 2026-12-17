@@ -93,6 +93,7 @@ templ InsulinDoseModal(insulinDose *sitemodels.SiteInsulinDose) {
 
 templ InsulinDoseCreated(insulinDose *sitemodels.SiteInsulinDose) {
 	@insulinDoseRow(insulinDose)
+	@totalsChanged("site--insulin", "site.data.insulin_doses.noun")
 }
 
 // InsulinDoseUpdated replaces the insulin dose's row, closes its details and shows a toast
@@ -100,8 +101,10 @@ templ InsulinDoseUpdated(insulinDose *sitemodels.SiteInsulinDose) {
 	@insulinDoseRow(insulinDose)
 	@modal.CloseOOB()
 	@successtoast.OOB(i18n.T(ctx, "site.data.insulin_doses.updated"))
+	@totalsChanged("site--insulin", "site.data.insulin_doses.noun")
 }
 
 templ InsulinDoseDeleted() {
 	@successtoast.Toast(i18n.T(ctx, "site.data.insulin_doses.deleted"))
+	@totalsChanged("site--insulin", "site.data.insulin_doses.noun")
 }

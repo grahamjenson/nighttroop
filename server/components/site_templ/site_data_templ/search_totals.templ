@@ -12,6 +12,7 @@ import (
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/i18n"
+	"nighttroop.t1d.nz/utils/templui/utils"
 )
 
 // searchTotals is the box at the top of a data page, for a collection that counts what its search matches: how many
@@ -19,22 +20,7 @@ import (
 // records that are packaged, it says under them that the older ones are not listed, and where they are.
 templ searchTotals(id, noun string, packaged bool) {
 	if totals := apiutils.TotalsFrom(ctx); totals != nil {
-		<section id={ id + "--totals" } aria-label={ i18n.T(ctx, "site.data.totals.label") } class="grid grid-cols-3 divide-x divide-gray-200 panel">
-			@totalsCell(i18n.T(ctx, "site.data.totals.records"), icon.Database) {
-				<p class="flex flex-wrap items-baseline gap-x-1.5">
-					<span id={ id + "--total" } class="text-lg font-bold tabular-nums text-gray-900 sm:text-2xl">
-						{ message.NewPrinter(language.English).Sprint(totals.Total) }
-					</span>
-					<span class="text-xs text-gray-500 sm:text-sm">{ i18n.N(ctx, noun, int(totals.Total)) }</span>
-				</p>
-			}
-			@totalsCell(i18n.T(ctx, "site.data.totals.earliest"), icon.CalendarArrowDown) {
-				@totalsDay(id+"--earliest", totals.EarliestAt)
-			}
-			@totalsCell(i18n.T(ctx, "site.data.totals.latest"), icon.CalendarArrowUp) {
-				@totalsDay(id+"--latest", totals.LatestAt)
-			}
-		</section>
+		@totalsBox(id, noun, totals, false)
 		if days := hotDays(ctx); packaged && days > 0 {
 			<p id={ id + "--older" } class="flex items-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700">
 				@icon.Info(icon.Props{Class: "size-4 shrink-0"})
@@ -47,6 +33,34 @@ templ searchTotals(id, noun string, packaged bool) {
 			</p>
 		}
 	}
+}
+
+// totalsChanged, in the answer to a record added, edited or deleted, puts the totals as they are now in the box of the
+// record's data page, out of band. On a page with no such box it does nothing.
+templ totalsChanged(id, noun string) {
+	if totals := apiutils.TotalsFrom(ctx); totals != nil {
+		@totalsBox(id, noun, totals, true)
+	}
+}
+
+// totalsBox is the box of searchTotals, which oob puts in place of the one on the page
+templ totalsBox(id, noun string, totals *apiutils.Totals, oob bool) {
+	<section id={ id + "--totals" } { utils.If(oob, templ.Attributes{"hx-swap-oob": "true"})... } aria-label={ i18n.T(ctx, "site.data.totals.label") } class="grid grid-cols-3 divide-x divide-gray-200 panel">
+		@totalsCell(i18n.T(ctx, "site.data.totals.records"), icon.Database) {
+			<p class="flex flex-wrap items-baseline gap-x-1.5">
+				<span id={ id + "--total" } class="text-lg font-bold tabular-nums text-gray-900 sm:text-2xl">
+					{ message.NewPrinter(language.English).Sprint(totals.Total) }
+				</span>
+				<span class="text-xs text-gray-500 sm:text-sm">{ i18n.N(ctx, noun, int(totals.Total)) }</span>
+			</p>
+		}
+		@totalsCell(i18n.T(ctx, "site.data.totals.earliest"), icon.CalendarArrowDown) {
+			@totalsDay(id+"--earliest", totals.EarliestAt)
+		}
+		@totalsCell(i18n.T(ctx, "site.data.totals.latest"), icon.CalendarArrowUp) {
+			@totalsDay(id+"--latest", totals.LatestAt)
+		}
+	</section>
 }
 
 // hotDays is how many days of records the server keeps as rows for the site, which the data pages list, or 0 when it

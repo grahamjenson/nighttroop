@@ -1641,6 +1641,8 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   - Earliest and latest days, without times, with how long ago: "Today", "Yesterday",
     "Sun 8 Nov" (this year), "8 Nov 2025" (earlier).
   - No records: 0, and a dash for each day.
+  - If a record is added, edited or deleted on its data page, the box changes with it, with no reload. A device's
+    history changes at the next load.
   - Phone: the three figures stay side by side.
 - Site API search gives the same:
 

@@ -29,12 +29,16 @@ ASSERT_STATUS 201
 ASSERT_TEXT_VISIBLE Football
 ASSERT_NOT_VISIBLE #site--activity--empty
 ASSERT_TEXT_VISIBLE Showing 1 to 1
+// The totals above the table count it, and say its day, without a reload
+ASSERT_TEXT_EQUALS #site--activity--total 1
+ASSERT_TEXT_EQUALS #site--activity--earliest Today
 CLICK #site--activity--add
 INPUT #site--activity--create--name Walk
 INPUT #site--activity--create--duration-minutes 30
 CLICK #site--activity--create--submit
 ASSERT_STATUS 201
 ASSERT_TEXT_VISIBLE Walk
+ASSERT_TEXT_EQUALS #site--activity--total 2
 SCREENSHOT activities
 
 // Clicking an activity shows all its details, which can be edited
@@ -69,6 +73,8 @@ ASSERT_STATUS 200
 CLICK #activitiesTable tbody tr >> nth=0 >> button[title=Delete]
 ASSERT_TEXT_VISIBLE Activity Deleted
 ASSERT_NOT_VISIBLE #site--activity--details
+// The totals count one less, without a reload
+ASSERT_TEXT_EQUALS #site--activity--total 1
 
 // The deleted activity stays gone after a reload
 GOTO /data/activities
@@ -80,6 +86,8 @@ CLICK #activitiesTable tbody tr >> nth=0 >> button[title=Delete]
 ASSERT_TEXT_VISIBLE Activity Deleted
 ASSERT_VISIBLE #site--activity--empty
 ASSERT_NOT_VISIBLE #site--activity--showing
+ASSERT_TEXT_EQUALS #site--activity--total 0
+ASSERT_NOT_VISIBLE #site--activity--earliest
 // Adding one again hides it and counts the new one
 CLICK #site--activity--add
 INPUT #site--activity--create--name Swim
