@@ -226,8 +226,6 @@
        after the time, so each event is deleted with that error before the workflow ends or the step passes
     1. P5: A workflow that the DB limits ended (a record with `refused`) is only in the log. Show it to a control
        admin, with the records of the site's workflows
-    1. P4: `TestWorkflowRunnerStoppedWhileItSends` fails about 1 time in 10: the second run starts while the send of
-       the first still holds the lock of its workflow, so it sends nothing
     1. P3: An effect has no lease in the DB: only locks in memory stop two runs from sending it at one time, so two
        machines send each effect two times. Today's deploy is one machine. Add a lease before a second machine runs
        the `RunWorkflows` job
