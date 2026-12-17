@@ -35,6 +35,9 @@ type Result struct {
 	Outcome string
 	Reason  string
 	Sends   []Send
+	// Details are what the task did, as JSON, which its move keeps for a reader of the records, as the alarms that
+	// moved. A replay compares them too.
+	Details any
 }
 
 // Send is an effect a task asks to be sent, as a push or an email. A step only records it: what sends it does so
@@ -87,6 +90,8 @@ type Move struct {
 	To     string `json:"to"`
 	By     string `json:"by"`
 	Reason string `json:"reason,omitempty"`
+	// Details are the details of the task's result (Result.Details)
+	Details json.RawMessage `json:"details,omitempty"`
 }
 
 // maxMoves is how many moves one step makes at most. Parse refuses tasks that move to each other, so this stops only
@@ -144,7 +149,7 @@ func (m *Machine[C]) Start(c C, at int64) (Snapshot[C], Record, error) {
 	rec := none
 	s, err := m.clone(Snapshot[C]{Context: c, Seq: 1})
 	if err == nil {
-		err = m.move(&s, m.Definition.Start, "start", "", in, &rec)
+		err = m.move(&s, m.Definition.Start, "start", "", nil, in, &rec)
 	}
 	if err != nil {
 		return Snapshot[C]{}, none, err
@@ -185,12 +190,12 @@ func (m *Machine[C]) step(s Snapshot[C], in Input, rec Record) (Snapshot[C], Rec
 	if state.Then != "" && next.WakeAt != nil && in.At >= *next.WakeAt {
 		outs := m.Definition.ways(state)
 		timed := outs[len(outs)-1]
-		if err := m.move(&next, timed.to, timed.by, "", Input{At: in.At}, &rec); err != nil {
+		if err := m.move(&next, timed.to, timed.by, "", nil, Input{At: in.At}, &rec); err != nil {
 			return s, rec, err
 		}
 	}
 	if to, ok := m.Definition.States[next.State].On[in.Event]; ok {
-		if err := m.move(&next, to, in.Event, "", in, &rec); err != nil {
+		if err := m.move(&next, to, in.Event, "", nil, in, &rec); err != nil {
 			return s, rec, err
 		}
 	}
@@ -199,14 +204,14 @@ func (m *Machine[C]) step(s Snapshot[C], in Input, rec Record) (Snapshot[C], Rec
 
 // move enters a state, by an event, a time or an outcome, and runs each task state it then moves to, until it is in a
 // state that waits or ends. A task or timer that panics is an error, so the step fails as from any other error.
-func (m *Machine[C]) move(s *Snapshot[C], to, by, reason string, in Input, rec *Record) (err error) {
+func (m *Machine[C]) move(s *Snapshot[C], to, by, reason string, details json.RawMessage, in Input, rec *Record) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("workflow %s: state %s: task panicked: %v", m.Definition.Name, to, r)
 		}
 	}()
 	for range maxMoves {
-		rec.Moves = append(rec.Moves, Move{From: s.State, To: to, By: by, Reason: reason})
+		rec.Moves = append(rec.Moves, Move{From: s.State, To: to, By: by, Reason: reason, Details: details})
 		s.State, s.EnteredAt, s.WakeAt = to, in.At, nil
 		state := m.Definition.States[to]
 		switch {
@@ -230,6 +235,12 @@ func (m *Machine[C]) move(s *Snapshot[C], to, by, reason string, in Input, rec *
 		next, ok := state.Next[result.Outcome]
 		if !ok {
 			return fmt.Errorf("workflow %s: state %s: task %s gave outcome %q, which has no next state", m.Definition.Name, to, state.Task, result.Outcome)
+		}
+		details = nil
+		if result.Details != nil {
+			if details, err = json.Marshal(result.Details); err != nil {
+				return fmt.Errorf("workflow %s: state %s: %w", m.Definition.Name, to, err)
+			}
 		}
 		to, by, reason = next, result.Outcome, result.Reason
 	}

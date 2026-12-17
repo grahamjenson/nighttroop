@@ -15,7 +15,15 @@ events:
     description: "A person snoozes alarms until a time, from the alarm banner (site) or a Nightscout ack (nightscout)"
 effects:
   push:
-    description: Push an alarm that started, repeats or cleared to the identity's phones
+    description: >
+      Push an alarm that started, repeats or cleared to the identity's phones. The push pipeline sends it again to a
+      phone that fails. The runner tries it again only when the server stopped before the push started
+    tries: 2
+  notify:
+    description: >
+      Tell the identity's pages and Nightscout sockets of the alarms and snoozes that moved: the alarm banner and the
+      summary update, and a Nightscout client sounds or clears its alarm
+    tries: 1
 states:
   starting:
     description: The workflow started. Wait for the check or the snooze that started it
@@ -29,6 +37,7 @@ states:
       own rules, and a snooze uses the rules of the last check
     question: Does an alarm need a push?
     task: check
+    effects: [notify]
     next:
       "yes": alert
       "no": any_alerting

@@ -9,7 +9,6 @@ import (
 	"github.com/a-h/templ"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/events"
-	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/site_templ/site_summary_templ"
@@ -61,7 +60,7 @@ func (s *SummaryCollection) Watches(event events.Event, _ *httputils.SiteContext
 	switch event.Model.(type) {
 	case *sitedb.GlucoseReading, *sitedb.InsulinDose, *sitedb.FoodIntake, *sitedb.TempTarget, *sitedb.TempBasal,
 		*sitedb.DeviceReport, *sitedb.ProfileSwitch, *sitedb.ProfilePreset,
-		*sitedb.EventGroupsBundle, *sitedb.ProfilePresetBundle, *db.IdentityAlarm, *alarmsdb.Snooze:
+		*sitedb.EventGroupsBundle, *sitedb.ProfilePresetBundle, *db.IdentityAlarm:
 		return true
 	}
 	return false
@@ -184,7 +183,7 @@ func getSummary(ctx context.Context, tx *siteapiutils.CollectionTx, hours int64,
 	if herr = addChanges(ctx, q, summary); herr != nil {
 		return nil, herr
 	}
-	alarms, err := db.IdentityAlarms(ctx, siteContext.ControlDB.Alarms.Queries, siteContext.SiteID, siteContext.IdentityModel.ID, true, time.Now().UnixMilli())
+	alarms, err := siteContext.ControlDB.IdentityAlarms(ctx, siteContext.SiteID, siteContext.IdentityModel.ID, true, time.Now().UnixMilli())
 	if summary.Alarms, herr = apiutils.Searched(alarms, err, "summary alarms", apiutils.WithContext((&AlarmsCollection{}).ToModel, siteContext)); herr != nil {
 		return nil, herr
 	}
@@ -192,7 +191,8 @@ func getSummary(ctx context.Context, tx *siteapiutils.CollectionTx, hours int64,
 }
 
 // addAlarmPeriods finds each kind of alarm's periods from the summary's start. Those of an alarm the identity has on
-// are what the checker found: each time its alarm machine was active, from the identity's alarm transitions, read once
+// are what the checker found: each time its alarm machine was active, from the alarm transitions of the identity's
+// alarming workflows, read once
 // for all the alarms. Those of an alarm that is off are when its rule, with the identity's settings, would have been
 // true, all asked of one series, which reads each metric once, and only if a rule asks of it.
 func addAlarmPeriods(ctx context.Context, q *sitedb.Queries, summary *sitemodels.Summary, siteContext *httputils.SiteContext) *apiutils.HTTPError {
@@ -200,7 +200,7 @@ func addAlarmPeriods(ctx context.Context, q *sitedb.Queries, summary *sitemodels
 	series := siteseries.Last(ctx, q, now.Sub(time.UnixMilli(summary.Since)), now, siteContext.GetSiteTimezone())
 	summary.AlarmPeriods = []sitemodels.SummaryAlarmPeriods{}
 	// A state that started before the summary's start can last into it, as a snooze can
-	recorded, err := db.AlarmTransitions(ctx, siteContext.ControlDB.Alarms.Queries, siteContext.SiteID, summary.Since-alarms.MaxSnooze.Milliseconds(), now.UnixMilli(), &siteContext.IdentityModel.ID, maxRows)
+	recorded, err := siteContext.ControlDB.AlarmTransitions(ctx, siteContext.SiteID, summary.Since-alarms.MaxSnooze.Milliseconds(), now.UnixMilli(), &siteContext.IdentityModel.ID, maxRows)
 	if err != nil {
 		slog.ErrorContext(ctx, "Error finding the summary's alarm transitions", "error", err)
 		return apiutils.ErrInternalServerError
@@ -231,7 +231,7 @@ func addAlarmPeriods(ctx context.Context, q *sitedb.Queries, summary *sitemodels
 // recordedPeriods are the times an alarm's machine was active from since until now, in ms, the oldest first, from an
 // identity's alarm transitions, the newest first: each from when it went from inactive until it went back, or now.
 // The parts of a period it was quiet or snoozed for are the times its machine was in that state.
-func recordedPeriods(recorded []*alarmsdb.AlarmTransition, alarm alarms.Alarm, since, now int64) []sitemodels.SummaryAlarmPeriod {
+func recordedPeriods(recorded []*db.AlarmTransition, alarm alarms.Alarm, since, now int64) []sitemodels.SummaryAlarmPeriod {
 	periods := []sitemodels.SummaryAlarmPeriod{}
 	for _, transition := range slices.Backward(recorded) {
 		from, to := max(transition.OccurredAt, since), now

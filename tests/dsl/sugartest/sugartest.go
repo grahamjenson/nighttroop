@@ -50,7 +50,7 @@
 //	ASSERT iob = 1.5               a SugarQL rule is true of the site's data at the clock's time
 //	ASSERT_NOT glucose < 70        a SugarQL rule is false there (not true, and not unknown)
 //
-// The checks of what the alarms database keeps. With no list, there are none:
+// The checks of what the workflow database keeps. With no list, there are none:
 //
 //	ASSERT_CHECKED_PERIODICALLY        the site has an alarm on, so CHECK ALL checks it
 //	ASSERT_NOT_CHECKED_PERIODICALLY    the site has no alarm on
@@ -97,6 +97,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -110,11 +111,12 @@ import (
 	"nighttroop.t1d.nz/background/check_alarms"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/events"
-	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/server"
 	"nighttroop.t1d.nz/utils/alarms"
+	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/settings"
@@ -159,6 +161,8 @@ type runner struct {
 
 func newRunner(t *testing.T) *runner {
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
+	// Each send of the runner is at the script's time, not the server's clock, so a push is not expired at once
+	controlDB.WorkflowRunner.Clock = nil
 	r := &runner{t: t, site: site, db: controlDB, cfg: cfg, control: controlDB.Queries, events: cfg.Events, handler: server.GetMainHandler(controlDB, cfg),
 		now: time.Now().UTC().Truncate(24 * time.Hour).Add(-24 * time.Hour), settings: map[string]*settings.Settings{}}
 	r.startApple()
@@ -171,7 +175,7 @@ func newRunner(t *testing.T) *runner {
 	return r
 }
 
-// restart makes the alarm checker, on the script's clock: a new one carries on from what the alarms database keeps
+// restart makes the alarm checker, on the script's clock: a new one carries on from what the workflow database keeps
 func (r *runner) restart() {
 	checker := check_alarms.NewChecker(r.cfg, r.db)
 	checker.SetClock(func() time.Time { return r.now })
@@ -280,13 +284,13 @@ func (r *runner) step(command, rest string) error {
 		if err != nil {
 			return err
 		}
-		rows, err := r.db.Alarms.Queries.IdentitySnoozes(r.t.Context(), alarmsdb.IdentitySnoozesParams{SiteID: r.siteID(), IdentityID: identity.ID})
+		newest, err := r.alarmings()
 		if err != nil {
 			return err
 		}
 		got := []string{}
-		for _, row := range rows {
-			got = append(got, row.AlarmType)
+		for t := range newest[identity.ID].Machines.Snoozes {
+			got = append(got, string(t))
 		}
 		if !sameItems(listed(list), got) {
 			return fmt.Errorf("%s snoozed [%s]", who, strings.Join(got, ", "))
@@ -500,17 +504,7 @@ func (r *runner) snooze(rest string) error {
 	if err != nil {
 		return fmt.Errorf("not a duration: %q", fields[2])
 	}
-	var rows []*alarmsdb.Snooze
-	if err := r.db.WriteAlarms(r.t.Context(), func(q *alarmsdb.Queries) (err error) {
-		rows, err = db.SnoozeAlarms(r.t.Context(), q, r.siteID(), identity.ID, []alarms.Type{alarm}, r.now.UnixMilli(), r.now.Add(length).UnixMilli(), alarms.BySite)
-		return err
-	}); err != nil {
-		return err
-	}
-	for _, row := range rows {
-		r.events.Publish(r.siteID(), events.ModelChange(r.siteID(), events.Updated, row))
-	}
-	return nil
+	return r.db.SnoozeAlarms(r.t.Context(), r.siteID(), identity.ID, []alarms.Type{alarm}, r.now.UnixMilli(), r.now.Add(length).UnixMilli(), alarms.BySite, false)
 }
 
 // dated is a treatment with the clock's time as its created_at, if it has none
@@ -553,7 +547,8 @@ func (r *runner) check(rest string) error {
 	}
 	r.sent, r.checking = map[int64]alarms.Checked{}, true
 	defer func() { r.checking = false }()
-	err := r.checker.Check(r.t.Context(), rest == "ALL")
+	// The check gives each workflow its check, and the runner sends the effects that are due, as a push to try again
+	err := errors.Join(r.checker.Check(r.t.Context(), rest == "ALL"), r.db.WorkflowRunner.Run(r.t.Context(), r.now.UnixMilli()))
 	r.checker.WaitForPushes()
 	return err
 }
@@ -611,17 +606,40 @@ func (r *runner) assertSent(command, rest string) error {
 	return nil
 }
 
-// assertKept checks what the alarms database keeps of the site: its alarms' states, or an identity's transitions
+// alarmings are the alarms of each identity of the site as its newest alarming workflow keeps them, open or ended
+func (r *runner) alarmings() (map[int64]alarming.Alarming, error) {
+	rows, err := r.db.Workflows.Queries.SiteWorkflowsOfRange(r.t.Context(), workflowdb.SiteWorkflowsOfRangeParams{SiteID: r.siteID(), Kind: db.AlarmingKind,
+		From: 0, To: r.now.UnixMilli() + 1, Limit: 1000})
+	if err != nil {
+		return nil, err
+	}
+	newest := map[int64]alarming.Alarming{}
+	for _, row := range rows {
+		if _, ok := newest[row.IdentityID]; ok {
+			continue
+		}
+		var a alarming.Alarming
+		if err := json.Unmarshal([]byte(row.ContextJson), &a); err != nil {
+			return nil, err
+		}
+		newest[row.IdentityID] = a
+	}
+	return newest, nil
+}
+
+// assertKept checks what the workflow database keeps of the site: its alarms' states, or an identity's transitions
 func (r *runner) assertKept(command, rest string) error {
 	ctx := r.t.Context()
 	got := []string{}
 	if command == "ASSERT_MACHINES" {
-		rows, err := r.db.Alarms.Queries.SiteAlarms(ctx, alarmsdb.SiteAlarmsParams{SiteID: r.siteID()})
+		newest, err := r.alarmings()
 		if err != nil {
 			return err
 		}
-		for _, row := range rows {
-			got = append(got, fmt.Sprint(r.identityName(row.IdentityID), " ", row.AlarmType, " ", row.State))
+		for id, a := range newest {
+			for t, m := range a.Machines.Alarms {
+				got = append(got, fmt.Sprint(r.identityName(id), " ", t, " ", m.State))
+			}
 		}
 		if want := listed(rest); !sameItems(want, got) {
 			return fmt.Errorf("the alarms are [%s]", strings.Join(got, ", "))
@@ -641,7 +659,7 @@ func (r *runner) assertKept(command, rest string) error {
 	}
 	var transitions []transition
 	if command == "ASSERT_TRANSITIONS" {
-		rows, err := db.AlarmTransitions(ctx, r.db.Alarms.Queries, r.siteID(), 0, end, &identity.ID, 100)
+		rows, err := r.db.AlarmTransitions(ctx, r.siteID(), 0, end, &identity.ID, 100)
 		if err != nil {
 			return err
 		}
@@ -649,7 +667,7 @@ func (r *runner) assertKept(command, rest string) error {
 			transitions = append(transitions, transition{string(row.AlarmType), string(row.State), string(row.Reason), row.OccurredAt, row.EndedAt})
 		}
 	} else {
-		rows, err := db.SnoozeTransitions(ctx, r.db.Alarms.Queries, r.siteID(), 0, end, &identity.ID, 100)
+		rows, err := r.db.SnoozeTransitions(ctx, r.siteID(), 0, end, &identity.ID, 100)
 		if err != nil {
 			return err
 		}

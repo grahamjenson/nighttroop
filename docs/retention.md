@@ -10,7 +10,7 @@
 - The site job packages each site before its backup, at most every hour. It then deletes rows and thins.
 - A day is packaged after it ends, and again when its rows change. A cold day is kept for the life of the site.
 - A row is deleted only if its cold day was written after the row was last written.
-- The alarm machines and their transitions are not in the site DB, and are not packaged. The alarms DB keeps a
+- The alarm machines and their transitions are not in the site DB, and are not packaged. The workflow DB keeps a
   transition 90 days. See [docs/alarms.md](alarms.md#retention).
 
 ## What reads rows and what reads cold days
@@ -131,7 +131,7 @@ Set the hot days of each site on the control site.
   - About 120 to 230 notes of 200 characters. Text that repeats packs smaller.
 - If a day has more, the cold day keeps the most important, and says how many it does not have (`dropped`). The
   server logs a warning. The rows of all of them are deleted.
-- Alarm transitions are not in a cold day. They are in the alarms DB ([docs/alarms.md](alarms.md)).
+- Alarm transitions are not in a cold day. They are in the workflow DB ([docs/alarms.md](alarms.md)).
 
 | Cold day | Kept first |
 | --- | --- |

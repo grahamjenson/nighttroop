@@ -486,7 +486,7 @@ func TestTrimDeletesTheOldEffectsOfAnOpenWorkflow(t *testing.T) {
 		require.NoError(t, q.SentWorkflowEffect(ctx, workflowdb.SentWorkflowEffectParams{WorkflowID: id, EffectKey: key, SentAt: now.UnixMilli()}))
 	}
 
-	deleted, err := controlDB.TrimAlarmTransitions(ctx, now)
+	deleted, err := controlDB.TrimWorkflows(ctx, now)
 	require.NoError(t, err)
 	assert.Equal(t, int64(3), deleted, "the 2 old effects, and the old record of the start")
 	for key, at := range effects {

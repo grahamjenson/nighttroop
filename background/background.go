@@ -16,7 +16,6 @@ import (
 	"nighttroop.t1d.nz/background/summarise_jobs"
 	"nighttroop.t1d.nz/background/trim_logs"
 	"nighttroop.t1d.nz/data/db"
-	"nighttroop.t1d.nz/utils/aslog"
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/push"
 	"nighttroop.t1d.nz/utils/s3utils"
@@ -89,14 +88,12 @@ func (b *BackGroundManager) Start() {
 	}
 
 	b.cron.Start()
-	// A new reading, device status or snooze is checked at once, not with the cron
+	// A new reading or device status is checked at once, not with the cron
 	if b.checker != nil {
 		ctx, stop := context.WithCancel(context.Background())
 		b.stopChanges, b.changesDone = stop, make(chan struct{})
 		go func() {
 			defer close(b.changesDone)
-			// The pushes the server before this one did not send are sent first, apart from the start
-			b.checker.PushUnsent(aslog.NewJob(context.WithoutCancel(ctx), "PushUnsentAlarms"))
 			b.checker.CheckChanges(ctx)
 		}()
 	}

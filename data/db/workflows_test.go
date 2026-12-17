@@ -209,7 +209,7 @@ func TestWorkflowsDeleted(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NoError(t, controlDB.DeleteSiteAlarms(ctx, "site", new(int64(2))))
-	_, err = controlDB.TrimAlarmTransitions(ctx, now)
+	_, err = controlDB.TrimWorkflows(ctx, now)
 	require.NoError(t, err)
 	open, err := w.Queries.OpenWorkflows(ctx, workflowdb.OpenWorkflowsParams{Kind: "email", Limit: 10})
 	require.NoError(t, err)

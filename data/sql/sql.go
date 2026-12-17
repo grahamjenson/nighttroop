@@ -13,7 +13,6 @@ package sql
 //go:generate go run ./gen/gensql.go  -folder jobsdb
 //go:generate go run ./gen/gensql.go  -folder logsdb
 //go:generate go run ./gen/gensql.go  -folder livedb
-//go:generate go run ./gen/gensql.go  -folder alarmsdb -limits
 //go:generate go run ./gen/gensql.go  -folder workflowdb -limits
 
 //go:generate go run ./gen/getters.go -folder controldb
@@ -21,7 +20,6 @@ package sql
 //go:generate go run ./gen/getters.go -folder jobsdb
 //go:generate go run ./gen/getters.go -folder logsdb
 //go:generate go run ./gen/getters.go -folder livedb
-//go:generate go run ./gen/getters.go -folder alarmsdb
 //go:generate go run ./gen/getters.go -folder workflowdb
 
 //go:generate go tool goverter gen ./controldb

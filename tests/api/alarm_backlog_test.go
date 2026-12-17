@@ -22,7 +22,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/background/check_alarms"
-	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/events"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
@@ -159,7 +158,7 @@ func (b *backlogSite) socketBatch(readings []reading) {
 
 // transitions are the site's alarm transitions, the newest first, as "type state reason"
 func (b *backlogSite) transitions() []string {
-	rows, err := db.AlarmTransitions(b.t.Context(), b.s.controlDB.Alarms.Queries, b.id, 0, math.MaxInt64, nil, 100)
+	rows, err := b.s.controlDB.AlarmTransitions(b.t.Context(), b.id, 0, math.MaxInt64, nil, 100)
 	require.NoError(b.t, err)
 	all := []string{}
 	for _, row := range rows {

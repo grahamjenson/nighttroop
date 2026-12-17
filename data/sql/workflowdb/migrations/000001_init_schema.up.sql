@@ -5,9 +5,9 @@
 -- effect are not a list here, so a new one needs no migration: each workflow's YAML lists them. site_id is always the
 -- site's own, from the request or the checker: '' is for a workflow of the server, not of a site, which data/db does
 -- not start yet, and no site's ID is ''. An effect's result is its next event's payload, and a record keeps a step's
--- event and effects, so an effect takes what an event does and a record more. This DB is not backed up, as the alarms
--- DB is not. A workflow's context also keeps what a page shows of it, as the periods an alarm was low, so a page reads
--- a site's workflows of a time.
+-- event and effects, so an effect takes what an event does and a record more. This DB is not backed up: a record is
+-- kept 90 days. A workflow's context also keeps what a page shows of it, as the periods an alarm was low, so a page
+-- reads a site's workflows of a time.
 
 -- workflows are each workflow: open until it moves to an end state (ended_at). seq is how many steps moved it, and
 -- wake_at is when its wait ends, if it waits for a time.
