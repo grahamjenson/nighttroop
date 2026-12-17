@@ -14,15 +14,15 @@ flowchart TD
     s_starting -->|"disabled"| s_disabled
     s_starting -->|"live"| s_live
     s_archived("archived"):::wait
-    s_archived -->|"on restore"| s_restore
+    s_archived -->|"A control admin restores the site"| s_restore
     s_disabled("disabled"):::wait
-    s_disabled -->|"on archive"| s_archive
-    s_disabled -->|"on enable"| s_enable
-    s_disabled -->|"on unused"| s_delete
+    s_disabled -->|"An admin archives the site"| s_archive
+    s_disabled -->|"A control admin enables the site"| s_enable
+    s_disabled -->|"The site was never used"| s_delete
     s_live("live"):::wait
-    s_live -->|"on archive"| s_archive
-    s_live -->|"on disable"| s_disable
-    s_live -->|"on unused"| s_delete
+    s_live -->|"An admin archives the site"| s_archive
+    s_live -->|"A control admin disables the site"| s_disable
+    s_live -->|"The site was never used"| s_delete
     s_restore["`restore
 *sends restore*`"]:::task
     s_restore --> s_restoring
@@ -39,13 +39,13 @@ flowchart TD
 *sends disable*`"]:::task
     s_disable --> s_disabled
     s_restoring("restoring"):::wait
-    s_restoring -->|"on restore_failed"| s_archived
-    s_restoring -->|"on restored"| s_restored
+    s_restoring -->|"The restore failed"| s_archived
+    s_restoring -->|"The restore is done"| s_restored
     s_archiving("archiving"):::wait
-    s_archiving -->|"on archive_failed"| s_archive_failed
-    s_archiving -->|"on archived"| s_archived
+    s_archiving -->|"The archive failed"| s_archive_failed
+    s_archiving -->|"The archive is done"| s_archived
     s_deleting("deleting"):::wait
-    s_deleting -->|"on deleted"| s_deleted
+    s_deleting -->|"The delete is done"| s_deleted
     s_restored["restored"]:::task
     s_restored --> s_live
     s_archive_failed{"Was the site live before the archive?"}:::task
