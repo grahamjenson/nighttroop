@@ -492,6 +492,10 @@ change them.
 - A failed job, and each day's stats, link to the logs of failed runs (the day's last 16), filtered by `job_id`.
 - Each cron or queued run logs its name and own `job_id`, plus `queued_job_id` if queued and `site_id` for site work.
 - If a cron or queued run panics, the run fails with the panic as its error, and the server continues.
+- The workflow DB keeps a workflow that ended, each record and each effect for 90 days. Then the
+  `TrimAlarmTransitions` job deletes it.
+  - An open workflow is kept for any number of days.
+  - A workflow keeps at most its 100 newest records, also after it ends. Each step that moves it deletes the older ones.
 
 ### Connectors
 

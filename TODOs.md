@@ -228,9 +228,11 @@
        Disable it, then archive it, by a wait of the site workflow, if a control admin wants that
     1. P5: A site that is unavailable (its DB is missing or does not open) is kept in memory, not in the site workflow,
        and its restores are tried by `KeepRestoringUnavailableSites`
-    1. P2: An open workflow keeps each record of 90 days. An alarm that is always active made 1440 records a day of
-       907 bytes, which is 118 MB in 90 days for one identity. Send its `check` event only when it differs from the
-       last, then keep only the newest records of each open workflow that `workflow.Explain` needs
+    1. P2: An alarm that is always active moves its workflow at each `check`, 1440 steps a day. A workflow keeps only
+       its 100 newest records (`db.MaxWorkflowRecords`), so they are the moves of 100 minutes. Send its `check` event
+       only when it differs from the last, so the records are of what changed, and a step is not a DB write each minute
+    1. P4: An open workflow keeps each effect of 90 days (`DeleteOldWorkflowEffects`): keep only the newest effects of
+       a workflow, as it keeps its newest records, if a workflow sends an effect at each step
     1. P4: A wait whose step the DB limits refuse (`ErrWorkflowStepRefused`) fails at each run, as there is no event
        to delete. Its workflow stops no other. End such a workflow, or move its wait, after some runs
     1. P3: An effect has no lease in the DB: only locks in memory stop two runs from sending it at one time, so two

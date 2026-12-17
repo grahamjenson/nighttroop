@@ -168,6 +168,14 @@ DELETE FROM workflow_events WHERE id = sqlc.arg('ID');
 -- The events a workflow that ended did not read
 DELETE FROM workflow_events WHERE workflow_id = sqlc.arg('WorkflowID');
 
+-- name: DeleteWorkflowRecordsUpTo :execrows
+-- At most 100 records of one workflow up to the step Seq, oldest first, so a workflow keeps only its newest records.
+-- The step that adds a record runs it, so it deletes one record, or 100 of a workflow that has more than it keeps.
+DELETE FROM workflow_records WHERE workflow_records.workflow_id = CAST(sqlc.arg('WorkflowID') AS TEXT)
+    AND workflow_records.seq IN (SELECT old.seq FROM workflow_records AS old
+        WHERE old.workflow_id = CAST(sqlc.arg('WorkflowID') AS TEXT) AND old.seq <= CAST(sqlc.arg('Seq') AS INTEGER)
+        ORDER BY old.seq LIMIT 100);
+
 -- name: DeleteOldWorkflows :execrows
 -- At most 10000 workflows of every site that ended before Before, with their records, events and effects
 DELETE FROM workflows WHERE workflows.id IN (
@@ -175,7 +183,7 @@ DELETE FROM workflows WHERE workflows.id IN (
 
 -- name: DeleteOldWorkflowRecords :execrows
 -- At most 10000 records of every site from before Before, of any workflow: one that is still open keeps only its
--- newer records
+-- newer records, and of those only its newest (DeleteWorkflowRecordsUpTo)
 DELETE FROM workflow_records WHERE workflow_records.rowid IN (
     SELECT old.rowid FROM workflow_records AS old WHERE old.occurred_at < sqlc.arg('Before') LIMIT 10000);
 

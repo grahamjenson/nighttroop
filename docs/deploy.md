@@ -29,7 +29,7 @@ Both [stop](#step-3-stop-the-old-version) and [start](#step-5-start-the-new-vers
 | Jobs DB | `data/db/jobsdb.sqlite` | No | Queued jobs (they start again), history. The start makes an empty one. |
 | Logs DB: events, errors, logs | `data/db/logsdb.sqlite` | No | Control plane history. The start makes an empty one. |
 | Alarms DB: alarm machines and their transitions | `data/db/alarmsdb.sqlite` | No | Alarm history of 90 days. The start makes an empty one, and the next check of each site starts its alarms again. |
-| Workflow DB: workflows, their records, events and effects | `data/db/workflowdb.sqlite` | No | Open workflows and their history of 90 days. The start makes an empty one. |
+| Workflow DB: workflows, their records, events and effects | `data/db/workflowdb.sqlite` | No | Open workflows and their history of 90 days, at most the 100 newest records of each. The start makes an empty one. |
 | Live DB: connections and resource checks | In memory | No | Nothing. The start makes it again. |
 | Local site backups (`.sqlite.lz4`) | `data/backup/` | Uploaded as `<host>/sites/<site>.tar.enc` | Nothing, while the DBs are there |
 | The volume | Fly | No. A Fly snapshot each day, kept 60 days. | The way back to before a release, if a snapshot was made |

@@ -45,6 +45,14 @@ var (
 // MaxWorkflowEvents is how many events a workflow can have not yet read, and how many a step of it reads
 const MaxWorkflowEvents = 100
 
+// MaxWorkflowRecords is how many records a workflow keeps, the newest, so one that is open for years and moves each
+// minute does not fill the DB: that one kept 129600 records of 90 days, 118 MB, and keeps 100 minutes of them, 91 KB.
+// It is more than the moves of a night of an alarm that pushes again each 5 minutes, which is what a person asks why
+// of, and a record is at most 65536 characters, so a workflow keeps 6.5 MB of them at the very most. Records are
+// only read to explain the last moves (workflow.Explain): no step reads them, and a replay of them (workflow.Replay)
+// needs the snapshot from before the oldest, which is kept only as the start of a workflow that still has each record.
+const MaxWorkflowRecords = 100
+
 // StartWorkflow starts a workflow of a thing with its context, at a time, and is its ID
 func StartWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], of WorkflowOf, c C, at int64) (string, error) {
 	var id string
@@ -232,7 +240,8 @@ func commitStep[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machi
 	return err
 }
 
-// keepStep adds a step's record, and each effect it sent, to send now
+// keepStep adds a step's record, and each effect it sent, to send now, and deletes the records older than the
+// MaxWorkflowRecords newest, at most 100 of them
 func keepStep(ctx context.Context, q *workflowdb.Queries, id string, seq int64, rec workflow.Record) error {
 	recordJSON, err := json.Marshal(rec)
 	if err != nil {
@@ -241,6 +250,11 @@ func keepStep(ctx context.Context, q *workflowdb.Queries, id string, seq int64, 
 	if err := q.CreateWorkflowRecord(ctx, workflowdb.CreateWorkflowRecordParams{WorkflowID: id, Seq: seq, FromState: rec.From,
 		ToState: rec.To, RecordJson: string(recordJSON), OccurredAt: rec.Input.At}); err != nil {
 		return err
+	}
+	if seq > MaxWorkflowRecords { // by the records' key, in the step's own transaction, so it is no other write to wait for
+		if _, err := q.DeleteWorkflowRecordsUpTo(ctx, workflowdb.DeleteWorkflowRecordsUpToParams{WorkflowID: id, Seq: seq - MaxWorkflowRecords}); err != nil {
+			return err
+		}
 	}
 	for _, effect := range rec.Effects {
 		if err := q.CreateWorkflowEffect(ctx, workflowdb.CreateWorkflowEffectParams{WorkflowID: id, EffectKey: effect.Key, Name: effect.Name,

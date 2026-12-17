@@ -187,7 +187,7 @@ type DeleteOldWorkflowRecordsParams struct {
 }
 
 // At most 10000 records of every site from before Before, of any workflow: one that is still open keeps only its
-// newer records
+// newer records, and of those only its newest (DeleteWorkflowRecordsUpTo)
 func (q *Queries) DeleteOldWorkflowRecords(ctx context.Context, arg DeleteOldWorkflowRecordsParams) (int64, error) {
 	result, err := q.exec(ctx, q.deleteOldWorkflowRecordsStmt, deleteOldWorkflowRecords, arg.Before)
 	if err != nil {
@@ -262,6 +262,28 @@ type DeleteWorkflowEventsParams struct {
 func (q *Queries) DeleteWorkflowEvents(ctx context.Context, arg DeleteWorkflowEventsParams) error {
 	_, err := q.exec(ctx, q.deleteWorkflowEventsStmt, deleteWorkflowEvents, arg.WorkflowID)
 	return err
+}
+
+const deleteWorkflowRecordsUpTo = `-- name: DeleteWorkflowRecordsUpTo :execrows
+DELETE FROM workflow_records WHERE workflow_records.workflow_id = CAST(?1 AS TEXT)
+    AND workflow_records.seq IN (SELECT old.seq FROM workflow_records AS old
+        WHERE old.workflow_id = CAST(?1 AS TEXT) AND old.seq <= CAST(?2 AS INTEGER)
+        ORDER BY old.seq LIMIT 100)
+`
+
+type DeleteWorkflowRecordsUpToParams struct {
+	WorkflowID string
+	Seq        int64
+}
+
+// At most 100 records of one workflow up to the step Seq, oldest first, so a workflow keeps only its newest records.
+// The step that adds a record runs it, so it deletes one record, or 100 of a workflow that has more than it keeps.
+func (q *Queries) DeleteWorkflowRecordsUpTo(ctx context.Context, arg DeleteWorkflowRecordsUpToParams) (int64, error) {
+	result, err := q.exec(ctx, q.deleteWorkflowRecordsUpToStmt, deleteWorkflowRecordsUpTo, arg.WorkflowID, arg.Seq)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const dueWorkflowEffects = `-- name: DueWorkflowEffects :many

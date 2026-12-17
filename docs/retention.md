@@ -12,6 +12,8 @@
 - A row is deleted only if its cold day was written after the row was last written.
 - The alarm machines and their transitions are not in the site DB, and are not packaged. The alarms DB keeps a
   transition 90 days. See [docs/alarms.md](alarms.md#retention).
+- The workflows are not in the site DB, and are not packaged. The workflow DB keeps an ended workflow, a record and
+  an effect 90 days. A workflow keeps at most its 100 newest records.
 
 ## What reads rows and what reads cold days
 

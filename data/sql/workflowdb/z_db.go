@@ -57,6 +57,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.deleteWorkflowEventsStmt, err = db.PrepareContext(ctx, deleteWorkflowEvents); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteWorkflowEvents: %w", err)
 	}
+	if q.deleteWorkflowRecordsUpToStmt, err = db.PrepareContext(ctx, deleteWorkflowRecordsUpTo); err != nil {
+		return nil, fmt.Errorf("error preparing query DeleteWorkflowRecordsUpTo: %w", err)
+	}
 	if q.dueWorkflowEffectsStmt, err = db.PrepareContext(ctx, dueWorkflowEffects); err != nil {
 		return nil, fmt.Errorf("error preparing query DueWorkflowEffects: %w", err)
 	}
@@ -169,6 +172,11 @@ func (q *Queries) Close() error {
 	if q.deleteWorkflowEventsStmt != nil {
 		if cerr := q.deleteWorkflowEventsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing deleteWorkflowEventsStmt: %w", cerr)
+		}
+	}
+	if q.deleteWorkflowRecordsUpToStmt != nil {
+		if cerr := q.deleteWorkflowRecordsUpToStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing deleteWorkflowRecordsUpToStmt: %w", cerr)
 		}
 	}
 	if q.dueWorkflowEffectsStmt != nil {
@@ -298,71 +306,73 @@ func (q *Queries) queryRow(ctx context.Context, stmt *sql.Stmt, query string, ar
 }
 
 type Queries struct {
-	db                           DBTX
-	tx                           *sql.Tx
-	countWorkflowEventsStmt      *sql.Stmt
-	createWorkflowStmt           *sql.Stmt
-	createWorkflowEffectStmt     *sql.Stmt
-	createWorkflowEventStmt      *sql.Stmt
-	createWorkflowRecordStmt     *sql.Stmt
-	deleteOldWorkflowEffectsStmt *sql.Stmt
-	deleteOldWorkflowRecordsStmt *sql.Stmt
-	deleteOldWorkflowsStmt       *sql.Stmt
-	deleteSiteWorkflowsStmt      *sql.Stmt
-	deleteWorkflowEventStmt      *sql.Stmt
-	deleteWorkflowEventsStmt     *sql.Stmt
-	dueWorkflowEffectsStmt       *sql.Stmt
-	dueWorkflowsByEventStmt      *sql.Stmt
-	dueWorkflowsByWakeStmt       *sql.Stmt
-	expiredWorkflowEffectsStmt   *sql.Stmt
-	getOpenWorkflowStmt          *sql.Stmt
-	getWorkflowStmt              *sql.Stmt
-	getWorkflowEffectStmt        *sql.Stmt
-	giveUpWorkflowEffectStmt     *sql.Stmt
-	openWorkflowsStmt            *sql.Stmt
-	parkWorkflowEffectStmt       *sql.Stmt
-	retryWorkflowEffectStmt      *sql.Stmt
-	sentWorkflowEffectStmt       *sql.Stmt
-	siteWorkflowsOfRangeStmt     *sql.Stmt
-	stepWorkflowStmt             *sql.Stmt
-	urgentWorkflowEffectsStmt    *sql.Stmt
-	workflowDueEffectsStmt       *sql.Stmt
-	workflowEventsStmt           *sql.Stmt
-	workflowRecordsStmt          *sql.Stmt
+	db                            DBTX
+	tx                            *sql.Tx
+	countWorkflowEventsStmt       *sql.Stmt
+	createWorkflowStmt            *sql.Stmt
+	createWorkflowEffectStmt      *sql.Stmt
+	createWorkflowEventStmt       *sql.Stmt
+	createWorkflowRecordStmt      *sql.Stmt
+	deleteOldWorkflowEffectsStmt  *sql.Stmt
+	deleteOldWorkflowRecordsStmt  *sql.Stmt
+	deleteOldWorkflowsStmt        *sql.Stmt
+	deleteSiteWorkflowsStmt       *sql.Stmt
+	deleteWorkflowEventStmt       *sql.Stmt
+	deleteWorkflowEventsStmt      *sql.Stmt
+	deleteWorkflowRecordsUpToStmt *sql.Stmt
+	dueWorkflowEffectsStmt        *sql.Stmt
+	dueWorkflowsByEventStmt       *sql.Stmt
+	dueWorkflowsByWakeStmt        *sql.Stmt
+	expiredWorkflowEffectsStmt    *sql.Stmt
+	getOpenWorkflowStmt           *sql.Stmt
+	getWorkflowStmt               *sql.Stmt
+	getWorkflowEffectStmt         *sql.Stmt
+	giveUpWorkflowEffectStmt      *sql.Stmt
+	openWorkflowsStmt             *sql.Stmt
+	parkWorkflowEffectStmt        *sql.Stmt
+	retryWorkflowEffectStmt       *sql.Stmt
+	sentWorkflowEffectStmt        *sql.Stmt
+	siteWorkflowsOfRangeStmt      *sql.Stmt
+	stepWorkflowStmt              *sql.Stmt
+	urgentWorkflowEffectsStmt     *sql.Stmt
+	workflowDueEffectsStmt        *sql.Stmt
+	workflowEventsStmt            *sql.Stmt
+	workflowRecordsStmt           *sql.Stmt
 }
 
 func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 	return &Queries{
-		db:                           tx,
-		tx:                           tx,
-		countWorkflowEventsStmt:      q.countWorkflowEventsStmt,
-		createWorkflowStmt:           q.createWorkflowStmt,
-		createWorkflowEffectStmt:     q.createWorkflowEffectStmt,
-		createWorkflowEventStmt:      q.createWorkflowEventStmt,
-		createWorkflowRecordStmt:     q.createWorkflowRecordStmt,
-		deleteOldWorkflowEffectsStmt: q.deleteOldWorkflowEffectsStmt,
-		deleteOldWorkflowRecordsStmt: q.deleteOldWorkflowRecordsStmt,
-		deleteOldWorkflowsStmt:       q.deleteOldWorkflowsStmt,
-		deleteSiteWorkflowsStmt:      q.deleteSiteWorkflowsStmt,
-		deleteWorkflowEventStmt:      q.deleteWorkflowEventStmt,
-		deleteWorkflowEventsStmt:     q.deleteWorkflowEventsStmt,
-		dueWorkflowEffectsStmt:       q.dueWorkflowEffectsStmt,
-		dueWorkflowsByEventStmt:      q.dueWorkflowsByEventStmt,
-		dueWorkflowsByWakeStmt:       q.dueWorkflowsByWakeStmt,
-		expiredWorkflowEffectsStmt:   q.expiredWorkflowEffectsStmt,
-		getOpenWorkflowStmt:          q.getOpenWorkflowStmt,
-		getWorkflowStmt:              q.getWorkflowStmt,
-		getWorkflowEffectStmt:        q.getWorkflowEffectStmt,
-		giveUpWorkflowEffectStmt:     q.giveUpWorkflowEffectStmt,
-		openWorkflowsStmt:            q.openWorkflowsStmt,
-		parkWorkflowEffectStmt:       q.parkWorkflowEffectStmt,
-		retryWorkflowEffectStmt:      q.retryWorkflowEffectStmt,
-		sentWorkflowEffectStmt:       q.sentWorkflowEffectStmt,
-		siteWorkflowsOfRangeStmt:     q.siteWorkflowsOfRangeStmt,
-		stepWorkflowStmt:             q.stepWorkflowStmt,
-		urgentWorkflowEffectsStmt:    q.urgentWorkflowEffectsStmt,
-		workflowDueEffectsStmt:       q.workflowDueEffectsStmt,
-		workflowEventsStmt:           q.workflowEventsStmt,
-		workflowRecordsStmt:          q.workflowRecordsStmt,
+		db:                            tx,
+		tx:                            tx,
+		countWorkflowEventsStmt:       q.countWorkflowEventsStmt,
+		createWorkflowStmt:            q.createWorkflowStmt,
+		createWorkflowEffectStmt:      q.createWorkflowEffectStmt,
+		createWorkflowEventStmt:       q.createWorkflowEventStmt,
+		createWorkflowRecordStmt:      q.createWorkflowRecordStmt,
+		deleteOldWorkflowEffectsStmt:  q.deleteOldWorkflowEffectsStmt,
+		deleteOldWorkflowRecordsStmt:  q.deleteOldWorkflowRecordsStmt,
+		deleteOldWorkflowsStmt:        q.deleteOldWorkflowsStmt,
+		deleteSiteWorkflowsStmt:       q.deleteSiteWorkflowsStmt,
+		deleteWorkflowEventStmt:       q.deleteWorkflowEventStmt,
+		deleteWorkflowEventsStmt:      q.deleteWorkflowEventsStmt,
+		deleteWorkflowRecordsUpToStmt: q.deleteWorkflowRecordsUpToStmt,
+		dueWorkflowEffectsStmt:        q.dueWorkflowEffectsStmt,
+		dueWorkflowsByEventStmt:       q.dueWorkflowsByEventStmt,
+		dueWorkflowsByWakeStmt:        q.dueWorkflowsByWakeStmt,
+		expiredWorkflowEffectsStmt:    q.expiredWorkflowEffectsStmt,
+		getOpenWorkflowStmt:           q.getOpenWorkflowStmt,
+		getWorkflowStmt:               q.getWorkflowStmt,
+		getWorkflowEffectStmt:         q.getWorkflowEffectStmt,
+		giveUpWorkflowEffectStmt:      q.giveUpWorkflowEffectStmt,
+		openWorkflowsStmt:             q.openWorkflowsStmt,
+		parkWorkflowEffectStmt:        q.parkWorkflowEffectStmt,
+		retryWorkflowEffectStmt:       q.retryWorkflowEffectStmt,
+		sentWorkflowEffectStmt:        q.sentWorkflowEffectStmt,
+		siteWorkflowsOfRangeStmt:      q.siteWorkflowsOfRangeStmt,
+		stepWorkflowStmt:              q.stepWorkflowStmt,
+		urgentWorkflowEffectsStmt:     q.urgentWorkflowEffectsStmt,
+		workflowDueEffectsStmt:        q.workflowDueEffectsStmt,
+		workflowEventsStmt:            q.workflowEventsStmt,
+		workflowRecordsStmt:           q.workflowRecordsStmt,
 	}
 }

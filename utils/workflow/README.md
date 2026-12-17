@@ -109,6 +109,11 @@ A step runs on a copy of the snapshot that JSON gives back. Thus a step uses onl
 a different record, `Replay` returns an error. Then give the workflow a new `version`. `Replay` also returns an
 error for a record of a different version. Replay that record with the machine of its version.
 
+- `Replay` starts from the snapshot before the first record that you give it. Tests use it. The server does not.
+- The workflow DB keeps no snapshot before a record. Thus you can replay the records of the DB only from the start.
+- If the oldest record of a workflow in the DB does not have `seq` 1, the DB deleted its first records. Do not
+  replay those records from the start: `Replay` returns an error at the first record, or gives a wrong snapshot.
+
 ## The workflow DB
 
 `data/db/workflows.go` keeps workflows in the workflow DB (`data/sql/workflowdb`).
@@ -129,6 +134,17 @@ error for a record of a different version. Replay that record with the machine o
   thing starts a new workflow.
 - The DB deletes a workflow that ended, with its records, 90 days later.
 - The DB deletes a record, and an effect, 90 days after it occurred, also if its workflow is open.
+
+### The records that a workflow keeps
+
+- A step that moves the workflow writes one record. A step that does not move it writes no record.
+- A workflow keeps its 100 newest records (`MaxWorkflowRecords`). The step that writes a record deletes the record
+  that is 100 steps older, in the same transaction.
+- This is also true for a workflow that ended: it keeps the 100 records before its end, for 90 days.
+- If a workflow has more records than that, each step deletes at most 100 of the oldest.
+- The records are only for a person: `Explain` tells why the workflow made its last moves. No step, no page and no
+  reader of the server reads a record. The state and the context are in the row of the workflow.
+- Keep in the context what a page shows of the full life of a workflow. Do not read it from the records.
 - `DueWorkflowEffects` gives the effects to send. It does not give an effect after its `expires_at`.
 
 ## The runner

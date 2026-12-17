@@ -253,7 +253,8 @@ control site (`max_db_size_kb` in `sites.control_settings_json` of the control D
 - `backup/` has a compressed copy of each site DB, and each archive. It is smaller than the DBs.
 - `db/logsdb.sqlite` has at most `LOGS_DB_MAX_ROWS_PER_TABLE` rows in each table, of at most `LOGS_DB_MAX_DAYS` days.
 - `db/alarmsdb.sqlite` has the alarm machines, and the alarm transitions of 90 days.
-- `db/workflowdb.sqlite` has the open workflows, and the workflows, records and effects of 90 days.
+- `db/workflowdb.sqlite` has the open workflows, and the workflows, records and effects of 90 days. A workflow has
+  at most its 100 newest records.
 - **Gap:** The server never deletes `*.unopened-<time>` and `*.replaced-<time>`, the DBs that it moved away before a
   restore.
 
