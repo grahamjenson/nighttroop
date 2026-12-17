@@ -1,0 +1,3 @@
+The migrations in data/sql/*/migrations are frozen: production DBs have run them.
+Do not change, delete or rename one. To change a schema, add a migration numbered after the last; see docs/migrations.md.
+The checks (cmd/check_migrations.sh and data/sql/release) read only that this file is there, not its text.
