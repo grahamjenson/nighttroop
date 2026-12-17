@@ -11,11 +11,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/db"
-	"nighttroop.t1d.nz/data/sql/alarmsdb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/data/sql/sqltiming"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/utils/alarms"
+	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/testutils"
 )
@@ -45,31 +45,16 @@ func TestSummaryAlarmPeriods(t *testing.T) {
 	// as the site's Snooze button does. It found another identity's low from 110 minutes ago.
 	me := siteContext.IdentityModel.ID
 	step := func(identity int64, minutes int, active ...alarms.Type) {
-		require.NoError(t, siteContext.ControlDB.WriteAlarms(ctx, func(alarmsQ *alarmsdb.Queries) error {
-			rows, err := db.ReadMachines(ctx, alarmsQ, siteContext.SiteID)
-			if err != nil {
-				return err
-			}
-			rules := map[alarms.Type]bool{}
-			for _, t := range active {
-				rules[t] = true
-			}
-			r, err := alarms.Step(rows.Of(identity), alarms.Input{Alarms: []alarms.Alarm{alarms.LowAlarm{Mgdl: 72}}, Active: rules, Now: at(minutes)})
-			if err != nil {
-				return err
-			}
-			_, _, err = db.WriteStep(ctx, alarmsQ, siteContext.SiteID, identity, rows, r)
-			return err
-		}))
+		open, err := siteContext.ControlDB.OpenAlarmings(ctx, siteContext.SiteID)
+		require.NoError(t, err)
+		_, err = siteContext.ControlDB.CheckAlarming(ctx, siteContext.SiteID, identity, open[identity], alarming.Check{On: []alarms.Type{alarms.Low}, Active: active}, at(minutes))
+		require.NoError(t, err)
 	}
 	step(me, 24*60, alarms.Low)
 	step(me, 24*60-20)
 	step(me+1, 110, alarms.Low)
 	step(me, 115, alarms.Low)
-	require.NoError(t, siteContext.ControlDB.WriteAlarms(ctx, func(alarmsQ *alarmsdb.Queries) error {
-		_, err := db.SnoozeAlarms(ctx, alarmsQ, siteContext.SiteID, me, []alarms.Type{alarms.Low}, at(100), at(70), alarms.BySite)
-		return err
-	}))
+	require.NoError(t, siteContext.ControlDB.SnoozeAlarms(ctx, siteContext.SiteID, me, []alarms.Type{alarms.Low}, at(100), at(70), alarms.BySite, false))
 	step(me, 100, alarms.Low)
 	step(me, 90)
 
@@ -103,27 +88,27 @@ func TestSummaryAlarmPeriods(t *testing.T) {
 	}
 	require.Len(t, regexp.MustCompile(`query=CGMReadingsBefore `).FindAllString(logged, -1), 1, logged)
 	require.NotContains(t, logged, "query=DeviceStatusesSince")
-	require.Len(t, regexp.MustCompile(`query=AlarmTransitionsOfRange `).FindAllString(logged, -1), 1, logged)
+	require.Len(t, regexp.MustCompile(`query=SiteWorkflowRecordsOfRange `).FindAllString(logged, -1), 1, logged)
 
 	// Of a week, the low of a day ago is a period too, and the readings and transitions are still read once
 	week, logged := periods(7 * 24)
 	require.Equal(t, []sitemodels.SummaryAlarmPeriod{{From: at(24 * 60), To: at(24*60 - 20), Quiet: none, Snoozed: awake},
 		{From: at(115), To: at(90), Quiet: none, Snoozed: []sitemodels.SummaryAlarmSnooze{{From: at(100), To: at(90)}}}}, week["low"].Periods)
 	require.Len(t, regexp.MustCompile(`query=CGMReadingsBefore `).FindAllString(logged, -1), 1, logged)
-	require.Len(t, regexp.MustCompile(`query=AlarmTransitionsOfRange `).FindAllString(logged, -1), 1, logged)
+	require.Len(t, regexp.MustCompile(`query=SiteWorkflowRecordsOfRange `).FindAllString(logged, -1), 1, logged)
 }
 
 // The periods of an alarm that is on, from 100 until now, 200, are each time its machine was active, from when it went
 // from inactive until it went back, with the parts it was quiet or snoozed for
 func TestRecordedPeriods(t *testing.T) {
-	transition := func(alarm string, state alarms.State, at, ended int64) *alarmsdb.AlarmTransition {
+	transition := func(alarm string, state alarms.State, at, ended int64) *db.AlarmTransition {
 		var endedAt *int64
 		if ended != 0 {
 			endedAt = &ended
 		}
-		return &alarmsdb.AlarmTransition{AlarmType: alarm, State: string(state), OccurredAt: at, EndedAt: endedAt}
+		return &db.AlarmTransition{AlarmType: alarm, State: string(state), OccurredAt: at, EndedAt: endedAt}
 	}
-	low := func(state alarms.State, at, ended int64) *alarmsdb.AlarmTransition {
+	low := func(state alarms.State, at, ended int64) *db.AlarmTransition {
 		return transition("low", state, at, ended)
 	}
 	period := func(from, to int64) sitemodels.SummaryAlarmPeriod {
@@ -135,21 +120,21 @@ func TestRecordedPeriods(t *testing.T) {
 	}
 	tests := []struct {
 		name        string
-		transitions []*alarmsdb.AlarmTransition
+		transitions []*db.AlarmTransition
 		want        []sitemodels.SummaryAlarmPeriod
 	}{
-		{"alerting until it clears", []*alarmsdb.AlarmTransition{low(alarms.Alerting, 120, 150), low(alarms.Inactive, 150, 0)}, []sitemodels.SummaryAlarmPeriod{period(120, 150)}},
-		{"a repeat is of the same period", []*alarmsdb.AlarmTransition{low(alarms.Alerting, 120, 130), low(alarms.Alerting, 130, 150), low(alarms.Inactive, 150, 0)}, []sitemodels.SummaryAlarmPeriod{period(120, 150)}},
-		{"active until now", []*alarmsdb.AlarmTransition{low(alarms.Alerting, 170, 0)}, []sitemodels.SummaryAlarmPeriod{period(170, 200)}},
-		{"active from before the start", []*alarmsdb.AlarmTransition{low(alarms.Alerting, 50, 130), low(alarms.Inactive, 130, 0)}, []sitemodels.SummaryAlarmPeriod{period(100, 130)}},
-		{"cleared before the start", []*alarmsdb.AlarmTransition{low(alarms.Alerting, 50, 90), low(alarms.Inactive, 90, 0)}, []sitemodels.SummaryAlarmPeriod{}},
-		{"two periods", []*alarmsdb.AlarmTransition{low(alarms.Alerting, 110, 120), low(alarms.Inactive, 120, 140), low(alarms.Alerting, 140, 150), low(alarms.Inactive, 150, 0)},
+		{"alerting until it clears", []*db.AlarmTransition{low(alarms.Alerting, 120, 150), low(alarms.Inactive, 150, 0)}, []sitemodels.SummaryAlarmPeriod{period(120, 150)}},
+		{"a repeat is of the same period", []*db.AlarmTransition{low(alarms.Alerting, 120, 130), low(alarms.Alerting, 130, 150), low(alarms.Inactive, 150, 0)}, []sitemodels.SummaryAlarmPeriod{period(120, 150)}},
+		{"active until now", []*db.AlarmTransition{low(alarms.Alerting, 170, 0)}, []sitemodels.SummaryAlarmPeriod{period(170, 200)}},
+		{"active from before the start", []*db.AlarmTransition{low(alarms.Alerting, 50, 130), low(alarms.Inactive, 130, 0)}, []sitemodels.SummaryAlarmPeriod{period(100, 130)}},
+		{"cleared before the start", []*db.AlarmTransition{low(alarms.Alerting, 50, 90), low(alarms.Inactive, 90, 0)}, []sitemodels.SummaryAlarmPeriod{}},
+		{"two periods", []*db.AlarmTransition{low(alarms.Alerting, 110, 120), low(alarms.Inactive, 120, 140), low(alarms.Alerting, 140, 150), low(alarms.Inactive, 150, 0)},
 			[]sitemodels.SummaryAlarmPeriod{period(110, 120), period(140, 150)}},
-		{"quiet under the louder alarm", []*alarmsdb.AlarmTransition{low(alarms.Alerting, 110, 120), low(alarms.Quiet, 120, 140), low(alarms.Alerting, 140, 150), low(alarms.Inactive, 150, 0)},
+		{"quiet under the louder alarm", []*db.AlarmTransition{low(alarms.Alerting, 110, 120), low(alarms.Quiet, 120, 140), low(alarms.Alerting, 140, 150), low(alarms.Inactive, 150, 0)},
 			[]sitemodels.SummaryAlarmPeriod{withParts(period(110, 150), []sitemodels.SummaryAlarmQuiet{{From: 120, To: 140, By: "urgent_low"}}, nil)}},
-		{"snoozed", []*alarmsdb.AlarmTransition{low(alarms.Alerting, 110, 120), low(alarms.Snoozed, 120, 0)},
+		{"snoozed", []*db.AlarmTransition{low(alarms.Alerting, 110, 120), low(alarms.Snoozed, 120, 0)},
 			[]sitemodels.SummaryAlarmPeriod{withParts(period(110, 200), nil, []sitemodels.SummaryAlarmSnooze{{From: 120, To: 200}})}},
-		{"another alarm", []*alarmsdb.AlarmTransition{transition("urgent_low", alarms.Alerting, 120, 0)}, []sitemodels.SummaryAlarmPeriod{}},
+		{"another alarm", []*db.AlarmTransition{transition("urgent_low", alarms.Alerting, 120, 0)}, []sitemodels.SummaryAlarmPeriod{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

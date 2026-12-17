@@ -17,7 +17,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/background/check_alarms"
 	"nighttroop.t1d.nz/background/cron"
-	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/events"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
@@ -54,9 +53,9 @@ func TestStopWaitsForRunningCronJob(t *testing.T) {
 	require.False(t, controlDB.JobsRunning.Load())
 }
 
-// A server that starts sends the alarm push that the server before it decided and did not send, and a server that
-// stops waits for the alarm push being sent, so a deploy loses neither
-func TestStartSendsAnUnsentAlarmPushAndStopWaitsForOneBeingSent(t *testing.T) {
+// A server that stops waits for the alarm push being sent, so a deploy does not lose it. (A push that a server that
+// stops does not start is sent by the next server's workflow runner: check_alarms tests it.)
+func TestStopWaitsForAnAlarmPushBeingSent(t *testing.T) {
 	var got atomic.Int32
 	hold := make(chan struct{})
 	apple := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -90,7 +89,7 @@ func TestStartSendsAnUnsentAlarmPushAndStopWaitsForOneBeingSent(t *testing.T) {
 		cfg.Events.Publish(siteID, events.ModelChange(siteID, events.Created, row))
 	}
 	pushedAt := func() (at []*int64) {
-		rows, err := db.AlarmTransitions(ctx, controlDB.Alarms.Queries, siteID, 0, time.Now().UnixMilli()+1, nil, 10)
+		rows, err := controlDB.AlarmTransitions(ctx, siteID, 0, time.Now().UnixMilli()+1, nil, 10)
 		require.NoError(t, err)
 		for _, row := range rows {
 			at = append(at, row.PushNotificationAt)
@@ -98,12 +97,6 @@ func TestStartSendsAnUnsentAlarmPushAndStopWaitsForOneBeingSent(t *testing.T) {
 		return at
 	}
 
-	// The server before: its urgent low starts, and its push is not tried, as the site has no push credential yet
-	before := check_alarms.NewChecker(cfg, controlDB)
-	reading(50)
-	require.NoError(t, before.Check(ctx, false))
-	before.Stop(check_alarms.StopTimeout)
-	require.Equal(t, []*int64{nil}, pushedAt())
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
 	der, err := x509.MarshalPKCS8PrivateKey(key)
@@ -116,7 +109,9 @@ func TestStartSendsAnUnsentAlarmPushAndStopWaitsForOneBeingSent(t *testing.T) {
 
 	b := &BackGroundManager{db: controlDB, cron: cron.NewCron(controlDB.Jobs), checker: check_alarms.NewChecker(cfg, controlDB)}
 	b.Start()
-	require.Eventually(t, func() bool { return got.Load() == 1 && pushedAt()[0] != nil }, 5*time.Second, 10*time.Millisecond, "the start sends it")
+	// The urgent low starts, and is pushed
+	reading(50)
+	require.Eventually(t, func() bool { at := pushedAt(); return got.Load() == 1 && len(at) == 1 && at[0] != nil }, 5*time.Second, 10*time.Millisecond)
 
 	// The alarm clears, and the server stops while Apple has not answered its push
 	time.Sleep(2 * time.Millisecond) // a reading's ID is its time

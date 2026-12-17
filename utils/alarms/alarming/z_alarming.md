@@ -12,7 +12,8 @@ flowchart TD
     s_starting("starting"):::wait
     s_starting -->|"A check"| s_check
     s_starting -->|"A person snoozes"| s_snooze
-    s_check{"Does an alarm need a push?"}:::task
+    s_check{"`Does an alarm need a push?
+*sends notify*`"}:::task
     s_check -->|"no"| s_any_alerting
     s_check -->|"yes"| s_alert
     s_snooze["snooze"]:::task

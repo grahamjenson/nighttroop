@@ -45,13 +45,13 @@ var (
 // MaxWorkflowEvents is how many events a workflow can have not yet read, and how many a step of it reads
 const MaxWorkflowEvents = 100
 
-// MaxWorkflowRecords is how many records a workflow keeps, the newest, so one that is open for years and moves each
-// minute does not fill the DB: that one kept 129600 records of 90 days, 118 MB, and keeps 100 minutes of them, 91 KB.
-// It is more than the moves of a night of an alarm that pushes again each 5 minutes, which is what a person asks why
-// of, and a record is at most 65536 characters, so a workflow keeps 6.5 MB of them at the very most. Records are
-// only read to explain the last moves (workflow.Explain): no step reads them, and a replay of them (workflow.Replay)
-// needs the snapshot from before the oldest, which is kept only as the start of a workflow that still has each record.
-const MaxWorkflowRecords = 100
+// MaxWorkflowRecords is how many records a workflow keeps, the newest, so one that stays open and moves each minute
+// keeps 7 days of them, not the 129600 of 90 days. The records are the alarm history that the pages read for 90 days
+// (AlarmTransitions), so it is more than any alarm writes in that time but an urgent one that repeats each 5 minutes
+// and does not clear for 35 days: an alarm that repeats each 15 minutes writes 8640. A record of an alarm is about
+// 1 KB, so a workflow keeps about 15 MB of them. No step reads a record, and a replay of them (workflow.Replay) needs
+// the snapshot from before the oldest, which is only the start of a workflow that still has each record.
+const MaxWorkflowRecords = 10_000
 
 // StartWorkflow starts a workflow of a thing with its context, at a time, and is its ID
 func StartWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], of WorkflowOf, c C, at int64) (string, error) {

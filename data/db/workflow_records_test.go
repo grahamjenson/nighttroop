@@ -43,28 +43,50 @@ func recordsOf(t *testing.T, w *workflowdb.DB, id string) ([]*workflowdb.Workflo
 	return rows, 0
 }
 
-// A workflow that is open and moves each minute keeps only its newest records, so a day of it takes no more of the DB
-// than 100 minutes of it. The records it keeps are its last moves, each one explained, and it is where its steps left it.
+// withRecords gives a workflow that just started the records of n steps, each at the time at, as if it had moved n
+// times, so a test does not step it that many times
+func withRecords(t *testing.T, w *workflowdb.DB, id string, n int, at int64) {
+	t.Helper()
+	ctx, row := t.Context(), workflowRow(t, w, id) // read first: a DB in memory has one connection
+	tx, err := w.SQLiteDB.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	q := w.Queries.WithTx(tx)
+	for seq := int64(2); seq <= int64(n); seq++ {
+		require.NoError(t, q.CreateWorkflowRecord(ctx, workflowdb.CreateWorkflowRecordParams{WorkflowID: id, Seq: seq, FromState: "waiting",
+			ToState: "waiting", RecordJson: "{}", OccurredAt: at}))
+	}
+	moved, err := q.StepWorkflow(ctx, workflowdb.StepWorkflowParams{ID: id, Was: 1, State: row.State, ContextJson: row.ContextJson, Seq: int64(n),
+		EnteredAt: row.EnteredAt, WakeAt: row.WakeAt, UpdatedAt: at})
+	require.NoError(t, err)
+	require.Equal(t, int64(1), moved)
+	require.NoError(t, tx.Commit())
+}
+
+// A workflow that is open keeps each record up to the most it keeps, the record of its start too. Then each step that
+// moves it deletes its oldest record, so it keeps only its newest, with none left out, and it is where its steps
+// left it.
 func TestAnOpenWorkflowKeepsOnlyItsNewestRecords(t *testing.T) {
 	_, w, m, _ := boxRunner(t, bellSent)
 	id, err := db.StartWorkflow(t.Context(), w, m, db.WorkflowOf{SiteID: "site", IdentityID: 1}, box{}, 0)
 	require.NoError(t, err)
-	const day = 1440
-	addToBox(t, w, m, id, 0, db.MaxWorkflowRecords-1)
+	withRecords(t, w, id, db.MaxWorkflowRecords-1, 0)
+	at := addToBox(t, w, m, id, 0, 1)
 	rows, bytes := recordsOf(t, w, id)
-	require.Equal(t, db.MaxWorkflowRecords, len(rows), "each record is kept up to the most it keeps, the start too")
-	assert.Equal(t, int64(1), rows[len(rows)-1].Seq)
-	t.Logf("%d steps: %d records, %d bytes of the DB", db.MaxWorkflowRecords, len(rows), bytes)
+	require.Equal(t, db.MaxWorkflowRecords, len(rows), "each record is kept up to the most it keeps")
+	assert.Equal(t, int64(1), rows[len(rows)-1].Seq, "the record of its start too")
 
-	addToBox(t, w, m, id, int64(db.MaxWorkflowRecords)*workflowMinute, day-db.MaxWorkflowRecords+1)
-	rows, bytes = recordsOf(t, w, id)
-	t.Logf("%d steps: %d records, %d bytes of the DB", day+1, len(rows), bytes)
+	const more = 3
+	addToBox(t, w, m, id, at, more)
+	rows, after := recordsOf(t, w, id)
+	t.Logf("%d steps: %d bytes of the DB. %d steps: %d records, %d bytes", db.MaxWorkflowRecords, bytes, db.MaxWorkflowRecords+more, len(rows), after)
 	require.Equal(t, db.MaxWorkflowRecords, len(rows))
 	row := workflowRow(t, w, id)
-	assert.Equal(t, int64(day+1), row.Seq)
-	assert.Equal(t, day, boxOf(t, w, id).Adds, "the workflow is where each of its steps left it")
+	assert.Equal(t, int64(db.MaxWorkflowRecords+more), row.Seq)
+	assert.Equal(t, 1+more, boxOf(t, w, id).Adds, "the workflow is where each of its steps left it")
 	for i, kept := range rows {
 		require.Equal(t, row.Seq-int64(i), kept.Seq, "the newest records, with none left out")
+	}
+	for _, kept := range rows[:1+more] {
 		var rec workflow.Record
 		require.NoError(t, json.Unmarshal([]byte(kept.RecordJson), &rec))
 		lines := m.Definition.Explain(rec)
@@ -77,22 +99,13 @@ func TestAnOpenWorkflowKeepsOnlyItsNewestRecords(t *testing.T) {
 // step, so no step deletes more than that, until it has what it keeps
 func TestAWorkflowWithTooManyRecordsLosesThemABatchAStep(t *testing.T) {
 	_, w, m, _ := boxRunner(t, bellSent)
-	ctx, q := t.Context(), w.Queries
-	id, err := db.StartWorkflow(ctx, w, m, db.WorkflowOf{SiteID: "site"}, box{}, 0)
+	id, err := db.StartWorkflow(t.Context(), w, m, db.WorkflowOf{SiteID: "site"}, box{}, 0)
 	require.NoError(t, err)
-	const had = 350
-	for seq := int64(2); seq <= had; seq++ {
-		require.NoError(t, q.CreateWorkflowRecord(ctx, workflowdb.CreateWorkflowRecordParams{WorkflowID: id, Seq: seq, FromState: "waiting",
-			ToState: "waiting", RecordJson: "{}", OccurredAt: 1}))
-	}
-	row := workflowRow(t, w, id)
-	n, err := q.StepWorkflow(ctx, workflowdb.StepWorkflowParams{ID: id, Was: 1, State: row.State, ContextJson: row.ContextJson, Seq: had,
-		EnteredAt: row.EnteredAt, WakeAt: row.WakeAt, UpdatedAt: 1})
-	require.NoError(t, err)
-	require.Equal(t, int64(1), n)
+	const most = db.MaxWorkflowRecords
+	withRecords(t, w, id, most+250, 0)
 
 	at := int64(0)
-	for _, want := range []int{251, 152, 100, 100} {
+	for _, want := range []int{most + 151, most + 52, most, most} {
 		at = addToBox(t, w, m, id, at, 1)
 		rows, _ := recordsOf(t, w, id)
 		require.Equal(t, want, len(rows))
@@ -101,8 +114,8 @@ func TestAWorkflowWithTooManyRecordsLosesThemABatchAStep(t *testing.T) {
 }
 
 // A workflow that ended keeps its records, the record of its end too, and the trim deletes none of them, nor the
-// newest records of a workflow that is open, until they are old. The records of another workflow are not deleted by
-// the steps of one.
+// newest records of a workflow that is open, until they are old. A workflow with fewer records than it keeps has each
+// one, and the steps of one workflow delete no record of another.
 func TestTheRecordsOfAnEndedWorkflowAndTheNewestOfAnOpenOneAreKept(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)
 	_, w, m, _ := boxRunnerOf(t, controlDB.Workflows, bellSent)
@@ -114,8 +127,10 @@ func TestTheRecordsOfAnEndedWorkflowAndTheNewestOfAnOpenOneAreKept(t *testing.T)
 		ids[name] = id
 	}
 	at := addToBox(t, w, m, ids["short and ended"], now.UnixMilli(), 3)
-	at = addToBox(t, w, m, ids["long and ended"], at, db.MaxWorkflowRecords+50)
-	at = addToBox(t, w, m, ids["open"], at, db.MaxWorkflowRecords+50)
+	for _, name := range []string{"long and ended", "open"} {
+		withRecords(t, w, ids[name], db.MaxWorkflowRecords, at)
+		at = addToBox(t, w, m, ids[name], at, 50)
+	}
 	for _, name := range []string{"short and ended", "long and ended"} {
 		require.NoError(t, db.AddWorkflowEvent(ctx, w, ids[name], "stop", nil, at))
 		_, err := db.StepWorkflow(ctx, w, m, ids[name], at)
@@ -123,7 +138,7 @@ func TestTheRecordsOfAnEndedWorkflowAndTheNewestOfAnOpenOneAreKept(t *testing.T)
 		require.NotNil(t, workflowRow(t, w, ids[name]).EndedAt)
 	}
 
-	deleted, err := controlDB.TrimAlarmTransitions(ctx, time.UnixMilli(at))
+	deleted, err := controlDB.TrimWorkflows(ctx, time.UnixMilli(at))
 	require.NoError(t, err)
 	assert.Zero(t, deleted)
 	for name, want := range map[string]int{"short and ended": 5, "long and ended": db.MaxWorkflowRecords, "open": db.MaxWorkflowRecords} {
@@ -135,7 +150,7 @@ func TestTheRecordsOfAnEndedWorkflowAndTheNewestOfAnOpenOneAreKept(t *testing.T)
 		}
 	}
 
-	deleted, err = controlDB.TrimAlarmTransitions(ctx, time.UnixMilli(at).AddDate(0, 0, db.TransitionDays+1))
+	deleted, err = controlDB.TrimWorkflows(ctx, time.UnixMilli(at).AddDate(0, 0, db.TransitionDays+1))
 	require.NoError(t, err)
 	assert.Equal(t, int64(2+db.MaxWorkflowRecords), deleted, "the 2 workflows that ended, and each record of the open one")
 }
@@ -146,7 +161,7 @@ func TestTheRecordsOfAnEndedWorkflowAndTheNewestOfAnOpenOneAreKept(t *testing.T)
 func TestTheDeleteOfAStepDoesNotReadEachRecord(t *testing.T) {
 	_, w, m, _ := boxRunner(t, bellSent)
 	ctx := t.Context()
-	const many = 20_000
+	const many = 20_000 // more than a workflow keeps, as they were not added by a step
 	ids := make([]string, 2)
 	for i := range ids {
 		id, err := db.StartWorkflow(ctx, w, m, db.WorkflowOf{SiteID: "site", IdentityID: int64(i)}, box{}, 0)

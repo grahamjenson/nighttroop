@@ -115,7 +115,7 @@ the last 30 days, and no identities, settings or credentials.
 - The server does not encrypt the DBs on its disk. The volume's own encryption is Fly's.
 - The control DB has the site's row (ID, state, sizes, times, settings, email), identities, connectors, push
   registrations, push credentials and passkeys. The logs DB has the site's events, errors and logs.
-- The alarm and snooze machines, and their transitions, are in the alarms DB, with the site's ID. It is not backed up.
+- The alarm and snooze machines, and their transitions, are in the workflow DB, with the site's ID. It is not backed up.
 - S3 has the site's backup and archive, encrypted with `KEY_SETS`, and the control DB's replica
   (`<HOST_NAME>/litestream/control`), encrypted by S3 with a key made from `KEY_SETS` (SSE-C).
 
@@ -167,8 +167,7 @@ What a packaged day keeps and loses is in [docs/retention.md](retention.md#what-
 | --- | --- | --- |
 | Records as rows: readings, treatments, events | 31 days. Then the site job deletes the rows of a packaged day. | `RETENTION_HOT_DAYS`, `RETENTION_DELETE_ROWS` |
 | Cold days: each day's glucose, IOB, COB, basal, insulin, carbs, events | Life of the site | None |
-| Alarm and snooze transitions (alarms DB) | 90 days from when each started, then deleted by `TrimAlarmTransitions`. Deleted with the site. | `db.TransitionDays` |
-| Workflows (workflow DB) | An ended workflow: 90 days from its end. A record or an effect: 90 days. A workflow keeps at most its 100 newest records. Deleted with the site, but the site workflow, which ends. | `db.TransitionDays`, `db.MaxWorkflowRecords` |
+| Alarm and snooze transitions (workflow DB records) | 90 days from when each occurred, then deleted by `TrimWorkflows`. A workflow keeps at most its 10,000 newest records. Deleted with the site. | `db.TransitionDays`, `db.MaxWorkflowRecords` |
 | Device statuses | 7 days: one for each 5 minutes after the first hour. Numbers in cold days. | [docs/retention.md](retention.md#thinning-step-6) |
 | Soft-deleted record | Row marked deleted, until its rows are deleted as above. Not in a cold day. | |
 | Site backup in S3 | Newest: until the next backup. Replaced versions: 30 days. | `SITE_BACKUP_RETENTION_DAYS` |

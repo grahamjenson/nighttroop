@@ -138,13 +138,14 @@ error for a record of a different version. Replay that record with the machine o
 ### The records that a workflow keeps
 
 - A step that moves the workflow writes one record. A step that does not move it writes no record.
-- A workflow keeps its 100 newest records (`MaxWorkflowRecords`). The step that writes a record deletes the record
-  that is 100 steps older, in the same transaction.
-- This is also true for a workflow that ended: it keeps the 100 records before its end, for 90 days.
+- A workflow keeps its 10,000 newest records (`MaxWorkflowRecords`). The step that writes a record deletes the
+  record that is 10,000 steps older, in the same transaction.
+- This is also true for a workflow that ended: it keeps the 10,000 records before its end, for 90 days.
 - If a workflow has more records than that, each step deletes at most 100 of the oldest.
-- The records are only for a person: `Explain` tells why the workflow made its last moves. No step, no page and no
-  reader of the server reads a record. The state and the context are in the row of the workflow.
-- Keep in the context what a page shows of the full life of a workflow. Do not read it from the records.
+- No step reads a record. The state and the context are in the row of the workflow.
+- The pages read the records: the alarm transitions of 90 days are in the records of the alarming workflows
+  ([docs/alarms.md](../../docs/alarms.md#retention)). `Explain` tells a person why a workflow made a move.
+- If a page must show more of a workflow than its 10,000 newest records, keep that in the context.
 - `DueWorkflowEffects` gives the effects to send. It does not give an effect after its `expires_at`.
 
 ## The runner

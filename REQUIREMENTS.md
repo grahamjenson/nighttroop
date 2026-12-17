@@ -492,10 +492,6 @@ change them.
 - A failed job, and each day's stats, link to the logs of failed runs (the day's last 16), filtered by `job_id`.
 - Each cron or queued run logs its name and own `job_id`, plus `queued_job_id` if queued and `site_id` for site work.
 - If a cron or queued run panics, the run fails with the panic as its error, and the server continues.
-- The workflow DB keeps a workflow that ended, each record and each effect for 90 days. Then the
-  `TrimAlarmTransitions` job deletes it.
-  - An open workflow is kept for any number of days.
-  - A workflow keeps at most its 100 newest records, also after it ends. Each step that moves it deletes the older ones.
 
 ### Connectors
 
@@ -1246,10 +1242,10 @@ change them.
 #### Alarm periods
 
 - One thin bar below the times of the graph's axis shows the alarm periods of the graph's time.
-  - The period of an alarm that is on is a time that the alarm check found the alarm active. It is from the
-    `alarm_transitions` of the signed in identity. See "Alarm transitions".
+  - The period of an alarm that is on is a time that the alarm check found the alarm active. It is from the alarm
+    transitions of the signed in identity. See "Alarm transitions".
   - Thus readings that arrive late, after the time that they are of, do not make a period of an alarm that is on.
-  - If the alarms DB is empty after a deploy, the alarms that are on have no periods before it.
+  - If the workflow DB is empty after a deploy, the alarms that are on have no periods before it.
   - The period of an alarm that is off is a time that its condition was true, with the settings of the identity now.
   - A part of the bar is below its time on the graph, on a laptop and on a phone.
   - If no condition was true, the bar does not show.
@@ -2279,9 +2275,10 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 
 Each alarm of each identity is a state machine, and so is its snooze. See `docs/alarms.md`.
 
-- The alarms DB keeps each machine's state (`alarms`, `snoozes`) and each state it was in (`alarm_transitions`,
-  `snooze_transitions`), with the site of each row. It is not the site's DB.
-  - The alarms DB is on disk, and is not backed up. If it does not open, the server makes it again, empty.
+- The machines of an identity are in its alarming workflow, in the workflow DB, with the site of each workflow. It is
+  not the site's DB. The workflow is open while an alarm is active or snoozed.
+  - Each step of the workflow keeps the transitions that it made in its record.
+  - The workflow DB is on disk, and is not backed up. If it does not open, the server makes it again, empty.
   - A restore of a site does not change its machines.
 - An alarm machine is `inactive`, `alerting`, `snoozed` or `quiet`.
   - `alerting`: the rule is true, and nothing stops it.
@@ -2289,8 +2286,8 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
   - `quiet`: the rule is true, and the louder alarm that quiets it is active too.
 - A snooze machine is `awake` or `snoozed`. A `snoozed` snooze has an `until`.
 - A transition has the state, the reason, when it started (`occurred_at`) and when it ended (`ended_at`).
-  - A transition closes the machine's open transition and opens a new one with no `ended_at`.
-  - The machine's row and its transitions are written in one transaction.
+  - A transition ends at the next transition of its machine. The last transition of a machine has no `ended_at`.
+  - The machines and their transitions are written in one transaction.
 - The reasons of an alarm transition:
   - `rule`: the rule became true, or false.
   - `off`: the alarm, or its identity, was turned off while the alarm was active.
@@ -2300,14 +2297,15 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
 - The reasons of a snooze transition: `site` and `nightscout` to `snoozed`; `expired` and `woken` to `awake`.
 - A transition from `inactive` has `details_json`: the alarm's rule as text, and the value of each variable of the
   rule. Example: `last(glucose) < $urgent_low` with `urgent_low` 56.
-- A transition that pushes has `push_notification_json`. See "Alarm pushes".
-- If a JSON value is more than 2048 bytes, the transition is written without it.
-- A check that finds each machine as it was writes nothing.
+- A transition that pushes has `push_notification_json`: the result of its push. See "Alarm pushes".
+- If a JSON value is more than 2048 bytes, the transition is read without it.
+- A check that is the last check of the workflow writes nothing.
 - An alarm that its identity turned off while it was active goes to `inactive` (`off`), and clears.
 - The alarm of an identity that is disabled goes to `inactive` (`off`), with no push.
 - Each identity has its own machines. Two identities with different settings can have different transitions for the
   same glucose.
-- When an identity snoozes an alarm, its snooze machine goes to `snoozed` at once, in its own transaction.
+- When an identity snoozes an alarm, its snooze machine goes to `snoozed` at once, in its own transaction. Its
+  alarm moves to `snoozed` in the same transaction.
   - The snooze is at most 24 hours.
   - A snooze replaces the snooze before it of the same identity and alarm, which then ends.
   - The Snooze button of the alarm banner (`DELETE /data/alarms/{type}`) snoozes one alarm (`site`).
@@ -2317,12 +2315,11 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
     - An ack does not snooze an alarm that is `inactive`, `quiet` or `snoozed`. If no alarm is `alerting`, the ack
       snoozes nothing, and writes no transition and no event.
     - Thus an alarm that starts after the ack notifies. Example: an urgent low after an ack of a high.
-  - The checker then moves the alarm to `snoozed`, some milliseconds later.
   - The `alarm_snoozed` event of Logs & Events does not change.
-  - A site has at most 2000 snooze transitions in 24 hours. If a snooze goes over that, the API returns 429, and
-    writes no transition and no event. The alarms DB is not in the size limit of a site, so a client that sends
+  - A site has at most 2000 snoozes of an alarm in 24 hours. If a snooze goes over that, the API returns 429, and
+    writes no transition and no event. The workflow DB is not in the size limit of a site, so a client that sends
     acks without end cannot fill it.
-  - One identity has at most 500 snooze transitions in 24 hours. If a snooze goes over that, the API returns 429, and
+  - One identity has at most 500 snoozes of an alarm in 24 hours. If a snooze goes over that, the API returns 429, and
     writes no transition and no event. The other identities of the site can still snooze their alarms.
 - A snooze ends at its `until` (`expired`).
 - If "Wake When Urgent" is on, an urgent alarm that starts ends the snoozes of its side (`woken`).
@@ -2332,12 +2329,15 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
 - The Alarm Events page shows the transitions of every identity to an admin. See "Alarm Events page".
 - The Interventions report counts the alarms that started and the snoozes of the signed in identity. See
   "Interventions report".
-- A transition is kept for 90 days from when it started. Then the `TrimAlarmTransitions` job deletes it, as often as
+- A transition is kept for 90 days from when it started. Then the `TrimWorkflows` job deletes its record, as often as
   `UPKEEP_INTERVAL_IN_SECONDS`.
-  - An open transition is kept until it is closed, for any number of days.
+  - An open workflow is kept until it ends, for any number of days. Its machines are the state of the alarms.
+  - A workflow keeps at most its 10,000 newest records, also after it ends. Each step that moves it deletes the older
+    ones. Thus an alarm that repeats each 5 minutes and does not clear for 35 days has the transitions of its last
+    35 days. An alarm that repeats each 15 minutes has each transition of 90 days.
   - The transitions are not packaged into cold days.
-- When a site is deleted, its machines and transitions are deleted.
-- When an identity is deleted, its machines and transitions are deleted. This includes the identity that a site
+- When a site is deleted, its workflows, with their machines and transitions, are deleted.
+- When an identity is deleted, its workflows, with their machines and transitions, are deleted. This includes the identity that a site
   recovery removes because it has the name of the admin. The Alarm Events page does not show them.
 - A read of the transitions of a time range gives the newest first, for the site or for one identity. It gives at
   most 1000.
@@ -2345,15 +2345,17 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
 
 #### Alarm checks
 
-- Each 5 seconds, the `CheckAlarmsOfNewReadings` job checks each site with a new glucose reading, a new device
-  status or a new snooze since the last check.
-- A new glucose reading, a new device status or a snooze starts a check at once, with no job, when the server's
-  background jobs run. Thus an alarm starts with the reading that sets it off, and a snoozed alarm stops alerting on
-  each client of the identity, and stops its pushes, at once. Many changes during a check make one more check.
-- Each minute, the `CheckAlarms` job checks those sites, each live site with an alarm on, and each site with a machine
-  that is not `inactive` or `awake`. It finds them with one query of the control DB and one of the alarms DB.
-  - Thus a repeat, the end of a snooze, a change of settings, and a rule that becomes true with no new data (no data)
-    occur in at most 1 minute.
+- Each 5 seconds, the `CheckAlarmsOfNewReadings` job checks each site with a new glucose reading or a new device
+  status since the last check.
+- A new glucose reading or a new device status starts a check at once, with no job, when the server's background
+  jobs run. Thus an alarm starts with the reading that sets it off. Many changes during a check make one more check.
+- A snooze moves the identity's alarms at once, with no check. Thus a snoozed alarm stops alerting on each client of
+  the identity, and stops its pushes, at once.
+- Each minute, the `CheckAlarms` job checks those sites, each live site with an alarm on, and each site with an open
+  alarming workflow. It finds them with one query of the control DB and one of the workflow DB.
+  - Thus a change of settings, and a rule that becomes true with no new data (no data), occur in at most 1 minute.
+- A repeat and the end of a snooze are waits of the alarming workflow. The `RunWorkflows` job moves them, each 5
+  seconds.
 - One check runs at a time. It checks one site on each CPU core at a time. A check that fails is logged. The next
   check of the site tries again.
 - A backlog of old readings does not start an alarm. An uploader that was offline sends its old readings first.
@@ -2379,7 +2381,7 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
     clear the alarm.
 - The alarms of a site that is not live go to `inactive` (`off`), with no push.
 - A machine in a state that the code does not know is `inactive` or `awake`. The check moves it on from there.
-- The alarms DB is not backed up, so it can be empty after a deploy. Then the next check starts each active alarm
+- The workflow DB is not backed up, so it can be empty after a deploy. Then the next check starts each active alarm
   again, and pushes `started` again. The snoozes are lost.
 
 #### Alarm Events page
@@ -2487,17 +2489,16 @@ registrations".
   commands. If only that half is left, the alarm push is not sent.
   - Test pushes do not use the part of the limit for alarm pushes: if the limit refuses a test push, an alarm push
     is sent. See "Push devices".
-- The transition that pushes is written with `push_notification_json`: `notification` (`started`, `repeated` or
-  `cleared`) and `collapse_id`.
+- The push of a transition is an effect of the alarming workflow. When the push starts, its result is
+  `push_notification_json`: `notification` (`started`, `repeated` or `cleared`) and `collapse_id`.
 - After the push is sent, the transition gets `push_notification_at`, and `sends` in `push_notification_json`: each
   registration (`registration_id`, `app`, never the token) and, if it was not sent, `error`.
 - A server that stops, as in a deploy, waits for the alarm pushes in progress, at most 25 seconds. It starts no new
   alarm check and no new push while it stops.
-- A server that starts sends each alarm push that the server before it did not try, one time. See `docs/alarms.md`,
-  "Stop and start".
-  - It sends the push only if the transition occurred in the last 5 minutes and is the newest of its alarm.
-  - It does not send the push of a snoozed alarm, a disabled identity, an identity with "Push Notifications" off, or
-    a site that is not live.
+- A push that a server that stops does not start is sent by the server that starts next, one time, if it has not
+  expired. See `docs/alarms.md`, "Stop and start".
+  - It does not send the push of a disabled identity, an identity with "Push Notifications" off, or a site that is
+    not live.
   - A check does not send the push again.
   - Example: `{"notification":"started","collapse_id":"470804ba149d6a75795ffc964143f625","sends":[{"registration_id":1,"app":"t1dcarer"}]}`.
   - A push that the push limit refuses has the `error` "the site's push limit is reached". It is not sent again.
@@ -3997,7 +3998,7 @@ device statuses harder:
     not read it.
   - Push Credentials and Push Devices have a provider (`apns`, `fcm`). Another provider is refused (400). If a row has
     another provider, no push is sent, and the push fails with an error.
-  - The alarms DB does not list the alarm types, and the live DB does not list the connection kinds. The site API
+  - The workflow DB does not list the alarm types, and the live DB does not list the connection kinds. The site API
     snoozes only an active alarm (404 for another).
 - A Caregiver device is for a carer's or follower's app, such as LoopFollow, Nightguard or T1D Carer. On the
   Nightscout API:
