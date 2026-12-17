@@ -128,11 +128,10 @@ func TestAChangeIsCheckedAtOnce(t *testing.T) {
 	require.Equal(t, notified(alarms.Started, alarms.UrgentLow, r.now), started[snoozer].Notifications)
 	require.Len(t, started, len(identities))
 
-	// The check that sent the events ends, and its pushes, which no check waits for, are recorded, before the clock
-	// moves: they read the clock, so a move while they do is a data race of the test
+	// The check that sent the events ends before the snooze: the rig's own handler of the last event may still run
+	// in the check's goroutine, and the snooze runs it in this one, which is a data race of the test
 	r.checker.checkLock.Lock()
 	r.checker.checkLock.Unlock() //nolint:staticcheck // only waits for the check to end
-	r.checker.pushing.Wait()
 
 	// The snooze stops the alarm alerting with no check of the cron
 	r.now = r.now.Add(time.Minute)

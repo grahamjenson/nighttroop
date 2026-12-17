@@ -185,9 +185,9 @@ func asJSON(value any) *string {
 // RecordPush keeps on its push effect what a push sent. Errors that do not fit are cut shorter, and the sends that
 // still do not fit are left out, the newest first, as the first say what the push was.
 func (db *ControlDB) RecordPush(ctx context.Context, push AlarmPush) error {
-	// After the runner keeps that the effect was sent, so it does not take the place of what the push sent. A sender of
-	// a push must not call it before it returns, as the runner holds the lock as it sends.
-	defer db.WorkflowRunner.lock(push.WorkflowID)()
+	// After the runner keeps that the effect was sent, so that does not take the place of what the push sent. A sender
+	// of a push must not call it before it returns, as the runner holds the effect's lock as it sends and keeps.
+	defer db.WorkflowRunner.afterKept(push.WorkflowID, push.EffectKey)()
 	push.Sends = slices.Clone(push.Sends)
 	for limit := 128; limit >= 32 && asJSON(push.PushNotification) == nil; limit /= 2 {
 		for i, send := range push.Sends {
