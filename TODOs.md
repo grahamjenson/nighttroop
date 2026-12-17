@@ -198,7 +198,17 @@
     1. P4: Move the alarms to the alarming workflow (`utils/alarms/alarming`, docs/alarms.md "Alarming workflow"):
         1. The checker sends a `check` event to each open alarming workflow each minute and after a change, and
            starts one only if `alarming.Opens`. The snooze API and the Nightscout ack send a `snooze` event, then step
-           the workflow
+           the workflow. The workflow has no timer, so a repeat or the end of a snooze waits for this check
+        1. P1: A move with no push (to `snoozed` or `quiet`) sends nothing, so the banner update, the Nightscout
+           `/alarm` socket and the `alarm_created` and `alarm_deleted` events have no carrier
+        1. P1: `alarming.Push` has no reading (`reading_mgdl`, `reading_minutes`) and no collapse ID
+        1. P2: Load `alarming.Machine()` at the server start, so a definition error stops the start: today only
+           `go test` loads it
+        1. P3: Each check that changes nothing is a step and a DB write of each open workflow each minute, and
+           today's checker writes nothing then: send `check` only if its payload changed or a repeat or the end of
+           a snooze is due, or let the engine answer "moved nothing" with no write
+        1. P4: A `snooze` moves the alarms with the rules of the last check, at most 1 minute old, so it can push a
+           `repeated` of an alarm that cleared in that minute: send a `check` with each snooze
         1. Cap the snoozes of a site in a day before the event is added, as `db.MaxSnoozeTransitionsADay` does
         1. Tell the site one time of each start that reaches no phone: the push effect's `sent` event gives the
            alarming workflow the result of the push, in place of `LastAlarmPushNoPhone`

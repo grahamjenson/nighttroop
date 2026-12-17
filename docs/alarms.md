@@ -343,31 +343,40 @@ A Nightscout client shows one alarm. Thus, when an urgent alarm clears and the a
 `utils/alarms/alarming` is the alarms of one identity as a workflow (`utils/workflow`), in the workflow DB. The checker
 does not use it yet.
 
-| State | Kind | What it does |
-|---|---|---|
-| `starting` | wait | The workflow started. It waits for the check or the snooze that started it. |
-| `check` | question | It ends the snoozes that expired or that an urgent alarm wakes, then moves each alarm by its rule. It asks "Does an alarm need a push?" An alarm that starts, repeats or clears needs a push. |
-| `alert` | action | It pushes each alarm that started, that repeats, or that cleared. |
-| `any_alerting` | question | It asks "Does an alarm alert?" |
-| `any_snoozed` | question | It asks "Is an alarm snoozed?" No alarm alerts, so an active alarm is snoozed or quiet, and a quiet alarm has a louder alarm that is snoozed. Thus no alarm is active when none is snoozed. |
-| `alarming` | wait | An alarm alerts. It waits for a check, a snooze, or the next repeat. |
-| `snoozing` | wait | No alarm alerts, and an alarm is snoozed. It waits for a check, a snooze, or the end of a snooze. |
-| `snooze` | action | It snoozes the alarms asked. Then `check` moves the alarms. |
-| `over` | end | No alarm is active and no alarm is snoozed. |
+[utils/alarms/alarming/z_alarming.md](../utils/alarms/alarming/z_alarming.md) has its diagram, its events and its
+states. `go generate` writes that file from `alarming.yaml`, and CI fails if the file is not the same as the YAML.
 
-- A question is a task with more than one outcome. Each outcome is an answer, `yes` or `no`. An action is a task
-  with one outcome.
+When it starts and ends:
+
 - An alarming workflow starts when an alarm becomes active (`alarming.Opens`), or when the identity snoozes an alarm.
+- It ends (`over`) when, after a check or a snooze, no alarm is active and no alarm is snoozed. Thus time can
+  change nothing after it ends.
+- A snooze whose time passed stays `snoozed` until the next check ends it. A reader must use its `until`.
 - If no alarm alerts, an active alarm is snoozed or quiet. A quiet alarm has a louder alarm that alerts or is
   snoozed. Thus `alarming`, `snoozing` and `over` are all the states of an identity.
-- After `snooze`, and when the wait of `alarming` or `snoozing` ends, `check` uses the rules of the last check.
 - The next alarming workflow starts with no machines. An alarm that starts from `inactive` always pushes `started`.
   Thus it needs nothing from the workflow before it.
+
+What moves it:
+
+- Only a `check` event or a `snooze` event moves it. No state waits on a time.
+- `check` finds, from the time of the event, each repeat that is due and each snooze that ended, as `alarms.Step` does.
+- The checker must send a `check` to each open alarming workflow each minute, and after a change. Thus a repeat or
+  the end of a snooze is at most 1 minute late, as it is with `CheckAlarms` today.
+- A `check` uses its own rules. Thus an alarm that cleared does not push `repeated` before it pushes `cleared`.
+- A snooze that ended keeps its alarming workflow open until the next `check`. That check can start an alarm, so it
+  is not lost.
+- After `snooze`, `check` moves the alarms at once with the rules of the last check, which are at most 1 minute old.
+- A Nightscout ack snoozes only the alarms that alert (`only_alerting`).
+
+What it keeps and sends:
+
 - Its context has the alarm machines, the snooze machines, the last check and the periods of each machine. A page
   reads the periods. It keeps the newest 30 periods.
 - `check` and `snooze` move the machines with `alarms.Step` and `Machines.Snooze`. Thus an alarming workflow pushes as
-  the alarms DB does. A test compares the two with random checks, snoozes and waits.
-- A Nightscout ack snoozes only the alarms that alert (`only_alerting`).
+  the alarms DB does, if each gets the same checks and snoozes at the same times.
+- `TestAlarmingPushesAsTheAlarmsDBDoes` compares the two with random checks and snoozes. Each event is one step,
+  also at the time a repeat is due or a snooze ends.
 - Each push is an effect. It expires as the push does: `RepeatMs` and 2 minutes, or 1 hour for `cleared`.
 - A snooze or a check of an identity with no open alarming workflow uses `db.AddWorkflowEventOrStart`. It starts one
   alarming workflow, also if two events arrive at the same time.
