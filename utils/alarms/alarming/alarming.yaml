@@ -7,8 +7,12 @@ description: >
   until the snooze ends. An urgent alarm can wake the snoozes of its side.
 start: starting
 events:
-  check: "A check of the identity's alarms: the alarms that are on, those whose rule is true, and their settings"
-  snooze: "A person snoozes alarms until a time, from the alarm banner (site) or a Nightscout ack (nightscout)"
+  check:
+    label: A check
+    description: "A check of the identity's alarms: the alarms that are on, those whose rule is true, and their settings"
+  snooze:
+    label: A person snoozes
+    description: "A person snoozes alarms until a time, from the alarm banner (site) or a Nightscout ack (nightscout)"
 effects:
   push:
     description: Push an alarm that started, repeats or cleared to the identity's phones

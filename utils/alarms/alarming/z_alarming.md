@@ -10,8 +10,8 @@ flowchart TD
     classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
     start((" ")) --> s_starting
     s_starting("starting"):::wait
-    s_starting -->|"on check"| s_check
-    s_starting -->|"on snooze"| s_snooze
+    s_starting -->|"A check"| s_check
+    s_starting -->|"A person snoozes"| s_snooze
     s_check{"Does an alarm need a push?"}:::task
     s_check -->|"no"| s_any_alerting
     s_check -->|"yes"| s_alert
@@ -27,18 +27,18 @@ flowchart TD
     s_any_snoozed -->|"no"| s_over
     s_any_snoozed -->|"yes"| s_snoozing
     s_alarming("alarming"):::wait
-    s_alarming -->|"on check"| s_check
-    s_alarming -->|"on snooze"| s_snooze
+    s_alarming -->|"A check"| s_check
+    s_alarming -->|"A person snoozes"| s_snooze
     s_over((("over"))):::wait
     s_snoozing("snoozing"):::wait
-    s_snoozing -->|"on check"| s_check
-    s_snoozing -->|"on snooze"| s_snooze
+    s_snoozing -->|"A check"| s_check
+    s_snoozing -->|"A person snoozes"| s_snooze
 ```
 
-| Event | What it is |
-| --- | --- |
-| `check` | A check of the identity's alarms: the alarms that are on, those whose rule is true, and their settings |
-| `snooze` | A person snoozes alarms until a time, from the alarm banner (site) or a Nightscout ack (nightscout) |
+| Event | Its line | What it is |
+| --- | --- | --- |
+| `check` | A check | A check of the identity's alarms: the alarms that are on, those whose rule is true, and their settings |
+| `snooze` | A person snoozes | A person snoozes alarms until a time, from the alarm banner (site) or a Nightscout ack (nightscout) |
 
 | State | Kind | What it does |
 | --- | --- | --- |
@@ -52,4 +52,4 @@ flowchart TD
 | `over` | end | No alarm is active and no alarm is snoozed, so only a new check or snooze can change an alarm, and that starts the next alarming workflow |
 | `snoozing` | wait | No alarm alerts, and an alarm is snoozed. Wait for the next check or snooze. The first check after the snooze ends finds that it ended, and uses its own rules |
 
-A diamond asks a question, and each line out of it is an answer. A yellow box is an action. A purple box waits, and a double circle ends. A move labelled `on` is an event, and `after` or `until` is a wait that ended.
+A diamond asks a question, and each line out of it is an answer. A yellow box is an action. A purple box waits, and a double circle ends. A line out of a purple box says the event that moved it, or the wait that ended.
