@@ -301,10 +301,19 @@ func TestAddWorkflowEventOrStart(t *testing.T) {
 	assert.NotEqual(t, id, next)
 }
 
-// due are the workflows to step at a time
+// due are the workflows to step at a time: those with an event, then those whose wait has ended
 func due(t *testing.T, q *workflowdb.Queries, now int64) []string {
 	t.Helper()
-	ids, err := q.DueWorkflows(t.Context(), workflowdb.DueWorkflowsParams{Now: now, Limit: 10})
+	var ids []string
+	events, err := q.DueWorkflowsByEvent(t.Context(), workflowdb.DueWorkflowsByEventParams{Limit: 10})
 	require.NoError(t, err)
+	for _, event := range events {
+		ids = append(ids, event.WorkflowID)
+	}
+	waits, err := q.DueWorkflowsByWake(t.Context(), workflowdb.DueWorkflowsByWakeParams{Now: now, Limit: 10})
+	require.NoError(t, err)
+	for _, wait := range waits {
+		ids = append(ids, wait.ID)
+	}
 	return ids
 }
