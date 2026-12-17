@@ -58,12 +58,21 @@ SELECT * FROM workflows WHERE site_id = CAST(sqlc.arg('SiteID') AS TEXT) AND kin
     AND (CAST(sqlc.narg('IdentityID') AS INTEGER) IS NULL OR identity_id = sqlc.narg('IdentityID'))
 ORDER BY started_at DESC, id DESC LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
 
--- name: DueWorkflows :many
--- The open workflows to step, of every site: those whose wait has ended by Now, and those with an event to read
-SELECT id FROM workflows WHERE ended_at IS NULL AND wake_at IS NOT NULL AND wake_at <= CAST(sqlc.arg('Now') AS INTEGER)
-UNION
-SELECT workflow_id FROM workflow_events
-LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
+-- name: DueWorkflowsByWake :many
+-- The open workflows whose wait has ended by Now, of every site, soonest first: a page of those after the last one
+-- read (AfterWake, AfterID), so a workflow that stays due does not hide those after it
+SELECT id, wake_at FROM workflows
+WHERE ended_at IS NULL AND wake_at IS NOT NULL AND wake_at <= CAST(sqlc.arg('Now') AS INTEGER)
+    AND wake_at >= CAST(sqlc.arg('AfterWake') AS INTEGER)
+    AND (wake_at > CAST(sqlc.arg('AfterWake') AS INTEGER) OR id > CAST(sqlc.arg('AfterID') AS TEXT))
+ORDER BY wake_at, id LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
+
+-- name: DueWorkflowsByEvent :many
+-- The events not yet read of the open workflows, of every site, oldest first: a page of those after the event After
+SELECT workflow_events.id, workflow_events.workflow_id FROM workflow_events
+WHERE workflow_events.id > CAST(sqlc.arg('After') AS INTEGER)
+    AND (SELECT workflows.ended_at IS NULL FROM workflows WHERE workflows.id = workflow_events.workflow_id)
+ORDER BY workflow_events.id LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
 
 -- name: WorkflowEvents :many
 -- A workflow's events not yet read, oldest first
@@ -101,6 +110,17 @@ ORDER BY next_attempt_at, effect_key;
 -- name: GetWorkflowEffect :one
 SELECT * FROM workflow_effects WHERE workflow_id = sqlc.arg('WorkflowID') AND effect_key = sqlc.arg('EffectKey');
 
+-- name: ExpiredWorkflowEffects :many
+-- The effects not sent that have expired by Now and are not parked, of every site: a page of those after the last one
+-- read (AfterAttempt, AfterID). An effect that is parked has the last time there is as its next attempt, so it is
+-- past what this and DueWorkflowEffects read of the index of the effects to send.
+SELECT * FROM workflow_effects
+WHERE sent_at IS NULL AND next_attempt_at < 253402300799999
+    AND next_attempt_at >= CAST(sqlc.arg('AfterAttempt') AS INTEGER)
+    AND (next_attempt_at > CAST(sqlc.arg('AfterAttempt') AS INTEGER) OR workflow_id > CAST(sqlc.arg('AfterID') AS TEXT))
+    AND expires_at IS NOT NULL AND expires_at <= CAST(sqlc.arg('Now') AS INTEGER)
+ORDER BY next_attempt_at, workflow_id LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
+
 -------
 -- UPDATE
 --------
@@ -124,10 +144,18 @@ UPDATE workflow_effects SET next_attempt_at = sqlc.arg('NextAttemptAt'), result_
 WHERE workflow_id = sqlc.arg('WorkflowID') AND effect_key = sqlc.arg('EffectKey');
 
 -- name: GiveUpWorkflowEffect :exec
--- An effect whose last try failed: it expires At, so it is not sent, with why it failed
+-- An effect whose last try failed: it expires At, so it is not sent, with why it failed. It is parked, as what gave
+-- it up gives its workflow the failed event.
 UPDATE workflow_effects SET expires_at = CAST(sqlc.arg('At') AS INTEGER), result_json = sqlc.narg('ResultJson'),
-    attempts = attempts + 1
+    attempts = attempts + 1, next_attempt_at = 253402300799999
 WHERE workflow_id = sqlc.arg('WorkflowID') AND effect_key = sqlc.arg('EffectKey');
+
+-- name: ParkWorkflowEffect :execrows
+-- An effect that expired before it was sent leaves the effects to send, one time: it is no rows if it was sent or
+-- parked since it was read
+UPDATE workflow_effects SET next_attempt_at = 253402300799999
+WHERE workflow_id = sqlc.arg('WorkflowID') AND effect_key = sqlc.arg('EffectKey') AND sent_at IS NULL
+    AND next_attempt_at < 253402300799999;
 
 -------
 -- DELETE
@@ -136,15 +164,27 @@ WHERE workflow_id = sqlc.arg('WorkflowID') AND effect_key = sqlc.arg('EffectKey'
 -- name: DeleteWorkflowEvent :exec
 DELETE FROM workflow_events WHERE id = sqlc.arg('ID');
 
+-- name: DeleteWorkflowEvents :exec
+-- The events a workflow that ended did not read
+DELETE FROM workflow_events WHERE workflow_id = sqlc.arg('WorkflowID');
+
 -- name: DeleteOldWorkflows :execrows
 -- At most 10000 workflows of every site that ended before Before, with their records, events and effects
 DELETE FROM workflows WHERE workflows.id IN (
     SELECT old.id FROM workflows AS old WHERE old.ended_at IS NOT NULL AND old.ended_at < CAST(sqlc.arg('Before') AS INTEGER) LIMIT 10000);
 
 -- name: DeleteOldWorkflowRecords :execrows
--- At most 10000 records of every site from before Before, of the workflows that are still open
+-- At most 10000 records of every site from before Before, of any workflow: one that is still open keeps only its
+-- newer records
 DELETE FROM workflow_records WHERE workflow_records.rowid IN (
     SELECT old.rowid FROM workflow_records AS old WHERE old.occurred_at < sqlc.arg('Before') LIMIT 10000);
+
+-- name: DeleteOldWorkflowEffects :execrows
+-- The effects of every site from before Before, of any workflow, so a workflow that stays open does not keep each
+-- effect it sent: one not sent by then is never sent, as its tries are over long before. The table has no index by
+-- time, so this reads only the 10000 effects added first, which are the oldest, not each effect.
+DELETE FROM workflow_effects WHERE workflow_effects.occurred_at < CAST(sqlc.arg('Before') AS INTEGER)
+    AND workflow_effects.rowid IN (SELECT old.rowid FROM workflow_effects AS old ORDER BY old.rowid LIMIT 10000);
 
 -- name: DeleteSiteWorkflows :exec
 -- Every workflow of a site that is deleted or, with IdentityID, of one of its identities that is deleted, with their
