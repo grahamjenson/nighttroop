@@ -41,14 +41,15 @@ func TestShape(t *testing.T) {
 	s := loadLamp(t, light).Shape()
 	assert.Equal(t, []string{"off", "on", "switch"}, s.States)
 	assert.Equal(t, []string{"off press", "on press"}, s.Waits)
+	assert.Equal(t, []string{"on"}, s.Timed)
 	assert.Equal(t, []string{"click"}, s.Effects)
 	assert.Equal(t, map[string]string{"watts": "number", "power_out": "bool", "bulbs": "array", "bulbs[]": "object",
 		"bulbs[].watts": "number", "by_room": "map", "by_room{}": "object", "by_room{}.watts": "number", "raw": "json", "next": "object", "any": "any", "tags": "map",
 		"tags{}": "string"}, s.Context)
 }
 
-// A change that removes what an open workflow keeps is missing from the shape: a state, a wait, an effect, or a
-// context field, or a field of another JSON type. What a change adds is not.
+// A change that removes what an open workflow keeps is missing from the shape: a state, a wait, the time of a wait,
+// an effect, or a context field, or a field of another JSON type. What a change adds is not.
 func TestShapeMissing(t *testing.T) {
 	was := loadLamp(t, light).Shape()
 	added := strings.Replace(light, "effects:\n  click:", "effects:\n  hum:\n    description: It hums\n  click:", 1)
@@ -57,6 +58,15 @@ func TestShapeMissing(t *testing.T) {
 
 	noWait := strings.Replace(light, "  on:\n    on:\n      press: off\n", "  on:\n", 1)
 	assert.Equal(t, []string{`wait "on press" is removed`}, was.Missing(loadLamp(t, noWait).Shape()))
+
+	// A workflow in a state that no more waits for a time keeps a time that moves it nowhere: it is due at each run
+	noTime := strings.Replace(light, "    after: 10m\n    then: off\n", "", 1)
+	assert.Equal(t, []string{`timed wait "on" is removed`}, was.Missing(loadLamp(t, noTime).Shape()))
+	until := strings.Replace(light, "    after: 10m\n", "    until: dawn\n", 1) + "timers:\n  dawn: The sun rises\n"
+	dawn, err := workflow.Load([]byte(until), workflow.Funcs[lamp]{Tasks: loadLamp(t, light).Funcs().Tasks,
+		Timers: map[string]workflow.Timer[lamp]{"dawn": func(*lamp, workflow.Input) int64 { return 0 }}})
+	require.NoError(t, err)
+	assert.Empty(t, was.Missing(dawn.Shape()), "a wait that ends at another time still ends")
 
 	now := was
 	now.States, now.Effects = []string{"off", "switch"}, nil

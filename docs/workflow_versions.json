@@ -20,6 +20,7 @@
         "starting check",
         "starting snooze"
       ],
+      "timed": [],
       "effects": [
         "push"
       ],
@@ -114,6 +115,7 @@
         "backfilling backfill_failed",
         "backfilling backfilled"
       ],
+      "timed": [],
       "effects": [
         "backfill"
       ],
@@ -149,6 +151,10 @@
         "waiting entry_due",
         "waiting removed",
         "waiting saved"
+      ],
+      "timed": [
+        "backing_off",
+        "waiting"
       ],
       "effects": [
         "sync"
@@ -190,6 +196,7 @@
         "restoring restore_failed",
         "restoring restored"
       ],
+      "timed": [],
       "effects": [
         "archive",
         "delete",
