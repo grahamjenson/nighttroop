@@ -206,17 +206,17 @@ flowchart TD
 
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
-| `turned_off` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:63](../data/db/connector_syncs.go#L63) |
-| `turned_off` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:55](../data/db/connector_syncs.go#L55) |
+| `turned_off` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:79](../data/db/connector_syncs.go#L79) |
+| `turned_off` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:71](../data/db/connector_syncs.go#L71) |
 | `saved` | Task `saved`: later | `backing_off` | [syncing/syncing.go:114](../utils/syncing/syncing.go#L114) |
 | `saved` | Task `saved`: never | `turned_off` | [syncing/syncing.go:114](../utils/syncing/syncing.go#L114) |
 | `saved` | Task `saved`: now | `sync` | [syncing/syncing.go:114](../utils/syncing/syncing.go#L114) |
-| `backing_off` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:63](../data/db/connector_syncs.go#L63) |
-| `backing_off` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:55](../data/db/connector_syncs.go#L55) |
+| `backing_off` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:79](../data/db/connector_syncs.go#L79) |
+| `backing_off` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:71](../data/db/connector_syncs.go#L71) |
 | `backing_off` | The next sync is due (`next_sync`) | `sync` | [syncing/syncing.go:108](../utils/syncing/syncing.go#L108) |
 | `sync` | Task `sync`: asked | `syncing` | [syncing/syncing.go:131](../utils/syncing/syncing.go#L131) |
-| `syncing` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:63](../data/db/connector_syncs.go#L63) |
-| `syncing` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:55](../data/db/connector_syncs.go#L55) |
+| `syncing` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:79](../data/db/connector_syncs.go#L79) |
+| `syncing` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:71](../data/db/connector_syncs.go#L71) |
 | `syncing` | `sync_failed`: The server could not sync | `schedule` | The runner, after it sends effect `sync` ([db/connector_syncs.go:33](../data/db/connector_syncs.go#L33)) |
 | `syncing` | `synced`: The sync ended | `schedule` | The runner, after it sends effect `sync` ([db/connector_syncs.go:33](../data/db/connector_syncs.go#L33)) |
 | `schedule` | Task `schedule`: earlier | `syncing` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
@@ -225,18 +225,18 @@ flowchart TD
 | `schedule` | Task `schedule`: off | `turned_off` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
 | `schedule` | Task `schedule`: skipped | `waiting` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
 | `schedule` | Task `schedule`: worked | `waiting` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
-| `waiting` | `entry_due`: A Nightscout entry is due | `sync` | [db/connector_syncs.go:69](../data/db/connector_syncs.go#L69) |
-| `waiting` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:63](../data/db/connector_syncs.go#L63) |
-| `waiting` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:55](../data/db/connector_syncs.go#L55) |
+| `waiting` | `entry_due`: A Nightscout entry is due | `sync` | [db/connector_syncs.go:85](../data/db/connector_syncs.go#L85) |
+| `waiting` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:79](../data/db/connector_syncs.go#L79) |
+| `waiting` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:71](../data/db/connector_syncs.go#L71) |
 | `waiting` | The next sync is due (`next_sync`) | `sync` | [syncing/syncing.go:108](../utils/syncing/syncing.go#L108) |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `entry_due` | The connector's Nightscout sends its next entry about now, as its last entries show | [db/connector_syncs.go:69](../data/db/connector_syncs.go#L69) |
-| `removed` | The person removed the connector and its details | [db/connector_syncs.go:63](../data/db/connector_syncs.go#L63) |
-| `saved` | The person saved the connector's details, {"enabled": whether it is on, "synced": whether a sync worked with these details} | [db/connector_syncs.go:55](../data/db/connector_syncs.go#L55) |
+| `entry_due` | The connector's Nightscout sends its next entry about now, as its last entries show | [db/connector_syncs.go:85](../data/db/connector_syncs.go#L85) |
+| `removed` | The person removed the connector and its details | [db/connector_syncs.go:79](../data/db/connector_syncs.go#L79) |
+| `saved` | The person saved the connector's details, {"enabled": whether it is on, "synced": whether a sync worked with these details} | [db/connector_syncs.go:71](../data/db/connector_syncs.go#L71) |
 | `sync_failed` | The server could not run the sync, {"error": why} | The runner, after it sends effect `sync` ([db/connector_syncs.go:33](../data/db/connector_syncs.go#L33)) |
 | `synced` | The sync ran or was skipped, {"sync": its number, "outcome": worked, failed, skipped, off or gone, "why": why} | The runner, after it sends effect `sync` ([db/connector_syncs.go:33](../data/db/connector_syncs.go#L33)) |
 

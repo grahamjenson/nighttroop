@@ -42,7 +42,23 @@ func (db *ControlDB) addConnectorSyncWorkflow(syncWorkers int) error {
 	}
 	db.WorkflowRunner.SetSendTimeout(KindOf(m), syncTimeout)
 	db.WorkflowRunner.SetSendLimit(KindOf(m), syncWorkers)
+	db.WorkflowRunner.OnMoved(KindOf(m), db.logConnectorSyncMoves)
 	return nil
+}
+
+// logConnectorSyncMoves is the connector sync workflow's OnMoved: it logs that a failure turned the connector off when
+// the workflow turns it off, and not when a sync that a person's save made old failed. A sync of a connector that was
+// turned off already moves to turned_off too, and is not logged.
+func (db *ControlDB) logConnectorSyncMoves(ctx context.Context, moved WorkflowMoved) {
+	moves := moved.Record.Moves
+	if len(moves) == 0 || moves[len(moves)-1].By != "off" {
+		return
+	}
+	var r syncing.Result
+	if moved.Record.Input.Event == "synced" && json.Unmarshal(moved.Record.Input.Payload, &r) == nil && r.Outcome == syncing.Off {
+		return
+	}
+	db.Logs.ConnectorTurnedOffEvent(ctx, moved.Of.SiteID, consts.ConnectorType(moved.Of.Subject))
 }
 
 // ConnectorSaved gives a site's connector's sync workflow the save of its details, and starts one if it has none. A
