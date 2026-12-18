@@ -211,6 +211,11 @@
     1. P4: A `snooze` moves the alarms with the rules of the last check, at most 1 minute old, so it can push a
        `repeated` of an alarm that cleared in that minute: send a `check` with each snooze
     1. P4: Show a person the records of their workflow (`workflow.Explain`), so they see why an alarm pushed
+    1. P5: `site_connectors.backfill_started_at` is not written or read: the open backfill workflow
+       (`utils/backfilling`) is the lock of a connector's backfill. Drop the column at the next migration
+    1. P3: A connector's syncs have their own schedule, backoff and queue (`GetConnectorsToRun`, the `liteq` jobs
+       DB, `UpdateConnectorReportsFailure`). Move them to a connector workflow, if a step each minute of each
+       connector is a cost the workflow DB can take: today a sync writes one row
     1. P4: A workflow of the server, not of a site, as a control admin's email to verify or a password recovery link:
        the schema takes an empty `workflows.site_id`, but `StartWorkflow` refuses it. Remove that refusal, and make
        sure no site workflow query (`DeleteSiteWorkflows`, `SiteWorkflowsOfRange`) is called with an empty site ID

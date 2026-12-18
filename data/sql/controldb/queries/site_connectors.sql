@@ -92,19 +92,17 @@ WHERE us.enabled = 1
       OR us.last_attempted_sync <= CAST(unixepoch('subsec') * 1000 AS INTEGER) - (us.sync_interval_seconds * 1000)
   );
 
--- name: StartConnectorBackfill :execresult
--- Starts a backfill unless one is queued or running, and not over an hour old, so a double click starts only one
+-- name: StartConnectorBackfill :exec
+-- Keeps a backfill that started: its range, and one more in the connector's count. Its open backfill workflow is what
+-- stops a second at the same time (db.ControlDB.StartBackfill).
 UPDATE site_connectors SET
-    backfill_started_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
     last_backfill_from = sqlc.arg('From'),
     last_backfill_to = sqlc.arg('To'),
     total_backfills = total_backfills + 1
-WHERE type = sqlc.arg('Type') AND site_id = sqlc.arg('SiteID')
-  AND (backfill_started_at IS NULL OR backfill_started_at < CAST(unixepoch('subsec') * 1000 AS INTEGER) - (60 * 60 * 1000));
+WHERE type = sqlc.arg('Type') AND site_id = sqlc.arg('SiteID');
 
 -- name: FinishConnectorBackfill :exec
 UPDATE site_connectors SET
-    backfill_started_at = NULL,
     last_backfill_finished_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
     last_backfill_duration = sqlc.arg('DurationMs'),
     last_backfill_records = sqlc.arg('Records'),

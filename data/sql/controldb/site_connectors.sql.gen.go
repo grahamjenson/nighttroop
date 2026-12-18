@@ -7,7 +7,6 @@ package controldb
 
 import (
 	"context"
-	"database/sql"
 
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/errors"
@@ -85,7 +84,6 @@ func (q *Queries) DeleteConnector(ctx context.Context, arg DeleteConnectorParams
 
 const finishConnectorBackfill = `-- name: FinishConnectorBackfill :exec
 UPDATE site_connectors SET
-    backfill_started_at = NULL,
     last_backfill_finished_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
     last_backfill_duration = ?1,
     last_backfill_records = ?2,
@@ -460,14 +458,12 @@ func (q *Queries) SharedNightscoutHosts(ctx context.Context) ([]*SharedNightscou
 	return items, nil
 }
 
-const startConnectorBackfill = `-- name: StartConnectorBackfill :execresult
+const startConnectorBackfill = `-- name: StartConnectorBackfill :exec
 UPDATE site_connectors SET
-    backfill_started_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
     last_backfill_from = ?1,
     last_backfill_to = ?2,
     total_backfills = total_backfills + 1
 WHERE type = ?3 AND site_id = ?4
-  AND (backfill_started_at IS NULL OR backfill_started_at < CAST(unixepoch('subsec') * 1000 AS INTEGER) - (60 * 60 * 1000))
 `
 
 type StartConnectorBackfillParams struct {
@@ -477,14 +473,16 @@ type StartConnectorBackfillParams struct {
 	SiteID string
 }
 
-// Starts a backfill unless one is queued or running, and not over an hour old, so a double click starts only one
-func (q *Queries) StartConnectorBackfill(ctx context.Context, arg StartConnectorBackfillParams) (sql.Result, error) {
-	return q.exec(ctx, q.startConnectorBackfillStmt, startConnectorBackfill,
+// Keeps a backfill that started: its range, and one more in the connector's count. Its open backfill workflow is what
+// stops a second at the same time (db.ControlDB.StartBackfill).
+func (q *Queries) StartConnectorBackfill(ctx context.Context, arg StartConnectorBackfillParams) error {
+	_, err := q.exec(ctx, q.startConnectorBackfillStmt, startConnectorBackfill,
 		arg.From,
 		arg.To,
 		arg.Type,
 		arg.SiteID,
 	)
+	return err
 }
 
 const updateConnector = `-- name: UpdateConnector :exec
