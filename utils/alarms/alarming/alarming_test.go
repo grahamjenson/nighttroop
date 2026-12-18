@@ -51,6 +51,9 @@ func (r *run) event(name string, payload any, at int64) []alarming.Push {
 	if r.s == nil {
 		start, rec, err := r.m.Start(alarming.Alarming{}, at)
 		require.NoError(r.t, err)
+		for _, move := range rec.Moves {
+			r.seen[move.From+" "+move.By] = true
+		}
 		r.start, r.s, r.records, r.lines = start, &start, nil, append(r.lines, r.m.Definition.Explain(rec)...)
 	}
 	packed, err := json.Marshal(payload)
@@ -77,6 +80,19 @@ func (r *run) step(in workflow.Input) []alarming.Push {
 		var push alarming.Push
 		require.NoError(r.t, json.Unmarshal(effect.Payload, &push))
 		pushes = append(pushes, push)
+	}
+	if r.s.State == "renewed" {
+		// The runner starts a new workflow with its context, which goes on from its alarms, and gives it the event if
+		// the one that ended did not read it
+		start, started, err := r.m.Start(r.s.Context, in.At)
+		require.NoError(r.t, err)
+		for _, move := range started.Moves {
+			r.seen[move.From+" "+move.By] = true
+		}
+		r.start, r.s, r.records, r.lines = start, &start, nil, append(r.lines, r.m.Definition.Explain(started)...)
+		if !r.m.Definition.Read(rec) {
+			return append(pushes, r.step(in)...)
+		}
 	}
 	if r.s.State == "over" {
 		replayed, err := r.m.Replay(r.start, r.records)
@@ -175,6 +191,9 @@ func TestAlarmingPushesAsAlarmsStepDoes(t *testing.T) {
 		var on, active []alarms.Type
 		for i := range 150 {
 			now += int64(rnd.IntN(7)) * minute
+			if rnd.IntN(50) == 0 {
+				now += 24 * 60 * minute // a day, so the workflow renews
+			}
 			if due, ok := nextChange(old); ok && due-1 > now && rnd.IntN(3) == 0 {
 				now = due + int64(rnd.IntN(3)-1)
 			}
@@ -213,12 +232,42 @@ func TestAlarmingPushesAsAlarmsStepDoes(t *testing.T) {
 	}
 	for id, state := range newRun(t).m.Definition.States {
 		for outcome := range state.Next {
+			if outcome == "renew" {
+				continue // a workflow checked for a day renews, which TestRenewedADayOld steps
+			}
 			assert.True(t, seen[id+" "+outcome], "no step left %s by %s", id, outcome)
 		}
 		for event := range state.On {
 			assert.True(t, seen[id+" "+event], "no step left %s by %s", id, event)
 		}
 	}
+}
+
+// An alarm that alerts for a day, or a snooze that is snoozed again for a day, renews the workflow at the check after
+// it is a day old. The new workflow goes on from its alarms, so the pushes go on as before.
+func TestRenewedADayOld(t *testing.T) {
+	r := newRun(t)
+	low := alarming.Check{On: []alarms.Type{alarms.UrgentLow}, Active: []alarms.Type{alarms.UrgentLow}, Vars: map[alarms.Type]sugarql.Vars{alarms.UrgentLow: {"urgent_low": 55.0}}}
+	r.event("check", low, minute)
+	day := 24 * 60 * minute
+	for at := 6 * minute; at <= day; at += 5 * minute {
+		require.Len(t, r.event("check", low, at), 1)
+		require.Equal(t, "alarming", r.state())
+	}
+	assert.Equal(t, []alarming.Push{{Type: alarms.UrgentLow, Kind: alarms.Repeated, At: day + minute, ActiveSince: minute}}, r.event("check", low, day+minute))
+	assert.Contains(t, r.lines, "1970-01-02 00:01:00: any_alerting moved to renewed, as the answer to \"Does an alarm alert?\" is renew: urgent_low alerts, and the workflow is a day old")
+	assert.Equal(t, "alarming", r.state())
+	assert.Equal(t, day+minute, r.s.Context.Since)
+	assert.Equal(t, []alarming.Push{{Type: alarms.UrgentLow, Kind: alarms.Repeated, At: day + 6*minute, ActiveSince: minute}}, r.event("check", low, day+6*minute))
+
+	r = newRun(t)
+	snooze := alarming.Snooze{Types: []alarms.Type{alarms.UrgentLow}, Reason: alarms.BySite}
+	for at := minute; at <= day+minute; at += 60 * minute {
+		snooze.Until = at + 90*minute
+		r.event("snooze", snooze, at)
+	}
+	assert.Contains(t, r.lines, "1970-01-02 00:01:00: any_snoozed moved to renewed, as the answer to \"Is an alarm snoozed?\" is renew: urgent_low is snoozed until 1970-01-02 01:31:00, and the workflow is a day old")
+	assert.Equal(t, "snoozing", r.state())
 }
 
 // nextChange is when alarms.Step alone next changes with no change of a rule: the first repeat of an alerting alarm or
@@ -259,13 +308,16 @@ func TestCheckAsTheLastSnoozeEndsIsNotLost(t *testing.T) {
 	assert.Equal(t, "alarming", r.state())
 }
 
-// The definition loads, which the server needs before it can step an alarming workflow, and no state waits on a time
+// The definition loads, which the server needs before it can step an alarming workflow, and each wait on a time ends
+// it, so no timer moves the alarms
 func TestMachineLoads(t *testing.T) {
 	m, err := alarming.Machine()
 	require.NoError(t, err)
 	assert.Equal(t, "alarming", m.Definition.Name)
 	for id, state := range m.Definition.States {
-		assert.Empty(t, state.After+state.Until, "%s waits on a time", id)
+		if state.Then != "" {
+			assert.True(t, m.Definition.States[state.Then].End, "%s waits on a time to a state that does not end", id)
+		}
 	}
 }
 
@@ -305,7 +357,8 @@ func TestAlarmingOfAnUrgentLow(t *testing.T) {
 
 	assert.Equal(t, []string{
 		"1970-01-01 00:01:00: the start moved to starting, as the workflow started",
-		"1970-01-01 00:01:00: starting moved to check, as the event check",
+		"1970-01-01 00:01:00: starting moved to asked, as the answer to \"Does it go on from a workflow before it?\" is no: it is new",
+		"1970-01-01 00:01:00: asked moved to check, as the event check",
 		"1970-01-01 00:01:00: check moved to alert, as the answer to \"Does an alarm need a push?\" is yes: urgent_low inactive to alerting by rule",
 		"1970-01-01 00:01:00: alert moved to any_alerting, as it is done: urgent_low started",
 		"1970-01-01 00:01:00: any_alerting moved to alarming, as the answer to \"Does an alarm alert?\" is yes: urgent_low alerts",

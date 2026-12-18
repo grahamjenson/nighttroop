@@ -121,6 +121,8 @@ states:
     on:
       pong: done
       stop: done
+    after: 24h
+    then: done
   done:
     end: true
 `

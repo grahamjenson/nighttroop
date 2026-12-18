@@ -2,8 +2,9 @@ name: alarm
 version: 1
 description: >
   One low alarm of a person. It watches each reading. Under the alarm's level it pushes, and pushes again each 5
-  minutes. After 3 pushes with no answer it also pushes to the person's followers. A snooze or an ack stops it until
-  the snooze ends.
+  minutes. After 3 pushes with no answer it also pushes to the person's followers, and after 24 it stops, as no one
+  hears it. A snooze or an ack stops it until the snooze ends. A day with no reading ends it, and a new alarm goes on
+  from it.
 start: watching
 events:
   reading:
@@ -31,6 +32,8 @@ states:
     on:
       reading: check
       removed: removed
+    after: 24h
+    then: renewed
   check:
     description: Keep the reading, and start a low period if it is under the alarm's level
     question: Is the reading under the alarm's level?
@@ -39,13 +42,16 @@ states:
       "yes": alert
       "no": watching
   alert:
-    description: Push the alarm, and push to the followers too after 3 pushes with no answer
+    description: >
+      Push the alarm, and push to the followers too after 3 pushes with no answer. After 24 pushes with no answer, a
+      push is not heard, so stop
     question: Did 3 pushes have no answer?
     task: alert
     effects: [push, push_followers]
     next:
       "yes": escalated
       "no": alarming
+      unheard: unheard
   alarming:
     description: The person was pushed, and the alarm waits for an answer or the next reading
     on:
@@ -91,6 +97,13 @@ states:
       removed: removed
     until: snooze_end
     then: watching
+  unheard:
+    description: 24 pushes had no answer, so the alarm stops pushing
+    end: true
+  renewed:
+    description: The alarm was off for a day, so a new alarm goes on from it
+    end: true
+    continue: true
   removed:
     description: The alarm is removed
     end: true

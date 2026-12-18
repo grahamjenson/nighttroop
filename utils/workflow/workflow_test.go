@@ -35,6 +35,8 @@ states:
     on:
       press: switch
       unplug: unplugged
+    after: 24h
+    then: unplugged
   switch:
     question: Is the power on?
     task: switch
@@ -103,6 +105,9 @@ func TestParseRefuses(t *testing.T) {
 		{"a loop with no end", head + "  a:\n    on:\n      go: b\n  b:\n    after: 1m\n    then: a\n", "state a: no moves from it reach an end"},
 		{"a state whose moves do not reach the end", head + "  a:\n    on:\n      go: b\n    after: 1m\n    then: c\n  b:\n    after: 1m\n    then: b\n  c:\n    end: true\n",
 			"state b: no moves from it reach an end"},
+		{"a wait for an event with no time", head + "  a:\n    on:\n      go: z\n  z:\n    end: true\n", "state a: waits for an event, so needs a wait on time"},
+		{"a wait whose time reaches an end only by an event", head + "  a:\n    on:\n      go: z\n    after: 1m\n    then: b\n  b:\n    on:\n      go: z\n    after: 1m\n    then: a\n  z:\n    end: true\n",
+			"state a: waits for an event, so needs a wait on time"},
 		{"a state that continues and does not end", head + "  a:\n    continue: true\n    on:\n      go: a\n", "continues, so ends"},
 		{"after and until", head + "  a:\n    after: 1m\n    until: t\n    then: a\n", "not both"},
 		{"after with no then", head + "  a:\n    after: 1m\n", "waits for a time, so needs then"},
@@ -288,10 +293,10 @@ func TestStepOfASnapshotTheDefinitionDoesNotMatch(t *testing.T) {
 	assert.EqualError(t, err, `workflow light: no state "gone"`)
 
 	t.Run("a wake time in a state that has no then moves it nowhere", func(t *testing.T) {
-		off := workflow.Snapshot[Light]{State: "off", Seq: 3, WakeAt: new(int64(0))}
-		same, rec, err := m.Step(off, workflow.Input{At: minute})
+		task := workflow.Snapshot[Light]{State: "switch", Seq: 3, WakeAt: new(int64(0))}
+		same, rec, err := m.Step(task, workflow.Input{At: minute})
 		require.NoError(t, err)
-		assert.Equal(t, off, same)
+		assert.Equal(t, task, same)
 		assert.Empty(t, rec.Moves)
 	})
 }
@@ -299,7 +304,7 @@ func TestStepOfASnapshotTheDefinitionDoesNotMatch(t *testing.T) {
 // A timer that gives a time that is not after now waits 1 ms, so a step at the same time does not move it again
 func TestTimerInThePastWaits(t *testing.T) {
 	m, err := workflow.Load([]byte("name: w\nversion: 1\nstart: a\nevents:\n  stop:\n    label: Stop\ntimers:\n  t: The time comes\n"+
-		"states:\n  a:\n    on:\n      stop: z\n    until: t\n    then: a\n  z:\n    end: true\n"), workflow.Funcs[Light]{
+		"states:\n  a:\n    on:\n      stop: z\n    until: t\n    then: b\n  b:\n    until: t\n    then: z\n  z:\n    end: true\n"), workflow.Funcs[Light]{
 		Timers: map[string]workflow.Timer[Light]{"t": func(*Light, workflow.Input) int64 { return 0 }}})
 	require.NoError(t, err)
 	s, _, err := m.Start(Light{}, 5*minute)
@@ -392,7 +397,7 @@ func TestExplain(t *testing.T) {
 
 // An outcome with the name of the step's event is not explained as the event, as the state it left runs a task
 func TestExplainAnOutcomeWithTheNameOfAnEvent(t *testing.T) {
-	yml := "name: w\nversion: 1\nstart: a\nevents:\n  go:\n    label: Go\nstates:\n  a:\n    on:\n      go: b\n  b:\n    task: t\n    next:\n      go: z\n  z:\n    end: true\n"
+	yml := "name: w\nversion: 1\nstart: a\nevents:\n  go:\n    label: Go\nstates:\n  a:\n    on:\n      go: b\n    after: 1m\n    then: z\n  b:\n    task: t\n    next:\n      go: z\n  z:\n    end: true\n"
 	m, err := workflow.Load([]byte(yml), workflow.Funcs[Light]{Tasks: map[string]workflow.Task[Light]{
 		"t": func(*Light, workflow.Input) (workflow.Result, error) { return workflow.Result{Outcome: "go"}, nil }}})
 	require.NoError(t, err)
@@ -417,7 +422,7 @@ func TestMermaid(t *testing.T) {
     start((" ")) --> s_off
     s_off("off"):::wait
     s_off -->|"The switch is pressed"| s_switch
-    s_off -->|"The light is unplugged"| s_unplugged
+    s_off -->|"The light is unplugged or after 24 hours"| s_unplugged
     s_switch{"`+"`"+`Is the power on?
 *sends click*`+"`"+`"}:::task
     s_switch -->|"no"| s_off
@@ -444,9 +449,9 @@ func TestMermaid(t *testing.T) {
 	})
 
 	t.Run("an end state is a double circle, and a state named end is not Mermaid's end", func(t *testing.T) {
-		d, err := workflow.Parse([]byte("name: w\nversion: 1\nstart: a\nevents:\n  go:\n    label: Go\nstates:\n  a:\n    on:\n      go: end\n  end:\n    end: true\n"))
+		d, err := workflow.Parse([]byte("name: w\nversion: 1\nstart: a\nevents:\n  go:\n    label: Go\nstates:\n  a:\n    on:\n      go: end\n    after: 1m\n    then: end\n  end:\n    end: true\n"))
 		require.NoError(t, err)
-		assert.Contains(t, workflow.Mermaid(d), "    s_a -->|\"Go\"| s_end\n    s_end(((\"end\"))):::wait\n")
+		assert.Contains(t, workflow.Mermaid(d), "    s_a -->|\"Go or after 1 minute\"| s_end\n    s_end(((\"end\"))):::wait\n")
 	})
 }
 

@@ -38,6 +38,8 @@ type Alarming struct {
 	// Notify is what the last step tells the identity's pages and Nightscout sockets, if anything: the runner's
 	// OnMoved publishes it, once the step is kept (data/db)
 	Notify *Notify `json:"notify,omitempty"`
+	// Since is when the workflow started, in ms
+	Since int64 `json:"since,omitempty"`
 }
 
 // Transition is a move of one alarm or snooze machine. A step keeps its transitions in its record, as its move's
@@ -135,6 +137,9 @@ const (
 	maxPeriods = 30
 	// maxVars is the longest a period's vars are as JSON, as a device name is the person's
 	maxVars = 256
+	// renewal is how old a workflow is when a new workflow goes on from it, so a change to the workflow reaches each
+	// identity whose alarm stays active
+	renewal = 24 * time.Hour
 )
 
 // Opens is whether a check of an identity with no open alarming workflow starts one: an alarm on whose rule is true. A
@@ -162,14 +167,33 @@ func (a *Alarming) Due(at int64) bool {
 	return false
 }
 
-// Machine is the alarming workflow with its tasks. It has no timer: alarms.Step finds each repeat that is due and
-// each snooze that ended from the time of a check, and a check arrives each minute. A timer would move the alarms by
-// the rules of the last check before the check that arrived with it, and push a repeat of an alarm that cleared.
+// Machine is the alarming workflow with its tasks. Its waits on time only end it: alarms.Step finds each repeat that
+// is due and each snooze that ended from the time of a check, and a check arrives each minute. A timer that moved the
+// alarms would move them by the rules of the last check before the check that arrived with it, and push a repeat of an
+// alarm that cleared.
 func Machine() (*workflow.Machine[Alarming], error) {
 	return workflow.Load(yml, workflow.Funcs[Alarming]{
-		Tasks: map[string]workflow.Task[Alarming]{"check": check, "alert": alert, "snooze": snooze,
+		Tasks: map[string]workflow.Task[Alarming]{"starting": starting, "check": check, "alert": alert, "snooze": snooze,
 			"any_alerting": anyAlerting, "any_snoozed": anySnoozed},
 	})
+}
+
+// starting notes when the workflow started, and is whether it goes on from a workflow before it: a new one has no
+// machines, and one that goes on has those of the workflow before it
+func starting(a *Alarming, in workflow.Input) (workflow.Result, error) {
+	a.Since = in.At
+	if len(a.Machines.Alarms) > 0 || len(a.Machines.Snoozes) > 0 {
+		return workflow.Result{Outcome: "yes", Reason: "it goes on from a workflow a day old"}, nil
+	}
+	return workflow.Result{Outcome: "no", Reason: "it is new"}, nil
+}
+
+// renew is the outcome renew in place of yes, the wait for the next check, when the workflow is a day old
+func (a *Alarming) renew(r workflow.Result, at int64) workflow.Result {
+	if r.Outcome == "yes" && at-a.Since >= renewal.Milliseconds() {
+		return workflow.Result{Outcome: "renew", Reason: r.Reason + ", and the workflow is a day old"}
+	}
+	return r
 }
 
 // check moves the machines by a check or, after a snooze, by the last check
@@ -358,10 +382,10 @@ func (a *Alarming) move(t alarms.Type, isSnooze bool, to string, reason alarms.R
 }
 
 // anyAlerting is whether an alarm alerts
-func anyAlerting(a *Alarming, _ workflow.Input) (workflow.Result, error) {
+func anyAlerting(a *Alarming, in workflow.Input) (workflow.Result, error) {
 	for _, t := range slices.Sorted(maps.Keys(a.Machines.Alarms)) {
 		if a.Machines.Alarms[t].State == alarms.Alerting {
-			return workflow.Result{Outcome: "yes", Reason: fmt.Sprintf("%s alerts", t)}, nil
+			return a.renew(workflow.Result{Outcome: "yes", Reason: fmt.Sprintf("%s alerts", t)}, in.At), nil
 		}
 	}
 	return workflow.Result{Outcome: "no"}, nil
@@ -371,10 +395,11 @@ func anyAlerting(a *Alarming, _ workflow.Input) (workflow.Result, error) {
 // is snoozed: thus no alarm is active when none is snoozed, and the workflow ends. A new alarming
 // workflow starts as the machines' zero state: an alarm that starts from inactive always pushes, so it needs no time
 // from the one before.
-func anySnoozed(a *Alarming, _ workflow.Input) (workflow.Result, error) {
+func anySnoozed(a *Alarming, in workflow.Input) (workflow.Result, error) {
 	for _, t := range slices.Sorted(maps.Keys(a.Machines.Snoozes)) {
 		if a.Machines.Snoozes[t].State == alarms.Asleep {
-			return workflow.Result{Outcome: "yes", Reason: fmt.Sprintf("%s is snoozed until %s", t, time.UnixMilli(a.Machines.Snoozes[t].Until).UTC().Format(time.DateTime))}, nil
+			until := time.UnixMilli(a.Machines.Snoozes[t].Until).UTC().Format(time.DateTime)
+			return a.renew(workflow.Result{Outcome: "yes", Reason: fmt.Sprintf("%s is snoozed until %s", t, until)}, in.At), nil
 		}
 	}
 	return workflow.Result{Outcome: "no"}, nil

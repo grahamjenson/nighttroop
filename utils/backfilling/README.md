@@ -7,7 +7,8 @@
 - The workflow runner sends the `backfill` effect. The effect fetches the records and writes them to the site
   (`background/connectors`).
 - The effect keeps how the backfill went on the connector's row (`last_backfill_*`) and as an event.
-- The workflow ends when the effect ends. Then the connector can start the next backfill.
+- The workflow ends when the effect ends. Then the connector can start the next backfill. If the effect does not end in
+  an hour, the workflow ends in `failed`, so the connector can start the next backfill.
 - If the server stops during a backfill, the next server sends the effect again.
 
 [docs/workflows.md](../../docs/workflows.md#backfill) draws the workflow, and links each change of its state to

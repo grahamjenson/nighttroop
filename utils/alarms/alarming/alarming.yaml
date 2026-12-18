@@ -21,10 +21,21 @@ effects:
     tries: 2
 states:
   starting:
-    description: The workflow started. Wait for the check or the snooze that started it
+    description: >
+      The workflow started. One that goes on from a workflow a day old has its alarms, and goes on from them. A new
+      one waits for the check or the snooze that started it
+    question: Does it go on from a workflow before it?
+    task: starting
+    next:
+      "yes": any_alerting
+      "no": asked
+  asked:
+    description: Wait for the check or the snooze that started the workflow, which comes with the start
     on:
       check: check
       snooze: snooze
+    after: 1m
+    then: over
   check:
     description: >
       End each snooze that expired, or that an urgent alarm of its side wakes. Then move each alarm, the louder
@@ -49,6 +60,7 @@ states:
     next:
       "yes": alarming
       "no": any_snoozed
+      renew: renewed
   any_snoozed:
     description: >
       No alarm alerts, so an active alarm is snoozed, or is quiet as a louder alarm is snoozed. Thus an alarm is
@@ -58,13 +70,16 @@ states:
     next:
       "yes": snoozing
       "no": over
+      renew: renewed
   alarming:
     description: >
-      An alarm alerts, and the person hears it. Wait for the next check or snooze. It has no wait on time: a check
-      arrives each minute, and finds the repeat that is due and the snooze that ended
+      An alarm alerts, and the person hears it. Wait for the next check or snooze. Its wait on time only renews it: a
+      check arrives each minute, and finds the repeat that is due and the snooze that ended
     on:
       check: check
       snooze: snooze
+    after: 24h
+    then: renewed
   snoozing:
     description: >
       No alarm alerts, and an alarm is snoozed. Wait for the next check or snooze. The first check after the snooze
@@ -72,6 +87,8 @@ states:
     on:
       check: check
       snooze: snooze
+    after: 24h
+    then: renewed
   snooze:
     description: Snooze the alarms asked. A Nightscout ack snoozes only the alarms that alert
     task: snooze
@@ -82,3 +99,9 @@ states:
       No alarm is active and no alarm is snoozed, so only a new check or snooze can change an alarm, and that starts
       the next alarming workflow
     end: true
+  renewed:
+    description: >
+      The workflow is a day old and an alarm is active or snoozed, so a new workflow goes on from its alarms, by the
+      newest version of the workflow. It gets the events this one did not read, and the records of this one stay
+    end: true
+    continue: true

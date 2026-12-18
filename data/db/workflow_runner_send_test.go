@@ -48,6 +48,8 @@ states:
       rang: rang
       ring_failed: failed
       stop: stopped
+    after: 24h
+    then: stopped
   ring:
     task: ring
     effects: [bell]

@@ -32,9 +32,13 @@ states:
     on:
       backfilled: done
       backfill_failed: failed
+    after: 1h
+    then: failed
   done:
     description: The backfill ran to its end, or stopped early and kept why
     end: true
   failed:
-    description: The backfill did not run to its end, as its sender failed or the server could not send it
+    description: >
+      The backfill did not run to its end, as its sender failed or the server could not send it, or it did not end in
+      an hour
     end: true

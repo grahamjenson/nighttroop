@@ -75,9 +75,11 @@ states:
     next:
       ok: waiting
   tick:
+    question: Does it tick on?
     task: tick
     next:
       ok: waiting
+      stop: done
   grow:
     task: grow
     next:

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,6 +32,8 @@ states:
   ticking:
     on:
       tick: count
+    after: 1h
+    then: renewed
   count:
     question: Is it the second tick?
     task: count
@@ -40,6 +43,7 @@ states:
   renewed:
     end: true
     continue: true
+    forget: true
 `
 
 type ticks struct {
@@ -48,7 +52,11 @@ type ticks struct {
 }
 
 func tickerMachine(t *testing.T, version string) *workflow.Machine[ticks] {
-	m, err := workflow.Load([]byte(strings.Replace(ticker, "version: 1", "version: "+version, 1)), workflow.Funcs[ticks]{Tasks: map[string]workflow.Task[ticks]{
+	return tickerOf(t, strings.Replace(ticker, "version: 1", "version: "+version, 1))
+}
+
+func tickerOf(t *testing.T, yml string) *workflow.Machine[ticks] {
+	m, err := workflow.Load([]byte(yml), workflow.Funcs[ticks]{Tasks: map[string]workflow.Task[ticks]{
 		"starting": func(c *ticks, _ workflow.Input) (workflow.Result, error) {
 			c.Started++
 			return workflow.Result{Outcome: "ticking"}, nil
@@ -114,4 +122,42 @@ func TestWorkflowContinuesAsNew(t *testing.T) {
 	ids := []string{rows[0].ID, rows[1].ID}
 	assert.NotContains(t, ids, first)
 	assert.Contains(t, ids, open.ID)
+}
+
+// A workflow whose wait on time ends it before it reads an event gives the event to the workflow that goes on from it.
+// With no forget, the workflows that continued before stay, as a page reads their records.
+func TestWorkflowContinuesWithTheEventItDidNotRead(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	ctx, w := t.Context(), controlDB.Workflows
+	r := db.NewWorkflowRunner(w)
+	m := tickerOf(t, strings.Replace(ticker, "    forget: true\n", "", 1))
+	require.NoError(t, r.Add(db.KindOf(m), map[string]db.SendEffect{}))
+	of := db.WorkflowOf{SiteID: "site"}
+	hour := time.Hour.Milliseconds()
+	first, err := db.StartWorkflow(ctx, w, m, of, ticks{}, 0)
+	require.NoError(t, err)
+	require.NoError(t, db.AddWorkflowEvent(ctx, w, first, "tick", nil, 2*hour))
+	require.NoError(t, r.Run(ctx, 2*hour))
+	require.NoError(t, r.Run(ctx, 2*hour))
+	workflows := func() (open *workflowdb.Workflow, all []*workflowdb.Workflow) {
+		rows, err := w.Queries.SiteWorkflowsOfRange(ctx, workflowdb.SiteWorkflowsOfRangeParams{SiteID: "site", Kind: "ticker", From: 0, To: 10 * hour, Limit: 10})
+		require.NoError(t, err)
+		for _, row := range rows {
+			if row.EndedAt == nil {
+				open = row
+			}
+		}
+		return open, rows
+	}
+	open, _ := workflows()
+	require.NotNil(t, open)
+	assert.NotEqual(t, first, open.ID)
+	var c ticks
+	require.NoError(t, json.Unmarshal([]byte(open.ContextJson), &c))
+	assert.Equal(t, ticks{Ticks: 1, Started: 2}, c, "the new workflow read the tick")
+
+	require.NoError(t, r.Run(ctx, 4*hour))
+	require.NoError(t, r.Run(ctx, 6*hour))
+	_, rows := workflows()
+	assert.Len(t, rows, 4, "each renews after an hour, and none is deleted")
 }

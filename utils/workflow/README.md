@@ -25,15 +25,16 @@ its `states`.
 | --- | --- | --- |
 | Task | `task`, `next`, `effects`, `question` | Runs the Go task. The outcome of the task selects the next state in `next`. |
 | Wait | `on`, `after` or `until`, `then` | Waits for an event in `on`, or for its time. Then it moves to `then`. |
-| End | `end: true`, `continue` | Does not move again. With `continue: true`, a new workflow goes on from it. |
+| End | `end: true`, `continue`, `forget` | Does not move again. With `continue: true`, a new workflow goes on from it. |
 
 - `after` is a duration of 1 ms or more, as `5m`. `until` is the name of a Go timer, which gives the time.
 - A workflow that has no other end, as the syncs of a connector, ends in a state with `continue: true` from time to
   time (Temporal calls this continue-as-new). In the transaction of that step, the runner starts a new workflow of the
   same thing, by the newest version of its kind that is added, with the context. The start state of the new workflow
   reads the context to go on where the old one stopped. The new workflow gets the events that the old one did not
-  read. The workflows of the thing that continued before the old one are deleted, with their records. Thus the thing
-  keeps the records of the old workflow and the new one, and a change to the workflow reaches each one of them.
+  read. With `forget: true`, the workflows of the thing that continued before the old one are deleted, with their
+  records. Thus the thing keeps the records of the old workflow and the new one. Without it, the old workflows stay
+  until they are trimmed, as a page reads their records. A change to the workflow reaches each one of them.
 - Each event has a `label` and a `description`. The label is the words of its line in a diagram, as
   `The archive failed`. The description tells what the event is, and its payload.
 - `timers` gives each `until` timer a label, as `snooze_end: The snooze ends`.
@@ -66,8 +67,12 @@ its `states`.
 - A state that is not one kind: for example, a task state that also waits, or a state with no way out.
 - Task states that move back to the same task state with no wait state between them. A step of them does not stop.
 - A state from which no moves get to an end state. Each workflow can end, so a workflow of an old version can end
-  ([Versions](#versions)). This does not make a workflow end soon: a wait for an event that does not come is open
-  until the event comes.
+  ([Versions](#versions)).
+- A wait for an event with no `after` or `until` from which moves get to an end state with no event. An event may not
+  come, as an effect stops before it sends its event, so a workflow with no events can end. This does not make a
+  workflow end soon: a workflow that gets events goes on. A workflow that gets events for ever ends from time to time
+  in a state with `continue: true`.
+- A state with `forget: true` and no `continue: true`.
 - An `after` that is not a duration, or is less than 1 ms. A step counts time in milliseconds.
 - A `then` with no `after` or `until`, or an `after` or `until` with no `then`.
 - A task with more than one outcome and no `question`, or a task with one outcome and a `question`.
@@ -94,7 +99,9 @@ also returns an error.
 
 `Start` puts a new workflow in its start state. `Step` moves it by an `Input`: a time, and an event or no event.
 
-- If the time of the wait is past, the step moves by the time first, then by the event.
+- If the time of the wait is past, the step moves by the time first, then by the event. If the time moves it to an end
+  state, the step does not read the event (`Definition.Read`). An end state with `continue: true` gives the event to
+  the workflow that goes on from it.
 - If the state does not wait on the event, the step does not move.
 - Time does not go back. If the time of an input is before the time that the workflow entered its state, the step
   uses the time that it entered its state.

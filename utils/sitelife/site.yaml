@@ -62,13 +62,17 @@ effects:
     sent: deleted
 states:
   asked:
-    description: The workflow starts with the state of the site's row. Wait for the change that started it
+    description: >
+      The workflow starts with the state of the site's row. Wait for the change that started it, which comes with the
+      start
     on:
       disable: disable
       enable: enable
       archive: archive
       restore: restore
       unused: delete
+    after: 1m
+    then: refused
   disable:
     description: Stop serving the site. Its DB stays here
     question: Is the site live?
@@ -98,6 +102,8 @@ states:
     on:
       archived: done
       archive_failed: failed
+    after: 2h
+    then: failed
   restore:
     description: Restore the site
     question: Is the site archived?
@@ -111,6 +117,8 @@ states:
     on:
       restored: done
       restore_failed: failed
+    after: 2h
+    then: failed
   delete:
     description: Delete the site
     question: Is the site live or disabled?
@@ -123,12 +131,16 @@ states:
     description: Wait for the delete
     on:
       deleted: done
+    after: 2h
+    then: failed
   done:
     description: The change is done, and the site's row is in its new state
     end: true
   failed:
-    description: The archive or the restore failed, so the site stays as it was
+    description: >
+      The archive or the restore failed, so the site stays as it was, or the change did not end in 2 hours. Its effect
+      writes the site's row, so the row has what the change did
     end: true
   refused:
-    description: The site's state has no such change, so nothing was written
+    description: The site's state has no such change, or no change came, so nothing was written
     end: true

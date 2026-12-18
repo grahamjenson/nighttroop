@@ -41,7 +41,7 @@ func TestShape(t *testing.T) {
 	s := loadLamp(t, light).Shape()
 	assert.Equal(t, []string{"off", "on", "switch", "unplugged"}, s.States)
 	assert.Equal(t, []string{"off press", "off unplug", "on press", "on unplug"}, s.Waits)
-	assert.Equal(t, []string{"on"}, s.Timed)
+	assert.Equal(t, []string{"off", "on"}, s.Timed)
 	assert.Equal(t, []string{"click"}, s.Effects)
 	assert.Equal(t, map[string]string{"watts": "number", "power_out": "bool", "bulbs": "array", "bulbs[]": "object",
 		"bulbs[].watts": "number", "by_room": "map", "by_room{}": "object", "by_room{}.watts": "number", "raw": "json", "next": "object", "any": "any", "tags": "map",
@@ -59,9 +59,11 @@ func TestShapeMissing(t *testing.T) {
 	noWait := strings.Replace(light, "  on:\n    on:\n      press: off\n", "  on:\n    on:\n", 1)
 	assert.Equal(t, []string{`wait "on press" is removed`}, was.Missing(loadLamp(t, noWait).Shape()))
 
-	// A workflow in a state that no more waits for a time keeps a time that moves it nowhere: it is due at each run
-	noTime := strings.Replace(light, "    after: 10m\n    then: off\n", "", 1)
-	assert.Equal(t, []string{`timed wait "on" is removed`}, was.Missing(loadLamp(t, noTime).Shape()))
+	// A workflow in a state that no more waits for a time keeps a time that moves it nowhere: it is due at each run. A
+	// wait for an event needs a time, so only a version recorded before that rule has such a wait.
+	noTime := was
+	noTime.Timed = []string{"off"}
+	assert.Equal(t, []string{`timed wait "on" is removed`}, was.Missing(noTime))
 	until := strings.Replace(light, "    after: 10m\n", "    until: dawn\n", 1) + "timers:\n  dawn: The sun rises\n"
 	dawn, err := workflow.Load([]byte(until), workflow.Funcs[lamp]{Tasks: loadLamp(t, light).Funcs().Tasks,
 		Timers: map[string]workflow.Timer[lamp]{"dawn": func(*lamp, workflow.Input) int64 { return 0 }}})

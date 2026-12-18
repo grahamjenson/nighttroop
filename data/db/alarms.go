@@ -77,8 +77,9 @@ func (db *ControlDB) addAlarmingWorkflow(bus *events.SiteBus) error {
 		return err
 	}
 	db.WorkflowRunner.OnMoved(KindOf(m), func(ctx context.Context, moved WorkflowMoved) {
+		// A step by a time moves no alarm, so its context has the notify of the step before, told then
 		var a struct{ Notify *alarming.Notify }
-		if json.Unmarshal(moved.Context, &a) == nil && a.Notify != nil {
+		if moved.Record.Input.Event != "" && json.Unmarshal(moved.Context, &a) == nil && a.Notify != nil {
 			notifyAlarms(bus, moved.Of, *a.Notify)
 		}
 		db.logAlarmMoves(ctx, moved)

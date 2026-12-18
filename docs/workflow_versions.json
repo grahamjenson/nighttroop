@@ -6,8 +6,10 @@
         "alert",
         "any_alerting",
         "any_snoozed",
+        "asked",
         "check",
         "over",
+        "renewed",
         "snooze",
         "snoozing",
         "starting"
@@ -15,12 +17,16 @@
       "waits": [
         "alarming check",
         "alarming snooze",
+        "asked check",
+        "asked snooze",
         "snoozing check",
-        "snoozing snooze",
-        "starting check",
-        "starting snooze"
+        "snoozing snooze"
       ],
-      "timed": [],
+      "timed": [
+        "alarming",
+        "asked",
+        "snoozing"
+      ],
       "effects": [
         "push"
       ],
@@ -101,7 +107,8 @@
         "pushes[].active_since": "number",
         "pushes[].at": "number",
         "pushes[].kind": "string",
-        "pushes[].type": "string"
+        "pushes[].type": "string",
+        "since": "number"
       }
     }
   },
@@ -117,7 +124,9 @@
         "backfilling backfill_failed",
         "backfilling backfilled"
       ],
-      "timed": [],
+      "timed": [
+        "backfilling"
+      ],
       "effects": [
         "backfill"
       ],
@@ -158,6 +167,7 @@
       ],
       "timed": [
         "backing_off",
+        "syncing",
         "turned_off",
         "waiting"
       ],
@@ -203,7 +213,12 @@
         "restoring restore_failed",
         "restoring restored"
       ],
-      "timed": [],
+      "timed": [
+        "archiving",
+        "asked",
+        "deleting",
+        "restoring"
+      ],
       "effects": [
         "archive",
         "delete",
