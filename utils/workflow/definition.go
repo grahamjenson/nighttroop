@@ -20,7 +20,7 @@ import (
 // Definition is a workflow as its YAML writes it: the state it starts in, the events it waits for, and its states
 type Definition struct {
 	Name        string               `yaml:"name"`
-	Version     int                  `yaml:"version"` // a change to what a step does is a new version, so old records replay
+	Version     int                  `yaml:"version"` // a change that strands what an open workflow keeps is a new version (README, Versions)
 	Description string               `yaml:"description"`
 	Start       string               `yaml:"start"`
 	Events      map[string]*EventDef `yaml:"events"` // each event a wait state can be moved by

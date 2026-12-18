@@ -5,7 +5,8 @@ the states and the moves between them. Go functions do the work of each task sta
 
 [docs/workflows.md](../../docs/workflows.md) shows the state diagram of each workflow of the server, with a link to
 the Go that runs each change of its state. [examples/z_diagrams.md](examples/z_diagrams.md) shows the examples.
-`go generate` writes both (`gen/docs`).
+`go generate` writes both (`gen/docs`). It also keeps the shape of each version of the server's workflows in
+[docs/workflow_versions.json](../../docs/workflow_versions.json) (see [Versions](#versions)).
 
 ## Examples
 
@@ -111,13 +112,44 @@ also returns an error.
 A step runs on a copy of the snapshot that JSON gives back. Thus a step uses only what is kept.
 
 `Replay` runs the inputs of kept records again, and compares each record. If a change to a task or to the YAML gives
-a different record, `Replay` returns an error. Then give the workflow a new `version`. `Replay` also returns an
-error for a record of a different version. Replay that record with the machine of its version.
+a different record, `Replay` returns an error. This error is not a reason for a new `version`, because the server
+does not replay records ([Versions](#versions)). `Replay` also returns an error for a record of a different version.
+Replay that record with the machine of its version.
 
 - `Replay` starts from the snapshot before the first record that you give it. Tests use it. The server does not.
 - The workflow DB keeps no snapshot before a record. Thus you can replay the records of the DB only from the start.
 - If the oldest record of a workflow in the DB does not have `seq` 1, the DB deleted its first records. Do not
   replay those records from the start: `Replay` returns an error at the first record, or gives a wrong snapshot.
+
+## Versions
+
+The row of each workflow keeps the kind and the version of its machine. The runner steps the workflow by the machine
+of that kind and version. Thus, if you change the YAML or the Go of a version, the open workflows of that version
+use the change at their next step.
+
+Give a workflow a new `version` only if the change strands what an open workflow keeps in the workflow DB:
+
+| Change | New version? |
+| --- | --- |
+| Add a state, an event, a wait, an effect, a timer or a context field | No. An old workflow has the new context field empty. Make sure that the Go accepts its zero value. |
+| Change a task, an outcome, a `next`, a wait time, or the tries of an effect | No. The next step of an open workflow uses the change. |
+| Remove or rename a state | Yes. A workflow in that state cannot step. |
+| Remove an event from the `on` of a state | Yes. A kept event of a workflow in that state fails, and the runner deletes it. |
+| Remove or rename an effect | Yes. An effect that is not sent has no sender. It waits for one, and is late after 1 hour. |
+| Remove or rename a context field, or change its JSON type | Yes, if the Go still needs the value. The workflow loses the value, or its context does not load. |
+| Change the payload of an event or of an effect | Yes, if the new Go cannot read a kept event or effect. `go generate` does not check this. |
+
+`go generate` keeps the shape of each version in
+[docs/workflow_versions.json](../../docs/workflow_versions.json): its states, the events that each state waits for
+(`waits`), its effects, and the JSON type of each context field. It adds what a change adds. If a change removes a
+thing that the file has for the same version, `go generate` fails. Thus CI fails. Then do one of these:
+
+- Give the workflow a new version. Add the old version to the runner until its workflows end.
+- If no open workflow can have the thing that you removed, remove it from the file too. Write why in the PR. For
+  example, each effect of that name expired, or no production server ran the version. A staging server removes its
+  workflow DB when it starts, so a staging server does not have old workflows.
+
+The file keeps the things that you add and then remove before a merge. Remove them from the file too.
 
 ## The workflow DB
 
@@ -176,9 +208,8 @@ error for a record of a different version. Replay that record with the machine o
 
 - `Add` adds a kind of workflow: its machine (`db.KindOf`) and a Go function that sends each of its effects. `Add`
   returns an error if an effect has no function, or a function has no effect.
-- A workflow steps by the machine of its kind and its version. Thus add each old version until its workflows end.
-  - A staging server removes its workflow DB when it starts. Thus a change that only staging runs needs no new
-    version.
+- A workflow steps by the machine of its kind and its version. Thus add each old version until its workflows end
+  ([Versions](#versions)).
 - `Run` steps each workflow that is due. Then it sends each effect that is due. If an effect gives an event, `Run`
   steps that workflow again in the same run.
 - `Run` steps the workflows with an event first, by the oldest event. Then it steps the workflows whose wait ended,

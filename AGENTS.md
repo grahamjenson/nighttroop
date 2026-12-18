@@ -108,6 +108,11 @@ The words the pages, toasts, errors and docs use for one thing (UI text is in `u
 - A column holding JSON is named with `json` (or is a list of `errors` or `attributes`) and CHECKs `json_valid` on its line; `go generate` fails otherwise.
 - The one exception is generated upkeep sqlc cannot express, such as each DB's `Vacuum`, in `data/sql/gen/db.go`.
 
+## Workflows
+
+- Give a workflow (`utils/workflow`) a new `version` only if the change strands what an open workflow keeps in the workflow DB: a removed or renamed state or effect, an event removed from a state's `on`, or a context field that is removed or has a new JSON type. Changes to tasks, outcomes and waits, and new states, events, effects or context fields, keep the version. See `utils/workflow/README.md`, Versions.
+- `go generate` fails if a change needs a new version (`docs/workflow_versions.json`). Do not remove an entry from that file to make it pass, unless no open workflow can have it. Then say why in the PR.
+
 ## Models and the JSON API
 
 - Model fields have their real names and types, which are also the JSON API: times are `int64` milliseconds, nullable fields are pointers, and JSON tags are snake_case.
