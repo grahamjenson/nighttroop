@@ -136,7 +136,7 @@ site:
       nightscout:
         title: "Nightscout Connector"
         about: "Connect your Nightscout site"
-        needs: "You need the site's address, and its API secret or a token that can read it."
+        needs: "You need the site's address, and its API secret or a token that can read it. Nighttroop swaps an API secret or an admin's token for a token that can only read, so it keeps no admin credential."
         url: "Nightscout URL"
         url_help: "The site's base URL. A link with its token, such as .../api/v1?token=..., is split into the URL and token."
         secret: "API Secret or Token"

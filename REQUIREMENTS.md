@@ -2055,7 +2055,8 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - A note says that AAPS, Trio, Loop and xDrip+ upload from the phone with no connector. Its link, **Add the phone as a
   device**, opens Users & Devices.
 - Each of the Nightscout, Dexcom Share and FreeStyle Libre connectors says what it needs before it is turned on:
-  - Nightscout: the site's address, and its API secret or a token that can read it.
+  - Nightscout: the site's address, and its API secret or a token that can read it. Nighttroop swaps an API secret or
+    an admin's token for a token that can only read (see [Nightscout connector](#nightscout-connector)).
   - Dexcom Share: the username and password of the account that wears the sensor, with Share on and one follower.
   - FreeStyle Libre: the email and password of a LibreLinkUp account that the person with the sensor invited.
 - Each connector has a badge beside its title that says its state:
@@ -2205,6 +2206,18 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 #### Nightscout connector
 
 - Copies the newest readings, treatments and device statuses.
+- Keeps no credential that can do more than read. The first sync of a new client (after a save or a restart) swaps the
+  API secret, or a token that can do more than read, for a token that can only read:
+  - The token is of the Nightscout subject `nighttroop` with only Nightscout's role `readable`. If there is no such
+    subject, the sync adds it, as Nightscout lets the API secret or an admin's token do.
+  - Nightscout gives the token of a subject only in its list of subjects, so the sync reads the list after it adds one.
+  - The token is used only if Nightscout gives it a JWT that can only read.
+  - The connector keeps the token in place of the credential, and syncs with it.
+  - A token that only reads, or one that cannot add subjects (as a careportal token), is kept as it is.
+  - If the swap fails, the credential is kept and the sync goes on with it, with a warning in the log. A credential
+    saved since the sync started is not replaced.
+  - Nightscout reads the API secret as its SHA1 in the `api-secret` header, and gives it no JWT. Thus an API secret
+    syncs only after it is swapped.
 - Syncs a working connector (on, and its last sync worked) more often while its next entry is due:
   - the next entry is due 5 minutes after Nightscout's entries last changed;
   - from 15 seconds before it is due to 90 seconds after, it syncs at most every 10 seconds, until it gets a new entry;
