@@ -45,9 +45,6 @@
     1. P4: A small Nightscout request (`/api/v1/entries.json?count=1`) spends about a fifth of its CPU reading its
        site's row from the control DB (`ControlDB.GetSite` in `serveSite`), and as much again on its request log:
        decide whether a site's row can be kept in memory for a few seconds
-    1. P4: A Nightscout create still decodes each document two times: to its model, and again for its rows, to check
-       its limits (`tableRows` in `nscollections/limits.go`). Make the rows of an entry and of a device status from
-       the model, as making them does not change it
 1. Register with Resend and PagerDuty and .p8 push notifications to test all.
 1. Accounts
     1. P4: Add the icons of SugarPixel, Dexcom and FreeStyle Libre to `server/assets/static/logos`, and put them on the right pages.
@@ -232,7 +229,7 @@
        (`max_workflow_records`, 100 to 100,000), about 15 MB of an alarming workflow with 10,000,
        but an identity has no limit of records: an alarm that starts and clears each minute makes a new workflow each
        time, about 2000 records a day, 190,000 of 90 days. Its effects have no limit of their own either: an urgent alarm
-       that does not clear keeps 576 a day (`push`, `notify`), 51,840 of 90 days, about 16 MB. Hold a clear for some
+       that does not clear keeps 288 a day (`push`), 25,920 of 90 days, about 8 MB. Hold a clear for some
        minutes (see Alarms), and keep only the newest effects of a workflow that the pages read
     1. P4: A wait that ends in a task that returns an error or panics fails at each run, with an error log each 5
        seconds, as there is no event to delete. Its workflow stops no other. Only a step that the DB limits refuse

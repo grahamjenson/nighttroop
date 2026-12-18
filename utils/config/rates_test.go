@@ -1,11 +1,13 @@
 package config
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"golang.org/x/time/rate"
 )
 
 func TestSiteUpdateConnectorsLimiterIsSeparateFromPOST(t *testing.T) {
@@ -218,4 +220,24 @@ func TestOneIdentityLeavesItsSiteRoomForOthers(t *testing.T) {
 	require.False(t, phone.AllowN(now, 1), "the phone has spent its own limit")
 	require.True(t, carer.AllowN(now, 1), "the carer has its own")
 	require.True(t, site.AllowN(now, 1), "and the site has room for the carer's write")
+}
+
+// Requests that each first use a key at the same time, as the 32 pushes of an alarm check do with a site's push limit,
+// all get the key's one limiter: a limiter made by each and replaced by the next would let each spend a full burst
+func TestALimiterUsedFirstByManyAtOnceIsOne(t *testing.T) {
+	limiters := NewRateLimiters(ServerConfig{MaxSites: 10, MaxIdentitiesPerSite: 10, SitePushPerMinuteLimit: 10, SitePushPerMinuteBurst: 30})
+	for site := range 100 {
+		start, got := make(chan struct{}), make(chan *rate.Limiter, 32)
+		for range cap(got) {
+			go func() {
+				<-start
+				got <- limiters.SitePushLimiter(strconv.Itoa(site))
+			}()
+		}
+		close(start)
+		first := <-got
+		for range cap(got) - 1 {
+			require.Same(t, first, <-got, "site %d", site)
+		}
+	}
 }

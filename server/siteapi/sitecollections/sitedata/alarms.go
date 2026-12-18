@@ -56,10 +56,33 @@ func (s *AlarmsCollection) GetRow(ctx context.Context, collectionTx *siteapiutil
 	return nil, err
 }
 
-// ToModel is the alarm, not alerting once it is snoozed
-func (s *AlarmsCollection) ToModel(row *db.IdentityAlarm, _ *httputils.SiteContext) *sitemodels.SiteAlarm {
-	return &sitemodels.SiteAlarm{ID: string(row.Type), Urgent: row.Type.Level() == alarms.Urgent, Active: row.State != alarms.Inactive,
+// ruleVars are the names of the settings of each alarm's rule that its banner says: its threshold, and its minutes
+var ruleVars = map[alarms.Type][2]string{
+	alarms.UrgentLow: {"urgent_low", ""}, alarms.Low: {"low", "low_minutes"}, alarms.PredictedLow: {"low", "predict_minutes"},
+	alarms.UrgentHigh: {"urgent_high", ""}, alarms.High: {"high", "high_minutes"}, alarms.FastRise: {"rise", "rise_minutes"},
+	alarms.FastDrop: {"drop", "drop_minutes"}, alarms.NoData: {"", "no_data_minutes"}, alarms.DeviceBattery: {"percent", "battery_minutes"},
+}
+
+// ToModel is the alarm, not alerting once it is snoozed, with when it became active and its rule's settings: its
+// glucose in the settings' units, as a rise's or drop's change is also
+func (s *AlarmsCollection) ToModel(row *db.IdentityAlarm, siteContext *httputils.SiteContext) *sitemodels.SiteAlarm {
+	model := &sitemodels.SiteAlarm{ID: string(row.Type), Urgent: row.Type.Level() == alarms.Urgent, Active: row.State != alarms.Inactive,
 		Alerting: row.State == alarms.Alerting && row.SnoozedUntil == nil, SnoozedUntil: row.SnoozedUntil}
+	if row.ActiveSince > 0 {
+		model.ActiveSince = new(row.ActiveSince)
+	}
+	names := ruleVars[row.Type]
+	if threshold, ok := row.Vars[names[0]].(float64); ok {
+		if row.Type != alarms.DeviceBattery && siteContext != nil {
+			units := siteContext.GetSettings().GetUnits()
+			threshold = units.FromMGDL(threshold)
+		}
+		model.Threshold = &threshold
+	}
+	if minutes, ok := row.Vars[names[1]].(float64); ok {
+		model.Minutes = new(int64(minutes))
+	}
+	return model
 }
 
 func (s *AlarmsCollection) SearchRows(ctx context.Context, collectionTx *siteapiutils.CollectionTx, _ *apiutils.Query, siteContext *httputils.SiteContext) ([]*db.IdentityAlarm, error) {
@@ -70,25 +93,32 @@ func (s *AlarmsCollection) SearchHTMXResponse(models []*sitemodels.SiteAlarm, qu
 	return site_templ.AlarmBanner(models)
 }
 
-// DeleteRow snoozes the alarm for 30 minutes, as a soft delete: the identity's alarming workflow snoozes it, so it
-// stops alerting at once, and tells the identity's other clients. The snooze is in the workflow DB, so it is its own
-// transaction, committed before the request's.
+// DeleteRow snoozes the alarm for 30 minutes, as a soft delete (see Snooze). The alarming workflow logs the snooze.
 func (s *AlarmsCollection) DeleteRow(ctx context.Context, collectionTx *siteapiutils.CollectionTx, id string, siteContext *httputils.SiteContext) error {
-	now, identityID := time.Now(), siteContext.IdentityModel.ID
-	err := siteContext.ControlDB.SnoozeAlarms(ctx, siteContext.SiteID, identityID, []alarms.Type{alarms.Type(id)}, now.UnixMilli(), now.Add(snoozeFor).UnixMilli(), alarms.BySite, false)
+	_, err := s.Snooze(ctx, siteContext, id, snoozeFor)
+	return err
+}
+
+// Snooze snoozes the identity's alarm for length, and is when the snooze ends, in ms: the identity's alarming workflow
+// snoozes it, so it stops alerting at once, and tells the identity's other clients. The snooze is in the workflow DB,
+// so it is its own transaction. Too many snoozes in a day are refused.
+func (s *AlarmsCollection) Snooze(ctx context.Context, siteContext *httputils.SiteContext, id string, length time.Duration) (int64, error) {
+	now := time.Now()
+	err := siteContext.ControlDB.SnoozeAlarms(ctx, siteContext.SiteID, siteContext.IdentityModel.ID, []alarms.Type{alarms.Type(id)}, now.UnixMilli(), now.Add(length).UnixMilli(), alarms.BySite, false)
 	if errors.Is(err, db.ErrTooManySnoozes) {
-		return apiutils.ErrRateLimitExceeded(3600)
+		return 0, apiutils.ErrRateLimitExceeded(3600)
 	}
-	if err != nil {
-		return err
-	}
-	collectionTx.OnCommit(func() {
-		siteContext.ControlDB.Logs.AlarmSnoozedEvent(context.WithoutCancel(ctx), siteContext.SiteID, identityID, []string{id}, now.Add(snoozeFor).UnixMilli(), "site")
-	})
-	return nil
+	return now.Add(length).UnixMilli(), err
 }
 
 // DeleteHTMXResponse is the alarm's row in the banner, snoozed until the snooze DeleteRow gave it ends
 func (s *AlarmsCollection) DeleteHTMXResponse(model *sitemodels.SiteAlarm) templ.Component {
-	return site_templ.AlarmRow(&sitemodels.SiteAlarm{ID: model.ID, Urgent: model.Urgent, SnoozedUntil: new(time.Now().Add(snoozeFor).UnixMilli())})
+	return site_templ.AlarmRow(Snoozed(model, time.Now().Add(snoozeFor).UnixMilli()))
+}
+
+// Snoozed is the alarm snoozed until until, in ms: not alerting, but as active as it was
+func Snoozed(model *sitemodels.SiteAlarm, until int64) *sitemodels.SiteAlarm {
+	snoozed := *model
+	snoozed.Alerting, snoozed.SnoozedUntil = false, &until
+	return &snoozed
 }

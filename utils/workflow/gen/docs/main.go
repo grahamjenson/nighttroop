@@ -2,9 +2,13 @@
 // flowchart, and each change of its state with a link to the
 // Go that runs it. A task or a timer is found from its function. The sender of an effect, and each call that gives an
 // event, are found in the server's Go files. Run from utils/workflow.
+//
+// It also keeps the shape of each version of the server's workflows in docs/workflow_versions.json, and fails if a
+// change removes what an open workflow of its version keeps (README, Versions).
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -44,6 +48,7 @@ type flow struct {
 	d     *workflow.Definition
 	yaml  string
 	funcs map[string]string
+	shape workflow.Shape
 }
 
 // load is a workflow and the links to its functions. Its YAML is beside its first task, named as the workflow.
@@ -51,7 +56,7 @@ func load[C any](m *workflow.Machine[C], err error) flow {
 	if err != nil {
 		log.Fatal(err)
 	}
-	f := flow{d: m.Definition, funcs: map[string]string{}}
+	f := flow{d: m.Definition, funcs: map[string]string{}, shape: m.Shape()}
 	for name, fn := range m.Funcs().Tasks {
 		f.funcs["task "+name] = funcLink(fn)
 	}
@@ -94,11 +99,56 @@ func link(path string, line int) string {
 
 func main() {
 	senders, givers := scan()
-	write("docs/workflows.md", "# Workflows\n\nEach workflow of the server.", senders, givers,
-		load(sitelife.Machine()), load(backfilling.Machine()), load(syncing.Machine()), load(alarming.Machine()))
+	server := []flow{load(sitelife.Machine()), load(backfilling.Machine()), load(syncing.Machine()), load(alarming.Machine())}
+	versions("docs/workflow_versions.json", server...)
+	write("docs/workflows.md", "# Workflows\n\nEach workflow of the server.", senders, givers, server...)
 	write("utils/workflow/examples/z_diagrams.md", "# Example workflows\n\nThe examples of `utils/workflow`, "+
 		"which the server does not run.", senders, givers,
 		load(examples.AlarmMachine()), load(examples.ConnectorMachine()), load(examples.EmailMachine()))
+}
+
+// versions keeps the shape of each version of the workflows in a file, from the repository's root: a version not in
+// it is added, and a version in it gets what the change adds. It fails, and writes nothing, if a change removes what
+// the file has for its version, as the open workflows of the version keep it. Give the workflow a new version, or, if
+// no open workflow can have what is removed, remove it from the file too.
+func versions(file string, flows ...flow) {
+	path := filepath.Join(root, file)
+	kept := map[string]map[string]workflow.Shape{}
+	if b, err := os.ReadFile(path); err == nil {
+		if err := json.Unmarshal(b, &kept); err != nil {
+			log.Fatalf("%s: %v", file, err)
+		}
+	} else if !os.IsNotExist(err) {
+		log.Fatal(err)
+	}
+	var broken []string
+	for _, f := range flows {
+		version := strconv.Itoa(f.d.Version)
+		if kept[f.d.Name] == nil {
+			kept[f.d.Name] = map[string]workflow.Shape{}
+		}
+		was, ok := kept[f.d.Name][version]
+		if !ok {
+			kept[f.d.Name][version] = f.shape
+			continue
+		}
+		for _, m := range was.Missing(f.shape) {
+			broken = append(broken, fmt.Sprintf("workflow %s version %s: %s", f.d.Name, version, m))
+		}
+		kept[f.d.Name][version] = was.Union(f.shape)
+	}
+	if len(broken) > 0 {
+		log.Fatalf("A change removes what the open workflows of a version keep. Give the workflow a new version, or, "+
+			"if no open workflow can have it, remove it from %s too (utils/workflow/README.md, Versions):\n%s",
+			file, strings.Join(broken, "\n"))
+	}
+	b, err := json.MarshalIndent(kept, "", "  ")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(b, '\n'), 0o644); err != nil {
+		log.Fatal(err)
+	}
 }
 
 // write writes the workflows to a file, from the repository's root. Each link is written from docs, so a file in

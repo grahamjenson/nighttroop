@@ -19,11 +19,6 @@ effects:
       Push an alarm that started, repeats or cleared to the identity's phones. The push pipeline sends it again to a
       phone that fails. The runner tries it again only when the server stopped before the push started
     tries: 2
-  notify:
-    description: >
-      Tell the identity's pages and Nightscout sockets of the alarms and snoozes that moved: the alarm banner and the
-      summary update, and a Nightscout client sounds or clears its alarm
-    tries: 1
 states:
   starting:
     description: The workflow started. Wait for the check or the snooze that started it
@@ -38,7 +33,6 @@ states:
       push, unless the identity has no phone to push to
     question: Does an alarm need a push?
     task: check
-    effects: [notify]
     next:
       "yes": alert
       "no": any_alerting

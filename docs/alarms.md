@@ -220,7 +220,7 @@ Each alarming workflow is in the workflow DB (`data/db/workflowdb.sqlite`), not 
 | The machines of an identity | The context of its open alarming workflow: `machines`. |
 | Each transition of a machine | The record of the step that made it: the `details` of the move out of the task. |
 | Each push and what it sent | The `push` effect of the step, and its result. |
-| Each notify of the pages | The `notify` effect of the step. |
+| Each notify of the pages | The `notify` of the context after the step. |
 
 - A transition has the alarm, its old and new state, its `reason`, and when it occurred. A snooze to `snoozed` has its
   `until`. A transition of an alarm from `inactive` has the rule as text and its values. A transition that pushes has
@@ -236,7 +236,7 @@ Each alarming workflow is in the workflow DB (`data/db/workflowdb.sqlite`), not 
    starts one (`db.AddWorkflowEventOrStart`).
 2. The workflow runner steps the workflow (`RunWorkflow`). A step reads the context, moves the machines, and writes the
    new context, its record and its effects in one transaction.
-3. The runner sends the effects: the `notify` and the `push`.
+3. The runner's `OnMoved` publishes the notify of the step. Then the runner sends the `push` effects.
 
 - A snooze from a request does steps 1 to 3 at once. Its transaction is not the transaction of the request.
 - The checker asks the rules before step 1. Thus a write transaction does not wait for the series.
@@ -324,15 +324,24 @@ What a backlog does, with the urgent low on:
 
 ### Events
 
-The `notify` effect of a step (`db.ControlDB.notifyAlarms`) publishes:
+A step keeps what it tells in the `notify` of its context. The runner's `OnMoved` publishes it once the step is kept
+(`db.notifyAlarms`):
 
 - a model change of each alarm that became active (`created`), changed state or was snoozed (`updated`), or became
   inactive (`deleted`), for the alarm banner and the summary;
 - one `alarm` event of the identity if its notifications or alerting alarms changed, for the Nightscout `/alarm`
-  socket;
-- the `alarm_created` and `alarm_deleted` events of Logs & Events.
+  socket.
 
-- A `notify` expires after 1 minute. Then a page reads the alarms as they are.
+- A notify is published one time, and is not tried again. If the server stops before it is published, a page reads
+  the alarms as they are when it connects again.
+
+The runner's `OnMoved` of the workflow (`db.ControlDB.logAlarmMoves`) writes the events of Logs & Events from the
+transitions of each step:
+
+- `alarm_created` for each alarm that became active, and `alarm_deleted` for each alarm that became inactive;
+- one `alarm_snoozed` event for the alarms that a person snoozed in the step, from the site or Nightscout. An alarm
+  that the snooze did not snooze, as a Nightscout ack of an alarm that stopped alerting, is not in it.
+- These events are written once the step is kept, whatever occurs to the notify.
 
 A Nightscout client shows one alarm. Thus, when an urgent alarm clears and the alarm that it made quiet notifies, the
 `/alarm` socket sends `clear_alarm` first, and then the `alarm` of the alarm that alerts now.

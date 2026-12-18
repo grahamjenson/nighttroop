@@ -11,11 +11,13 @@ import (
 
 	"nighttroop.t1d.nz/clients/nightscout_client"
 	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/server/nightscoutapi/nscollections"
 	"nighttroop.t1d.nz/server/nightscoutapi/nsquery"
 	"nighttroop.t1d.nz/server/nightscoutapi/nsutils"
 	"nighttroop.t1d.nz/utils/httputils"
+	"nighttroop.t1d.nz/utils/security"
 )
 
 // nightscoutClient is a site's Nightscout client, kept between syncs so its JWT is reused
@@ -31,6 +33,8 @@ type nightscoutClient struct {
 	// are read without the lock, as a sync can hold it for a while.
 	nextEntryAt, lastTimedSync, lastSyncTook atomic.Int64
 	syncing                                  atomic.Bool
+	// swapTried is whether the client has tried to swap its credential for a read only token, which it does one time
+	swapTried bool
 }
 
 // nightscoutClientFor returns the site's kept client, or a new one when there is none or its URL or token has changed.
@@ -60,6 +64,10 @@ func (b *ConnectorJobManager) syncNightscout(jobInfo *ConnectorJobInfo) (added i
 
 	ctx, cancel := context.WithTimeout(jobInfo.ctx, syncTimeout)
 	defer cancel()
+	if !nsc.swapTried {
+		nsc.swapTried = true
+		b.keepReadOnlyToken(ctx, nsc, jobInfo)
+	}
 
 	// One small call says which collections have changed, so unchanged ones are not read every sync
 	lastModified, err := nsc.GetLastModified(ctx)
@@ -90,6 +98,33 @@ func (b *ConnectorJobManager) syncNightscout(jobInfo *ConnectorJobInfo) (added i
 		nsc.lastModified[nsutils.Profile] = modified
 	}
 	return added, nil
+}
+
+// keepReadOnlyToken swaps a Nightscout credential that can do more than read, as the API secret, for a token that can
+// only read, and keeps the token in its place, so the site keeps no admin credential of its Nightscout. A credential
+// that cannot be swapped is kept, and synced with.
+func (b *ConnectorJobManager) keepReadOnlyToken(ctx context.Context, nsc *nightscoutClient, jobInfo *ConnectorJobInfo) {
+	token, err := nsc.ReadOnlyToken(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "A Nightscout credential is kept, as it could not be swapped for a read only token", "error", err)
+	}
+	if token == "" || jobInfo.passwordEnc == nil {
+		return
+	}
+	// The row is changed only if it has the credential still, so one saved since is not replaced
+	moved, enc, err := int64(0), "", error(nil)
+	if enc, err = b.security.EncryptFor(security.PurposeConnector, jobInfo.SiteID, token); err == nil {
+		moved, err = b.controlDB.Queries.MoveConnectorPassword(ctx, controldb.MoveConnectorPasswordParams{New: &enc, SiteID: jobInfo.SiteID, Type: jobInfo.Type, Old: jobInfo.passwordEnc})
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "A Nightscout credential is kept, as its read only token could not be saved", "error", err)
+	}
+	if moved == 0 {
+		return
+	}
+	slog.InfoContext(ctx, "A Nightscout credential that could do more than read is swapped for a read only token")
+	nsc.token, jobInfo.password = token, token
+	nsc.Client = nightscout_client.NewClient(jobInfo.urlOrUsername, token, nightscout_client.ClientOptions{AllowLocalAddresses: b.config.IsDev()})
 }
 
 // syncNightscoutProfile copies the newest profile store into the site, returning 1 when it was new

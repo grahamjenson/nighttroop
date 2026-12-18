@@ -9,7 +9,7 @@ site:
       identity_about: "{{.Name}}'s own settings and alarms, such as the units the Nightscout API gives it. Any left on the site setting follow the site."
       site_about: "Site settings apply to everyone. Yours override them just for you; any left on the site setting follow the site."
       yours_about: "Your own settings. Any left on the site setting follow the site."
-      alarms_about: "Every alarm is off until it is turned on. An alarm that goes off shows in a banner at the top of every page, where it can be snoozed for 30 minutes."
+      alarms_about: "Every alarm is off until it is turned on. An alarm that goes off shows in a banner at the top of every page, where it can be snoozed for 15 minutes to 2 hours, or an urgent alarm for at most 1 hour."
     columns:
       site: "Site"
       save_site: "Save Site Settings"
@@ -136,7 +136,7 @@ site:
       nightscout:
         title: "Nightscout Connector"
         about: "Connect your Nightscout site"
-        needs: "You need the site's address, and its API secret or a token that can read it."
+        needs: "You need the site's address, and its API secret or a token that can read it. Nighttroop swaps an API secret or an admin's token for a token that can only read, so it keeps no admin credential."
         url: "Nightscout URL"
         url_help: "The site's base URL. A link with its token, such as .../api/v1?token=..., is split into the URL and token."
         secret: "API Secret or Token"

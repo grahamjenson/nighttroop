@@ -106,9 +106,7 @@ func (b *BackupSiteJobManager) DeleteUnusedSites(ctx context.Context) error {
 	for _, siteID := range deleteList {
 		if err := b.controlDB.MoveSite(aslog.WithSite(ctx, siteID), siteID, "unused", ""); err != nil {
 			errs = append(errs, fmt.Errorf("cannot delete unused site %s: %w", siteID, err))
-			continue
 		}
-		b.controlDB.Logs.SiteDeletedEvent(aslog.WithSite(ctx, siteID), siteID, "unused")
 	}
 	return errors.Join(errs...)
 }

@@ -20,7 +20,7 @@ import (
 // Definition is a workflow as its YAML writes it: the state it starts in, the events it waits for, and its states
 type Definition struct {
 	Name        string               `yaml:"name"`
-	Version     int                  `yaml:"version"` // a change to what a step does is a new version, so old records replay
+	Version     int                  `yaml:"version"` // a change that strands what an open workflow keeps is a new version (README, Versions)
 	Description string               `yaml:"description"`
 	Start       string               `yaml:"start"`
 	Events      map[string]*EventDef `yaml:"events"` // each event a wait state can be moved by
@@ -115,9 +115,15 @@ func Parse(yml []byte) (*Definition, error) {
 	return &d, nil
 }
 
+// MaxNameLength is the most characters a workflow's name has: the ID of each of its workflows is its name, "_" and
+// 8 random characters, and an ID has at most 36
+const MaxNameLength = 27
+
 func (d *Definition) check() error {
 	if !snakeCase.MatchString(d.Name) {
 		return fmt.Errorf("needs a snake case name")
+	} else if len(d.Name) > MaxNameLength {
+		return fmt.Errorf("needs a name of at most %d characters, as its IDs start with it", MaxNameLength)
 	} else if d.Version < 1 {
 		return fmt.Errorf("needs a version of 1 or more")
 	} else if d.States[d.Start] == nil {

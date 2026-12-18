@@ -234,16 +234,17 @@ func TestEachChangeToAnActiveAlarmIsPublished(t *testing.T) {
 		"it is created as it becomes active, updated as it changes state, and deleted as it becomes inactive")
 	require.Equal(t, []string{"urgent_low snoozed site at -1 open"}, r.snoozes(identity.ID), "its snooze stays after it clears")
 
-	// Its creating and deleting are kept in the logs DB's events, newest first
+	// Its creating, snoozing and deleting are kept in the logs DB's events, newest first
 	recorded, err := r.checker.controlDB.Logs.Queries.SearchEvents(t.Context(), logsdb.SearchEventsParams{SiteID: &r.site, Search: new("alarm_"), Limit: 10})
 	require.NoError(t, err)
 	var names, attributes []string
 	for _, event := range recorded {
 		names, attributes = append(names, event.Name), append(attributes, *event.Attributes)
 	}
-	require.Equal(t, []string{"alarm_deleted", "alarm_created"}, names)
+	require.Equal(t, []string{"alarm_deleted", "alarm_snoozed", "alarm_created"}, names)
 	want := fmt.Sprintf(`{"identity_id":%d,"type":"urgent_low"}`, identity.ID)
-	require.Equal(t, []string{want, want}, attributes)
+	snoozed := fmt.Sprintf(`{"identity_id":%d,"types":["urgent_low"],"snoozed_until":%d,"by":"site"}`, identity.ID, r.now.Add(29*time.Minute).UnixMilli())
+	require.Equal(t, []string{want, snoozed, want}, attributes)
 }
 
 // A high lasting the longest an alarm can wait starts it, however many readings that is, as from several sources

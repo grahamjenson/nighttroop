@@ -17,6 +17,7 @@ import (
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/consts"
+	"nighttroop.t1d.nz/utils/sugarql"
 	"nighttroop.t1d.nz/utils/workflow"
 )
 
@@ -56,43 +57,48 @@ type AlarmEffects struct {
 	Push SendEffect
 }
 
-// addAlarmingWorkflow adds the alarming workflow to the runner, with its effects. Its notify publishes on bus.
+// addAlarmingWorkflow adds the alarming workflow to the runner, with its push. Its OnMoved publishes each step's
+// notify on bus, and logs its moves.
 func (db *ControlDB) addAlarmingWorkflow(bus *events.SiteBus) error {
 	m, err := alarming.Machine()
 	if err != nil {
 		return err
 	}
 	db.alarmingMachine = m
-	return db.WorkflowRunner.Add(KindOf(m), map[string]SendEffect{
+	err = db.WorkflowRunner.Add(KindOf(m), map[string]SendEffect{
 		"push": func(ctx context.Context, e WorkflowEffect) (any, error) {
 			if db.AlarmEffects.Push == nil {
 				return nil, nil
 			}
 			return db.AlarmEffects.Push(ctx, e)
 		},
-		"notify": func(ctx context.Context, e WorkflowEffect) (any, error) { return nil, db.notifyAlarms(ctx, bus, e) },
 	})
-}
-
-// notifyAlarms is the sender of the alarming workflow's notify effect: it tells the identity's pages and Nightscout
-// sockets of its alarms that moved. Each alarm is sent as the alarms collection has it, created as it becomes active,
-// deleted as it becomes inactive, and updated as it changes state or is snoozed, with the logs DB's events of the
-// first and last. The Nightscout socket gets the alarm event of its notifications and alerting alarms.
-func (db *ControlDB) notifyAlarms(ctx context.Context, bus *events.SiteBus, e WorkflowEffect) error {
-	var n alarming.Notify
-	if err := json.Unmarshal(e.Payload, &n); err != nil {
+	if err != nil {
 		return err
 	}
-	siteID, identityID := e.Of.SiteID, e.Of.IdentityID
+	db.WorkflowRunner.OnMoved(KindOf(m), func(ctx context.Context, moved WorkflowMoved) {
+		var a struct{ Notify *alarming.Notify }
+		if json.Unmarshal(moved.Context, &a) == nil && a.Notify != nil {
+			notifyAlarms(bus, moved.Of, *a.Notify)
+		}
+		db.logAlarmMoves(ctx, moved)
+	})
+	return nil
+}
+
+// notifyAlarms tells an identity's pages and Nightscout sockets of the alarms that a step of its alarming workflow
+// moved. Each alarm is sent as the alarms collection has it, created as it becomes active, deleted as it becomes
+// inactive, and updated as it changes state or is snoozed. The Nightscout socket gets the alarm event of its
+// notifications and alerting alarms.
+func notifyAlarms(bus *events.SiteBus, of WorkflowOf, n alarming.Notify) {
+	siteID, identityID := of.SiteID, of.IdentityID
 	for _, moved := range n.Alarms {
 		alarm := &IdentityAlarm{IdentityID: identityID, Type: moved.Type, State: moved.State, SnoozedUntil: moved.SnoozedUntil}
 		switch {
 		case moved.From == alarms.Inactive && moved.State != alarms.Inactive:
 			bus.Publish(siteID, events.ModelChange(siteID, events.Created, alarm))
-			db.Logs.AlarmCreatedEvent(ctx, siteID, identityID, string(moved.Type))
 		case moved.From != alarms.Inactive && moved.State == alarms.Inactive:
 			bus.Publish(siteID, events.ModelChange(siteID, events.Deleted, alarm))
-			db.Logs.AlarmDeletedEvent(ctx, siteID, identityID, string(moved.Type))
 		default:
 			bus.Publish(siteID, events.ModelChange(siteID, events.Updated, alarm))
 		}
@@ -101,7 +107,30 @@ func (db *ControlDB) notifyAlarms(ctx context.Context, bus *events.SiteBus, e Wo
 		checked := alarms.Checked{IdentityID: identityID, Notifications: n.Notifications, Alerting: n.Alerting, WasAlerting: n.WasAlerting}
 		bus.Publish(siteID, events.Event{Name: events.Alarm, SiteID: siteID, Attributes: checked, StartedAt: time.Now()})
 	}
-	return nil
+}
+
+// logAlarmMoves is the alarming workflow's OnMoved: from the transitions a step keeps, it logs each alarm that became
+// active or inactive, and the alarms a person snoozed, as one event, whether from the site or Nightscout
+func (db *ControlDB) logAlarmMoves(ctx context.Context, moved WorkflowMoved) {
+	of := moved.Of
+	var snoozed []string
+	var until int64
+	var by alarms.Reason
+	for _, tr := range transitionsOfMoves(moved.Record.Moves) {
+		inactive := string(alarms.Inactive)
+		switch {
+		case tr.Snooze && tr.To == string(alarms.Asleep) && (tr.Reason == alarms.BySite || tr.Reason == alarms.ByNightscout):
+			snoozed, until, by = append(snoozed, string(tr.Type)), tr.Until, tr.Reason
+		case tr.Snooze:
+		case tr.From == inactive && tr.To != inactive:
+			db.Logs.AlarmCreatedEvent(ctx, of.SiteID, of.IdentityID, string(tr.Type))
+		case tr.From != inactive && tr.To == inactive:
+			db.Logs.AlarmDeletedEvent(ctx, of.SiteID, of.IdentityID, string(tr.Type))
+		}
+	}
+	if len(snoozed) > 0 {
+		db.Logs.AlarmSnoozedEvent(ctx, of.SiteID, of.IdentityID, snoozed, until, string(by))
+	}
 }
 
 // AlarmDetails are the details of an alarm's transition to an active state from inactive: its rule as text, and the
@@ -317,8 +346,13 @@ func transitionsOf(recordJSON string) []alarming.Transition {
 	if json.Unmarshal([]byte(recordJSON), &rec) != nil {
 		return nil
 	}
+	return transitionsOfMoves(rec.Moves)
+}
+
+// transitionsOfMoves are the transitions of a step's moves, in their order
+func transitionsOfMoves(moves []workflow.Move) []alarming.Transition {
 	var all []alarming.Transition
-	for _, move := range rec.Moves {
+	for _, move := range moves {
 		var moved []alarming.Transition
 		if move.Details != nil && json.Unmarshal(move.Details, &moved) == nil {
 			all = append(all, moved...)
@@ -328,12 +362,15 @@ func transitionsOf(recordJSON string) []alarming.Transition {
 }
 
 // IdentityAlarm is one of an identity's alarms as its banner shows it: its state, and when its snooze ends, if it is
-// snoozed
+// snoozed. ActiveSince is when it became active, 0 while it is not, and Vars the settings its rule was last checked
+// with, as the threshold its banner says.
 type IdentityAlarm struct {
 	IdentityID   int64
 	Type         alarms.Type
 	State        alarms.State
 	SnoozedUntil *int64
+	ActiveSince  int64
+	Vars         sugarql.Vars
 }
 
 // GetIdentityID is the identity whose alarm it is, so its events stream sends it only to that identity
@@ -354,9 +391,9 @@ func (db *ControlDB) IdentityAlarms(ctx context.Context, siteID string, identity
 	}
 	var found []*IdentityAlarm
 	for _, t := range alarms.Types {
-		alarm := &IdentityAlarm{IdentityID: identityID, Type: t, State: alarms.Inactive}
+		alarm := &IdentityAlarm{IdentityID: identityID, Type: t, State: alarms.Inactive, Vars: a.Last.Vars[t]}
 		if m, ok := a.Machines.Alarms[t]; ok && m.State.Known() {
-			alarm.State = m.State
+			alarm.State, alarm.ActiveSince = m.State, m.ActiveSince
 		}
 		if s, ok := a.Machines.Snoozes[t]; ok && s.State == alarms.Asleep && s.Until > now {
 			alarm.SnoozedUntil = new(s.Until)

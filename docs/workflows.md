@@ -73,54 +73,54 @@ flowchart TD
 
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
-| `starting` | Task `starting`: archived | `archived` | [sitelife/sitelife.go:40](../utils/sitelife/sitelife.go#L40) |
-| `starting` | Task `starting`: disabled | `disabled` | [sitelife/sitelife.go:40](../utils/sitelife/sitelife.go#L40) |
-| `starting` | Task `starting`: live | `live` | [sitelife/sitelife.go:40](../utils/sitelife/sitelife.go#L40) |
-| `archived` | `restore`: A control admin restores the site | `restore` | [controlcollections/archived_sites.go:60](../server/controlapi/controlcollections/archived_sites.go#L60) |
-| `disabled` | `archive`: An admin archives the site | `archive` | [controlcollections/sites.go:128](../server/controlapi/controlcollections/sites.go#L128), [sitecollections/site_delete.go:27](../server/siteapi/sitecollections/site_delete.go#L27) |
-| `disabled` | `enable`: A control admin enables the site | `enable` | [controlcollections/sites.go:107](../server/controlapi/controlcollections/sites.go#L107) |
+| `starting` | Task `starting`: archived | `archived` | [sitelife/sitelife.go:43](../utils/sitelife/sitelife.go#L43) |
+| `starting` | Task `starting`: disabled | `disabled` | [sitelife/sitelife.go:43](../utils/sitelife/sitelife.go#L43) |
+| `starting` | Task `starting`: live | `live` | [sitelife/sitelife.go:43](../utils/sitelife/sitelife.go#L43) |
+| `archived` | `restore`: A control admin restores the site | `restore` | [controlcollections/archived_sites.go:58](../server/controlapi/controlcollections/archived_sites.go#L58) |
+| `disabled` | `archive`: An admin archives the site | `archive` | [controlcollections/sites.go:121](../server/controlapi/controlcollections/sites.go#L121), [sitecollections/site_delete.go:25](../server/siteapi/sitecollections/site_delete.go#L25) |
+| `disabled` | `enable`: A control admin enables the site | `enable` | [controlcollections/sites.go:104](../server/controlapi/controlcollections/sites.go#L104) |
 | `disabled` | `unused`: The site was never used | `delete` | [backup_sites/job.go:107](../background/backup_sites/job.go#L107) |
-| `live` | `archive`: An admin archives the site | `archive` | [controlcollections/sites.go:128](../server/controlapi/controlcollections/sites.go#L128), [sitecollections/site_delete.go:27](../server/siteapi/sitecollections/site_delete.go#L27) |
+| `live` | `archive`: An admin archives the site | `archive` | [controlcollections/sites.go:121](../server/controlapi/controlcollections/sites.go#L121), [sitecollections/site_delete.go:25](../server/siteapi/sitecollections/site_delete.go#L25) |
 | `live` | `disable`: A control admin disables the site | `disable` | [controlcollections/sites.go:95](../server/controlapi/controlcollections/sites.go#L95) |
 | `live` | `unused`: The site was never used | `delete` | [backup_sites/job.go:107](../background/backup_sites/job.go#L107) |
-| `restore` | Task `restore`: restoring | `restoring` | [sitelife/sitelife.go:50](../utils/sitelife/sitelife.go#L50) |
-| `archive` | Task `archive`: archiving | `archiving` | [sitelife/sitelife.go:50](../utils/sitelife/sitelife.go#L50) |
-| `enable` | Task `enable`: enabled | `live` | [sitelife/sitelife.go:50](../utils/sitelife/sitelife.go#L50) |
-| `delete` | Task `delete`: deleting | `deleting` | [sitelife/sitelife.go:50](../utils/sitelife/sitelife.go#L50) |
-| `disable` | Task `disable`: disabled | `disabled` | [sitelife/sitelife.go:50](../utils/sitelife/sitelife.go#L50) |
-| `restoring` | `restore_failed`: The restore failed | `archived` | The runner, after it sends effect `restore` ([db/site_workflow.go:58](../data/db/site_workflow.go#L58)) |
-| `restoring` | `restored`: The restore is done | `restored` | The runner, after it sends effect `restore` ([db/site_workflow.go:58](../data/db/site_workflow.go#L58)) |
-| `archiving` | `archive_failed`: The archive failed | `archive_failed` | The runner, after it sends effect `archive` ([db/site_workflow.go:49](../data/db/site_workflow.go#L49)) |
-| `archiving` | `archived`: The archive is done | `archived` | The runner, after it sends effect `archive` ([db/site_workflow.go:49](../data/db/site_workflow.go#L49)) |
-| `deleting` | `deleted`: The delete is done | `deleted` | The runner, after it sends effect `delete` ([db/site_workflow.go:65](../data/db/site_workflow.go#L65)) |
-| `restored` | Task `restored`: live | `live` | [sitelife/sitelife.go:59](../utils/sitelife/sitelife.go#L59) |
-| `archive_failed` | Task `archive_failed`: no | `disabled` | [sitelife/sitelife.go:65](../utils/sitelife/sitelife.go#L65) |
-| `archive_failed` | Task `archive_failed`: yes | `live` | [sitelife/sitelife.go:65](../utils/sitelife/sitelife.go#L65) |
+| `restore` | Task `restore`: restoring | `restoring` | [sitelife/sitelife.go:53](../utils/sitelife/sitelife.go#L53) |
+| `archive` | Task `archive`: archiving | `archiving` | [sitelife/sitelife.go:53](../utils/sitelife/sitelife.go#L53) |
+| `enable` | Task `enable`: enabled | `live` | [sitelife/sitelife.go:53](../utils/sitelife/sitelife.go#L53) |
+| `delete` | Task `delete`: deleting | `deleting` | [sitelife/sitelife.go:53](../utils/sitelife/sitelife.go#L53) |
+| `disable` | Task `disable`: disabled | `disabled` | [sitelife/sitelife.go:53](../utils/sitelife/sitelife.go#L53) |
+| `restoring` | `restore_failed`: The restore failed | `archived` | The runner, after it sends effect `restore` ([db/site_workflow.go:59](../data/db/site_workflow.go#L59)) |
+| `restoring` | `restored`: The restore is done | `restored` | The runner, after it sends effect `restore` ([db/site_workflow.go:59](../data/db/site_workflow.go#L59)) |
+| `archiving` | `archive_failed`: The archive failed | `archive_failed` | The runner, after it sends effect `archive` ([db/site_workflow.go:50](../data/db/site_workflow.go#L50)) |
+| `archiving` | `archived`: The archive is done | `archived` | The runner, after it sends effect `archive` ([db/site_workflow.go:50](../data/db/site_workflow.go#L50)) |
+| `deleting` | `deleted`: The delete is done | `deleted` | The runner, after it sends effect `delete` ([db/site_workflow.go:66](../data/db/site_workflow.go#L66)) |
+| `restored` | Task `restored`: live | `live` | [sitelife/sitelife.go:63](../utils/sitelife/sitelife.go#L63) |
+| `archive_failed` | Task `archive_failed`: no | `disabled` | [sitelife/sitelife.go:69](../utils/sitelife/sitelife.go#L69) |
+| `archive_failed` | Task `archive_failed`: yes | `live` | [sitelife/sitelife.go:69](../utils/sitelife/sitelife.go#L69) |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `archive` | A control admin archives the site, or the site's admin deletes it, {"by": who} | [controlcollections/sites.go:128](../server/controlapi/controlcollections/sites.go#L128), [sitecollections/site_delete.go:27](../server/siteapi/sitecollections/site_delete.go#L27) |
-| `archive_failed` | The archive failed, {"error": why} | The runner, after it sends effect `archive` ([db/site_workflow.go:49](../data/db/site_workflow.go#L49)) |
-| `archived` | The site's DB is in S3 and in the backup folder, and its DB here is deleted | The runner, after it sends effect `archive` ([db/site_workflow.go:49](../data/db/site_workflow.go#L49)) |
-| `deleted` | The site, its identities, its push credentials and its DB files were deleted | The runner, after it sends effect `delete` ([db/site_workflow.go:65](../data/db/site_workflow.go#L65)) |
+| `archive` | A control admin archives the site, or the site's admin deletes it, {"by": who} | [controlcollections/sites.go:121](../server/controlapi/controlcollections/sites.go#L121), [sitecollections/site_delete.go:25](../server/siteapi/sitecollections/site_delete.go#L25) |
+| `archive_failed` | The archive failed, {"error": why} | The runner, after it sends effect `archive` ([db/site_workflow.go:50](../data/db/site_workflow.go#L50)) |
+| `archived` | The site's DB is in S3 and in the backup folder, and its DB here is deleted | The runner, after it sends effect `archive` ([db/site_workflow.go:50](../data/db/site_workflow.go#L50)) |
+| `deleted` | The site, its identities, its push credentials and its DB files were deleted | The runner, after it sends effect `delete` ([db/site_workflow.go:66](../data/db/site_workflow.go#L66)) |
 | `disable` | A control admin disables the site, {"by": their name} | [controlcollections/sites.go:95](../server/controlapi/controlcollections/sites.go#L95) |
-| `enable` | A control admin makes the site live again, {"by": their name} | [controlcollections/sites.go:107](../server/controlapi/controlcollections/sites.go#L107) |
-| `restore` | A control admin restores the site, {"by": their name} | [controlcollections/archived_sites.go:60](../server/controlapi/controlcollections/archived_sites.go#L60) |
-| `restore_failed` | The restore failed, {"error": why} | The runner, after it sends effect `restore` ([db/site_workflow.go:58](../data/db/site_workflow.go#L58)) |
-| `restored` | The site's DB was restored, and the site is live | The runner, after it sends effect `restore` ([db/site_workflow.go:58](../data/db/site_workflow.go#L58)) |
+| `enable` | A control admin makes the site live again, {"by": their name} | [controlcollections/sites.go:104](../server/controlapi/controlcollections/sites.go#L104) |
+| `restore` | A control admin restores the site, {"by": their name} | [controlcollections/archived_sites.go:58](../server/controlapi/controlcollections/archived_sites.go#L58) |
+| `restore_failed` | The restore failed, {"error": why} | The runner, after it sends effect `restore` ([db/site_workflow.go:59](../data/db/site_workflow.go#L59)) |
+| `restored` | The site's DB was restored, and the site is live | The runner, after it sends effect `restore` ([db/site_workflow.go:59](../data/db/site_workflow.go#L59)) |
 | `unused` | The site was never written to, and was not seen for DELETE_AFTER_INACTIVITY_MINS | [backup_sites/job.go:107](../background/backup_sites/job.go#L107) |
 
 ### Effects
 
 | Effect | What it does | Tries | Sender |
 | --- | --- | --- | --- |
-| `archive` | Upload a copy of the site's DB to S3, keep the copy in the backup folder, mark the site archived and delete its DB here. A person waits for it, so it is tried one time | 1 | [db/site_workflow.go:49](../data/db/site_workflow.go#L49) |
-| `delete` | Mark the site deleted, and delete its identities, its push credentials and its DB files | 5 | [db/site_workflow.go:65](../data/db/site_workflow.go#L65) |
-| `disable` | Mark the site disabled, so it is not served | 5 | [db/site_workflow.go:41](../data/db/site_workflow.go#L41) |
-| `enable` | Mark the site live, so it is served again | 5 | [db/site_workflow.go:45](../data/db/site_workflow.go#L45) |
-| `restore` | Restore the site's DB from its backup here, or else from S3, and mark the site live. A person waits for it, so it is tried one time | 1 | [db/site_workflow.go:58](../data/db/site_workflow.go#L58) |
+| `archive` | Upload a copy of the site's DB to S3, keep the copy in the backup folder, mark the site archived and delete its DB here. A person waits for it, so it is tried one time | 1 | [db/site_workflow.go:50](../data/db/site_workflow.go#L50) |
+| `delete` | Mark the site deleted, and delete its identities, its push credentials and its DB files | 5 | [db/site_workflow.go:66](../data/db/site_workflow.go#L66) |
+| `disable` | Mark the site disabled, so it is not served | 5 | [db/site_workflow.go:42](../data/db/site_workflow.go#L42) |
+| `enable` | Mark the site live, so it is served again | 5 | [db/site_workflow.go:46](../data/db/site_workflow.go#L46) |
+| `restore` | Restore the site's DB from its backup here, or else from S3, and mark the site live. A person waits for it, so it is tried one time | 1 | [db/site_workflow.go:59](../data/db/site_workflow.go#L59) |
 
 ## backfill
 
@@ -206,17 +206,17 @@ flowchart TD
 
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
-| `turned_off` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:63](../data/db/connector_syncs.go#L63) |
-| `turned_off` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:55](../data/db/connector_syncs.go#L55) |
+| `turned_off` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:79](../data/db/connector_syncs.go#L79) |
+| `turned_off` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:71](../data/db/connector_syncs.go#L71) |
 | `saved` | Task `saved`: later | `backing_off` | [syncing/syncing.go:114](../utils/syncing/syncing.go#L114) |
 | `saved` | Task `saved`: never | `turned_off` | [syncing/syncing.go:114](../utils/syncing/syncing.go#L114) |
 | `saved` | Task `saved`: now | `sync` | [syncing/syncing.go:114](../utils/syncing/syncing.go#L114) |
-| `backing_off` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:63](../data/db/connector_syncs.go#L63) |
-| `backing_off` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:55](../data/db/connector_syncs.go#L55) |
+| `backing_off` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:79](../data/db/connector_syncs.go#L79) |
+| `backing_off` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:71](../data/db/connector_syncs.go#L71) |
 | `backing_off` | The next sync is due (`next_sync`) | `sync` | [syncing/syncing.go:108](../utils/syncing/syncing.go#L108) |
 | `sync` | Task `sync`: asked | `syncing` | [syncing/syncing.go:131](../utils/syncing/syncing.go#L131) |
-| `syncing` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:63](../data/db/connector_syncs.go#L63) |
-| `syncing` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:55](../data/db/connector_syncs.go#L55) |
+| `syncing` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:79](../data/db/connector_syncs.go#L79) |
+| `syncing` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:71](../data/db/connector_syncs.go#L71) |
 | `syncing` | `sync_failed`: The server could not sync | `schedule` | The runner, after it sends effect `sync` ([db/connector_syncs.go:33](../data/db/connector_syncs.go#L33)) |
 | `syncing` | `synced`: The sync ended | `schedule` | The runner, after it sends effect `sync` ([db/connector_syncs.go:33](../data/db/connector_syncs.go#L33)) |
 | `schedule` | Task `schedule`: earlier | `syncing` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
@@ -225,18 +225,18 @@ flowchart TD
 | `schedule` | Task `schedule`: off | `turned_off` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
 | `schedule` | Task `schedule`: skipped | `waiting` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
 | `schedule` | Task `schedule`: worked | `waiting` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
-| `waiting` | `entry_due`: A Nightscout entry is due | `sync` | [db/connector_syncs.go:69](../data/db/connector_syncs.go#L69) |
-| `waiting` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:63](../data/db/connector_syncs.go#L63) |
-| `waiting` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:55](../data/db/connector_syncs.go#L55) |
+| `waiting` | `entry_due`: A Nightscout entry is due | `sync` | [db/connector_syncs.go:85](../data/db/connector_syncs.go#L85) |
+| `waiting` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:79](../data/db/connector_syncs.go#L79) |
+| `waiting` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:71](../data/db/connector_syncs.go#L71) |
 | `waiting` | The next sync is due (`next_sync`) | `sync` | [syncing/syncing.go:108](../utils/syncing/syncing.go#L108) |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `entry_due` | The connector's Nightscout sends its next entry about now, as its last entries show | [db/connector_syncs.go:69](../data/db/connector_syncs.go#L69) |
-| `removed` | The person removed the connector and its details | [db/connector_syncs.go:63](../data/db/connector_syncs.go#L63) |
-| `saved` | The person saved the connector's details, {"enabled": whether it is on, "synced": whether a sync worked with these details} | [db/connector_syncs.go:55](../data/db/connector_syncs.go#L55) |
+| `entry_due` | The connector's Nightscout sends its next entry about now, as its last entries show | [db/connector_syncs.go:85](../data/db/connector_syncs.go#L85) |
+| `removed` | The person removed the connector and its details | [db/connector_syncs.go:79](../data/db/connector_syncs.go#L79) |
+| `saved` | The person saved the connector's details, {"enabled": whether it is on, "synced": whether a sync worked with these details} | [db/connector_syncs.go:71](../data/db/connector_syncs.go#L71) |
 | `sync_failed` | The server could not run the sync, {"error": why} | The runner, after it sends effect `sync` ([db/connector_syncs.go:33](../data/db/connector_syncs.go#L33)) |
 | `synced` | The sync ran or was skipped, {"sync": its number, "outcome": worked, failed, skipped, off or gone, "why": why} | The runner, after it sends effect `sync` ([db/connector_syncs.go:33](../data/db/connector_syncs.go#L33)) |
 
@@ -258,8 +258,7 @@ flowchart TD
     s_starting("starting"):::wait
     s_starting -->|"A check"| s_check
     s_starting -->|"A person snoozes"| s_snooze
-    s_check{"`Does an alarm need a push?
-*sends notify*`"}:::task
+    s_check{"Does an alarm need a push?"}:::task
     s_check -->|"no"| s_any_alerting
     s_check -->|"yes"| s_alert
     s_snooze["snooze"]:::task
@@ -286,31 +285,30 @@ flowchart TD
 
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
-| `starting` | `check`: A check | `check` | [db/alarms.go:262](../data/db/alarms.go#L262) |
-| `starting` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:300](../data/db/alarms.go#L300) |
-| `check` | Task `check`: no | `any_alerting` | [alarming/alarming.go:173](../utils/alarms/alarming/alarming.go#L173) |
-| `check` | Task `check`: yes | `alert` | [alarming/alarming.go:173](../utils/alarms/alarming/alarming.go#L173) |
-| `snooze` | Task `snooze`: snoozed | `check` | [alarming/alarming.go:185](../utils/alarms/alarming/alarming.go#L185) |
-| `any_alerting` | Task `any_alerting`: no | `any_snoozed` | [alarming/alarming.go:360](../utils/alarms/alarming/alarming.go#L360) |
-| `any_alerting` | Task `any_alerting`: yes | `alarming` | [alarming/alarming.go:360](../utils/alarms/alarming/alarming.go#L360) |
-| `alert` | Task `alert`: pushed | `any_alerting` | [alarming/alarming.go:216](../utils/alarms/alarming/alarming.go#L216) |
-| `any_snoozed` | Task `any_snoozed`: no | `over` | [alarming/alarming.go:373](../utils/alarms/alarming/alarming.go#L373) |
-| `any_snoozed` | Task `any_snoozed`: yes | `snoozing` | [alarming/alarming.go:373](../utils/alarms/alarming/alarming.go#L373) |
-| `alarming` | `check`: A check | `check` | [db/alarms.go:262](../data/db/alarms.go#L262) |
-| `alarming` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:300](../data/db/alarms.go#L300) |
-| `snoozing` | `check`: A check | `check` | [db/alarms.go:262](../data/db/alarms.go#L262) |
-| `snoozing` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:300](../data/db/alarms.go#L300) |
+| `starting` | `check`: A check | `check` | [db/alarms.go:291](../data/db/alarms.go#L291) |
+| `starting` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:329](../data/db/alarms.go#L329) |
+| `check` | Task `check`: no | `any_alerting` | [alarming/alarming.go:176](../utils/alarms/alarming/alarming.go#L176) |
+| `check` | Task `check`: yes | `alert` | [alarming/alarming.go:176](../utils/alarms/alarming/alarming.go#L176) |
+| `snooze` | Task `snooze`: snoozed | `check` | [alarming/alarming.go:188](../utils/alarms/alarming/alarming.go#L188) |
+| `any_alerting` | Task `any_alerting`: no | `any_snoozed` | [alarming/alarming.go:361](../utils/alarms/alarming/alarming.go#L361) |
+| `any_alerting` | Task `any_alerting`: yes | `alarming` | [alarming/alarming.go:361](../utils/alarms/alarming/alarming.go#L361) |
+| `alert` | Task `alert`: pushed | `any_alerting` | [alarming/alarming.go:219](../utils/alarms/alarming/alarming.go#L219) |
+| `any_snoozed` | Task `any_snoozed`: no | `over` | [alarming/alarming.go:374](../utils/alarms/alarming/alarming.go#L374) |
+| `any_snoozed` | Task `any_snoozed`: yes | `snoozing` | [alarming/alarming.go:374](../utils/alarms/alarming/alarming.go#L374) |
+| `alarming` | `check`: A check | `check` | [db/alarms.go:291](../data/db/alarms.go#L291) |
+| `alarming` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:329](../data/db/alarms.go#L329) |
+| `snoozing` | `check`: A check | `check` | [db/alarms.go:291](../data/db/alarms.go#L291) |
+| `snoozing` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:329](../data/db/alarms.go#L329) |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `check` | A check of the identity's alarms: the alarms that are on, those whose rule is true, and their settings | [db/alarms.go:262](../data/db/alarms.go#L262) |
-| `snooze` | A person snoozes alarms until a time, from the alarm banner (site) or a Nightscout ack (nightscout) | [db/alarms.go:300](../data/db/alarms.go#L300) |
+| `check` | A check of the identity's alarms: the alarms that are on, those whose rule is true, and their settings | [db/alarms.go:291](../data/db/alarms.go#L291) |
+| `snooze` | A person snoozes alarms until a time, from the alarm banner (site) or a Nightscout ack (nightscout) | [db/alarms.go:329](../data/db/alarms.go#L329) |
 
 ### Effects
 
 | Effect | What it does | Tries | Sender |
 | --- | --- | --- | --- |
-| `notify` | Tell the identity's pages and Nightscout sockets of the alarms and snoozes that moved: the alarm banner and the summary update, and a Nightscout client sounds or clears its alarm | 1 | [db/alarms.go:73](../data/db/alarms.go#L73) |
-| `push` | Push an alarm that started, repeats or cleared to the identity's phones. The push pipeline sends it again to a phone that fails. The runner tries it again only when the server stopped before the push started | 2 | [db/alarms.go:67](../data/db/alarms.go#L67) |
+| `push` | Push an alarm that started, repeats or cleared to the identity's phones. The push pipeline sends it again to a phone that fails. The runner tries it again only when the server stopped before the push started | 2 | [db/alarms.go:69](../data/db/alarms.go#L69) |

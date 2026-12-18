@@ -135,3 +135,29 @@ func TestRecoverTakesAPastedSiteIDAndKey(t *testing.T) {
 		})
 	}
 }
+
+// The welcome form needs no sign in, so it reads only the first 1024 bytes of its form: an ID after them is not read,
+// so the credentials are not shown, nor used up
+func TestWelcomeReadsOnlyTheStartOfItsForm(t *testing.T) {
+	cfg, controlDB := testutils.NewControlDB(t)
+	w, create := httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/site", nil)
+	create.Header.Set("Accept", "text/html")
+	POSTCreateSiteHandler(controlDB, cfg)(w, create)
+	require.Equal(t, http.StatusOK, w.Code)
+	page, id, found := strings.Cut(w.Header().Get("HX-Redirect"), "#")
+	require.True(t, found)
+	siteID := strings.Split(strings.TrimPrefix(page, "http://"), ".")[0]
+
+	show := func(body string) string {
+		r := httptest.NewRequest(http.MethodPost, "/welcome", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r = r.WithContext(httputils.CreateSiteContext(r.Context(), cfg, controlDB, nil, nil, siteID, "", 0, 0, ""))
+		w := httptest.NewRecorder()
+		POSTWelcomeHandler(cfg)(w, r)
+		require.Equal(t, http.StatusOK, w.Code)
+		return w.Body.String()
+	}
+	form := url.Values{"id": {id}}.Encode()
+	require.Contains(t, show("pad="+strings.Repeat("a", 1024)+"&"+form), "These credentials have already been shown")
+	require.Contains(t, show(form), "Backup key")
+}

@@ -42,7 +42,7 @@ ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="a
 ASSERT_NOT_VISIBLE #site--alarm-events--table button
 
 // The admin snoozes the alarm in the banner. Its snooze goes to snoozed until 30 minutes on, and the alarm goes from alerting to snoozed.
-CLICK #site--alarms--snooze-urgent_high
+CLICK #site--alarms--snooze-urgent_high-30
 ASSERT_STATUS 200
 RUN_BACKGROUND_JOBS
 GOTO /data/alarm-events

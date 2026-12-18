@@ -1,6 +1,8 @@
 package nsutils_test
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,10 +24,13 @@ func TestSnoozeAlarmsRefusesASiteWithItsMostSnoozesOfADay(t *testing.T) {
 	controlDB.WorkflowRunner.Clock = nil // each send is at the time of its run, as the test gives it
 	ctx, siteID, now := t.Context(), site.SiteDB.Subdomain, time.Now().UnixMilli()
 	siteContext := &httputils.SiteContext{SiteID: siteID, ControlDB: controlDB, SiteDB: site.SiteDB, Config: cfg}
+	// The snoozed events of identity 7, as the snoozes of other identities are logged too
 	events := func() int {
-		rows, err := controlDB.Logs.Queries.SearchSiteEvents(ctx, logsdb.SearchSiteEventsParams{SiteID: siteID, Type: new("alarm_snoozed"), Limit: 10})
+		rows, err := controlDB.Logs.Queries.SearchSiteEvents(ctx, logsdb.SearchSiteEventsParams{SiteID: siteID, Type: new("alarm_snoozed"), Limit: 1000})
 		require.NoError(t, err)
-		return len(rows)
+		return len(slices.DeleteFunc(rows, func(row *logsdb.Event) bool {
+			return row.Attributes == nil || !strings.Contains(*row.Attributes, `"identity_id":7,`)
+		}))
 	}
 
 	// An ack with no alarm alerting snoozes nothing, and is no event

@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -37,7 +38,7 @@ func (db *ControlDB) addSiteWorkflow() error {
 	db.siteMachine = m
 	// An archive or a restore has the time S3 gives a transfer (30 minutes), and time to write what it moved
 	defer db.WorkflowRunner.SetSendTimeout(KindOf(m), 35*time.Minute)
-	return db.WorkflowRunner.Add(KindOf(m), map[string]SendEffect{
+	err = db.WorkflowRunner.Add(KindOf(m), map[string]SendEffect{
 		"disable": db.siteEffect(func(ctx context.Context, id string) (int64, error) {
 			res, err := db.Queries.DisableSite(ctx, controldb.DisableSiteParams{ID: id})
 			return rowsOf(res, err)
@@ -72,6 +73,33 @@ func (db *ControlDB) addSiteWorkflow() error {
 			return int64(len(credentials)), err
 		}, "deleted"),
 	})
+	if err != nil {
+		return err
+	}
+	db.WorkflowRunner.OnMoved(KindOf(m), db.logSiteMoves)
+	return nil
+}
+
+// logSiteMoves is the site workflow's OnMoved: it logs each move of the site once it is done, with who asked for it,
+// and, for an archive or a restore, how long it took
+func (db *ControlDB) logSiteMoves(ctx context.Context, moved WorkflowMoved) {
+	var site sitelife.Site
+	if err := json.Unmarshal(moved.Context, &site); err != nil {
+		return
+	}
+	siteID, since := moved.Of.SiteID, time.UnixMilli(site.Since)
+	switch moved.Record.Input.Event {
+	case "disable":
+		db.Logs.SiteDisabledEvent(ctx, siteID, site.By)
+	case "enable":
+		db.Logs.SiteEnabledEvent(ctx, siteID, site.By)
+	case "archived":
+		db.Logs.SiteArchivedEvent(ctx, siteID, site.By, since)
+	case "restored":
+		db.Logs.SiteHydratedEvent(ctx, siteID, site.By, since)
+	case "deleted":
+		db.Logs.SiteDeletedEvent(ctx, siteID, "unused")
+	}
 }
 
 // siteEffect is an effect that does nothing to a site whose row is already in the state it makes, as an effect sent

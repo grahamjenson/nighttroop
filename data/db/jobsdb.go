@@ -33,12 +33,20 @@ func openDisposable[D any](ctx context.Context, path string, open func() (*D, er
 		return opened, nil
 	}
 	slog.ErrorContext(ctx, "DB does not open, so it is removed and made again, empty", "path", path, "error", err)
-	for _, file := range dbFiles(path) {
-		if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, fmt.Errorf("cannot remove the DB that did not open: %w", err)
-		}
+	if err := removeDB(path); err != nil {
+		return nil, fmt.Errorf("cannot remove the DB that did not open: %w", err)
 	}
 	return open()
+}
+
+// removeDB removes the DB at path, with its write-ahead log and shared memory, leaving out any not there
+func removeDB(path string) error {
+	for _, file := range dbFiles(path) {
+		if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 func (j *JobsDB) BuildDailyReports(ctx context.Context, secondsAgo int64) error {

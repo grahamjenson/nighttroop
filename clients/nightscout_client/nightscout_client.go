@@ -51,6 +51,8 @@ type Client struct {
 
 	jwt       *string
 	jwtExpire *time.Time
+	// permissionGroups are what the JWT's token can do, a group for each of its subject's roles
+	permissionGroups [][]string
 }
 
 func documentsEndpoint(nsURL string, collection string, gteDate int64, lteDate int64, limit int) string {
@@ -225,40 +227,49 @@ func (c *Client) refreshJWT() error {
 		c.jwt, c.jwtExpire = &jwt, &expire
 		return nil
 	}
-	resp, err := c.httpClient.Get(jwtEndpoint(c.baseURL, c.token))
+	jwtResp, err := c.jwtOf(c.token)
+	if err != nil {
+		return err
+	}
+	c.jwt = &jwtResp.Token
+	expire := time.Unix(jwtResp.Exp, 0)
+	c.jwtExpire = &expire
+	c.permissionGroups = jwtResp.PermissionGroups
+	return nil
+}
+
+// jwtOf is Nightscout's JWT of a token, with what the token can do
+func (c *Client) jwtOf(token string) (*JWTAuthResponse, error) {
+	resp, err := c.httpClient.Get(jwtEndpoint(c.baseURL, token))
 	if err != nil {
 		var netErr net.Error
 		if errors.As(err, &netErr) && netErr.Timeout() {
-			return ErrJWTTimeout
+			return nil, ErrJWTTimeout
 		}
 
 		var dnsErr *net.DNSError
 		if errors.As(err, &dnsErr) {
-			return ErrJWTNoHost
+			return nil, ErrJWTNoHost
 		}
 
-		return ErrJWTRequest
+		return nil, ErrJWTRequest
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("%w: HTTP %d", ErrJWTServer, resp.StatusCode)
+		return nil, fmt.Errorf("%w: HTTP %d", ErrJWTServer, resp.StatusCode)
 	}
 
 	body, err := httputils.ReadLimitedBody(resp.Body, maxResponseBytes)
 	if err != nil {
-		return ErrJWTInvalidResponse
+		return nil, ErrJWTInvalidResponse
 	}
 	var jwtResp JWTAuthResponse
 	if err := json.Unmarshal(body, &jwtResp); err != nil {
-		return ErrJWTInvalidResponse
+		return nil, ErrJWTInvalidResponse
 	}
 
-	c.jwt = &jwtResp.Token
-	expire := time.Unix(jwtResp.Exp, 0)
-	c.jwtExpire = &expire
-
-	return nil
+	return &jwtResp, nil
 }
 
 //

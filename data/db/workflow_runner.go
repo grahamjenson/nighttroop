@@ -22,19 +22,19 @@ import (
 // stepped by the machine of its kind and version, so a workflow started by an older version ends by it.
 
 // WorkflowKind is a workflow's machine as the runner steps it, whatever its context. Step steps a workflow's row as it
-// was just read, and is the error of each event it deleted, and the error that stopped it.
+// was just read, and is the record of each step that moved it and was kept, the error of each event it deleted, and
+// the error that stopped it.
 type WorkflowKind interface {
 	Definition() *workflow.Definition
-	Step(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, now int64, kept RecordsKept) (dropped []error, err error)
+	Step(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, now int64, kept RecordsKept) (moved []WorkflowMoved, dropped []error, err error)
 }
 
 type workflowKind[C any] struct{ m *workflow.Machine[C] }
 
 func (k workflowKind[C]) Definition() *workflow.Definition { return k.m.Definition }
 
-func (k workflowKind[C]) Step(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, now int64, kept RecordsKept) ([]error, error) {
-	_, dropped, err := stepWorkflow(ctx, db, k.m, row, now, kept)
-	return dropped, err
+func (k workflowKind[C]) Step(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, now int64, kept RecordsKept) ([]WorkflowMoved, []error, error) {
+	return stepWorkflow(ctx, db, k.m, row, now, kept)
 }
 
 // KindOf is a machine as the runner steps it
@@ -76,6 +76,21 @@ type EffectError struct {
 func (e *EffectError) Error() string { return e.Err.Error() }
 func (e *EffectError) Unwrap() error { return e.Err }
 
+// MovedFunc is told of a step that moved a workflow, once the step is kept (WorkflowMoved). It is for what is not part
+// of the workflow, as an event in the logs: it is called one time, after the step's transaction, and never again, so
+// the server stopping before it is called loses it. What must be done is an effect of the YAML, which is tried until
+// it is sent. A workflow's start is not a step of the runner, so it is not told of it.
+type MovedFunc func(ctx context.Context, moved WorkflowMoved)
+
+// WorkflowMoved is a step that moved a workflow and was kept: the workflow, what it is of, the step's record (its
+// input, its moves with the details of each task, and its effects), and the workflow's context after it, as JSON
+type WorkflowMoved struct {
+	ID      string
+	Of      WorkflowOf
+	Record  workflow.Record
+	Context json.RawMessage
+}
+
 // WorkflowRunner steps the workflows of the kinds added to it, and sends their effects
 type WorkflowRunner struct {
 	db    *workflowdb.DB
@@ -107,6 +122,8 @@ type runnerKind struct {
 	timeout time.Duration
 	// limit, if set, holds a place for each send of its effects now, so at most its size are sent at one time
 	limit chan struct{}
+	// moved are told of each step that moved one of its workflows (OnMoved)
+	moved []MovedFunc
 }
 
 // keyLocks are a lock for each key, kept only while it is held or waited for
@@ -198,6 +215,15 @@ func (r *WorkflowRunner) SetSendLimit(kind WorkflowKind, n int) {
 	key := kindKey(kind.Definition().Name, int64(kind.Definition().Version))
 	k := r.kinds[key]
 	k.limit = make(chan struct{}, max(n, 1))
+	r.kinds[key] = k
+}
+
+// OnMoved has the runner call moved after each step of a workflow of a kind that was added moves it and is kept, by
+// a run or by RunWorkflow. It is called after the workflow's lock is let go, one time for each step, in their order.
+func (r *WorkflowRunner) OnMoved(kind WorkflowKind, moved MovedFunc) {
+	key := kindKey(kind.Definition().Name, int64(kind.Definition().Version))
+	k := r.kinds[key]
+	k.moved = append(k.moved, moved)
 	r.kinds[key] = k
 }
 
@@ -618,24 +644,42 @@ func (r *WorkflowRunner) kindOf(row *workflowdb.Workflow) (runnerKind, error) {
 
 var errKindNotAdded = errors.New("which is not added to the runner")
 
-// stepRow steps a workflow by its machine, once more if another step moved it first. It is the workflow's row, the
-// error of each event the step deleted, and the error that stopped it.
+// stepRow steps a workflow by its machine, once more if another step moved it first, and then tells its kind's
+// OnMoved funcs of each step that moved it. It is the workflow's row, the error of each event the step deleted, and
+// the error that stopped it.
 func (r *WorkflowRunner) stepRow(ctx context.Context, id string, now int64) (row *workflowdb.Workflow, dropped []error, err error) {
+	var moved []WorkflowMoved
+	var read *workflowdb.Workflow
+	defer func() { r.tellMoved(ctx, read, moved) }() // after the unlock, which is deferred after it
 	defer r.lock(id)()
 	for range 2 {
 		if row, err = r.db.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: id}); err != nil {
 			return nil, dropped, err
 		}
+		read = row
 		k, err := r.kindOf(row)
 		if err != nil {
 			return row, dropped, err
 		}
-		more, err := k.kind.Step(ctx, r.db, row, now, r.RecordsKept)
+		kept, more, err := k.kind.Step(ctx, r.db, row, now, r.RecordsKept)
+		moved = append(moved, kept...)
 		if dropped = append(dropped, more...); !errors.Is(err, ErrWorkflowMoved) {
 			return row, dropped, err
 		}
 	}
 	return row, dropped, ErrWorkflowMoved
+}
+
+// tellMoved tells the OnMoved funcs of a workflow's kind of each step that moved it
+func (r *WorkflowRunner) tellMoved(ctx context.Context, row *workflowdb.Workflow, moved []WorkflowMoved) {
+	if row == nil {
+		return
+	}
+	for _, step := range moved {
+		for _, f := range r.kinds[kindKey(row.Kind, row.Version)].moved {
+			f(ctx, step)
+		}
+	}
 }
 
 // step steps a workflow as stepRow does, and is the error of each event it deleted with the error that stopped it

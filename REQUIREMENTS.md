@@ -133,6 +133,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
     is made again when its data is wiped.
 - A staging deploy wipes every DB and its backups if one DB cannot be migrated and prepared, or has a schema different
   from a new DB's (for example, after a migration's `CHECK` was edited). Otherwise it keeps them.
+- A staging server starts with an empty workflow DB. Each site workflow starts again in the state of its site, and the
+  sync of each connector that is on starts again, and the alarms of each identity start again at their next check.
 
 #### Production deploy (Fly.io)
 
@@ -183,6 +185,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - or too many sign in attempts.
 - Inputs are invalid only from a failed sign in to the next send.
 - Inputs have no placeholders.
+- The sign in reads only the first 1024 bytes of its body. A longer body is a failed sign in.
 
 #### Passkeys
 
@@ -1011,6 +1014,7 @@ change them.
     address or log.
   - The page removes the ID from its address. Opened again (later, or on another site), it says they were shown and
     links to the recover page.
+  - The page reads only the first 1024 bytes of its form. If the form is longer, the page says they were shown.
 
 #### Admin sign in step
 
@@ -1232,7 +1236,9 @@ change them.
 #### Glucose graph
 
 - Glucose, carbs and insulin on one grid, in a panel titled **Glucose and treatments**. Range buttons, after a clock
-  icon: 6 hours (default), 24 hours, 48 hours, a week.
+  icon: 6 hours (default), 24 hours, 48 hours, 72 hours.
+- `?hours=` sets the hours. More than 72 is 72: a week was slow to read and too much to see.
+  - `GET /data/clean_glucose?hours=` has the same limit.
 - Axis always 0 to 16 mmol/L (288 mg/dL), marked each quarter. A reading above 16 shows past the top, with no stretch;
   its tooltip gives the real value.
 - Drawn:
@@ -2055,7 +2061,8 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - A note says that AAPS, Trio, Loop and xDrip+ upload from the phone with no connector. Its link, **Add the phone as a
   device**, opens Users & Devices.
 - Each of the Nightscout, Dexcom Share and FreeStyle Libre connectors says what it needs before it is turned on:
-  - Nightscout: the site's address, and its API secret or a token that can read it.
+  - Nightscout: the site's address, and its API secret or a token that can read it. Nighttroop swaps an API secret or
+    an admin's token for a token that can only read (see [Nightscout connector](#nightscout-connector)).
   - Dexcom Share: the username and password of the account that wears the sensor, with Share on and one follower.
   - FreeStyle Libre: the email and password of a LibreLinkUp account that the person with the sensor invited.
 - Each connector has a badge beside its title that says its state:
@@ -2205,6 +2212,18 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 #### Nightscout connector
 
 - Copies the newest readings, treatments and device statuses.
+- Keeps no credential that can do more than read. The first sync of a new client (after a save or a restart) swaps the
+  API secret, or a token that can do more than read, for a token that can only read:
+  - The token is of the Nightscout subject `nighttroop` with only Nightscout's role `readable`. If there is no such
+    subject, the sync adds it, as Nightscout lets the API secret or an admin's token do.
+  - Nightscout gives the token of a subject only in its list of subjects, so the sync reads the list after it adds one.
+  - The token is used only if Nightscout gives it a JWT that can only read.
+  - The connector keeps the token in place of the credential, and syncs with it.
+  - A token that only reads, or one that cannot add subjects (as a careportal token), is kept as it is.
+  - If the swap fails, the credential is kept and the sync goes on with it, with a warning in the log. A credential
+    saved since the sync started is not replaced.
+  - Nightscout reads the API secret as its SHA1 in the `api-secret` header, and gives it no JWT. Thus an API secret
+    syncs only after it is swapped.
 - Syncs a working connector (on, and its last sync worked) more often while its next entry is due:
   - the next entry is due 5 minutes after Nightscout's entries last changed;
   - from 15 seconds before it is due to 90 seconds after, it syncs at most every 10 seconds, until it gets a new entry;
@@ -2306,7 +2325,21 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
   - The low device battery alarm with no device says to choose a device.
   - Another identity's settings page does not have this.
 - An active alarm shows live in a banner below the header on all pages, and can be snoozed.
-- A snoozed alarm's row in the banner is quiet: white, with a bell-off icon and the alarm's name, as "Urgent high".
+- The banner is in the page's column, with the same width and margins as the page.
+- An alerting alarm is a card with the `alert` role. It shows:
+  - "Urgent alarm" or "Alarm", over the alarm's name, as "Urgent high".
+  - What set it off, from the identity's settings, in the settings' units. Example: "Glucose under 3.0 mmol/L for
+    15 min".
+  - When it started, as "since 14:05".
+- An urgent alarm card is red, and its colour flashes each second. Another alarm card is amber, and flashes slower.
+  - Its bell icon rings. If the device asks for less motion, the card and the bell do not move.
+- An alerting alarm has a **Snooze** button for each length: 15 min, 30 min, 1 h and 2 h.
+  - An urgent alarm has no 2 h button. The API refuses a snooze of an urgent alarm over 1 hour.
+  - The API refuses a length that is not one of these, with 400.
+  - `POST /data/alarms/{id}/snooze` with `minutes` snoozes it. `DELETE /data/alarms/{id}` snoozes it for 30 minutes.
+  - Each alarm of `GET /data/alarms` has `active_since`, `threshold` and `minutes`.
+- A snoozed alarm's row in the banner is quiet: white, with a bell-off icon, the alarm's name, as "Urgent high", and
+  what set it off.
 - A badge in the row says when the snooze ends, as "Snoozed until 14:35": in the settings' timezone and time format,
   with no seconds.
 - On a phone, the snoozed row fits the window.
@@ -2315,7 +2348,7 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - Impossible settings are refused (for example a high below the low).
 - On a phone, a glucose box shows the number keys with a decimal point, and a minutes box shows the number keys.
 - The alarms page says that every alarm is off until it is turned on, and that an alarm that goes off shows in a
-  banner at the top of every page, where it can be snoozed for 30 minutes.
+  banner at the top of every page, where it can be snoozed for 15 minutes to 2 hours.
 
 #### Alarm transitions
 
@@ -2361,7 +2394,8 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
     - An ack does not snooze an alarm that is `inactive`, `quiet` or `snoozed`. If no alarm is `alerting`, the ack
       snoozes nothing, and writes no transition and no event.
     - Thus an alarm that starts after the ack notifies. Example: an urgent low after an ack of a high.
-  - The `alarm_snoozed` event of Logs & Events does not change.
+  - The `alarm_snoozed` event of Logs & Events does not change. Each snooze writes one event, with only the alarms
+    that it snoozed. Thus an ack of an alarm that stopped alerting before the snooze does not write that alarm.
   - A site has at most 2000 snoozes of an alarm in 24 hours. If a snooze goes over that, the API returns 429, and
     writes no transition and no event. The workflow DB is not in the size limit of a site, so a client that sends
     acks without end cannot fill it.
@@ -4149,6 +4183,7 @@ device statuses harder:
   - Wrong passwords, passkeys or backup keys from one IP use only that IP's attempts.
   - An attempt that one limit refuses uses none of the other.
   - Refused: "Too many sign in attempts. Wait a minute, then try again."
+- A sign in reads only the first 1024 bytes of its body. A longer body is a failed sign in, and uses no attempt.
 - A disabled identity cannot sign in.
 - Same status and message as a wrong password or secret, and a password check all the same:
   - A site or control sign in with a name that does not exist.

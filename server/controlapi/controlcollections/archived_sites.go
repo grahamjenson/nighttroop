@@ -2,7 +2,6 @@ package controlcollections
 
 import (
 	"context"
-	"time"
 
 	"github.com/a-h/templ"
 	"nighttroop.t1d.nz/data/sql/controldb"
@@ -56,11 +55,9 @@ func (s *ArchivedSitesCollection) UpdateRow(ctx context.Context, controlContext 
 	case !config.Status.S3Working && !utils.FileExists(sitedb.GetBackupPath(oldModel.ID, config)):
 		return nil, apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.control.hydrate_needs_s3"))
 	}
-	started := time.Now()
 	if err := controlContext.ControlDB.MoveSite(ctx, oldModel.ID, "restore", controlContext.IdentityModel.Name); err != nil {
 		return nil, err
 	}
-	controlContext.ControlDB.Logs.SiteHydratedEvent(ctx, oldModel.ID, controlContext.IdentityModel.Name, started)
 	return s.GetRow(ctx, oldModel.ID, controlContext)
 }
 

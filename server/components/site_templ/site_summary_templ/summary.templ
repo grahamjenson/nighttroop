@@ -16,6 +16,7 @@ import (
 	"nighttroop.t1d.nz/server/components/ui/button"
 	"nighttroop.t1d.nz/server/components/ui/icon"
 	"nighttroop.t1d.nz/server/components/ui/table"
+	"nighttroop.t1d.nz/utils/apiutils/apiquery"
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/glucose"
 	"nighttroop.t1d.nz/utils/httputils"
@@ -121,11 +122,11 @@ func orDash(v *string) string {
 	return *v
 }
 
-// ranges are the time ranges the summary offers, up to the week it is capped at, with the messages of their names
+// ranges are the time ranges the summary offers, up to the 72 hours it is capped at, with the messages of their names
 var ranges = []struct {
 	Hours int64
 	Label string
-}{{6, "site.summary.ranges.six_hours"}, {24, "site.summary.ranges.one_day"}, {48, "site.summary.ranges.two_days"}, {7 * 24, "site.summary.ranges.week"}}
+}{{6, "site.summary.ranges.six_hours"}, {24, "site.summary.ranges.one_day"}, {48, "site.summary.ranges.two_days"}, {apiquery.MaxQueryHours, "site.summary.ranges.three_days"}}
 
 // rangeNames are the messages of the latest glucose's range, as display.GlucoseRange names it, when it is out of range
 var rangeNames = map[string]string{"Low": "site.summary.glucose.low", "High": "site.summary.glucose.high"}

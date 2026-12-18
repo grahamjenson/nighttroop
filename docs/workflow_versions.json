@@ -1,0 +1,214 @@
+{
+  "alarming": {
+    "1": {
+      "states": [
+        "alarming",
+        "alert",
+        "any_alerting",
+        "any_snoozed",
+        "check",
+        "over",
+        "snooze",
+        "snoozing",
+        "starting"
+      ],
+      "waits": [
+        "alarming check",
+        "alarming snooze",
+        "snoozing check",
+        "snoozing snooze",
+        "starting check",
+        "starting snooze"
+      ],
+      "effects": [
+        "push"
+      ],
+      "context": {
+        "alerting": "array",
+        "alerting[]": "string",
+        "last": "object",
+        "last.active": "array",
+        "last.active[]": "string",
+        "last.held": "bool",
+        "last.no_phone": "bool",
+        "last.on": "array",
+        "last.on[]": "string",
+        "last.rules": "map",
+        "last.rules{}": "string",
+        "last.silent": "bool",
+        "last.vars": "map",
+        "last.vars{}": "map",
+        "last.vars{}{}": "any",
+        "last.wake_urgent": "bool",
+        "machines": "object",
+        "machines.alarms": "map",
+        "machines.alarms{}": "object",
+        "machines.alarms{}.active_since": "number",
+        "machines.alarms{}.notified_at": "number",
+        "machines.alarms{}.since": "number",
+        "machines.alarms{}.state": "string",
+        "machines.snoozes": "map",
+        "machines.snoozes{}": "object",
+        "machines.snoozes{}.since": "number",
+        "machines.snoozes{}.state": "string",
+        "machines.snoozes{}.until": "number",
+        "moved": "array",
+        "moved[]": "object",
+        "moved[].at": "number",
+        "moved[].from": "string",
+        "moved[].no_phone": "bool",
+        "moved[].push": "string",
+        "moved[].reason": "string",
+        "moved[].rule": "string",
+        "moved[].snooze": "bool",
+        "moved[].to": "string",
+        "moved[].type": "string",
+        "moved[].until": "number",
+        "moved[].vars": "map",
+        "moved[].vars{}": "any",
+        "notify": "object",
+        "notify.alarms": "array",
+        "notify.alarms[]": "object",
+        "notify.alarms[].from": "string",
+        "notify.alarms[].snoozed_until": "number",
+        "notify.alarms[].state": "string",
+        "notify.alarms[].type": "string",
+        "notify.alerting": "array",
+        "notify.alerting[]": "string",
+        "notify.notifications": "array",
+        "notify.notifications[]": "object",
+        "notify.notifications[].At": "number",
+        "notify.notifications[].Kind": "string",
+        "notify.notifications[].Type": "string",
+        "notify.was_alerting": "array",
+        "notify.was_alerting[]": "string",
+        "periods": "array",
+        "periods[]": "object",
+        "periods[].ended_at": "number",
+        "periods[].ended_by": "string",
+        "periods[].reason": "string",
+        "periods[].repeats": "number",
+        "periods[].snooze": "bool",
+        "periods[].started_at": "number",
+        "periods[].state": "string",
+        "periods[].type": "string",
+        "periods[].until": "number",
+        "periods[].vars": "map",
+        "periods[].vars{}": "any",
+        "pushes": "array",
+        "pushes[]": "object",
+        "pushes[].active_since": "number",
+        "pushes[].at": "number",
+        "pushes[].kind": "string",
+        "pushes[].type": "string"
+      }
+    }
+  },
+  "backfill": {
+    "1": {
+      "states": [
+        "backfill",
+        "backfilling",
+        "done",
+        "failed"
+      ],
+      "waits": [
+        "backfilling backfill_failed",
+        "backfilling backfilled"
+      ],
+      "effects": [
+        "backfill"
+      ],
+      "context": {
+        "From": "number",
+        "RecentFrom": "number",
+        "RecentTo": "number",
+        "To": "number"
+      }
+    }
+  },
+  "connector_sync": {
+    "1": {
+      "states": [
+        "backing_off",
+        "removed",
+        "saved",
+        "schedule",
+        "sync",
+        "syncing",
+        "turned_off",
+        "waiting"
+      ],
+      "waits": [
+        "backing_off removed",
+        "backing_off saved",
+        "syncing removed",
+        "syncing saved",
+        "syncing sync_failed",
+        "syncing synced",
+        "turned_off removed",
+        "turned_off saved",
+        "waiting entry_due",
+        "waiting removed",
+        "waiting saved"
+      ],
+      "effects": [
+        "sync"
+      ],
+      "context": {
+        "interval": "number",
+        "last_at": "number",
+        "next_at": "number",
+        "synced": "bool",
+        "syncs": "number"
+      }
+    }
+  },
+  "site": {
+    "1": {
+      "states": [
+        "archive",
+        "archive_failed",
+        "archived",
+        "archiving",
+        "delete",
+        "deleted",
+        "deleting",
+        "disable",
+        "disabled",
+        "enable",
+        "live",
+        "restore",
+        "restored",
+        "restoring",
+        "starting"
+      ],
+      "waits": [
+        "archived restore",
+        "archiving archive_failed",
+        "archiving archived",
+        "deleting deleted",
+        "disabled archive",
+        "disabled enable",
+        "disabled unused",
+        "live archive",
+        "live disable",
+        "live unused",
+        "restoring restore_failed",
+        "restoring restored"
+      ],
+      "effects": [
+        "archive",
+        "delete",
+        "disable",
+        "enable",
+        "restore"
+      ],
+      "context": {
+        "by": "string",
+        "since": "number",
+        "state": "string"
+      }
+    }
+  }
+}

@@ -125,8 +125,12 @@ func (r *RateLimiters) getOrCreateScaledLimiter(limiters *lru.Cache[string, *rat
 	key = hex.EncodeToString(sum[:])
 	limiter, exists := limiters.Get(key)
 	if !exists {
-		limiter = r.rate(name).scaled(scale).limiter()
-		limiters.Add(key, limiter)
+		// Many requests can first use a key at the same time: only the first adds its limiter, and the others use it, as
+		// each limiter made and replaced would let its request spend a full burst
+		made := r.rate(name).scaled(scale).limiter()
+		if limiter, exists, _ = limiters.PeekOrAdd(key, made); !exists {
+			limiter = made
+		}
 	}
 	return limiter
 }

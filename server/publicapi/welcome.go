@@ -48,6 +48,8 @@ func GETWelcomeHandler() http.HandlerFunc {
 // is what shows them; ones already shown or not asked for in time say the backup key recovers the site
 func POSTWelcomeHandler(config *config.ServerConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// It needs no sign in, so it reads only the first 1024 bytes of its form, as the recover forms do: an ID is far less
+		r.Body = http.MaxBytesReader(w, r.Body, 1024)
 		id := r.FormValue("id")
 		found, ok := welcomes.Peek(id)
 		var err error

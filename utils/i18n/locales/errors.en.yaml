@@ -17,6 +17,7 @@ errors:
     push_credential: "Missing required field name (at most 64 characters) and secret"
   data:
     review_reason: "reason must be one this record can have"
+    snooze_minutes: "minutes must be 15, 30, 60 or 120, and at most 60 for an urgent alarm"
     out_of_range: "{{.Field}} must be from {{.Min}} to {{.Max}}{{if .Units}} {{.Units}}{{end}}"
     more_than: "{{.Field}} must be more than {{.Min}} and at most {{.Max}}{{if .Units}} {{.Units}}{{end}}"
     too_long: "{{.Field}} must be at most {{.Max}} characters"

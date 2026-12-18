@@ -26,8 +26,8 @@ const DefaultQueryLimit = 50
 // MaxSearchLength is the longest text a search looks for
 const MaxSearchLength = 64
 
-// MaxQueryHours is a week, the furthest back a summary goes
-const MaxQueryHours = 7 * 24
+// MaxQueryHours is 72 hours, the furthest back a summary goes. A week was slow to read and too much to see
+const MaxQueryHours = 72
 
 type Query struct {
 	Limit int64 `json:"limit,omitempty"`

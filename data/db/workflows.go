@@ -11,8 +11,8 @@ import (
 
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
-	"nighttroop.t1d.nz/utils"
 	nterrors "nighttroop.t1d.nz/utils/errors"
+	"nighttroop.t1d.nz/utils/security"
 	"nighttroop.t1d.nz/utils/workflow"
 )
 
@@ -66,6 +66,12 @@ func StartWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Ma
 	return id, err
 }
 
+// WorkflowID is the ID of a new workflow of a kind: the kind, "_" and 8 secure random letters and digits, as
+// alarming_Xq3vT9aB, so an ID says what it is, and is not used again when the workflow DB is made again, empty
+func WorkflowID(kind string) string {
+	return kind + "_" + security.SecureRandomString(8, security.API_KEY_CHAR_SET)
+}
+
 // startWorkflow starts a workflow in a transaction, as StartWorkflow does
 func startWorkflow[C any](ctx context.Context, q *workflowdb.Queries, m *workflow.Machine[C], of WorkflowOf, c C, at int64) (string, error) {
 	if of.SiteID == "" { // the schema takes a workflow of the server, not of a site, but none is started yet
@@ -79,7 +85,7 @@ func startWorkflow[C any](ctx context.Context, q *workflowdb.Queries, m *workflo
 	if err != nil {
 		return "", err
 	}
-	id := utils.NextID()
+	id := WorkflowID(m.Definition.Name)
 	err = q.CreateWorkflow(ctx, workflowdb.CreateWorkflowParams{ID: id, Kind: m.Definition.Name, Version: int64(m.Definition.Version),
 		SiteID: of.SiteID, IdentityID: of.IdentityID, Subject: of.Subject, State: s.State, ContextJson: string(contextJSON),
 		Seq: s.Seq, EnteredAt: s.EnteredAt, WakeAt: s.WakeAt, StartedAt: at, UpdatedAt: at, EndedAt: endedAt(m, s, at)})
@@ -160,30 +166,31 @@ func StepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Mac
 	if err != nil {
 		return 0, err
 	}
-	moved, dropped, err := stepWorkflow(ctx, db, m, row, now, nil)
-	return moved, errors.Join(append(dropped, err)...)
+	kept, dropped, err := stepWorkflow(ctx, db, m, row, now, nil)
+	return len(kept), errors.Join(append(dropped, err)...)
 }
 
-// stepWorkflow is StepWorkflow of a workflow's row as it was just read, with the error of each event it deleted apart
-// from the error that stopped it. After each step that moved it, it deletes the oldest records it has more of than
-// kept says its site keeps (trimRecords).
-func stepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], row *workflowdb.Workflow, now int64, kept RecordsKept) (moved int, dropped []error, err error) {
+// stepWorkflow is StepWorkflow of a workflow's row as it was just read: it is the record of each step that moved it and
+// was kept, even when an error stopped it after, and the error of each event it deleted apart from the error that
+// stopped it. After each step that moved it, it deletes the oldest records it has more of than kept says its site
+// keeps (trimRecords).
+func stepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], row *workflowdb.Workflow, now int64, kept RecordsKept) (moved []WorkflowMoved, dropped []error, err error) {
 	id := row.ID
 	if row.EndedAt != nil {
-		return 0, nil, nil
+		return nil, nil, nil
 	}
 	if row.Kind != m.Definition.Name || row.Version != int64(m.Definition.Version) {
-		return 0, nil, fmt.Errorf("workflow %s is %s version %d, not %s version %d", id, row.Kind, row.Version, m.Definition.Name, m.Definition.Version)
+		return nil, nil, fmt.Errorf("workflow %s is %s version %d, not %s version %d", id, row.Kind, row.Version, m.Definition.Name, m.Definition.Version)
 	} else if m.Definition.States[row.State] == nil {
-		return 0, nil, fmt.Errorf("workflow %s is in state %s, which %s version %d does not have", id, row.State, row.Kind, row.Version)
+		return nil, nil, fmt.Errorf("workflow %s is in state %s, which %s version %d does not have", id, row.State, row.Kind, row.Version)
 	}
 	s := workflow.Snapshot[C]{State: row.State, Seq: row.Seq, EnteredAt: row.EnteredAt, WakeAt: row.WakeAt}
 	if err := json.Unmarshal([]byte(row.ContextJson), &s.Context); err != nil {
-		return 0, nil, err
+		return nil, nil, err
 	}
 	events, err := db.Queries.WorkflowEvents(ctx, workflowdb.WorkflowEventsParams{WorkflowID: id, Limit: MaxWorkflowEvents})
 	if err != nil {
-		return 0, nil, err
+		return nil, nil, err
 	}
 	step := func(in workflow.Input, event *workflowdb.WorkflowEvent) error {
 		next, rec, err := m.Step(s, in)
@@ -203,7 +210,9 @@ func stepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Mac
 			return err
 		}
 		if len(rec.Moves) > 0 {
-			moved++
+			contextJSON, _ := json.Marshal(next.Context) // commitStep kept it, so it is JSON
+			moved = append(moved, WorkflowMoved{ID: id, Of: WorkflowOf{SiteID: row.SiteID, IdentityID: row.IdentityID, Subject: row.Subject},
+				Record: rec, Context: contextJSON})
 			trimRecords(ctx, db, row, next.Seq, kept)
 		}
 		s = next
