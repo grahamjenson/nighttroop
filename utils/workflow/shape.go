@@ -11,12 +11,15 @@ import (
 )
 
 // Shape is what the open workflows of a version keep in the workflow DB, which the machine of the version must still
-// read: the state each is in, the events that wait for a state, the effects not sent, and the context. A change to a
-// version that removes one strands the workflows that have it, so it is a new version (README, Versions).
+// read: the state each is in, the events that wait for a state, the time its wait ends, the effects not sent, and the
+// context. A change to a version that removes one strands the workflows that have it, so it is a new version (README,
+// Versions).
 type Shape struct {
 	States []string `json:"states"`
 	// Waits are each event a state waits for, as "state event": an event kept for a workflow in the state
-	Waits   []string `json:"waits"`
+	Waits []string `json:"waits"`
+	// Timed are the states that wait for a time (after or until): a workflow in one keeps the time its wait ends
+	Timed   []string `json:"timed"`
 	Effects []string `json:"effects"`
 	// Context is the JSON type of each field of the context, by its path, as "machines[].state"
 	Context map[string]string `json:"context"`
@@ -26,13 +29,17 @@ type Shape struct {
 func (m *Machine[C]) Shape() Shape {
 	d := m.Definition
 	s := Shape{States: slices.Sorted(maps.Keys(d.States)), Effects: slices.Sorted(maps.Keys(d.Effects)), Waits: []string{},
-		Context: map[string]string{}}
+		Timed: []string{}, Context: map[string]string{}}
 	for name, state := range d.States {
+		if state.Then != "" {
+			s.Timed = append(s.Timed, name)
+		}
 		for event := range state.On {
 			s.Waits = append(s.Waits, name+" "+event)
 		}
 	}
 	slices.Sort(s.Waits)
+	slices.Sort(s.Timed)
 	contextShape(reflect.TypeFor[C](), "", s.Context, map[reflect.Type]bool{})
 	return s
 }
@@ -42,7 +49,7 @@ func (m *Machine[C]) Shape() Shape {
 func (s Shape) Missing(now Shape) []string {
 	var missing []string
 	for kind, names := range map[string][2][]string{"state": {s.States, now.States}, "wait": {s.Waits, now.Waits},
-		"effect": {s.Effects, now.Effects}} {
+		"timed wait": {s.Timed, now.Timed}, "effect": {s.Effects, now.Effects}} {
 		for _, name := range names[0] {
 			if !slices.Contains(names[1], name) {
 				missing = append(missing, fmt.Sprintf("%s %q is removed", kind, name))
@@ -65,13 +72,17 @@ func (s Shape) Union(now Shape) Shape {
 	u := Shape{Context: maps.Clone(s.Context)}
 	u.States = union(s.States, now.States)
 	u.Waits = union(s.Waits, now.Waits)
+	u.Timed = union(s.Timed, now.Timed)
 	u.Effects = union(s.Effects, now.Effects)
 	maps.Copy(u.Context, now.Context)
 	return u
 }
 
+// union is each name of a and of b, sorted, and an empty list, not none, if there is no name, as JSON writes it
 func union(a, b []string) []string {
-	return slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(a), b...))))
+	u := append(append([]string{}, a...), b...)
+	slices.Sort(u)
+	return slices.Compact(u)
 }
 
 var (

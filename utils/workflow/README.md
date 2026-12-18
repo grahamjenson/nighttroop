@@ -135,13 +135,14 @@ Give a workflow a new `version` only if the change strands what an open workflow
 | Change a task, an outcome, a `next`, a wait time, or the tries of an effect | No. The next step of an open workflow uses the change. |
 | Remove or rename a state | Yes. A workflow in that state cannot step. |
 | Remove an event from the `on` of a state | Yes. A kept event of a workflow in that state fails, and the runner deletes it. |
+| Remove the `after` or `until` of a state, or make a wait state a task state or an end state | Yes. A workflow in that state keeps the time of its wait. It is due at each run, and the time does not move it. |
 | Remove or rename an effect | Yes. An effect that is not sent has no sender. It waits for one, and is late after 1 hour. |
 | Remove or rename a context field, or change its JSON type | Yes, if the Go still needs the value. The workflow loses the value, or its context does not load. |
 | Change the payload of an event or of an effect | Yes, if the new Go cannot read a kept event or effect. `go generate` does not check this. |
 
 `go generate` keeps the shape of each version in
 [docs/workflow_versions.json](../../docs/workflow_versions.json): its states, the events that each state waits for
-(`waits`), its effects, and the JSON type of each context field. It adds what a change adds. If a change removes a
+(`waits`), the states that wait for a time (`timed`), its effects, and the JSON type of each context field. It adds what a change adds. If a change removes a
 thing that the file has for the same version, `go generate` fails. Thus CI fails. Then do one of these:
 
 - Give the workflow a new version. Add the old version to the runner until its workflows end.
