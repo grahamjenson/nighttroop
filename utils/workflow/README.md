@@ -281,6 +281,8 @@ counts of the last run, and `GET /ready` shows them.
 - **Warning:** Make each sender safe to call again, because the runner can send an effect two times. Give the
   receiver the effect's key, or read first if the effect is still necessary, as an alarm's push reads its alarm.
 - If the run stops during a send, the runner does not count the try. If the send was done, the runner keeps it.
+- If a workflow is deleted during the send of its effects, as with its site, the runner sends no more of them. This
+  is not an error of `Run`.
 
 ### An effect that fails
 
