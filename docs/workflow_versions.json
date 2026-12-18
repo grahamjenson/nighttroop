@@ -156,6 +156,7 @@
       ],
       "timed": [
         "backing_off",
+        "turned_off",
         "waiting"
       ],
       "effects": [
