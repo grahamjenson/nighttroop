@@ -133,8 +133,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
     is made again when its data is wiped.
 - A staging deploy wipes every DB and its backups if one DB cannot be migrated and prepared, or has a schema different
   from a new DB's (for example, after a migration's `CHECK` was edited). Otherwise it keeps them.
-- A staging server starts with an empty workflow DB. Each site workflow starts again in the state of its site, and the
-  sync of each connector that is on starts again, and the alarms of each identity start again at their next check.
+- A staging server starts with an empty workflow DB. The next change of each site starts from the state of its row,
+  the sync of each connector that is on starts again, and the alarms of each identity start again at their next check.
 
 #### Production deploy (Fly.io)
 

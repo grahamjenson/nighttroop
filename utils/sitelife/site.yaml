@@ -1,11 +1,12 @@
 name: site
 version: 1
 description: >
-  The life of a site, from its first move until it is deleted. A control admin disables a live site, makes a disabled
-  site live again, archives a disabled site, and restores an archived site. The site's admin deletes their live site,
-  which archives it. A site that was never used is deleted. The state of the site in the control DB (sites.state) is
-  what each query reads, so the workflow's effects write it.
-start: starting
+  One change of a site's state, from the request until it is done. A control admin disables a live site, makes a
+  disabled site live again, archives a disabled site, and restores an archived site. The site's admin deletes their
+  live site, which archives it. A site that was never used is deleted. The state of the site in the control DB
+  (sites.state) is what each query reads, so the workflow's effects write it, and a site has an open workflow only
+  while a change is not done.
+start: asked
 events:
   disable:
     label: A control admin disables the site
@@ -60,86 +61,74 @@ effects:
     description: Mark the site deleted, and delete its identities, its push credentials and its DB files
     sent: deleted
 states:
-  starting:
-    description: The workflow starts at the first move of a site. The site is in the state of its row in the control DB
-    question: Which state is the site in?
-    task: starting
-    next:
-      live: live
-      disabled: disabled
-      archived: archived
-  live:
-    description: The site is served
+  asked:
+    description: The workflow starts with the state of the site's row. Wait for the change that started it
     on:
       disable: disable
+      enable: enable
       archive: archive
+      restore: restore
       unused: delete
   disable:
     description: Stop serving the site. Its DB stays here
+    question: Is the site live?
     task: disable
     effects: [disable]
     next:
-      disabled: disabled
-  disabled:
-    description: The site is not served, and its DB is here
-    on:
-      enable: enable
-      archive: archive
-      unused: delete
+      "yes": done
+      "no": refused
   enable:
     description: Serve the site again
+    question: Is the site disabled?
     task: enable
     effects: [enable]
     next:
-      enabled: live
+      "yes": done
+      "no": refused
   archive:
     description: Archive the site
+    question: Is the site live or disabled?
     task: archive
     effects: [archive]
     next:
-      archiving: archiving
+      "yes": archiving
+      "no": refused
   archiving:
     description: Wait for the archive
     on:
-      archived: archived
-      archive_failed: archive_failed
-  archive_failed:
-    description: The archive failed, so the site stays as it was, with its DB here
-    question: Was the site live before the archive?
-    task: archive_failed
-    next:
-      "yes": live
-      "no": disabled
-  archived:
-    description: The site is not served. Its DB is in S3 and in the backup folder, and not here
-    on:
-      restore: restore
+      archived: done
+      archive_failed: failed
   restore:
     description: Restore the site
+    question: Is the site archived?
     task: restore
     effects: [restore]
     next:
-      restoring: restoring
+      "yes": restoring
+      "no": refused
   restoring:
     description: Wait for the restore
     on:
-      restored: restored
-      restore_failed: archived
-  restored:
-    description: The site's DB is here again, and the site is served
-    task: restored
-    next:
-      live: live
+      restored: done
+      restore_failed: failed
   delete:
     description: Delete the site
+    question: Is the site live or disabled?
     task: delete
     effects: [delete]
     next:
-      deleting: deleting
+      "yes": deleting
+      "no": refused
   deleting:
     description: Wait for the delete
     on:
-      deleted: deleted
-  deleted:
-    description: The site is deleted. Its ID is not used again
+      deleted: done
+  done:
+    description: The change is done, and the site's row is in its new state
+    end: true
+  failed:
+    description: The archive or the restore failed, so the site stays as it was
+    end: true
+  refused:
+    description: The site's state has no such change, so nothing was written
     end: true

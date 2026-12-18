@@ -10,117 +10,108 @@ In each table, a link opens the Go that runs: the task of a state, the timer of 
 
 | Workflow | YAML | What it is |
 | --- | --- | --- |
-| [site](#site) | [site.yaml](../utils/sitelife/site.yaml) | The life of a site, from its first move until it is deleted. |
+| [site](#site) | [site.yaml](../utils/sitelife/site.yaml) | One change of a site's state, from the request until it is done. |
 | [backfill](#backfill) | [backfill.yaml](../utils/backfilling/backfill.yaml) | One backfill of a site's connector: it fetches the connector's records from before the site's oldest reading, and the last days again. |
 | [connector_sync](#connector_sync) | [connector_sync.yaml](../utils/syncing/connector_sync.yaml) | The syncs of a site's connector, as Dexcom or Nightscout. |
 | [alarming](#alarming) | [alarming.yaml](../utils/alarms/alarming/alarming.yaml) | The alarms of one identity, from when an alarm becomes active or is snoozed, until no alarm is active and no alarm is snoozed. |
 
 ## site
 
-[utils/sitelife/site.yaml](../utils/sitelife/site.yaml), version 1. The life of a site, from its first move until it is deleted. A control admin disables a live site, makes a disabled site live again, archives a disabled site, and restores an archived site. The site's admin deletes their live site, which archives it. A site that was never used is deleted. The state of the site in the control DB (sites.state) is what each query reads, so the workflow's effects write it.
+[utils/sitelife/site.yaml](../utils/sitelife/site.yaml), version 1. One change of a site's state, from the request until it is done. A control admin disables a live site, makes a disabled site live again, archives a disabled site, and restores an archived site. The site's admin deletes their live site, which archives it. A site that was never used is deleted. The state of the site in the control DB (sites.state) is what each query reads, so the workflow's effects write it, and a site has an open workflow only while a change is not done.
 
 ```mermaid
 flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
     classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
-    start((" ")) --> s_starting
-    s_starting{"Which state is the site in?"}:::task
-    s_starting -->|"archived"| s_archived
-    s_starting -->|"disabled"| s_disabled
-    s_starting -->|"live"| s_live
-    s_archived("archived"):::wait
-    s_archived -->|"A control admin restores the site"| s_restore
-    s_disabled("disabled"):::wait
-    s_disabled -->|"An admin archives the site"| s_archive
-    s_disabled -->|"A control admin enables the site"| s_enable
-    s_disabled -->|"The site was never used"| s_delete
-    s_live("live"):::wait
-    s_live -->|"An admin archives the site"| s_archive
-    s_live -->|"A control admin disables the site"| s_disable
-    s_live -->|"The site was never used"| s_delete
-    s_restore["`restore
-*sends restore*`"]:::task
-    s_restore --> s_restoring
-    s_archive["`archive
-*sends archive*`"]:::task
-    s_archive --> s_archiving
-    s_enable["`enable
-*sends enable*`"]:::task
-    s_enable --> s_live
-    s_delete["`delete
-*sends delete*`"]:::task
-    s_delete --> s_deleting
-    s_disable["`disable
-*sends disable*`"]:::task
-    s_disable --> s_disabled
-    s_restoring("restoring"):::wait
-    s_restoring -->|"The restore failed"| s_archived
-    s_restoring -->|"The restore is done"| s_restored
+    start((" ")) --> s_asked
+    s_asked("asked"):::wait
+    s_asked -->|"An admin archives the site"| s_archive
+    s_asked -->|"A control admin disables the site"| s_disable
+    s_asked -->|"A control admin enables the site"| s_enable
+    s_asked -->|"A control admin restores the site"| s_restore
+    s_asked -->|"The site was never used"| s_delete
+    s_archive{"`Is the site live or disabled?
+*sends archive*`"}:::task
+    s_archive -->|"no"| s_refused
+    s_archive -->|"yes"| s_archiving
+    s_disable{"`Is the site live?
+*sends disable*`"}:::task
+    s_disable -->|"no"| s_refused
+    s_disable -->|"yes"| s_done
+    s_enable{"`Is the site disabled?
+*sends enable*`"}:::task
+    s_enable -->|"no"| s_refused
+    s_enable -->|"yes"| s_done
+    s_restore{"`Is the site archived?
+*sends restore*`"}:::task
+    s_restore -->|"no"| s_refused
+    s_restore -->|"yes"| s_restoring
+    s_delete{"`Is the site live or disabled?
+*sends delete*`"}:::task
+    s_delete -->|"no"| s_refused
+    s_delete -->|"yes"| s_deleting
+    s_refused((("refused"))):::wait
     s_archiving("archiving"):::wait
-    s_archiving -->|"The archive failed"| s_archive_failed
-    s_archiving -->|"The archive is done"| s_archived
+    s_archiving -->|"The archive failed"| s_failed
+    s_archiving -->|"The archive is done"| s_done
+    s_done((("done"))):::wait
+    s_restoring("restoring"):::wait
+    s_restoring -->|"The restore failed"| s_failed
+    s_restoring -->|"The restore is done"| s_done
     s_deleting("deleting"):::wait
-    s_deleting -->|"The delete is done"| s_deleted
-    s_restored["restored"]:::task
-    s_restored --> s_live
-    s_archive_failed{"Was the site live before the archive?"}:::task
-    s_archive_failed -->|"no"| s_disabled
-    s_archive_failed -->|"yes"| s_live
-    s_deleted((("deleted"))):::wait
+    s_deleting -->|"The delete is done"| s_done
+    s_failed((("failed"))):::wait
 ```
 
 ### State changes
 
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
-| `starting` | Task `starting`: archived | `archived` | [sitelife/sitelife.go:43](../utils/sitelife/sitelife.go#L43) |
-| `starting` | Task `starting`: disabled | `disabled` | [sitelife/sitelife.go:43](../utils/sitelife/sitelife.go#L43) |
-| `starting` | Task `starting`: live | `live` | [sitelife/sitelife.go:43](../utils/sitelife/sitelife.go#L43) |
-| `archived` | `restore`: A control admin restores the site | `restore` | [controlcollections/archived_sites.go:58](../server/controlapi/controlcollections/archived_sites.go#L58) |
-| `disabled` | `archive`: An admin archives the site | `archive` | [controlcollections/sites.go:121](../server/controlapi/controlcollections/sites.go#L121), [sitecollections/site_delete.go:25](../server/siteapi/sitecollections/site_delete.go#L25) |
-| `disabled` | `enable`: A control admin enables the site | `enable` | [controlcollections/sites.go:104](../server/controlapi/controlcollections/sites.go#L104) |
-| `disabled` | `unused`: The site was never used | `delete` | [backup_sites/job.go:107](../background/backup_sites/job.go#L107) |
-| `live` | `archive`: An admin archives the site | `archive` | [controlcollections/sites.go:121](../server/controlapi/controlcollections/sites.go#L121), [sitecollections/site_delete.go:25](../server/siteapi/sitecollections/site_delete.go#L25) |
-| `live` | `disable`: A control admin disables the site | `disable` | [controlcollections/sites.go:95](../server/controlapi/controlcollections/sites.go#L95) |
-| `live` | `unused`: The site was never used | `delete` | [backup_sites/job.go:107](../background/backup_sites/job.go#L107) |
-| `restore` | Task `restore`: restoring | `restoring` | [sitelife/sitelife.go:53](../utils/sitelife/sitelife.go#L53) |
-| `archive` | Task `archive`: archiving | `archiving` | [sitelife/sitelife.go:53](../utils/sitelife/sitelife.go#L53) |
-| `enable` | Task `enable`: enabled | `live` | [sitelife/sitelife.go:53](../utils/sitelife/sitelife.go#L53) |
-| `delete` | Task `delete`: deleting | `deleting` | [sitelife/sitelife.go:53](../utils/sitelife/sitelife.go#L53) |
-| `disable` | Task `disable`: disabled | `disabled` | [sitelife/sitelife.go:53](../utils/sitelife/sitelife.go#L53) |
-| `restoring` | `restore_failed`: The restore failed | `archived` | The runner, after it sends effect `restore` ([db/site_workflow.go:59](../data/db/site_workflow.go#L59)) |
-| `restoring` | `restored`: The restore is done | `restored` | The runner, after it sends effect `restore` ([db/site_workflow.go:59](../data/db/site_workflow.go#L59)) |
-| `archiving` | `archive_failed`: The archive failed | `archive_failed` | The runner, after it sends effect `archive` ([db/site_workflow.go:50](../data/db/site_workflow.go#L50)) |
-| `archiving` | `archived`: The archive is done | `archived` | The runner, after it sends effect `archive` ([db/site_workflow.go:50](../data/db/site_workflow.go#L50)) |
-| `deleting` | `deleted`: The delete is done | `deleted` | The runner, after it sends effect `delete` ([db/site_workflow.go:66](../data/db/site_workflow.go#L66)) |
-| `restored` | Task `restored`: live | `live` | [sitelife/sitelife.go:63](../utils/sitelife/sitelife.go#L63) |
-| `archive_failed` | Task `archive_failed`: no | `disabled` | [sitelife/sitelife.go:69](../utils/sitelife/sitelife.go#L69) |
-| `archive_failed` | Task `archive_failed`: yes | `live` | [sitelife/sitelife.go:69](../utils/sitelife/sitelife.go#L69) |
+| `asked` | `archive`: An admin archives the site | `archive` | [controlcollections/sites.go:121](../server/controlapi/controlcollections/sites.go#L121), [sitecollections/site_delete.go:25](../server/siteapi/sitecollections/site_delete.go#L25) |
+| `asked` | `disable`: A control admin disables the site | `disable` | [controlcollections/sites.go:95](../server/controlapi/controlcollections/sites.go#L95) |
+| `asked` | `enable`: A control admin enables the site | `enable` | [controlcollections/sites.go:104](../server/controlapi/controlcollections/sites.go#L104) |
+| `asked` | `restore`: A control admin restores the site | `restore` | [controlcollections/archived_sites.go:58](../server/controlapi/controlcollections/archived_sites.go#L58) |
+| `asked` | `unused`: The site was never used | `delete` | [backup_sites/job.go:107](../background/backup_sites/job.go#L107) |
+| `archive` | Task `archive`: no | `refused` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
+| `archive` | Task `archive`: yes | `archiving` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
+| `disable` | Task `disable`: no | `refused` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
+| `disable` | Task `disable`: yes | `done` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
+| `enable` | Task `enable`: no | `refused` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
+| `enable` | Task `enable`: yes | `done` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
+| `restore` | Task `restore`: no | `refused` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
+| `restore` | Task `restore`: yes | `restoring` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
+| `delete` | Task `delete`: no | `refused` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
+| `delete` | Task `delete`: yes | `deleting` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
+| `archiving` | `archive_failed`: The archive failed | `failed` | The runner, after it sends effect `archive` ([db/site_workflow.go:51](../data/db/site_workflow.go#L51)) |
+| `archiving` | `archived`: The archive is done | `done` | The runner, after it sends effect `archive` ([db/site_workflow.go:51](../data/db/site_workflow.go#L51)) |
+| `restoring` | `restore_failed`: The restore failed | `failed` | The runner, after it sends effect `restore` ([db/site_workflow.go:60](../data/db/site_workflow.go#L60)) |
+| `restoring` | `restored`: The restore is done | `done` | The runner, after it sends effect `restore` ([db/site_workflow.go:60](../data/db/site_workflow.go#L60)) |
+| `deleting` | `deleted`: The delete is done | `done` | The runner, after it sends effect `delete` ([db/site_workflow.go:67](../data/db/site_workflow.go#L67)) |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
 | `archive` | A control admin archives the site, or the site's admin deletes it, {"by": who} | [controlcollections/sites.go:121](../server/controlapi/controlcollections/sites.go#L121), [sitecollections/site_delete.go:25](../server/siteapi/sitecollections/site_delete.go#L25) |
-| `archive_failed` | The archive failed, {"error": why} | The runner, after it sends effect `archive` ([db/site_workflow.go:50](../data/db/site_workflow.go#L50)) |
-| `archived` | The site's DB is in S3 and in the backup folder, and its DB here is deleted | The runner, after it sends effect `archive` ([db/site_workflow.go:50](../data/db/site_workflow.go#L50)) |
-| `deleted` | The site, its identities, its push credentials and its DB files were deleted | The runner, after it sends effect `delete` ([db/site_workflow.go:66](../data/db/site_workflow.go#L66)) |
+| `archive_failed` | The archive failed, {"error": why} | The runner, after it sends effect `archive` ([db/site_workflow.go:51](../data/db/site_workflow.go#L51)) |
+| `archived` | The site's DB is in S3 and in the backup folder, and its DB here is deleted | The runner, after it sends effect `archive` ([db/site_workflow.go:51](../data/db/site_workflow.go#L51)) |
+| `deleted` | The site, its identities, its push credentials and its DB files were deleted | The runner, after it sends effect `delete` ([db/site_workflow.go:67](../data/db/site_workflow.go#L67)) |
 | `disable` | A control admin disables the site, {"by": their name} | [controlcollections/sites.go:95](../server/controlapi/controlcollections/sites.go#L95) |
 | `enable` | A control admin makes the site live again, {"by": their name} | [controlcollections/sites.go:104](../server/controlapi/controlcollections/sites.go#L104) |
 | `restore` | A control admin restores the site, {"by": their name} | [controlcollections/archived_sites.go:58](../server/controlapi/controlcollections/archived_sites.go#L58) |
-| `restore_failed` | The restore failed, {"error": why} | The runner, after it sends effect `restore` ([db/site_workflow.go:59](../data/db/site_workflow.go#L59)) |
-| `restored` | The site's DB was restored, and the site is live | The runner, after it sends effect `restore` ([db/site_workflow.go:59](../data/db/site_workflow.go#L59)) |
+| `restore_failed` | The restore failed, {"error": why} | The runner, after it sends effect `restore` ([db/site_workflow.go:60](../data/db/site_workflow.go#L60)) |
+| `restored` | The site's DB was restored, and the site is live | The runner, after it sends effect `restore` ([db/site_workflow.go:60](../data/db/site_workflow.go#L60)) |
 | `unused` | The site was never written to, and was not seen for DELETE_AFTER_INACTIVITY_MINS | [backup_sites/job.go:107](../background/backup_sites/job.go#L107) |
 
 ### Effects
 
 | Effect | What it does | Tries | Sender |
 | --- | --- | --- | --- |
-| `archive` | Upload a copy of the site's DB to S3, keep the copy in the backup folder, mark the site archived and delete its DB here. A person waits for it, so it is tried one time | 1 | [db/site_workflow.go:50](../data/db/site_workflow.go#L50) |
-| `delete` | Mark the site deleted, and delete its identities, its push credentials and its DB files | 5 | [db/site_workflow.go:66](../data/db/site_workflow.go#L66) |
-| `disable` | Mark the site disabled, so it is not served | 5 | [db/site_workflow.go:42](../data/db/site_workflow.go#L42) |
-| `enable` | Mark the site live, so it is served again | 5 | [db/site_workflow.go:46](../data/db/site_workflow.go#L46) |
-| `restore` | Restore the site's DB from its backup here, or else from S3, and mark the site live. A person waits for it, so it is tried one time | 1 | [db/site_workflow.go:59](../data/db/site_workflow.go#L59) |
+| `archive` | Upload a copy of the site's DB to S3, keep the copy in the backup folder, mark the site archived and delete its DB here. A person waits for it, so it is tried one time | 1 | [db/site_workflow.go:51](../data/db/site_workflow.go#L51) |
+| `delete` | Mark the site deleted, and delete its identities, its push credentials and its DB files | 5 | [db/site_workflow.go:67](../data/db/site_workflow.go#L67) |
+| `disable` | Mark the site disabled, so it is not served | 5 | [db/site_workflow.go:43](../data/db/site_workflow.go#L43) |
+| `enable` | Mark the site live, so it is served again | 5 | [db/site_workflow.go:47](../data/db/site_workflow.go#L47) |
+| `restore` | Restore the site's DB from its backup here, or else from S3, and mark the site live. A person waits for it, so it is tried one time | 1 | [db/site_workflow.go:60](../data/db/site_workflow.go#L60) |
 
 ## backfill
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,25 +22,33 @@ import (
 	"nighttroop.t1d.nz/utils/workflow"
 )
 
-// siteWorkflow is a site's workflow and the moves of its records, oldest first, as Explain writes them without times
-func siteWorkflow(t *testing.T, controlDB *db.ControlDB, siteID string) (*workflowdb.Workflow, []string) {
+// siteWorkflows are a site's workflows, each with the moves of its records, oldest first, as Explain writes them
+// without times, and its end state
+func siteWorkflows(t *testing.T, controlDB *db.ControlDB, siteID string) []string {
 	rows, err := controlDB.Workflows.Queries.SiteWorkflowsOfRange(t.Context(), workflowdb.SiteWorkflowsOfRangeParams{SiteID: siteID, Kind: "site",
-		From: 0, To: time.Now().Add(time.Hour).UnixMilli(), Limit: 10})
-	require.NoError(t, err)
-	require.Len(t, rows, 1, "a site has one workflow")
-	records, err := controlDB.Workflows.Queries.WorkflowRecords(t.Context(), workflowdb.WorkflowRecordsParams{WorkflowID: rows[0].ID, Limit: 100})
+		From: 0, To: time.Now().Add(time.Hour).UnixMilli(), Limit: 100})
 	require.NoError(t, err)
 	m, err := sitelife.Machine()
 	require.NoError(t, err)
-	var lines []string
-	for _, row := range slices.Backward(records) {
-		var rec workflow.Record
-		require.NoError(t, json.Unmarshal([]byte(row.RecordJson), &rec))
-		for _, line := range m.Definition.Explain(rec) {
-			lines = append(lines, line[len("2006-01-02 15:04:05: "):])
+	var workflows []string
+	for _, row := range rows {
+		records, err := controlDB.Workflows.Queries.WorkflowRecords(t.Context(), workflowdb.WorkflowRecordsParams{WorkflowID: row.ID, Limit: 100})
+		require.NoError(t, err)
+		var lines []string
+		for _, record := range slices.Backward(records) {
+			var rec workflow.Record
+			require.NoError(t, json.Unmarshal([]byte(record.RecordJson), &rec))
+			for _, line := range m.Definition.Explain(rec) {
+				lines = append(lines, line[len("2006-01-02 15:04:05: "):])
+			}
 		}
+		ended := "open"
+		if row.EndedAt != nil {
+			ended = "ended"
+		}
+		workflows = append(workflows, row.State+" "+ended+": "+strings.Join(lines, "; "))
 	}
-	return rows[0], lines
+	return workflows
 }
 
 func siteState(t *testing.T, controlDB *db.ControlDB, siteID string) string {
@@ -69,30 +78,25 @@ func TestSiteWorkflow(t *testing.T) {
 	require.NoError(t, controlDB.MoveSite(ctx, siteID, "restore", "bob"))
 	assert.Equal(t, "live", siteState(t, controlDB, siteID))
 
-	row, lines := siteWorkflow(t, controlDB, siteID)
-	assert.Equal(t, "live", row.State)
-	assert.Equal(t, []string{
-		"the start moved to starting, as the workflow started",
-		`starting moved to live, as the answer to "Which state is the site in?" is live: the site's row is live`,
-		"live moved to disable, as the event disable",
-		"disable moved to disabled, as it is done: by alice",
-		"sent disable (2.0)",
-		"disabled moved to archive, as the event archive",
-		"archive moved to archiving, as it is done: by alice",
-		"sent archive (3.0)",
-		"archiving moved to archive_failed, as the event archive_failed",
-		`archive_failed moved to disabled, as the answer to "Was the site live before the archive?" is no: ` +
-			"cannot upload the archive of site " + siteID + ": S3 is down",
-		"disabled moved to archive, as the event archive",
-		"archive moved to archiving, as it is done: by alice",
-		"sent archive (5.0)",
-		"archiving moved to archived, as the event archived",
-		"archived moved to restore, as the event restore",
-		"restore moved to restoring, as it is done: by bob",
-		"sent restore (7.0)",
-		"restoring moved to restored, as the event restored",
-		"restored moved to live, as it is done",
-	}, lines)
+	// Each change is a workflow that ends, and its records say who asked and why
+	start := "the start moved to asked, as the workflow started; "
+	assert.ElementsMatch(t, []string{
+		"done ended: " + start + "asked moved to disable, as the event disable; " +
+			`disable moved to done, as the answer to "Is the site live?" is yes: by alice; sent disable (2.0)`,
+		"refused ended: " + start + "asked moved to disable, as the event disable; " +
+			`disable moved to refused, as the answer to "Is the site live?" is no: the site is disabled`,
+		"refused ended: " + start + "asked moved to restore, as the event restore; " +
+			`restore moved to refused, as the answer to "Is the site archived?" is no: the site is disabled`,
+		"failed ended: " + start + "asked moved to archive, as the event archive; " +
+			`archive moved to archiving, as the answer to "Is the site live or disabled?" is yes: by alice; sent archive (2.0); ` +
+			"archiving moved to failed, as the event archive_failed",
+		"done ended: " + start + "asked moved to archive, as the event archive; " +
+			`archive moved to archiving, as the answer to "Is the site live or disabled?" is yes: by alice; sent archive (2.0); ` +
+			"archiving moved to done, as the event archived",
+		"done ended: " + start + "asked moved to restore, as the event restore; " +
+			`restore moved to restoring, as the answer to "Is the site archived?" is yes: by bob; sent restore (2.0); ` +
+			"restoring moved to done, as the event restored",
+	}, siteWorkflows(t, controlDB, siteID))
 
 	// Each move that was done is logged once, by who asked, newest first, after the site was made: the archive that
 	// failed is not
@@ -116,15 +120,14 @@ func TestSiteWorkflowArchivesALiveSite(t *testing.T) {
 	controlDB.SiteEffects.Upload = func(context.Context, string, s3utils.Retention, []string) error { return errors.New("S3 is down") }
 	require.Error(t, controlDB.MoveSite(ctx, siteID, "archive", "site admin"))
 	assert.Equal(t, "live", siteState(t, controlDB, siteID))
-	row, _ := siteWorkflow(t, controlDB, siteID)
-	assert.Equal(t, "live", row.State)
 
 	controlDB.SiteEffects.Upload = func(context.Context, string, s3utils.Retention, []string) error { return nil }
 	require.NoError(t, controlDB.MoveSite(ctx, siteID, "archive", "site admin"))
 	assert.Equal(t, "archived", siteState(t, controlDB, siteID))
 }
 
-// A site with no workflow starts one in the state of its row, so a site disabled before the workflow is enabled
+// A change starts in the state of the site's row, so a site disabled outside the workflow is enabled, and a change
+// asked for while another is not done is refused
 func TestSiteWorkflowStartsInTheStateOfTheRow(t *testing.T) {
 	_, controlDB, site := testutils.NewControlDBWithSite(t)
 	ctx, siteID := t.Context(), site.SiteDB.Subdomain
@@ -134,11 +137,19 @@ func TestSiteWorkflowStartsInTheStateOfTheRow(t *testing.T) {
 	assert.ErrorIs(t, controlDB.MoveSite(ctx, siteID, "disable", "alice"), db.ErrSiteNotMoved)
 	require.NoError(t, controlDB.MoveSite(ctx, siteID, "enable", "alice"))
 	assert.Equal(t, "live", siteState(t, controlDB, siteID))
-	_, lines := siteWorkflow(t, controlDB, siteID)
-	assert.Contains(t, lines, `starting moved to disabled, as the answer to "Which state is the site in?" is disabled: the site's row is disabled`)
+
+	// An archive that waits for its effect, as one sent by another server, keeps its workflow open
+	m, err := sitelife.Machine()
+	require.NoError(t, err)
+	_, err = db.StartWorkflow(ctx, controlDB.Workflows, m, db.WorkflowOf{SiteID: siteID}, sitelife.Site{State: "live"}, 0)
+	require.NoError(t, err)
+	assert.ErrorIs(t, controlDB.MoveSite(ctx, siteID, "disable", "alice"), db.ErrSiteNotMoved)
+	assert.Equal(t, "live", siteState(t, controlDB, siteID))
+	assert.ErrorContains(t, controlDB.MoveSite(ctx, siteID, "archived", "alice"), `site: no change "archived"`)
 }
 
-// An effect sent again, as after a stop, does nothing to a row already in the state it makes
+// An effect sent again, as after a stop, does nothing to a row already in the state it makes, and a change of a row
+// already changed is refused
 func TestSiteWorkflowEffectsAreSentAgainSafely(t *testing.T) {
 	_, controlDB, site := testutils.NewControlDBWithSite(t)
 	ctx, siteID := t.Context(), site.SiteDB.Subdomain
@@ -147,14 +158,12 @@ func TestSiteWorkflowEffectsAreSentAgainSafely(t *testing.T) {
 	require.NoError(t, controlDB.ArchiveSite(ctx, siteID, func(context.Context, string, s3utils.Retention, []string) error { uploads++; return nil }))
 
 	controlDB.SiteEffects.Upload = func(context.Context, string, s3utils.Retention, []string) error { uploads++; return nil }
-	require.NoError(t, controlDB.MoveSite(ctx, siteID, "archive", "alice"))
-	assert.Equal(t, 1, uploads, "the site was archived, so it is not archived again")
-	row, _ := siteWorkflow(t, controlDB, siteID)
-	assert.Equal(t, "archived", row.State)
+	assert.ErrorIs(t, controlDB.MoveSite(ctx, siteID, "archive", "alice"), db.ErrSiteNotMoved, "an archived site is not archived again")
+	assert.Equal(t, 1, uploads)
 }
 
-// A site never used is deleted, with its push credentials, whose tokens are forgotten. Its workflow ends deleted, and
-// is kept, though the site's other workflows are deleted with it. A deleted site has no workflow to move.
+// A site never used is deleted, with its push credentials, whose tokens are forgotten. Its workflow ends, and is kept,
+// though the site's other workflows are deleted with it. A deleted site has no change.
 func TestSiteWorkflowDeletesAnUnusedSite(t *testing.T) {
 	_, controlDB, site := testutils.NewControlDBWithSite(t)
 	ctx, siteID := t.Context(), site.SiteDB.Subdomain
@@ -169,13 +178,11 @@ func TestSiteWorkflowDeletesAnUnusedSite(t *testing.T) {
 	require.NoError(t, controlDB.MoveSite(ctx, siteID, "unused", ""))
 	assert.Equal(t, "deleted", siteState(t, controlDB, siteID))
 	assert.Equal(t, []int64{credential.ID}, forgotten)
-	row, lines := siteWorkflow(t, controlDB, siteID)
-	assert.Equal(t, "deleted", row.State)
-	assert.NotNil(t, row.EndedAt)
-	assert.Contains(t, lines, "live moved to delete, as the event unused")
-	assert.Contains(t, lines, "delete moved to deleting, as it is done: it was never used")
+	assert.Equal(t, []string{"done ended: the start moved to asked, as the workflow started; asked moved to delete, as the event unused; " +
+		`delete moved to deleting, as the answer to "Is the site live or disabled?" is yes: it was never used; sent delete (2.0); ` +
+		"deleting moved to done, as the event deleted"}, siteWorkflows(t, controlDB, siteID))
 	_, err = controlDB.Workflows.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: alarm})
 	assert.Error(t, err, "the site's other workflows are deleted with it")
 
-	assert.ErrorContains(t, controlDB.MoveSite(ctx, siteID, "enable", "alice"), `a site that is "deleted" has no workflow`)
+	assert.ErrorIs(t, controlDB.MoveSite(ctx, siteID, "enable", "alice"), db.ErrSiteNotMoved, "a deleted site has no change")
 }
