@@ -226,8 +226,13 @@
        time, about 2000 records a day, 190,000 of 90 days. Its effects have no limit of their own either: an urgent alarm
        that does not clear keeps 576 a day (`push`, `notify`), 51,840 of 90 days, about 16 MB. Hold a clear for some
        minutes (see Alarms), and keep only the newest effects of a workflow that the pages read
-    1. P4: A wait whose step the DB limits refuse (`ErrWorkflowStepRefused`) fails at each run, as there is no event
-       to delete. Its workflow stops no other. End such a workflow, or move its wait, after some runs
+    1. P4: A wait that ends in a task that returns an error or panics fails at each run, with an error log each 5
+       seconds, as there is no event to delete. Its workflow stops no other. Only a step that the DB limits refuse
+       ends its workflow. A deploy can correct a task, so try such a step less often, not each run
+    1. P4: A workflow whose wait ended, and whose step by the time fails or is refused, reads each of its events
+       after the time, so each event is deleted with that error before the workflow ends or the step passes
+    1. P5: A workflow that the DB limits ended (a record with `refused`) is only in the log. Show it to a control
+       admin, with the records of the site's workflows
     1. P3: `/ready` shows a workflow runner that is late and workflows that are stuck (`workflows`), but nothing
        pages a person, and no control page and no metric shows them: add a banner of the control site and a gauge
        (`utils/metrics`), and page when the runner is late

@@ -11,6 +11,9 @@ import (
 // A move by an answer says the question it answers.
 func (d *Definition) Explain(rec Record) []string {
 	when := time.UnixMilli(rec.Input.At).UTC().Format(time.DateTime)
+	if rec.Refused != "" {
+		return []string{fmt.Sprintf("%s: The workflow ended in %s, as its wait ended in a step that cannot be kept: %s", when, rec.From, rec.Refused)}
+	}
 	if len(rec.Moves) == 0 {
 		event := "The time passing"
 		if rec.Input.Event != "" {

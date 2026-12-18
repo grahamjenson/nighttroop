@@ -368,6 +368,13 @@ func TestExplain(t *testing.T) {
 	_, rec, err = m.Step(s, workflow.Input{At: 2 * minute})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"1970-01-01 00:02:00: The time passing did not move on"}, m.Definition.Explain(rec))
+
+	// A record of a workflow that was ended where it was says why, and is no step, so Replay does not take it
+	rec.Refused = "its context is too large"
+	assert.Equal(t, []string{"1970-01-01 00:02:00: The workflow ended in on, as its wait ended in a step that cannot be kept: its context is too large"},
+		m.Definition.Explain(rec))
+	_, err = m.Replay(s, []workflow.Record{rec})
+	assert.ErrorContains(t, err, "record 0 was")
 }
 
 // An outcome with the name of the step's event is not explained as the event, as the state it left runs a task

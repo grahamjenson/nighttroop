@@ -131,6 +131,7 @@ func (f *boxFixture) machine(t testing.TB, version int) *workflow.Machine[box] {
 		},
 		"grow": func(b *box, _ workflow.Input) (workflow.Result, error) {
 			f.grows.Add(1)
+			f.pause()
 			b.Fill = strings.Repeat("x", 20000)
 			return ok, nil
 		},
@@ -211,21 +212,24 @@ func TestWorkflowRunnerStepsEachDueWorkflowPastThoseThatFail(t *testing.T) {
 func TestWorkflowRunnerStepsAWorkflowThatFailedOneTimeARun(t *testing.T) {
 	r, w, m, f := boxRunner(t, bellSent)
 	ctx := t.Context()
-	bad, err := db.StartWorkflow(ctx, w, m, db.WorkflowOf{SiteID: "bad"}, box{}, 0)
+	// Its version is not added to the runner, so its step fails and its event stays
+	bad, err := db.StartWorkflow(ctx, w, f.machine(t, 2), db.WorkflowOf{SiteID: "bad"}, box{}, 0)
 	require.NoError(t, err)
-	require.NoError(t, db.AddWorkflowEvent(ctx, w, bad, "arm", nil, 1))
-	require.NoError(t, r.Run(ctx, 1))
+	require.NoError(t, db.AddWorkflowEvent(ctx, w, bad, "add", nil, 1))
 	rings, err := db.StartWorkflow(ctx, w, m, db.WorkflowOf{SiteID: "rings"}, box{}, 0)
 	require.NoError(t, err)
-	require.NoError(t, db.AddWorkflowEvent(ctx, w, rings, "ring", nil, workflowMinute+1))
+	require.NoError(t, db.AddWorkflowEvent(ctx, w, rings, "ring", nil, 1))
 
-	// The bad one's wait ends in a step whose context the DB refuses; the bell's rang event makes a second round
-	err = r.Run(ctx, workflowMinute+1)
-	require.ErrorIs(t, err, db.ErrWorkflowStepRefused)
-	assert.ErrorContains(t, err, "box version 1: a step failed: 1 workflows, the first "+bad)
+	// The bell's rang event makes a second round
+	logs := &bytes.Buffer{}
+	testutils.UseLogHandler(t, slog.NewTextHandler(logs, nil))
+	err = r.Run(ctx, 2)
+	require.ErrorContains(t, err, "box version 2: it is not added to the runner: 1 workflows, the first "+bad)
 	assert.Equal(t, 1, boxOf(t, w, rings).Rang, "the second round read the rang event")
-	assert.Equal(t, int64(1), f.grows.Load(), "the step that failed ran one time")
-	assert.Equal(t, "armed", workflowRow(t, w, bad).State)
+	assert.Equal(t, 1, strings.Count(err.Error(), "\n")+1, "the step that failed ran one time")
+	assert.Equal(t, 1, strings.Count(logs.String(), `msg="Workflows ran" stepped=2 failed=1`), logs.String())
+	assert.Equal(t, 1, strings.Count(logs.String(), "failed=1"), "the second round did not step it")
+	assert.Equal(t, int64(1), unreadEvents(t, w, bad))
 }
 
 // An event whose step the DB cannot keep, as its context is more than the column holds, is deleted with its error, so
@@ -253,6 +257,72 @@ func TestWorkflowEventWhoseStepCannotBeKeptIsDeleted(t *testing.T) {
 		assert.ErrorIs(t, r.RunWorkflow(ctx, id, 3*workflowMinute), db.ErrWorkflowStepRefused)
 		assert.Zero(t, unreadEvents(t, w, id))
 	})
+}
+
+// A wait that ends in a step the DB cannot keep, as its context is more than the column holds, has no event to delete:
+// its workflow ends where it is, with a record that says why, so it is not due at each run for ever. The run that ends
+// it has the error and logs it one time with its site. The next event of the thing starts a new workflow.
+func TestWorkflowWaitWhoseStepCannotBeKeptEndsTheWorkflow(t *testing.T) {
+	r, w, m, f := boxRunner(t, bellSent)
+	ctx := t.Context()
+	of := db.WorkflowOf{SiteID: "bad"}
+	bad, err := db.StartWorkflow(ctx, w, m, of, box{}, 0)
+	require.NoError(t, err)
+	require.NoError(t, db.AddWorkflowEvent(ctx, w, bad, "arm", nil, 1))
+	require.NoError(t, r.Run(ctx, 1))
+	good, err := db.StartWorkflow(ctx, w, m, db.WorkflowOf{SiteID: "good"}, box{}, 1)
+	require.NoError(t, err)
+
+	t.Run("a step that is not kept this time, as its request ended, ends no workflow", func(t *testing.T) {
+		stopped, cancel := context.WithCancel(ctx)
+		f.pause = cancel
+		_, err := db.StepWorkflow(stopped, w, m, bad, workflowMinute+1)
+		f.pause = func() {}
+		require.ErrorIs(t, err, context.Canceled)
+		assert.Nil(t, workflowRow(t, w, bad).EndedAt)
+		assert.Equal(t, int64(2), workflowRow(t, w, bad).Seq)
+	})
+	f.grows.Store(0)
+
+	logs := &bytes.Buffer{}
+	testutils.UseLogHandler(t, slog.NewTextHandler(logs, nil))
+	const runs = 12 // a minute of the RunWorkflows job
+	var failed []error
+	for i := range int64(runs) {
+		if err := r.Run(ctx, workflowMinute+1+i*5000); err != nil {
+			failed = append(failed, err)
+		}
+	}
+	require.Len(t, failed, 1, "only the run that ended it has an error")
+	require.ErrorIs(t, failed[0], db.ErrWorkflowStepRefused)
+	assert.ErrorContains(t, failed[0], "the first "+bad)
+	assert.ErrorContains(t, failed[0], "so the workflow is ended")
+	assert.Equal(t, int64(1), f.grows.Load(), "the step that cannot be kept ran one time")
+	assert.Equal(t, 1, strings.Count(logs.String(), "level=ERROR"), logs.String())
+	assert.Contains(t, logs.String(), "workflow_id="+bad+" site_id=bad")
+
+	row := workflowRow(t, w, bad)
+	require.NotNil(t, row.EndedAt)
+	assert.Equal(t, workflowMinute+1, *row.EndedAt)
+	assert.Equal(t, "armed", row.State, "it ended where it was")
+	assert.Equal(t, box{}, boxOf(t, w, bad), "its context is as it was")
+	records, err := w.Queries.WorkflowRecords(ctx, workflowdb.WorkflowRecordsParams{WorkflowID: bad, Limit: 1})
+	require.NoError(t, err)
+	require.Len(t, records, 1)
+	assert.Equal(t, row.Seq, records[0].Seq)
+	var rec workflow.Record
+	require.NoError(t, json.Unmarshal([]byte(records[0].RecordJson), &rec))
+	lines := m.Definition.Explain(rec)
+	require.Len(t, lines, 1)
+	assert.Contains(t, lines[0], "1970-01-01 00:01:00: The workflow ended in armed, as its wait ended in a step that cannot be kept: ")
+	assert.Contains(t, lines[0], "context_json", "the limit that refused it")
+
+	assert.Equal(t, box{Ticks: 1}, boxOf(t, w, good), "the wait of another workflow ended")
+	next, err := db.AddWorkflowEventOrStart(ctx, w, m, of, box{}, "add", nil, 2*workflowMinute)
+	require.NoError(t, err)
+	assert.NotEqual(t, bad, next, "the thing's next event starts a new workflow")
+	require.NoError(t, r.Run(ctx, 2*workflowMinute))
+	assert.Equal(t, box{Adds: 1}, boxOf(t, w, next))
 }
 
 // An event whose step is not kept this time is kept, and the next step reads it: the request that steps it ended, or
