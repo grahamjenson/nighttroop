@@ -166,16 +166,16 @@ func StepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Mac
 	if err != nil {
 		return 0, err
 	}
-	kept, dropped, err := stepWorkflow(ctx, db, m, row, now, nil)
+	kept, dropped, err := stepWorkflow(ctx, db, m, row, now, nil, KindOf(m))
 	return len(kept), errors.Join(append(dropped, err)...)
 }
 
 // stepWorkflow is StepWorkflow of a workflow's row as it was just read: it is the record of each step that moved it and
 // was kept, even when an error stopped it after, and the error of each event it deleted apart from the error that
 // stopped it. After each step that moved it, it deletes the oldest records it has more of than kept says its site
-// keeps (trimRecords).
-func stepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], row *workflowdb.Workflow, now int64, kept RecordsKept) (moved []WorkflowMoved, dropped []error, err error) {
-	id := row.ID
+// keeps (trimRecords). A step that ends it in a state that continues starts a workflow of successor (continueWorkflow).
+func stepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], row *workflowdb.Workflow, now int64, kept RecordsKept, successor WorkflowKind) (moved []WorkflowMoved, dropped []error, err error) {
+	id, of := row.ID, WorkflowOf{SiteID: row.SiteID, IdentityID: row.IdentityID, Subject: row.Subject}
 	if row.EndedAt != nil {
 		return nil, nil, nil
 	}
@@ -196,7 +196,7 @@ func stepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Mac
 		next, rec, err := m.Step(s, in)
 		refused := err != nil
 		if err == nil {
-			err = commitStep(ctx, db, m, id, s, next, rec, event)
+			err = commitStep(ctx, db, m, id, s, next, rec, event, continuing{successor, of})
 			refused = errors.Is(err, ErrWorkflowStepRefused)
 		}
 		if refused && event != nil {
@@ -263,11 +263,18 @@ func endRefused[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machi
 	return fmt.Errorf("workflow %s: its wait ended in a step that cannot be kept, so the workflow is ended: %w", id, cause)
 }
 
+// continuing is the kind and the thing of the workflow that goes on from one that ends in a state that continues
+type continuing struct {
+	successor WorkflowKind
+	of        WorkflowOf
+}
+
 // commitStep keeps a step: the workflow's row, only if its seq is still the one it was stepped from, the step's record
-// and effects if it moved, and the deletion of the event it read, or of each event it has if the step ended it. A step
+// and effects if it moved, and the deletion of the event it read, or of each event it has if the step ended it, or the
+// workflow that goes on from it if it ended in a state that continues (continueWorkflow). A step
 // that did not move is kept too, so the event it read is deleted only if no other step moved the workflow since, as the
 // event could move it from where that left it. A step with a row the DB's limits refuse is ErrWorkflowStepRefused.
-func commitStep[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], id string, was, next workflow.Snapshot[C], rec workflow.Record, event *workflowdb.WorkflowEvent) error {
+func commitStep[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], id string, was, next workflow.Snapshot[C], rec workflow.Record, event *workflowdb.WorkflowEvent, goOn continuing) error {
 	contextJSON, err := json.Marshal(next.Context)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrWorkflowStepRefused, err)
@@ -286,7 +293,14 @@ func commitStep[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machi
 				return err
 			}
 		}
-		if ended != nil {
+		if ended != nil && m.Definition.States[next.State].Continue {
+			if event != nil {
+				if err := q.DeleteWorkflowEvent(ctx, workflowdb.DeleteWorkflowEventParams{ID: event.ID}); err != nil {
+					return err
+				}
+			}
+			return continueWorkflow(ctx, q, goOn, id, next.State, contextJSON, rec.Input.At)
+		} else if ended != nil {
 			return q.DeleteWorkflowEvents(ctx, workflowdb.DeleteWorkflowEventsParams{WorkflowID: id})
 		} else if event != nil {
 			return q.DeleteWorkflowEvent(ctx, workflowdb.DeleteWorkflowEventParams{ID: event.ID})
@@ -297,6 +311,22 @@ func commitStep[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machi
 		return fmt.Errorf("%w: %w", ErrWorkflowStepRefused, err)
 	}
 	return err
+}
+
+// continueWorkflow starts the workflow that goes on from one that ended in a state that continues, in its transaction:
+// one of the same thing, by the newest version of its kind, with its context. It gets the events the one that ended
+// did not read. The workflows of the thing that continued before are deleted, with their records, so the thing keeps
+// the records of the one that ended and the one that goes on, as a workflow that did not end keeps its newest records.
+func continueWorkflow(ctx context.Context, q *workflowdb.Queries, goOn continuing, id, state string, contextJSON []byte, at int64) error {
+	next, err := goOn.successor.start(ctx, q, goOn.of, contextJSON, at)
+	if err != nil {
+		return err
+	}
+	if err := q.MoveWorkflowEvents(ctx, workflowdb.MoveWorkflowEventsParams{From: id, To: next}); err != nil {
+		return err
+	}
+	return q.DeleteContinuedWorkflows(ctx, workflowdb.DeleteContinuedWorkflowsParams{SiteID: goOn.of.SiteID, Kind: goOn.successor.Definition().Name,
+		IdentityID: goOn.of.IdentityID, Subject: goOn.of.Subject, State: state, Keep: id})
 }
 
 // keepStep adds a step's record, and each effect it sent, to send now

@@ -249,6 +249,10 @@ UPDATE workflow_effects SET next_attempt_at = 253402300799999
 WHERE workflow_id = sqlc.arg('WorkflowID') AND effect_key = sqlc.arg('EffectKey') AND sent_at IS NULL
     AND next_attempt_at < 253402300799999;
 
+-- name: MoveWorkflowEvents :exec
+-- The events that a workflow that continues did not read, to the workflow that goes on from it, in their order
+UPDATE workflow_events SET workflow_id = CAST(sqlc.arg('To') AS TEXT) WHERE workflow_id = CAST(sqlc.arg('From') AS TEXT);
+
 -------
 -- DELETE
 --------
@@ -286,6 +290,13 @@ DELETE FROM workflow_records WHERE workflow_records.rowid IN (
 -- time, so this reads only the 10000 effects added first, which are the oldest, not each effect.
 DELETE FROM workflow_effects WHERE workflow_effects.occurred_at < CAST(sqlc.arg('Before') AS INTEGER)
     AND workflow_effects.rowid IN (SELECT old.rowid FROM workflow_effects AS old ORDER BY old.rowid LIMIT 10000);
+
+-- name: DeleteContinuedWorkflows :exec
+-- The workflows of a kind of a thing that ended in State, a state that continues, but Keep, the one that just
+-- continued, with their records, events and effects
+DELETE FROM workflows WHERE site_id = CAST(sqlc.arg('SiteID') AS TEXT) AND kind = CAST(sqlc.arg('Kind') AS TEXT)
+    AND identity_id = CAST(sqlc.arg('IdentityID') AS INTEGER) AND subject = CAST(sqlc.arg('Subject') AS TEXT)
+    AND state = CAST(sqlc.arg('State') AS TEXT) AND ended_at IS NOT NULL AND id <> CAST(sqlc.arg('Keep') AS TEXT);
 
 -- name: DeleteSiteWorkflows :exec
 -- Every workflow of a site that is deleted or, with IdentityID, of one of its identities that is deleted, with their

@@ -147,3 +147,34 @@ func TestOtherOutcomes(t *testing.T) {
 	c.step(0, "saved", syncing.Saved{Enabled: true})
 	require.Equal(t, "removed", c.step(1, "removed", nil))
 }
+
+const day = int64(24 * 60 * 60)
+
+// A workflow a day old is renewed after its next sync, in the wait the sync moved it to: the workflow that goes on
+// from it starts in that wait, with its context, and is renewed a day after it started
+func TestRenewedADayOld(t *testing.T) {
+	c := newConnector(t)
+	assert.Equal(t, "syncing", c.step(0, "saved", syncing.Saved{Enabled: true}))
+	assert.Equal(t, "waiting", c.synced(1, syncing.Worked, ""), "a workflow less than a day old is not renewed")
+	assert.Equal(t, "syncing", c.step(day, "", nil))
+	assert.Equal(t, "renewed", c.synced(day+1, syncing.Failed, "down"))
+
+	// The next workflow starts from the context, in the wait the last sync moved it to, and syncs when it is due
+	s, _, err := c.m.Start(c.s.Context, (day+1)*1000)
+	require.NoError(t, err)
+	assert.Equal(t, "backing_off", s.State)
+	assert.Equal(t, c.s.Context.Syncs, s.Context.Syncs)
+	assert.Equal(t, c.s.Context.NextAt, *s.WakeAt)
+	c.s = s
+	assert.Equal(t, "syncing", c.step(day+200, "", nil))
+	assert.Equal(t, "waiting", c.synced(day+201, syncing.Worked, ""), "it is not a day old")
+}
+
+// A connector turned off waits for its save, and is renewed after a day, still turned off
+func TestRenewedTurnedOff(t *testing.T) {
+	c := newConnector(t)
+	assert.Equal(t, "renewed", c.step(day, "", nil))
+	s, _, err := c.m.Start(c.s.Context, day*1000)
+	require.NoError(t, err)
+	assert.Equal(t, "turned_off", s.State)
+}

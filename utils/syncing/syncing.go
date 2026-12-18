@@ -51,6 +51,10 @@ type Sync struct {
 	NextAt int64 `json:"next_at,omitempty"`
 	// Syncs is how many syncs it asked for, and so the number of the last
 	Syncs int64 `json:"syncs"`
+	// Since is when, in ms, this workflow started, and Wait the wait the workflow that goes on from it starts in, once
+	// it is renewed (starting)
+	Since int64  `json:"since,omitempty"`
+	Wait  string `json:"wait,omitempty"`
 }
 
 // interval is the wait of the last sync, in seconds
@@ -104,9 +108,36 @@ const (
 // Machine is the connector sync workflow with its tasks and timer
 func Machine() (*workflow.Machine[Sync], error) {
 	return workflow.Load(yml, workflow.Funcs[Sync]{
-		Tasks:  map[string]workflow.Task[Sync]{"saved": saved, "sync": sync, "schedule": schedule},
+		Tasks:  map[string]workflow.Task[Sync]{"starting": starting, "saved": saved, "sync": sync, "schedule": schedule},
 		Timers: map[string]workflow.Timer[Sync]{"next_sync": func(c *Sync, _ workflow.Input) int64 { return c.NextAt }},
 	})
+}
+
+// starting goes on in the wait of the workflow that was renewed, or else waits, turned off, for the person's save
+func starting(c *Sync, in workflow.Input) (workflow.Result, error) {
+	wait := c.Wait
+	c.Since, c.Wait = in.At, ""
+	if wait == "" {
+		return workflow.Result{Outcome: "turned_off", Reason: "it waits for the person's save"}, nil
+	}
+	return workflow.Result{Outcome: wait, Reason: "it goes on from the workflow that was renewed"}, nil
+}
+
+// renewal is how long a workflow syncs before it is renewed, so a change to the workflow reaches each connector
+const renewal = 24 * time.Hour
+
+// waits are the wait that each outcome of schedule moves to, which a workflow that is renewed goes on in
+var waits = map[string]string{"worked": "waiting", "skipped": "waiting", "failed": "backing_off"}
+
+// renew is the result of schedule, or renew, once the workflow is a day old and waits for its next sync: a workflow
+// goes on from the wait, with the context
+func (c *Sync) renew(r workflow.Result, at int64) workflow.Result {
+	wait, ok := waits[r.Outcome]
+	if !ok || at-c.Since < renewal.Milliseconds() {
+		return r
+	}
+	c.Wait, r.Outcome = wait, "renew"
+	return r
 }
 
 // saved forgets whether a sync worked, as the details can be new. A connector whose last sync failed waits out its
@@ -134,8 +165,14 @@ func sync(c *Sync, in workflow.Input) (workflow.Result, error) {
 	return workflow.Result{Outcome: "asked", Sends: []workflow.Send{{Effect: "sync", Payload: ask}}}, nil
 }
 
-// schedule sets the time of the next sync by how the last one went, as its Ask said
+// schedule sets the time of the next sync by how the last one went, as its Ask said, and renews a workflow a day old
 func schedule(c *Sync, in workflow.Input) (workflow.Result, error) {
+	r, err := scheduled(c, in)
+	return c.renew(r, in.At), err
+}
+
+// scheduled sets the time of the next sync by how the last one went
+func scheduled(c *Sync, in workflow.Input) (workflow.Result, error) {
 	r := Result{Sync: c.Syncs, Outcome: Failed}
 	if in.Event == "sync_failed" {
 		var failed struct{ Error string }

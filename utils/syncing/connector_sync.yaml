@@ -4,8 +4,9 @@ description: >
   The syncs of a site's connector, as Dexcom or Nightscout. A connector that works syncs each minute, and a Nightscout
   connector that works also syncs as its next entry is due. A failed sync doubles the wait to the next, to at most 10
   minutes. If the first sync after the person saves the connector fails, the connector turns off until they save it
-  again. A new workflow starts turned off, and the person's save turns it on.
-start: turned_off
+  again. A new workflow starts turned off, and the person's save turns it on. A workflow a day old is renewed: it
+  ends, and a new one goes on from its wait, with its context, by the newest version of the workflow.
+start: starting
 events:
   saved:
     label: The person saves the connector
@@ -34,6 +35,14 @@ effects:
     sent: synced
     failed: sync_failed
 states:
+  starting:
+    description: Go on in the wait of the workflow that was renewed, or else wait for the person's save
+    question: Which wait does it go on in?
+    task: starting
+    next:
+      waiting: waiting
+      backing_off: backing_off
+      turned_off: turned_off
   saved:
     description: The person saved the connector. Forget whether its first sync worked, as its details can be new
     question: When does it sync?
@@ -68,6 +77,7 @@ states:
       "off": turned_off
       gone: removed
       earlier: syncing
+      renew: renewed
   waiting:
     description: The connector works. Wait until the next sync is due, or a Nightscout entry is
     on:
@@ -84,10 +94,18 @@ states:
     until: next_sync
     then: sync
   turned_off:
-    description: Sync no more until the person saves the connector again
+    description: Sync no more until the person saves the connector again. After a day, renew the workflow
     on:
       saved: saved
       removed: removed
+    after: 24h
+    then: renewed
+  renewed:
+    description: >
+      The workflow is a day old, so a new workflow goes on from its wait, with its context, by the newest version of
+      the workflow. It gets the events this one did not read
+    end: true
+    continue: true
   removed:
     description: The connector or its site is gone
     end: true
