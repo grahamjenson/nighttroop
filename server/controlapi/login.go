@@ -57,6 +57,9 @@ func GETLoginPageHandler(cfg *config.ServerConfig) http.HandlerFunc {
 
 func POSTLogin(controlDB *db.ControlDB, config *config.ServerConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// A sign in needs no sign in, and is read before the limit on attempts, so it reads only the first 1024 bytes of
+		// its body, as the recover forms do: a name, a password and a code are far less
+		r.Body = http.MaxBytesReader(w, r.Body, 1024)
 		// is this HTML FORM or JSON?
 		contentType := httputils.GetContentType(r)
 

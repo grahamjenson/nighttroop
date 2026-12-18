@@ -183,6 +183,7 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - or too many sign in attempts.
 - Inputs are invalid only from a failed sign in to the next send.
 - Inputs have no placeholders.
+- The sign in reads only the first 1024 bytes of its body. A longer body is a failed sign in.
 
 #### Passkeys
 
@@ -1011,6 +1012,7 @@ change them.
     address or log.
   - The page removes the ID from its address. Opened again (later, or on another site), it says they were shown and
     links to the recover page.
+  - The page reads only the first 1024 bytes of its form. If the form is longer, the page says they were shown.
 
 #### Admin sign in step
 
@@ -4172,6 +4174,7 @@ device statuses harder:
   - Wrong passwords, passkeys or backup keys from one IP use only that IP's attempts.
   - An attempt that one limit refuses uses none of the other.
   - Refused: "Too many sign in attempts. Wait a minute, then try again."
+- A sign in reads only the first 1024 bytes of its body. A longer body is a failed sign in, and uses no attempt.
 - A disabled identity cannot sign in.
 - Same status and message as a wrong password or secret, and a password check all the same:
   - A site or control sign in with a name that does not exist.
