@@ -569,7 +569,7 @@ func (r *WorkflowRunner) expire(ctx context.Context, effect *workflowdb.Workflow
 	defer r.lock(effect.WorkflowID)()
 	row, err := r.db.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: effect.WorkflowID})
 	if err != nil {
-		return nil, false, err
+		return nil, false, notDeleted(err)
 	}
 	k, err := r.kindOf(row)
 	if err != nil {
@@ -696,11 +696,11 @@ func (r *WorkflowRunner) send(ctx context.Context, read *workflowdb.WorkflowEffe
 	keys := workflowdb.GetWorkflowEffectParams{WorkflowID: read.WorkflowID, EffectKey: read.EffectKey}
 	effect, err := r.db.Queries.GetWorkflowEffect(ctx, keys)
 	if at := r.at(now); err != nil || effect.SentAt != nil || effect.NextAttemptAt > at || (effect.ExpiresAt != nil && *effect.ExpiresAt <= at) {
-		return false, err
+		return false, notDeleted(err)
 	}
 	row, err := r.db.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: effect.WorkflowID})
 	if err != nil {
-		return false, err
+		return false, notDeleted(err)
 	}
 	to := WorkflowEffect{WorkflowID: row.ID, Of: WorkflowOf{SiteID: row.SiteID, IdentityID: row.IdentityID, Subject: row.Subject},
 		Name: effect.Name, Key: effect.EffectKey, Try: int(effect.Attempts) + 1}
@@ -794,6 +794,15 @@ func (r *WorkflowRunner) send(ctx context.Context, read *workflowdb.WorkflowEffe
 	return gave, fail
 }
 
+// notDeleted is an error of a read, but that of no row: a workflow deleted since it was read, as its site or its
+// identity was, with its effects, has nothing to send or to keep, and is not an error of the run
+func notDeleted(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	return err
+}
+
 // call calls the sender of an effect, with the time its kind gives a send, and makes a panic of it an error
 func (k runnerKind) call(ctx context.Context, to WorkflowEffect) (result any, err error) {
 	timed, cancel := context.WithTimeout(ctx, cmp.Or(k.timeout, EffectTimeout))
@@ -809,7 +818,8 @@ func (k runnerKind) call(ctx context.Context, to WorkflowEffect) (result any, er
 // keep keeps how an effect went (mark) and gives its workflow the event of that, and is whether it gave the event.
 // How the effect went is kept though the event cannot be given, or an effect that was sent is sent again at each run:
 // a payload larger than an event holds is given as {"truncated": true, "size": its size}, so a workflow that waits for
-// the event moves, and an event that is still refused, as the 101st not yet read, is logged. An ended workflow gets none.
+// the event moves, and an event that is still refused, as the 101st not yet read, is logged. An ended workflow gets
+// none, nor does one deleted while its effect was sent.
 func (r *WorkflowRunner) keep(ctx context.Context, row *workflowdb.Workflow, event string, payload json.RawMessage, at int64, mark func(ctx context.Context, q *workflowdb.Queries) error) (bool, error) {
 	log := slog.With("workflow_id", row.ID, "site_id", row.SiteID, "event", event)
 	if event != "" && len(payload) > maxColumn("workflow_events", "PayloadJson") {
@@ -824,7 +834,7 @@ func (r *WorkflowRunner) keep(ctx context.Context, row *workflowdb.Workflow, eve
 			return err
 		}
 		err := addEvent(ctx, q, row.ID, event, payload, at)
-		if err != nil && !errors.Is(err, ErrWorkflowEnded) {
+		if err != nil && !errors.Is(err, ErrWorkflowEnded) && notDeleted(err) != nil {
 			log.ErrorContext(ctx, "A workflow's effect is kept, but the workflow was not given its event", "error", err)
 		}
 		gave = event != "" && err == nil
