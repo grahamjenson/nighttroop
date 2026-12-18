@@ -1,5 +1,5 @@
 name: alarming
-version: 2
+version: 1
 description: >
   The alarms of one identity, from when an alarm becomes active or is snoozed, until no alarm is active and no alarm
   is snoozed. A check gives the rule of each alarm. An alarm pushes when it starts, pushes again each repeat while it

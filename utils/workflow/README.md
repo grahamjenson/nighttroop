@@ -177,6 +177,8 @@ error for a record of a different version. Replay that record with the machine o
 - `Add` adds a kind of workflow: its machine (`db.KindOf`) and a Go function that sends each of its effects. `Add`
   returns an error if an effect has no function, or a function has no effect.
 - A workflow steps by the machine of its kind and its version. Thus add each old version until its workflows end.
+  - A staging server removes its workflow DB when it starts. Thus a change that only staging runs needs no new
+    version.
 - `Run` steps each workflow that is due. Then it sends each effect that is due. If an effect gives an event, `Run`
   steps that workflow again in the same run.
 - `Run` steps the workflows with an event first, by the oldest event. Then it steps the workflows whose wait ended,

@@ -216,7 +216,7 @@ Each alarming workflow is in the workflow DB (`data/db/workflowdb.sqlite`), not 
 | The machines of an identity | The context of its open alarming workflow: `machines`. |
 | Each transition of a machine | The record of the step that made it: the `details` of the move out of the task. |
 | Each push and what it sent | The `push` effect of the step, and its result. |
-| Each notify of the pages | The `notify` of the context after the step. Version 1 kept it as a `notify` effect. |
+| Each notify of the pages | The `notify` of the context after the step. |
 
 - A transition has the alarm, its old and new state, its `reason`, and when it occurred. A snooze to `snoozed` has its
   `until`. A transition of an alarm from `inactive` has the rule as text and its values. A transition that pushes has
@@ -330,8 +330,6 @@ A step keeps what it tells in the `notify` of its context. The runner's `OnMoved
 
 - A notify is published one time, and is not tried again. If the server stops before it is published, a page reads
   the alarms as they are when it connects again.
-- Version 1 of the workflow sent each notify as an effect, which expired after 1 minute. The runner runs each workflow
-  of version 1 until it ends. Its steps keep the notify in the context too, and send no `notify` effect.
 
 The runner's `OnMoved` of the workflow (`db.ControlDB.logAlarmMoves`) writes the events of Logs & Events from the
 transitions of each step:

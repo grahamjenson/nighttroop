@@ -57,48 +57,32 @@ type AlarmEffects struct {
 	Push SendEffect
 }
 
-// addAlarmingWorkflow adds the alarming workflow to the runner, with its push, and version 1 until its workflows end.
-// Its OnMoved publishes each step's notify on bus, and logs its moves.
+// addAlarmingWorkflow adds the alarming workflow to the runner, with its push. Its OnMoved publishes each step's
+// notify on bus, and logs its moves.
 func (db *ControlDB) addAlarmingWorkflow(bus *events.SiteBus) error {
-	push := func(ctx context.Context, e WorkflowEffect) (any, error) {
-		if db.AlarmEffects.Push == nil {
-			return nil, nil
-		}
-		return db.AlarmEffects.Push(ctx, e)
-	}
-	moved := func(ctx context.Context, moved WorkflowMoved) {
-		var a struct{ Notify *alarming.Notify }
-		if json.Unmarshal(moved.Context, &a) == nil && a.Notify != nil {
-			notifyAlarms(bus, moved.Of, *a.Notify)
-		}
-		db.logAlarmMoves(ctx, moved)
-	}
-	v1, err := alarming.MachineV1()
-	if err != nil {
-		return err
-	}
-	// The notifies that version 1 sent before it kept them in its context, each sent at most a minute after its step
-	err = db.WorkflowRunner.Add(KindOf(v1), map[string]SendEffect{"push": push, "notify": func(_ context.Context, e WorkflowEffect) (any, error) {
-		var n alarming.Notify
-		if err := json.Unmarshal(e.Payload, &n); err != nil {
-			return nil, err
-		}
-		notifyAlarms(bus, e.Of, n)
-		return nil, nil
-	}})
-	if err != nil {
-		return err
-	}
-	db.WorkflowRunner.OnMoved(KindOf(v1), moved)
 	m, err := alarming.Machine()
 	if err != nil {
 		return err
 	}
 	db.alarmingMachine = m
-	if err := db.WorkflowRunner.Add(KindOf(m), map[string]SendEffect{"push": push}); err != nil {
+	err = db.WorkflowRunner.Add(KindOf(m), map[string]SendEffect{
+		"push": func(ctx context.Context, e WorkflowEffect) (any, error) {
+			if db.AlarmEffects.Push == nil {
+				return nil, nil
+			}
+			return db.AlarmEffects.Push(ctx, e)
+		},
+	})
+	if err != nil {
 		return err
 	}
-	db.WorkflowRunner.OnMoved(KindOf(m), moved)
+	db.WorkflowRunner.OnMoved(KindOf(m), func(ctx context.Context, moved WorkflowMoved) {
+		var a struct{ Notify *alarming.Notify }
+		if json.Unmarshal(moved.Context, &a) == nil && a.Notify != nil {
+			notifyAlarms(bus, moved.Of, *a.Notify)
+		}
+		db.logAlarmMoves(ctx, moved)
+	})
 	return nil
 }
 
