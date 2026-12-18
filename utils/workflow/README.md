@@ -177,6 +177,8 @@ error for a record of a different version. Replay that record with the machine o
 - `Add` adds a kind of workflow: its machine (`db.KindOf`) and a Go function that sends each of its effects. `Add`
   returns an error if an effect has no function, or a function has no effect.
 - A workflow steps by the machine of its kind and its version. Thus add each old version until its workflows end.
+  - A staging server removes its workflow DB when it starts. Thus a change that only staging runs needs no new
+    version.
 - `Run` steps each workflow that is due. Then it sends each effect that is due. If an effect gives an event, `Run`
   steps that workflow again in the same run.
 - `Run` steps the workflows with an event first, by the oldest event. Then it steps the workflows whose wait ended,
@@ -200,10 +202,11 @@ error for a record of a different version. Replay that record with the machine o
   workflow, what it is of, the record of the step (its input, moves and effects), and the context after the step.
   `Run` and `RunWorkflow` call it after the step is kept. Use it for what is not part of the workflow, as an event in
   the logs.
-  - Examples: the alarming workflow logs the alarms that start, stop and are snoozed (`logAlarmMoves`). The site
-    workflow logs each move of a site when it is done, with who asked (`logSiteMoves`). A step that is the end of an
-    archive or a restore does not have who asked in its input, so the site's context keeps who asked, and when. The
-    connector sync workflow logs that a failed first sync turned the connector off (`logConnectorSyncMoves`).
+  - Examples: the alarming workflow publishes the notify of each step to the pages and Nightscout sockets, and logs
+    the alarms that start, stop and are snoozed (`logAlarmMoves`). The site workflow logs each move of a site when it
+    is done, with who asked (`logSiteMoves`). A step that is the end of an archive or a restore does not have who
+    asked in its input, so the site's context keeps who asked, and when. The connector sync workflow logs that a
+    failed first sync turned the connector off (`logConnectorSyncMoves`).
   - The runner calls it one time, and does not try it again. If the server stops before the call, the call does not
     occur. Thus a thing that must occur is an effect.
   - The start of a workflow is not a step of the runner. The runner does not call it for the start.

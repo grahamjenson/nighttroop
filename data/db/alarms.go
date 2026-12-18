@@ -57,8 +57,8 @@ type AlarmEffects struct {
 	Push SendEffect
 }
 
-// addAlarmingWorkflow adds the alarming workflow to the runner, with its effects, and logs its moves. Its notify
-// publishes on bus.
+// addAlarmingWorkflow adds the alarming workflow to the runner, with its push. Its OnMoved publishes each step's
+// notify on bus, and logs its moves.
 func (db *ControlDB) addAlarmingWorkflow(bus *events.SiteBus) error {
 	m, err := alarming.Machine()
 	if err != nil {
@@ -72,25 +72,26 @@ func (db *ControlDB) addAlarmingWorkflow(bus *events.SiteBus) error {
 			}
 			return db.AlarmEffects.Push(ctx, e)
 		},
-		"notify": func(ctx context.Context, e WorkflowEffect) (any, error) { return nil, db.notifyAlarms(ctx, bus, e) },
 	})
 	if err != nil {
 		return err
 	}
-	db.WorkflowRunner.OnMoved(KindOf(m), db.logAlarmMoves)
+	db.WorkflowRunner.OnMoved(KindOf(m), func(ctx context.Context, moved WorkflowMoved) {
+		var a struct{ Notify *alarming.Notify }
+		if json.Unmarshal(moved.Context, &a) == nil && a.Notify != nil {
+			notifyAlarms(bus, moved.Of, *a.Notify)
+		}
+		db.logAlarmMoves(ctx, moved)
+	})
 	return nil
 }
 
-// notifyAlarms is the sender of the alarming workflow's notify effect: it tells the identity's pages and Nightscout
-// sockets of its alarms that moved. Each alarm is sent as the alarms collection has it, created as it becomes active,
-// deleted as it becomes inactive, and updated as it changes state or is snoozed. The Nightscout socket gets the alarm
-// event of its notifications and alerting alarms.
-func (db *ControlDB) notifyAlarms(ctx context.Context, bus *events.SiteBus, e WorkflowEffect) error {
-	var n alarming.Notify
-	if err := json.Unmarshal(e.Payload, &n); err != nil {
-		return err
-	}
-	siteID, identityID := e.Of.SiteID, e.Of.IdentityID
+// notifyAlarms tells an identity's pages and Nightscout sockets of the alarms that a step of its alarming workflow
+// moved. Each alarm is sent as the alarms collection has it, created as it becomes active, deleted as it becomes
+// inactive, and updated as it changes state or is snoozed. The Nightscout socket gets the alarm event of its
+// notifications and alerting alarms.
+func notifyAlarms(bus *events.SiteBus, of WorkflowOf, n alarming.Notify) {
+	siteID, identityID := of.SiteID, of.IdentityID
 	for _, moved := range n.Alarms {
 		alarm := &IdentityAlarm{IdentityID: identityID, Type: moved.Type, State: moved.State, SnoozedUntil: moved.SnoozedUntil}
 		switch {
@@ -106,7 +107,6 @@ func (db *ControlDB) notifyAlarms(ctx context.Context, bus *events.SiteBus, e Wo
 		checked := alarms.Checked{IdentityID: identityID, Notifications: n.Notifications, Alerting: n.Alerting, WasAlerting: n.WasAlerting}
 		bus.Publish(siteID, events.Event{Name: events.Alarm, SiteID: siteID, Attributes: checked, StartedAt: time.Now()})
 	}
-	return nil
 }
 
 // logAlarmMoves is the alarming workflow's OnMoved: from the transitions a step keeps, it logs each alarm that became

@@ -35,6 +35,9 @@ type Alarming struct {
 	Moved []Transition `json:"moved,omitempty"`
 	// Alerting are the alarms alerting as the last notify told of them
 	Alerting []alarms.Type `json:"alerting,omitempty"`
+	// Notify is what the last step tells the identity's pages and Nightscout sockets, if anything: the runner's
+	// OnMoved publishes it, once the step is kept (data/db)
+	Notify *Notify `json:"notify,omitempty"`
 }
 
 // Transition is a move of one alarm or snooze machine. A step keeps its transitions in its record, as its move's
@@ -274,19 +277,17 @@ func (a *Alarming) step(at int64) (workflow.Result, error) {
 		outcome = "yes"
 	}
 	a.Moved = append(a.Moved, transitions...)
-	result := workflow.Result{Outcome: outcome, Reason: strings.Join(changes, ", "), Sends: a.notify(r)}
+	a.Notify = a.notify(r)
+	result := workflow.Result{Outcome: outcome, Reason: strings.Join(changes, ", ")}
 	if len(transitions) > 0 {
 		result.Details = transitions
 	}
 	return result, nil
 }
 
-// notifyExpires is how long a notify can be sent: after it, a page reads the alarms as they are
-const notifyExpires = time.Minute
-
 // notify is the notify of a step, if an alarm or a snooze moved, the step notified, or the alarms alerting changed.
 // It tells of each alarm that moved since the last notify, as it is now.
-func (a *Alarming) notify(r alarms.Result) []workflow.Send {
+func (a *Alarming) notify(r alarms.Result) *Notify {
 	n := Notify{Notifications: r.Notifications, Alerting: r.Alerting, WasAlerting: a.Alerting}
 	var types []alarms.Type
 	for _, tr := range a.Moved {
@@ -317,7 +318,7 @@ func (a *Alarming) notify(r alarms.Result) []workflow.Send {
 	if len(n.Alarms) == 0 && len(n.Notifications) == 0 && slices.Equal(n.Alerting, n.WasAlerting) {
 		return nil
 	}
-	return []workflow.Send{{Effect: "notify", Payload: n, Expires: notifyExpires}}
+	return &n
 }
 
 // move keeps a transition of a machine: it ends the machine's open period, and starts one for a state that is not

@@ -118,6 +118,12 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 		return nil, err
 	}
 
+	// Staging starts with no workflows, so a workflow changed in place needs no new version for the workflows before it
+	if serverConfig.IsStaging() {
+		if err := removeDB(workflowdb.GetPath(serverConfig)); err != nil {
+			return nil, fmt.Errorf("cannot remove the workflow db of staging: %w", err)
+		}
+	}
 	workflows, err := openDisposable(ctx, workflowdb.GetPath(serverConfig), func() (*workflowdb.DB, error) { return workflowdb.NewDB(ctx, serverConfig) })
 	if err != nil {
 		return nil, fmt.Errorf("cannot open workflow db: %w", err)

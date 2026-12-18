@@ -1,0 +1,41 @@
+package db_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
+	"nighttroop.t1d.nz/utils/consts"
+	"nighttroop.t1d.nz/utils/testutils"
+)
+
+// A server keeps its workflows when it starts again, but a staging server starts with none, so a workflow changed in
+// place needs no new version on staging
+func TestStagingStartsWithAnEmptyWorkflowDB(t *testing.T) {
+	// A copy of the test config, with its DBs in files, as a test's are in memory
+	cfg := *testutils.GetTestServerConfig()
+	cfg.Mode, cfg.DataDir = consts.Development, t.TempDir()
+	ctx := t.Context()
+	controlDB, err := db.NewControlDB(ctx, &cfg)
+	require.NoError(t, err)
+	id, err := db.StartWorkflow(ctx, controlDB.Workflows, pingMachine(t), db.WorkflowOf{SiteID: "site"}, pinged{}, 0)
+	require.NoError(t, err)
+
+	reopen := func() *db.ControlDB {
+		require.NoError(t, controlDB.Close())
+		var err error
+		controlDB, err = db.NewControlDB(ctx, &cfg)
+		require.NoError(t, err)
+		return controlDB
+	}
+	_, err = reopen().Workflows.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: id})
+	assert.NoError(t, err, "a test server keeps its workflows")
+
+	cfg.Mode = consts.Staging
+	_, err = reopen().Workflows.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: id})
+	assert.Error(t, err, "a staging server starts with no workflows")
+	require.NoError(t, controlDB.Close())
+}
