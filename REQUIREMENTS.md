@@ -2596,13 +2596,20 @@ registrations".
     that of the last send. Example: `{"registration_id":1,"app":"t1dcarer","attempts":2}`.
   - If the errors make the JSON too long, each `error` is cut to 128, 64 or 32 characters, so every registration
     stays.
+- An identity does not need a phone. If it has no device registered for pushes, its alarms are not pushed and the
+  site gets no error.
+  - The alarms still alert, on the alarm banner and on the Nightscout socket.
+  - The alarming workflow sends no push. The transition says "Reached no phone: no device is registered for
+    pushes" on Alarm Events, with `no_phone` `no_device` and no `push_notification_at`.
+  - If the identity registers a device while the alarm alerts, the next repeat is pushed to it.
 - If a `started` or `repeated` push reaches no device of the identity, the site gets one error of the kind
   `alarm_push` ("Alarm push"). The Errors page shows it to the site's admins.
-  - Example: "The Urgent low alarm of carer started and reached no phone by push: no device is registered for
-    pushes".
+  - Example: "The Urgent low alarm of carer started and reached no phone by push: a device is registered, but there
+    is no Push Credential for its app".
   - The error is the identity's: its Manage menu **Its errors** shows it. Its details say what to check.
   - The push reaches no device after the last send to each registration fails, or if it has no registration to
-    send to. A push that reaches one device is not an error.
+    send to. A push that reaches one device is not an error. A push with no registration (`no_device`) is not an
+    error.
   - The reasons, as the error says them and as `no_phone` in `push_notification_json` has them:
 
     | `no_phone` | The error says |
@@ -2618,8 +2625,8 @@ registrations".
   - With more than one registration, the reason is that of the first send that failed.
   - The site gets the error one time for each start of the alarm. A repeat that reaches no device gives an error
     only if its reason is not that of the last push of that start that reached no device.
-    - Example: Apple says the token is gone, and the server deletes the registration. The repeat has the reason
-      `no_device`, so the site gets a second error.
+    - Example: Apple says the token is gone, and the server deletes the registration. The identity then has no
+      device, so the repeats are not pushed, and the site gets no second error.
   - A `cleared` push that reaches no device is not an error.
   - A client on the Nightscout socket can get the alarm when no push reaches a device. Thus the error says "by push".
   - A push with no registration to send to was not tried: it has `no_phone` and no `push_notification_at`.

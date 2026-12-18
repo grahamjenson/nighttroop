@@ -227,12 +227,13 @@ func (c *Checker) held(siteID string, now, newest int64) bool {
 }
 
 // person is what a check asks of an identity before it writes: its alarms turned on, their rules, whether its
-// urgent alarms wake its snoozes, and whether its alarms are pushed
+// urgent alarms wake its snoozes, whether its alarms are pushed, and whether it has no phone to push them to
 type person struct {
 	on         []alarms.Alarm
 	active     map[alarms.Type]bool
 	wakeUrgent bool
 	push       bool
+	noPhone    bool
 	// reading is the site's newest glucose reading, in mg/dL, if it has one, and units those its alarms are said in
 	// (settings.ContextSettings.GetAlarmUnits)
 	reading *float64
@@ -255,7 +256,7 @@ func (p person) says(push *db.AlarmPush) {
 // check is the check of the person's alarms, as the alarming workflow takes it: the alarms on, with their rules
 // and settings, those whose rule is true, and whether they are silent, as the identity is disabled or gone, or held
 func (p person) check(enabled bool) alarming.Check {
-	c := alarming.Check{WakeUrgent: p.wakeUrgent, Silent: !enabled, Held: p.held}
+	c := alarming.Check{WakeUrgent: p.wakeUrgent, Silent: !enabled, Held: p.held, NoPhone: p.noPhone}
 	for _, alarm := range p.on {
 		t := alarm.Type()
 		c.On = append(c.On, t)
@@ -320,13 +321,15 @@ func (c *Checker) checkSite(ctx context.Context, siteID string, now int64) error
 
 // people are the enabled identities of a site with their alarms and rules at now, by identity, and those whose rules
 // cannot be asked, which are not stepped. The site's settings are read once, each identity's over them, and the
-// series once, only if an alarm is on.
+// series once, only if an alarm is on. The identities with a phone to push to are read once, only if an alarm is
+// pushed.
 func (c *Checker) people(ctx context.Context, siteDB *db.SiteDB, site *controldb.Site, identities []*controldb.SiteIdentity, now int64) (map[int64]person, map[int64]bool, error) {
 	people, skipped, ofSite := map[int64]person{}, map[int64]bool{}, settings.NewContextSettings(site, nil)
 	var series *sugarql.Series
 	var reading *float64
 	var held bool
 	var readingMinutes int64
+	var pushed map[int64]bool
 	var errs []error
 	for _, identity := range identities {
 		if !identity.Enabled {
@@ -348,6 +351,17 @@ func (c *Checker) people(ctx context.Context, siteDB *db.SiteDB, site *controldb
 				}
 			}
 			p.reading, p.held, p.readingMinutes = reading, held, readingMinutes
+			if p.push && pushed == nil {
+				ids, err := c.controlDB.Queries.SitePushedIdentities(ctx, controldb.SitePushedIdentitiesParams{SiteID: site.ID, Apps: consts.AlarmPushApps})
+				if err != nil {
+					return nil, nil, err
+				}
+				pushed = map[int64]bool{}
+				for _, id := range ids {
+					pushed[id] = true
+				}
+			}
+			p.noPhone = p.push && !pushed[identity.ID]
 			var err error
 			if p.active, err = alarms.Rules(p.on, series, now); err != nil {
 				skipped[identity.ID] = true

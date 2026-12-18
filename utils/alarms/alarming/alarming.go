@@ -55,8 +55,10 @@ type Transition struct {
 	// it true
 	Rule string       `json:"rule,omitempty"`
 	Vars sugarql.Vars `json:"vars,omitempty"`
-	// Push is the notification the transition pushes, if it pushes one
-	Push alarms.Kind `json:"push,omitempty"`
+	// Push is the notification the transition pushes, if it pushes one. NoPhone is that it was not pushed, as the
+	// identity had no phone to push to.
+	Push    alarms.Kind `json:"push,omitempty"`
+	NoPhone bool        `json:"no_phone,omitempty"`
 }
 
 // Notify is the payload of a notify: each alarm that moved, as it is now, and the check as the Nightscout sockets
@@ -92,8 +94,8 @@ type Period struct {
 	Vars      sugarql.Vars  `json:"vars,omitempty"`
 }
 
-// Check is the payload of a check: the alarms that are on, those whose rule is true now, their settings, and the
-// alarms.Input flags
+// Check is the payload of a check: the alarms that are on, those whose rule is true now, their settings, the
+// alarms.Input flags, and NoPhone: the identity has no phone to push to, so its alarms move with no push
 type Check struct {
 	On     []alarms.Type                `json:"on"`
 	Active []alarms.Type                `json:"active"`
@@ -103,6 +105,7 @@ type Check struct {
 	WakeUrgent bool                   `json:"wake_urgent,omitempty"`
 	Silent     bool                   `json:"silent,omitempty"`
 	Held       bool                   `json:"held,omitempty"`
+	NoPhone    bool                   `json:"no_phone,omitempty"`
 }
 
 // Snooze is the payload of a snooze. OnlyAlerting snoozes only those of Types that alert now, as a Nightscout ack does.
@@ -229,7 +232,8 @@ func alert(a *Alarming, _ workflow.Input) (workflow.Result, error) {
 }
 
 // step moves the machines at a time by the last check, as utils/alarms does, and keeps the period of each transition.
-// It is yes when an alarm started, repeats or cleared, as each needs a push.
+// It is yes when an alarm started, repeats or cleared, as each needs a push, unless the identity has no phone to push
+// to: then the transition keeps that it was not pushed.
 func (a *Alarming) step(at int64) (workflow.Result, error) {
 	var changes []string
 	c := a.Last
@@ -260,7 +264,9 @@ func (a *Alarming) step(at int64) (workflow.Result, error) {
 		if tr.From == alarms.Inactive && tr.Alarm != nil {
 			moved.Rule, moved.Vars = cmp.Or(c.Rules[tr.Type], tr.Alarm.Rule().String()), c.Vars[tr.Type]
 		}
-		if tr.Push != nil {
+		if tr.Push != nil && c.NoPhone {
+			moved.Push, moved.NoPhone = tr.Push.Kind, true
+		} else if tr.Push != nil {
 			moved.Push = tr.Push.Kind
 			// A cleared alarm is no longer active, so its pushes are of when it was
 			since := r.Machines.Alarms[tr.Type].ActiveSince
@@ -270,7 +276,11 @@ func (a *Alarming) step(at int64) (workflow.Result, error) {
 			a.Pushes = append(a.Pushes, Push{Type: tr.Type, Kind: tr.Push.Kind, At: tr.Push.At, ActiveSince: since})
 		}
 		transitions = append(transitions, moved)
-		changes = append(changes, fmt.Sprintf("%s %s to %s by %s", tr.Type, tr.From, tr.To, tr.Reason))
+		change := fmt.Sprintf("%s %s to %s by %s", tr.Type, tr.From, tr.To, tr.Reason)
+		if moved.NoPhone {
+			change += ", with no phone to push to"
+		}
+		changes = append(changes, change)
 	}
 	outcome := "no"
 	if len(a.Pushes) > 0 {

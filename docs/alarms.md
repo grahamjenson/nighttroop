@@ -175,9 +175,13 @@ What a phone shows and when it sounds:
   is not sent again.
 - If no push is tried, the result has no sends, and the Alarm Events page shows no push time. The identity has no
   registration, or the app has no push credential.
+- If the identity has "Push Notifications" on and no registration of an app that shows alarms, the check says so
+  (`no_phone` in the check). The alarming workflow then moves the alarm with no push effect. The transition keeps
+  `no_phone`, and the Alarm Events page shows that the push reached no phone because no device is registered.
 - If a `started` or `repeated` push reaches no device, the checker records the reason as `no_phone` in the result. It also records one error of the site (kind `alarm_push`), which the Errors page shows.
   - The reasons are `no_device`, `no_credential`, `credential`, `token`, `service`, `limit` and `failed`. See
     REQUIREMENTS "Alarm pushes".
+  - `no_device` is not an error: an identity does not need a phone.
   - The site gets the error one time for each start of the alarm, and again only if the reason changes.
   - A push that reaches a device is not an error. If one of its sends failed, `not_all` has the reason.
 
