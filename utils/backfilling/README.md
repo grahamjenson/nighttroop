@@ -10,17 +10,5 @@
 - The workflow ends when the effect ends. Then the connector can start the next backfill.
 - If the server stops during a backfill, the next server sends the effect again.
 
-```mermaid
-flowchart TD
-    classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
-    classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
-    start((" ")) --> s_backfill
-    s_backfill["`backfill
-*sends backfill*`"]:::task
-    s_backfill --> s_backfilling
-    s_backfilling("backfilling"):::wait
-    s_backfilling -->|"The backfill did not run"| s_failed
-    s_backfilling -->|"The backfill ended"| s_done
-    s_failed((("failed"))):::wait
-    s_done((("done"))):::wait
-```
+[docs/workflows.md](../../docs/workflows.md#backfill) draws the workflow, and links each change of its state to
+the Go that runs it.

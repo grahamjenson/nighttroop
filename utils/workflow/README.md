@@ -3,7 +3,8 @@
 The `workflow` package runs state machines, as Temporal and AWS Step Functions run workflows. A YAML file writes
 the states and the moves between them. Go functions do the work of each task state.
 
-[examples/z_diagrams.md](examples/z_diagrams.md) shows the state diagram of each example workflow.
+[docs/workflows.md](../../docs/workflows.md) shows the state diagram of each workflow and each example, with a link
+to the Go that runs each change of its state. `go generate` writes it (`gen/docs`).
 
 ## Examples
 

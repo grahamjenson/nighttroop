@@ -1,5 +1,5 @@
 // Package examples are workflows written for the workflow package: an alarm that snoozes and escalates, a connector
-// that backs off, and an email to verify, which ends. z_diagrams.md draws each.
+// that backs off, and an email to verify, which ends. docs/workflows.md draws each.
 package examples
 
 import (
@@ -8,13 +8,8 @@ import (
 	"nighttroop.t1d.nz/utils/workflow"
 )
 
-//go:generate go run ./gen/diagrams
-
 //go:embed *.yaml
 var files embed.FS
-
-// Names are the examples, each by the name of its YAML file
-var Names = []string{"alarm", "connector", "email"}
 
 // YAML is an example's YAML
 func YAML(name string) []byte {

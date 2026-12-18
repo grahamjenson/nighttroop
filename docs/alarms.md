@@ -363,8 +363,9 @@ With 10,000 records:
 
 `utils/alarms/alarming` is the alarms of one identity as a workflow (`utils/workflow`), in the workflow DB.
 
-[utils/alarms/alarming/z_alarming.md](../utils/alarms/alarming/z_alarming.md) has its diagram, its events and its
-states. `go generate` writes that file from `alarming.yaml`, and CI fails if the file is not the same as the YAML.
+[Workflows](workflows.md#alarming) has its diagram, its events and its effects, with a link to the Go that runs each
+change of its state. `go generate` writes that file from `alarming.yaml` and the Go, and CI fails if the file is not
+the same.
 
 When it starts and ends:
 
