@@ -1232,7 +1232,9 @@ change them.
 #### Glucose graph
 
 - Glucose, carbs and insulin on one grid, in a panel titled **Glucose and treatments**. Range buttons, after a clock
-  icon: 6 hours (default), 24 hours, 48 hours, a week.
+  icon: 6 hours (default), 24 hours, 48 hours, 72 hours.
+- `?hours=` sets the hours. More than 72 is 72: a week was slow to read and too much to see.
+  - `GET /data/clean_glucose?hours=` has the same limit.
 - Axis always 0 to 16 mmol/L (288 mg/dL), marked each quarter. A reading above 16 shows past the top, with no stretch;
   its tooltip gives the real value.
 - Drawn:

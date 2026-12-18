@@ -154,15 +154,15 @@ ASSERT_DRAWN #site--summary--graph >> text=/Basal: 0\.85 U\/hr/
 ASSERT_DRAWN #site--summary--graph >> text=/Target: [\d.]+–[\d.]+ mmol\/L/
 SCREENSHOT summary_hover
 
-// The range buttons show the summary over 6 hours to a week, and back returns to the range before
+// The range buttons show the summary over 6 to 72 hours, and back returns to the range before
 CLICK #site--summary--range-48
 ASSERT_STATUS 200
 ASSERT_TEXT_EQUALS #site--summary--hours Last 48 hours
 ASSERT_VISIBLE #site--summary--graph >> text=2.5U
 SCREENSHOT summary_48_hours
-CLICK #site--summary--range-168
+CLICK #site--summary--range-72
 ASSERT_STATUS 200
-ASSERT_TEXT_EQUALS #site--summary--hours Last 168 hours
+ASSERT_TEXT_EQUALS #site--summary--hours Last 72 hours
 CLICK_BACK
 ASSERT_STATUS 200
 ASSERT_TEXT_EQUALS #site--summary--hours Last 48 hours
