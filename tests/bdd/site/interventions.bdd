@@ -116,7 +116,7 @@ ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE Settings Saved
 POST /data/glucose {"reading": 2.5, "reading_type": "sgv"}
 RUN_BACKGROUND_JOBS
-CLICK #site--alarms--snooze-urgent_low
+CLICK #site--alarms--snooze-urgent_low-30
 ASSERT_STATUS 200
 
 // The report counts the alarm and the snooze beside the 4 interventions, 6 in the 14 days, says which day had the
