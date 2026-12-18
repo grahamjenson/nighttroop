@@ -309,8 +309,7 @@ func TestAlarmingOfAnUrgentLow(t *testing.T) {
 		"1970-01-01 00:01:00: check moved to alert, as the answer to \"Does an alarm need a push?\" is yes: urgent_low inactive to alerting by rule",
 		"1970-01-01 00:01:00: alert moved to any_alerting, as it is done: urgent_low started",
 		"1970-01-01 00:01:00: any_alerting moved to alarming, as the answer to \"Does an alarm alert?\" is yes: urgent_low alerts",
-		"1970-01-01 00:01:00: sent notify (2.0)",
-		"1970-01-01 00:01:00: sent push (2.1)",
+		"1970-01-01 00:01:00: sent push (2.0)",
 		"1970-01-01 00:03:00: alarming moved to check, as the event check",
 		"1970-01-01 00:03:00: check moved to any_alerting, as the answer to \"Does an alarm need a push?\" is no",
 		"1970-01-01 00:03:00: any_alerting moved to alarming, as the answer to \"Does an alarm alert?\" is yes: urgent_low alerts",
@@ -318,14 +317,12 @@ func TestAlarmingOfAnUrgentLow(t *testing.T) {
 		"1970-01-01 00:06:00: check moved to alert, as the answer to \"Does an alarm need a push?\" is yes: urgent_low alerting to alerting by repeat",
 		"1970-01-01 00:06:00: alert moved to any_alerting, as it is done: urgent_low repeated",
 		"1970-01-01 00:06:00: any_alerting moved to alarming, as the answer to \"Does an alarm alert?\" is yes: urgent_low alerts",
-		"1970-01-01 00:06:00: sent notify (4.0)",
-		"1970-01-01 00:06:00: sent push (4.1)",
+		"1970-01-01 00:06:00: sent push (4.0)",
 		"1970-01-01 00:07:00: alarming moved to snooze, as the event snooze",
 		"1970-01-01 00:07:00: snooze moved to check, as it is done: the urgent_low snooze by site",
 		"1970-01-01 00:07:00: check moved to any_alerting, as the answer to \"Does an alarm need a push?\" is no: urgent_low alerting to snoozed by snooze",
 		"1970-01-01 00:07:00: any_alerting moved to any_snoozed, as the answer to \"Does an alarm alert?\" is no",
 		"1970-01-01 00:07:00: any_snoozed moved to snoozing, as the answer to \"Is an alarm snoozed?\" is yes: urgent_low is snoozed until 1970-01-01 00:37:00",
-		"1970-01-01 00:07:00: sent notify (5.0)",
 		"1970-01-01 00:08:00: snoozing moved to check, as the event check",
 		"1970-01-01 00:08:00: check moved to any_alerting, as the answer to \"Does an alarm need a push?\" is no",
 		"1970-01-01 00:08:00: any_alerting moved to any_snoozed, as the answer to \"Does an alarm alert?\" is no",
@@ -334,17 +331,15 @@ func TestAlarmingOfAnUrgentLow(t *testing.T) {
 		"1970-01-01 00:38:00: check moved to alert, as the answer to \"Does an alarm need a push?\" is yes: the urgent_low snooze expired, urgent_low snoozed to alerting by snooze",
 		"1970-01-01 00:38:00: alert moved to any_alerting, as it is done: urgent_low repeated",
 		"1970-01-01 00:38:00: any_alerting moved to alarming, as the answer to \"Does an alarm alert?\" is yes: urgent_low alerts",
-		"1970-01-01 00:38:00: sent notify (7.0)",
-		"1970-01-01 00:38:00: sent push (7.1)",
+		"1970-01-01 00:38:00: sent push (7.0)",
 		"1970-01-01 00:40:00: alarming moved to check, as the event check",
 		"1970-01-01 00:40:00: check moved to alert, as the answer to \"Does an alarm need a push?\" is yes: urgent_low alerting to inactive by rule",
 		"1970-01-01 00:40:00: alert moved to any_alerting, as it is done: urgent_low cleared",
 		"1970-01-01 00:40:00: any_alerting moved to any_snoozed, as the answer to \"Does an alarm alert?\" is no",
 		"1970-01-01 00:40:00: any_snoozed moved to over, as the answer to \"Is an alarm snoozed?\" is no",
-		"1970-01-01 00:40:00: sent notify (8.0)",
-		"1970-01-01 00:40:00: sent push (8.1)",
+		"1970-01-01 00:40:00: sent push (8.0)",
 	}, r.lines)
-	last := r.records[len(r.records)-1].Effects[1]
+	last := r.records[len(r.records)-1].Effects[0]
 	require.Equal(t, "push", last.Name)
 	assert.Equal(t, 100*minute, *last.ExpiresAt, "a cleared push expires after an hour")
 }
@@ -409,17 +404,21 @@ func TestOpens(t *testing.T) {
 }
 
 // A step keeps each transition in its record, as the pages read them: the alarm that started, with its rule and
-// settings and its push, then its snooze, and the alarm snoozed by it. Each notify tells of the alarms that moved since
-// the last, as they are now.
+// settings and its push, then its snooze, and the alarm snoozed by it. Each step keeps its notify in the context, which
+// tells of the alarms that moved since the last, as they are now.
 func TestTransitionsAndNotify(t *testing.T) {
 	r := newRun(t)
 	low := alarming.Check{On: []alarms.Type{alarms.UrgentLow}, Active: []alarms.Type{alarms.UrgentLow},
 		Vars: map[alarms.Type]sugarql.Vars{alarms.UrgentLow: {"urgent_low": 55.0}}}
+	var notifies []alarming.Notify
 	r.event("check", low, minute)
+	notifies = append(notifies, *r.s.Context.Notify)
 	r.event("snooze", alarming.Snooze{Types: []alarms.Type{alarms.UrgentLow}, Until: 31 * minute, Reason: alarms.BySite}, 2*minute)
+	notifies = append(notifies, *r.s.Context.Notify)
+	r.event("check", low, 3*minute)
+	assert.Nil(t, r.s.Context.Notify, "nothing moved, so the step tells nothing")
 
 	var transitions []alarming.Transition
-	var notifies []alarming.Notify
 	for _, rec := range r.records {
 		for _, move := range rec.Moves {
 			var moved []alarming.Transition
@@ -427,13 +426,6 @@ func TestTransitionsAndNotify(t *testing.T) {
 				require.NoError(t, json.Unmarshal(move.Details, &moved))
 			}
 			transitions = append(transitions, moved...)
-		}
-		for _, effect := range rec.Effects {
-			if effect.Name == "notify" {
-				var n alarming.Notify
-				require.NoError(t, json.Unmarshal(effect.Payload, &n))
-				notifies = append(notifies, n)
-			}
 		}
 	}
 	assert.Equal(t, []alarming.Transition{

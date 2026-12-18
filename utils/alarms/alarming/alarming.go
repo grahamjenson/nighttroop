@@ -23,6 +23,11 @@ import (
 //go:embed alarming.yaml
 var yml []byte
 
+// ymlV1 is version 1, which sent each notify as an effect. It runs the alarming workflows it opened until they end.
+//
+//go:embed alarming_v1.yaml
+var ymlV1 []byte
+
 // Alarming is the context of an alarming workflow: the machines of utils/alarms, the last check, which a snooze
 // steps by, the pushes a step found for alert to send, and each period of a machine in a state that is not
 // inactive or awake, which the pages show with no other table
@@ -35,6 +40,9 @@ type Alarming struct {
 	Moved []Transition `json:"moved,omitempty"`
 	// Alerting are the alarms alerting as the last notify told of them
 	Alerting []alarms.Type `json:"alerting,omitempty"`
+	// Notify is what the last step tells the identity's pages and Nightscout sockets, if anything: the runner's
+	// OnMoved publishes it, once the step is kept (data/db)
+	Notify *Notify `json:"notify,omitempty"`
 }
 
 // Transition is a move of one alarm or snooze machine. A step keeps its transitions in its record, as its move's
@@ -160,10 +168,18 @@ func (a *Alarming) Due(at int64) bool {
 // each snooze that ended from the time of a check, and a check arrives each minute. A timer would move the alarms by
 // the rules of the last check before the check that arrived with it, and push a repeat of an alarm that cleared.
 func Machine() (*workflow.Machine[Alarming], error) {
-	return workflow.Load(yml, workflow.Funcs[Alarming]{
-		Tasks: map[string]workflow.Task[Alarming]{"check": check, "alert": alert, "snooze": snooze,
-			"any_alerting": anyAlerting, "any_snoozed": anySnoozed},
-	})
+	return workflow.Load(yml, funcs)
+}
+
+// MachineV1 is version 1 of the alarming workflow, with the same tasks, which no longer send a notify. Its YAML still
+// has the effect, so the runner sends the notifies that its workflows sent before.
+func MachineV1() (*workflow.Machine[Alarming], error) {
+	return workflow.Load(ymlV1, funcs)
+}
+
+var funcs = workflow.Funcs[Alarming]{
+	Tasks: map[string]workflow.Task[Alarming]{"check": check, "alert": alert, "snooze": snooze,
+		"any_alerting": anyAlerting, "any_snoozed": anySnoozed},
 }
 
 // check moves the machines by a check or, after a snooze, by the last check
@@ -274,19 +290,17 @@ func (a *Alarming) step(at int64) (workflow.Result, error) {
 		outcome = "yes"
 	}
 	a.Moved = append(a.Moved, transitions...)
-	result := workflow.Result{Outcome: outcome, Reason: strings.Join(changes, ", "), Sends: a.notify(r)}
+	a.Notify = a.notify(r)
+	result := workflow.Result{Outcome: outcome, Reason: strings.Join(changes, ", ")}
 	if len(transitions) > 0 {
 		result.Details = transitions
 	}
 	return result, nil
 }
 
-// notifyExpires is how long a notify can be sent: after it, a page reads the alarms as they are
-const notifyExpires = time.Minute
-
 // notify is the notify of a step, if an alarm or a snooze moved, the step notified, or the alarms alerting changed.
 // It tells of each alarm that moved since the last notify, as it is now.
-func (a *Alarming) notify(r alarms.Result) []workflow.Send {
+func (a *Alarming) notify(r alarms.Result) *Notify {
 	n := Notify{Notifications: r.Notifications, Alerting: r.Alerting, WasAlerting: a.Alerting}
 	var types []alarms.Type
 	for _, tr := range a.Moved {
@@ -317,7 +331,7 @@ func (a *Alarming) notify(r alarms.Result) []workflow.Send {
 	if len(n.Alarms) == 0 && len(n.Notifications) == 0 && slices.Equal(n.Alerting, n.WasAlerting) {
 		return nil
 	}
-	return []workflow.Send{{Effect: "notify", Payload: n, Expires: notifyExpires}}
+	return &n
 }
 
 // move keeps a transition of a machine: it ends the machine's open period, and starts one for a state that is not
