@@ -247,6 +247,35 @@ func (q *Queries) CreateWorkflowRecord(ctx context.Context, arg CreateWorkflowRe
 	return err
 }
 
+const deleteContinuedWorkflows = `-- name: DeleteContinuedWorkflows :exec
+DELETE FROM workflows WHERE site_id = CAST(?1 AS TEXT) AND kind = CAST(?2 AS TEXT)
+    AND identity_id = CAST(?3 AS INTEGER) AND subject = CAST(?4 AS TEXT)
+    AND state = CAST(?5 AS TEXT) AND ended_at IS NOT NULL AND id <> CAST(?6 AS TEXT)
+`
+
+type DeleteContinuedWorkflowsParams struct {
+	SiteID     string
+	Kind       string
+	IdentityID int64
+	Subject    string
+	State      string
+	Keep       string
+}
+
+// The workflows of a kind of a thing that ended in State, a state that continues, but Keep, the one that just
+// continued, with their records, events and effects
+func (q *Queries) DeleteContinuedWorkflows(ctx context.Context, arg DeleteContinuedWorkflowsParams) error {
+	_, err := q.exec(ctx, q.deleteContinuedWorkflowsStmt, deleteContinuedWorkflows,
+		arg.SiteID,
+		arg.Kind,
+		arg.IdentityID,
+		arg.Subject,
+		arg.State,
+		arg.Keep,
+	)
+	return err
+}
+
 const deleteOldWorkflowEffects = `-- name: DeleteOldWorkflowEffects :execrows
 DELETE FROM workflow_effects WHERE workflow_effects.occurred_at < CAST(?1 AS INTEGER)
     AND workflow_effects.rowid IN (SELECT old.rowid FROM workflow_effects AS old ORDER BY old.rowid LIMIT 10000)
@@ -729,6 +758,21 @@ func (q *Queries) LastWorkflowEffectResult(ctx context.Context, arg LastWorkflow
 	var result_json *string
 	err := row.Scan(&result_json)
 	return result_json, err
+}
+
+const moveWorkflowEvents = `-- name: MoveWorkflowEvents :exec
+UPDATE workflow_events SET workflow_id = CAST(?1 AS TEXT) WHERE workflow_id = CAST(?2 AS TEXT)
+`
+
+type MoveWorkflowEventsParams struct {
+	To   string
+	From string
+}
+
+// The events that a workflow that continues did not read, to the workflow that goes on from it, in their order
+func (q *Queries) MoveWorkflowEvents(ctx context.Context, arg MoveWorkflowEventsParams) error {
+	_, err := q.exec(ctx, q.moveWorkflowEventsStmt, moveWorkflowEvents, arg.To, arg.From)
+	return err
 }
 
 const openWorkflowSites = `-- name: OpenWorkflowSites :many

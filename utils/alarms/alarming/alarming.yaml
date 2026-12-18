@@ -29,7 +29,8 @@ states:
     description: >
       End each snooze that expired, or that an urgent alarm of its side wakes. Then move each alarm, the louder
       first: an alarm whose rule is true alerts, unless it is snoozed or a louder alarm is active. A check uses its
-      own rules, and a snooze uses the rules of the last check
+      own rules, and a snooze uses the rules of the last check. An alarm that started, repeats or cleared needs a
+      push, unless the identity has no phone to push to
     question: Does an alarm need a push?
     task: check
     next:

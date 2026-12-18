@@ -15,6 +15,9 @@ connector has one, of its site with the connector's type as its subject.
 - A sync is skipped when its site was not seen in the last day (it waits 5 minutes), when it is over its rate limit
   (10 seconds), or when its site refuses writes (10 minutes).
 - When the person removes the connector, or the connector or its site is gone, the workflow ends.
+- A workflow a day old is renewed (`continue: true`): after its next sync, or after a day turned off, it ends in
+  `renewed`, and a new workflow goes on from its wait, with its context (`starting`). Thus a change to the workflow
+  reaches each connector in a day, and the connector keeps the records of about two days.
 - As the server starts, each connector that is on and has no open workflow gets one
   (`db.ControlDB.StartConnectorSyncs`).
 - The runner sends at most `BACKGROUND_CONNECTOR_WORKERS` syncs at one time, so slow syncs do not delay other

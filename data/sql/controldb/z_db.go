@@ -321,6 +321,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.siteExistsStmt, err = db.PrepareContext(ctx, siteExists); err != nil {
 		return nil, fmt.Errorf("error preparing query SiteExists: %w", err)
 	}
+	if q.sitePushedIdentitiesStmt, err = db.PrepareContext(ctx, sitePushedIdentities); err != nil {
+		return nil, fmt.Errorf("error preparing query SitePushedIdentities: %w", err)
+	}
 	if q.startConnectorBackfillStmt, err = db.PrepareContext(ctx, startConnectorBackfill); err != nil {
 		return nil, fmt.Errorf("error preparing query StartConnectorBackfill: %w", err)
 	}
@@ -914,6 +917,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing siteExistsStmt: %w", cerr)
 		}
 	}
+	if q.sitePushedIdentitiesStmt != nil {
+		if cerr := q.sitePushedIdentitiesStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing sitePushedIdentitiesStmt: %w", cerr)
+		}
+	}
 	if q.startConnectorBackfillStmt != nil {
 		if cerr := q.startConnectorBackfillStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing startConnectorBackfillStmt: %w", cerr)
@@ -1207,6 +1215,7 @@ type Queries struct {
 	searchSitesByLastWriteStmt              *sql.Stmt
 	sharedNightscoutHostsStmt               *sql.Stmt
 	siteExistsStmt                          *sql.Stmt
+	sitePushedIdentitiesStmt                *sql.Stmt
 	startConnectorBackfillStmt              *sql.Stmt
 	updateConnectorStmt                     *sql.Stmt
 	updateConnectorReportsFailureStmt       *sql.Stmt
@@ -1343,6 +1352,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		searchSitesByLastWriteStmt:              q.searchSitesByLastWriteStmt,
 		sharedNightscoutHostsStmt:               q.sharedNightscoutHostsStmt,
 		siteExistsStmt:                          q.siteExistsStmt,
+		sitePushedIdentitiesStmt:                q.sitePushedIdentitiesStmt,
 		startConnectorBackfillStmt:              q.startConnectorBackfillStmt,
 		updateConnectorStmt:                     q.updateConnectorStmt,
 		updateConnectorReportsFailureStmt:       q.updateConnectorReportsFailureStmt,

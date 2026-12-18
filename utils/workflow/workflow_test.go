@@ -103,6 +103,7 @@ func TestParseRefuses(t *testing.T) {
 		{"a loop with no end", head + "  a:\n    on:\n      go: b\n  b:\n    after: 1m\n    then: a\n", "state a: no moves from it reach an end"},
 		{"a state whose moves do not reach the end", head + "  a:\n    on:\n      go: b\n    after: 1m\n    then: c\n  b:\n    after: 1m\n    then: b\n  c:\n    end: true\n",
 			"state b: no moves from it reach an end"},
+		{"a state that continues and does not end", head + "  a:\n    continue: true\n    on:\n      go: a\n", "continues, so ends"},
 		{"after and until", head + "  a:\n    after: 1m\n    until: t\n    then: a\n", "not both"},
 		{"after with no then", head + "  a:\n    after: 1m\n", "waits for a time, so needs then"},
 		{"then with no wait", head + "  a:\n    on:\n      go: a\n    then: a\n", "has then, so needs after or until"},

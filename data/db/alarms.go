@@ -535,8 +535,16 @@ func (db *ControlDB) alarmHistory(ctx context.Context, siteID string, from, to i
 
 // pushOf is what an alarm transition's push sent, from its push effect in the same record, and when it was sent: the
 // effect's result once the push is done, else its notification. A push with no registration to send to was not tried,
-// so it has no time.
+// so it has no time. A transition of an identity with no phone to push to has no push effect: it reached no device.
 func pushOf(row *workflowdb.SiteWorkflowRecordsOfRangeRow, tr alarming.Transition, pushes map[string]*workflowdb.WorkflowEffect) (*string, *int64) {
+	if tr.NoPhone {
+		// A cleared push that reaches no device is only not sent, as when it has no registration
+		noPhone := "no_device"
+		if tr.Push == alarms.Cleared {
+			noPhone = ""
+		}
+		return asJSON(PushNotification{Notification: string(tr.Push), NoPhone: noPhone}), nil
+	}
 	var rec workflow.Record
 	if json.Unmarshal([]byte(row.RecordJson), &rec) != nil {
 		return nil, nil

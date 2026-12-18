@@ -79,6 +79,9 @@ type State struct {
 	Until    string            `yaml:"until"`
 	Then     string            `yaml:"then"`
 	End      bool              `yaml:"end"`
+	// Continue is an end state after which a new workflow of the same thing goes on, with the context, by the newest
+	// version of the workflow, as a workflow that waits for ever is renewed: Temporal's continue-as-new (data/db)
+	Continue bool `yaml:"continue"`
 
 	wait time.Duration // After, as Parse read it
 }
@@ -208,6 +211,8 @@ func (d *Definition) checkState(id string, s *State) error {
 		return fmt.Errorf("ends, so does not wait")
 	case s.End && (s.Task != "" || len(s.Next) > 0 || len(s.Effects) > 0):
 		return fmt.Errorf("ends, so has no task")
+	case s.Continue && !s.End:
+		return fmt.Errorf("continues, so ends")
 	case s.Task != "" && !snakeCase.MatchString(s.Task):
 		return fmt.Errorf("task %q is not snake case", s.Task)
 	case s.Task != "" && waits:

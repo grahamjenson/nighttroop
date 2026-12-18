@@ -178,7 +178,7 @@ func (n *noPhoneSite) page(path string) string {
 
 // An urgent low that starts and reaches no phone by push is one error of the site, which says whose alarm it is and
 // why, in each way a push reaches no phone. The Alarm Events page says the same in words. Another site of the server
-// has no error and no event of it.
+// has no error and no event of it. An identity need not have a phone, so with no device registered there is no error.
 func TestAnAlarmThatReachesNoPhoneIsAnErrorOfItsSite(t *testing.T) {
 	const tokenRefused = "the push service refused the device's token: it is no longer registered, or it is not of this app"
 	cases := []struct {
@@ -212,6 +212,11 @@ func TestAnAlarmThatReachesNoPhoneIsAnErrorOfItsSite(t *testing.T) {
 			require.Empty(t, n.errors("alarm_push"))
 			n.urgentLow()
 			require.Equal(t, test.pushes, pushes())
+			require.Contains(t, n.page("/data/alarm-events"), "Reached no phone: "+test.says)
+			if test.reason == "no_device" {
+				require.Empty(t, n.errors("alarm_push"))
+				return
+			}
 
 			errors := n.errors("alarm_push")
 			require.Len(t, errors, 1, "one error for the start of the alarm")
@@ -225,9 +230,8 @@ func TestAnAlarmThatReachesNoPhoneIsAnErrorOfItsSite(t *testing.T) {
 			require.Equal(t, "carer", *errors[0].IdentityName)
 			require.NotContains(t, errors[0].Message, noPhoneToken1)
 
-			// The Errors page says what it means, and the Alarm Events page what the push did, in words
+			// The Errors page says what it means
 			require.Contains(t, n.page("/logs/errors"), errors[0].Message)
-			require.Contains(t, n.page("/data/alarm-events"), "Reached no phone: "+test.says)
 
 			// The other site is told nothing, and its admin is not given this site's error
 			theirs := &noPhoneSite{t: t, s: &eventsSite{t: t, config: n.s.config, controlDB: n.s.controlDB, site: other, router: n.s.router, client: n.s.client}}
