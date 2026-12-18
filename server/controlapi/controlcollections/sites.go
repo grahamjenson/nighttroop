@@ -95,11 +95,8 @@ func (s *SitesCollection) disable(ctx context.Context, controlContext *httputils
 	err := controlContext.ControlDB.MoveSite(ctx, oldModel.ID, "disable", controlContext.IdentityModel.Name)
 	if errors.Is(err, db.ErrSiteNotMoved) {
 		return apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.control.disable_live_only"))
-	} else if err != nil {
-		return err
 	}
-	controlContext.ControlDB.Logs.SiteDisabledEvent(ctx, oldModel.ID, controlContext.IdentityModel.Name)
-	return nil
+	return err
 }
 
 // enable serves a disabled site again; its DB is still here, so nothing else is needed
@@ -107,11 +104,8 @@ func (s *SitesCollection) enable(ctx context.Context, controlContext *httputils.
 	err := controlContext.ControlDB.MoveSite(ctx, oldModel.ID, "enable", controlContext.IdentityModel.Name)
 	if errors.Is(err, db.ErrSiteNotMoved) {
 		return apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.control.enable_disabled_only"))
-	} else if err != nil {
-		return err
 	}
-	controlContext.ControlDB.Logs.SiteEnabledEvent(ctx, oldModel.ID, controlContext.IdentityModel.Name)
-	return nil
+	return err
 }
 
 // archive uploads a disabled site's DB to its archive in S3, keeps it as its backup here, and deletes the DB. Without
@@ -124,12 +118,7 @@ func (s *SitesCollection) archive(ctx context.Context, controlContext *httputils
 	if !config.Status.S3Working {
 		return apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.control.archive_needs_s3"))
 	}
-	started := time.Now()
-	if err := controlContext.ControlDB.MoveSite(ctx, oldModel.ID, "archive", controlContext.IdentityModel.Name); err != nil {
-		return err
-	}
-	controlContext.ControlDB.Logs.SiteArchivedEvent(ctx, oldModel.ID, controlContext.IdentityModel.Name, started)
-	return nil
+	return controlContext.ControlDB.MoveSite(ctx, oldModel.ID, "archive", controlContext.IdentityModel.Name)
 }
 
 func (s *SitesCollection) UpdateHTMXResponse(model *controlmodels.Site) templ.Component {

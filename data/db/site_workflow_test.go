@@ -13,6 +13,7 @@ import (
 
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/s3utils"
 	"nighttroop.t1d.nz/utils/sitelife"
@@ -92,6 +93,20 @@ func TestSiteWorkflow(t *testing.T) {
 		"restoring moved to restored, as the event restored",
 		"restored moved to live, as it is done",
 	}, lines)
+
+	// Each move that was done is logged once, by who asked, newest first, after the site was made: the archive that
+	// failed is not
+	events, err := controlDB.Logs.Queries.SearchEvents(ctx, logsdb.SearchEventsParams{SiteID: &siteID, Search: new("site_"), Limit: 10})
+	require.NoError(t, err)
+	var logged []string
+	for _, event := range events {
+		attributes := ""
+		if event.Attributes != nil {
+			attributes = *event.Attributes
+		}
+		logged = append(logged, event.Name+" "+attributes)
+	}
+	assert.Equal(t, []string{`site_hydrated {"by":"bob"}`, `site_archived {"by":"alice"}`, `site_disabled {"by":"alice"}`, "site_created "}, logged)
 }
 
 // The site's admin deletes their live site, which archives it, and an archive that fails leaves it live

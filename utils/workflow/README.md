@@ -197,8 +197,12 @@ error for a record of a different version. Replay that record with the machine o
 - `RunWorkflow` runs one workflow, and returns the error of each effect that failed. A request uses it to wait for
   what it asked, as an archive.
 - `OnMoved` adds a Go function that the runner calls after each step that moves a workflow of a kind, with the
-  workflow, what it is of, and the moves of the step. `Run` and `RunWorkflow` call it after the step is kept. Use it
-  for what is not part of the workflow, as an event in the logs.
+  workflow, what it is of, the record of the step (its input, moves and effects), and the context after the step.
+  `Run` and `RunWorkflow` call it after the step is kept. Use it for what is not part of the workflow, as an event in
+  the logs.
+  - Examples: the alarming workflow logs the alarms that start, stop and are snoozed (`logAlarmMoves`). The site
+    workflow logs each move of a site when it is done, with who asked (`logSiteMoves`). A step that is the end of an
+    archive or a restore does not have who asked in its input, so the site's context keeps who asked, and when.
   - The runner calls it one time, and does not try it again. If the server stops before the call, the call does not
     occur. Thus a thing that must occur is an effect.
   - The start of a workflow is not a step of the runner. The runner does not call it for the start.

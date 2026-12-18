@@ -14,9 +14,12 @@ import (
 //go:embed site.yaml
 var yml []byte
 
-// Site is the context of a site's workflow: the state the site is in, which an archive that fails goes back to
+// Site is the context of a site's workflow: the state the site is in, which an archive that fails goes back to, and who
+// asked for its last move, and when, in ms, as its log says when the move ends (an archive or a restore)
 type Site struct {
 	State string `json:"state"`
+	By    string `json:"by,omitempty"`
+	Since int64  `json:"since,omitempty"`
 }
 
 // States are the states of a site's row that its workflow can start in. A deleted site has none.
@@ -51,6 +54,7 @@ func move(effect, state, outcome string) workflow.Task[Site] {
 		if state != "" {
 			s.State = state
 		}
+		s.By, s.Since = who(in), in.At
 		return workflow.Result{Outcome: outcome, Reason: by(in), Sends: []workflow.Send{{Effect: effect}}}, nil
 	}
 }
@@ -71,11 +75,17 @@ func archiveFailed(s *Site, in workflow.Input) (workflow.Result, error) {
 	return workflow.Result{Outcome: "no", Reason: failed.Error}, nil
 }
 
-// by is who asked for a move, from its event's payload, or why the site moved by itself
+// who asked for a move, from its event's payload, or "" when the site moved by itself
+func who(in workflow.Input) string {
+	var asked struct{ By string }
+	_ = json.Unmarshal(in.Payload, &asked)
+	return asked.By
+}
+
+// by is who asked for a move, or why the site moved by itself
 func by(in workflow.Input) string {
-	var who struct{ By string }
-	if err := json.Unmarshal(in.Payload, &who); err == nil && who.By != "" {
-		return "by " + who.By
+	if who := who(in); who != "" {
+		return "by " + who
 	} else if in.Event == "unused" {
 		return "it was never used"
 	}

@@ -174,7 +174,7 @@ func StepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Mac
 // was kept, even when an error stopped it after, and the error of each event it deleted apart from the error that
 // stopped it. After each step that moved it, it deletes the oldest records it has more of than kept says its site
 // keeps (trimRecords).
-func stepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], row *workflowdb.Workflow, now int64, kept RecordsKept) (moved []workflow.Record, dropped []error, err error) {
+func stepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], row *workflowdb.Workflow, now int64, kept RecordsKept) (moved []WorkflowMoved, dropped []error, err error) {
 	id := row.ID
 	if row.EndedAt != nil {
 		return nil, nil, nil
@@ -210,7 +210,9 @@ func stepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Mac
 			return err
 		}
 		if len(rec.Moves) > 0 {
-			moved = append(moved, rec)
+			contextJSON, _ := json.Marshal(next.Context) // commitStep kept it, so it is JSON
+			moved = append(moved, WorkflowMoved{ID: id, Of: WorkflowOf{SiteID: row.SiteID, IdentityID: row.IdentityID, Subject: row.Subject},
+				Record: rec, Context: contextJSON})
 			trimRecords(ctx, db, row, next.Seq, kept)
 		}
 		s = next
