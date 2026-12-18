@@ -253,9 +253,9 @@ func (d *Definition) checkState(id string, s *State) error {
 	if _, ok := d.Timers[s.Until]; s.Until != "" && !ok {
 		return fmt.Errorf("waits until %q, which is not one of its timers", s.Until)
 	}
-	for _, out := range d.ways(s) {
-		if d.States[out.to] == nil {
-			return fmt.Errorf("moves by %s to %q, which is not a state", out.by, out.to)
+	for _, out := range d.Ways(s) {
+		if d.States[out.To] == nil {
+			return fmt.Errorf("moves by %s to %q, which is not a state", out.By, out.To)
 		}
 	}
 	return nil
@@ -282,27 +282,28 @@ func (d *Definition) checkEffect(id string, e *EffectDef) error {
 	return nil
 }
 
-// way is a move out of a state: by an outcome of its task, an event, or its time, to a state
-type way struct{ by, label, to string }
+// Way is a move out of a state: by an outcome of its task, an event, or its time (after or until), with the words of
+// its line in a diagram, to a state
+type Way struct{ By, Label, To string }
 
-// ways are the moves out of a state, by outcome then by event, in the order of their names, then by its time, which
+// Ways are the moves out of a state, by outcome then by event, in the order of their names, then by its time, which
 // is thus the last way of a state that has a then
-func (d *Definition) ways(s *State) []way {
-	var ways []way
+func (d *Definition) Ways(s *State) []Way {
+	var ways []Way
 	for _, outcome := range slices.Sorted(maps.Keys(s.Next)) {
-		ways = append(ways, way{outcome, outcome, s.Next[outcome]})
+		ways = append(ways, Way{outcome, outcome, s.Next[outcome]})
 	}
 	for _, event := range slices.Sorted(maps.Keys(s.On)) {
 		var label string
 		if e := d.Events[event]; e != nil {
 			label = e.Label
 		}
-		ways = append(ways, way{event, label, s.On[event]})
+		ways = append(ways, Way{event, label, s.On[event]})
 	}
 	if s.After != "" {
-		ways = append(ways, way{"after", "After " + inWords(s.After), s.Then})
+		ways = append(ways, Way{"after", "After " + inWords(s.After), s.Then})
 	} else if s.Until != "" {
-		ways = append(ways, way{"until", d.Timers[s.Until], s.Then})
+		ways = append(ways, Way{"until", d.Timers[s.Until], s.Then})
 	}
 	return ways
 }
@@ -344,9 +345,9 @@ func inWords(after string) string {
 func (d *Definition) Order() []string {
 	order := []string{d.Start}
 	for i := 0; i < len(order); i++ {
-		for _, out := range d.ways(d.States[order[i]]) {
-			if d.States[out.to] != nil && !slices.Contains(order, out.to) {
-				order = append(order, out.to)
+		for _, out := range d.Ways(d.States[order[i]]) {
+			if d.States[out.To] != nil && !slices.Contains(order, out.To) {
+				order = append(order, out.To)
 			}
 		}
 	}
