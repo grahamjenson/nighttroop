@@ -53,6 +53,7 @@ its `states`.
 `Parse` refuses a YAML that cannot run. It refuses:
 
 - A field that it does not know, or a name that is not snake case.
+- A `name` of more than 27 characters. The ID of each workflow is its name, `_` and 8 random characters.
 - No `name`, a `version` less than 1, or a `start` that is not a state.
 - A move to a state that does not exist, or a state that no move gets to.
 - A state that is not one kind: for example, a task state that also waits, or a state with no way out.
