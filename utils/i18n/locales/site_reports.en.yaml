@@ -200,7 +200,7 @@ site:
       six_hours: "6h"
       one_day: "24h"
       two_days: "48h"
-      week: "Week"
+      three_days: "72h"
     glucose:
       title: "Glucose"
       stale: "No reading for {{.Duration}}"
