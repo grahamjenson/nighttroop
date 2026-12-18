@@ -25,9 +25,11 @@ flowchart TD
     start((" ")) --> s_watching
     s_watching("watching"):::wait
     s_watching -->|"A new reading"| s_check
+    s_watching -->|"The person removes the alarm"| s_removed
     s_check{"Is the reading under the alarm's level?"}:::task
     s_check -->|"no"| s_watching
     s_check -->|"yes"| s_alert
+    s_removed((("removed"))):::wait
     s_alert{"`Did 3 pushes have no answer?
 *sends push*
 *sends push_followers*`"}:::task
@@ -36,10 +38,12 @@ flowchart TD
     s_alarming("alarming"):::wait
     s_alarming -->|"The person acks it or the person snoozes it"| s_snooze
     s_alarming -->|"A new reading"| s_recheck
+    s_alarming -->|"The person removes the alarm"| s_removed
     s_alarming -->|"After 5 minutes"| s_alert
     s_escalated("escalated"):::wait
     s_escalated -->|"The person acks it or the person snoozes it"| s_snooze
     s_escalated -->|"A new reading"| s_recheck
+    s_escalated -->|"The person removes the alarm"| s_removed
     s_escalated -->|"After 5 minutes"| s_alert
     s_snooze["snooze"]:::task
     s_snooze --> s_snoozed
@@ -48,6 +52,7 @@ flowchart TD
     s_recheck -->|"no"| s_watching
     s_recheck -->|"yes"| s_no_answer
     s_snoozed("snoozed"):::wait
+    s_snoozed -->|"The person removes the alarm"| s_removed
     s_snoozed -->|"The person snoozes it"| s_snooze
     s_snoozed -->|"The snooze ends"| s_watching
     s_no_answer{"Did 3 pushes have no answer?"}:::task
@@ -60,21 +65,25 @@ flowchart TD
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
 | `watching` | `reading`: A new reading | `check` | None in the server's Go |
+| `watching` | `removed`: The person removes the alarm | `removed` | None in the server's Go |
 | `check` | Task `check`: no | `watching` | [examples/alarm.go:48](../../../utils/workflow/examples/alarm.go#L48) |
 | `check` | Task `check`: yes | `alert` | [examples/alarm.go:48](../../../utils/workflow/examples/alarm.go#L48) |
 | `alert` | Task `alert`: no | `alarming` | [examples/alarm.go:59](../../../utils/workflow/examples/alarm.go#L59) |
 | `alert` | Task `alert`: yes | `escalated` | [examples/alarm.go:59](../../../utils/workflow/examples/alarm.go#L59) |
 | `alarming` | `ack`: The person acks it | `snooze` | None in the server's Go |
 | `alarming` | `reading`: A new reading | `recheck` | None in the server's Go |
+| `alarming` | `removed`: The person removes the alarm | `removed` | None in the server's Go |
 | `alarming` | `snooze`: The person snoozes it | `snooze` | None in the server's Go |
 | `alarming` | After 5 minutes | `alert` | The runner, at the time |
 | `escalated` | `ack`: The person acks it | `snooze` | None in the server's Go |
 | `escalated` | `reading`: A new reading | `recheck` | None in the server's Go |
+| `escalated` | `removed`: The person removes the alarm | `removed` | None in the server's Go |
 | `escalated` | `snooze`: The person snoozes it | `snooze` | None in the server's Go |
 | `escalated` | After 5 minutes | `alert` | The runner, at the time |
 | `snooze` | Task `snooze`: snoozed | `snoozed` | [examples/alarm.go:86](../../../utils/workflow/examples/alarm.go#L86) |
 | `recheck` | Task `recheck`: no | `watching` | [examples/alarm.go:69](../../../utils/workflow/examples/alarm.go#L69) |
 | `recheck` | Task `recheck`: yes | `no_answer` | [examples/alarm.go:69](../../../utils/workflow/examples/alarm.go#L69) |
+| `snoozed` | `removed`: The person removes the alarm | `removed` | None in the server's Go |
 | `snoozed` | `snooze`: The person snoozes it | `snooze` | None in the server's Go |
 | `snoozed` | The snooze ends (`snooze_end`) | `watching` | [examples/alarm.go:100](../../../utils/workflow/examples/alarm.go#L100) |
 | `no_answer` | Task `no_answer`: no | `alarming` | [examples/alarm.go:80](../../../utils/workflow/examples/alarm.go#L80) |
@@ -86,6 +95,7 @@ flowchart TD
 | --- | --- | --- |
 | `ack` | The person acks the alarm on their phone, which snoozes it for 30 minutes | None in the server's Go |
 | `reading` | A new glucose reading, {"glucose": mg/dL} | None in the server's Go |
+| `removed` | The person removes the alarm, which ends it | None in the server's Go |
 | `snooze` | The person snoozes the alarm, {"minutes": 1 to 1440} | None in the server's Go |
 
 ### Effects
@@ -108,19 +118,24 @@ flowchart TD
 *sends fetch*`"]:::task
     s_request --> s_fetching
     s_fetching("fetching"):::wait
+    s_fetching -->|"A person removes the connector"| s_removed
     s_fetching -->|"The sync failed or after 2 minutes"| s_failed
     s_fetching -->|"The sync worked"| s_succeeded
+    s_removed((("removed"))):::wait
     s_failed{"Did it ever sync?"}:::task
     s_failed -->|"no"| s_disabled
     s_failed -->|"yes"| s_backing_off
     s_succeeded["succeeded"]:::task
     s_succeeded --> s_waiting
     s_disabled("disabled"):::wait
+    s_disabled -->|"A person removes the connector"| s_removed
     s_disabled -->|"A person saves new credentials"| s_reset
     s_backing_off("backing_off"):::wait
+    s_backing_off -->|"A person removes the connector"| s_removed
     s_backing_off -->|"A person saves new credentials"| s_reset
     s_backing_off -->|"The time to try again comes"| s_request
     s_waiting("waiting"):::wait
+    s_waiting -->|"A person removes the connector"| s_removed
     s_waiting -->|"A person saves new credentials"| s_reset
     s_waiting -->|"After 1 minute"| s_request
     s_reset["reset"]:::task
@@ -132,15 +147,19 @@ flowchart TD
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
 | `request` | Task `request`: requested | `fetching` | [examples/connector.go:27](../../../utils/workflow/examples/connector.go#L27) |
+| `fetching` | `removed`: A person removes the connector | `removed` | None in the server's Go |
 | `fetching` | `sync_failed`: The sync failed | `failed` | The runner, after it sends effect `fetch` () |
 | `fetching` | `synced`: The sync worked | `succeeded` | The runner, after it sends effect `fetch` () |
 | `fetching` | After 2 minutes | `failed` | The runner, at the time |
 | `failed` | Task `failed`: no | `disabled` | [examples/connector.go:38](../../../utils/workflow/examples/connector.go#L38) |
 | `failed` | Task `failed`: yes | `backing_off` | [examples/connector.go:38](../../../utils/workflow/examples/connector.go#L38) |
 | `succeeded` | Task `succeeded`: ok | `waiting` | [examples/connector.go:30](../../../utils/workflow/examples/connector.go#L30) |
+| `disabled` | `removed`: A person removes the connector | `removed` | None in the server's Go |
 | `disabled` | `saved`: A person saves new credentials | `reset` | None in the server's Go |
+| `backing_off` | `removed`: A person removes the connector | `removed` | None in the server's Go |
 | `backing_off` | `saved`: A person saves new credentials | `reset` | None in the server's Go |
 | `backing_off` | The time to try again comes (`retry_at`) | `request` | [examples/connector.go:61](../../../utils/workflow/examples/connector.go#L61) |
+| `waiting` | `removed`: A person removes the connector | `removed` | None in the server's Go |
 | `waiting` | `saved`: A person saves new credentials | `reset` | None in the server's Go |
 | `waiting` | After 1 minute | `request` | The runner, at the time |
 | `reset` | Task `reset`: ok | `request` | [examples/connector.go:55](../../../utils/workflow/examples/connector.go#L55) |
@@ -149,6 +168,7 @@ flowchart TD
 
 | Event | What it is | Given by |
 | --- | --- | --- |
+| `removed` | A person removed the connector, which ends it | None in the server's Go |
 | `saved` | A person saved the connector's credentials | None in the server's Go |
 | `sync_failed` | A sync failed, {"error": why} | The runner, after it sends effect `fetch` () |
 | `synced` | A sync worked, {"records": the records it added} | The runner, after it sends effect `fetch` () |

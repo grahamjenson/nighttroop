@@ -65,6 +65,9 @@ its `states`.
 - A move to a state that does not exist, or a state that no move gets to.
 - A state that is not one kind: for example, a task state that also waits, or a state with no way out.
 - Task states that move back to the same task state with no wait state between them. A step of them does not stop.
+- A state from which no moves get to an end state. Each workflow can end, so a workflow of an old version can end
+  ([Versions](#versions)). This does not make a workflow end soon: a wait for an event that does not come is open
+  until the event comes.
 - An `after` that is not a duration, or is less than 1 ms. A step counts time in milliseconds.
 - A `then` with no `after` or `until`, or an `after` or `until` with no `then`.
 - A task with more than one outcome and no `question`, or a task with one outcome and a `question`.

@@ -161,8 +161,8 @@ func TestWorkflowEventsLimit(t *testing.T) {
 func TestWorkflowMovedFirst(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)
 	ctx, w := t.Context(), controlDB.Workflows
-	yml := "name: count\nversion: 1\nstart: waiting\nevents:\n  add:\n    label: Add one\nstates:\n" +
-		"  waiting:\n    on:\n      add: add\n  add:\n    task: add\n    next:\n      added: waiting\n"
+	yml := "name: count\nversion: 1\nstart: waiting\nevents:\n  add:\n    label: Add one\n  stop:\n    label: Stop\nstates:\n" +
+		"  waiting:\n    on:\n      add: add\n      stop: stopped\n  add:\n    task: add\n    next:\n      added: waiting\n  stopped:\n    end: true\n"
 	var m *workflow.Machine[int]
 	var id string
 	inner := false

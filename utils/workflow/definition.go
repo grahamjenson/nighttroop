@@ -159,12 +159,17 @@ func (d *Definition) check() error {
 			return fmt.Errorf("state %s: %w", id, err)
 		}
 	}
-	order := d.Order()
+	order, ending := d.Order(), d.ending()
 	for _, id := range slices.Sorted(maps.Keys(d.States)) {
 		if !slices.Contains(order, id) {
 			return fmt.Errorf("state %s: no move reaches it", id)
 		} else if d.tasksLoop(id) {
 			return fmt.Errorf("state %s: its task moves back to it with no wait state between, so a step would not stop", id)
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(d.States)) {
+		if !ending[id] {
+			return fmt.Errorf("state %s: no moves from it reach an end, so its workflow cannot end", id)
 		}
 	}
 	// An event that no state waits on moves nothing, so it is a mistake, as is an effect that gives it
@@ -350,6 +355,20 @@ func inWords(after string) string {
 		return after
 	}
 	return strings.Join(words, " ")
+}
+
+// ending is each state from which moves reach an end state
+func (d *Definition) ending() map[string]bool {
+	ending := map[string]bool{}
+	for more := true; more; {
+		more = false
+		for id, s := range d.States {
+			if !ending[id] && (s.End || slices.ContainsFunc(d.Ways(s), func(out Way) bool { return ending[out.To] })) {
+				ending[id], more = true, true
+			}
+		}
+	}
+	return ending
 }
 
 // Order is the states a move reaches from the start, nearest first, so a diagram reads from the start

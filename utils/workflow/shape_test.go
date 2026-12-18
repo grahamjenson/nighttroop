@@ -39,8 +39,8 @@ func loadLamp(t *testing.T, yml string) *workflow.Machine[lamp] {
 // A shape has the states, each event a state waits for, the effects, and each field of the context as JSON writes it
 func TestShape(t *testing.T) {
 	s := loadLamp(t, light).Shape()
-	assert.Equal(t, []string{"off", "on", "switch"}, s.States)
-	assert.Equal(t, []string{"off press", "on press"}, s.Waits)
+	assert.Equal(t, []string{"off", "on", "switch", "unplugged"}, s.States)
+	assert.Equal(t, []string{"off press", "off unplug", "on press", "on unplug"}, s.Waits)
 	assert.Equal(t, []string{"on"}, s.Timed)
 	assert.Equal(t, []string{"click"}, s.Effects)
 	assert.Equal(t, map[string]string{"watts": "number", "power_out": "bool", "bulbs": "array", "bulbs[]": "object",
@@ -56,7 +56,7 @@ func TestShapeMissing(t *testing.T) {
 	added = strings.Replace(added, "effects: [click]", "effects: [click, hum]", 1)
 	assert.Empty(t, was.Missing(loadLamp(t, added).Shape()), "an effect added is not missing")
 
-	noWait := strings.Replace(light, "  on:\n    on:\n      press: off\n", "  on:\n", 1)
+	noWait := strings.Replace(light, "  on:\n    on:\n      press: off\n", "  on:\n    on:\n", 1)
 	assert.Equal(t, []string{`wait "on press" is removed`}, was.Missing(loadLamp(t, noWait).Shape()))
 
 	// A workflow in a state that no more waits for a time keeps a time that moves it nowhere: it is due at each run
@@ -69,7 +69,7 @@ func TestShapeMissing(t *testing.T) {
 	assert.Empty(t, was.Missing(dawn.Shape()), "a wait that ends at another time still ends")
 
 	now := was
-	now.States, now.Effects = []string{"off", "switch"}, nil
+	now.States, now.Effects = []string{"off", "switch", "unplugged"}, nil
 	now.Context = map[string]string{"watts": "string", "power_out": "bool", "added": "number"}
 	missing := was.Missing(now)
 	assert.Contains(t, missing, `state "on" is removed`)

@@ -15,6 +15,9 @@ events:
   saved:
     label: A person saves new credentials
     description: "A person saved the connector's credentials"
+  removed:
+    label: A person removes the connector
+    description: A person removed the connector, which ends it
 timers:
   retry_at: The time to try again comes
 effects:
@@ -37,6 +40,7 @@ states:
     on:
       synced: succeeded
       sync_failed: failed
+      removed: removed
     after: 2m
     then: failed
   succeeded:
@@ -55,20 +59,26 @@ states:
     description: Wait a minute for the next sync
     on:
       saved: reset
+      removed: removed
     after: 1m
     then: request
   backing_off:
     description: Wait longer after each failed sync, to at most an hour
     on:
       saved: reset
+      removed: removed
     until: retry_at
     then: request
   disabled:
     description: Sync no more until the credentials are saved again
     on:
       saved: reset
+      removed: removed
   reset:
     description: Forget the failures, as the credentials are new
     task: reset
     next:
       ok: request
+  removed:
+    description: The connector is removed
+    end: true

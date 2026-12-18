@@ -33,6 +33,8 @@ events:
     label: The bell rang
   ring_failed:
     label: The bell did not ring
+  stop:
+    label: The bell is taken down
 effects:
   bell:
     description: A bell
@@ -45,6 +47,7 @@ states:
       ring: ring
       rang: rang
       ring_failed: failed
+      stop: stopped
   ring:
     task: ring
     effects: [bell]
@@ -58,6 +61,8 @@ states:
     task: failed
     next:
       ok: waiting
+  stopped:
+    end: true
 `
 
 // belfry is the context of a bell workflow: how many bells rang and failed, the last one's payload if it is small (a
