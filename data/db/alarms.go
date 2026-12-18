@@ -17,6 +17,7 @@ import (
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/consts"
+	"nighttroop.t1d.nz/utils/sugarql"
 	"nighttroop.t1d.nz/utils/workflow"
 )
 
@@ -328,12 +329,15 @@ func transitionsOf(recordJSON string) []alarming.Transition {
 }
 
 // IdentityAlarm is one of an identity's alarms as its banner shows it: its state, and when its snooze ends, if it is
-// snoozed
+// snoozed. ActiveSince is when it became active, 0 while it is not, and Vars the settings its rule was last checked
+// with, as the threshold its banner says.
 type IdentityAlarm struct {
 	IdentityID   int64
 	Type         alarms.Type
 	State        alarms.State
 	SnoozedUntil *int64
+	ActiveSince  int64
+	Vars         sugarql.Vars
 }
 
 // GetIdentityID is the identity whose alarm it is, so its events stream sends it only to that identity
@@ -354,9 +358,9 @@ func (db *ControlDB) IdentityAlarms(ctx context.Context, siteID string, identity
 	}
 	var found []*IdentityAlarm
 	for _, t := range alarms.Types {
-		alarm := &IdentityAlarm{IdentityID: identityID, Type: t, State: alarms.Inactive}
+		alarm := &IdentityAlarm{IdentityID: identityID, Type: t, State: alarms.Inactive, Vars: a.Last.Vars[t]}
 		if m, ok := a.Machines.Alarms[t]; ok && m.State.Known() {
-			alarm.State = m.State
+			alarm.State, alarm.ActiveSince = m.State, m.ActiveSince
 		}
 		if s, ok := a.Machines.Snoozes[t]; ok && s.State == alarms.Asleep && s.Until > now {
 			alarm.SnoozedUntil = new(s.Until)

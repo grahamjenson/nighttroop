@@ -159,6 +159,36 @@
   }
 }
 
+/* An alerting alarm flashes its colour, and its bell rings, as an alert does: urgent fast and red, a warning slower */
+.alarm-urgent {
+    background-color: var(--color-red-600);
+    animation: alarm-urgent 1s ease-in-out infinite;
+}
+
+.alarm-warning {
+    background-color: var(--color-amber-400);
+    animation: alarm-warning 2s ease-in-out infinite;
+}
+
+.alarm-bell {
+    transform-origin: top center;
+    animation: alarm-bell 1.5s ease-in-out infinite;
+}
+
+@keyframes alarm-urgent {
+    50% { background-color: var(--color-red-800); }
+}
+
+@keyframes alarm-warning {
+    50% { background-color: var(--color-amber-500); }
+}
+
+@keyframes alarm-bell {
+    0%, 50%, 100% { transform: rotate(0); }
+    10%, 30% { transform: rotate(14deg); }
+    20%, 40% { transform: rotate(-14deg); }
+}
+
 @keyframes toast-in {
     from {
         grid-template-rows: minmax(0, 0fr);
@@ -169,6 +199,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .alarm-urgent, .alarm-warning, .alarm-bell {
+        animation: none;
+    }
+
     .htmx-swapping [data-review-leaving] {
         transition: none;
     }

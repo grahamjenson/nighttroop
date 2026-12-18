@@ -24,8 +24,17 @@ ASSERT_NOT_VISIBLE #site--alarms--alarm-urgent_high
 // high only at some times of it.
 POST /data/glucose {"reading": 15, "reading_type": "sgv"}
 RUN_BACKGROUND_JOBS
-ASSERT_VISIBLE #site--alarms--snooze-urgent_high
-ASSERT_TEXT_VISIBLE Alarm: Urgent high
+// It is a red card in the page's column: it says it is urgent, its name, what set it off by the admin's settings, and
+// since when. It flashes, and has a button for each length it can be snoozed for: an urgent alarm for at most 1 hour.
+ASSERT_VISIBLE #site--alarms--alarm-urgent_high.alarm-urgent[role="alert"] >> text=Urgent alarm
+ASSERT_TEXT_EQUALS #site--alarms--name-urgent_high Urgent high
+ASSERT_VISIBLE #site--alarms--detail-urgent_high >> text=/^Glucose over 5.6 mmol\/L · since \d/
+ASSERT_COUNT #site--alarms--alarm-urgent_high button[id^="site--alarms--snooze-urgent_high-"] 3
+ASSERT_TEXT_EQUALS #site--alarms--snooze-urgent_high-15 15 min
+ASSERT_TEXT_EQUALS #site--alarms--snooze-urgent_high-60 1 h
+ASSERT_NOT_VISIBLE #site--alarms--snooze-urgent_high-120
+// It is in a column as wide as the page's, with its margins
+ASSERT_VISIBLE #site--alarms--content > div.max-w-7xl > #site--alarms--alarm-urgent_high
 // The high it quiets has no row
 ASSERT_NOT_VISIBLE #site--alarms--alarm-high
 ASSERT_PATH /
@@ -35,14 +44,16 @@ SCREENSHOT alarm_banner
 // It is under the header on every page, shown as each opens
 GOTO /data/glucose
 ASSERT_STATUS 200
-ASSERT_VISIBLE #site--alarms--snooze-urgent_high
+ASSERT_VISIBLE #site--alarms--snooze-urgent_high-30
 
-// Snoozing it deletes it from the identity's alarms, which quiets it for this identity only, and it stays quiet as
-// the readings are checked again. Its row keeps the alarm's name, and a badge says when the snooze ends: the
-// time is checked in alarms_test.go, as it is 30 minutes from the click.
-CLICK #site--alarms--snooze-urgent_high
+// Snoozing it for 1 hour quiets it for this identity only, and it stays quiet as the readings are checked again.
+// Its row keeps the alarm's name and what set it off, and a badge says when the snooze ends: the time is checked in
+// alarms_test.go, as it is 1 hour from the click.
+CLICK #site--alarms--snooze-urgent_high-60
 ASSERT_STATUS 200
-ASSERT_NOT_VISIBLE #site--alarms--snooze-urgent_high
+ASSERT_NOT_VISIBLE #site--alarms--snooze-urgent_high-60
+ASSERT_NOT_VISIBLE #site--alarms--alarm-urgent_high[role="alert"]
+ASSERT_VISIBLE #site--alarms--alarm-urgent_high >> text=Glucose over 5.6 mmol/L
 ASSERT_VISIBLE #site--alarms--alarm-urgent_high
 ASSERT_TEXT_EQUALS #site--alarms--name-urgent_high Urgent high
 ASSERT_VISIBLE #site--alarms--snoozed-urgent_high
@@ -54,7 +65,7 @@ ASSERT_VISIBLE #site--alarms--alarm-urgent_high
 ASSERT_TEXT_EQUALS #site--alarms--name-urgent_high Urgent high
 ASSERT_VISIBLE #site--alarms--snoozed-urgent_high
 ASSERT_TEXT_VISIBLE Snoozed until
-ASSERT_NOT_VISIBLE #site--alarms--snooze-urgent_high
+ASSERT_NOT_VISIBLE #site--alarms--snooze-urgent_high-30
 // The high has no snooze, and the snoozed urgent high still quiets it, so the banner does not say it is snoozed
 ASSERT_NOT_VISIBLE #site--alarms--alarm-high
 SCREENSHOT alarm_banner_snoozed
