@@ -1,6 +1,7 @@
 package db_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -8,6 +9,7 @@ import (
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/testutils"
+	"nighttroop.t1d.nz/utils/workflow"
 	"nighttroop.t1d.nz/utils/workflow/examples"
 )
 
@@ -27,4 +29,21 @@ func TestWorkflowStartNeedsASite(t *testing.T) {
 	open, err := w.Queries.OpenWorkflows(ctx, workflowdb.OpenWorkflowsParams{Kind: m.Definition.Name, Limit: 10})
 	require.NoError(t, err)
 	require.Empty(t, open)
+}
+
+// A workflow's ID is its kind, "_" and 8 random letters and digits, which fits the ID column for the longest name a
+// workflow can have, and is different each time
+func TestWorkflowIDIsItsKindAndRandom(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	ctx := t.Context()
+	m, err := examples.AlarmMachine()
+	require.NoError(t, err)
+
+	id, err := db.StartWorkflow(ctx, controlDB.Workflows, m, db.WorkflowOf{SiteID: "abcdefgh", IdentityID: 1}, examples.Alarm{Below: 70}, 0)
+	require.NoError(t, err)
+	require.Regexp(t, `^`+m.Definition.Name+`_[A-Za-z0-9]{8}$`, id)
+
+	longest := db.WorkflowID(strings.Repeat("a", workflow.MaxNameLength))
+	require.Len(t, longest, 36)
+	require.NotEqual(t, longest, db.WorkflowID(strings.Repeat("a", workflow.MaxNameLength)))
 }

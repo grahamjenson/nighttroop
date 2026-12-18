@@ -11,8 +11,8 @@ import (
 
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
-	"nighttroop.t1d.nz/utils"
 	nterrors "nighttroop.t1d.nz/utils/errors"
+	"nighttroop.t1d.nz/utils/security"
 	"nighttroop.t1d.nz/utils/workflow"
 )
 
@@ -66,6 +66,12 @@ func StartWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Ma
 	return id, err
 }
 
+// WorkflowID is the ID of a new workflow of a kind: the kind, "_" and 8 secure random letters and digits, as
+// alarming_Xq3vT9aB, so an ID says what it is, and is not used again when the workflow DB is made again, empty
+func WorkflowID(kind string) string {
+	return kind + "_" + security.SecureRandomString(8, security.API_KEY_CHAR_SET)
+}
+
 // startWorkflow starts a workflow in a transaction, as StartWorkflow does
 func startWorkflow[C any](ctx context.Context, q *workflowdb.Queries, m *workflow.Machine[C], of WorkflowOf, c C, at int64) (string, error) {
 	if of.SiteID == "" { // the schema takes a workflow of the server, not of a site, but none is started yet
@@ -79,7 +85,7 @@ func startWorkflow[C any](ctx context.Context, q *workflowdb.Queries, m *workflo
 	if err != nil {
 		return "", err
 	}
-	id := utils.NextID()
+	id := WorkflowID(m.Definition.Name)
 	err = q.CreateWorkflow(ctx, workflowdb.CreateWorkflowParams{ID: id, Kind: m.Definition.Name, Version: int64(m.Definition.Version),
 		SiteID: of.SiteID, IdentityID: of.IdentityID, Subject: of.Subject, State: s.State, ContextJson: string(contextJSON),
 		Seq: s.Seq, EnteredAt: s.EnteredAt, WakeAt: s.WakeAt, StartedAt: at, UpdatedAt: at, EndedAt: endedAt(m, s, at)})
