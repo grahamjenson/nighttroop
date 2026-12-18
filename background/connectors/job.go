@@ -70,6 +70,8 @@ type ConnectorJobInfo struct {
 	Site          *ConnectorSite
 	urlOrUsername string
 	password      string
+	// passwordEnc is the password as the row keeps it, so a swap of it does not replace one saved since
+	passwordEnc *string
 	// region is as stored: a Dexcom region, or one of consts.LibreRegions
 	region string
 	// firstSync is true until a sync has worked since the source was saved
@@ -225,7 +227,7 @@ func (b *ConnectorJobManager) runConnector(ctx context.Context, connectorJob Con
 		b.recordSyncFailure(jobInfo, err, 0)
 		return failedSync(err), nil
 	}
-	jobInfo.urlOrUsername, jobInfo.password, jobInfo.region = username, password, region
+	jobInfo.urlOrUsername, jobInfo.password, jobInfo.region, jobInfo.passwordEnc = username, password, region, connector.PasswordEnc
 
 	// No sync goes over its limit, so a Nightscout many sites sync from, or a fault in scheduling, is never synced too
 	// often. One refused records nothing, and its workflow tries again soon. A backfill is not limited here:
