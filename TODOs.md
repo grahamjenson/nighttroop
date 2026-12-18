@@ -45,9 +45,6 @@
     1. P4: A small Nightscout request (`/api/v1/entries.json?count=1`) spends about a fifth of its CPU reading its
        site's row from the control DB (`ControlDB.GetSite` in `serveSite`), and as much again on its request log:
        decide whether a site's row can be kept in memory for a few seconds
-    1. P4: A Nightscout create still decodes each document two times: to its model, and again for its rows, to check
-       its limits (`tableRows` in `nscollections/limits.go`). Make the rows of an entry and of a device status from
-       the model, as making them does not change it
 1. Register with Resend and PagerDuty and .p8 push notifications to test all.
 1. Accounts
     1. P4: Add the icons of SugarPixel, Dexcom and FreeStyle Libre to `server/assets/static/logos`, and put them on the right pages.
