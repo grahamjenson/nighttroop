@@ -2118,7 +2118,7 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - Connector syncs, usual or timed, are limited by `CONNECTOR_SYNC_PER_MINUTE_LIMIT` (6 a minute, burst 1):
   - for each Nightscout host, however many sites sync from it, and however its URL is written;
   - for each Dexcom, LibreLinkUp or virtual connector;
-  - a sync over the limit sends no request and records nothing, so a later run, a few seconds after, tries again;
+  - a sync over the limit sends no request and records nothing, and its workflow tries again 10 seconds after;
   - a backfill does not use this limit. It has its own (see [Backfill](#backfill)).
 - A Nightscout connector's token is sent as one part of the request path. A `/`, `?` or `#` in it does not change
   the path or query of the request.
@@ -2167,6 +2167,25 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
   thinning). Thus a backfilled
   day has its IOB and COB each 5 minutes.
 
+#### Connector syncs
+
+- Each connector has a sync workflow (`utils/syncing`). The workflow decides when each sync is, and the workflow
+  runner sends the sync.
+- A save of a connector that is on syncs it at once, at most 5 seconds after the save. A save of a connector that is
+  off stops its syncs.
+- A connector that works syncs each minute.
+- A failed sync doubles the wait to the next sync: 2, 4, 8, then 10 minutes at most. A sync that works sets the wait
+  back to 1 minute. The Connectors page shows the wait and why.
+- If the first sync after a save fails, the connector turns off until it is saved again. If it is saved again before
+  its wait ends, it syncs when its wait ends.
+- A connector of a site that no one saw in the last day does not sync. Its workflow asks again each 5 minutes.
+- A connector of a site that refuses writes, as it is over its storage, does not sync. Its workflow asks again after
+  10 minutes.
+- A deleted connector stops its syncs.
+- At most `BACKGROUND_CONNECTOR_WORKERS` (5) syncs run at one time. A slow sync does not delay the effects of other
+  workflows, as alarm pushes.
+- When the server starts, each connector that is on and has no sync workflow gets one. It keeps its wait.
+
 #### Connectors page status
 
 - For each source: how and how often it synced; records got in total, from syncs, from backfills, in its last sync
@@ -2186,7 +2205,7 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 #### Nightscout connector
 
 - Copies the newest readings, treatments and device statuses.
-- Syncs a working connector (on, with no failed syncs in a row) more often while its next entry is due:
+- Syncs a working connector (on, and its last sync worked) more often while its next entry is due:
   - the next entry is due 5 minutes after Nightscout's entries last changed;
   - from 15 seconds before it is due to 90 seconds after, it syncs at most every 10 seconds, until it gets a new entry;
   - if a sync of the site is running, or its last sync took over 2 seconds, it gets none of these syncs;

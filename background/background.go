@@ -10,7 +10,6 @@ import (
 	"nighttroop.t1d.nz/background/check_resources"
 	"nighttroop.t1d.nz/background/connectors"
 	"nighttroop.t1d.nz/background/cron"
-	"nighttroop.t1d.nz/background/liteq"
 	"nighttroop.t1d.nz/background/notices"
 	"nighttroop.t1d.nz/background/run_workflows"
 	"nighttroop.t1d.nz/background/summarise_jobs"
@@ -25,8 +24,6 @@ type BackGroundManager struct {
 	db   *db.ControlDB
 	cron *cron.ACron
 
-	consumers []*liteq.ConsumerSupervisor
-
 	BackupSiteJobManager *backup_sites.BackupSiteJobManager
 
 	// checker checks the alarms, and stopChanges stops its checks of changes, which are done once changesDone closes
@@ -36,11 +33,8 @@ type BackGroundManager struct {
 }
 
 func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, s3c *s3utils.S3Client) *BackGroundManager {
-	queue := liteq.New(controlDB)
-
 	cron := cron.NewCron(controlDB.Jobs)
 
-	consumers := []*liteq.ConsumerSupervisor{}
 	backupSiteJobManager := backup_sites.SetupBackupSiteJob(controlDB, config, s3c)
 	summariseManager := summarise_jobs.SetupSummariseJobManager(config, controlDB)
 	connectorJobManager := connectors.SetupConnectorJobManager(config, controlDB)
@@ -67,26 +61,19 @@ func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, 
 	// Watch the server's CPU, memory and disk, warning the control site when one gets high
 	check_resources.SetupCron(cron, config, controlDB)
 
-	// Connector Jobs
-	connectorJobManager.SetupCron(cron, queue)
-	// Connector jobs can be done in parallel by multiple workers
-	consumers = append(consumers, connectorJobManager.GetConsumer(queue))
+	// Each connector that is on has a sync workflow, which the workflow runner syncs, and a Nightscout entry that is
+	// due syncs its connector
+	connectorJobManager.SetupCron(cron)
 
 	return &BackGroundManager{
 		db:                   controlDB,
 		cron:                 cron,
-		consumers:            consumers,
 		BackupSiteJobManager: backupSiteJobManager,
 		checker:              checker,
 	}
 }
 
 func (b *BackGroundManager) Start() {
-
-	for _, consumer := range b.consumers {
-		consumer.Start()
-	}
-
 	b.cron.Start()
 	// A new reading or device status is checked at once, not with the cron
 	if b.checker != nil {
@@ -100,23 +87,18 @@ func (b *BackGroundManager) Start() {
 	b.db.JobsRunning.Store(true)
 }
 
-// RunAllNow runs every cron job once, then every queued job, and returns when they are done.
-// Tests call it after each request so background work, like syncing, is visible straight away.
+// RunAllNow runs every cron job once, and returns when they are done. Tests call it after each request so background
+// work, like syncing, is visible straight away.
 func (b *BackGroundManager) RunAllNow(ctx context.Context) {
 	for _, entry := range b.cron.Entries() {
 		entry.Job.Run()
-	}
-	for _, consumer := range b.consumers {
-		if err := consumer.RunQueued(ctx); err != nil {
-			slog.Error("RunAllNow: running queued jobs failed", "error", err)
-		}
 	}
 }
 
 // stopCronTimeout is the longest Stop waits for running cron jobs, so a stuck one cannot hang shutdown
 const stopCronTimeout = time.Minute
 
-// Stop stops the cron and the consumers, waiting for their running jobs, so a backup running now does not overlap
+// Stop stops the cron, waiting for its running jobs, so a backup running now does not overlap
 // the final one or the DBs closing. Then it waits for the alarm pushes being sent, which started while the jobs ran,
 // so they are sent and recorded before the DBs close: at most check_alarms.StopTimeout, if a push service hangs.
 func (b *BackGroundManager) Stop() {
@@ -138,13 +120,6 @@ func (b *BackGroundManager) Stop() {
 		b.checker.StopPushRetries()
 	}
 
-	for _, consumer := range b.consumers {
-		consumer.Stop()
-	}
-
-	for _, consumer := range b.consumers {
-		consumer.Wait()
-	}
 	if b.checker != nil {
 		b.checker.Stop(check_alarms.StopTimeout)
 	}

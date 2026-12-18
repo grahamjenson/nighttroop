@@ -1,0 +1,93 @@
+name: connector_sync
+version: 1
+description: >
+  The syncs of a site's connector, as Dexcom or Nightscout. A connector that works syncs each minute, and a Nightscout
+  connector that works also syncs as its next entry is due. A failed sync doubles the wait to the next, to at most 10
+  minutes. If the first sync after the person saves the connector fails, the connector turns off until they save it
+  again. A new workflow starts turned off, and the person's save turns it on.
+start: turned_off
+events:
+  saved:
+    label: The person saves the connector
+    description: "The person saved the connector's details, {\"enabled\": whether it is on, \"synced\": whether a sync worked with these details}"
+  removed:
+    label: The person removes the connector
+    description: The person removed the connector and its details
+  entry_due:
+    label: A Nightscout entry is due
+    description: The connector's Nightscout sends its next entry about now, as its last entries show
+  synced:
+    label: The sync ended
+    description: "The sync ran or was skipped, {\"sync\": its number, \"outcome\": worked, failed, skipped, off or gone, \"why\": why}"
+  sync_failed:
+    label: The server could not sync
+    description: "The server could not run the sync, {\"error\": why}"
+timers:
+  next_sync: The next sync is due
+effects:
+  sync:
+    description: >
+      Sync the connector: fetch its new records, write them to the site, and keep how it went on the connector's row
+      and in the logs. Its payload has what the row keeps after it: the wait to the next sync, and whether a failure
+      turns the connector off. It is tried one time, as the next sync tries again
+    tries: 1
+    sent: synced
+    failed: sync_failed
+states:
+  saved:
+    description: The person saved the connector. Forget whether its first sync worked, as its details can be new
+    question: When does it sync?
+    task: saved
+    next:
+      now: sync
+      later: backing_off
+      never: turned_off
+  sync:
+    description: Ask for a sync
+    task: sync
+    effects: [sync]
+    next:
+      asked: syncing
+  syncing:
+    description: The sync runs. Wait until it ends
+    on:
+      synced: schedule
+      sync_failed: schedule
+      saved: saved
+      removed: removed
+  schedule:
+    description: >
+      Set the time of the next sync by how the sync went. A failed first sync turns the connector off. The result of a
+      sync asked for before the person saved the connector is of an earlier sync, so wait for the last
+    question: How did the sync go?
+    task: schedule
+    next:
+      worked: waiting
+      skipped: waiting
+      failed: backing_off
+      "off": turned_off
+      gone: removed
+      earlier: syncing
+  waiting:
+    description: The connector works. Wait until the next sync is due, or a Nightscout entry is
+    on:
+      entry_due: sync
+      saved: saved
+      removed: removed
+    until: next_sync
+    then: sync
+  backing_off:
+    description: The last sync failed. Wait twice as long as the last time, to at most 10 minutes
+    on:
+      saved: saved
+      removed: removed
+    until: next_sync
+    then: sync
+  turned_off:
+    description: Sync no more until the person saves the connector again
+    on:
+      saved: saved
+      removed: removed
+  removed:
+    description: The connector or its site is gone
+    end: true

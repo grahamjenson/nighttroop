@@ -72,25 +72,12 @@ WHERE type = ? AND site_id = ?;
 -- REPORTS
 -------
 
--- Get All sync reports that:
--- 1. The site_connector is enabled
--- 2. The associated site has not been deleted
--- 3. The associated site has been seen in the last day
--- 4. The last attempted sync is either null or older than the sync interval
-
--- name: GetConnectorsToRun :many
-SELECT us.* FROM site_connectors us
-JOIN sites u ON u.id = us.site_id
-WHERE us.enabled = 1
-  AND u.deleted_at IS NULL
-  AND u.last_seen_at >= CAST(unixepoch('subsec') * 1000 AS INTEGER) - (24 * 60 * 60 * 1000) -- site has been seen in the last day
-  AND (
-      us.last_attempted_sync IS NULL
-      -- Just saved, so check the new settings straight away, unless syncing has failed before:
-      -- then wait out the backoff, so re-enabling a failed source does not retry at once
-      OR (us.first_successful_sync_time IS NULL AND us.consecutive_failed_syncs = 0)
-      OR us.last_attempted_sync <= CAST(unixepoch('subsec') * 1000 AS INTEGER) - (us.sync_interval_seconds * 1000)
-  );
+-- name: GetEnabledConnectors :many
+-- Each connector that is on, with its wait and last sync, to start a sync workflow of each that has none
+-- (db.ControlDB.StartConnectorSyncs)
+SELECT site_id, type, sync_interval_seconds, last_attempted_sync, first_successful_sync_time FROM site_connectors
+WHERE enabled = 1
+LIMIT 100000;
 
 -- name: StartConnectorBackfill :exec
 -- Keeps a backfill that started: its range, and one more in the connector's count. Its open backfill workflow is what
@@ -129,8 +116,8 @@ SET
     consecutive_failed_syncs = 0,
     first_successful_sync_time = COALESCE(first_successful_sync_time, CAST(unixepoch('subsec') * 1000 AS INTEGER)),
 
-    -- Back to the default interval once a sync works again
-    sync_interval_seconds = 60,
+    -- The wait to the next sync, as the connector's sync workflow decides it (utils/syncing)
+    sync_interval_seconds = COALESCE(sqlc.narg('Interval'), sync_interval_seconds),
     sync_interval_seconds_reason = 'default',
 
     -- Timing
@@ -166,16 +153,11 @@ SET
     consecutive_failed_syncs = consecutive_failed_syncs + 1,
     consecutive_successful_syncs = 0,
 
-    -- A failed first sync means the settings do not work, so stop syncing until they are saved again
-    enabled = CASE WHEN first_successful_sync_time IS NULL THEN 0 ELSE enabled END,
-
-    -- Back off: double the wait after every failure (bad status, timeout,
-    -- bad credentials), capped at 10 minutes, so a broken source is not hammered,
-    -- but one that was down for hours is back to its usual interval soon after it returns
-    sync_interval_seconds = MIN(sync_interval_seconds * 2, 600),
+    -- Whether it turns off, as a failed first sync does, and the wait to the next sync, as the connector's sync
+    -- workflow decides them (utils/syncing)
+    enabled = CASE WHEN CAST(sqlc.arg('TurnOff') AS BOOLEAN) THEN 0 ELSE enabled END,
+    sync_interval_seconds = COALESCE(sqlc.narg('Interval'), sync_interval_seconds),
     sync_interval_seconds_reason = 'error_response',
-
-    
 
     -- Timing
     last_sync_duration = sqlc.arg(elapsed_ms),

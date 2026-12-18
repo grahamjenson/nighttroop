@@ -22,6 +22,7 @@ import (
 	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/backfilling"
 	"nighttroop.t1d.nz/utils/sitelife"
+	"nighttroop.t1d.nz/utils/syncing"
 	"nighttroop.t1d.nz/utils/workflow"
 	"nighttroop.t1d.nz/utils/workflow/examples"
 )
@@ -93,7 +94,7 @@ func link(path string, line int) string {
 }
 
 func main() {
-	flows := []flow{load(sitelife.Machine()), load(backfilling.Machine()), load(alarming.Machine()),
+	flows := []flow{load(sitelife.Machine()), load(backfilling.Machine()), load(syncing.Machine()), load(alarming.Machine()),
 		load(examples.AlarmMachine()), load(examples.ConnectorMachine()), load(examples.EmailMachine())}
 	senders, givers := scan()
 	var b strings.Builder
@@ -227,15 +228,29 @@ func scan() (senders map[string]map[string]string, givers map[string]map[string]
 	return senders, givers
 }
 
-// machineOf is the workflow whose machine a function uses, as site for db.siteMachine
+// machineOf is the workflow whose machine a function uses, as site for db.siteMachine, and connector_sync for
+// db.connectorSyncMachine
 func machineOf(body *ast.BlockStmt) (kind string) {
 	ast.Inspect(body, func(n ast.Node) bool {
 		if sel, ok := n.(*ast.SelectorExpr); ok && strings.HasSuffix(sel.Sel.Name, "Machine") && kind == "" {
-			kind = strings.TrimSuffix(sel.Sel.Name, "Machine")
+			kind = snakeCase(strings.TrimSuffix(sel.Sel.Name, "Machine"))
 		}
 		return kind == ""
 	})
 	return kind
+}
+
+// snakeCase is a Go name in snake case, as a workflow is named: connector_sync for connectorSync
+func snakeCase(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		if r >= 'A' && r <= 'Z' {
+			b.WriteString("_" + strings.ToLower(string(r)))
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 // nameOf is the name of an identifier, or of the last of a selector, as SendEffect for db.SendEffect

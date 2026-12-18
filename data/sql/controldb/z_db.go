@@ -168,9 +168,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getConnectorStmt, err = db.PrepareContext(ctx, getConnector); err != nil {
 		return nil, fmt.Errorf("error preparing query GetConnector: %w", err)
 	}
-	if q.getConnectorsToRunStmt, err = db.PrepareContext(ctx, getConnectorsToRun); err != nil {
-		return nil, fmt.Errorf("error preparing query GetConnectorsToRun: %w", err)
-	}
 	if q.getControlIdentityStmt, err = db.PrepareContext(ctx, getControlIdentity); err != nil {
 		return nil, fmt.Errorf("error preparing query GetControlIdentity: %w", err)
 	}
@@ -179,6 +176,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.getControlPasskeyStmt, err = db.PrepareContext(ctx, getControlPasskey); err != nil {
 		return nil, fmt.Errorf("error preparing query GetControlPasskey: %w", err)
+	}
+	if q.getEnabledConnectorsStmt, err = db.PrepareContext(ctx, getEnabledConnectors); err != nil {
+		return nil, fmt.Errorf("error preparing query GetEnabledConnectors: %w", err)
 	}
 	if q.getLiveAndDisabledSitesStmt, err = db.PrepareContext(ctx, getLiveAndDisabledSites); err != nil {
 		return nil, fmt.Errorf("error preparing query GetLiveAndDisabledSites: %w", err)
@@ -659,11 +659,6 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing getConnectorStmt: %w", cerr)
 		}
 	}
-	if q.getConnectorsToRunStmt != nil {
-		if cerr := q.getConnectorsToRunStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing getConnectorsToRunStmt: %w", cerr)
-		}
-	}
 	if q.getControlIdentityStmt != nil {
 		if cerr := q.getControlIdentityStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getControlIdentityStmt: %w", cerr)
@@ -677,6 +672,11 @@ func (q *Queries) Close() error {
 	if q.getControlPasskeyStmt != nil {
 		if cerr := q.getControlPasskeyStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getControlPasskeyStmt: %w", cerr)
+		}
+	}
+	if q.getEnabledConnectorsStmt != nil {
+		if cerr := q.getEnabledConnectorsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getEnabledConnectorsStmt: %w", cerr)
 		}
 	}
 	if q.getLiveAndDisabledSitesStmt != nil {
@@ -1156,10 +1156,10 @@ type Queries struct {
 	getAnyPushCredentialStmt                *sql.Stmt
 	getAnySitePushRegistrationStmt          *sql.Stmt
 	getConnectorStmt                        *sql.Stmt
-	getConnectorsToRunStmt                  *sql.Stmt
 	getControlIdentityStmt                  *sql.Stmt
 	getControlIdentityByIDStmt              *sql.Stmt
 	getControlPasskeyStmt                   *sql.Stmt
+	getEnabledConnectorsStmt                *sql.Stmt
 	getLiveAndDisabledSitesStmt             *sql.Stmt
 	getPushCredentialStmt                   *sql.Stmt
 	getPushRegistrationStmt                 *sql.Stmt
@@ -1292,10 +1292,10 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getAnyPushCredentialStmt:                q.getAnyPushCredentialStmt,
 		getAnySitePushRegistrationStmt:          q.getAnySitePushRegistrationStmt,
 		getConnectorStmt:                        q.getConnectorStmt,
-		getConnectorsToRunStmt:                  q.getConnectorsToRunStmt,
 		getControlIdentityStmt:                  q.getControlIdentityStmt,
 		getControlIdentityByIDStmt:              q.getControlIdentityByIDStmt,
 		getControlPasskeyStmt:                   q.getControlPasskeyStmt,
+		getEnabledConnectorsStmt:                q.getEnabledConnectorsStmt,
 		getLiveAndDisabledSitesStmt:             q.getLiveAndDisabledSitesStmt,
 		getPushCredentialStmt:                   q.getPushCredentialStmt,
 		getPushRegistrationStmt:                 q.getPushRegistrationStmt,

@@ -160,8 +160,8 @@ The server keeps every request and response as a `Captured <method> <path>` log 
 | `MAX_IDENTITIES_PER_USER` | `100` | The most identities on one site. Rate limiters are kept for 20 a site, so more uses no more memory. |
 | `DELETE_AFTER_INACTIVITY_MINS` | `10080` (a week) | How long a never used site is kept. At least `1`: `0` deletes each new site at once. |
 | `DISABLE_AFTER_INACTIVITY_DAYS` | `7` | How long a site is not written or seen before control marks it Inactive. An admin can disable any live site. |
-| `BACKGROUND_CONNECTOR_WORKERS` | `5` | Syncs that run at once. |
-| `CONNECTOR_INTERVAL_IN_SECONDS` | `5` | How often the server queues the syncs that are due. |
+| `BACKGROUND_CONNECTOR_WORKERS` | `5` | Syncs that the workflow runner sends at one time. |
+| `CONNECTOR_INTERVAL_IN_SECONDS` | `5` | How often the server syncs the Nightscout connectors whose next entry is due. |
 | `BACKFILL_DAYS` | `7` | How far before the oldest glucose reading of a site a backfill gets records. |
 
 ## Logs and alerts

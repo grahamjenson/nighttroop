@@ -220,13 +220,13 @@ Each 3 months, prove that the backups restore. Steps 2 to 7 only read the bucket
 
 ### The jobs
 
-5 workers run the connector syncs. The site job (`BackupSiteJob`) also deletes sites never used
-(`DELETE_AFTER_INACTIVITY_MINS`), and packages.
+The `RunWorkflows` job sends the connector syncs, at most `BACKGROUND_CONNECTOR_WORKERS` (5) at one time. The site
+job (`BackupSiteJob`) also deletes sites never used (`DELETE_AFTER_INACTIVITY_MINS`), and packages.
 
 | Job | Each | If it stops |
 | --- | --- | --- |
 | `BackupSiteJob` | Minute | No site backups. Site DBs grow. |
-| `ConnectorJobManager` | 5 seconds (`CONNECTOR_INTERVAL_IN_SECONDS`) | No new glucose from Dexcom, LibreLinkUp, Nightscout |
+| `ConnectorEntriesDue` | 5 seconds (`CONNECTOR_INTERVAL_IN_SECONDS`) | A Nightscout entry comes only at the next sync of its minute |
 | `CheckAlarmsOfNewReadings` | 5 seconds | Alarms start late |
 | `CheckAlarms` | Minute | No alarm, such as no data. No alarm push. |
 | `TrimWorkflows` | Minute (`UPKEEP_INTERVAL_IN_SECONDS`) | Workflow DB grows |
@@ -237,7 +237,7 @@ Each 3 months, prove that the backups restore. Steps 2 to 7 only read the bucket
 | `TrimLogsDB` | Minute (`UPKEEP_INTERVAL_IN_SECONDS`) | Logs DB grows |
 | `SumRefusedRequests` | Minute | No summary of requests refused before sign in |
 | `DeleteExpiredNotices` | 10 minutes | Expired notices stay |
-| `RunWorkflows` | 5 seconds | No workflow moves by its time, and no effect of a workflow is sent. Its log `Workflows ran` has the counts of a run, and `Workflows did not run` each cause of a failure. If its `error` says `so the workflow is ended`, the DB limits refused the step of a wait, and the workflow ended: the next event of its site or identity starts a new one. An effect that is not sent is a log line, not a failure of the job. `/ready` shows a run that is late, and what is [stuck](#workflows-that-are-stuck). |
+| `RunWorkflows` | 5 seconds | No workflow moves by its time, and no effect of a workflow is sent, as a connector's sync: no new glucose from Dexcom, LibreLinkUp, Nightscout. Its log `Workflows ran` has the counts of a run, and `Workflows did not run` each cause of a failure. If its `error` says `so the workflow is ended`, the DB limits refused the step of a wait, and the workflow ended: the next event of its site or identity starts a new one. An effect that is not sent is a log line, not a failure of the job. `/ready` shows a run that is late, and what is [stuck](#workflows-that-are-stuck). |
 
 ### Site size levels
 

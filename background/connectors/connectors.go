@@ -34,12 +34,13 @@ import (
 //
 // To deal with these issues:
 // 1. Cant point URL at Nighttroop (or any subdomain of Nighttroop), or at any Nighttroop server under ntr.nz or nighttroop.nz
-// 2. If a users sync is taking too long or failing decrease the rate at which they sync (until they are disabled)
+// 2. If a users sync is failing decrease the rate at which they sync, and turn off one whose first sync fails
+//    (utils/syncing)
 // 3. A site saves (creates or updates) its connectors only as often as SITE_UPDATE_CONNECTORS_PER_MINUTE allows, and
 //    sites are only made as fast as SITE_CREATE_* allows. Nothing yet stops many sites syncing from the same source; see TODOs.md
 // 4. Agressive timeouts for jobs as well as logging
 // 5. Blocked hostnames and private networks are never synced from (httputils.IsNightscoutURLBlocked)
-// 6. We only Sync users that have called a read endpoint recently.
+// 6. We only sync sites that were seen in the last day (sendSync).
 // 7. We slow down syncing of users that don't actually get new data (count writes to the DB)
 
 // Dexcom is easier, but if say the dexcom servers are down we might encounter lots of timeouts, which we should detect quickly and slow down all syncing.
@@ -93,6 +94,7 @@ func (b *ConnectorJobManager) SyncUserData(jobInfo *ConnectorJobInfo) error {
 	records := int64(added)
 	updateError := b.controlDB.Queries.UpdateConnectorReportsSuccess(jobInfo.ctx, controldb.UpdateConnectorReportsSuccessParams{
 		Records:   &records,
+		Interval:  orNil(jobInfo.ask.Interval),
 		ElapsedMs: &elapsedTimeMS,
 		Type:      jobInfo.Type,
 		SiteID:    jobInfo.SiteID,
@@ -137,17 +139,27 @@ func recordFields(record any) map[string]string {
 	return types
 }
 
-// recordSyncFailure stores the failure so the source backs off, and in the logs DB's errors. The message is
-// truncated first: an oversized one would fail the row's CHECK and leave the source retrying every tick.
+// orNil is a wait the sync's workflow set, or none to keep the row's
+func orNil(seconds int64) *int64 {
+	if seconds == 0 {
+		return nil
+	}
+	return &seconds
+}
+
+// recordSyncFailure stores the failure, with the wait and whether it turns the source off as its workflow decided, and
+// in the logs DB's errors. The message is truncated first: an oversized one would fail the row's CHECK.
 func (b *ConnectorJobManager) recordSyncFailure(jobInfo *ConnectorJobInfo, err error, elapsedTimeMS int64) {
 	b.controlDB.Logs.ConnectorError(jobInfo.ctx, jobInfo.SiteID, jobInfo.Type, err)
 	errMsg := errors.Truncate(err.Error())
-	if jobInfo.firstSync {
+	if jobInfo.ask.TurnOff {
 		b.controlDB.Logs.ConnectorTurnedOffEvent(jobInfo.ctx, jobInfo.SiteID, jobInfo.Type)
 		errMsg = "The first sync failed, so syncing has been turned off. Check the details and save to try again. " + errMsg
 	}
 	updateError := b.controlDB.Queries.UpdateConnectorReportsFailure(jobInfo.ctx, controldb.UpdateConnectorReportsFailureParams{
 		ErrorMessages: errors.ErrorList{errMsg},
+		TurnOff:       jobInfo.ask.TurnOff,
+		Interval:      orNil(jobInfo.ask.Backoff),
 		ElapsedMs:     &elapsedTimeMS,
 		Type:          jobInfo.Type,
 		SiteID:        jobInfo.SiteID,

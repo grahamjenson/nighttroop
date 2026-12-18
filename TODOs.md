@@ -213,9 +213,12 @@
     1. P4: Show a person the records of their workflow (`workflow.Explain`), so they see why an alarm pushed
     1. P5: `site_connectors.backfill_started_at` is not written or read: the open backfill workflow
        (`utils/backfilling`) is the lock of a connector's backfill. Drop the column at the next migration
-    1. P3: A connector's syncs have their own schedule, backoff and queue (`GetConnectorsToRun`, the `liteq` jobs
-       DB, `UpdateConnectorReportsFailure`). Move them to a connector workflow, if a step each minute of each
-       connector is a cost the workflow DB can take: today a sync writes one row
+    1. P4: No job uses the `liteq` queue now that connector syncs are workflows (`utils/syncing`). Delete
+       `background/liteq` and the queue's queries of the jobs DB (`QueueJob*`, `MarkJobsForConsumer`, `ResetJobs`)
+    1. P4: A connector's sync writes about 6 rows of the workflow DB, each minute of each connector, and a connector
+       of a site not seen in a day still writes them each 5 minutes. Measure the workflow DB's size and writes with
+       many connectors. If it is too much, a site's first request after a day could give its connectors' workflows an
+       event, so they wait longer until then
     1. P4: A workflow of the server, not of a site, as a control admin's email to verify or a password recovery link:
        the schema takes an empty `workflows.site_id`, but `StartWorkflow` refuses it. Remove that refusal, and make
        sure no site workflow query (`DeleteSiteWorkflows`, `SiteWorkflowsOfRange`) is called with an empty site ID

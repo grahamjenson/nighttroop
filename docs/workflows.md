@@ -12,6 +12,7 @@ In each table, a link opens the Go that runs: the task of a state, the timer of 
 | --- | --- | --- |
 | [site](#site) | [site.yaml](../utils/sitelife/site.yaml) | The life of a site, from its first move until it is deleted. |
 | [backfill](#backfill) | [backfill.yaml](../utils/backfilling/backfill.yaml) | One backfill of a site's connector: it fetches the connector's records from before the site's oldest reading, and the last days again. |
+| [connector_sync](#connector_sync) | [connector_sync.yaml](../utils/syncing/connector_sync.yaml) | The syncs of a site's connector, as Dexcom or Nightscout. |
 | [alarming](#alarming) | [alarming.yaml](../utils/alarms/alarming/alarming.yaml) | The alarms of one identity, from when an alarm becomes active or is snoozed, until no alarm is active and no alarm is snoozed. |
 | [alarm](#alarm) | [alarm.yaml](../utils/workflow/examples/alarm.yaml) | One low alarm of a person. |
 | [connector](#connector) | [connector.yaml](../utils/workflow/examples/connector.yaml) | A site's connector, as Dexcom or Nightscout. |
@@ -148,21 +149,105 @@ flowchart TD
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
 | `backfill` | Task `backfill`: asked | `backfilling` | [backfilling/backfilling.go:40](../utils/backfilling/backfilling.go#L40) |
-| `backfilling` | `backfill_failed`: The backfill did not run | `failed` | The runner, after it sends effect `backfill` ([db/backfills.go:40](../data/db/backfills.go#L40)) |
-| `backfilling` | `backfilled`: The backfill ended | `done` | The runner, after it sends effect `backfill` ([db/backfills.go:40](../data/db/backfills.go#L40)) |
+| `backfilling` | `backfill_failed`: The backfill did not run | `failed` | The runner, after it sends effect `backfill` ([db/backfills.go:42](../data/db/backfills.go#L42)) |
+| `backfilling` | `backfilled`: The backfill ended | `done` | The runner, after it sends effect `backfill` ([db/backfills.go:42](../data/db/backfills.go#L42)) |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `backfill_failed` | The backfill did not run to its end, {"error": why} | The runner, after it sends effect `backfill` ([db/backfills.go:40](../data/db/backfills.go#L40)) |
-| `backfilled` | The backfill ran, and the connector's row has how many records it added and why it stopped early, if it did | The runner, after it sends effect `backfill` ([db/backfills.go:40](../data/db/backfills.go#L40)) |
+| `backfill_failed` | The backfill did not run to its end, {"error": why} | The runner, after it sends effect `backfill` ([db/backfills.go:42](../data/db/backfills.go#L42)) |
+| `backfilled` | The backfill ran, and the connector's row has how many records it added and why it stopped early, if it did | The runner, after it sends effect `backfill` ([db/backfills.go:42](../data/db/backfills.go#L42)) |
 
 ### Effects
 
 | Effect | What it does | Tries | Sender |
 | --- | --- | --- | --- |
-| `backfill` | Fetch the connector's records of the range, write them to the site, and keep how it went on the connector's row and as an event. It takes up to a minute, so the runner sends it, not the request. It is tried one time | 1 | [db/backfills.go:40](../data/db/backfills.go#L40) |
+| `backfill` | Fetch the connector's records of the range, write them to the site, and keep how it went on the connector's row and as an event. It takes up to a minute, so the runner sends it, not the request. It is tried one time | 1 | [db/backfills.go:42](../data/db/backfills.go#L42) |
+
+## connector_sync
+
+[utils/syncing/connector_sync.yaml](../utils/syncing/connector_sync.yaml), version 1. The syncs of a site's connector, as Dexcom or Nightscout. A connector that works syncs each minute, and a Nightscout connector that works also syncs as its next entry is due. A failed sync doubles the wait to the next, to at most 10 minutes. If the first sync after the person saves the connector fails, the connector turns off until they save it again. A new workflow starts turned off, and the person's save turns it on.
+
+```mermaid
+flowchart TD
+    classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
+    classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
+    start((" ")) --> s_turned_off
+    s_turned_off("turned_off"):::wait
+    s_turned_off -->|"The person removes the connector"| s_removed
+    s_turned_off -->|"The person saves the connector"| s_saved
+    s_removed((("removed"))):::wait
+    s_saved{"When does it sync?"}:::task
+    s_saved -->|"later"| s_backing_off
+    s_saved -->|"never"| s_turned_off
+    s_saved -->|"now"| s_sync
+    s_backing_off("backing_off"):::wait
+    s_backing_off -->|"The person removes the connector"| s_removed
+    s_backing_off -->|"The person saves the connector"| s_saved
+    s_backing_off -->|"The next sync is due"| s_sync
+    s_sync["`sync
+*sends sync*`"]:::task
+    s_sync --> s_syncing
+    s_syncing("syncing"):::wait
+    s_syncing -->|"The person removes the connector"| s_removed
+    s_syncing -->|"The person saves the connector"| s_saved
+    s_syncing -->|"The server could not sync or the sync ended"| s_schedule
+    s_schedule{"How did the sync go?"}:::task
+    s_schedule -->|"earlier"| s_syncing
+    s_schedule -->|"failed"| s_backing_off
+    s_schedule -->|"gone"| s_removed
+    s_schedule -->|"off"| s_turned_off
+    s_schedule -->|"skipped or worked"| s_waiting
+    s_waiting("waiting"):::wait
+    s_waiting -->|"A Nightscout entry is due or the next sync is due"| s_sync
+    s_waiting -->|"The person removes the connector"| s_removed
+    s_waiting -->|"The person saves the connector"| s_saved
+```
+
+### State changes
+
+| From | By | To | The Go that runs |
+| --- | --- | --- | --- |
+| `turned_off` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:63](../data/db/connector_syncs.go#L63) |
+| `turned_off` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:55](../data/db/connector_syncs.go#L55) |
+| `saved` | Task `saved`: later | `backing_off` | [syncing/syncing.go:114](../utils/syncing/syncing.go#L114) |
+| `saved` | Task `saved`: never | `turned_off` | [syncing/syncing.go:114](../utils/syncing/syncing.go#L114) |
+| `saved` | Task `saved`: now | `sync` | [syncing/syncing.go:114](../utils/syncing/syncing.go#L114) |
+| `backing_off` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:63](../data/db/connector_syncs.go#L63) |
+| `backing_off` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:55](../data/db/connector_syncs.go#L55) |
+| `backing_off` | The next sync is due (`next_sync`) | `sync` | [syncing/syncing.go:108](../utils/syncing/syncing.go#L108) |
+| `sync` | Task `sync`: asked | `syncing` | [syncing/syncing.go:131](../utils/syncing/syncing.go#L131) |
+| `syncing` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:63](../data/db/connector_syncs.go#L63) |
+| `syncing` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:55](../data/db/connector_syncs.go#L55) |
+| `syncing` | `sync_failed`: The server could not sync | `schedule` | The runner, after it sends effect `sync` ([db/connector_syncs.go:33](../data/db/connector_syncs.go#L33)) |
+| `syncing` | `synced`: The sync ended | `schedule` | The runner, after it sends effect `sync` ([db/connector_syncs.go:33](../data/db/connector_syncs.go#L33)) |
+| `schedule` | Task `schedule`: earlier | `syncing` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
+| `schedule` | Task `schedule`: failed | `backing_off` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
+| `schedule` | Task `schedule`: gone | `removed` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
+| `schedule` | Task `schedule`: off | `turned_off` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
+| `schedule` | Task `schedule`: skipped | `waiting` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
+| `schedule` | Task `schedule`: worked | `waiting` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
+| `waiting` | `entry_due`: A Nightscout entry is due | `sync` | [db/connector_syncs.go:69](../data/db/connector_syncs.go#L69) |
+| `waiting` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:63](../data/db/connector_syncs.go#L63) |
+| `waiting` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:55](../data/db/connector_syncs.go#L55) |
+| `waiting` | The next sync is due (`next_sync`) | `sync` | [syncing/syncing.go:108](../utils/syncing/syncing.go#L108) |
+
+### Events
+
+| Event | What it is | Given by |
+| --- | --- | --- |
+| `entry_due` | The connector's Nightscout sends its next entry about now, as its last entries show | [db/connector_syncs.go:69](../data/db/connector_syncs.go#L69) |
+| `removed` | The person removed the connector and its details | [db/connector_syncs.go:63](../data/db/connector_syncs.go#L63) |
+| `saved` | The person saved the connector's details, {"enabled": whether it is on, "synced": whether a sync worked with these details} | [db/connector_syncs.go:55](../data/db/connector_syncs.go#L55) |
+| `sync_failed` | The server could not run the sync, {"error": why} | The runner, after it sends effect `sync` ([db/connector_syncs.go:33](../data/db/connector_syncs.go#L33)) |
+| `synced` | The sync ran or was skipped, {"sync": its number, "outcome": worked, failed, skipped, off or gone, "why": why} | The runner, after it sends effect `sync` ([db/connector_syncs.go:33](../data/db/connector_syncs.go#L33)) |
+
+### Effects
+
+| Effect | What it does | Tries | Sender |
+| --- | --- | --- | --- |
+| `sync` | Sync the connector: fetch its new records, write them to the site, and keep how it went on the connector's row and in the logs. Its payload has what the row keeps after it: the wait to the next sync, and whether a failure turns the connector off. It is tried one time, as the next sync tries again | 1 | [db/connector_syncs.go:33](../data/db/connector_syncs.go#L33) |
 
 ## alarming
 
