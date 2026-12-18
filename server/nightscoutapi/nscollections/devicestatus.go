@@ -30,6 +30,9 @@ func (c DeviceStatusCollection) Validate(nsModel nightscoutmodels.DeviceStatus, 
 	return nil
 }
 
+// RowsKeepModel says its rows leave its model as it is, so a document is not decoded again for them (limitRows)
+func (c DeviceStatusCollection) RowsKeepModel() {}
+
 // Rows are its report, so a battery or reservoir level out of its column's range, as a phone sends when it does not
 // know it, like the uploader battery -100 Trio sends when iOS does not know the phone's, is left out
 func (c DeviceStatusCollection) Rows(nsModel nightscoutmodels.DeviceStatus) []sitedb.TableRow {

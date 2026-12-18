@@ -58,6 +58,9 @@ func validateEntryDate(nsModel nightscoutmodels.Entry) *nsutils.HTTPError {
 	return nil
 }
 
+// RowsKeepModel says its rows leave its model as it is, so a document is not decoded again for them (limitRows)
+func (c EntriesCollection) RowsKeepModel() {}
+
 // Rows are its reading, whose glucose is out of range when far outside real use, checked in mg/dL as it is stored
 func (c EntriesCollection) Rows(nsModel nightscoutmodels.Entry) []sitedb.TableRow {
 	return []sitedb.TableRow{{Table: "glucose_readings", Row: nightscoutmodels.EntryToCreate(nsModel, nightscoutmodels.ConverterContext{})}}

@@ -83,6 +83,21 @@ func (c Collection[NS, DM]) tableRows(data map[string]any) ([]sitedb.TableRow, b
 	return c.db.Rows(nsModel), true
 }
 
+// rowsKeepModel is a collection whose rows are made from its model without changing it, as an entry's and a device
+// status's are, the most written
+type rowsKeepModel interface{ RowsKeepModel() }
+
+// limitRows are the rows the model data is would be stored as, checked against their limits. They are of a model of
+// their own, decoded from data again, as making them can change the model, as a profile's targets to mg/dL, unless the
+// collection's rows keep the model: then they are of nsModel, which is data decoded, so it is not decoded again.
+func (c Collection[NS, DM]) limitRows(data map[string]any, nsModel NS) []sitedb.TableRow {
+	if _, keeps := any(c.db).(rowsKeepModel); keeps {
+		return c.db.Rows(nsModel)
+	}
+	rows, _ := c.tableRows(data)
+	return rows
+}
+
 // allTaken is whether every value of the row is within its column's limits
 func allTaken(row sitedb.TableRow) bool {
 	return !slices.ContainsFunc(sitedb.ColumnValues(row), func(value sitedb.ColumnValue) bool { return !value.Taken() })
@@ -195,8 +210,7 @@ func (c Collection[NS, DM]) requiredOfType(data map[string]any, path []string, o
 // or the refusal of one it cannot be stored without. A patch is checked so too, as the stored document with the fields
 // sent merged into it.
 func (c Collection[NS, DM]) withinLimits(data map[string]any, nsModel NS, left *leftOut) (NS, *nsutils.HTTPError) {
-	// The rows are of a model of their own, as making them can change the model, as a profile's targets to mg/dL
-	rows, _ := c.tableRows(data)
+	rows := c.limitRows(data, nsModel)
 	// Nearly every document is all within its limits, so that is checked before its values are given their keys
 	if !slices.ContainsFunc(rows, func(row sitedb.TableRow) bool { return !allTaken(row) }) {
 		return nsModel, nil
