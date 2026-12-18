@@ -33,6 +33,13 @@ func AlarmName(ctx context.Context, id string) string {
 	return ""
 }
 
+// alarmDetails are the ids of the messages that say what set each alarm off
+var alarmDetails = map[string]string{
+	"urgent_low": "site.alarms.detail.urgent_low", "low": "site.alarms.detail.low", "predicted_low": "site.alarms.detail.predicted_low",
+	"urgent_high": "site.alarms.detail.urgent_high", "high": "site.alarms.detail.high", "fast_rise": "site.alarms.detail.fast_rise",
+	"fast_drop": "site.alarms.detail.fast_drop", "no_data": "site.alarms.detail.no_data", "device_battery": "site.alarms.detail.device_battery",
+}
+
 // alarmLevel is the message of the word over an alarm's name: urgent, or not
 var alarmLevel = map[bool]string{true: "site.alarms.urgent_alarm", false: "site.alarms.warning_alarm"}
 
@@ -40,7 +47,8 @@ var alarmLevel = map[bool]string{true: "site.alarms.urgent_alarm", false: "site.
 // "Glucose under 3.0 mmol/L for 15 min". It is "" for an alarm with no settings, as when the check that made it
 // active has none.
 func alarmDetail(ctx context.Context, alarm *sitemodels.SiteAlarm) string {
-	if alarm.Threshold == nil && alarm.Minutes == nil {
+	detail, ok := alarmDetails[alarm.ID]
+	if !ok || alarm.Threshold == nil && alarm.Minutes == nil {
 		return ""
 	}
 	threshold, minutes := "", ""
@@ -56,7 +64,7 @@ func alarmDetail(ctx context.Context, alarm *sitemodels.SiteAlarm) string {
 	if alarm.Minutes != nil {
 		minutes = display.Duration(ctx, *alarm.Minutes*60_000)
 	}
-	return i18n.T(ctx, "site.alarms.detail."+alarm.ID, i18n.Data{"Threshold": threshold, "For": minutes})
+	return i18n.T(ctx, detail, i18n.Data{"Threshold": threshold, "For": minutes})
 }
 
 // pushReasons are the ids of the messages that say why a push of an alarm did not reach a device
