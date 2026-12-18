@@ -15,6 +15,9 @@ events:
   ack:
     label: The person acks it
     description: "The person acks the alarm on their phone, which snoozes it for 30 minutes"
+  removed:
+    label: The person removes the alarm
+    description: The person removes the alarm, which ends it
 timers:
   snooze_end: The snooze ends
 effects:
@@ -27,6 +30,7 @@ states:
     description: The alarm is off, and waits for the next reading
     on:
       reading: check
+      removed: removed
   check:
     description: Keep the reading, and start a low period if it is under the alarm's level
     question: Is the reading under the alarm's level?
@@ -48,6 +52,7 @@ states:
       reading: recheck
       snooze: snooze
       ack: snooze
+      removed: removed
     after: 5m
     then: alert
   escalated:
@@ -56,6 +61,7 @@ states:
       reading: recheck
       snooze: snooze
       ack: snooze
+      removed: removed
     after: 5m
     then: alert
   recheck:
@@ -82,5 +88,9 @@ states:
     description: The alarm makes no push until the snooze ends. A new snooze changes when it ends
     on:
       snooze: snooze
+      removed: removed
     until: snooze_end
     then: watching
+  removed:
+    description: The alarm is removed
+    end: true

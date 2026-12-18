@@ -24,6 +24,9 @@ events:
   press:
     label: The switch is pressed
     description: A press of the switch
+  unplug:
+    label: The light is unplugged
+    description: The light is unplugged, which ends it
 effects:
   click:
     description: The switch clicks
@@ -31,6 +34,7 @@ states:
   off:
     on:
       press: switch
+      unplug: unplugged
   switch:
     question: Is the power on?
     task: switch
@@ -41,8 +45,11 @@ states:
   on:
     on:
       press: off
+      unplug: unplugged
     after: 10m
     then: off
+  unplugged:
+    end: true
 `
 
 // Light is the light's context: whether the power is out, and how many times it was lit
@@ -93,6 +100,9 @@ func TestParseRefuses(t *testing.T) {
 		{"effects with no task", head + "  a:\n    effects: [e]\n    on:\n      go: a\n", "has no task, so sends no effects"},
 		{"an end that waits", head + "  a:\n    end: true\n    on:\n      go: a\n", "ends, so does not wait"},
 		{"an end with a task", head + "  a:\n    end: true\n    task: t\n", "ends, so has no task"},
+		{"a loop with no end", head + "  a:\n    on:\n      go: b\n  b:\n    after: 1m\n    then: a\n", "state a: no moves from it reach an end"},
+		{"a state whose moves do not reach the end", head + "  a:\n    on:\n      go: b\n    after: 1m\n    then: c\n  b:\n    after: 1m\n    then: b\n  c:\n    end: true\n",
+			"state b: no moves from it reach an end"},
 		{"after and until", head + "  a:\n    after: 1m\n    until: t\n    then: a\n", "not both"},
 		{"after with no then", head + "  a:\n    after: 1m\n", "waits for a time, so needs then"},
 		{"then with no wait", head + "  a:\n    on:\n      go: a\n    then: a\n", "has then, so needs after or until"},
@@ -260,7 +270,7 @@ func TestStepFailsWhenATaskOrTimerPanics(t *testing.T) {
 	assert.Equal(t, s, same)
 	assert.Empty(t, rec.Moves)
 
-	timed, err := workflow.Load([]byte("name: w\nversion: 1\nstart: a\ntimers:\n  t: The time comes\nstates:\n  a:\n    until: t\n    then: a\n"), workflow.Funcs[Light]{
+	timed, err := workflow.Load([]byte("name: w\nversion: 1\nstart: a\ntimers:\n  t: The time comes\nstates:\n  a:\n    until: t\n    then: z\n  z:\n    end: true\n"), workflow.Funcs[Light]{
 		Timers: map[string]workflow.Timer[Light]{"t": func(*Light, workflow.Input) int64 { panic("no time") }}})
 	require.NoError(t, err)
 	_, _, err = timed.Start(Light{}, 0)
@@ -287,7 +297,8 @@ func TestStepOfASnapshotTheDefinitionDoesNotMatch(t *testing.T) {
 
 // A timer that gives a time that is not after now waits 1 ms, so a step at the same time does not move it again
 func TestTimerInThePastWaits(t *testing.T) {
-	m, err := workflow.Load([]byte("name: w\nversion: 1\nstart: a\ntimers:\n  t: The time comes\nstates:\n  a:\n    until: t\n    then: a\n"), workflow.Funcs[Light]{
+	m, err := workflow.Load([]byte("name: w\nversion: 1\nstart: a\nevents:\n  stop:\n    label: Stop\ntimers:\n  t: The time comes\n"+
+		"states:\n  a:\n    on:\n      stop: z\n    until: t\n    then: a\n  z:\n    end: true\n"), workflow.Funcs[Light]{
 		Timers: map[string]workflow.Timer[Light]{"t": func(*Light, workflow.Input) int64 { return 0 }}})
 	require.NoError(t, err)
 	s, _, err := m.Start(Light{}, 5*minute)
@@ -405,12 +416,15 @@ func TestMermaid(t *testing.T) {
     start((" ")) --> s_off
     s_off("off"):::wait
     s_off -->|"The switch is pressed"| s_switch
+    s_off -->|"The light is unplugged"| s_unplugged
     s_switch{"`+"`"+`Is the power on?
 *sends click*`+"`"+`"}:::task
     s_switch -->|"no"| s_off
     s_switch -->|"yes"| s_on
+    s_unplugged((("unplugged"))):::wait
     s_on("on"):::wait
     s_on -->|"The switch is pressed or after 10 minutes"| s_off
+    s_on -->|"The light is unplugged"| s_unplugged
 `, workflow.Mermaid(d))
 
 	t.Run("an action names its task in italics when the task has another name, in Markdown and not HTML", func(t *testing.T) {
