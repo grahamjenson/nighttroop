@@ -26,14 +26,14 @@ import (
 // the error that stopped it.
 type WorkflowKind interface {
 	Definition() *workflow.Definition
-	Step(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, now int64, kept RecordsKept) (moved []workflow.Record, dropped []error, err error)
+	Step(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, now int64, kept RecordsKept) (moved []WorkflowMoved, dropped []error, err error)
 }
 
 type workflowKind[C any] struct{ m *workflow.Machine[C] }
 
 func (k workflowKind[C]) Definition() *workflow.Definition { return k.m.Definition }
 
-func (k workflowKind[C]) Step(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, now int64, kept RecordsKept) ([]workflow.Record, []error, error) {
+func (k workflowKind[C]) Step(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, now int64, kept RecordsKept) ([]WorkflowMoved, []error, error) {
 	return stepWorkflow(ctx, db, k.m, row, now, kept)
 }
 
@@ -76,12 +76,20 @@ type EffectError struct {
 func (e *EffectError) Error() string { return e.Err.Error() }
 func (e *EffectError) Unwrap() error { return e.Err }
 
-// MovedFunc is told of a step that moved a workflow, once the step is kept: the workflow, what it is of, and the
-// step's moves, with the details of each task. It is for what is not part of the workflow, as an event in the logs:
-// it is called one time, after the step's transaction, and never again, so the server stopping before it is called
-// loses it. What must be done is an effect of the YAML, which is tried until it is sent. A workflow's start is not a
-// step of the runner, so it is not told of it.
-type MovedFunc func(ctx context.Context, workflowID string, of WorkflowOf, moves []workflow.Move)
+// MovedFunc is told of a step that moved a workflow, once the step is kept (WorkflowMoved). It is for what is not part
+// of the workflow, as an event in the logs: it is called one time, after the step's transaction, and never again, so
+// the server stopping before it is called loses it. What must be done is an effect of the YAML, which is tried until
+// it is sent. A workflow's start is not a step of the runner, so it is not told of it.
+type MovedFunc func(ctx context.Context, moved WorkflowMoved)
+
+// WorkflowMoved is a step that moved a workflow and was kept: the workflow, what it is of, the step's record (its
+// input, its moves with the details of each task, and its effects), and the workflow's context after it, as JSON
+type WorkflowMoved struct {
+	ID      string
+	Of      WorkflowOf
+	Record  workflow.Record
+	Context json.RawMessage
+}
 
 // WorkflowRunner steps the workflows of the kinds added to it, and sends their effects
 type WorkflowRunner struct {
@@ -640,7 +648,7 @@ var errKindNotAdded = errors.New("which is not added to the runner")
 // OnMoved funcs of each step that moved it. It is the workflow's row, the error of each event the step deleted, and
 // the error that stopped it.
 func (r *WorkflowRunner) stepRow(ctx context.Context, id string, now int64) (row *workflowdb.Workflow, dropped []error, err error) {
-	var moved []workflow.Record
+	var moved []WorkflowMoved
 	var read *workflowdb.Workflow
 	defer func() { r.tellMoved(ctx, read, moved) }() // after the unlock, which is deferred after it
 	defer r.lock(id)()
@@ -663,14 +671,13 @@ func (r *WorkflowRunner) stepRow(ctx context.Context, id string, now int64) (row
 }
 
 // tellMoved tells the OnMoved funcs of a workflow's kind of each step that moved it
-func (r *WorkflowRunner) tellMoved(ctx context.Context, row *workflowdb.Workflow, moved []workflow.Record) {
-	if row == nil || len(moved) == 0 {
+func (r *WorkflowRunner) tellMoved(ctx context.Context, row *workflowdb.Workflow, moved []WorkflowMoved) {
+	if row == nil {
 		return
 	}
-	of := WorkflowOf{SiteID: row.SiteID, IdentityID: row.IdentityID, Subject: row.Subject}
-	for _, rec := range moved {
+	for _, step := range moved {
 		for _, f := range r.kinds[kindKey(row.Kind, row.Version)].moved {
-			f(ctx, row.ID, of, rec.Moves)
+			f(ctx, step)
 		}
 	}
 }

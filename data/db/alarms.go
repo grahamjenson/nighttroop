@@ -111,11 +111,12 @@ func (db *ControlDB) notifyAlarms(ctx context.Context, bus *events.SiteBus, e Wo
 
 // logAlarmMoves is the alarming workflow's OnMoved: from the transitions a step keeps, it logs each alarm that became
 // active or inactive, and the alarms a person snoozed, as one event, whether from the site or Nightscout
-func (db *ControlDB) logAlarmMoves(ctx context.Context, _ string, of WorkflowOf, moves []workflow.Move) {
+func (db *ControlDB) logAlarmMoves(ctx context.Context, moved WorkflowMoved) {
+	of := moved.Of
 	var snoozed []string
 	var until int64
 	var by alarms.Reason
-	for _, tr := range transitionsOfMoves(moves) {
+	for _, tr := range transitionsOfMoves(moved.Record.Moves) {
 		inactive := string(alarms.Inactive)
 		switch {
 		case tr.Snooze && tr.To == string(alarms.Asleep) && (tr.Reason == alarms.BySite || tr.Reason == alarms.ByNightscout):

@@ -233,11 +233,14 @@ func TestWorkflowRunnerTellsOnMovedOfEachStepThatMoved(t *testing.T) {
 		id    string
 		of    db.WorkflowOf
 		moves []workflow.Move
+		event string
 	}
 	var steps []told
-	r.OnMoved(db.KindOf(m), func(_ context.Context, id string, of db.WorkflowOf, moves []workflow.Move) {
+	r.OnMoved(db.KindOf(m), func(_ context.Context, moved db.WorkflowMoved) {
+		id, of, moves := moved.ID, moved.Of, moved.Record.Moves
+		assert.JSONEq(t, workflowRow(t, w, id).ContextJson, string(moved.Context), "it is told the context after the step")
 		assert.Equal(t, moves[len(moves)-1].To, workflowRow(t, w, id).State, "the step is kept before it is told")
-		steps = append(steps, told{id, of, moves})
+		steps = append(steps, told{id, of, moves, moved.Record.Input.Event})
 	})
 	of := db.WorkflowOf{SiteID: "site", Subject: "dexcom"}
 	id, err := db.StartWorkflow(t.Context(), w, m, of, examples.Connector{}, 0)
@@ -250,6 +253,7 @@ func TestWorkflowRunnerTellsOnMovedOfEachStepThatMoved(t *testing.T) {
 	assert.Equal(t, of, steps[0].of)
 	require.NotEmpty(t, steps[0].moves)
 	assert.Equal(t, "synced", steps[0].moves[0].By)
+	assert.Equal(t, "synced", steps[0].event, "it is told the step's input")
 
 	require.NoError(t, r.Run(t.Context(), 30_000))
 	assert.Len(t, steps, 1, "a run that moved nothing tells nothing")
