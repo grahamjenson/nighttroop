@@ -115,6 +115,18 @@ func addEvent(ctx context.Context, q *workflowdb.Queries, id string, event strin
 	return q.CreateWorkflowEvent(ctx, workflowdb.CreateWorkflowEventParams{WorkflowID: id, Event: event, PayloadJson: jsonOrNil(payload), OccurredAt: at})
 }
 
+// AddWorkflowEventIfOpen gives the open workflow of a kind of a thing an event, and does nothing if the thing has
+// none open, as an event that only a running workflow takes
+func AddWorkflowEventIfOpen(ctx context.Context, db *workflowdb.DB, kind string, of WorkflowOf, event string, payload json.RawMessage, at int64) error {
+	row, err := db.Queries.GetOpenWorkflow(ctx, workflowdb.GetOpenWorkflowParams{Kind: kind, SiteID: of.SiteID, IdentityID: of.IdentityID, Subject: of.Subject})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	return AddWorkflowEvent(ctx, db, row.ID, event, payload, at)
+}
+
 // AddWorkflowEventOrStart gives the open workflow of a kind of a thing an event and, if the thing has none open, as
 // its last one ended, first starts one with c. It is one transaction, so a workflow is not started without its event,
 // and of two at the same time one starts the workflow and the other adds to it. It is the workflow's ID.

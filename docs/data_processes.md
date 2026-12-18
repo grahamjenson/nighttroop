@@ -34,7 +34,7 @@ For a lost server or lost data, see [disaster recovery](disaster_recovery.md#fin
 
 An archived site is not served, synced or backed up. Its data is kept ([what archive does](#archive)).
 
-The site workflow ([utils/sitelife](../utils/sitelife/README.md)) makes each move of a site: disable, enable, archive,
+The site workflow ([utils/sitelife](../utils/sitelife/README.md), [diagram](workflows.md#site)) makes each move of a site: disable, enable, archive,
 restore and the delete of a site never used. Its records say who asked for each move, and why an archive failed.
 
 | Who | Steps to archive |

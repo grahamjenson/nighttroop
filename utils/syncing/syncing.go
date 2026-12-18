@@ -1,12 +1,6 @@
-// Package syncing is the workflow of the syncs of a site's connector (sync.yaml), of its site with the connector's
-// type as its subject. It decides when each sync is, how long a failed sync waits, and when a connector turns off.
-// z_workflows.md has its diagram, events and states.
-//
-// A person's save of the connector gives it the saved event, and starts one if it has none
-// (db.ControlDB.ConnectorSaved). The sync effect is in background/connectors. Its payload (Ask) has the wait and
-// whether a failure turns the connector off, so the connector's row shows what the workflow decided. The runner sends
-// at most BACKGROUND_CONNECTOR_WORKERS syncs at one time, so slow syncs do not delay other workflows' effects. As the
-// server starts, each connector that is on and has no open workflow gets one (db.ControlDB.StartConnectorSyncs).
+// Package syncing is the workflow of the syncs of a site's connector (connector_sync.yaml). It decides when each sync
+// is, how long a failed sync waits, and when a connector turns off. The effect that syncs is in background/connectors.
+// The README says how it runs.
 package syncing
 
 import (
@@ -18,7 +12,7 @@ import (
 	"nighttroop.t1d.nz/utils/workflow"
 )
 
-//go:embed sync.yaml
+//go:embed connector_sync.yaml
 var yml []byte
 
 // The waits between syncs, in seconds

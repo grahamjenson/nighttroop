@@ -104,6 +104,9 @@ type Machine[C any] struct {
 	funcs      Funcs[C]
 }
 
+// Funcs are the Go tasks and timers of the workflow, by their names in its YAML
+func (m *Machine[C]) Funcs() Funcs[C] { return m.funcs }
+
 // Load reads a workflow from its YAML, and is an error if a task or timer it names has no Go function, or a function
 // is not named by it
 func Load[C any](yml []byte, funcs Funcs[C]) (*Machine[C], error) {
@@ -188,9 +191,9 @@ func (m *Machine[C]) step(s Snapshot[C], in Input, rec Record) (Snapshot[C], Rec
 	}
 	next.Seq++
 	if state.Then != "" && next.WakeAt != nil && in.At >= *next.WakeAt {
-		outs := m.Definition.ways(state)
+		outs := m.Definition.Ways(state)
 		timed := outs[len(outs)-1]
-		if err := m.move(&next, timed.to, timed.by, "", nil, Input{At: in.At}, &rec); err != nil {
+		if err := m.move(&next, timed.To, timed.By, "", nil, Input{At: in.At}, &rec); err != nil {
 			return s, rec, err
 		}
 	}

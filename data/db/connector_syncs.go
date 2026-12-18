@@ -28,7 +28,7 @@ func (db *ControlDB) addConnectorSyncWorkflow(syncWorkers int) error {
 	if err != nil {
 		return err
 	}
-	db.syncMachine = m
+	db.connectorSyncMachine = m
 	err = db.WorkflowRunner.Add(KindOf(m), map[string]SendEffect{
 		"sync": func(ctx context.Context, e WorkflowEffect) (any, error) {
 			if db.ConnectorEffects.Sync == nil {
@@ -52,31 +52,21 @@ func (db *ControlDB) ConnectorSaved(ctx context.Context, siteID string, connecto
 	if err != nil {
 		return err
 	}
-	_, err = AddWorkflowEventOrStart(ctx, db.Workflows, db.syncMachine, WorkflowOf{SiteID: siteID, Subject: string(connectorType)},
+	_, err = AddWorkflowEventOrStart(ctx, db.Workflows, db.connectorSyncMachine, WorkflowOf{SiteID: siteID, Subject: string(connectorType)},
 		syncing.Sync{}, "saved", payload, time.Now().UnixMilli())
 	return err
 }
 
 // ConnectorRemoved ends a site's connector's sync workflow, if it has one
 func (db *ControlDB) ConnectorRemoved(ctx context.Context, siteID string, connectorType consts.ConnectorType) error {
-	return db.connectorEvent(ctx, siteID, connectorType, "removed")
+	of := WorkflowOf{SiteID: siteID, Subject: string(connectorType)}
+	return AddWorkflowEventIfOpen(ctx, db.Workflows, db.connectorSyncMachine.Definition.Name, of, "removed", nil, time.Now().UnixMilli())
 }
 
 // ConnectorEntryDue syncs a site's connector that works now, as its Nightscout's next entry is due
 func (db *ControlDB) ConnectorEntryDue(ctx context.Context, siteID string, connectorType consts.ConnectorType) error {
-	return db.connectorEvent(ctx, siteID, connectorType, "entry_due")
-}
-
-// connectorEvent gives a site's connector's open sync workflow an event, if it has one
-func (db *ControlDB) connectorEvent(ctx context.Context, siteID string, connectorType consts.ConnectorType, event string) error {
-	row, err := db.Workflows.Queries.GetOpenWorkflow(ctx, workflowdb.GetOpenWorkflowParams{Kind: db.syncMachine.Definition.Name,
-		SiteID: siteID, Subject: string(connectorType)})
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	} else if err != nil {
-		return err
-	}
-	return AddWorkflowEvent(ctx, db.Workflows, row.ID, event, nil, time.Now().UnixMilli())
+	of := WorkflowOf{SiteID: siteID, Subject: string(connectorType)}
+	return AddWorkflowEventIfOpen(ctx, db.Workflows, db.connectorSyncMachine.Definition.Name, of, "entry_due", nil, time.Now().UnixMilli())
 }
 
 // StartConnectorSyncs starts a sync workflow of each connector that is on and has none open, as one saved before
@@ -100,12 +90,12 @@ func (db *ControlDB) StartConnectorSyncs(ctx context.Context) (int, error) {
 		}
 		startedOne := false
 		err = writeWorkflows(ctx, db.Workflows, func(q *workflowdb.Queries) error {
-			_, err := q.GetOpenWorkflow(ctx, workflowdb.GetOpenWorkflowParams{Kind: db.syncMachine.Definition.Name, SiteID: of.SiteID, Subject: of.Subject})
+			_, err := q.GetOpenWorkflow(ctx, workflowdb.GetOpenWorkflowParams{Kind: db.connectorSyncMachine.Definition.Name, SiteID: of.SiteID, Subject: of.Subject})
 			if !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
 			now := time.Now().UnixMilli()
-			id, err := startWorkflow(ctx, q, db.syncMachine, of, c, now)
+			id, err := startWorkflow(ctx, q, db.connectorSyncMachine, of, c, now)
 			if err != nil {
 				return err
 			}

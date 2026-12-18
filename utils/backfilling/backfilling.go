@@ -1,7 +1,6 @@
 // Package backfilling is the workflow of one backfill of a site's connector (backfill.yaml). Its open workflow is the
-// lock that lets a connector have one backfill at a time, so a request while one is open gets 409. The effect that
-// fetches the records is in background/connectors: it keeps how the backfill went on the connector's row, and the
-// workflow ends when it ends. z_workflows.md has its diagram, events and states.
+// lock that lets a connector have one backfill at a time. The effect that fetches the records is in
+// background/connectors.
 package backfilling
 
 import (

@@ -1,5 +1,8 @@
 package workflow
 
+// docs/workflows.md draws each workflow, with links to the Go that runs each move
+//go:generate go run ./gen/docs
+
 import (
 	"fmt"
 	"strings"
@@ -86,11 +89,11 @@ func Mermaid(d *Definition) string {
 		// The moves to one state are one line, with each of their labels
 		var tos []string
 		labels := map[string][]string{}
-		for _, out := range d.ways(state) {
-			if labels[out.to] == nil {
-				tos = append(tos, out.to)
+		for _, out := range d.Ways(state) {
+			if labels[out.To] == nil {
+				tos = append(tos, out.To)
 			}
-			labels[out.to] = append(labels[out.to], out.label)
+			labels[out.To] = append(labels[out.To], out.Label)
 		}
 		for _, to := range tos {
 			if state.Task != "" && state.Question == "" {

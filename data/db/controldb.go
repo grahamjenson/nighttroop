@@ -57,9 +57,9 @@ type ControlDB struct {
 	alarmingMachine *workflow.Machine[alarming.Alarming]
 	// ConnectorEffects are the senders of the backfill and connector sync workflows' effects that the connector jobs
 	// set (backfills.go, connector_syncs.go)
-	ConnectorEffects ConnectorEffects
-	backfillMachine  *workflow.Machine[backfilling.Range]
-	syncMachine      *workflow.Machine[syncing.Sync]
+	ConnectorEffects     ConnectorEffects
+	backfillMachine      *workflow.Machine[backfilling.Range]
+	connectorSyncMachine *workflow.Machine[syncing.Sync]
 	// Live is what the server keeps only while it runs, like each identity's alarms
 	Live *livedb.DB
 
