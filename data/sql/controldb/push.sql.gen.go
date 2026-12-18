@@ -701,6 +701,51 @@ func (q *Queries) SearchPushRegistrationsWithIdentity(ctx context.Context, arg S
 	return items, nil
 }
 
+const sitePushedIdentities = `-- name: SitePushedIdentities :many
+SELECT DISTINCT identity_id FROM push_registrations
+WHERE site_id = CAST(?1 AS TEXT) AND app IN (/*SLICE:Apps*/?)
+`
+
+type SitePushedIdentitiesParams struct {
+	SiteID string
+	Apps   []consts.PushApp
+}
+
+// The identities of a site with a registration of one of the Apps, which their alarms are pushed to
+func (q *Queries) SitePushedIdentities(ctx context.Context, arg SitePushedIdentitiesParams) ([]int64, error) {
+	query := sitePushedIdentities
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.SiteID)
+	if len(arg.Apps) > 0 {
+		for _, v := range arg.Apps {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:Apps*/?", strings.Repeat(",?", len(arg.Apps))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:Apps*/?", "NULL", 1)
+	}
+	rows, err := q.query(ctx, nil, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var identity_id int64
+		if err := rows.Scan(&identity_id); err != nil {
+			return nil, err
+		}
+		items = append(items, identity_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertPushRegistration = `-- name: UpsertPushRegistration :one
 
 INSERT INTO push_registrations (site_id, identity_id, app, provider, bundle_id, production, token_enc, token_hash)

@@ -249,7 +249,8 @@ func whyNot(err error) string {
 // reachedNoPhone records on a push why its first send that failed did (p.NotAll) and, on a started or repeated push
 // with no send that reached a device, why it reached none (p.NoPhone): none, if it had no registration to send to. It
 // then tells the site with an error, one time for a start of the alarm, and again at a repeat only if the reason is
-// not that of the last push of that start that reached no device.
+// not that of the last push of that start that reached no device. An identity need not have a phone, so no device
+// (no_device) is not an error.
 func (c *Checker) reachedNoPhone(ctx context.Context, siteID string, p *db.AlarmPush, none string) {
 	reached, failed := false, ""
 	for _, send := range p.Sends {
@@ -259,6 +260,9 @@ func (c *Checker) reachedNoPhone(ctx context.Context, siteID string, p *db.Alarm
 		return
 	}
 	p.NoPhone, p.NotAll = cmp.Or(failed, none), ""
+	if p.NoPhone == "no_device" {
+		return
+	}
 	alarm, last := string(p.Notification.Type), c.controlDB.LastPushNoPhone(ctx, *p)
 	if last.NoPhone == p.NoPhone {
 		return

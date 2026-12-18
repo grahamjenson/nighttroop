@@ -15,6 +15,8 @@ CLICK #site--alarms--identity--alarm_urgent_high_enabled--switch
 CLICK #site--alarms--identity--save
 ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE Settings Saved
+// The admin registers T1D Carer for pushes, of an app the site has no Push Credential for
+POST /settings/push-registrations {"app": "t1dcarer", "provider": "apns", "bundle_id": "nz.t1d.bddtest.carer", "production": false, "token": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"}
 POST /data/glucose {"reading": 25, "reading_type": "sgv"}
 RUN_BACKGROUND_JOBS
 
@@ -30,12 +32,12 @@ ASSERT_NOT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-stat
 ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text="rule"
 ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text=/"rule":"last\(glucose\) > \$urgent_high"/
 ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text=/"urgent_high":/
-// The admin has no device registered for pushes, so the push reached no phone: the row says so in words, which open to the push as JSON
-ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] details summary >> text="Reached no phone: no device is registered for pushes"
+// The admin's device has no Push Credential for its app, so the push reached no phone: the row says so in words, which open to the push as JSON
+ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] details summary >> text="Reached no phone: a device is registered, but there is no Push Credential for its app"
 ASSERT_NOT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] >> text=/"notification":"started"/
 CLICK #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] details summary
 ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] details[open] >> text=/"notification":"started"/
-ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] details[open] >> text=/"no_phone":"no_device"/
+ASSERT_VISIBLE #site--alarm-events--table tr[data-machine="alarm"][data-state="alerting"] details[open] >> text=/"no_phone":"no_credential"/
 // It is only looked at: its rows have no button
 ASSERT_NOT_VISIBLE #site--alarm-events--table button
 
@@ -59,7 +61,7 @@ SCREENSHOT alarm_events
 // The alarm that reached no phone is one error of the site, which says whose alarm, why, and what to check
 GOTO /logs/errors
 ASSERT_STATUS 200
-ASSERT_COUNT #siteErrorsTable tbody tr >> text="The Urgent high alarm of admin started and reached no phone by push: no device is registered for pushes" 1
+ASSERT_COUNT #siteErrorsTable tbody tr >> text="The Urgent high alarm of admin started and reached no phone by push: a device is registered, but there is no Push Credential for its app" 1
 GOTO /logs/errors?type=alarm_push
 ASSERT_COUNT #siteErrorsTable tbody tr 1
 CLICK #siteErrorsTable tbody tr >> nth=0

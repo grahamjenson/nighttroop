@@ -288,14 +288,14 @@ flowchart TD
 | --- | --- | --- | --- |
 | `starting` | `check`: A check | `check` | [db/alarms.go:262](../data/db/alarms.go#L262) |
 | `starting` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:300](../data/db/alarms.go#L300) |
-| `check` | Task `check`: no | `any_alerting` | [alarming/alarming.go:170](../utils/alarms/alarming/alarming.go#L170) |
-| `check` | Task `check`: yes | `alert` | [alarming/alarming.go:170](../utils/alarms/alarming/alarming.go#L170) |
-| `snooze` | Task `snooze`: snoozed | `check` | [alarming/alarming.go:182](../utils/alarms/alarming/alarming.go#L182) |
-| `any_alerting` | Task `any_alerting`: no | `any_snoozed` | [alarming/alarming.go:350](../utils/alarms/alarming/alarming.go#L350) |
-| `any_alerting` | Task `any_alerting`: yes | `alarming` | [alarming/alarming.go:350](../utils/alarms/alarming/alarming.go#L350) |
-| `alert` | Task `alert`: pushed | `any_alerting` | [alarming/alarming.go:213](../utils/alarms/alarming/alarming.go#L213) |
-| `any_snoozed` | Task `any_snoozed`: no | `over` | [alarming/alarming.go:363](../utils/alarms/alarming/alarming.go#L363) |
-| `any_snoozed` | Task `any_snoozed`: yes | `snoozing` | [alarming/alarming.go:363](../utils/alarms/alarming/alarming.go#L363) |
+| `check` | Task `check`: no | `any_alerting` | [alarming/alarming.go:173](../utils/alarms/alarming/alarming.go#L173) |
+| `check` | Task `check`: yes | `alert` | [alarming/alarming.go:173](../utils/alarms/alarming/alarming.go#L173) |
+| `snooze` | Task `snooze`: snoozed | `check` | [alarming/alarming.go:185](../utils/alarms/alarming/alarming.go#L185) |
+| `any_alerting` | Task `any_alerting`: no | `any_snoozed` | [alarming/alarming.go:360](../utils/alarms/alarming/alarming.go#L360) |
+| `any_alerting` | Task `any_alerting`: yes | `alarming` | [alarming/alarming.go:360](../utils/alarms/alarming/alarming.go#L360) |
+| `alert` | Task `alert`: pushed | `any_alerting` | [alarming/alarming.go:216](../utils/alarms/alarming/alarming.go#L216) |
+| `any_snoozed` | Task `any_snoozed`: no | `over` | [alarming/alarming.go:373](../utils/alarms/alarming/alarming.go#L373) |
+| `any_snoozed` | Task `any_snoozed`: yes | `snoozing` | [alarming/alarming.go:373](../utils/alarms/alarming/alarming.go#L373) |
 | `alarming` | `check`: A check | `check` | [db/alarms.go:262](../data/db/alarms.go#L262) |
 | `alarming` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:300](../data/db/alarms.go#L300) |
 | `snoozing` | `check`: A check | `check` | [db/alarms.go:262](../data/db/alarms.go#L262) |

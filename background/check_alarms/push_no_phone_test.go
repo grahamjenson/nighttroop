@@ -11,7 +11,6 @@ import (
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
-	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/push"
 	"nighttroop.t1d.nz/utils/settings"
 )
@@ -62,8 +61,9 @@ func (r *rig) repeat() {
 }
 
 // An urgent low whose push reaches no phone tells its site with one error as it starts, in each way a push reaches no
-// phone, and not again as it repeats, or as it clears. If Apple says a token is gone, its registration is deleted, so the
-// repeat has no device to send to: the reason is another, and the site is told one time more.
+// phone, and not again as it repeats, or as it clears. An identity need not have a phone: with no device registered,
+// the alarm is not pushed and the site is not told. If Apple says a token is gone, its registration is deleted, so the
+// repeats are not pushed, and the site is not told again.
 func TestAnAlarmThatReachesNoPhoneTellsItsSiteOnce(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -73,14 +73,14 @@ func TestAnAlarmThatReachesNoPhoneTellsItsSiteOnce(t *testing.T) {
 		reason     string
 		// pushes are how many Apple gets if it keeps the registration, and told what the site is told as the alarm starts
 		pushes int
-		told   string
+		told   []string
 	}{
-		{"no device registered", true, false, 200, "", 0, "no_device started"},
-		{"registered, no push credential for the app", false, true, 200, "", 0, "no_credential started"},
-		{"410 Unregistered", true, true, 410, "Unregistered", 4, "token started"},
-		{"400 BadDeviceToken", true, true, 400, "BadDeviceToken", 4, "token started"},
-		{"403 InvalidProviderToken", true, true, 403, "InvalidProviderToken", 4, "credential started"},
-		{"400 DeviceTokenNotForTopic", true, true, 400, "DeviceTokenNotForTopic", 4, "token started"},
+		{"no device registered", true, false, 200, "", 0, nil},
+		{"registered, no push credential for the app", false, true, 200, "", 0, []string{"no_credential started"}},
+		{"410 Unregistered", true, true, 410, "Unregistered", 4, []string{"token started"}},
+		{"400 BadDeviceToken", true, true, 400, "BadDeviceToken", 4, []string{"token started"}},
+		{"403 InvalidProviderToken", true, true, 403, "InvalidProviderToken", 4, []string{"credential started"}},
+		{"400 DeviceTokenNotForTopic", true, true, 400, "DeviceTokenNotForTopic", 4, []string{"token started"}},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -93,13 +93,13 @@ func TestAnAlarmThatReachesNoPhoneTellsItsSiteOnce(t *testing.T) {
 			}
 			r.reading(50)
 			r.check(false)
-			require.Equal(t, []string{test.told}, r.noPhone())
-			// A token that Apple says is gone is deleted with its registration, so the repeats have no device
-			told, pushes := []string{test.told}, test.pushes
+			require.Equal(t, test.told, r.noPhone())
+			// A token that Apple says is gone is deleted with its registration, so the repeats are not pushed
+			told, pushes := test.told, test.pushes
 			registrations, err := r.control.SearchPushRegistrations(t.Context(), controldb.SearchPushRegistrationsParams{SiteID: r.site, IdentityID: &identity, Limit: push.MaxRegistrations})
 			require.NoError(t, err)
 			if test.register && len(registrations) == 0 {
-				told, pushes = append(told, "no_device repeated"), 1
+				pushes = 1
 			}
 			for range 3 {
 				r.repeat()
@@ -166,29 +166,30 @@ func TestAnAlarmThatNoLongerReachesAPhoneTellsItsSite(t *testing.T) {
 	require.Equal(t, []string{"credential repeated", "service repeated", "service started"}, r.noPhone())
 }
 
-// A start that reached no phone, as no device is registered, was never tried, but its push effect was sent, so a
-// server that starts does not send it again, and the site is not told a second time. Another site has no error of it.
-func TestAStartThatReachedNoPhoneIsToldOnceOverARestart(t *testing.T) {
-	r, identity, _ := noPhoneRig(t, 0, "")
-	other, err := r.checker.controlDB.CreateSite(t.Context())
-	require.NoError(t, err)
+// An identity with no device registered has no phone to push to, so the alarming workflow does not push its alarm, and
+// no site is told of an error. The alarm still moves, and its transition says it reached no phone. A server that
+// starts has no push to send. A device that the identity registers while the alarm alerts gets its next repeat.
+func TestAnAlarmOfAnIdentityWithNoPhoneIsNotPushed(t *testing.T) {
+	r, identity, apple := noPhoneRig(t, http.StatusOK, "")
+	r.credential()
 	r.reading(50)
 	r.check(false)
-	require.Equal(t, []string{"no_device started"}, r.noPhone())
+	require.Equal(t, []string{"urgent_low alerting rule at 0 open"}, r.transitions(identity))
 	rows, err := r.alarms.AlarmTransitions(t.Context(), r.site, 0, r.now.UnixMilli()+1, &identity, 100)
 	require.NoError(t, err)
-	require.Nil(t, rows[0].PushNotificationAt, "it was not tried")
-	require.JSONEq(t, `{"notification":"started","collapse_id":"`+db.CollapseID(r.site, identity, alarms.UrgentLow, r.now.UnixMilli())+`","no_phone":"no_device","reading_mgdl":50}`, *rows[0].PushNotificationJson)
+	require.Nil(t, rows[0].PushNotificationAt, "it was not pushed")
+	require.JSONEq(t, `{"notification":"started","collapse_id":"","no_phone":"no_device"}`, *rows[0].PushNotificationJson)
 
 	r.now = r.now.Add(time.Minute)
 	r.restart()
-	require.Equal(t, []string{"no_device started"}, r.noPhone())
-
-	theirs, err := r.checker.controlDB.Logs.Queries.SearchSiteErrors(t.Context(), logsdb.SearchSiteErrorsParams{SiteID: other.SiteDB.Subdomain, Limit: 100})
-	require.NoError(t, err)
-	require.Empty(t, theirs)
+	r.repeat()
+	require.Empty(t, apple.pushes())
 	all, err := r.checker.controlDB.Logs.Queries.SearchErrors(t.Context(), logsdb.SearchErrorsParams{Type: new("alarm_push"), Limit: 100})
 	require.NoError(t, err)
-	require.Len(t, all, 1)
-	require.Equal(t, r.site, *all[0].SiteID)
+	require.Empty(t, all)
+
+	r.register(identity, deadToken1)
+	r.repeat()
+	require.Len(t, apple.pushes(), 1, "the repeat after the device registered is pushed")
+	require.Empty(t, r.noPhone())
 }

@@ -96,6 +96,11 @@ WHERE site_id = CAST(sqlc.arg('SiteID') AS TEXT) AND identity_id = COALESCE(CAST
 ORDER BY id DESC
 LIMIT CAST(sqlc.arg('Limit') AS INTEGER) OFFSET CAST(sqlc.arg('Skip') AS INTEGER);
 
+-- name: SitePushedIdentities :many
+-- The identities of a site with a registration of one of the Apps, which their alarms are pushed to
+SELECT DISTINCT identity_id FROM push_registrations
+WHERE site_id = CAST(sqlc.arg('SiteID') AS TEXT) AND app IN (sqlc.slice('Apps'));
+
 -- name: SearchPushRegistrationsWithIdentity :many
 -- A site's registrations with their identities' names, or with IdentityID only that identity's, newest first
 SELECT sqlc.embed(push_registrations), site_identities.name AS identity_name
