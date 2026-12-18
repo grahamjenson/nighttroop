@@ -198,7 +198,7 @@ func (r *RateLimiters) SiteReportPrintLimiter(subdomain string) *rate.Limiter {
 }
 
 // SiteBackfillLimiter is a site's connector backfills, one limit for all its connectors, as each backfill can hold a
-// connector worker for 50 seconds and send its connector's host 200 requests
+// send of the workflow runner for 50 seconds and send its connector's host 200 requests
 func (r *RateLimiters) SiteBackfillLimiter(subdomain string) *rate.Limiter {
 	return r.getOrCreateLimiter(r.siteBackfillRateLimiters, subdomain, "site_backfill")
 }

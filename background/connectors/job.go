@@ -122,6 +122,8 @@ func SetupConnectorJobManager(config *config.ServerConfig, controlDB *db.Control
 		nightscoutClients:          nightscoutClients,
 		libreClients:               libreClients,
 	}
+	// The backfill workflow's runner sends each backfill here
+	controlDB.ConnectorEffects.Backfill = jobs.sendBackfill
 
 	return jobs
 }

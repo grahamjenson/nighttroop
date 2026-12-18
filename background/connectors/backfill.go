@@ -3,25 +3,25 @@ package connectors
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
 
-	"nighttroop.t1d.nz/background/liteq"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/server/nightscoutapi/nsutils"
+	"nighttroop.t1d.nz/utils/backfilling"
 	"nighttroop.t1d.nz/utils/consts"
 	utilerrors "nighttroop.t1d.nz/utils/errors"
 )
 
-// A backfill fetches a connector's records from before the site's oldest glucose reading. A source has one queued
-// or running at a time, and each is recorded on the source and as an event, so one that backfills too much can be
-// slowed or blocked.
+// A backfill fetches a connector's records from before the site's oldest glucose reading. It is a backfill workflow
+// (utils/backfilling): a source has one open at a time, the workflow runner sends it, and each is recorded on the source
+// and as an event, so one that backfills too much can be slowed or blocked.
 
 const (
-	// backfillTimeout stays under the job queue's 60 second visibility timeout, so a backfill never runs twice at once
+	// backfillTimeout is how long a backfill fetches, under the time the workflow runner gives it, so it then has time to
+	// keep how it went
 	backfillTimeout = 50 * time.Second
 	// maxBackfillPages caps the Nightscout requests one backfill makes
 	maxBackfillPages = 200
@@ -37,28 +37,13 @@ const (
 	deviceStatusBackfillAge = 30 * 24 * time.Hour
 )
 
-// BackfillParams is when, in ms, a backfill fetches records from and up to, and the recent days it fetches again,
-// when they are not in that range already
-type BackfillParams struct {
-	From       int64
-	To         int64
-	RecentFrom int64 `json:",omitempty"`
-	RecentTo   int64 `json:",omitempty"`
-}
-
-// ranges are the backfill's times, from and to, and its recent days when it has them
-func (p BackfillParams) ranges() [][2]time.Time {
-	ranges := [][2]time.Time{{time.UnixMilli(p.From), time.UnixMilli(p.To)}}
-	if p.RecentTo > 0 {
-		ranges = append(ranges, [2]time.Time{time.UnixMilli(p.RecentFrom), time.UnixMilli(p.RecentTo)})
-	}
-	return ranges
-}
+// BackfillParams is when, in ms, a backfill fetches records from and up to, and the recent days it fetches again
+type BackfillParams = backfilling.Range
 
 // eachRange fetches each of the backfill's ranges, adding up the records it added, until one fails
 func eachRange(backfill BackfillParams, fetch func(from, to time.Time) (int, error)) (int, error) {
 	added := 0
-	for _, r := range backfill.ranges() {
+	for _, r := range backfill.Ranges() {
 		records, err := fetch(r[0], r[1])
 		if added += records; err != nil {
 			return added, err
@@ -66,9 +51,6 @@ func eachRange(backfill BackfillParams, fetch func(from, to time.Time) (int, err
 	}
 	return added, nil
 }
-
-// ErrBackfillRunning is a backfill asked for while the source has one queued or running
-var ErrBackfillRunning = errors.New("a backfill is already running")
 
 // BackfillRange is what a backfill of the source would fetch now: from midnight, in the site's location, backfillDays
 // before the day of the site's oldest glucose reading, or of now when it has none, up to that reading, so the site's
@@ -99,29 +81,16 @@ func BackfillRange(ctx context.Context, siteDB *db.SiteDB, connectorType consts.
 	return backfill, nil
 }
 
-// QueueBackfill starts a backfill of the site's source and queues its job, or is ErrBackfillRunning when the source
-// has one queued or running, so a double click starts only one
-func QueueBackfill(ctx context.Context, controlDB *db.ControlDB, siteID string, connectorType consts.ConnectorType, backfill BackfillParams) error {
-	result, err := controlDB.Queries.StartConnectorBackfill(ctx, controldb.StartConnectorBackfillParams{From: &backfill.From, To: &backfill.To, Type: connectorType, SiteID: siteID})
-	if err != nil {
-		return err
+// sendBackfill is the backfill workflow's effect: it runs the backfill of the effect's range of its connector
+func (b *ConnectorJobManager) sendBackfill(ctx context.Context, e db.WorkflowEffect) (any, error) {
+	var backfill BackfillParams
+	if err := json.Unmarshal(e.Payload, &backfill); err != nil {
+		return nil, &db.EffectError{Permanent: true, Err: fmt.Errorf("a backfill's range is not JSON: %w", err)}
 	}
-	if started, err := result.RowsAffected(); err != nil || started == 0 {
-		return ErrBackfillRunning
-	}
-	job, err := json.Marshal(ConnectorJobParams{SiteID: siteID, Type: connectorType, Backfill: &backfill})
-	if err == nil {
-		err = liteq.New(controlDB).QueueJob(ctx, liteq.QueueJobParams{Queue: CONNECTOR_JOB, Job: string(job), DedupingKey: liteq.IgnoreDuplicate(fmt.Sprintf("%s-%s-backfill", siteID, connectorType))})
-	}
-	if err != nil {
-		// Not queued, so it is finished rather than blocking the next for an hour
-		message := utilerrors.Truncate(err.Error())
-		_ = controlDB.Queries.FinishConnectorBackfill(ctx, controldb.FinishConnectorBackfillParams{Error: &message, Type: connectorType, SiteID: siteID})
-	}
-	return err
+	return nil, b.RunConnector(ctx, ConnectorJobParams{SiteID: e.Of.SiteID, Type: consts.ConnectorType(e.Of.Subject), Backfill: &backfill})
 }
 
-// backfill runs a queued backfill, recording how long it took, how many records it added and why it stopped early,
+// backfill runs a backfill, recording how long it took, how many records it added and why it stopped early,
 // if it did, on the source and as an event
 func (b *ConnectorJobManager) backfill(jobInfo *ConnectorJobInfo, backfill BackfillParams) error {
 	started := time.Now()

@@ -2150,7 +2150,10 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
   - If a Nightscout backfill fails or has no time left, the Connectors page shows the error with the last backfill.
     The next backfill fetches again each record the failed one did not copy.
 - Dexcom and LibreLinkUp fetch all they keep: 24 hours and 12 hours.
-- A connector with a backfill queued or running does not start another: 409.
+- A connector with a backfill running does not start another: 409.
+  - A backfill is a backfill workflow (`utils/backfilling`). The workflow runner runs it, at most 5 seconds after it
+    starts. Then the connector can start the next.
+  - If the server stops during a backfill, the next server runs it again.
 - A site's backfills, of all its connectors together, are limited to 1 a minute, with a burst of 2
   (`SITE_BACKFILL_PER_MINUTE_LIMIT` / `_BURST`).
   - Over the limit: 429 with the seconds to wait, and nothing starts.

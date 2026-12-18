@@ -6,15 +6,14 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"nighttroop.t1d.nz/background/liteq"
 	"nighttroop.t1d.nz/clients/libre_client"
 	"nighttroop.t1d.nz/clients/nightscout_client"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/retention"
 	"nighttroop.t1d.nz/data/sql/controldb"
-	"nighttroop.t1d.nz/data/sql/jobsdb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/security"
 	"nighttroop.t1d.nz/utils/testutils"
@@ -23,16 +22,15 @@ import (
 func TestBackfillStartsOneAtATimeAndRecordsWhatItDid(t *testing.T) {
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
 	q, ctx, siteID, typ := controlDB.Queries, t.Context(), site.SiteDB.Subdomain, consts.ConnectorTypeVirtual
-	jobs := SetupConnectorJobManager(cfg, controlDB)
+	SetupConnectorJobManager(cfg, controlDB) // the runner sends the backfill with its jobs
 	source := func() *controldb.SiteConnector {
 		s, err := q.GetConnector(ctx, controldb.GetConnectorParams{SiteID: siteID, Type: typ})
 		require.NoError(t, err)
 		return s
 	}
-	grabJobs := func() []*jobsdb.Job {
-		queued, err := liteq.New(controlDB).GrabJobs(ctx, liteq.GrabJobsParams{Queue: CONNECTOR_JOB, Count: 10})
-		require.NoError(t, err)
-		return queued
+	open := func() bool {
+		_, err := controlDB.Workflows.Queries.GetOpenWorkflow(ctx, workflowdb.GetOpenWorkflowParams{Kind: "backfill", SiteID: siteID, Subject: string(typ)})
+		return err == nil
 	}
 	require.NoError(t, q.CreateConnector(ctx, controldb.CreateConnectorParams{SiteID: siteID, Type: typ, Enabled: true}))
 
@@ -44,24 +42,21 @@ func TestBackfillStartsOneAtATimeAndRecordsWhatItDid(t *testing.T) {
 	require.InDelta(t, time.Now().UnixMilli(), backfill.To, 1000)
 	require.Equal(t, midnight(backfill.To)-day, backfill.From)
 
-	// It starts once: asking again while it is queued, as a double click does, starts nothing
-	require.NoError(t, QueueBackfill(ctx, controlDB, siteID, typ, backfill))
-	require.ErrorIs(t, QueueBackfill(ctx, controlDB, siteID, typ, backfill), ErrBackfillRunning)
-	queued := grabJobs()
-	require.Len(t, queued, 1)
-	require.NotNil(t, source().BackfillStartedAt)
+	// It starts once: asking again while its workflow is open, as a double click does, starts nothing
+	require.NoError(t, controlDB.StartBackfill(ctx, siteID, typ, backfill))
+	require.ErrorIs(t, controlDB.StartBackfill(ctx, siteID, typ, backfill), db.ErrBackfillRunning)
+	require.True(t, open())
 	require.Equal(t, int64(1), source().TotalBackfills)
 
-	// Running it writes the virtual readings from that midnight, a CGM's every 5 minutes and 2 a day from a meter, and
-	// records how it went on the source and as an event
-	require.NoError(t, jobs.workerFunc()(ctx, queued[0]))
-	require.NoError(t, controlDB.Jobs.Queries.CompleteJob(ctx, jobsdb.CompleteJobParams{ID: queued[0].ID}))
+	// The workflow runner sends it: it writes the virtual readings from that midnight, a CGM's every 5 minutes and 2 a
+	// day from a meter, and records how it went on the source and as an event. Then its workflow ends.
+	require.NoError(t, controlDB.WorkflowRunner.Run(ctx, time.Now().UnixMilli()))
+	require.False(t, open())
 	readings, err := site.SiteDB.Queries().AllGlucoseReadings(ctx, sitedb.AllGlucoseReadingsParams{Limit: 1000})
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(readings), 24*12+2)
 	require.Equal(t, backfill.From+5*time.Minute.Milliseconds(), readings[len(readings)-1].OccurredAt, "the oldest is in the slot after midnight")
 	s := source()
-	require.Nil(t, s.BackfillStartedAt)
 	require.Nil(t, s.LastBackfillError)
 	require.Equal(t, backfill.From, *s.LastBackfillFrom)
 	require.Equal(t, backfill.To, *s.LastBackfillTo)
@@ -81,8 +76,8 @@ func TestBackfillStartsOneAtATimeAndRecordsWhatItDid(t *testing.T) {
 	require.Equal(t, backfill.From-day, next.From)
 	require.InDelta(t, time.Now().UnixMilli(), next.To, 1000)
 	require.Zero(t, next.RecentTo)
-	require.NoError(t, QueueBackfill(ctx, controlDB, siteID, typ, next))
-	require.Len(t, grabJobs(), 1)
+	require.NoError(t, controlDB.StartBackfill(ctx, siteID, typ, next))
+	require.True(t, open())
 	require.Equal(t, int64(2), source().TotalBackfills)
 }
 
@@ -103,8 +98,7 @@ func TestBackfillFillsGapsInTheRecentDays(t *testing.T) {
 	require.Equal(t, BackfillParams{From: from, To: oldest, RecentFrom: backfill.RecentTo - recentBackfillDays*day, RecentTo: backfill.RecentTo}, backfill)
 	require.InDelta(t, now, backfill.RecentTo, 1000)
 
-	require.NoError(t, QueueBackfill(ctx, controlDB, siteID, typ, backfill))
-	require.NoError(t, SetupConnectorJobManager(cfg, controlDB).RunConnector(ctx, ConnectorJobParams{SiteID: siteID, Type: typ, Backfill: &backfill}))
+	runBackfill(t, SetupConnectorJobManager(cfg, controlDB), siteID, typ, backfill)
 	count := func(from, to int64) int {
 		readings, err := site.SiteDB.Queries().SearchGlucoseReadings(ctx, sitedb.SearchGlucoseReadingsParams{DateGTE: &from, DateLT: &to, Limit: 1000})
 		require.NoError(t, err)
@@ -163,12 +157,10 @@ func TestLibreBackfillFetchesTheLastTwelveHours(t *testing.T) {
 	require.InDelta(t, time.Now().UnixMilli(), backfill.To, 1000)
 	require.Equal(t, backfill.To-12*time.Hour.Milliseconds(), backfill.From)
 
-	require.NoError(t, QueueBackfill(ctx, controlDB, siteID, typ, backfill))
-	require.NoError(t, jobs.RunConnector(ctx, ConnectorJobParams{SiteID: siteID, Type: typ, Backfill: &backfill}))
+	runBackfill(t, jobs, siteID, typ, backfill)
 	s, err := q.GetConnector(ctx, controldb.GetConnectorParams{SiteID: siteID, Type: typ})
 	require.NoError(t, err)
 	require.Nil(t, s.LastBackfillError, "a Libre backfill runs rather than saying Libre cannot be backfilled")
-	require.Nil(t, s.BackfillStartedAt)
 	require.Equal(t, int64(1), s.TotalBackfills)
 }
 
@@ -191,8 +183,7 @@ func TestNightscoutBackfillCopiesOlderDocuments(t *testing.T) {
 
 	backfill, err := BackfillRange(ctx, site.SiteDB, typ, 7, time.UTC)
 	require.NoError(t, err)
-	require.NoError(t, QueueBackfill(ctx, controlDB, siteID, typ, backfill))
-	require.NoError(t, jobs.RunConnector(ctx, ConnectorJobParams{SiteID: siteID, Type: typ, Backfill: &backfill}))
+	runBackfill(t, jobs, siteID, typ, backfill)
 
 	readings, err := site.SiteDB.Queries().AllGlucoseReadings(ctx, sitedb.AllGlucoseReadingsParams{Limit: 10})
 	require.NoError(t, err)
@@ -268,8 +259,7 @@ func TestNightscoutBackfillStopsAtAPageOlderThanItsStart(t *testing.T) {
 
 	backfill, err := BackfillRange(ctx, site.SiteDB, typ, 7, time.UTC)
 	require.NoError(t, err)
-	require.NoError(t, QueueBackfill(ctx, controlDB, siteID, typ, backfill))
-	require.NoError(t, jobs.RunConnector(ctx, ConnectorJobParams{SiteID: siteID, Type: typ, Backfill: &backfill}))
+	runBackfill(t, jobs, siteID, typ, backfill)
 
 	s, err := q.GetConnector(ctx, controldb.GetConnectorParams{SiteID: siteID, Type: typ})
 	require.NoError(t, err)
@@ -302,8 +292,7 @@ func TestNightscoutBackfillKeepsNoLoopStatus(t *testing.T) {
 
 	now := time.Now()
 	backfill := BackfillParams{From: now.Add(-7 * 24 * time.Hour).UnixMilli(), To: now.Add(-time.Hour).UnixMilli()}
-	require.NoError(t, QueueBackfill(ctx, controlDB, siteID, typ, backfill))
-	require.NoError(t, SetupConnectorJobManager(cfg, controlDB).RunConnector(ctx, ConnectorJobParams{SiteID: siteID, Type: typ, Backfill: &backfill}))
+	runBackfill(t, SetupConnectorJobManager(cfg, controlDB), siteID, typ, backfill)
 
 	reports, err := site.SiteDB.Queries().AllDeviceReports(ctx, sitedb.AllDeviceReportsParams{Limit: 10})
 	require.NoError(t, err)
@@ -346,9 +335,8 @@ func TestBackfillCopiesNoDeviceStatusOlderThan30Days(t *testing.T) {
 	require.NoError(t, q.CreateConnector(ctx, controldb.CreateConnectorParams{SiteID: siteID, Type: typ, UrlOrUsernameEnc: enc(nightscout_client.TestValidURL), PasswordEnc: enc("token"), Enabled: true}))
 
 	backfill := BackfillParams{From: daysAgo(60), To: daysAgo(1)}
-	require.NoError(t, QueueBackfill(ctx, controlDB, siteID, typ, backfill))
 	jobs := SetupConnectorJobManager(cfg, controlDB)
-	require.NoError(t, jobs.RunConnector(ctx, ConnectorJobParams{SiteID: siteID, Type: typ, Backfill: &backfill}))
+	runBackfill(t, jobs, siteID, typ, backfill)
 	reports, err := site.SiteDB.Queries().AllDeviceReports(ctx, sitedb.AllDeviceReportsParams{Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, reports, 1, "only the device status from the last 30 days is copied")
@@ -408,8 +396,7 @@ func TestNightscoutBackfillCopiesEveryDeviceStatusForItsNumbersToBePackaged(t *t
 	require.NoError(t, q.CreateConnector(ctx, controldb.CreateConnectorParams{SiteID: siteID, Type: typ, UrlOrUsernameEnc: enc(nightscout_client.TestValidURL), PasswordEnc: enc("token"), Enabled: true}))
 
 	backfill := BackfillParams{From: now.Add(-14 * 24 * time.Hour).UnixMilli(), To: now.UnixMilli()}
-	require.NoError(t, QueueBackfill(ctx, controlDB, siteID, typ, backfill))
-	require.NoError(t, SetupConnectorJobManager(cfg, controlDB).RunConnector(ctx, ConnectorJobParams{SiteID: siteID, Type: typ, Backfill: &backfill}))
+	runBackfill(t, SetupConnectorJobManager(cfg, controlDB), siteID, typ, backfill)
 
 	copied := func() []int64 {
 		reports, err := site.SiteDB.Queries().AllDeviceReports(ctx, sitedb.AllDeviceReportsParams{Limit: 100})
@@ -487,7 +474,7 @@ func TestNightscoutBackfillThatFailsPartWayIsFetchedAgain(t *testing.T) {
 		for collection, docs := range oldSite() {
 			for _, doc := range docs {
 				date := time.UnixMilli(int64(doc.(map[string]any)["date"].(float64)))
-				if slices.ContainsFunc(backfill.ranges(), func(r [2]time.Time) bool { return !date.Before(r[0]) && !date.After(r[1]) }) {
+				if slices.ContainsFunc(backfill.Ranges(), func(r [2]time.Time) bool { return !date.Before(r[0]) && !date.After(r[1]) }) {
 					nightscout_client.TestDocuments[collection] = append(nightscout_client.TestDocuments[collection], doc)
 				}
 			}
@@ -496,8 +483,7 @@ func TestNightscoutBackfillThatFailsPartWayIsFetchedAgain(t *testing.T) {
 			// More documents than the client reads in one response, so the request for treatments is an error
 			nightscout_client.TestDocuments["treatments"] = make([]any, 1001)
 		}
-		require.NoError(t, QueueBackfill(ctx, controlDB, siteID, typ, backfill))
-		require.NoError(t, jobs.RunConnector(ctx, ConnectorJobParams{SiteID: siteID, Type: typ, Backfill: &backfill}))
+		runBackfill(t, jobs, siteID, typ, backfill)
 		s, err := q.GetConnector(ctx, controldb.GetConnectorParams{SiteID: siteID, Type: typ})
 		require.NoError(t, err)
 		return s
@@ -519,4 +505,10 @@ func TestNightscoutBackfillThatFailsPartWayIsFetchedAgain(t *testing.T) {
 	readings, err := site.SiteDB.Queries().AllGlucoseReadings(ctx, sitedb.AllGlucoseReadingsParams{Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, readings, each, "and every reading")
+}
+
+// runBackfill starts a backfill of the site's connector, and runs the workflow runner, which sends it with jobs
+func runBackfill(t *testing.T, jobs *ConnectorJobManager, siteID string, typ consts.ConnectorType, backfill BackfillParams) {
+	require.NoError(t, jobs.controlDB.StartBackfill(t.Context(), siteID, typ, backfill))
+	require.NoError(t, jobs.controlDB.WorkflowRunner.Run(t.Context(), time.Now().UnixMilli()))
 }

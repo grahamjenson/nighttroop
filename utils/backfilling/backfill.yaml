@@ -1,0 +1,40 @@
+name: backfill
+version: 1
+description: >
+  One backfill of a site's connector: it fetches the connector's records from before the site's oldest reading, and
+  the last days again. A connector has one backfill open at a time, so a second click while one runs starts nothing.
+  The connector's row keeps how the last backfill went, as its sender writes it.
+start: backfill
+events:
+  backfilled:
+    label: The backfill ended
+    description: "The backfill ran, and the connector's row has how many records it added and why it stopped early, if it did"
+  backfill_failed:
+    label: The backfill did not run
+    description: "The backfill did not run to its end, {\"error\": why}"
+effects:
+  backfill:
+    description: >
+      Fetch the connector's records of the range, write them to the site, and keep how it went on the connector's row
+      and as an event. It takes up to a minute, so the runner sends it, not the request. It is tried one time
+    tries: 1
+    sent: backfilled
+    failed: backfill_failed
+states:
+  backfill:
+    description: Ask for the backfill of the range the person asked for
+    task: backfill
+    effects: [backfill]
+    next:
+      asked: backfilling
+  backfilling:
+    description: The backfill runs. Wait until it ends
+    on:
+      backfilled: done
+      backfill_failed: failed
+  done:
+    description: The backfill ran to its end, or stopped early and kept why
+    end: true
+  failed:
+    description: The backfill did not run to its end, as its sender failed or the server could not send it
+    end: true
