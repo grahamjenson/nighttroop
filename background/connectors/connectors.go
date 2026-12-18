@@ -148,12 +148,11 @@ func orNil(seconds int64) *int64 {
 }
 
 // recordSyncFailure stores the failure, with the wait and whether it turns the source off as its workflow decided, and
-// in the logs DB's errors. The message is truncated first: an oversized one would fail the row's CHECK.
+// in the logs DB's errors. The workflow logs that it turned the source off, as it moves (db.logConnectorSyncMoves). The message is truncated first: an oversized one would fail the row's CHECK.
 func (b *ConnectorJobManager) recordSyncFailure(jobInfo *ConnectorJobInfo, err error, elapsedTimeMS int64) {
 	b.controlDB.Logs.ConnectorError(jobInfo.ctx, jobInfo.SiteID, jobInfo.Type, err)
 	errMsg := errors.Truncate(err.Error())
 	if jobInfo.ask.TurnOff {
-		b.controlDB.Logs.ConnectorTurnedOffEvent(jobInfo.ctx, jobInfo.SiteID, jobInfo.Type)
 		errMsg = "The first sync failed, so syncing has been turned off. Check the details and save to try again. " + errMsg
 	}
 	updateError := b.controlDB.Queries.UpdateConnectorReportsFailure(jobInfo.ctx, controldb.UpdateConnectorReportsFailureParams{
