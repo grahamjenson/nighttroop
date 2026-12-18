@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,8 +13,9 @@ import (
 	"nighttroop.t1d.nz/utils/sitelife"
 )
 
-// The site workflow (utils/sitelife) moves each site between live, disabled, archived and deleted. Its effects here
-// write the site's row, which each query reads, and its files. MoveSite is how a request or a job moves a site.
+// The site workflow (utils/sitelife) is one change of a site's state: disable, enable, archive, restore or delete. Its
+// effects here write the site's row, which each query reads, and its files. MoveSite is how a request or a job changes
+// a site.
 
 // SiteEffects are what the site workflow's effects use that the server or a test sets: an upload and a download in
 // place of S3's, and the forget of a deleted push credential's tokens (push.Forget, which this package cannot import)
@@ -26,7 +26,8 @@ type SiteEffects struct {
 	Forget   func(credentialID int64)
 }
 
-// ErrSiteNotMoved is a move a site's state does not have, as an enable of a site that is not disabled
+// ErrSiteNotMoved is a change a site's state does not have, as an enable of a site that is not disabled, or a change
+// asked for while another change of the site is not done
 var ErrSiteNotMoved = errors.New("site: its state has no such move")
 
 // addSiteWorkflow adds the site workflow to the runner, with its effects
@@ -80,11 +81,12 @@ func (db *ControlDB) addSiteWorkflow() error {
 	return nil
 }
 
-// logSiteMoves is the site workflow's OnMoved: it logs each move of the site once it is done, with who asked for it,
+// logSiteMoves is the site workflow's OnMoved: it logs each change of the site once it is done, with who asked for it,
 // and, for an archive or a restore, how long it took
 func (db *ControlDB) logSiteMoves(ctx context.Context, moved WorkflowMoved) {
 	var site sitelife.Site
-	if err := json.Unmarshal(moved.Context, &site); err != nil {
+	moves := moved.Record.Moves
+	if len(moves) == 0 || moves[len(moves)-1].To != "done" || json.Unmarshal(moved.Context, &site) != nil {
 		return
 	}
 	siteID, since := moved.Of.SiteID, time.UnixMilli(site.Since)
@@ -128,25 +130,27 @@ func rowsOf(res interface{ RowsAffected() (int64, error) }, err error) (int64, e
 	return res.RowsAffected()
 }
 
-// MoveSite gives a site's workflow an event, with who asked, and runs it, so its effects are done when it returns. A
-// site with no workflow starts one in the state of its row. It is the effect's error, or ErrSiteNotMoved if the site's
-// state has no such move.
+// MoveSite starts a workflow of a change of a site, with the state of its row, who asked, and the change as its event,
+// and runs it, so its effects are done when it returns. It is the effect's error, or ErrSiteNotMoved if the site's
+// state has no such change, or another change of the site is not done.
 func (db *ControlDB) MoveSite(ctx context.Context, siteID, event, by string) error {
+	if _, ok := db.siteMachine.Definition.States[db.siteMachine.Definition.Start].On[event]; !ok {
+		return fmt.Errorf("site: no change %q", event)
+	}
 	row, err := db.Queries.GetSiteInAnyState(ctx, controldb.GetSiteInAnyStateParams{ID: siteID})
 	if err != nil {
 		return err
 	}
-	of := WorkflowOf{SiteID: siteID}
-	// A workflow started for the event is at seq 1, so the event moved it if it is past that
-	seq := int64(1)
-	if open, err := db.Workflows.Queries.GetOpenWorkflow(ctx, workflowdb.GetOpenWorkflowParams{Kind: db.siteMachine.Definition.Name, SiteID: siteID}); err == nil {
-		seq = open.Seq
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	now := time.Now().UnixMilli()
-	id, err := AddWorkflowEventOrStart(ctx, db.Workflows, db.siteMachine, of, sitelife.Site{State: row.State}, event, sitelife.Event(by), now)
-	if err != nil {
+	now, id := time.Now().UnixMilli(), ""
+	err = writeWorkflows(ctx, db.Workflows, func(q *workflowdb.Queries) (err error) {
+		if id, err = startWorkflow(ctx, q, db.siteMachine, WorkflowOf{SiteID: siteID}, sitelife.Site{State: row.State}, now); err != nil {
+			return err
+		}
+		return addEvent(ctx, q, id, event, sitelife.Event(by), now)
+	})
+	if errors.Is(err, ErrWorkflowOpen) {
+		return fmt.Errorf("%w: another change of site %s is not done", ErrSiteNotMoved, siteID)
+	} else if err != nil {
 		return err
 	}
 	if err := db.WorkflowRunner.RunWorkflow(ctx, id, now); err != nil {
@@ -155,7 +159,7 @@ func (db *ControlDB) MoveSite(ctx context.Context, siteID, event, by string) err
 	after, err := db.Workflows.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: id})
 	if err != nil {
 		return err
-	} else if after.Seq <= seq {
+	} else if after.State == "refused" {
 		return ErrSiteNotMoved
 	}
 	return nil

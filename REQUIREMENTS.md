@@ -133,8 +133,8 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
     is made again when its data is wiped.
 - A staging deploy wipes every DB and its backups if one DB cannot be migrated and prepared, or has a schema different
   from a new DB's (for example, after a migration's `CHECK` was edited). Otherwise it keeps them.
-- A staging server starts with an empty workflow DB. Each site workflow starts again in the state of its site, and the
-  sync of each connector that is on starts again, and the alarms of each identity start again at their next check.
+- A staging server starts with an empty workflow DB. The next change of each site starts from the state of its row,
+  the sync of each connector that is on starts again, and the alarms of each identity start again at their next check.
 
 #### Production deploy (Fly.io)
 
@@ -2427,6 +2427,8 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
 - When a site is deleted, its workflows, with their machines and transitions, are deleted.
 - When an identity is deleted, its workflows, with their machines and transitions, are deleted. This includes the identity that a site
   recovery removes because it has the name of the admin. The Alarm Events page does not show them.
+  - If the workflows are deleted while the server sends a push of one, the server does not send its other pushes.
+    The `RunWorkflows` job does not fail, and the server writes no error to the log.
 - A read of the transitions of a time range gives the newest first, for the site or for one identity. It gives at
   most 1000.
   - The transitions are those that started in the time range.
