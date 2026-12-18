@@ -71,21 +71,15 @@ func (s *AlarmsCollection) SearchHTMXResponse(models []*sitemodels.SiteAlarm, qu
 }
 
 // DeleteRow snoozes the alarm for 30 minutes, as a soft delete: the identity's alarming workflow snoozes it, so it
-// stops alerting at once, and tells the identity's other clients. The snooze is in the workflow DB, so it is its own
-// transaction, committed before the request's.
+// stops alerting at once, tells the identity's other clients, and logs the snooze. The snooze is in the workflow DB,
+// so it is its own transaction, committed before the request's.
 func (s *AlarmsCollection) DeleteRow(ctx context.Context, collectionTx *siteapiutils.CollectionTx, id string, siteContext *httputils.SiteContext) error {
 	now, identityID := time.Now(), siteContext.IdentityModel.ID
 	err := siteContext.ControlDB.SnoozeAlarms(ctx, siteContext.SiteID, identityID, []alarms.Type{alarms.Type(id)}, now.UnixMilli(), now.Add(snoozeFor).UnixMilli(), alarms.BySite, false)
 	if errors.Is(err, db.ErrTooManySnoozes) {
 		return apiutils.ErrRateLimitExceeded(3600)
 	}
-	if err != nil {
-		return err
-	}
-	collectionTx.OnCommit(func() {
-		siteContext.ControlDB.Logs.AlarmSnoozedEvent(context.WithoutCancel(ctx), siteContext.SiteID, identityID, []string{id}, now.Add(snoozeFor).UnixMilli(), "site")
-	})
-	return nil
+	return err
 }
 
 // DeleteHTMXResponse is the alarm's row in the banner, snoozed until the snooze DeleteRow gave it ends

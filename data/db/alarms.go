@@ -56,14 +56,15 @@ type AlarmEffects struct {
 	Push SendEffect
 }
 
-// addAlarmingWorkflow adds the alarming workflow to the runner, with its effects. Its notify publishes on bus.
+// addAlarmingWorkflow adds the alarming workflow to the runner, with its effects, and logs its moves. Its notify
+// publishes on bus.
 func (db *ControlDB) addAlarmingWorkflow(bus *events.SiteBus) error {
 	m, err := alarming.Machine()
 	if err != nil {
 		return err
 	}
 	db.alarmingMachine = m
-	return db.WorkflowRunner.Add(KindOf(m), map[string]SendEffect{
+	err = db.WorkflowRunner.Add(KindOf(m), map[string]SendEffect{
 		"push": func(ctx context.Context, e WorkflowEffect) (any, error) {
 			if db.AlarmEffects.Push == nil {
 				return nil, nil
@@ -72,12 +73,17 @@ func (db *ControlDB) addAlarmingWorkflow(bus *events.SiteBus) error {
 		},
 		"notify": func(ctx context.Context, e WorkflowEffect) (any, error) { return nil, db.notifyAlarms(ctx, bus, e) },
 	})
+	if err != nil {
+		return err
+	}
+	db.WorkflowRunner.OnMoved(KindOf(m), db.logAlarmMoves)
+	return nil
 }
 
 // notifyAlarms is the sender of the alarming workflow's notify effect: it tells the identity's pages and Nightscout
 // sockets of its alarms that moved. Each alarm is sent as the alarms collection has it, created as it becomes active,
-// deleted as it becomes inactive, and updated as it changes state or is snoozed, with the logs DB's events of the
-// first and last. The Nightscout socket gets the alarm event of its notifications and alerting alarms.
+// deleted as it becomes inactive, and updated as it changes state or is snoozed. The Nightscout socket gets the alarm
+// event of its notifications and alerting alarms.
 func (db *ControlDB) notifyAlarms(ctx context.Context, bus *events.SiteBus, e WorkflowEffect) error {
 	var n alarming.Notify
 	if err := json.Unmarshal(e.Payload, &n); err != nil {
@@ -89,10 +95,8 @@ func (db *ControlDB) notifyAlarms(ctx context.Context, bus *events.SiteBus, e Wo
 		switch {
 		case moved.From == alarms.Inactive && moved.State != alarms.Inactive:
 			bus.Publish(siteID, events.ModelChange(siteID, events.Created, alarm))
-			db.Logs.AlarmCreatedEvent(ctx, siteID, identityID, string(moved.Type))
 		case moved.From != alarms.Inactive && moved.State == alarms.Inactive:
 			bus.Publish(siteID, events.ModelChange(siteID, events.Deleted, alarm))
-			db.Logs.AlarmDeletedEvent(ctx, siteID, identityID, string(moved.Type))
 		default:
 			bus.Publish(siteID, events.ModelChange(siteID, events.Updated, alarm))
 		}
@@ -102,6 +106,29 @@ func (db *ControlDB) notifyAlarms(ctx context.Context, bus *events.SiteBus, e Wo
 		bus.Publish(siteID, events.Event{Name: events.Alarm, SiteID: siteID, Attributes: checked, StartedAt: time.Now()})
 	}
 	return nil
+}
+
+// logAlarmMoves is the alarming workflow's OnMoved: from the transitions a step keeps, it logs each alarm that became
+// active or inactive, and the alarms a person snoozed, as one event, whether from the site or Nightscout
+func (db *ControlDB) logAlarmMoves(ctx context.Context, _ string, of WorkflowOf, moves []workflow.Move) {
+	var snoozed []string
+	var until int64
+	var by alarms.Reason
+	for _, tr := range transitionsOfMoves(moves) {
+		inactive := string(alarms.Inactive)
+		switch {
+		case tr.Snooze && tr.To == string(alarms.Asleep) && (tr.Reason == alarms.BySite || tr.Reason == alarms.ByNightscout):
+			snoozed, until, by = append(snoozed, string(tr.Type)), tr.Until, tr.Reason
+		case tr.Snooze:
+		case tr.From == inactive && tr.To != inactive:
+			db.Logs.AlarmCreatedEvent(ctx, of.SiteID, of.IdentityID, string(tr.Type))
+		case tr.From != inactive && tr.To == inactive:
+			db.Logs.AlarmDeletedEvent(ctx, of.SiteID, of.IdentityID, string(tr.Type))
+		}
+	}
+	if len(snoozed) > 0 {
+		db.Logs.AlarmSnoozedEvent(ctx, of.SiteID, of.IdentityID, snoozed, until, string(by))
+	}
 }
 
 // AlarmDetails are the details of an alarm's transition to an active state from inactive: its rule as text, and the
@@ -317,8 +344,13 @@ func transitionsOf(recordJSON string) []alarming.Transition {
 	if json.Unmarshal([]byte(recordJSON), &rec) != nil {
 		return nil
 	}
+	return transitionsOfMoves(rec.Moves)
+}
+
+// transitionsOfMoves are the transitions of a step's moves, in their order
+func transitionsOfMoves(moves []workflow.Move) []alarming.Transition {
 	var all []alarming.Transition
-	for _, move := range rec.Moves {
+	for _, move := range moves {
 		var moved []alarming.Transition
 		if move.Details != nil && json.Unmarshal(move.Details, &moved) == nil {
 			all = append(all, moved...)

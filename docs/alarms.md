@@ -325,10 +325,17 @@ The `notify` effect of a step (`db.ControlDB.notifyAlarms`) publishes:
 - a model change of each alarm that became active (`created`), changed state or was snoozed (`updated`), or became
   inactive (`deleted`), for the alarm banner and the summary;
 - one `alarm` event of the identity if its notifications or alerting alarms changed, for the Nightscout `/alarm`
-  socket;
-- the `alarm_created` and `alarm_deleted` events of Logs & Events.
+  socket.
 
 - A `notify` expires after 1 minute. Then a page reads the alarms as they are.
+
+The runner's `OnMoved` of the workflow (`db.ControlDB.logAlarmMoves`) writes the events of Logs & Events from the
+transitions of each step:
+
+- `alarm_created` for each alarm that became active, and `alarm_deleted` for each alarm that became inactive;
+- one `alarm_snoozed` event for the alarms that a person snoozed in the step, from the site or Nightscout. An alarm
+  that the snooze did not snooze, as a Nightscout ack of an alarm that stopped alerting, is not in it.
+- These events do not expire with the `notify`.
 
 A Nightscout client shows one alarm. Thus, when an urgent alarm clears and the alarm that it made quiet notifies, the
 `/alarm` socket sends `clear_alarm` first, and then the `alarm` of the alarm that alerts now.
