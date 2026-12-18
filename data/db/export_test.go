@@ -71,3 +71,9 @@ func FailDeleteOfOldWorkflowRecords(t testing.TB, err error) {
 	}
 	t.Cleanup(func() { deleteOldRecords = (*workflowdb.Queries).DeleteWorkflowRecordsUpTo })
 }
+
+// Expire parks an effect that expired, as a run does of each one it read
+func (r *WorkflowRunner) Expire(ctx context.Context, effect *workflowdb.WorkflowEffect, now int64) (bool, error) {
+	_, parked, err := r.expire(ctx, effect, now)
+	return parked, err
+}

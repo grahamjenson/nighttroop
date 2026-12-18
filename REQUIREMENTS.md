@@ -2427,6 +2427,8 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
 - When a site is deleted, its workflows, with their machines and transitions, are deleted.
 - When an identity is deleted, its workflows, with their machines and transitions, are deleted. This includes the identity that a site
   recovery removes because it has the name of the admin. The Alarm Events page does not show them.
+  - If the workflows are deleted while the server sends a push of one, the server does not send its other pushes.
+    The `RunWorkflows` job does not fail, and the server writes no error to the log.
 - A read of the transitions of a time range gives the newest first, for the site or for one identity. It gives at
   most 1000.
   - The transitions are those that started in the time range.
