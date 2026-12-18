@@ -8,9 +8,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/clients/nightscout_client"
 	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/security"
+	"nighttroop.t1d.nz/utils/syncing"
 	"nighttroop.t1d.nz/utils/testutils"
 )
 
@@ -109,7 +111,7 @@ func TestConnectorSyncsAreRateLimited(t *testing.T) {
 	require.NotNil(t, synced)
 	require.NoError(t, jobs.RunConnector(ctx, ConnectorJobParams{SiteID: other.SiteDB.Subdomain, Type: typ}))
 	require.Nil(t, attempted(other.SiteDB.Subdomain), "another site on the same host waits")
-	require.NoError(t, jobs.RunConnector(ctx, ConnectorJobParams{SiteID: site.SiteDB.Subdomain, Type: typ, Timed: true}))
+	require.NoError(t, jobs.RunConnector(ctx, ConnectorJobParams{SiteID: site.SiteDB.Subdomain, Type: typ, Ask: &syncing.Ask{Timed: true}}))
 	require.Equal(t, *synced, *attempted(site.SiteDB.Subdomain), "a timed sync waits too")
 
 	nightscout := &controldb.SiteConnector{Type: typ, SiteID: "aaaaaaaa"}
@@ -117,11 +119,12 @@ func TestConnectorSyncsAreRateLimited(t *testing.T) {
 	require.NotEqual(t, syncLimitKey(&controldb.SiteConnector{Type: consts.ConnectorTypeDexcom, SiteID: "aaaaaaaa"}, "user"), syncLimitKey(&controldb.SiteConnector{Type: consts.ConnectorTypeDexcom, SiteID: "bbbbbbbb"}, "user"), "Dexcom is limited by connector")
 }
 
-// A sync on the usual schedule times the next entry; a timed sync runs only for an enabled connector with no failed
-// syncs in a row, so a failing or disabled Nightscout is not synced more often
-func TestTimedSyncOnlyForAWorkingConnector(t *testing.T) {
+// A sync on the usual schedule times the next entry, and the entry that is due then syncs the connector again,
+// through its workflow. That a failing or turned off connector has no timed sync is the workflow's (utils/syncing).
+func TestADueEntrySyncsTheConnectorThroughItsWorkflow(t *testing.T) {
 	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
 	q, ctx, siteID, typ := controlDB.Queries, t.Context(), site.SiteDB.Subdomain, consts.ConnectorTypeNightscout
+	controlDB.WorkflowRunner.Clock = nil
 	jobs := SetupConnectorJobManager(cfg, controlDB)
 	enc := func(s string) *string {
 		v, err := cfg.Security.EncryptFor(security.PurposeConnector, siteID, s)
@@ -133,26 +136,40 @@ func TestTimedSyncOnlyForAWorkingConnector(t *testing.T) {
 		require.NoError(t, err)
 		return connector.LastAttemptedSync
 	}
+	now := time.Now().UnixMilli()
+	require.NoError(t, q.UpdateSiteDateFlags(ctx, controldb.UpdateSiteDateFlagsParams{LastSeenAt: &now, ID: siteID}))
 	require.NoError(t, q.CreateConnector(ctx, controldb.CreateConnectorParams{SiteID: siteID, Type: typ, UrlOrUsernameEnc: enc(nightscout_client.TestValidURL), PasswordEnc: enc("token"), Enabled: true}))
 
-	require.NoError(t, jobs.RunConnector(ctx, ConnectorJobParams{SiteID: siteID, Type: typ}))
+	require.NoError(t, controlDB.ConnectorSaved(ctx, siteID, typ, true))
+	require.NoError(t, controlDB.WorkflowRunner.Run(ctx, time.Now().UnixMilli()))
 	c, _ := jobs.nightscoutClients.Get(siteID)
 	require.Equal(t, nightscout_client.TestLastModified+entryEvery.Milliseconds(), c.nextEntryAt.Load())
-
-	// A timed sync of a working connector runs
 	before := attempted()
-	time.Sleep(2 * time.Millisecond)
-	require.NoError(t, jobs.RunConnector(ctx, ConnectorJobParams{SiteID: siteID, Type: typ, Timed: true}))
-	require.NotEqual(t, *before, *attempted())
+	require.NotNil(t, before)
 
-	// One with a failed sync, or disabled, does not
-	ms := int64(10)
-	require.NoError(t, q.UpdateConnectorReportsFailure(ctx, controldb.UpdateConnectorReportsFailureParams{ErrorMessages: []string{"HTTP 500"}, ElapsedMs: &ms, SiteID: siteID, Type: typ}))
-	before = attempted()
 	time.Sleep(2 * time.Millisecond)
-	require.NoError(t, jobs.RunConnector(ctx, ConnectorJobParams{SiteID: siteID, Type: typ, Timed: true}))
-	require.Equal(t, *before, *attempted(), "failing")
-	require.NoError(t, q.UpdateConnector(ctx, controldb.UpdateConnectorParams{SiteID: siteID, Type: typ, PasswordEnc: enc("token"), Enabled: false}))
-	require.NoError(t, jobs.RunConnector(ctx, ConnectorJobParams{SiteID: siteID, Type: typ, Timed: true}))
-	require.Equal(t, *before, *attempted(), "disabled")
+	require.NoError(t, controlDB.ConnectorEntryDue(ctx, siteID, typ))
+	require.NoError(t, controlDB.WorkflowRunner.Run(ctx, time.Now().UnixMilli()))
+	require.NotEqual(t, *before, *attempted())
+}
+
+// A connector of a site not seen in the last day is not synced: its workflow waits, and asks again later
+func TestASiteNotSeenIsNotSynced(t *testing.T) {
+	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
+	q, ctx, siteID, typ := controlDB.Queries, t.Context(), site.SiteDB.Subdomain, consts.ConnectorTypeVirtual
+	controlDB.WorkflowRunner.Clock = nil
+	SetupConnectorJobManager(cfg, controlDB)
+	long := time.Now().Add(-25 * time.Hour).UnixMilli()
+	require.NoError(t, q.UpdateSiteDateFlags(ctx, controldb.UpdateSiteDateFlagsParams{LastSeenAt: &long, ID: siteID}))
+	require.NoError(t, q.CreateConnector(ctx, controldb.CreateConnectorParams{SiteID: siteID, Type: typ, Enabled: true}))
+	require.NoError(t, controlDB.ConnectorSaved(ctx, siteID, typ, true))
+	require.NoError(t, controlDB.WorkflowRunner.Run(ctx, time.Now().UnixMilli()))
+
+	connector, err := q.GetConnector(ctx, controldb.GetConnectorParams{SiteID: siteID, Type: typ})
+	require.NoError(t, err)
+	require.Nil(t, connector.LastAttemptedSync)
+	row, err := controlDB.Workflows.Queries.GetOpenWorkflow(ctx, workflowdb.GetOpenWorkflowParams{Kind: "connector_sync", SiteID: siteID, Subject: string(typ)})
+	require.NoError(t, err)
+	require.Equal(t, "waiting", row.State)
+	require.NotNil(t, row.WakeAt)
 }

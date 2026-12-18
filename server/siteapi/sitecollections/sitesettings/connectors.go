@@ -110,6 +110,7 @@ func (s *ConnectorSettingsCollection) CreateRow(ctx context.Context, collectionT
 	if err := q.CreateConnector(ctx, params); err != nil {
 		return nil, connectorWriteError(err)
 	}
+	connectorSaved(ctx, collectionTx, siteContext, params.Type, params.Enabled)
 
 	model.Type = params.Type // so its response shows the buttons of that connector
 	// The saved one is never shown again: the model is also sent to each admin streaming the connectors' changes
@@ -178,6 +179,7 @@ func (s *ConnectorSettingsCollection) UpdateRow(ctx context.Context, collectionT
 	if err := q.UpdateConnector(ctx, params); err != nil {
 		return nil, connectorWriteError(err)
 	}
+	connectorSaved(ctx, collectionTx, siteContext, params.Type, params.Enabled)
 
 	model.Type = params.Type // so its response shows the buttons of that connector
 	// The saved one is never shown again: the model is also sent to each admin streaming the connectors' changes
@@ -305,7 +307,26 @@ func (s *ConnectorSettingsCollection) DeleteRow(ctx context.Context, collectionT
 		return err
 	}
 
-	return q.DeleteConnector(ctx, controldb.DeleteConnectorParams{Type: sstype, SiteID: siteContext.SiteID})
+	if err := q.DeleteConnector(ctx, controldb.DeleteConnectorParams{Type: sstype, SiteID: siteContext.SiteID}); err != nil {
+		return err
+	}
+	// Its sync workflow ends, once the connector is removed
+	collectionTx.OnCommit(func() {
+		if err := siteContext.ControlDB.ConnectorRemoved(context.WithoutCancel(ctx), siteContext.SiteID, sstype); err != nil {
+			slog.ErrorContext(ctx, "A removed connector's sync workflow was not told", "error", err)
+		}
+	})
+	return nil
+}
+
+// connectorSaved gives the connector's sync workflow its save once it is committed, so a connector that is on syncs
+// its new details
+func connectorSaved(ctx context.Context, collectionTx *siteapiutils.CollectionTx, siteContext *httputils.SiteContext, connectorType consts.ConnectorType, enabled bool) {
+	collectionTx.OnCommit(func() {
+		if err := siteContext.ControlDB.ConnectorSaved(context.WithoutCancel(ctx), siteContext.SiteID, connectorType, enabled); err != nil {
+			slog.ErrorContext(ctx, "A saved connector's sync workflow was not told", "error", err)
+		}
+	})
 }
 
 func (s *ConnectorSettingsCollection) DeleteHTMXResponse(model *sitemodels.Connector) templ.Component {

@@ -1,5 +1,6 @@
 // diagrams writes z_diagrams.md: each example workflow, its Mermaid flowchart, its events and its states. It writes
-// the same of the alarming workflow to utils/alarms/alarming/z_alarming.md, which docs/alarms.md links to.
+// the same of the alarming workflow to utils/alarms/alarming/z_alarming.md, which docs/alarms.md links to, and of the
+// backfill and connector sync workflows to the z_workflows.md of their packages.
 package main
 
 import (
@@ -11,6 +12,8 @@ import (
 	"strings"
 
 	"nighttroop.t1d.nz/utils/alarms/alarming"
+	"nighttroop.t1d.nz/utils/backfilling"
+	"nighttroop.t1d.nz/utils/syncing"
 	"nighttroop.t1d.nz/utils/workflow"
 	"nighttroop.t1d.nz/utils/workflow/examples"
 )
@@ -34,14 +37,29 @@ func main() {
 	}
 	write("z_diagrams.md", b.String())
 
-	m, err := alarming.Machine()
+	alarms, err := alarming.Machine()
+	check(err)
+	page("../../alarms/alarming/z_alarming.md", "alarming", alarms.Definition)
+	backfill, err := backfilling.Machine()
+	check(err)
+	page("../../backfilling/z_workflows.md", "backfill", backfill.Definition)
+	sync, err := syncing.Machine()
+	check(err)
+	page("../../syncing/z_workflows.md", "sync", sync.Definition)
+}
+
+func check(err error) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	b.Reset()
+}
+
+// page writes a workflow, of the YAML file of the name, and the legend to a file
+func page(file, name string, d *workflow.Definition) {
+	var b strings.Builder
 	b.WriteString(generated)
-	section(&b, "# ", m.Definition, "alarming")
-	write("../../alarms/alarming/z_alarming.md", b.String()+"\n"+legend)
+	section(&b, "# ", d, name)
+	write(file, b.String()+"\n"+legend)
 }
 
 // section writes a workflow under a heading: its description, its Mermaid flowchart, its events and its states

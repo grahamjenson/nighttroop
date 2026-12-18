@@ -555,6 +555,47 @@ func TestWorkflowRunnerSendTimeoutAndRunWait(t *testing.T) {
 	})
 }
 
+// A kind with a send limit sends at most that many of its effects at one time. An effect with no place is not a try:
+// a later run sends it.
+func TestWorkflowRunnerSendLimit(t *testing.T) {
+	db.SetMaxRunWait(t, 200*time.Millisecond)
+	var sending, most atomic.Int32
+	release := make(chan struct{})
+	r, w, m := bellRunner(t, func(context.Context, db.WorkflowEffect) (any, error) {
+		now := sending.Add(1)
+		defer sending.Add(-1)
+		for was := most.Load(); now > was && !most.CompareAndSwap(was, now); was = most.Load() {
+		}
+		<-release
+		return nil, nil
+	})
+	r.SetSendLimit(db.KindOf(m), 2)
+	ids := []string{}
+	for _, site := range []string{"site1", "site2", "site3", "site4"} {
+		ids = append(ids, ringing(t, w, m, site, belfry{}, 0))
+	}
+	require.NoError(t, r.Run(t.Context(), 0))
+	assert.Equal(t, int32(2), most.Load())
+	sent := 0
+	for _, id := range ids {
+		effect := bellOf(t, w, id)
+		assert.Zero(t, effect.Attempts, "a send that had no place is not a try")
+		if effect.SentAt != nil {
+			sent++
+		}
+	}
+	assert.Zero(t, sent)
+
+	close(release)
+	require.True(t, r.Wait(5*time.Second))
+	require.NoError(t, r.Run(t.Context(), 0))
+	require.True(t, r.Wait(5*time.Second))
+	for _, id := range ids {
+		assert.NotNil(t, bellOf(t, w, id).SentAt)
+	}
+	assert.Equal(t, int32(2), most.Load())
+}
+
 // Runs and RunWorkflows at one time, on a DB in a file as the server's is, send each effect one time and lose no
 // event (run with -race)
 func TestWorkflowRunnerConcurrentRunsSendEachEffectOnce(t *testing.T) {

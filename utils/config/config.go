@@ -257,7 +257,8 @@ type ServerConfig struct {
 	// ControlBackupRetentionDays is how long S3 keeps a control backup after a newer upload replaces it
 	ControlBackupRetentionDays int
 
-	// Connector Config
+	// Connector Config: the syncs the workflow runner sends at one time, and how often the Nightscout connectors whose
+	// next entry is due are synced
 	BackgroundConnectorWorkers int
 	ConnectorIntervalInSeconds int
 	// BackfillDays is how far back before a site's oldest glucose reading a backfill fetches records
@@ -518,7 +519,7 @@ func readServerConfig(mode consts.ServerMode, dotenv map[string]string) (ServerC
 
 		// Connector Config
 		BackgroundConnectorWorkers: configIntSelect(dotenv, "BACKGROUND_CONNECTOR_WORKERS", 5),
-		ConnectorIntervalInSeconds: configIntSelect(dotenv, "CONNECTOR_INTERVAL_IN_SECONDS", 5), // check syncs every 5 seconds
+		ConnectorIntervalInSeconds: configIntSelect(dotenv, "CONNECTOR_INTERVAL_IN_SECONDS", 5),
 		BackfillDays:               configIntSelect(dotenv, "BACKFILL_DAYS", 7),
 
 		// Socket.IO Config

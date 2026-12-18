@@ -2,7 +2,6 @@ package backfilling_test
 
 import (
 	"encoding/json"
-	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,15 +10,6 @@ import (
 	"nighttroop.t1d.nz/utils/backfilling"
 	"nighttroop.t1d.nz/utils/workflow"
 )
-
-// The README's diagram is the YAML's, so it changes with it
-func TestTheDiagramIsTheYAML(t *testing.T) {
-	m, err := backfilling.Machine()
-	require.NoError(t, err)
-	readme, err := os.ReadFile("README.md")
-	require.NoError(t, err)
-	assert.Contains(t, string(readme), "```mermaid\n"+workflow.Mermaid(m.Definition)+"```")
-}
 
 // A backfill sends its range at once, waits for it, and ends as it went
 func TestABackfillSendsItsRangeAndEndsAsItWent(t *testing.T) {

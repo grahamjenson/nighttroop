@@ -2,38 +2,40 @@ package connectors
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
-	"nighttroop.t1d.nz/data/events"
 	"sync"
 	"time"
 
 	lru "github.com/hashicorp/golang-lru/v2"
 
 	"nighttroop.t1d.nz/background/cron"
-	"nighttroop.t1d.nz/background/liteq"
 	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/data/events"
 	"nighttroop.t1d.nz/data/sql/controldb"
-	"nighttroop.t1d.nz/data/sql/jobsdb"
 	"nighttroop.t1d.nz/server/nightscoutapi"
 	"nighttroop.t1d.nz/utils/aslog"
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/consts"
+	nterrors "nighttroop.t1d.nz/utils/errors"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/security"
+	"nighttroop.t1d.nz/utils/syncing"
 )
 
-const CONNECTOR_JOB = "connector_job"
-
+// The connector sync workflow (utils/syncing) decides when each connector syncs, and the workflow runner sends each
+// sync here (sendSync)
 type ConnectorJobManager struct {
 	controlDB *db.ControlDB
 	security  *security.SecurityConfig
 	// config is the server's, whose events a sync's writes are published to
 	config *config.ServerConfig
 
+	// ConnectorIntervalInSeconds is how often the Nightscout connectors whose next entry is due are synced
 	ConnectorIntervalInSeconds int
-	BackgroundConnectorWorkers int
 
 	// For Nightscout API
 	nightscoutStore *nightscoutapi.NightTroopAPIStore
@@ -56,8 +58,9 @@ type ConnectorJobParams struct {
 	Type   consts.ConnectorType
 	// Backfill is set for a backfill rather than a sync
 	Backfill *BackfillParams `json:",omitempty"`
-	// Timed is set for a sync as a Nightscout entry is due, on top of the usual schedule
-	Timed bool `json:",omitempty"`
+	// Ask is the connector sync workflow's sync: what the row keeps after it, and whether it is timed, as a Nightscout
+	// entry is due. With none, the sync keeps the row's wait, and a failure does not turn the connector off.
+	Ask *syncing.Ask `json:",omitempty"`
 }
 
 type ConnectorJobInfo struct {
@@ -69,10 +72,12 @@ type ConnectorJobInfo struct {
 	password      string
 	// region is as stored: a Dexcom region, or one of consts.LibreRegions
 	region string
-	// firstSync is true until a sync has worked since the source was saved; a failure then disables it
+	// firstSync is true until a sync has worked since the source was saved
 	firstSync bool
 	// timed is a sync as a Nightscout entry is due, on top of the usual schedule
 	timed bool
+	// ask is what the row keeps after the sync, as the connector sync workflow decides it
+	ask syncing.Ask
 	// ctx logs the job, the site and the sync's type. It is never cancelled, as a first sync stopped part way would be
 	// a failure that turns syncing off.
 	ctx context.Context
@@ -117,107 +122,131 @@ func SetupConnectorJobManager(config *config.ServerConfig, controlDB *db.Control
 		security:                   config.Security,
 		config:                     config,
 		ConnectorIntervalInSeconds: config.ConnectorIntervalInSeconds,
-		BackgroundConnectorWorkers: config.BackgroundConnectorWorkers,
 		nightscoutStore:            nightscoutapi.NewNightTroopAPIStore(),
 		nightscoutClients:          nightscoutClients,
 		libreClients:               libreClients,
 	}
-	// The backfill workflow's runner sends each backfill here
+	// The workflow runner sends each backfill and each sync here
 	controlDB.ConnectorEffects.Backfill = jobs.sendBackfill
+	controlDB.ConnectorEffects.Sync = jobs.sendSync
 
 	return jobs
 }
 
-func (b *ConnectorJobManager) GetConsumer(queue *liteq.JobQueue) *liteq.ConsumerSupervisor {
-	return liteq.NewConsumerSupervisor(queue, CONNECTOR_JOB, b.BackgroundConnectorWorkers, b.workerFunc())
-}
-
-// There is no filtering at this level,
-// Once a job has been scheduled, it will be run.
-func (b *ConnectorJobManager) workerFunc() func(ctx context.Context, j *jobsdb.Job) error {
-
-	return func(ctx context.Context, j *jobsdb.Job) error {
-		var connectorJob ConnectorJobParams
-		err := json.Unmarshal([]byte(j.Job), &connectorJob)
-		if err != nil {
-			slog.ErrorContext(ctx, "Error unmarshalling connector job params", "error", err, "params", j.Job)
-			return nil
-		}
-		return b.RunConnector(ctx, connectorJob)
+// sendSync is the connector sync workflow's effect: it syncs the connector of the effect as its syncing.Ask says, if
+// the site was seen in the last day, and is how it went. It is an error only if the sync did not run.
+func (b *ConnectorJobManager) sendSync(ctx context.Context, e db.WorkflowEffect) (any, error) {
+	var ask syncing.Ask
+	if err := json.Unmarshal(e.Payload, &ask); err != nil {
+		return nil, &db.EffectError{Permanent: true, Err: fmt.Errorf("a sync's ask is not JSON: %w", err)}
 	}
+	site, err := b.controlDB.Queries.GetSite(ctx, controldb.GetSiteParams{ID: e.Of.SiteID})
+	switch {
+	case errors.Is(err, sql.ErrNoRows) || err == nil && site.DeletedAt != nil:
+		return syncing.Result{Sync: ask.Sync, Outcome: syncing.Gone}, nil
+	case err != nil:
+		return nil, err
+	case site.LastSeenAt == nil || *site.LastSeenAt < time.Now().Add(-24*time.Hour).UnixMilli():
+		// Only a site someone uses is synced
+		return syncing.Result{Sync: ask.Sync, Outcome: syncing.Skipped, Why: syncing.Unseen}, nil
+	}
+	result, err := b.runConnector(ctx, ConnectorJobParams{SiteID: e.Of.SiteID, Type: consts.ConnectorType(e.Of.Subject), Ask: &ask})
+	if result.Outcome == "" {
+		return nil, err
+	}
+	result.Sync = ask.Sync
+	return result, nil
 }
 
-// RunConnector runs one sync of a site's connector now, recording the result on the source
+// RunConnector runs one sync, or a backfill, of a site's connector now, recording the result on the source
 func (b *ConnectorJobManager) RunConnector(ctx context.Context, connectorJob ConnectorJobParams) error {
+	_, err := b.runConnector(ctx, connectorJob)
+	return err
+}
+
+// runConnector is RunConnector, and is how a sync went, with no outcome for a backfill, or a sync that did not run
+func (b *ConnectorJobManager) runConnector(ctx context.Context, connectorJob ConnectorJobParams) (syncing.Result, error) {
 	ctx = aslog.With(aslog.WithSite(ctx, connectorJob.SiteID), slog.String("connector_type", string(connectorJob.Type)))
 	connector, err := b.controlDB.Queries.GetConnector(ctx, controldb.GetConnectorParams{
 		SiteID: connectorJob.SiteID,
 		Type:   connectorJob.Type,
 	})
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) || err == nil && connector == nil {
+		slog.WarnContext(ctx, "A connector that is gone is not synced")
+		return syncing.Result{Outcome: syncing.Gone}, nil
+	} else if err != nil {
 		slog.ErrorContext(ctx, "Error getting user connectors", "error", err)
-		return err
-	}
-	if connector == nil {
-		slog.ErrorContext(ctx, "workerFunc: No user connectors found for site")
-		return nil
+		return syncing.Result{}, err
 	}
 	if connector.Type == consts.ConnectorTypeVirtual && !b.config.VirtualConnectorAllowed() {
 		slog.WarnContext(ctx, "The virtual source is not synced on a production server")
-		return nil
+		return syncing.Result{Outcome: syncing.Gone}, nil
 	}
-	// A timed sync is only on top of a working connector's usual syncs
-	if connectorJob.Timed && (!connector.Enabled || connector.ConsecutiveFailedSyncs != nil && *connector.ConsecutiveFailedSyncs > 0) {
-		return nil
+	// A sync of a connector its row has off, as it was removed, does nothing, so its workflow turns off as well
+	if connectorJob.Backfill == nil && !connector.Enabled {
+		return syncing.Result{Outcome: syncing.Off}, nil
 	}
 
 	site, err := b.connectorSite(ctx, connector.SiteID)
-	if err != nil {
-		slog.ErrorContext(ctx, "Error getting the site for connector", "error", err)
-		return nil
-	}
-	if site == nil {
+	if errors.Is(err, db.ErrSiteNotFound) || err == nil && site == nil {
 		slog.ErrorContext(ctx, "No site found for connector")
-		return nil
+		return syncing.Result{Outcome: syncing.Gone}, nil
+	} else if errors.Is(err, db.ErrSiteUnavailable) {
+		return syncing.Result{Outcome: syncing.Skipped, Why: syncing.Refused}, nil
+	} else if err != nil {
+		slog.ErrorContext(ctx, "Error getting the site for connector", "error", err)
+		return syncing.Result{}, err
 	}
 
 	// Nothing is synced into a site far over its storage, or while the server's disk is nearly full, as the site's own
 	// writes are refused
 	if refused := httputils.SiteWriteRefused(&httputils.SiteContext{ControlDB: b.controlDB, SiteModel: site.SiteModel, SiteDB: site.SiteDB}); refused != "" {
 		slog.WarnContext(ctx, "A connector is not synced, as its site's writes are refused", "why", refused)
-		return nil
-	}
-
-	username, password, region, err := b.getUsernamePasswordRegion(connector)
-	if err != nil {
-		slog.ErrorContext(ctx, "Error getting username, password, and region", "error", err)
-		b.controlDB.Logs.ConnectorError(ctx, connectorJob.SiteID, connectorJob.Type, err)
-		return nil
-	}
-
-	// No sync goes over its limit, so a Nightscout many sites sync from, or a fault in scheduling, is never synced too
-	// often. One refused records nothing, so the next run, every few seconds, tries again. A backfill is not limited here:
-	// its site's backfill limit was spent when it was asked for (SiteBackfillLimiter).
-	if connectorJob.Backfill == nil && !b.config.RateLimiters.ConnectorSyncLimiter(syncLimitKey(connector, username)).Allow() {
-		slog.DebugContext(ctx, "A connector sync is over its rate limit, so waits for a later run")
-		return nil
+		return syncing.Result{Outcome: syncing.Skipped, Why: syncing.Refused}, nil
 	}
 
 	jobInfo := &ConnectorJobInfo{
-		SiteID:        connectorJob.SiteID,
-		Type:          connectorJob.Type,
-		Site:          site,
-		urlOrUsername: username,
-		password:      password,
-		region:        region,
-		firstSync:     connector.FirstSuccessfulSyncTime == nil,
-		timed:         connectorJob.Timed,
-		ctx:           context.WithoutCancel(ctx),
+		SiteID:    connectorJob.SiteID,
+		Type:      connectorJob.Type,
+		Site:      site,
+		firstSync: connector.FirstSuccessfulSyncTime == nil,
+		ctx:       context.WithoutCancel(ctx),
 	}
+	if connectorJob.Ask != nil {
+		jobInfo.ask, jobInfo.timed = *connectorJob.Ask, connectorJob.Ask.Timed
+	}
+	username, password, region, err := b.getUsernamePasswordRegion(connector)
+	if err != nil {
+		slog.ErrorContext(ctx, "Error getting username, password, and region", "error", err)
+		if connectorJob.Backfill != nil {
+			b.controlDB.Logs.ConnectorError(ctx, connectorJob.SiteID, connectorJob.Type, err)
+			return syncing.Result{}, nil
+		}
+		b.recordSyncFailure(jobInfo, err, 0)
+		return failedSync(err), nil
+	}
+	jobInfo.urlOrUsername, jobInfo.password, jobInfo.region = username, password, region
+
+	// No sync goes over its limit, so a Nightscout many sites sync from, or a fault in scheduling, is never synced too
+	// often. One refused records nothing, and its workflow tries again soon. A backfill is not limited here:
+	// its site's backfill limit was spent when it was asked for (SiteBackfillLimiter).
+	if connectorJob.Backfill == nil && !b.config.RateLimiters.ConnectorSyncLimiter(syncLimitKey(connector, username)).Allow() {
+		slog.DebugContext(ctx, "A connector sync is over its rate limit, so waits for a later run")
+		return syncing.Result{Outcome: syncing.Skipped, Why: syncing.Limited}, nil
+	}
+
 	if connectorJob.Backfill != nil {
-		return b.backfill(jobInfo, *connectorJob.Backfill)
+		return syncing.Result{}, b.backfill(jobInfo, *connectorJob.Backfill)
 	}
-	return b.SyncUserData(jobInfo)
+	if err := b.SyncUserData(jobInfo); err != nil {
+		return failedSync(err), err
+	}
+	return syncing.Result{Outcome: syncing.Worked}, nil
+}
+
+// failedSync is the result of a sync that failed, with why, cut short, as its workflow's record keeps it
+func failedSync(err error) syncing.Result {
+	return syncing.Result{Outcome: syncing.Failed, Why: nterrors.Truncate(err.Error())}
 }
 
 // syncLimitKey is what a connector's syncs are limited by: its Nightscout's host, as many sites can sync from one, or
@@ -277,54 +306,19 @@ func (b *ConnectorJobManager) connectorSite(ctx context.Context, siteID string) 
 	}, nil
 }
 
-func (b *ConnectorJobManager) SetupCron(c cron.CronScheduler, queue *liteq.JobQueue) {
-	syncCron := fmt.Sprintf("@every %ds", b.ConnectorIntervalInSeconds)
-
-	c.AddFunc("ConnectorJobManager", syncCron, b.buildSyncCronFunc(queue))
-
-}
-
-func (b *ConnectorJobManager) buildSyncCronFunc(queue *liteq.JobQueue) func(ctx context.Context) error {
-	return func(ctx context.Context) error {
-		// This gets reports that are:
-		// 1. Have a user with an Enabled connector
-		// 2. Are due to run because last attempt is null or was more than the sync interval ago
-		// 3. The User has been seen in the last day
-		// 4. The User is not deleted
-		connectors, err := b.controlDB.Queries.GetConnectorsToRun(ctx)
-		if err != nil {
-			slog.ErrorContext(ctx, "error getting sync reports to run", "error", err)
-			return err
-		}
-
-		for _, source := range connectors {
-			if source.Type == consts.ConnectorTypeVirtual && !b.config.VirtualConnectorAllowed() {
-				continue
-			}
-			queueSync(ctx, queue, ConnectorJobParams{SiteID: source.SiteID, Type: source.Type}, "")
-		}
-		// Each Nightscout connector whose next entry is due about now, by its own key so it does not replace a usual sync
+// SetupCron starts a sync workflow of each connector that is on and has none, and syncs each Nightscout connector
+// whose next entry is due, every ConnectorIntervalInSeconds
+func (b *ConnectorJobManager) SetupCron(c cron.CronScheduler) {
+	if started, err := b.controlDB.StartConnectorSyncs(context.Background()); err != nil {
+		slog.Error("Cannot start the sync workflows of the connectors that are on", "error", err)
+	} else if started > 0 {
+		slog.Info("Started the sync workflows of connectors that had none", "connectors", started)
+	}
+	c.AddFunc("ConnectorEntriesDue", fmt.Sprintf("@every %ds", b.ConnectorIntervalInSeconds), func(ctx context.Context) error {
+		var errs []error
 		for _, siteID := range b.entriesDue(time.Now()) {
-			queueSync(ctx, queue, ConnectorJobParams{SiteID: siteID, Type: consts.ConnectorTypeNightscout, Timed: true}, "-timed")
+			errs = append(errs, b.controlDB.ConnectorEntryDue(ctx, siteID, consts.ConnectorTypeNightscout))
 		}
-
-		return nil
-	}
-}
-
-// queueSync queues a connector's sync, replacing one of it queued with the same key suffix
-func queueSync(ctx context.Context, queue *liteq.JobQueue, connectorJob ConnectorJobParams, keySuffix string) {
-	jsonRaw, err := json.Marshal(connectorJob)
-	if err != nil {
-		slog.ErrorContext(ctx, "Error marshalling connector job params", "error", err, "connectorJob", connectorJob)
-		return
-	}
-	err = queue.QueueJob(ctx, liteq.QueueJobParams{
-		Queue:       CONNECTOR_JOB,
-		Job:         string(jsonRaw),
-		DedupingKey: liteq.ReplaceDuplicate(fmt.Sprintf("%s-%s%s", connectorJob.SiteID, connectorJob.Type, keySuffix)),
+		return errors.Join(errs...)
 	})
-	if err != nil {
-		slog.ErrorContext(ctx, "Error queueing connector job", "error", err)
-	}
 }

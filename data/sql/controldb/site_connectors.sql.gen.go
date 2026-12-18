@@ -230,76 +230,41 @@ func (q *Queries) GetConnector(ctx context.Context, arg GetConnectorParams) (*Si
 	return &i, err
 }
 
-const getConnectorsToRun = `-- name: GetConnectorsToRun :many
+const getEnabledConnectors = `-- name: GetEnabledConnectors :many
 
-
-SELECT us.site_id, us.type, us.url_or_username_enc, us.password_enc, us.url_host_mac, us.region, us.created_at, us.updated_at, us.enabled, us.first_successful_sync_time, us.backfill_started_at, us.last_backfill_from, us.last_backfill_to, us.last_backfill_finished_at, us.last_backfill_duration, us.last_backfill_records, us.last_backfill_error, us.total_backfills, us.sync_interval_seconds_reason, us.sync_interval_seconds, us.last_attempted_sync, us.last_successful_sync, us.last_failed_sync, us.total_syncs, us.total_successful_syncs, us.total_failed_syncs, us.total_records, us.last_sync_records, us.consecutive_successful_syncs, us.consecutive_failed_syncs, us.previous_sync_errors, us.total_ema, us.success_ema, us.failure_ema, us.last_sync_duration FROM site_connectors us
-JOIN sites u ON u.id = us.site_id
-WHERE us.enabled = 1
-  AND u.deleted_at IS NULL
-  AND u.last_seen_at >= CAST(unixepoch('subsec') * 1000 AS INTEGER) - (24 * 60 * 60 * 1000) -- site has been seen in the last day
-  AND (
-      us.last_attempted_sync IS NULL
-      -- Just saved, so check the new settings straight away, unless syncing has failed before:
-      -- then wait out the backoff, so re-enabling a failed source does not retry at once
-      OR (us.first_successful_sync_time IS NULL AND us.consecutive_failed_syncs = 0)
-      OR us.last_attempted_sync <= CAST(unixepoch('subsec') * 1000 AS INTEGER) - (us.sync_interval_seconds * 1000)
-  )
+SELECT site_id, type, sync_interval_seconds, last_attempted_sync, first_successful_sync_time FROM site_connectors
+WHERE enabled = 1
+LIMIT 100000
 `
+
+type GetEnabledConnectorsRow struct {
+	SiteID                  string
+	Type                    consts.ConnectorType
+	SyncIntervalSeconds     int64
+	LastAttemptedSync       *int64
+	FirstSuccessfulSyncTime *int64
+}
 
 // ----
 // REPORTS
 // -----
-// Get All sync reports that:
-// 1. The site_connector is enabled
-// 2. The associated site has not been deleted
-// 3. The associated site has been seen in the last day
-// 4. The last attempted sync is either null or older than the sync interval
-func (q *Queries) GetConnectorsToRun(ctx context.Context) ([]*SiteConnector, error) {
-	rows, err := q.query(ctx, q.getConnectorsToRunStmt, getConnectorsToRun)
+// Each connector that is on, with its wait and last sync, to start a sync workflow of each that has none
+// (db.ControlDB.StartConnectorSyncs)
+func (q *Queries) GetEnabledConnectors(ctx context.Context) ([]*GetEnabledConnectorsRow, error) {
+	rows, err := q.query(ctx, q.getEnabledConnectorsStmt, getEnabledConnectors)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []*SiteConnector
+	var items []*GetEnabledConnectorsRow
 	for rows.Next() {
-		var i SiteConnector
+		var i GetEnabledConnectorsRow
 		if err := rows.Scan(
 			&i.SiteID,
 			&i.Type,
-			&i.UrlOrUsernameEnc,
-			&i.PasswordEnc,
-			&i.UrlHostMac,
-			&i.Region,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.Enabled,
-			&i.FirstSuccessfulSyncTime,
-			&i.BackfillStartedAt,
-			&i.LastBackfillFrom,
-			&i.LastBackfillTo,
-			&i.LastBackfillFinishedAt,
-			&i.LastBackfillDuration,
-			&i.LastBackfillRecords,
-			&i.LastBackfillError,
-			&i.TotalBackfills,
-			&i.SyncIntervalSecondsReason,
 			&i.SyncIntervalSeconds,
 			&i.LastAttemptedSync,
-			&i.LastSuccessfulSync,
-			&i.LastFailedSync,
-			&i.TotalSyncs,
-			&i.TotalSuccessfulSyncs,
-			&i.TotalFailedSyncs,
-			&i.TotalRecords,
-			&i.LastSyncRecords,
-			&i.ConsecutiveSuccessfulSyncs,
-			&i.ConsecutiveFailedSyncs,
-			&i.PreviousSyncErrors,
-			&i.TotalEma,
-			&i.SuccessEma,
-			&i.FailureEma,
-			&i.LastSyncDuration,
+			&i.FirstSuccessfulSyncTime,
 		); err != nil {
 			return nil, err
 		}
@@ -537,37 +502,34 @@ SET
     consecutive_failed_syncs = consecutive_failed_syncs + 1,
     consecutive_successful_syncs = 0,
 
-    -- A failed first sync means the settings do not work, so stop syncing until they are saved again
-    enabled = CASE WHEN first_successful_sync_time IS NULL THEN 0 ELSE enabled END,
-
-    -- Back off: double the wait after every failure (bad status, timeout,
-    -- bad credentials), capped at 10 minutes, so a broken source is not hammered,
-    -- but one that was down for hours is back to its usual interval soon after it returns
-    sync_interval_seconds = MIN(sync_interval_seconds * 2, 600),
+    -- Whether it turns off, as a failed first sync does, and the wait to the next sync, as the connector's sync
+    -- workflow decides them (utils/syncing)
+    enabled = CASE WHEN CAST(?2 AS BOOLEAN) THEN 0 ELSE enabled END,
+    sync_interval_seconds = COALESCE(?3, sync_interval_seconds),
     sync_interval_seconds_reason = 'error_response',
 
-    
-
     -- Timing
-    last_sync_duration = ?2,
+    last_sync_duration = ?4,
 
     failure_ema = CASE
-        WHEN failure_ema IS NULL THEN CAST(?2 AS REAL)
-        ELSE (0.2 * CAST(?2 AS REAL))
+        WHEN failure_ema IS NULL THEN CAST(?4 AS REAL)
+        ELSE (0.2 * CAST(?4 AS REAL))
             + (0.8 * failure_ema)
     END,
 
     total_ema = CASE
-        WHEN total_ema IS NULL THEN CAST(?2 AS REAL)
-        ELSE (0.2 * CAST(?2 AS REAL))
+        WHEN total_ema IS NULL THEN CAST(?4 AS REAL)
+        ELSE (0.2 * CAST(?4 AS REAL))
             + (0.8 * total_ema)
     END
 
-WHERE type = ?3 AND site_id = ?4
+WHERE type = ?5 AND site_id = ?6
 `
 
 type UpdateConnectorReportsFailureParams struct {
 	ErrorMessages errors.ErrorList
+	TurnOff       bool
+	Interval      *int64
 	ElapsedMs     *int64
 	Type          consts.ConnectorType
 	SiteID        string
@@ -576,6 +538,8 @@ type UpdateConnectorReportsFailureParams struct {
 func (q *Queries) UpdateConnectorReportsFailure(ctx context.Context, arg UpdateConnectorReportsFailureParams) error {
 	_, err := q.exec(ctx, q.updateConnectorReportsFailureStmt, updateConnectorReportsFailure,
 		arg.ErrorMessages,
+		arg.TurnOff,
+		arg.Interval,
 		arg.ElapsedMs,
 		arg.Type,
 		arg.SiteID,
@@ -601,30 +565,31 @@ SET
     consecutive_failed_syncs = 0,
     first_successful_sync_time = COALESCE(first_successful_sync_time, CAST(unixepoch('subsec') * 1000 AS INTEGER)),
 
-    -- Back to the default interval once a sync works again
-    sync_interval_seconds = 60,
+    -- The wait to the next sync, as the connector's sync workflow decides it (utils/syncing)
+    sync_interval_seconds = COALESCE(?2, sync_interval_seconds),
     sync_interval_seconds_reason = 'default',
 
     -- Timing
-    last_sync_duration = ?2,
+    last_sync_duration = ?3,
 
     success_ema = CASE
-        WHEN success_ema IS NULL THEN CAST(?2 AS REAL)
-        ELSE (0.2 * CAST(?2 AS REAL))
+        WHEN success_ema IS NULL THEN CAST(?3 AS REAL)
+        ELSE (0.2 * CAST(?3 AS REAL))
             + (0.8 * success_ema)
     END,
 
     total_ema = CASE
-        WHEN total_ema IS NULL THEN CAST(?2 AS REAL)
-        ELSE (0.2 * CAST(?2 AS REAL))
+        WHEN total_ema IS NULL THEN CAST(?3 AS REAL)
+        ELSE (0.2 * CAST(?3 AS REAL))
             + (0.8 * total_ema)
     END
 
-WHERE type = ?3 AND site_id = ?4
+WHERE type = ?4 AND site_id = ?5
 `
 
 type UpdateConnectorReportsSuccessParams struct {
 	Records   *int64
+	Interval  *int64
 	ElapsedMs *int64
 	Type      consts.ConnectorType
 	SiteID    string
@@ -634,6 +599,7 @@ type UpdateConnectorReportsSuccessParams struct {
 func (q *Queries) UpdateConnectorReportsSuccess(ctx context.Context, arg UpdateConnectorReportsSuccessParams) error {
 	_, err := q.exec(ctx, q.updateConnectorReportsSuccessStmt, updateConnectorReportsSuccess,
 		arg.Records,
+		arg.Interval,
 		arg.ElapsedMs,
 		arg.Type,
 		arg.SiteID,

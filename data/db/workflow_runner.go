@@ -105,6 +105,8 @@ type runnerKind struct {
 	send map[string]SendEffect
 	// timeout is how long a send of one of its effects has, EffectTimeout if 0
 	timeout time.Duration
+	// limit, if set, holds a place for each send of its effects now, so at most its size are sent at one time
+	limit chan struct{}
 }
 
 // keyLocks are a lock for each key, kept only while it is held or waited for
@@ -186,6 +188,16 @@ func (r *WorkflowRunner) SetSendTimeout(kind WorkflowKind, timeout time.Duration
 	key := kindKey(kind.Definition().Name, int64(kind.Definition().Version))
 	k := r.kinds[key]
 	k.timeout = timeout
+	r.kinds[key] = k
+}
+
+// SetSendLimit lets the runner send at most n effects of a kind that was added at one time, as syncs that each take
+// seconds would take all of the MaxSending places, and other workflows' effects would wait. An effect that has no
+// place is not tried: it is sent at a later run.
+func (r *WorkflowRunner) SetSendLimit(kind WorkflowKind, n int) {
+	key := kindKey(kind.Definition().Name, int64(kind.Definition().Version))
+	k := r.kinds[key]
+	k.limit = make(chan struct{}, max(n, 1))
 	r.kinds[key] = k
 }
 
@@ -661,6 +673,14 @@ func (r *WorkflowRunner) send(ctx context.Context, read *workflowdb.WorkflowEffe
 	if sendErr == nil {
 		if def = k.kind.Definition().Effects[effect.Name]; def == nil {
 			sendErr = fmt.Errorf("workflow %s: %s is not one of its effects", row.Kind, effect.Name)
+		}
+	}
+	if sendErr == nil && k.limit != nil {
+		select {
+		case k.limit <- struct{}{}:
+			defer func() { <-k.limit }()
+		default:
+			return false, nil // the kind's sends at one time are at their limit
 		}
 	}
 	if sendErr == nil {

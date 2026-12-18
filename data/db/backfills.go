@@ -14,11 +14,13 @@ import (
 // The backfill workflow (utils/backfilling) runs one backfill of a site's connector. Its open workflow, of the site
 // with the connector's type as its subject, is what lets a connector have one backfill at a time.
 
-// ConnectorEffects are what the backfill workflow's effects use that the connector jobs set: Backfill fetches the
-// records of the effect's range (a backfilling.Range) and keeps how it went. With none, as in a test with no connector
-// jobs, a backfill fails.
+// ConnectorEffects are what the backfill and connector sync workflows' effects use that the connector jobs set:
+// Backfill fetches the records of the effect's range (a backfilling.Range), and Sync syncs the connector as the
+// effect's syncing.Ask says, and is its syncing.Result. Each keeps how it went on the connector's row. With none, as
+// in a test with no connector jobs, a backfill or sync fails.
 type ConnectorEffects struct {
 	Backfill SendEffect
+	Sync     SendEffect
 }
 
 // ErrBackfillRunning is a backfill asked for while the connector has one open

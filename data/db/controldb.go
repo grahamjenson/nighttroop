@@ -25,6 +25,7 @@ import (
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/security"
 	"nighttroop.t1d.nz/utils/sitelife"
+	"nighttroop.t1d.nz/utils/syncing"
 	"nighttroop.t1d.nz/utils/workflow"
 )
 
@@ -54,9 +55,11 @@ type ControlDB struct {
 	// AlarmEffects are the senders of the alarming workflow's effects that the alarm checker sets (alarms.go)
 	AlarmEffects    AlarmEffects
 	alarmingMachine *workflow.Machine[alarming.Alarming]
-	// ConnectorEffects are the senders of the backfill workflow's effects that the connector jobs set (backfills.go)
+	// ConnectorEffects are the senders of the backfill and connector sync workflows' effects that the connector jobs
+	// set (backfills.go, connector_syncs.go)
 	ConnectorEffects ConnectorEffects
 	backfillMachine  *workflow.Machine[backfilling.Range]
+	syncMachine      *workflow.Machine[syncing.Sync]
 	// Live is what the server keeps only while it runs, like each identity's alarms
 	Live *livedb.DB
 
@@ -146,6 +149,9 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 	}
 	if err := controlDB.addBackfillWorkflow(); err != nil {
 		return nil, fmt.Errorf("cannot load the backfill workflow: %w", err)
+	}
+	if err := controlDB.addConnectorSyncWorkflow(serverConfig.BackgroundConnectorWorkers); err != nil {
+		return nil, fmt.Errorf("cannot load the connector sync workflow: %w", err)
 	}
 
 	// Without a control admin the server starts in setup, see control_setup.go

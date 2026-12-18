@@ -226,17 +226,18 @@ func TestRecordAbuseScores(t *testing.T) {
 	}
 	ns := consts.ConnectorTypeNightscout
 	works := controldb.UpdateConnectorReportsSuccessParams{SiteID: failing.Subdomain, Type: ns}
-	fail := func(typ consts.ConnectorType) {
+	// A failed sync, which turns its connector off if its workflow says, as a failed first sync does (utils/syncing)
+	fail := func(typ consts.ConnectorType, turnOff bool) {
 		require.NoError(t, q.UpdateConnectorReportsFailure(ctx, controldb.UpdateConnectorReportsFailureParams{
-			SiteID: failing.Subdomain, Type: typ, ErrorMessages: errors.ErrorList{"failed"}}))
+			SiteID: failing.Subdomain, Type: typ, TurnOff: turnOff, ErrorMessages: errors.ErrorList{"failed"}}))
 	}
 	// Its Nightscout connector worked, then failed twice in a row
 	require.NoError(t, q.UpdateConnectorReportsSuccess(ctx, works))
-	fail(ns)
-	fail(ns)
+	fail(ns, false)
+	fail(ns, false)
 	// Its Dexcom connector never worked, so its first failed sync turned it off, and its failures are left out
-	for range 10 {
-		fail(consts.ConnectorTypeDexcom)
+	for i := range 10 {
+		fail(consts.ConnectorTypeDexcom, i == 0)
 	}
 	dexcom, err := q.GetConnector(ctx, controldb.GetConnectorParams{SiteID: failing.Subdomain, Type: consts.ConnectorTypeDexcom})
 	require.NoError(t, err)
