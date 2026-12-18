@@ -2390,7 +2390,8 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
     - An ack does not snooze an alarm that is `inactive`, `quiet` or `snoozed`. If no alarm is `alerting`, the ack
       snoozes nothing, and writes no transition and no event.
     - Thus an alarm that starts after the ack notifies. Example: an urgent low after an ack of a high.
-  - The `alarm_snoozed` event of Logs & Events does not change.
+  - The `alarm_snoozed` event of Logs & Events does not change. Each snooze writes one event, with only the alarms
+    that it snoozed. Thus an ack of an alarm that stopped alerting before the snooze does not write that alarm.
   - A site has at most 2000 snoozes of an alarm in 24 hours. If a snooze goes over that, the API returns 429, and
     writes no transition and no event. The workflow DB is not in the size limit of a site, so a client that sends
     acks without end cannot fill it.

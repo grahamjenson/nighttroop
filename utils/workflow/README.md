@@ -196,6 +196,12 @@ error for a record of a different version. Replay that record with the machine o
 - The effects of a workflow that ended are sent too. Their events are not kept.
 - `RunWorkflow` runs one workflow, and returns the error of each effect that failed. A request uses it to wait for
   what it asked, as an archive.
+- `OnMoved` adds a Go function that the runner calls after each step that moves a workflow of a kind, with the
+  workflow, what it is of, and the moves of the step. `Run` and `RunWorkflow` call it after the step is kept. Use it
+  for what is not part of the workflow, as an event in the logs.
+  - The runner calls it one time, and does not try it again. If the server stops before the call, the call does not
+    occur. Thus a thing that must occur is an effect.
+  - The start of a workflow is not a step of the runner. The runner does not call it for the start.
 
 ### What is late
 

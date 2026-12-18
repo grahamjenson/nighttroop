@@ -48,7 +48,6 @@ func SnoozeAlarmHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, siteContext.AcceptType, herr)
 		return
 	}
-	siteContext.ControlDB.Logs.AlarmSnoozedEvent(r.Context(), siteContext.SiteID, siteContext.IdentityModel.ID, []string{alarm.ID}, until, "site")
 	snoozed := sitedata.Snoozed(alarm, until)
 	WriteResponse(w, r, siteContext, http.StatusOK, snoozed, site_templ.AlarmRow(snoozed), false)
 }

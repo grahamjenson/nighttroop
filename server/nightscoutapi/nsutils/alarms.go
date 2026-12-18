@@ -42,23 +42,20 @@ func SnoozeAlarms(siteContext *httputils.SiteContext, identityID int64, level al
 		return true
 	}
 	var types []alarms.Type
-	var names []string
 	for _, alarm := range found {
 		if t := alarm.Type; alarm.State == alarms.Alerting && t.Level() <= level && AlarmGroup(t) == group {
-			types, names = append(types, t), append(names, string(t))
+			types = append(types, t)
 		}
 	}
 	if len(types) == 0 {
 		return true
 	}
-	// Only those that still alert as the workflow reads the snooze are snoozed
+	// Only those that still alert as the workflow reads the snooze are snoozed, and logged
 	err = controlDB.SnoozeAlarms(ctx, siteID, identityID, types, now.UnixMilli(), now.Add(silence).UnixMilli(), alarms.ByNightscout, true)
 	if errors.Is(err, db.ErrTooManySnoozes) {
 		return false
 	} else if err != nil {
 		slog.Error("cannot snooze alarms", "error", err)
-		return true
 	}
-	controlDB.Logs.AlarmSnoozedEvent(ctx, siteID, identityID, names, now.Add(silence).UnixMilli(), "nightscout")
 	return true
 }

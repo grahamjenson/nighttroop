@@ -224,3 +224,35 @@ func TestWorkflowRunnerKinds(t *testing.T) {
 	assert.ErrorContains(t, r.Add(db.KindOf(pings), nil), "effect ping has no sender")
 	assert.ErrorContains(t, r.Add(db.KindOf(pings), map[string]db.SendEffect{"ping": send, "pong": send}), "pong is not one of its effects")
 }
+
+// OnMoved is told of each step that moved a workflow, after it is kept, by a run and by RunWorkflow, with what the
+// workflow is of and the step's moves. A step that did not move it, and the workflow's start, are not told.
+func TestWorkflowRunnerTellsOnMovedOfEachStepThatMoved(t *testing.T) {
+	r, w, m := connectorRunner(t, func(context.Context, db.WorkflowEffect) (any, error) { return map[string]int{"records": 1}, nil })
+	type told struct {
+		id    string
+		of    db.WorkflowOf
+		moves []workflow.Move
+	}
+	var steps []told
+	r.OnMoved(db.KindOf(m), func(_ context.Context, id string, of db.WorkflowOf, moves []workflow.Move) {
+		assert.Equal(t, moves[len(moves)-1].To, workflowRow(t, w, id).State, "the step is kept before it is told")
+		steps = append(steps, told{id, of, moves})
+	})
+	of := db.WorkflowOf{SiteID: "site", Subject: "dexcom"}
+	id, err := db.StartWorkflow(t.Context(), w, m, of, examples.Connector{}, 0)
+	require.NoError(t, err)
+	assert.Empty(t, steps, "the start is not a step of the runner")
+
+	require.NoError(t, r.Run(t.Context(), 0))
+	require.Len(t, steps, 1, "the synced event moved it")
+	assert.Equal(t, id, steps[0].id)
+	assert.Equal(t, of, steps[0].of)
+	require.NotEmpty(t, steps[0].moves)
+	assert.Equal(t, "synced", steps[0].moves[0].By)
+
+	require.NoError(t, r.Run(t.Context(), 30_000))
+	assert.Len(t, steps, 1, "a run that moved nothing tells nothing")
+	require.NoError(t, r.RunWorkflow(t.Context(), id, 60_000))
+	assert.Len(t, steps, 3, "the wait ended, then the synced event moved it")
+}

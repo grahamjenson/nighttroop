@@ -286,8 +286,8 @@ flowchart TD
 
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
-| `starting` | `check`: A check | `check` | [db/alarms.go:263](../data/db/alarms.go#L263) |
-| `starting` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:301](../data/db/alarms.go#L301) |
+| `starting` | `check`: A check | `check` | [db/alarms.go:290](../data/db/alarms.go#L290) |
+| `starting` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:328](../data/db/alarms.go#L328) |
 | `check` | Task `check`: no | `any_alerting` | [alarming/alarming.go:170](../utils/alarms/alarming/alarming.go#L170) |
 | `check` | Task `check`: yes | `alert` | [alarming/alarming.go:170](../utils/alarms/alarming/alarming.go#L170) |
 | `snooze` | Task `snooze`: snoozed | `check` | [alarming/alarming.go:182](../utils/alarms/alarming/alarming.go#L182) |
@@ -296,21 +296,21 @@ flowchart TD
 | `alert` | Task `alert`: pushed | `any_alerting` | [alarming/alarming.go:213](../utils/alarms/alarming/alarming.go#L213) |
 | `any_snoozed` | Task `any_snoozed`: no | `over` | [alarming/alarming.go:363](../utils/alarms/alarming/alarming.go#L363) |
 | `any_snoozed` | Task `any_snoozed`: yes | `snoozing` | [alarming/alarming.go:363](../utils/alarms/alarming/alarming.go#L363) |
-| `alarming` | `check`: A check | `check` | [db/alarms.go:263](../data/db/alarms.go#L263) |
-| `alarming` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:301](../data/db/alarms.go#L301) |
-| `snoozing` | `check`: A check | `check` | [db/alarms.go:263](../data/db/alarms.go#L263) |
-| `snoozing` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:301](../data/db/alarms.go#L301) |
+| `alarming` | `check`: A check | `check` | [db/alarms.go:290](../data/db/alarms.go#L290) |
+| `alarming` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:328](../data/db/alarms.go#L328) |
+| `snoozing` | `check`: A check | `check` | [db/alarms.go:290](../data/db/alarms.go#L290) |
+| `snoozing` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:328](../data/db/alarms.go#L328) |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `check` | A check of the identity's alarms: the alarms that are on, those whose rule is true, and their settings | [db/alarms.go:263](../data/db/alarms.go#L263) |
-| `snooze` | A person snoozes alarms until a time, from the alarm banner (site) or a Nightscout ack (nightscout) | [db/alarms.go:301](../data/db/alarms.go#L301) |
+| `check` | A check of the identity's alarms: the alarms that are on, those whose rule is true, and their settings | [db/alarms.go:290](../data/db/alarms.go#L290) |
+| `snooze` | A person snoozes alarms until a time, from the alarm banner (site) or a Nightscout ack (nightscout) | [db/alarms.go:328](../data/db/alarms.go#L328) |
 
 ### Effects
 
 | Effect | What it does | Tries | Sender |
 | --- | --- | --- | --- |
-| `notify` | Tell the identity's pages and Nightscout sockets of the alarms and snoozes that moved: the alarm banner and the summary update, and a Nightscout client sounds or clears its alarm | 1 | [db/alarms.go:74](../data/db/alarms.go#L74) |
-| `push` | Push an alarm that started, repeats or cleared to the identity's phones. The push pipeline sends it again to a phone that fails. The runner tries it again only when the server stopped before the push started | 2 | [db/alarms.go:68](../data/db/alarms.go#L68) |
+| `notify` | Tell the identity's pages and Nightscout sockets of the alarms and snoozes that moved: the alarm banner and the summary update, and a Nightscout client sounds or clears its alarm | 1 | [db/alarms.go:75](../data/db/alarms.go#L75) |
+| `push` | Push an alarm that started, repeats or cleared to the identity's phones. The push pipeline sends it again to a phone that fails. The runner tries it again only when the server stopped before the push started | 2 | [db/alarms.go:69](../data/db/alarms.go#L69) |
