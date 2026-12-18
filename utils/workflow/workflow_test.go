@@ -81,6 +81,7 @@ func TestParseRefuses(t *testing.T) {
 	for _, tc := range []struct{ name, yml, err string }{
 		{"an unknown field", head + "  a:\n    end: true\n    colour: red\n", "field colour not found"},
 		{"no version", "name: w\nstart: a\nstates:\n  a:\n    end: true\n", "version of 1 or more"},
+		{"a name too long for its IDs", "name: twenty_eight_letters_too_lon\nversion: 1\nstart: a\nstates:\n  a:\n    end: true\n", "at most 27 characters"},
 		{"a start that is no state", "name: w\nversion: 1\nstart: b\nstates:\n  a:\n    end: true\n", `starts in "b"`},
 		{"a state that is not snake case", head + "  a:\n    on:\n      go: B\n  B:\n    end: true\n", "state B: is not snake case"},
 		{"a move to no state", head + "  a:\n    on:\n      go: b\n", `moves by go to "b"`},
