@@ -45,6 +45,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.createWorkflowRecordStmt, err = db.PrepareContext(ctx, createWorkflowRecord); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateWorkflowRecord: %w", err)
 	}
+	if q.deleteContinuedWorkflowsStmt, err = db.PrepareContext(ctx, deleteContinuedWorkflows); err != nil {
+		return nil, fmt.Errorf("error preparing query DeleteContinuedWorkflows: %w", err)
+	}
 	if q.deleteOldWorkflowEffectsStmt, err = db.PrepareContext(ctx, deleteOldWorkflowEffects); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteOldWorkflowEffects: %w", err)
 	}
@@ -92,6 +95,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.lastWorkflowEffectResultStmt, err = db.PrepareContext(ctx, lastWorkflowEffectResult); err != nil {
 		return nil, fmt.Errorf("error preparing query LastWorkflowEffectResult: %w", err)
+	}
+	if q.moveWorkflowEventsStmt, err = db.PrepareContext(ctx, moveWorkflowEvents); err != nil {
+		return nil, fmt.Errorf("error preparing query MoveWorkflowEvents: %w", err)
 	}
 	if q.openWorkflowSitesStmt, err = db.PrepareContext(ctx, openWorkflowSites); err != nil {
 		return nil, fmt.Errorf("error preparing query OpenWorkflowSites: %w", err)
@@ -178,6 +184,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing createWorkflowRecordStmt: %w", cerr)
 		}
 	}
+	if q.deleteContinuedWorkflowsStmt != nil {
+		if cerr := q.deleteContinuedWorkflowsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing deleteContinuedWorkflowsStmt: %w", cerr)
+		}
+	}
 	if q.deleteOldWorkflowEffectsStmt != nil {
 		if cerr := q.deleteOldWorkflowEffectsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing deleteOldWorkflowEffectsStmt: %w", cerr)
@@ -256,6 +267,11 @@ func (q *Queries) Close() error {
 	if q.lastWorkflowEffectResultStmt != nil {
 		if cerr := q.lastWorkflowEffectResultStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing lastWorkflowEffectResultStmt: %w", cerr)
+		}
+	}
+	if q.moveWorkflowEventsStmt != nil {
+		if cerr := q.moveWorkflowEventsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing moveWorkflowEventsStmt: %w", cerr)
 		}
 	}
 	if q.openWorkflowSitesStmt != nil {
@@ -379,6 +395,7 @@ type Queries struct {
 	createWorkflowEffectStmt        *sql.Stmt
 	createWorkflowEventStmt         *sql.Stmt
 	createWorkflowRecordStmt        *sql.Stmt
+	deleteContinuedWorkflowsStmt    *sql.Stmt
 	deleteOldWorkflowEffectsStmt    *sql.Stmt
 	deleteOldWorkflowRecordsStmt    *sql.Stmt
 	deleteOldWorkflowsStmt          *sql.Stmt
@@ -395,6 +412,7 @@ type Queries struct {
 	getWorkflowEffectStmt           *sql.Stmt
 	giveUpWorkflowEffectStmt        *sql.Stmt
 	lastWorkflowEffectResultStmt    *sql.Stmt
+	moveWorkflowEventsStmt          *sql.Stmt
 	openWorkflowSitesStmt           *sql.Stmt
 	openWorkflowsStmt               *sql.Stmt
 	parkWorkflowEffectStmt          *sql.Stmt
@@ -423,6 +441,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		createWorkflowEffectStmt:        q.createWorkflowEffectStmt,
 		createWorkflowEventStmt:         q.createWorkflowEventStmt,
 		createWorkflowRecordStmt:        q.createWorkflowRecordStmt,
+		deleteContinuedWorkflowsStmt:    q.deleteContinuedWorkflowsStmt,
 		deleteOldWorkflowEffectsStmt:    q.deleteOldWorkflowEffectsStmt,
 		deleteOldWorkflowRecordsStmt:    q.deleteOldWorkflowRecordsStmt,
 		deleteOldWorkflowsStmt:          q.deleteOldWorkflowsStmt,
@@ -439,6 +458,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getWorkflowEffectStmt:           q.getWorkflowEffectStmt,
 		giveUpWorkflowEffectStmt:        q.giveUpWorkflowEffectStmt,
 		lastWorkflowEffectResultStmt:    q.lastWorkflowEffectResultStmt,
+		moveWorkflowEventsStmt:          q.moveWorkflowEventsStmt,
 		openWorkflowSitesStmt:           q.openWorkflowSitesStmt,
 		openWorkflowsStmt:               q.openWorkflowsStmt,
 		parkWorkflowEffectStmt:          q.parkWorkflowEffectStmt,

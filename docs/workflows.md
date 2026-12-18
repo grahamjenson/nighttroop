@@ -164,28 +164,38 @@ flowchart TD
 
 ## connector_sync
 
-[utils/syncing/connector_sync.yaml](../utils/syncing/connector_sync.yaml), version 1. The syncs of a site's connector, as Dexcom or Nightscout. A connector that works syncs each minute, and a Nightscout connector that works also syncs as its next entry is due. A failed sync doubles the wait to the next, to at most 10 minutes. If the first sync after the person saves the connector fails, the connector turns off until they save it again. A new workflow starts turned off, and the person's save turns it on.
+[utils/syncing/connector_sync.yaml](../utils/syncing/connector_sync.yaml), version 1. The syncs of a site's connector, as Dexcom or Nightscout. A connector that works syncs each minute, and a Nightscout connector that works also syncs as its next entry is due. A failed sync doubles the wait to the next, to at most 10 minutes. If the first sync after the person saves the connector fails, the connector turns off until they save it again. A new workflow starts turned off, and the person's save turns it on. A workflow a day old is renewed: it ends, and a new one goes on from its wait, with its context, by the newest version of the workflow.
 
 ```mermaid
 flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
     classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
-    start((" ")) --> s_turned_off
+    start((" ")) --> s_starting
+    s_starting{"Which wait does it go on in?"}:::task
+    s_starting -->|"backing_off"| s_backing_off
+    s_starting -->|"turned_off"| s_turned_off
+    s_starting -->|"waiting"| s_waiting
+    s_backing_off("backing_off"):::wait
+    s_backing_off -->|"The person removes the connector"| s_removed
+    s_backing_off -->|"The person saves the connector"| s_saved
+    s_backing_off -->|"The next sync is due"| s_sync
     s_turned_off("turned_off"):::wait
     s_turned_off -->|"The person removes the connector"| s_removed
     s_turned_off -->|"The person saves the connector"| s_saved
+    s_turned_off -->|"After 24 hours"| s_renewed
+    s_waiting("waiting"):::wait
+    s_waiting -->|"A Nightscout entry is due or the next sync is due"| s_sync
+    s_waiting -->|"The person removes the connector"| s_removed
+    s_waiting -->|"The person saves the connector"| s_saved
     s_removed((("removed"))):::wait
     s_saved{"When does it sync?"}:::task
     s_saved -->|"later"| s_backing_off
     s_saved -->|"never"| s_turned_off
     s_saved -->|"now"| s_sync
-    s_backing_off("backing_off"):::wait
-    s_backing_off -->|"The person removes the connector"| s_removed
-    s_backing_off -->|"The person saves the connector"| s_saved
-    s_backing_off -->|"The next sync is due"| s_sync
     s_sync["`sync
 *sends sync*`"]:::task
     s_sync --> s_syncing
+    s_renewed((("renewed"))):::wait
     s_syncing("syncing"):::wait
     s_syncing -->|"The person removes the connector"| s_removed
     s_syncing -->|"The person saves the connector"| s_saved
@@ -195,40 +205,42 @@ flowchart TD
     s_schedule -->|"failed"| s_backing_off
     s_schedule -->|"gone"| s_removed
     s_schedule -->|"off"| s_turned_off
+    s_schedule -->|"renew"| s_renewed
     s_schedule -->|"skipped or worked"| s_waiting
-    s_waiting("waiting"):::wait
-    s_waiting -->|"A Nightscout entry is due or the next sync is due"| s_sync
-    s_waiting -->|"The person removes the connector"| s_removed
-    s_waiting -->|"The person saves the connector"| s_saved
 ```
 
 ### State changes
 
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
-| `turned_off` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:79](../data/db/connector_syncs.go#L79) |
-| `turned_off` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:71](../data/db/connector_syncs.go#L71) |
-| `saved` | Task `saved`: later | `backing_off` | [syncing/syncing.go:114](../utils/syncing/syncing.go#L114) |
-| `saved` | Task `saved`: never | `turned_off` | [syncing/syncing.go:114](../utils/syncing/syncing.go#L114) |
-| `saved` | Task `saved`: now | `sync` | [syncing/syncing.go:114](../utils/syncing/syncing.go#L114) |
+| `starting` | Task `starting`: backing_off | `backing_off` | [syncing/syncing.go:117](../utils/syncing/syncing.go#L117) |
+| `starting` | Task `starting`: turned_off | `turned_off` | [syncing/syncing.go:117](../utils/syncing/syncing.go#L117) |
+| `starting` | Task `starting`: waiting | `waiting` | [syncing/syncing.go:117](../utils/syncing/syncing.go#L117) |
 | `backing_off` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:79](../data/db/connector_syncs.go#L79) |
 | `backing_off` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:71](../data/db/connector_syncs.go#L71) |
-| `backing_off` | The next sync is due (`next_sync`) | `sync` | [syncing/syncing.go:108](../utils/syncing/syncing.go#L108) |
-| `sync` | Task `sync`: asked | `syncing` | [syncing/syncing.go:131](../utils/syncing/syncing.go#L131) |
+| `backing_off` | The next sync is due (`next_sync`) | `sync` | [syncing/syncing.go:112](../utils/syncing/syncing.go#L112) |
+| `turned_off` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:79](../data/db/connector_syncs.go#L79) |
+| `turned_off` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:71](../data/db/connector_syncs.go#L71) |
+| `turned_off` | After 24 hours | `renewed` | The runner, at the time |
+| `waiting` | `entry_due`: A Nightscout entry is due | `sync` | [db/connector_syncs.go:85](../data/db/connector_syncs.go#L85) |
+| `waiting` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:79](../data/db/connector_syncs.go#L79) |
+| `waiting` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:71](../data/db/connector_syncs.go#L71) |
+| `waiting` | The next sync is due (`next_sync`) | `sync` | [syncing/syncing.go:112](../utils/syncing/syncing.go#L112) |
+| `saved` | Task `saved`: later | `backing_off` | [syncing/syncing.go:145](../utils/syncing/syncing.go#L145) |
+| `saved` | Task `saved`: never | `turned_off` | [syncing/syncing.go:145](../utils/syncing/syncing.go#L145) |
+| `saved` | Task `saved`: now | `sync` | [syncing/syncing.go:145](../utils/syncing/syncing.go#L145) |
+| `sync` | Task `sync`: asked | `syncing` | [syncing/syncing.go:162](../utils/syncing/syncing.go#L162) |
 | `syncing` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:79](../data/db/connector_syncs.go#L79) |
 | `syncing` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:71](../data/db/connector_syncs.go#L71) |
 | `syncing` | `sync_failed`: The server could not sync | `schedule` | The runner, after it sends effect `sync` ([db/connector_syncs.go:33](../data/db/connector_syncs.go#L33)) |
 | `syncing` | `synced`: The sync ended | `schedule` | The runner, after it sends effect `sync` ([db/connector_syncs.go:33](../data/db/connector_syncs.go#L33)) |
-| `schedule` | Task `schedule`: earlier | `syncing` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
-| `schedule` | Task `schedule`: failed | `backing_off` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
-| `schedule` | Task `schedule`: gone | `removed` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
-| `schedule` | Task `schedule`: off | `turned_off` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
-| `schedule` | Task `schedule`: skipped | `waiting` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
-| `schedule` | Task `schedule`: worked | `waiting` | [syncing/syncing.go:138](../utils/syncing/syncing.go#L138) |
-| `waiting` | `entry_due`: A Nightscout entry is due | `sync` | [db/connector_syncs.go:85](../data/db/connector_syncs.go#L85) |
-| `waiting` | `removed`: The person removes the connector | `removed` | [db/connector_syncs.go:79](../data/db/connector_syncs.go#L79) |
-| `waiting` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:71](../data/db/connector_syncs.go#L71) |
-| `waiting` | The next sync is due (`next_sync`) | `sync` | [syncing/syncing.go:108](../utils/syncing/syncing.go#L108) |
+| `schedule` | Task `schedule`: earlier | `syncing` | [syncing/syncing.go:169](../utils/syncing/syncing.go#L169) |
+| `schedule` | Task `schedule`: failed | `backing_off` | [syncing/syncing.go:169](../utils/syncing/syncing.go#L169) |
+| `schedule` | Task `schedule`: gone | `removed` | [syncing/syncing.go:169](../utils/syncing/syncing.go#L169) |
+| `schedule` | Task `schedule`: off | `turned_off` | [syncing/syncing.go:169](../utils/syncing/syncing.go#L169) |
+| `schedule` | Task `schedule`: renew | `renewed` | [syncing/syncing.go:169](../utils/syncing/syncing.go#L169) |
+| `schedule` | Task `schedule`: skipped | `waiting` | [syncing/syncing.go:169](../utils/syncing/syncing.go#L169) |
+| `schedule` | Task `schedule`: worked | `waiting` | [syncing/syncing.go:169](../utils/syncing/syncing.go#L169) |
 
 ### Events
 

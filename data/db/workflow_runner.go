@@ -23,18 +23,28 @@ import (
 
 // WorkflowKind is a workflow's machine as the runner steps it, whatever its context. Step steps a workflow's row as it
 // was just read, and is the record of each step that moved it and was kept, the error of each event it deleted, and
-// the error that stopped it.
+// the error that stopped it. A step that ends it in a state that continues starts a workflow of successor.
 type WorkflowKind interface {
 	Definition() *workflow.Definition
-	Step(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, now int64, kept RecordsKept) (moved []WorkflowMoved, dropped []error, err error)
+	Step(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, now int64, kept RecordsKept, successor WorkflowKind) (moved []WorkflowMoved, dropped []error, err error)
+	// start starts a workflow of a thing with a context in JSON, in a transaction, as one that goes on from another
+	start(ctx context.Context, q *workflowdb.Queries, of WorkflowOf, contextJSON []byte, at int64) (string, error)
 }
 
 type workflowKind[C any] struct{ m *workflow.Machine[C] }
 
 func (k workflowKind[C]) Definition() *workflow.Definition { return k.m.Definition }
 
-func (k workflowKind[C]) Step(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, now int64, kept RecordsKept) ([]WorkflowMoved, []error, error) {
-	return stepWorkflow(ctx, db, k.m, row, now, kept)
+func (k workflowKind[C]) Step(ctx context.Context, db *workflowdb.DB, row *workflowdb.Workflow, now int64, kept RecordsKept, successor WorkflowKind) ([]WorkflowMoved, []error, error) {
+	return stepWorkflow(ctx, db, k.m, row, now, kept, successor)
+}
+
+func (k workflowKind[C]) start(ctx context.Context, q *workflowdb.Queries, of WorkflowOf, contextJSON []byte, at int64) (string, error) {
+	var c C
+	if err := json.Unmarshal(contextJSON, &c); err != nil {
+		return "", err
+	}
+	return startWorkflow(ctx, q, k.m, of, c, at)
 }
 
 // KindOf is a machine as the runner steps it
@@ -644,6 +654,17 @@ func (r *WorkflowRunner) kindOf(row *workflowdb.Workflow) (runnerKind, error) {
 
 var errKindNotAdded = errors.New("which is not added to the runner")
 
+// newest is the newest version added of a kind, which a workflow of it that continues goes on by
+func (r *WorkflowRunner) newest(name string) WorkflowKind {
+	var newest WorkflowKind
+	for _, k := range r.kinds {
+		if d := k.kind.Definition(); d.Name == name && (newest == nil || d.Version > newest.Definition().Version) {
+			newest = k.kind
+		}
+	}
+	return newest
+}
+
 // stepRow steps a workflow by its machine, once more if another step moved it first, and then tells its kind's
 // OnMoved funcs of each step that moved it. It is the workflow's row, the error of each event the step deleted, and
 // the error that stopped it.
@@ -661,7 +682,7 @@ func (r *WorkflowRunner) stepRow(ctx context.Context, id string, now int64) (row
 		if err != nil {
 			return row, dropped, err
 		}
-		kept, more, err := k.kind.Step(ctx, r.db, row, now, r.RecordsKept)
+		kept, more, err := k.kind.Step(ctx, r.db, row, now, r.RecordsKept, r.newest(row.Kind))
 		moved = append(moved, kept...)
 		if dropped = append(dropped, more...); !errors.Is(err, ErrWorkflowMoved) {
 			return row, dropped, err

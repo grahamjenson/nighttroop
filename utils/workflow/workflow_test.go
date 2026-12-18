@@ -93,6 +93,7 @@ func TestParseRefuses(t *testing.T) {
 		{"effects with no task", head + "  a:\n    effects: [e]\n    on:\n      go: a\n", "has no task, so sends no effects"},
 		{"an end that waits", head + "  a:\n    end: true\n    on:\n      go: a\n", "ends, so does not wait"},
 		{"an end with a task", head + "  a:\n    end: true\n    task: t\n", "ends, so has no task"},
+		{"a state that continues and does not end", head + "  a:\n    continue: true\n    on:\n      go: a\n", "continues, so ends"},
 		{"after and until", head + "  a:\n    after: 1m\n    until: t\n    then: a\n", "not both"},
 		{"after with no then", head + "  a:\n    after: 1m\n", "waits for a time, so needs then"},
 		{"then with no wait", head + "  a:\n    on:\n      go: a\n    then: a\n", "has then, so needs after or until"},

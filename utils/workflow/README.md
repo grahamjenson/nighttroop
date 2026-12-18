@@ -25,9 +25,15 @@ its `states`.
 | --- | --- | --- |
 | Task | `task`, `next`, `effects`, `question` | Runs the Go task. The outcome of the task selects the next state in `next`. |
 | Wait | `on`, `after` or `until`, `then` | Waits for an event in `on`, or for its time. Then it moves to `then`. |
-| End | `end: true` | Does not move again. |
+| End | `end: true`, `continue` | Does not move again. With `continue: true`, a new workflow goes on from it. |
 
 - `after` is a duration of 1 ms or more, as `5m`. `until` is the name of a Go timer, which gives the time.
+- A workflow that has no other end, as the syncs of a connector, ends in a state with `continue: true` from time to
+  time (Temporal calls this continue-as-new). In the transaction of that step, the runner starts a new workflow of the
+  same thing, by the newest version of its kind that is added, with the context. The start state of the new workflow
+  reads the context to go on where the old one stopped. The new workflow gets the events that the old one did not
+  read. The workflows of the thing that continued before the old one are deleted, with their records. Thus the thing
+  keeps the records of the old workflow and the new one, and a change to the workflow reaches each one of them.
 - Each event has a `label` and a `description`. The label is the words of its line in a diagram, as
   `The archive failed`. The description tells what the event is, and its payload.
 - `timers` gives each `until` timer a label, as `snooze_end: The snooze ends`.

@@ -130,8 +130,10 @@
       "states": [
         "backing_off",
         "removed",
+        "renewed",
         "saved",
         "schedule",
+        "starting",
         "sync",
         "syncing",
         "turned_off",
@@ -157,8 +159,10 @@
         "interval": "number",
         "last_at": "number",
         "next_at": "number",
+        "since": "number",
         "synced": "bool",
-        "syncs": "number"
+        "syncs": "number",
+        "wait": "string"
       }
     }
   },
