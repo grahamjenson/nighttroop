@@ -4072,7 +4072,8 @@ device statuses harder:
 #### Security headers
 
 - Every response, on every host: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
-  `Content-Security-Policy` with `frame-ancestors 'none'`, and `Referrer-Policy: same-origin`.
+  `Content-Security-Policy` with `frame-ancestors 'none'; base-uri 'none'; object-src 'none'`, and
+  `Referrer-Policy: same-origin`.
 - With `HOST_PROTOCOL=https`, also `Strict-Transport-Security: max-age=31536000; includeSubDomains`.
 
 ## Identity
