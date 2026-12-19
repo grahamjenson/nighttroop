@@ -356,7 +356,7 @@ flowchart TD
     s_send --> s_sending
     s_sending("sending"):::wait
     s_sending -->|"The email is not sent"| s_not_sent
-    s_sending -->|"The owner removes the email"| s_resting
+    s_sending -->|"The owner removes the email or the link no longer works"| s_resting
     s_sending -->|"The owner asks for a new link"| s_over
     s_sending -->|"The email is sent"| s_working
     s_not_sent((("not_sent"))):::wait
@@ -377,6 +377,7 @@ flowchart TD
 | `sending` | `removed`: The owner removes the email | `resting` | [controlapi/account_email.go:119](../server/controlapi/account_email.go#L119), [sitecollections/site_email.go:133](../server/siteapi/sitecollections/site_email.go#L133) |
 | `sending` | `replaced`: The owner asks for a new link | `over` | [db/email_links.go:120](../data/db/email_links.go#L120), [controlapi/account_email.go:86](../server/controlapi/account_email.go#L86), [sitecollections/site_email.go:99](../server/siteapi/sitecollections/site_email.go#L99) |
 | `sending` | `sent`: The email is sent | `working` | The runner, after it sends effect `email` ([db/email_links.go:43](../data/db/email_links.go#L43)) or effect `email_quiet` ([db/email_links.go:43](../data/db/email_links.go#L43)) |
+| `sending` | The link no longer works (`link_end`) | `resting` | [emaillink/emaillink.go:54](../utils/emaillink/emaillink.go#L54) |
 | `resting` | `replaced`: The owner asks for a new link | `over` | [db/email_links.go:120](../data/db/email_links.go#L120), [controlapi/account_email.go:86](../server/controlapi/account_email.go#L86), [sitecollections/site_email.go:99](../server/siteapi/sitecollections/site_email.go#L99) |
 | `resting` | The owner can be sent a new link (`next_link`) | `over` | [emaillink/emaillink.go:55](../utils/emaillink/emaillink.go#L55) |
 | `working` | `removed`: The owner removes the email | `resting` | [controlapi/account_email.go:119](../server/controlapi/account_email.go#L119), [sitecollections/site_email.go:133](../server/siteapi/sitecollections/site_email.go#L133) |

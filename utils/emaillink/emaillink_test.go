@@ -70,3 +70,19 @@ func TestALinkThatIsNotSentEnds(t *testing.T) {
 	assert.Equal(t, "not_sent", ended.State)
 	assert.True(t, m.Definition.States[ended.State].End)
 }
+
+// A link whose email service does not answer ends when its time ends, as its email then expires: the owner is sent no
+// link while it rests, and can be sent another when the owner's hour ends
+func TestALinkWhoseEmailIsNotAnsweredEndsWithItsTime(t *testing.T) {
+	m, err := emaillink.Machine()
+	require.NoError(t, err)
+	s, _, err := m.Start(emaillink.New("enc", 24*time.Hour, 25*time.Hour, false), 1000)
+	require.NoError(t, err)
+	assert.Equal(t, "sending", s.State)
+	assert.Equal(t, 1000+24*hour, *s.WakeAt)
+	assert.Equal(t, "sending", step(t, m, s, 1000+24*hour-1, "").State)
+	resting := step(t, m, s, 1000+24*hour, "")
+	assert.Equal(t, "resting", resting.State)
+	assert.Equal(t, "resting", step(t, m, resting, 1001+24*hour, "sent").State, "an email that expired makes no link work")
+	assert.Equal(t, "over", step(t, m, resting, 1000+25*hour, "").State)
+}
