@@ -2,6 +2,7 @@ package site_presets_templ
 
 import (
 	"nighttroop.t1d.nz/models/sitemodels"
+	"nighttroop.t1d.nz/server/components/addmodal"
 	"nighttroop.t1d.nz/server/components/field"
 	"nighttroop.t1d.nz/server/components/listpage"
 	"nighttroop.t1d.nz/server/components/modal"
@@ -66,7 +67,7 @@ templ profilePresetRow(profile *sitemodels.SiteProfilePreset) {
 
 templ ProfilePresetModal(profile *sitemodels.SiteProfilePreset) {
 	{{ units := orEmpty(profile.Units) }}
-	@modal.Modal(modal.Props{ID: "presets--profiles--details", Title: orDash(profile.Name), Subtitle: formatDate(ctx, profile.OccurredAt), Actions: modal.Submit("presets--profiles--edit", i18n.T(ctx, "site.presets.profiles.rename"))}) {
+	@modal.Modal(modal.Props{ID: "presets--profiles--details", Title: orDash(profile.Name), Subtitle: formatDate(ctx, profile.OccurredAt), Actions: profilePresetActions(profile)}) {
 		<form
 			id="presets--profiles--edit"
 			class="mt-4 flex flex-wrap items-end gap-2"
@@ -107,4 +108,10 @@ templ ProfilePresetUpdated(profile *sitemodels.SiteProfilePreset) {
 
 templ ProfilePresetDeleted() {
 	@successtoast.Toast(i18n.T(ctx, "site.presets.profiles.deleted"))
+}
+
+// profilePresetActions delete the profile, at the far side, and rename it
+templ profilePresetActions(profile *sitemodels.SiteProfilePreset) {
+	@addmodal.DeleteButton("presets--profiles--details--delete", "/presets/profiles/"+profile.ID, i18n.T(ctx, "site.presets.profiles.delete_confirm"), "presets--profiles--"+profile.ID)
+	@modal.Submit("presets--profiles--edit", i18n.T(ctx, "site.presets.profiles.rename"))
 }

@@ -79,9 +79,26 @@ CLICK #site--device-status--show-all-0
 ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE Showing 1 to 5
 
+// A status's details delete it too, as the row's delete button is out of view on a phone: Delete is at their foot,
+// across from Close, and asks first
+CLICK #deviceStatusTable tbody tr >> nth=0
+ASSERT_VISIBLE #site--device-status--details div:has(> #site--device-status--details--close) > #site--device-status--details--delete
+ASSERT_TEXT_EQUALS #site--device-status--details--delete Delete
+CLICK_ASKS #site--device-status--details--delete
+ASSERT_TEXT_EQUALS #confirm--message Delete this device status?
+// Escape closes the question alone: the details stay open with the status kept
+PRESS Escape
+ASSERT_NOT_VISIBLE #confirm
+ASSERT_VISIBLE #site--device-status--details
+ASSERT_TEXT_VISIBLE Showing 1 to 5
+// Confirming deletes it (a plain CLICK confirms), closes its details and removes its row
+CLICK #site--device-status--details--delete
+ASSERT_TEXT_VISIBLE Device Status Deleted
+ASSERT_NOT_VISIBLE #site--device-status--details
+ASSERT_TEXT_VISIBLE Showing 1 to 4
+
 // Deleting the last status on the page says there are none, and nothing is shown
 ASSERT_NOT_VISIBLE #deviceStatusTable--empty
-CLICK #deviceStatusTable tbody tr >> nth=0 >> button[title=Delete]
 CLICK #deviceStatusTable tbody tr >> nth=0 >> button[title=Delete]
 CLICK #deviceStatusTable tbody tr >> nth=0 >> button[title=Delete]
 CLICK #deviceStatusTable tbody tr >> nth=0 >> button[title=Delete]
