@@ -82,6 +82,9 @@ type State struct {
 	// Continue is an end state after which a new workflow of the same thing goes on, with the context, by the newest
 	// version of the workflow, as a workflow that waits for ever is renewed: Temporal's continue-as-new (data/db)
 	Continue bool `yaml:"continue"`
+	// Forget is a state that continues, after which the workflows of the thing that continued before are deleted, with
+	// their records, as no page reads them
+	Forget bool `yaml:"forget"`
 
 	wait time.Duration // After, as Parse read it
 }
@@ -159,7 +162,7 @@ func (d *Definition) check() error {
 			return fmt.Errorf("state %s: %w", id, err)
 		}
 	}
-	order, ending := d.Order(), d.ending()
+	order, ending, unaided := d.Order(), d.ending(true), d.ending(false)
 	for _, id := range slices.Sorted(maps.Keys(d.States)) {
 		if !slices.Contains(order, id) {
 			return fmt.Errorf("state %s: no move reaches it", id)
@@ -170,6 +173,8 @@ func (d *Definition) check() error {
 	for _, id := range slices.Sorted(maps.Keys(d.States)) {
 		if !ending[id] {
 			return fmt.Errorf("state %s: no moves from it reach an end, so its workflow cannot end", id)
+		} else if len(d.States[id].On) > 0 && !unaided[id] {
+			return fmt.Errorf("state %s: waits for an event, so needs a wait on time from which moves reach an end with no event, as the event may not come", id)
 		}
 	}
 	// An event that no state waits on moves nothing, so it is a mistake, as is an effect that gives it
@@ -213,6 +218,8 @@ func (d *Definition) checkState(id string, s *State) error {
 		return fmt.Errorf("ends, so has no task")
 	case s.Continue && !s.End:
 		return fmt.Errorf("continues, so ends")
+	case s.Forget && !s.Continue:
+		return fmt.Errorf("forgets the workflows that continued before it, so continues")
 	case s.Task != "" && !snakeCase.MatchString(s.Task):
 		return fmt.Errorf("task %q is not snake case", s.Task)
 	case s.Task != "" && waits:
@@ -357,13 +364,14 @@ func inWords(after string) string {
 	return strings.Join(words, " ")
 }
 
-// ending is each state from which moves reach an end state
-func (d *Definition) ending() map[string]bool {
+// ending is each state from which moves reach an end state. Without events, the moves are only by outcomes and times.
+func (d *Definition) ending(events bool) map[string]bool {
 	ending := map[string]bool{}
 	for more := true; more; {
 		more = false
 		for id, s := range d.States {
-			if !ending[id] && (s.End || slices.ContainsFunc(d.Ways(s), func(out Way) bool { return ending[out.To] })) {
+			reaches := func(out Way) bool { _, isEvent := s.On[out.By]; return ending[out.To] && (events || !isEvent) }
+			if !ending[id] && (s.End || slices.ContainsFunc(d.Ways(s), reaches)) {
 				ending[id], more = true, true
 			}
 		}

@@ -25,11 +25,13 @@ type Period struct {
 	Reason    string `json:"reason"`
 }
 
-// escalateAfter is how many pushes with no answer the followers are pushed after, and ackSnooze how long an ack
+// escalateAfter is how many pushes with no answer the followers are pushed after, unheardAfter how many it stops
+// after, and ackSnooze how long an ack
 // snoozes. A push expires when the next would be sent, and a push that the alarm cleared after an hour. maxPeriods is
-// how many periods the context keeps: this alarm never ends, but one that ends when its periods end needs no cap.
+// how many periods the context keeps: this alarm can stay open for days, but one that ends when its periods end needs no cap.
 const (
 	escalateAfter = 3
+	unheardAfter  = 24
 	ackSnooze     = 30 * time.Minute
 	pushExpires   = 7 * time.Minute
 	clearExpires  = time.Hour
@@ -57,6 +59,10 @@ var AlarmFuncs = workflow.Funcs[Alarm]{
 			return workflow.Result{Outcome: "no", Reason: fmt.Sprintf("%g mg/dL is not under %g", a.Glucose, a.Below)}, nil
 		},
 		"alert": func(a *Alarm, in workflow.Input) (workflow.Result, error) {
+			if a.Pushes >= unheardAfter {
+				a.endPeriod(in.At)
+				return workflow.Result{Outcome: "unheard", Reason: fmt.Sprintf("%d pushes had no answer", a.Pushes)}, nil
+			}
 			a.Pushes++
 			sends := []workflow.Send{{Effect: "push", Payload: Push{Title: "Low", Glucose: a.Glucose}, Expires: pushExpires}}
 			if a.Pushes <= escalateAfter {

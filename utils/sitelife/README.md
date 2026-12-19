@@ -10,8 +10,10 @@ that runs it: the control pages and the job that give its events, and the effect
 
 - `db.MoveSite` starts a workflow with the state of the site's row, gives it the change as its event, and runs it
   (`WorkflowRunner.RunWorkflow`). Thus the request waits for the archive or the restore, as it did before the workflow.
-- Each workflow ends: `done` when the change is done, `failed` when the archive or the restore failed, and `refused`
-  when the site's state has no such change. A site has an open workflow only while a change is not done.
+- Each workflow ends: `done` when the change is done, `failed` when the archive or the restore failed or the change
+  did not end in 2 hours, and `refused` when the site's state has no such change. A site has an open workflow only
+  while a change is not done, so a change that never ends does not stop the next one for more than 2 hours. The
+  effect writes the site's row, so the row has what the change did, as the workflow ended.
 - If the site's state has no such change, or another change of the site is not done, `MoveSite` returns
   `db.ErrSiteNotMoved`. The workflow writes nothing.
 - The archive and the restore are tried one time, as a person waits for them. If the archive fails, the site stays

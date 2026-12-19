@@ -58,12 +58,14 @@ states:
     next:
       asked: syncing
   syncing:
-    description: The sync runs. Wait until it ends
+    description: The sync runs. Wait until it ends. A sync that does not end in an hour failed
     on:
       synced: schedule
       sync_failed: schedule
       saved: saved
       removed: removed
+    after: 1h
+    then: schedule
   schedule:
     description: >
       Set the time of the next sync by how the sync went. A failed first sync turns the connector off. The result of a
@@ -106,6 +108,7 @@ states:
       the workflow. It gets the events this one did not read
     end: true
     continue: true
+    forget: true
   removed:
     description: The connector or its site is gone
     end: true

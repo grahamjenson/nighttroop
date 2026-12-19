@@ -83,6 +83,15 @@ type Record struct {
 	Refused string `json:"refused,omitempty"`
 }
 
+// Read is whether a step read its event: a move by it from a state that waits on it. A step whose wait on time ended
+// the workflow first did not read it.
+func (d *Definition) Read(rec Record) bool {
+	return slices.ContainsFunc(rec.Moves, func(m Move) bool {
+		_, waits := d.States[m.From].On[m.By]
+		return m.By == rec.Input.Event && waits
+	})
+}
+
 // Move is one move of a step: from a state to another, by an event, its time ("after" or "until"), or the outcome of
 // its task, with the task's reason
 type Move struct {

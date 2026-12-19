@@ -16,7 +16,7 @@ In each table, a link opens the Go that runs: the task of a state, the timer of 
 
 ## alarm
 
-[utils/workflow/examples/alarm.yaml](../../../utils/workflow/examples/alarm.yaml), version 1. One low alarm of a person. It watches each reading. Under the alarm's level it pushes, and pushes again each 5 minutes. After 3 pushes with no answer it also pushes to the person's followers. A snooze or an ack stops it until the snooze ends.
+[utils/workflow/examples/alarm.yaml](../../../utils/workflow/examples/alarm.yaml), version 1. One low alarm of a person. It watches each reading. Under the alarm's level it pushes, and pushes again each 5 minutes. After 3 pushes with no answer it also pushes to the person's followers, and after 24 it stops, as no one hears it. A snooze or an ack stops it until the snooze ends. A day with no reading ends it, and a new alarm goes on from it.
 
 ```mermaid
 flowchart TD
@@ -26,20 +26,24 @@ flowchart TD
     s_watching("watching"):::wait
     s_watching -->|"A new reading"| s_check
     s_watching -->|"The person removes the alarm"| s_removed
+    s_watching -->|"After 24 hours"| s_renewed
     s_check{"Is the reading under the alarm's level?"}:::task
     s_check -->|"no"| s_watching
     s_check -->|"yes"| s_alert
     s_removed((("removed"))):::wait
+    s_renewed((("renewed"))):::wait
     s_alert{"`Did 3 pushes have no answer?
 *sends push*
 *sends push_followers*`"}:::task
     s_alert -->|"no"| s_alarming
+    s_alert -->|"unheard"| s_unheard
     s_alert -->|"yes"| s_escalated
     s_alarming("alarming"):::wait
     s_alarming -->|"The person acks it or the person snoozes it"| s_snooze
     s_alarming -->|"A new reading"| s_recheck
     s_alarming -->|"The person removes the alarm"| s_removed
     s_alarming -->|"After 5 minutes"| s_alert
+    s_unheard((("unheard"))):::wait
     s_escalated("escalated"):::wait
     s_escalated -->|"The person acks it or the person snoozes it"| s_snooze
     s_escalated -->|"A new reading"| s_recheck
@@ -66,10 +70,12 @@ flowchart TD
 | --- | --- | --- | --- |
 | `watching` | `reading`: A new reading | `check` | None in the server's Go |
 | `watching` | `removed`: The person removes the alarm | `removed` | None in the server's Go |
-| `check` | Task `check`: no | `watching` | [examples/alarm.go:48](../../../utils/workflow/examples/alarm.go#L48) |
-| `check` | Task `check`: yes | `alert` | [examples/alarm.go:48](../../../utils/workflow/examples/alarm.go#L48) |
-| `alert` | Task `alert`: no | `alarming` | [examples/alarm.go:59](../../../utils/workflow/examples/alarm.go#L59) |
-| `alert` | Task `alert`: yes | `escalated` | [examples/alarm.go:59](../../../utils/workflow/examples/alarm.go#L59) |
+| `watching` | After 24 hours | `renewed` | The runner, at the time |
+| `check` | Task `check`: no | `watching` | [examples/alarm.go:50](../../../utils/workflow/examples/alarm.go#L50) |
+| `check` | Task `check`: yes | `alert` | [examples/alarm.go:50](../../../utils/workflow/examples/alarm.go#L50) |
+| `alert` | Task `alert`: no | `alarming` | [examples/alarm.go:61](../../../utils/workflow/examples/alarm.go#L61) |
+| `alert` | Task `alert`: unheard | `unheard` | [examples/alarm.go:61](../../../utils/workflow/examples/alarm.go#L61) |
+| `alert` | Task `alert`: yes | `escalated` | [examples/alarm.go:61](../../../utils/workflow/examples/alarm.go#L61) |
 | `alarming` | `ack`: The person acks it | `snooze` | None in the server's Go |
 | `alarming` | `reading`: A new reading | `recheck` | None in the server's Go |
 | `alarming` | `removed`: The person removes the alarm | `removed` | None in the server's Go |
@@ -80,14 +86,14 @@ flowchart TD
 | `escalated` | `removed`: The person removes the alarm | `removed` | None in the server's Go |
 | `escalated` | `snooze`: The person snoozes it | `snooze` | None in the server's Go |
 | `escalated` | After 5 minutes | `alert` | The runner, at the time |
-| `snooze` | Task `snooze`: snoozed | `snoozed` | [examples/alarm.go:86](../../../utils/workflow/examples/alarm.go#L86) |
-| `recheck` | Task `recheck`: no | `watching` | [examples/alarm.go:69](../../../utils/workflow/examples/alarm.go#L69) |
-| `recheck` | Task `recheck`: yes | `no_answer` | [examples/alarm.go:69](../../../utils/workflow/examples/alarm.go#L69) |
+| `snooze` | Task `snooze`: snoozed | `snoozed` | [examples/alarm.go:92](../../../utils/workflow/examples/alarm.go#L92) |
+| `recheck` | Task `recheck`: no | `watching` | [examples/alarm.go:75](../../../utils/workflow/examples/alarm.go#L75) |
+| `recheck` | Task `recheck`: yes | `no_answer` | [examples/alarm.go:75](../../../utils/workflow/examples/alarm.go#L75) |
 | `snoozed` | `removed`: The person removes the alarm | `removed` | None in the server's Go |
 | `snoozed` | `snooze`: The person snoozes it | `snooze` | None in the server's Go |
-| `snoozed` | The snooze ends (`snooze_end`) | `watching` | [examples/alarm.go:100](../../../utils/workflow/examples/alarm.go#L100) |
-| `no_answer` | Task `no_answer`: no | `alarming` | [examples/alarm.go:80](../../../utils/workflow/examples/alarm.go#L80) |
-| `no_answer` | Task `no_answer`: yes | `escalated` | [examples/alarm.go:80](../../../utils/workflow/examples/alarm.go#L80) |
+| `snoozed` | The snooze ends (`snooze_end`) | `watching` | [examples/alarm.go:106](../../../utils/workflow/examples/alarm.go#L106) |
+| `no_answer` | Task `no_answer`: no | `alarming` | [examples/alarm.go:86](../../../utils/workflow/examples/alarm.go#L86) |
+| `no_answer` | Task `no_answer`: yes | `escalated` | [examples/alarm.go:86](../../../utils/workflow/examples/alarm.go#L86) |
 
 ### Events
 
@@ -130,6 +136,7 @@ flowchart TD
     s_disabled("disabled"):::wait
     s_disabled -->|"A person removes the connector"| s_removed
     s_disabled -->|"A person saves new credentials"| s_reset
+    s_disabled -->|"After 24 hours"| s_given_up
     s_backing_off("backing_off"):::wait
     s_backing_off -->|"A person removes the connector"| s_removed
     s_backing_off -->|"A person saves new credentials"| s_reset
@@ -140,6 +147,7 @@ flowchart TD
     s_waiting -->|"After 1 minute"| s_request
     s_reset["reset"]:::task
     s_reset --> s_request
+    s_given_up((("given_up"))):::wait
 ```
 
 ### State changes
@@ -156,6 +164,7 @@ flowchart TD
 | `succeeded` | Task `succeeded`: ok | `waiting` | [examples/connector.go:30](../../../utils/workflow/examples/connector.go#L30) |
 | `disabled` | `removed`: A person removes the connector | `removed` | None in the server's Go |
 | `disabled` | `saved`: A person saves new credentials | `reset` | None in the server's Go |
+| `disabled` | After 24 hours | `given_up` | The runner, at the time |
 | `backing_off` | `removed`: A person removes the connector | `removed` | None in the server's Go |
 | `backing_off` | `saved`: A person saves new credentials | `reset` | None in the server's Go |
 | `backing_off` | The time to try again comes (`retry_at`) | `request` | [examples/connector.go:61](../../../utils/workflow/examples/connector.go#L61) |
@@ -200,6 +209,7 @@ flowchart TD
     s_verified((("verified"))):::wait
     s_expired("expired"):::wait
     s_expired -->|"The admin asks for a new link"| s_send
+    s_expired -->|"After 24 hours"| s_given_up
 ```
 
 ### State changes
@@ -212,6 +222,7 @@ flowchart TD
 | `waiting` | `verified`: The admin opens the link | `verified` | None in the server's Go |
 | `waiting` | After 24 hours | `expired` | The runner, at the time |
 | `expired` | `resend`: The admin asks for a new link | `send` | None in the server's Go |
+| `expired` | After 24 hours | `given_up` | The runner, at the time |
 
 ### Events
 

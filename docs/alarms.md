@@ -242,7 +242,11 @@ Each alarming workflow is in the workflow DB (`data/db/workflowdb.sqlite`), not 
 - The checker asks the rules before step 1. Thus a write transaction does not wait for the series.
 - The checker gives an event only if the check is not the last check of the workflow, or a repeat or the end of a
   snooze is due (`Alarming.Due`). Most checks change nothing, so they write nothing.
-- The workflow does not wait on a time. The check of each minute finds a repeat or the end of a snooze.
+- A wait on time does not move the machines. The check of each minute finds a repeat or the end of a snooze. A wait
+  of a day with no event, or a check when the workflow is a day old and an alarm is active or snoozed, ends the workflow
+  in `renewed`. A new workflow goes on from its context, by the newest version of the workflow. Its first state,
+  `starting`, finds the machines, and goes on from them. The workflows that ended in `renewed` stay, as the pages read
+  their records. They are trimmed after `TransitionDays`, as other ended workflows are.
 
 ## Checker
 

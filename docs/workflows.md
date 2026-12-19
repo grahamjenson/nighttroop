@@ -30,6 +30,7 @@ flowchart TD
     s_asked -->|"A control admin enables the site"| s_enable
     s_asked -->|"A control admin restores the site"| s_restore
     s_asked -->|"The site was never used"| s_delete
+    s_asked -->|"After 1 minute"| s_refused
     s_archive{"`Is the site live or disabled?
 *sends archive*`"}:::task
     s_archive -->|"no"| s_refused
@@ -52,14 +53,15 @@ flowchart TD
     s_delete -->|"yes"| s_deleting
     s_refused((("refused"))):::wait
     s_archiving("archiving"):::wait
-    s_archiving -->|"The archive failed"| s_failed
+    s_archiving -->|"The archive failed or after 2 hours"| s_failed
     s_archiving -->|"The archive is done"| s_done
     s_done((("done"))):::wait
     s_restoring("restoring"):::wait
-    s_restoring -->|"The restore failed"| s_failed
+    s_restoring -->|"The restore failed or after 2 hours"| s_failed
     s_restoring -->|"The restore is done"| s_done
     s_deleting("deleting"):::wait
     s_deleting -->|"The delete is done"| s_done
+    s_deleting -->|"After 2 hours"| s_failed
     s_failed((("failed"))):::wait
 ```
 
@@ -72,6 +74,7 @@ flowchart TD
 | `asked` | `enable`: A control admin enables the site | `enable` | [controlcollections/sites.go:104](../server/controlapi/controlcollections/sites.go#L104) |
 | `asked` | `restore`: A control admin restores the site | `restore` | [controlcollections/archived_sites.go:58](../server/controlapi/controlcollections/archived_sites.go#L58) |
 | `asked` | `unused`: The site was never used | `delete` | [backup_sites/job.go:107](../background/backup_sites/job.go#L107) |
+| `asked` | After 1 minute | `refused` | The runner, at the time |
 | `archive` | Task `archive`: no | `refused` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
 | `archive` | Task `archive`: yes | `archiving` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
 | `disable` | Task `disable`: no | `refused` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
@@ -84,9 +87,12 @@ flowchart TD
 | `delete` | Task `delete`: yes | `deleting` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
 | `archiving` | `archive_failed`: The archive failed | `failed` | The runner, after it sends effect `archive` ([db/site_workflow.go:51](../data/db/site_workflow.go#L51)) |
 | `archiving` | `archived`: The archive is done | `done` | The runner, after it sends effect `archive` ([db/site_workflow.go:51](../data/db/site_workflow.go#L51)) |
+| `archiving` | After 2 hours | `failed` | The runner, at the time |
 | `restoring` | `restore_failed`: The restore failed | `failed` | The runner, after it sends effect `restore` ([db/site_workflow.go:60](../data/db/site_workflow.go#L60)) |
 | `restoring` | `restored`: The restore is done | `done` | The runner, after it sends effect `restore` ([db/site_workflow.go:60](../data/db/site_workflow.go#L60)) |
+| `restoring` | After 2 hours | `failed` | The runner, at the time |
 | `deleting` | `deleted`: The delete is done | `done` | The runner, after it sends effect `delete` ([db/site_workflow.go:67](../data/db/site_workflow.go#L67)) |
+| `deleting` | After 2 hours | `failed` | The runner, at the time |
 
 ### Events
 
@@ -126,7 +132,7 @@ flowchart TD
 *sends backfill*`"]:::task
     s_backfill --> s_backfilling
     s_backfilling("backfilling"):::wait
-    s_backfilling -->|"The backfill did not run"| s_failed
+    s_backfilling -->|"The backfill did not run or after 1 hour"| s_failed
     s_backfilling -->|"The backfill ended"| s_done
     s_failed((("failed"))):::wait
     s_done((("done"))):::wait
@@ -139,6 +145,7 @@ flowchart TD
 | `backfill` | Task `backfill`: asked | `backfilling` | [backfilling/backfilling.go:40](../utils/backfilling/backfilling.go#L40) |
 | `backfilling` | `backfill_failed`: The backfill did not run | `failed` | The runner, after it sends effect `backfill` ([db/backfills.go:42](../data/db/backfills.go#L42)) |
 | `backfilling` | `backfilled`: The backfill ended | `done` | The runner, after it sends effect `backfill` ([db/backfills.go:42](../data/db/backfills.go#L42)) |
+| `backfilling` | After 1 hour | `failed` | The runner, at the time |
 
 ### Events
 
@@ -190,7 +197,7 @@ flowchart TD
     s_syncing("syncing"):::wait
     s_syncing -->|"The person removes the connector"| s_removed
     s_syncing -->|"The person saves the connector"| s_saved
-    s_syncing -->|"The server could not sync or the sync ended"| s_schedule
+    s_syncing -->|"The server could not sync or the sync ended or after 1 hour"| s_schedule
     s_schedule{"How did the sync go?"}:::task
     s_schedule -->|"earlier"| s_syncing
     s_schedule -->|"failed"| s_backing_off
@@ -225,6 +232,7 @@ flowchart TD
 | `syncing` | `saved`: The person saves the connector | `saved` | [db/connector_syncs.go:71](../data/db/connector_syncs.go#L71) |
 | `syncing` | `sync_failed`: The server could not sync | `schedule` | The runner, after it sends effect `sync` ([db/connector_syncs.go:33](../data/db/connector_syncs.go#L33)) |
 | `syncing` | `synced`: The sync ended | `schedule` | The runner, after it sends effect `sync` ([db/connector_syncs.go:33](../data/db/connector_syncs.go#L33)) |
+| `syncing` | After 1 hour | `schedule` | The runner, at the time |
 | `schedule` | Task `schedule`: earlier | `syncing` | [syncing/syncing.go:169](../utils/syncing/syncing.go#L169) |
 | `schedule` | Task `schedule`: failed | `backing_off` | [syncing/syncing.go:169](../utils/syncing/syncing.go#L169) |
 | `schedule` | Task `schedule`: gone | `removed` | [syncing/syncing.go:169](../utils/syncing/syncing.go#L169) |
@@ -258,57 +266,73 @@ flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
     classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
     start((" ")) --> s_starting
-    s_starting("starting"):::wait
-    s_starting -->|"A check"| s_check
-    s_starting -->|"A person snoozes"| s_snooze
+    s_starting{"Does it go on from a workflow before it?"}:::task
+    s_starting -->|"no"| s_asked
+    s_starting -->|"yes"| s_any_alerting
+    s_asked("asked"):::wait
+    s_asked -->|"A check"| s_check
+    s_asked -->|"A person snoozes"| s_snooze
+    s_asked -->|"After 1 minute"| s_over
+    s_any_alerting{"Does an alarm alert?"}:::task
+    s_any_alerting -->|"no"| s_any_snoozed
+    s_any_alerting -->|"renew"| s_renewed
+    s_any_alerting -->|"yes"| s_alarming
     s_check{"Does an alarm need a push?"}:::task
     s_check -->|"no"| s_any_alerting
     s_check -->|"yes"| s_alert
     s_snooze["snooze"]:::task
     s_snooze --> s_check
-    s_any_alerting{"Does an alarm alert?"}:::task
-    s_any_alerting -->|"no"| s_any_snoozed
-    s_any_alerting -->|"yes"| s_alarming
-    s_alert["`alert
-*sends push*`"]:::task
-    s_alert --> s_any_alerting
+    s_over((("over"))):::wait
     s_any_snoozed{"Is an alarm snoozed?"}:::task
     s_any_snoozed -->|"no"| s_over
+    s_any_snoozed -->|"renew"| s_renewed
     s_any_snoozed -->|"yes"| s_snoozing
+    s_renewed((("renewed"))):::wait
     s_alarming("alarming"):::wait
     s_alarming -->|"A check"| s_check
     s_alarming -->|"A person snoozes"| s_snooze
-    s_over((("over"))):::wait
+    s_alarming -->|"After 24 hours"| s_renewed
+    s_alert["`alert
+*sends push*`"]:::task
+    s_alert --> s_any_alerting
     s_snoozing("snoozing"):::wait
     s_snoozing -->|"A check"| s_check
     s_snoozing -->|"A person snoozes"| s_snooze
+    s_snoozing -->|"After 24 hours"| s_renewed
 ```
 
 ### State changes
 
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
-| `starting` | `check`: A check | `check` | [db/alarms.go:291](../data/db/alarms.go#L291) |
-| `starting` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:329](../data/db/alarms.go#L329) |
-| `check` | Task `check`: no | `any_alerting` | [alarming/alarming.go:176](../utils/alarms/alarming/alarming.go#L176) |
-| `check` | Task `check`: yes | `alert` | [alarming/alarming.go:176](../utils/alarms/alarming/alarming.go#L176) |
-| `snooze` | Task `snooze`: snoozed | `check` | [alarming/alarming.go:188](../utils/alarms/alarming/alarming.go#L188) |
-| `any_alerting` | Task `any_alerting`: no | `any_snoozed` | [alarming/alarming.go:361](../utils/alarms/alarming/alarming.go#L361) |
-| `any_alerting` | Task `any_alerting`: yes | `alarming` | [alarming/alarming.go:361](../utils/alarms/alarming/alarming.go#L361) |
-| `alert` | Task `alert`: pushed | `any_alerting` | [alarming/alarming.go:219](../utils/alarms/alarming/alarming.go#L219) |
-| `any_snoozed` | Task `any_snoozed`: no | `over` | [alarming/alarming.go:374](../utils/alarms/alarming/alarming.go#L374) |
-| `any_snoozed` | Task `any_snoozed`: yes | `snoozing` | [alarming/alarming.go:374](../utils/alarms/alarming/alarming.go#L374) |
-| `alarming` | `check`: A check | `check` | [db/alarms.go:291](../data/db/alarms.go#L291) |
-| `alarming` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:329](../data/db/alarms.go#L329) |
-| `snoozing` | `check`: A check | `check` | [db/alarms.go:291](../data/db/alarms.go#L291) |
-| `snoozing` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:329](../data/db/alarms.go#L329) |
+| `starting` | Task `starting`: no | `asked` | [alarming/alarming.go:183](../utils/alarms/alarming/alarming.go#L183) |
+| `starting` | Task `starting`: yes | `any_alerting` | [alarming/alarming.go:183](../utils/alarms/alarming/alarming.go#L183) |
+| `asked` | `check`: A check | `check` | [db/alarms.go:292](../data/db/alarms.go#L292) |
+| `asked` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:330](../data/db/alarms.go#L330) |
+| `asked` | After 1 minute | `over` | The runner, at the time |
+| `any_alerting` | Task `any_alerting`: no | `any_snoozed` | [alarming/alarming.go:385](../utils/alarms/alarming/alarming.go#L385) |
+| `any_alerting` | Task `any_alerting`: renew | `renewed` | [alarming/alarming.go:385](../utils/alarms/alarming/alarming.go#L385) |
+| `any_alerting` | Task `any_alerting`: yes | `alarming` | [alarming/alarming.go:385](../utils/alarms/alarming/alarming.go#L385) |
+| `check` | Task `check`: no | `any_alerting` | [alarming/alarming.go:200](../utils/alarms/alarming/alarming.go#L200) |
+| `check` | Task `check`: yes | `alert` | [alarming/alarming.go:200](../utils/alarms/alarming/alarming.go#L200) |
+| `snooze` | Task `snooze`: snoozed | `check` | [alarming/alarming.go:212](../utils/alarms/alarming/alarming.go#L212) |
+| `any_snoozed` | Task `any_snoozed`: no | `over` | [alarming/alarming.go:398](../utils/alarms/alarming/alarming.go#L398) |
+| `any_snoozed` | Task `any_snoozed`: renew | `renewed` | [alarming/alarming.go:398](../utils/alarms/alarming/alarming.go#L398) |
+| `any_snoozed` | Task `any_snoozed`: yes | `snoozing` | [alarming/alarming.go:398](../utils/alarms/alarming/alarming.go#L398) |
+| `alarming` | `check`: A check | `check` | [db/alarms.go:292](../data/db/alarms.go#L292) |
+| `alarming` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:330](../data/db/alarms.go#L330) |
+| `alarming` | After 24 hours | `renewed` | The runner, at the time |
+| `alert` | Task `alert`: pushed | `any_alerting` | [alarming/alarming.go:243](../utils/alarms/alarming/alarming.go#L243) |
+| `snoozing` | `check`: A check | `check` | [db/alarms.go:292](../data/db/alarms.go#L292) |
+| `snoozing` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:330](../data/db/alarms.go#L330) |
+| `snoozing` | After 24 hours | `renewed` | The runner, at the time |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `check` | A check of the identity's alarms: the alarms that are on, those whose rule is true, and their settings | [db/alarms.go:291](../data/db/alarms.go#L291) |
-| `snooze` | A person snoozes alarms until a time, from the alarm banner (site) or a Nightscout ack (nightscout) | [db/alarms.go:329](../data/db/alarms.go#L329) |
+| `check` | A check of the identity's alarms: the alarms that are on, those whose rule is true, and their settings | [db/alarms.go:292](../data/db/alarms.go#L292) |
+| `snooze` | A person snoozes alarms until a time, from the alarm banner (site) or a Nightscout ack (nightscout) | [db/alarms.go:330](../data/db/alarms.go#L330) |
 
 ### Effects
 

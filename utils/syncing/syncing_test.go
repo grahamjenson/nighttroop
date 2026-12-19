@@ -101,6 +101,18 @@ func TestAFailedFirstSyncTurnsTheConnectorOff(t *testing.T) {
 	require.Equal(t, "turned_off", c.step(130, "saved", syncing.Saved{Enabled: false}))
 }
 
+// A sync that does not end in an hour failed, so the connector backs off, and the end that comes after it is not read
+func TestASyncThatDoesNotEndFailed(t *testing.T) {
+	c := newConnector(t)
+	c.step(0, "saved", syncing.Saved{Enabled: true})
+	require.Equal(t, "waiting", c.synced(1, syncing.Worked, ""))
+	require.Equal(t, "syncing", c.step(61, "", nil))
+	require.Equal(t, "syncing", c.step(61+3599, "", nil))
+	require.Equal(t, "backing_off", c.step(61+3600, "", nil))
+	assert.Equal(t, int64(120), c.next())
+	assert.Equal(t, "backing_off", c.synced(61+3601, syncing.Worked, ""))
+}
+
 // A connector saved again while it syncs asks for a sync of its new details, and the end of the sync before is not
 // its result
 func TestASaveWhileASyncRunsSyncsAgain(t *testing.T) {

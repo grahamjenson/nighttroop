@@ -171,10 +171,12 @@ func schedule(c *Sync, in workflow.Input) (workflow.Result, error) {
 	return c.renew(r, in.At), err
 }
 
-// scheduled sets the time of the next sync by how the last one went
+// scheduled sets the time of the next sync by how the last one went. With no event, the sync did not end in an hour, so it failed.
 func scheduled(c *Sync, in workflow.Input) (workflow.Result, error) {
 	r := Result{Sync: c.Syncs, Outcome: Failed}
-	if in.Event == "sync_failed" {
+	if in.Event == "" {
+		r.Why = "it did not end in an hour"
+	} else if in.Event == "sync_failed" {
 		var failed struct{ Error string }
 		if err := json.Unmarshal(in.Payload, &failed); err != nil {
 			return workflow.Result{}, err

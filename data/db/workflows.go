@@ -294,12 +294,13 @@ func commitStep[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machi
 			}
 		}
 		if ended != nil && m.Definition.States[next.State].Continue {
-			if event != nil {
+			// An event the step did not read goes on to the workflow after it, with those not read yet
+			if event != nil && m.Definition.Read(rec) {
 				if err := q.DeleteWorkflowEvent(ctx, workflowdb.DeleteWorkflowEventParams{ID: event.ID}); err != nil {
 					return err
 				}
 			}
-			return continueWorkflow(ctx, q, goOn, id, next.State, contextJSON, rec.Input.At)
+			return continueWorkflow(ctx, q, goOn, id, next.State, m.Definition.States[next.State].Forget, contextJSON, rec.Input.At)
 		} else if ended != nil {
 			return q.DeleteWorkflowEvents(ctx, workflowdb.DeleteWorkflowEventsParams{WorkflowID: id})
 		} else if event != nil {
@@ -315,15 +316,19 @@ func commitStep[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machi
 
 // continueWorkflow starts the workflow that goes on from one that ended in a state that continues, in its transaction:
 // one of the same thing, by the newest version of its kind, with its context. It gets the events the one that ended
-// did not read. The workflows of the thing that continued before are deleted, with their records, so the thing keeps
-// the records of the one that ended and the one that goes on, as a workflow that did not end keeps its newest records.
-func continueWorkflow(ctx context.Context, q *workflowdb.Queries, goOn continuing, id, state string, contextJSON []byte, at int64) error {
+// did not read. With forget, the workflows of the thing that continued before are deleted, with their records, so the
+// thing keeps the records of the one that ended and the one that goes on, as a workflow that did not end keeps its
+// newest records. Without it, they are trimmed as other ended workflows are.
+func continueWorkflow(ctx context.Context, q *workflowdb.Queries, goOn continuing, id, state string, forget bool, contextJSON []byte, at int64) error {
 	next, err := goOn.successor.start(ctx, q, goOn.of, contextJSON, at)
 	if err != nil {
 		return err
 	}
 	if err := q.MoveWorkflowEvents(ctx, workflowdb.MoveWorkflowEventsParams{From: id, To: next}); err != nil {
 		return err
+	}
+	if !forget {
+		return nil
 	}
 	return q.DeleteContinuedWorkflows(ctx, workflowdb.DeleteContinuedWorkflowsParams{SiteID: goOn.of.SiteID, Kind: goOn.successor.Definition().Name,
 		IdentityID: goOn.of.IdentityID, Subject: goOn.of.Subject, State: state, Keep: id})

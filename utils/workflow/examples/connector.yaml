@@ -74,11 +74,16 @@ states:
     on:
       saved: reset
       removed: removed
+    after: 24h
+    then: given_up
   reset:
     description: Forget the failures, as the credentials are new
     task: reset
     next:
       ok: request
+  given_up:
+    description: The connector was disabled for a day, so its workflow ends. A save starts a new one
+    end: true
   removed:
     description: The connector is removed
     end: true
