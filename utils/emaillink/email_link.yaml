@@ -44,12 +44,16 @@ states:
     next:
       asked: sending
   sending:
-    description: Wait for the email service. The link does not work yet
+    description: >
+      Wait for the email service. The link does not work yet. If the service does not answer before the link's time
+      ends, the email is not sent, as it expired
     on:
       sent: working
       not_sent: not_sent
       removed: resting
       replaced: over
+    until: link_end
+    then: resting
   working:
     description: The link works, until a person opens it or its time ends
     on:

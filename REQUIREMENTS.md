@@ -4348,6 +4348,7 @@ device statuses harder:
   - It needs no sign in. It works one time, for 24 hours.
   - The link is an email link workflow ([docs/workflows.md](docs/workflows.md#email_link)). If the server restarts,
     a link sent before still works.
+  - If the email service does not answer before the link's 24 hours end, the email is not sent and the link ends.
   - The workflow DB keeps no email address and no key of a link.
   - If a new primary generation of keys is promoted, a link sent before no longer works. Send a new one.
   - A link with another key, a used link, or the link of an email that was changed since is refused (400).
