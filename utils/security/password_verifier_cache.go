@@ -17,8 +17,8 @@ type passwordCacheEntry struct {
 }
 
 // PasswordVerifier checks a password against its bcrypt hash. A Nightscout token is sent with every request and bcrypt
-// is slow on purpose, so VerifyPasswordWithCache keeps each result for a few minutes. Only Nightscout tokens use the
-// cache.
+// is slow on purpose, so VerifyPasswordWithCache keeps each result for an hour, as long as a JWT from the token lasts.
+// Only Nightscout tokens use the cache. Its key has the hash, so a token reset is checked again at once.
 type PasswordVerifier struct {
 	cache *lru.Cache[string, passwordCacheEntry]
 	ttl   time.Duration
@@ -34,7 +34,7 @@ func NewPasswordVerifier() *PasswordVerifier {
 
 	return &PasswordVerifier{
 		cache: cache,
-		ttl:   5 * time.Minute,
+		ttl:   time.Hour,
 	}
 }
 
