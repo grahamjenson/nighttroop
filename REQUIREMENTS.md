@@ -1845,8 +1845,8 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   not change (a reading's type and method, a temp target's insulin needs).
 - Emptied notes or reason: cleared. A blank number: not changed.
 - Save (Rename for a profile): at the foot by Close, as Add is. Enter also saves.
-- Delete: at the foot, on the side opposite Save and Close, red, with an icon. A profile, a device status and a
-  loop's settings have none.
+- Delete: at the foot, on the side opposite Save and Close, red, with an icon. A device status and a loop's settings
+  have no edit form, but have Delete.
   - It asks the same question as the row's delete icon. Confirm deletes the record, closes the details, removes the
     row, shows the toast and updates the "Showing" count.
   - On a phone, the row's delete icon is past the side of the window. Delete, Save and Close are in the window.

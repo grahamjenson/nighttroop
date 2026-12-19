@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 
 	"nighttroop.t1d.nz/models/sitemodels"
+	"nighttroop.t1d.nz/server/components/addmodal"
 	"nighttroop.t1d.nz/server/components/listpage"
 	"nighttroop.t1d.nz/server/components/modal"
 	"nighttroop.t1d.nz/server/components/pager"
@@ -88,7 +89,8 @@ templ loopSettingsRow(s *sitemodels.SiteLoopSettings) {
 // inspect, and when they were seen
 templ LoopSettingsModal(s *sitemodels.SiteLoopSettings) {
 	@modal.Modal(modal.Props{ID: "presets--loop-settings--details", Title: i18n.T(ctx, "site.presets.loop_settings.details_title", i18n.Data{"AppName": loopApps[s.App]}),
-		Subtitle: i18n.T(ctx, "site.presets.loop_settings.details_last_seen", i18n.Data{"LastSeen": formatDate(ctx, s.LastSeenAt)})}) {
+		Subtitle: i18n.T(ctx, "site.presets.loop_settings.details_last_seen", i18n.Data{"LastSeen": formatDate(ctx, s.LastSeenAt)}),
+		Actions: addmodal.DeleteButton("presets--loop-settings--details--delete", "/presets/loop-settings/"+s.ID, i18n.T(ctx, "site.presets.loop_settings.delete_confirm"), "presets--loop-settings--"+s.ID)}) {
 		@loopSettingsChanges(s)
 		<pre id="presets--loop-settings--json" class="mt-4 max-h-96 overflow-auto rounded-lg border border-gray-200 bg-gray-50 p-3 font-mono text-xs text-gray-800">{ prettyJSON(s.Settings) }</pre>
 		<dl class="mt-4 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">

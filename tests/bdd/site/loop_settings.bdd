@@ -39,10 +39,15 @@ SCREENSHOT loop_settings_details
 CLICK #presets--loop-settings--details--close
 ASSERT_NOT_VISIBLE #presets--loop-settings--details
 
-// Deleting asks first (the test accepts), then removes the row without opening its details
-CLICK #loopSettingsTable tbody tr >> nth=0 >> button[title=Delete]
+// Their details delete them, as the row's delete button is out of view on a phone: Delete is at their foot, across
+// from Close, and asks first (a plain CLICK confirms). It closes the details and removes the row, the only one.
+CLICK #loopSettingsTable tbody tr >> nth=0
+ASSERT_VISIBLE #presets--loop-settings--details div:has(> #presets--loop-settings--details--close) > #presets--loop-settings--details--delete
+ASSERT_TEXT_EQUALS #presets--loop-settings--details--delete Delete
+CLICK #presets--loop-settings--details--delete
 ASSERT_TEXT_VISIBLE Loop Settings Deleted
 ASSERT_NOT_VISIBLE #presets--loop-settings--details
+ASSERT_VISIBLE #presets--loop-settings--empty
 
 // The deleted settings stay gone after a reload, and the profile they came with is kept
 GOTO /presets/loop-settings
