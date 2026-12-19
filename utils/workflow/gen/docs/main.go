@@ -26,6 +26,7 @@ import (
 
 	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/backfilling"
+	"nighttroop.t1d.nz/utils/emaillink"
 	"nighttroop.t1d.nz/utils/sitelife"
 	"nighttroop.t1d.nz/utils/syncing"
 	"nighttroop.t1d.nz/utils/workflow"
@@ -99,7 +100,8 @@ func link(path string, line int) string {
 
 func main() {
 	senders, givers := scan()
-	server := []flow{load(sitelife.Machine()), load(backfilling.Machine()), load(syncing.Machine()), load(alarming.Machine())}
+	server := []flow{load(sitelife.Machine()), load(backfilling.Machine()), load(syncing.Machine()), load(alarming.Machine()),
+		load(emaillink.Machine())}
 	versions("docs/workflow_versions.json", server...)
 	write("docs/workflows.md", "# Workflows\n\nEach workflow of the server.", senders, givers, server...)
 	write("utils/workflow/examples/z_diagrams.md", "# Example workflows\n\nThe examples of `utils/workflow`, "+
@@ -173,11 +175,16 @@ func write(file, title string, senders map[string]map[string]string, givers map[
 func section(b *strings.Builder, f flow, senders map[string]string, givers map[string][]string) {
 	d := f.d
 	fmt.Fprintf(b, "\n## %s\n\n[%s](../%s), version %d. %s\n\n```mermaid\n%s```\n", d.Name, f.yaml, f.yaml, d.Version, strings.TrimSpace(d.Description), workflow.Mermaid(d))
-	// The events an effect gives, with its sender
+	// The events an effect gives, with its sender. More than one effect can give an event.
 	byEffect := map[string]string{}
-	for name, e := range d.Effects {
-		for _, event := range []string{e.Sent, e.Failed} {
-			byEffect[event] = fmt.Sprintf("The runner, after it sends effect `%s` (%s)", name, senders[name])
+	for _, name := range slices.Sorted(maps.Keys(d.Effects)) {
+		for _, event := range []string{d.Effects[name].Sent, d.Effects[name].Failed} {
+			effect := fmt.Sprintf("effect `%s` (%s)", name, senders[name])
+			if byEffect[event] == "" {
+				byEffect[event] = "The runner, after it sends " + effect
+			} else {
+				byEffect[event] += " or " + effect
+			}
 		}
 	}
 	b.WriteString("\n### State changes\n\n| From | By | To | The Go that runs |\n| --- | --- | --- | --- |\n")
@@ -230,7 +237,8 @@ func orNone(s string) string {
 
 // scan finds, in the server's Go files, the sender of each effect and the calls that give each event, by workflow. A
 // sender is an entry of a map[string]SendEffect, in a function that uses the workflow's machine (as siteMachine). A
-// call gives an event if it is MoveSite (the site workflow) or AddWorkflowEvent, with the event as a string.
+// call gives an event if it is MoveSite (the site workflow), EmailLinkEvent (the email link workflow) or
+// AddWorkflowEvent, with the event as a string.
 func scan() (senders map[string]map[string]string, givers map[string]map[string][]string) {
 	senders, givers = map[string]map[string]string{}, map[string]map[string][]string{}
 	fset := token.NewFileSet()
@@ -272,6 +280,8 @@ func scan() (senders map[string]map[string]string, givers map[string]map[string]
 					}
 					if called == "MoveSite" {
 						givers["site"] = appended(givers["site"], event, link(rel, fset.Position(n.Pos()).Line))
+					} else if called == "EmailLinkEvent" && event != "" {
+						givers["email_link"] = appended(givers["email_link"], event, link(rel, fset.Position(n.Pos()).Line))
 					} else if strings.HasPrefix(called, "AddWorkflowEvent") && event != "" {
 						givers[kind] = appended(givers[kind], event, link(rel, fset.Position(n.Pos()).Line))
 					}

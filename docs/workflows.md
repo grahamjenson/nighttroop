@@ -14,6 +14,7 @@ In each table, a link opens the Go that runs: the task of a state, the timer of 
 | [backfill](#backfill) | [backfill.yaml](../utils/backfilling/backfill.yaml) | One backfill of a site's connector: it fetches the connector's records from before the site's oldest reading, and the last days again. |
 | [connector_sync](#connector_sync) | [connector_sync.yaml](../utils/syncing/connector_sync.yaml) | The syncs of a site's connector, as Dexcom or Nightscout. |
 | [alarming](#alarming) | [alarming.yaml](../utils/alarms/alarming/alarming.yaml) | The alarms of one identity, from when an alarm becomes active or is snoozed, until no alarm is active and no alarm is snoozed. |
+| [email_link](#email_link) | [email_link.yaml](../utils/emaillink/email_link.yaml) | A link sent to an email, which proves that the email is its owner's: a site's email or a control admin's email to verify, or a control admin's password to recover. |
 
 ## site
 
@@ -315,3 +316,63 @@ flowchart TD
 | Effect | What it does | Tries | Sender |
 | --- | --- | --- | --- |
 | `push` | Push an alarm that started, repeats or cleared to the identity's phones. The push pipeline sends it again to a phone that fails. The runner tries it again only when the server stopped before the push started | 2 | [db/alarms.go:69](../data/db/alarms.go#L69) |
+
+## email_link
+
+[utils/emaillink/email_link.yaml](../utils/emaillink/email_link.yaml), version 1. A link sent to an email, which proves that the email is its owner's: a site's email or a control admin's email to verify, or a control admin's password to recover. An owner has one open at a time, and it stays open until the owner can be sent another, so an owner is sent one link each hour. The link works one time, until its time ends. The workflow DB keeps no address and no key of a link.
+
+```mermaid
+flowchart TD
+    classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
+    classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
+    start((" ")) --> s_send
+    s_send["`send
+*sends email*
+*sends email_quiet*`"]:::task
+    s_send --> s_sending
+    s_sending("sending"):::wait
+    s_sending -->|"The email is not sent"| s_not_sent
+    s_sending -->|"The owner removes the email"| s_resting
+    s_sending -->|"The owner asks for a new link"| s_over
+    s_sending -->|"The email is sent"| s_working
+    s_not_sent((("not_sent"))):::wait
+    s_resting("resting"):::wait
+    s_resting -->|"The owner asks for a new link or the owner can be sent a new link"| s_over
+    s_over((("over"))):::wait
+    s_working("working"):::wait
+    s_working -->|"The owner removes the email or the link is opened or the link no longer works"| s_resting
+    s_working -->|"The owner asks for a new link"| s_over
+```
+
+### State changes
+
+| From | By | To | The Go that runs |
+| --- | --- | --- | --- |
+| `send` | Task `send`: asked | `sending` | [emaillink/emaillink.go:61](../utils/emaillink/emaillink.go#L61) |
+| `sending` | `not_sent`: The email is not sent | `not_sent` | The runner, after it sends effect `email` ([db/email_links.go:43](../data/db/email_links.go#L43)) or effect `email_quiet` ([db/email_links.go:43](../data/db/email_links.go#L43)) |
+| `sending` | `removed`: The owner removes the email | `resting` | [controlapi/account_email.go:119](../server/controlapi/account_email.go#L119), [sitecollections/site_email.go:133](../server/siteapi/sitecollections/site_email.go#L133) |
+| `sending` | `replaced`: The owner asks for a new link | `over` | [db/email_links.go:120](../data/db/email_links.go#L120), [controlapi/account_email.go:86](../server/controlapi/account_email.go#L86), [sitecollections/site_email.go:99](../server/siteapi/sitecollections/site_email.go#L99) |
+| `sending` | `sent`: The email is sent | `working` | The runner, after it sends effect `email` ([db/email_links.go:43](../data/db/email_links.go#L43)) or effect `email_quiet` ([db/email_links.go:43](../data/db/email_links.go#L43)) |
+| `resting` | `replaced`: The owner asks for a new link | `over` | [db/email_links.go:120](../data/db/email_links.go#L120), [controlapi/account_email.go:86](../server/controlapi/account_email.go#L86), [sitecollections/site_email.go:99](../server/siteapi/sitecollections/site_email.go#L99) |
+| `resting` | The owner can be sent a new link (`next_link`) | `over` | [emaillink/emaillink.go:55](../utils/emaillink/emaillink.go#L55) |
+| `working` | `removed`: The owner removes the email | `resting` | [controlapi/account_email.go:119](../server/controlapi/account_email.go#L119), [sitecollections/site_email.go:133](../server/siteapi/sitecollections/site_email.go#L133) |
+| `working` | `replaced`: The owner asks for a new link | `over` | [db/email_links.go:120](../data/db/email_links.go#L120), [controlapi/account_email.go:86](../server/controlapi/account_email.go#L86), [sitecollections/site_email.go:99](../server/siteapi/sitecollections/site_email.go#L99) |
+| `working` | `used`: The link is opened | `resting` | [db/email_links.go:169](../data/db/email_links.go#L169) |
+| `working` | The link no longer works (`link_end`) | `resting` | [emaillink/emaillink.go:54](../utils/emaillink/emaillink.go#L54) |
+
+### Events
+
+| Event | What it is | Given by |
+| --- | --- | --- |
+| `not_sent` | The last try to send the email failed, {"error": why} | The runner, after it sends effect `email` ([db/email_links.go:43](../data/db/email_links.go#L43)) or effect `email_quiet` ([db/email_links.go:43](../data/db/email_links.go#L43)) |
+| `removed` | The owner removed the email, so the link works no more | [controlapi/account_email.go:119](../server/controlapi/account_email.go#L119), [sitecollections/site_email.go:133](../server/siteapi/sitecollections/site_email.go#L133) |
+| `replaced` | The owner can be sent a new link, and asked for one, or the email of this one was not kept | [db/email_links.go:120](../data/db/email_links.go#L120), [controlapi/account_email.go:86](../server/controlapi/account_email.go#L86), [sitecollections/site_email.go:99](../server/siteapi/sitecollections/site_email.go#L99) |
+| `sent` | The email service took the email | The runner, after it sends effect `email` ([db/email_links.go:43](../data/db/email_links.go#L43)) or effect `email_quiet` ([db/email_links.go:43](../data/db/email_links.go#L43)) |
+| `used` | A person opened the link with its key, so the link works no more | [db/email_links.go:169](../data/db/email_links.go#L169) |
+
+### Effects
+
+| Effect | What it does | Tries | Sender |
+| --- | --- | --- | --- |
+| `email` | Email the link to an owner who waits for the answer, and is told if it is not sent. It is tried one time | 1 | [db/email_links.go:43](../data/db/email_links.go#L43) |
+| `email_quiet` | Email the link to an owner who is not told how it went, as a password to recover | 4 | [db/email_links.go:43](../data/db/email_links.go#L43) |

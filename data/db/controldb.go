@@ -23,6 +23,7 @@ import (
 	"nighttroop.t1d.nz/utils/aslog"
 	"nighttroop.t1d.nz/utils/backfilling"
 	"nighttroop.t1d.nz/utils/config"
+	"nighttroop.t1d.nz/utils/emaillink"
 	"nighttroop.t1d.nz/utils/security"
 	"nighttroop.t1d.nz/utils/sitelife"
 	"nighttroop.t1d.nz/utils/syncing"
@@ -59,6 +60,7 @@ type ControlDB struct {
 	// set (backfills.go, connector_syncs.go)
 	ConnectorEffects     ConnectorEffects
 	backfillMachine      *workflow.Machine[backfilling.Range]
+	emailLinkMachine     *workflow.Machine[emaillink.Link]
 	connectorSyncMachine *workflow.Machine[syncing.Sync]
 	// Live is what the server keeps only while it runs, like each identity's alarms
 	Live *livedb.DB
@@ -155,6 +157,9 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 	}
 	if err := controlDB.addBackfillWorkflow(); err != nil {
 		return nil, fmt.Errorf("cannot load the backfill workflow: %w", err)
+	}
+	if err := controlDB.addEmailLinkWorkflow(); err != nil {
+		return nil, fmt.Errorf("cannot load the email link workflow: %w", err)
 	}
 	if err := controlDB.addConnectorSyncWorkflow(serverConfig.BackgroundConnectorWorkers); err != nil {
 		return nil, fmt.Errorf("cannot load the connector sync workflow: %w", err)

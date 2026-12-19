@@ -89,6 +89,7 @@ const (
 	PurposeNightscoutHost  Purpose = "nightscout_host" // a MAC of a Nightscout connector's host
 	PurposeSiteEmail       Purpose = "site_email"
 	PurposeControlEmail    Purpose = "control_email"
+	PurposeEmailLink       Purpose = "email_link" // a MAC of an email link's workflow ID, which is the link's key
 )
 
 func associatedData(purpose Purpose, siteID string) []byte {

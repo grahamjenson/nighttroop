@@ -14,6 +14,7 @@ import (
 	"nighttroop.t1d.nz/server/controlapi/controlcollections"
 	"nighttroop.t1d.nz/utils/apiutils"
 	"nighttroop.t1d.nz/utils/config"
+	"nighttroop.t1d.nz/utils/emaillink"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/i18n"
 	"nighttroop.t1d.nz/utils/mail"
@@ -21,8 +22,12 @@ import (
 )
 
 // An admin who forgot their password is sent a link to their verified email, which gives them a new one. Each link
-// works for an hour, and an admin is sent one an hour, by their ID. They still need their TOTP code to sign in.
-var recoverLinks = mail.NewLinks(time.Hour, time.Hour)
+// works for an hour, and an admin is sent one an hour, by their ID. They still need their TOTP code to sign in. The
+// link is the admin's email link workflow (utils/emaillink): its email is tried again if it is not sent, and the link
+// works after the server starts again.
+func recoverOf(id int64) db.WorkflowOf {
+	return db.WorkflowOf{IdentityID: id, Subject: emaillink.ControlRecover}
+}
 
 // recoverBodyBytes is the most of its body a recover form reads, as the other forms that need no sign in: an email, or
 // a link's ID and key, are far less. A body of the server's limit, 4 MB of JSON, was otherwise decoded whole, about a
@@ -74,21 +79,18 @@ func POSTRecover(controlDB *db.ControlDB, cfg *config.ServerConfig) http.Handler
 			return
 		}
 		if admin := verifiedAdmin(r.Context(), controlDB, cfg, email); admin != nil {
-			owner, key := strconv.FormatInt(admin.ID, 10), mail.Key()
-			// The admin's hour is taken in one step, so requests at once send one email. If it is not sent, the hour is
-			// given back, so the admin can ask again at once, rather than wait an hour for a link that never came.
-			if wait, notSent := recoverLinks.Claim(owner); wait == 0 {
-				recoverLinks.Sent(owner, key, *admin.EmailEnc)
-				link := controlOrigin(cfg) + "/login/recover/password?id=" + owner + "&key=" + key
-				subject := i18n.T(r.Context(), "control.login.recover.subject")
-				text := i18n.T(r.Context(), "control.login.recover.text", i18n.Data{"Name": admin.Name, "Control": controlOrigin(cfg), "Link": link})
-				go func(ctx context.Context) {
-					if err := mail.New(cfg.ResendAPIKey, cfg.ResendFrom, cfg.ResendAPIURL).Send(ctx, email, subject, text); err != nil {
-						slog.ErrorContext(ctx, "cannot send a control admin's recover email", "control_identity_id", admin.ID, "error", err)
-						notSent()
-					}
-				}(context.WithoutCancel(r.Context()))
-			}
+			// The link is started and sent after the answer, so the time of the answer does not tell that the email is an
+			// admin's. The admin's hour is taken as the link starts, so requests at once send one email. The runner tries
+			// the email again if it is not sent, and then the admin can also ask again at once.
+			go func(ctx context.Context) {
+				id, wait, err := controlDB.StartEmailLink(ctx, recoverOf(admin.ID), emaillink.New(*admin.EmailEnc, time.Hour, time.Hour, true))
+				if err == nil && wait == 0 {
+					err = controlDB.WorkflowRunner.RunWorkflow(ctx, id, time.Now().UnixMilli())
+				}
+				if err != nil {
+					slog.ErrorContext(ctx, "cannot send a control admin's recover email", "control_identity_id", admin.ID, "error", err)
+				}
+			}(context.WithoutCancel(r.Context()))
 		}
 		controlcollections.WriteResponse(w, r, acceptType, http.StatusOK, map[string]string{}, control_login_templ.RecoverSent())
 	}
@@ -140,11 +142,11 @@ func POSTNewPassword(controlDB *db.ControlDB, cfg *config.ServerConfig) http.Han
 		if herr == nil {
 			herr = apiutils.ErrBadBodyWithHint(i18n.NewError("errors.control.recover_link"))
 			id, idErr := strconv.ParseInt(form.ID, 10, 64)
-			emailEnc, valid := recoverLinks.Take(form.ID, form.Key)
-			if idErr == nil && valid {
+			if idErr == nil {
 				admin, err = controlDB.Queries.GetControlIdentityByID(r.Context(), controldb.GetControlIdentityByIDParams{ID: id})
 			}
-			if admin != nil && err == nil && admin.EmailEnc != nil && *admin.EmailEnc == emailEnc && admin.EmailVerifiedAt != nil {
+			// The link is taken only if the admin's email is still the verified one it was sent to
+			if admin != nil && err == nil && admin.EmailVerifiedAt != nil && controlDB.TakeEmailLink(r.Context(), recoverOf(id), form.Key, admin.EmailEnc) {
 				values, err = controlDB.ResetControlIdentityPassword(r.Context(), admin, admin)
 				herr = apiutils.ErrorFor(err, "control admins")
 			}

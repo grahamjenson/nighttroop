@@ -216,9 +216,13 @@
        of a site not seen in a day still writes them each 5 minutes. Measure the workflow DB's size and writes with
        many connectors. If it is too much, a site's first request after a day could give its connectors' workflows an
        event, so they wait longer until then
-    1. P4: A workflow of the server, not of a site, as a control admin's email to verify or a password recovery link:
-       the schema takes an empty `workflows.site_id`, but `StartWorkflow` refuses it. Remove that refusal, and make
-       sure no site workflow query (`DeleteSiteWorkflows`, `SiteWorkflowsOfRange`) is called with an empty site ID
+    1. P5: The email of a link (`utils/emaillink`) is written by the workflow runner, which does not have the
+       language of the request. It is in English. Keep the language in the link's context when a second language is
+       added
+    1. P4: An email that a control admin sends to a site (`server/controlapi/site_emails.go`) is tried one time, and
+       its limit of one a day is in memory. Make it a workflow, as the email links are
+    1. P5: The email link workflows of a control admin who is deleted stay open until their time ends. They do
+       nothing, as the admin's row is gone
     1. P4: Show a control admin the records of a site's workflow (`utils/sitelife`) on the site's page: who disabled,
        archived or restored it, and why an archive failed
     1. P4: The site workflow has no wait: a site with no writes for `DISABLE_AFTER_INACTIVITY_DAYS` only gets a badge.

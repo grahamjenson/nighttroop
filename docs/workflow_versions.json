@@ -175,6 +175,43 @@
       }
     }
   },
+  "email_link": {
+    "1": {
+      "states": [
+        "not_sent",
+        "over",
+        "resting",
+        "send",
+        "sending",
+        "working"
+      ],
+      "waits": [
+        "resting replaced",
+        "sending not_sent",
+        "sending removed",
+        "sending replaced",
+        "sending sent",
+        "working removed",
+        "working replaced",
+        "working used"
+      ],
+      "timed": [
+        "resting",
+        "working"
+      ],
+      "effects": [
+        "email",
+        "email_quiet"
+      ],
+      "context": {
+        "email_hash": "string",
+        "every": "number",
+        "lasts": "number",
+        "quiet": "bool",
+        "sent_at": "number"
+      }
+    }
+  },
   "site": {
     "1": {
       "states": [

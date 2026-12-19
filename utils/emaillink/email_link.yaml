@@ -1,0 +1,72 @@
+name: email_link
+version: 1
+description: >
+  A link sent to an email, which proves that the email is its owner's: a site's email or a control admin's email to
+  verify, or a control admin's password to recover. An owner has one open at a time, and it stays open until the
+  owner can be sent another, so an owner is sent one link each hour. The link works one time, until its time ends.
+  The workflow DB keeps no address and no key of a link.
+start: send
+events:
+  sent:
+    label: The email is sent
+    description: "The email service took the email"
+  not_sent:
+    label: The email is not sent
+    description: "The last try to send the email failed, {\"error\": why}"
+  used:
+    label: The link is opened
+    description: "A person opened the link with its key, so the link works no more"
+  removed:
+    label: The owner removes the email
+    description: "The owner removed the email, so the link works no more"
+  replaced:
+    label: The owner asks for a new link
+    description: "The owner can be sent a new link, and asked for one, or the email of this one was not kept"
+timers:
+  link_end: The link no longer works
+  next_link: The owner can be sent a new link
+effects:
+  email:
+    description: Email the link to an owner who waits for the answer, and is told if it is not sent. It is tried one time
+    tries: 1
+    sent: sent
+    failed: not_sent
+  email_quiet:
+    description: Email the link to an owner who is not told how it went, as a password to recover
+    tries: 4
+    sent: sent
+    failed: not_sent
+states:
+  send:
+    description: Send the link to the email
+    task: send
+    effects: [email, email_quiet]
+    next:
+      asked: sending
+  sending:
+    description: Wait for the email service. The link does not work yet
+    on:
+      sent: working
+      not_sent: not_sent
+      removed: resting
+      replaced: over
+  working:
+    description: The link works, until a person opens it or its time ends
+    on:
+      used: resting
+      removed: resting
+      replaced: over
+    until: link_end
+    then: resting
+  resting:
+    description: The link works no more. Wait until the owner can be sent another
+    on:
+      replaced: over
+    until: next_link
+    then: over
+  not_sent:
+    description: The email was not sent, so the owner can ask for a link again at once
+    end: true
+  over:
+    description: The owner can be sent a new link
+    end: true
