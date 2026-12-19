@@ -9,23 +9,24 @@ import (
 )
 
 // Every response, a site's page, its Nightscout API, Socket.IO and the public and control hosts alike, says not to
-// sniff its type, not to be framed and not to send its URL to other origins, and behind HTTPS to only be reached over
-// HTTPS. The API docs page keeps its own policy on images as well.
+// sniff its type, not to be framed, to have no <base> or plugin content, and not to send its URL to other origins, and
+// behind HTTPS to only be reached over HTTPS. The API docs page keeps its own policy on images as well.
 func TestSecurityHeaders(t *testing.T) {
 	testConfig, controlDB, site := testutils.NewControlDBWithSite(t)
 	siteHost := site.SiteDB.Subdomain + ".localhost"
+	csp := "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
 	paths := []struct {
 		name string
 		url  string
 		csp  string
 	}{
-		{name: "site page", url: "http://" + siteHost + "/login", csp: "frame-ancestors 'none'"},
-		{name: "site missing page", url: "http://" + siteHost + "/no-such-page", csp: "frame-ancestors 'none'"},
-		{name: "nightscout API", url: "http://" + site.SiteDB.Subdomain + ".ns.localhost/api/v1/status.json?token=" + site.PwdNSToken, csp: "frame-ancestors 'none'"},
-		{name: "socket.io", url: "http://" + siteHost + "/socket.io/?EIO=4&transport=polling", csp: "frame-ancestors 'none'"},
-		{name: "public", url: "http://localhost/", csp: "frame-ancestors 'none'"},
-		{name: "control", url: "http://control.localhost/", csp: "frame-ancestors 'none'"},
-		{name: "api docs", url: "http://localhost/api-docs", csp: "frame-ancestors 'none'; img-src 'self' data:"},
+		{name: "site page", url: "http://" + siteHost + "/login", csp: csp},
+		{name: "site missing page", url: "http://" + siteHost + "/no-such-page", csp: csp},
+		{name: "nightscout API", url: "http://" + site.SiteDB.Subdomain + ".ns.localhost/api/v1/status.json?token=" + site.PwdNSToken, csp: csp},
+		{name: "socket.io", url: "http://" + siteHost + "/socket.io/?EIO=4&transport=polling", csp: csp},
+		{name: "public", url: "http://localhost/", csp: csp},
+		{name: "control", url: "http://control.localhost/", csp: csp},
+		{name: "api docs", url: "http://localhost/api-docs", csp: csp + "; img-src 'self' data:"},
 	}
 	for _, protocol := range []string{"http", "https"} {
 		config := *testConfig

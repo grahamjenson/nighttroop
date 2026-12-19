@@ -2,10 +2,14 @@ package httputils
 
 import "net/http"
 
-// FrameAncestorsNone is the Content-Security-Policy that lets no page frame this server's: every site is a subdomain of
-// the one host, so a page on one site could otherwise frame another's and trick its identity into clicking on it. A
-// handler that sets a Content-Security-Policy of its own keeps this in it.
-const FrameAncestorsNone = "frame-ancestors 'none'"
+// ContentSecurityPolicy is the Content-Security-Policy of every response. A handler that sets one of its own keeps this
+// in it.
+//   - frame-ancestors: no page frames this server's. Every site is a subdomain of the one host, so a page on one site
+//     could otherwise frame another's and trick its identity into clicking on it.
+//   - base-uri: no page has a <base>. One put into a page's HTML would send its relative URLs, such as the htmx posts
+//     of the sign in form, to another host.
+//   - object-src: no page has plugin content, which could run script.
+const ContentSecurityPolicy = "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
 
 // SecurityHeaders sets on every response what keeps a browser from misusing it: nothing sniffs a type it was not sent
 // as, no page frames it, no other origin is sent its URL as the referrer, which would tell it the site's subdomain, and
@@ -16,7 +20,7 @@ func SecurityHeaders(https bool) func(http.Handler) http.Handler {
 			header := w.Header()
 			header.Set("X-Content-Type-Options", "nosniff")
 			header.Set("X-Frame-Options", "DENY")
-			header.Set("Content-Security-Policy", FrameAncestorsNone)
+			header.Set("Content-Security-Policy", ContentSecurityPolicy)
 			header.Set("Referrer-Policy", "same-origin")
 			if https {
 				header.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
