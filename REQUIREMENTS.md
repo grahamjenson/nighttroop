@@ -10,6 +10,21 @@ This file lists every feature of Nighttroop. A tester can use each item to check
 
 Keep this file up to date. A PR that adds, changes or removes a feature must change this file (see `AGENTS.md`).
 
+## One server
+
+Nighttroop runs as one server: one process on one machine for each environment. Make each change for one server.
+
+- Do not run two or more servers of one environment at a time. Do not add features that need more than one server.
+- The server keeps its data and its work in its own process and on its own disk:
+  - The DBs are SQLite files in `DATA_DIR`. No other server reads or writes them.
+  - The event bus of live updates (`data/events`) is in memory.
+  - The rate limits are in memory. A restart starts them again.
+  - The background jobs and the workflows run in the server. There is no queue service and no leader.
+- Do not add a shared cache, a message bus, a DB server, or a lock between servers to a change.
+- The S3 lock (`<host>/server.lock`) stops a second server from restoring, backing up or replicating while the
+  first server runs, as in a deploy. It does not let two servers run together. See "Backups and limits".
+- To serve more people, add an environment, with its own server, host and sites. See "Production deploy (Fly.io)".
+
 ## Control
 
 ### Server setup
