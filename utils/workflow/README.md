@@ -166,6 +166,8 @@ The file keeps the things that you add and then remove before a merge. Remove th
 `data/db/workflows.go` keeps workflows in the workflow DB (`data/sql/workflowdb`).
 
 - `StartWorkflow` starts a workflow of a site, or of an identity. A thing has at most one open workflow of a kind.
+- A workflow with no site ID is a workflow of the server, as the email link of a control admin (`utils/emaillink`).
+  Its identity ID is then the ID of the control admin.
 - `AddWorkflowEvent` keeps an event until a step reads it. A workflow has at most 100 events that are not read.
 - `AddWorkflowEventOrStart` gives the open workflow an event. If the thing has no open workflow, it first starts
   one. It is one transaction, so a workflow does not start without its event.

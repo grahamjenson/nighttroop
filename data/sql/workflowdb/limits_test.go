@@ -84,7 +84,7 @@ func TestWorkflowEffectTakesWhatAnEventDoes(t *testing.T) {
 	require.NoError(t, q.CreateWorkflowEvent(ctx, workflowdb.CreateWorkflowEventParams{WorkflowID: "parent", Event: "sent", PayloadJson: json(16384)}))
 }
 
-// The schema takes a workflow with no site, for a workflow of the server (data/db.StartWorkflow refuses one for now).
+// The schema takes a workflow with no site, for a workflow of the server, as a control admin's email link.
 // What deletes a site's workflows, or reads them, does not find it, and it is the one open workflow of its kind.
 func TestWorkflowOfTheServerNotOfASite(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)

@@ -13,22 +13,26 @@ import (
 	"nighttroop.t1d.nz/utils/workflow/examples"
 )
 
-// The schema takes a workflow with no site, but none is started: a start with no site ID is refused before the DB is
-// written, by a start or by an event that starts one
-func TestWorkflowStartNeedsASite(t *testing.T) {
+// A workflow with no site is a workflow of the server, as a control admin's link: a thing of the server has one
+// open workflow of a kind, as a thing of a site does
+func TestWorkflowOfTheServerStartsWithNoSite(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)
 	ctx, w := t.Context(), controlDB.Workflows
 	m, err := examples.AlarmMachine()
 	require.NoError(t, err)
 
+	id, err := db.StartWorkflow(ctx, w, m, db.WorkflowOf{IdentityID: 1}, examples.Alarm{Below: 70}, 0)
+	require.NoError(t, err)
 	_, err = db.StartWorkflow(ctx, w, m, db.WorkflowOf{IdentityID: 1}, examples.Alarm{Below: 70}, 0)
-	require.ErrorContains(t, err, "site ID cannot be empty")
-	_, err = db.AddWorkflowEventOrStart(ctx, w, m, db.WorkflowOf{IdentityID: 1}, examples.Alarm{Below: 70}, "reading", nil, 0)
-	require.ErrorContains(t, err, "site ID cannot be empty")
+	require.ErrorIs(t, err, db.ErrWorkflowOpen)
+	again, err := db.AddWorkflowEventOrStart(ctx, w, m, db.WorkflowOf{IdentityID: 1}, examples.Alarm{Below: 70}, "reading", nil, 0)
+	require.NoError(t, err)
+	require.Equal(t, id, again)
 
 	open, err := w.Queries.OpenWorkflows(ctx, workflowdb.OpenWorkflowsParams{Kind: m.Definition.Name, Limit: 10})
 	require.NoError(t, err)
-	require.Empty(t, open)
+	require.Len(t, open, 1)
+	require.Empty(t, open[0].SiteID)
 }
 
 // A workflow's ID is its kind, "_" and 8 random letters and digits, which fits the ID column for the longest name a
