@@ -14,6 +14,7 @@ import (
 	"nighttroop.t1d.nz/server/controlapi/controlcollections"
 	"nighttroop.t1d.nz/utils/apiutils"
 	"nighttroop.t1d.nz/utils/config"
+	"nighttroop.t1d.nz/utils/emaillink"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/i18n"
 	"nighttroop.t1d.nz/utils/mail"
@@ -21,8 +22,11 @@ import (
 )
 
 // A control admin may give an email of their own on their Account page. It is theirs once they open the link sent to
-// it, which works for a day. Each admin is sent one an hour, by their ID.
-var accountEmailLinks = mail.NewLinks(24*time.Hour, time.Hour)
+// it, which works for a day. Each admin is sent one an hour, by their ID. The link is the admin's email link workflow
+// (utils/emaillink), so it works after the server starts again.
+func accountEmailOf(id int64) db.WorkflowOf {
+	return db.WorkflowOf{IdentityID: id, Subject: emaillink.ControlEmail}
+}
 
 // accountEmail is the admin's email as their Account page shows it, or nil when the page has no email card, as the
 // server sends no email
@@ -46,7 +50,6 @@ func accountEmail(cfg *config.ServerConfig, identity *controldb.ControlIdentity)
 func POSTAccountEmail(controlDB *db.ControlDB, cfg *config.ServerConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		identity, acceptType := httputils.GetControlContext(r.Context()).IdentityModel, httputils.GetAcceptType(r)
-		owner := strconv.FormatInt(identity.ID, 10)
 		form, herr := apiutils.ExtractModelFromRequest[struct {
 			Email string `json:"email"`
 		}](httputils.GetContentType(r), r)
@@ -66,36 +69,35 @@ func POSTAccountEmail(controlDB *db.ControlDB, cfg *config.ServerConfig) http.Ha
 			herr.Write(acceptType, w)
 			return
 		}
-		// The hour is taken before the email is kept and sent, so requests at once keep and send one email
-		wait, notSent := accountEmailLinks.Claim(owner)
+		// The link is started before the email is kept and sent, so requests at once keep and send one email
+		of := accountEmailOf(identity.ID)
+		emailEnc, err := cfg.Security.EncryptFor(security.PurposeControlEmail, "", email)
+		var id string
+		var wait time.Duration
+		if err == nil {
+			id, wait, err = controlDB.StartEmailLink(r.Context(), of, emaillink.New(emailEnc, 24*time.Hour, time.Hour, false))
+		}
 		if wait > 0 {
 			apiutils.ErrRateLimitExceeded(int(wait.Seconds())+1).Write(acceptType, w)
 			return
 		}
-
-		key := mail.Key()
-		emailEnc, err := cfg.Security.EncryptFor(security.PurposeControlEmail, "", email)
 		if err == nil {
-			err = controlDB.Queries.UpdateControlIdentityEmail(r.Context(), controldb.UpdateControlIdentityEmailParams{ID: identity.ID, EmailEnc: &emailEnc})
+			if err = controlDB.Queries.UpdateControlIdentityEmail(r.Context(), controldb.UpdateControlIdentityEmailParams{ID: identity.ID, EmailEnc: &emailEnc}); err != nil {
+				_ = controlDB.EmailLinkEvent(r.Context(), of, "replaced")
+			}
 		}
 		if err != nil {
-			notSent()
 			slog.ErrorContext(r.Context(), "cannot keep a control admin's email", "error", err)
 			apiutils.ErrInternalServerError.Write(acceptType, w)
 			return
 		}
-		link := controlOrigin(cfg) + "/account/email/verify?id=" + owner + "&key=" + key
 		// A client that goes away does not stop its email, so it cannot drop requests to send emails that do not count
-		err = mail.New(cfg.ResendAPIKey, cfg.ResendFrom, cfg.ResendAPIURL).Send(context.WithoutCancel(r.Context()), email, i18n.T(r.Context(), "control.account.email.verify_subject"),
-			i18n.T(r.Context(), "control.account.email.verify_text", i18n.Data{"Name": identity.Name, "Control": controlOrigin(cfg), "Link": link}))
-		if err != nil {
+		if err := controlDB.WorkflowRunner.RunWorkflow(context.WithoutCancel(r.Context()), id, time.Now().UnixMilli()); err != nil {
 			// The address is not logged. The email stays, not verified, and the link can be sent again at once.
-			notSent()
 			slog.ErrorContext(r.Context(), "cannot send a control admin's verification email", "error", err)
 			apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.site.email_not_sent")).Write(acceptType, w)
 			return
 		}
-		accountEmailLinks.Sent(owner, key, emailEnc)
 		shown := &site_settings_templ.SiteEmail{Email: email, Control: true}
 		controlcollections.WriteResponse(w, r, acceptType, http.StatusOK, shown, site_settings_templ.EmailSaved(shown))
 	}
@@ -114,7 +116,9 @@ func DELETEAccountEmail(controlDB *db.ControlDB, cfg *config.ServerConfig) http.
 			apiutils.ErrInternalServerError.Write(acceptType, w)
 			return
 		}
-		accountEmailLinks.Forget(strconv.FormatInt(identity.ID, 10))
+		if err := controlDB.EmailLinkEvent(r.Context(), accountEmailOf(identity.ID), "removed"); err != nil {
+			slog.ErrorContext(r.Context(), "cannot end the link of a control admin's removed email", "error", err)
+		}
 		shown := &site_settings_templ.SiteEmail{Control: true}
 		controlcollections.WriteResponse(w, r, acceptType, http.StatusOK, shown, site_settings_templ.EmailRemoved(shown))
 	}
@@ -125,10 +129,14 @@ func DELETEAccountEmail(controlDB *db.ControlDB, cfg *config.ServerConfig) http.
 func GETVerifyAccountEmail(controlDB *db.ControlDB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
-		emailEnc, valid := accountEmailLinks.Take(strconv.FormatInt(id, 10), r.URL.Query().Get("key"))
+		var admin *controldb.ControlIdentity
+		if err == nil {
+			admin, err = controlDB.Queries.GetControlIdentityByID(r.Context(), controldb.GetControlIdentityByIDParams{ID: id})
+		}
+		valid := err == nil && controlDB.TakeEmailLink(r.Context(), accountEmailOf(id), r.URL.Query().Get("key"), admin.EmailEnc)
 		var verified int64
-		if err == nil && valid {
-			verified, err = controlDB.Queries.VerifyControlIdentityEmail(r.Context(), controldb.VerifyControlIdentityEmailParams{ID: id, EmailEnc: &emailEnc})
+		if valid {
+			verified, err = controlDB.Queries.VerifyControlIdentityEmail(r.Context(), controldb.VerifyControlIdentityEmailParams{ID: id, EmailEnc: admin.EmailEnc})
 		}
 		if err != nil || !valid || verified != 1 {
 			http.Error(w, i18n.T(r.Context(), "errors.control.email_link"), http.StatusBadRequest)

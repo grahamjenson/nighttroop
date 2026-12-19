@@ -217,7 +217,10 @@ Keep this file up to date. A PR that adds, changes or removes a feature must cha
   - The email is sent after the answer. The response time does not show if it was sent.
   - Each admin is sent one link each hour. Requests count against the sign in rate limits: of their IP, and of the
     email typed, in any case. Requests for one email do not stop the requests for another.
-  - If the email cannot be sent, the admin can ask again at once, not after an hour.
+  - If the email cannot be sent, the server tries again after 10 seconds, 1 minute and 5 minutes.
+  - If a try did not send the email, the admin can ask again at once, not after an hour. The server then sends only
+    the new link.
+  - If the server restarts before the email is sent, the server sends it after the restart.
 - The link opens a page with **Get a new password**. Opening the link changes nothing, as mail scanners open links.
 - **Get a new password** gives the admin a new random password, shown once, and says to sign in again.
   - It works one time, for 1 hour, and only while the email is still the verified one it was sent to.
@@ -4328,7 +4331,10 @@ device statuses harder:
     start.
 - The link verifies the email it was sent to, and opens My Account, which shows **Verified**.
   - It needs no sign in. It works one time, for 24 hours.
-  - If the server restarts, a link sent before no longer works. Send a new one.
+  - The link is an email link workflow ([docs/workflows.md](docs/workflows.md#email_link)). If the server restarts,
+    a link sent before still works.
+  - The workflow DB keeps no email address and no key of a link.
+  - If a new primary generation of keys is promoted, a link sent before no longer works. Send a new one.
   - A link with another key, a used link, or the link of an email that was changed since is refused (400).
 - **Remove**, after a confirmation, removes the email.
 - The email is not in logs, events or errors. A not verified email is never written to again.
