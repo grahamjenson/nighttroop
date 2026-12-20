@@ -4208,7 +4208,9 @@ device statuses harder:
 - Same status and message as a wrong password or secret, and a password check all the same:
   - A site or control sign in with a name that does not exist.
   - A Nightscout token whose name or role has no identity, or that is for an admin or an identity with TOTP.
-- If a device sends a refused Nightscout token again in 5 minutes, the server refuses it with no second password check.
+- If a device sends a Nightscout token again in 1 hour, the server uses the result of the first password check.
+  - A refused token is refused, and a correct token is accepted, with no second password check.
+  - If the identity gets new credentials, the server checks its new token again.
 - Site sign in inputs: no placeholders. Marked not valid only after a failed attempt, until the next.
 - Devices use their Nightscout token as a token, as an API secret, or for a JWT.
 - A JWT is valid from the moment the server gives it. This includes the JWT of a device that was made or reset in the same millisecond.
