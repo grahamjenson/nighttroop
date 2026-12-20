@@ -146,14 +146,11 @@ func formHandlers(p Props) templ.Attributes {
 	return handlers
 }
 
-// SubmitButton submits the form, from outside it, as in a modal's actions. A form with a Delete question has a Delete
-// button first, at the far side of the actions from Save and Close, as a row's delete button is out of view on a phone.
+// SubmitButton submits the form, from outside it, as in a modal's actions. A form with a Delete question has a
+// DeleteButton first.
 templ SubmitButton(p Props) {
 	if p.Delete != "" {
-		@button.Button(button.Props{ID: p.ID + "--delete", Variant: button.VariantOutline, Class: "mr-auto border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700", Attributes: deleteAttributes(p)}) {
-			@icon.Trash2()
-			{ i18n.T(ctx, "common.table.delete") }
-		}
+		@DeleteButton(p.ID+"--delete", p.Path, p.Delete, strings.TrimPrefix(p.Target, "#"))
 	}
 	@button.Button(button.Props{ID: p.ID + "--submit", Type: button.TypeSubmit, Attributes: templ.Attributes{"form": p.ID}}) {
 		@icon.Save()
@@ -161,10 +158,20 @@ templ SubmitButton(p Props) {
 	}
 }
 
-// deleteAttributes delete the record once confirmed, then remove its row, whose ID Target has, and close its details
-func deleteAttributes(p Props) templ.Attributes {
-	attributes := table.DeleteAttributes(p.Path, p.Delete, "document.getElementById(this.dataset.row)?.remove(); document.getElementById('modal-container').innerHTML = ''")
-	attributes["data-row"] = strings.TrimPrefix(p.Target, "#")
+// DeleteButton deletes the record at path once confirm is answered, then removes its row, by its ID, and closes its
+// details. It is first in a modal's actions, at the far side from Save and Close, as a row's delete button is out of
+// view on a phone.
+templ DeleteButton(id, path, confirm, row string) {
+	@button.Button(button.Props{ID: id, Variant: button.VariantOutline, Class: "mr-auto border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700", Attributes: deleteAttributes(path, confirm, row)}) {
+		@icon.Trash2()
+		{ i18n.T(ctx, "common.table.delete") }
+	}
+}
+
+// deleteAttributes delete the record once confirmed, then remove its row and close its details
+func deleteAttributes(path, confirm, row string) templ.Attributes {
+	attributes := table.DeleteAttributes(path, confirm, "document.getElementById(this.dataset.row)?.remove(); document.getElementById('modal-container').innerHTML = ''")
+	attributes["data-row"] = row
 	return attributes
 }
 

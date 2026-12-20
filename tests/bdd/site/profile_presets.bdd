@@ -52,10 +52,17 @@ GOTO /presets/profiles
 ASSERT_STATUS 200
 ASSERT_TEXT_VISIBLE Everyday
 
-// Deleting asks first (the test accepts), then removes the row without opening its details
-CLICK #profilePresetsTable tbody tr >> nth=0 >> button[title=Delete]
+// Its details delete it, as the row's delete button is out of view on a phone: Delete is at their foot, across from
+// Rename and Close, and asks first (the test accepts). It closes the details and removes the row.
+CLICK #profilePresetsTable tbody tr >> nth=0
+ASSERT_VISIBLE #presets--profiles--details div:has(> #presets--profiles--details--close) > #presets--profiles--details--delete
+ASSERT_TEXT_EQUALS #presets--profiles--details--delete Delete
+CLICK_ASKS #presets--profiles--details--delete
+ASSERT_TEXT_EQUALS #confirm--message Delete this profile?
+CLICK #confirm--ok
 ASSERT_TEXT_VISIBLE Profile Deleted
 ASSERT_NOT_VISIBLE #presets--profiles--details
+ASSERT_NOT_VISIBLE #profilePresetsTable tbody tr >> text=Everyday
 
 // The deleted profile stays gone after a reload
 GOTO /presets/profiles
