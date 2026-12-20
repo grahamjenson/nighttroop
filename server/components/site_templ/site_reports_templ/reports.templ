@@ -258,16 +258,10 @@ templ SummariesReport(first time.Time, summaries map[string][]*sitemodels.SiteSu
 						}
 					}
 					@table.Body() {
-						if len(summaries[kind.Period]) == 0 {
-							<tr>
-								<td colspan="7" class="whitespace-normal p-4 text-gray-500">
-									if next != "" {
-										{ i18n.T(ctx, "site.reports.summaries.none_in", i18n.Data{"Period": kind.Period, "In": emptyIn(kind.Period, first)}) }
-									} else {
-										{ i18n.T(ctx, "site.reports.summaries.none_yet", i18n.Data{"Period": kind.Period}) }
-									}
-								</td>
-							</tr>
+						if len(summaries[kind.Period]) == 0 && next != "" {
+							@table.Empty("", 7, i18n.T(ctx, "site.reports.summaries.none_in", i18n.Data{"Period": kind.Period, "In": emptyIn(kind.Period, first)}))
+						} else if len(summaries[kind.Period]) == 0 {
+							@table.Empty("", 7, i18n.T(ctx, "site.reports.summaries.none_yet", i18n.Data{"Period": kind.Period}))
 						}
 						for _, p := range summaries[kind.Period] {
 							@table.Row() {

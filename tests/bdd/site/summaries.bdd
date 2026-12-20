@@ -17,7 +17,7 @@ ASSERT_DRAWN #site--summaries--next[disabled]
 CLICK #site--summaries--previous
 ASSERT_STATUS 200
 ASSERT_NEW_URL
-ASSERT_VISIBLE #site--summaries--day >> text=/^No days kept in \w+ \d{4}\.$/
+ASSERT_VISIBLE #site--summaries--day >> text=/No days kept in \w+ \d{4}\.$/
 CLICK #site--summaries--next
 ASSERT_STATUS 200
 ASSERT_NEW_URL

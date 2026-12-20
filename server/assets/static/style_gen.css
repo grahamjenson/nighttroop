@@ -759,6 +759,9 @@
   .w-72 {
     width: calc(var(--spacing) * 72);
   }
+  .w-\[100cqw\] {
+    width: 100cqw;
+  }
   .w-\[calc\(100\%-2rem\)\] {
     width: calc(100% - 2rem);
   }

@@ -1206,6 +1206,8 @@ change them.
   - Hub links and search are icons. The search opens a box across the page.
   - Each hub's tabs are one row above the page that scrolls sideways, with the tab of the page shown in view.
   - No page gets wider.
+  - If a table with no rows is wider than its card, its "no rows" text is in the card. Read it with no scroll
+    sideways.
   - In a window narrower than 360 px, the header shows the logo with no name beside it. Screen readers still read
     the name.
   - In a window 320 px wide, the narrowest phone's, the header and the pages fit, with no scroll sideways. The two

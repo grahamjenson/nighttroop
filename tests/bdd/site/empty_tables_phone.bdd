@@ -1,0 +1,21 @@
+// On a phone a table wider than its card scrolls sideways in it. A table with no rows says so in the part of it that
+// is in the card, so the words are not cut off at its side and are read with no scroll sideways.
+INCLUDE steps/new_site_admin.steps
+WINDOW 390x2000
+
+// The summaries of a new site, a table for each period with no rows
+GOTO /reports/summaries
+ASSERT_STATUS 200
+ASSERT_CONTAINED #site--summaries--month >> text=No months kept yet.
+ASSERT_CONTAINED #site--summaries--day >> text=No days kept yet.
+ASSERT_FITS
+SCREENSHOT summaries_empty_phone
+
+// A list of records, with its hint on how they get there
+GOTO /data/alarm-events
+ASSERT_STATUS 200
+ASSERT_CONTAINED #site--alarm-events--none >> text=No alarm has an event yet.
+GOTO /presets/food
+ASSERT_STATUS 200
+ASSERT_CONTAINED #presets--food--empty >> text=No food presets here.
+SCREENSHOT food_presets_empty_phone
