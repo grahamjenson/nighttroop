@@ -6,7 +6,9 @@ import (
 	"encoding/json/jsontext"
 	"maps"
 	"net/http/httptest"
+	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -164,6 +166,10 @@ func testDocuments(t *testing.T) map[string]nsutils.Document {
 	deleted.deletedAt = new(int64(1_700_000_003_000))
 	return map[string]nsutils.Document{
 		"entry": dayOfEntries()[0],
+		"entry with every field": stored[nightscoutmodels.Entry]{meta: m, unitsLabels: nightscoutUnits, model: model[nightscoutmodels.Entry](t,
+			`{"_id":"x","identifier":"y","type":"mbg","sgv":120,"mbg":121,"direction":"Flat","trend":4,"delta":-1.5,"units":"mg/dL",`+
+				`"filtered":1000,"unfiltered":0,"rssi":-80,"noise":1,"isCalibration":true,"sensorMgdlAtPairing":118,`+
+				`"date":1700000000000,"utcOffset":60,"device":"<b>pump</b>","app":"AAPS","subject":"Tom & \u2028"}`)},
 		"labelled units": stored[nightscoutmodels.Treatment]{meta: m, unitsLabels: map[string]string{"mg/dL": "mg/dl"},
 			model: model[nightscoutmodels.Treatment](t, `{"eventType":"BG Check","glucose":5.5,"units":"mg/dl","glucoseType":"Finger"}`)},
 		"treatment": stored[nightscoutmodels.Treatment]{meta: deleted, model: model[nightscoutmodels.Treatment](t,
@@ -177,6 +183,18 @@ func testDocuments(t *testing.T) map[string]nsutils.Document {
 		"general setting with non-ASCII names": stored[json.RawMessage]{meta: m,
 			model: json.RawMessage("{\"\u00e9\":1,\"\u03a9\":2,\"\u2028\":\"\u00e9\",\"z\":true}")},
 	}
+}
+
+// An entry's model declares its fields in the order of their JSON names, so that they are written without being sorted
+// (sortFields)
+func TestEntryFieldsAreInOrder(t *testing.T) {
+	names := []string{}
+	for field := range reflect.TypeFor[nightscoutmodels.Entry]().Fields() {
+		if name, _, _ := strings.Cut(field.Tag.Get("json"), ","); name != "-" {
+			names = append(names, name)
+		}
+	}
+	require.True(t, slices.IsSorted(names), "%v", names)
 }
 
 // A search's response is its documents' JSON as an encoder writes them: an array on API v1, and its result on API v3,

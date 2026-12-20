@@ -24,34 +24,29 @@ import (
 ////
 
 type Entry struct {
+	// The fields are declared in the order of their JSON names, which is the order the API writes them in (AppendJSON)
+	App        *types.ShortString      `json:"app,omitempty"`    // App used for the activity
+	Delta      *types.FlexibleFloat64  `json:"delta,omitempty"`  // mg/dL since the reading before, as sent
+	Device     *types.ShortString      `json:"device,omitempty"` // Device used for the activity
+	Direction  *string                 `json:"direction,omitempty"`
+	Filtered   *types.FlexibleFloat64  `json:"filtered,omitempty"`
 	Identifier *types.IdentifierString `json:"identifier,omitempty"`
-	Type       *EntryType              `json:"type,omitempty"`
-
-	SGV       *types.FlexibleFloat64 `json:"sgv,omitempty"`
-	MBG       *types.FlexibleFloat64 `json:"mbg,omitempty"`
-	Direction *string                `json:"direction,omitempty"`
-	Trend     *types.FlexibleFloat64 `json:"trend,omitempty"`
-	Delta     *types.FlexibleFloat64 `json:"delta,omitempty"` // mg/dL since the reading before, as sent
-	Units     *consts.Units          `json:"units,omitempty"`
-
-	Filtered   *types.FlexibleFloat64 `json:"filtered,omitempty"`
-	Unfiltered *types.FlexibleFloat64 `json:"unfiltered,omitempty"`
-	RSSI       *types.FlexibleFloat64 `json:"rssi,omitempty"`
-	Noise      *types.FlexibleFloat64 `json:"noise,omitempty"`
-
 	// AAPS's calibration is an mbg with isCalibration, and the sensor's reading then in mg/dL
 	IsCalibration       *bool                  `json:"isCalibration,omitempty"`
+	MBG                 *types.FlexibleFloat64 `json:"mbg,omitempty"`
+	Noise               *types.FlexibleFloat64 `json:"noise,omitempty"`
+	RSSI                *types.FlexibleFloat64 `json:"rssi,omitempty"`
 	SensorMgdlAtPairing *types.FlexibleFloat64 `json:"sensorMgdlAtPairing,omitempty"`
+	SGV                 *types.FlexibleFloat64 `json:"sgv,omitempty"`
+	Subject             *types.ShortString     `json:"subject,omitempty"` // Subject of the activity
+	Trend               *types.FlexibleFloat64 `json:"trend,omitempty"`
+	Type                *EntryType             `json:"type,omitempty"`
+	Unfiltered          *types.FlexibleFloat64 `json:"unfiltered,omitempty"`
+	Units               *consts.Units          `json:"units,omitempty"`
+	UtcOffsetMinutes    *types.FlexibleInt64   `json:"utcOffset,omitempty"`
 
 	// Date is when it was, read from and written as its TimeAliases
-	Date             *types.DateInt       `json:"-"`
-	UtcOffsetMinutes *types.FlexibleInt64 `json:"utcOffset,omitempty"`
-
-	// Default String Fields
-	Device  *types.ShortString `json:"device,omitempty"`  // Device used for the activity
-	App     *types.ShortString `json:"app,omitempty"`     // App used for the activity
-	Subject *types.ShortString `json:"subject,omitempty"` // Subject of the activity
-
+	Date *types.DateInt `json:"-"`
 	// Non-JSON values to make mapping easier
 	Mgdl *types.FlexibleFloat64 `json:"-"`
 }

@@ -91,56 +91,56 @@ func DBModelToDeviceStatus(source *sitedb.DeviceReport, context *httputils.SiteC
 func DBModelToEntry(source *sitedb.GlucoseReading, context *httputils.SiteContext) Entry {
 	var nightscoutmodelsEntry Entry
 	if source != nil {
-		pTypesIdentifierString := types.IdentifierString((*source).ID)
-		nightscoutmodelsEntry.Identifier = &pTypesIdentifierString
-		pNightscoutmodelsEntryType := EntryType((*source).ReadingType)
-		nightscoutmodelsEntry.Type = &pNightscoutmodelsEntryType
-		nightscoutmodelsEntry.SGV = SGVGlucoseReadingTypeToValue(source, context)
-		nightscoutmodelsEntry.MBG = MBGGlucoseReadingTypeToValue(source, context)
-		nightscoutmodelsEntry.Direction = TrendDirection((*source).Trend)
-		nightscoutmodelsEntry.Trend = EntryTrend((*source).Trend)
+		if (*source).CreatedByAppName != nil {
+			typesShortString := types.ShortString(*(*source).CreatedByAppName)
+			nightscoutmodelsEntry.App = &typesShortString
+		}
 		if (*source).Delta != nil {
 			typesFlexibleFloat64 := types.FlexibleFloat64(*(*source).Delta)
 			nightscoutmodelsEntry.Delta = &typesFlexibleFloat64
 		}
-		nightscoutmodelsEntry.Units = UnitsToValue((*source).Mgdl, context)
+		if (*source).CreatedByDeviceName != nil {
+			typesShortString2 := types.ShortString(*(*source).CreatedByDeviceName)
+			nightscoutmodelsEntry.Device = &typesShortString2
+		}
+		nightscoutmodelsEntry.Direction = TrendDirection((*source).Trend)
 		if (*source).Filtered != nil {
 			typesFlexibleFloat642 := types.FlexibleFloat64(*(*source).Filtered)
 			nightscoutmodelsEntry.Filtered = &typesFlexibleFloat642
 		}
-		if (*source).Unfiltered != nil {
-			typesFlexibleFloat643 := types.FlexibleFloat64(*(*source).Unfiltered)
-			nightscoutmodelsEntry.Unfiltered = &typesFlexibleFloat643
-		}
-		if (*source).Rssi != nil {
-			typesFlexibleFloat644 := types.FlexibleFloat64(*(*source).Rssi)
-			nightscoutmodelsEntry.RSSI = &typesFlexibleFloat644
-		}
-		nightscoutmodelsEntry.Noise = WholeNoise((*source).Noise)
+		pTypesIdentifierString := types.IdentifierString((*source).ID)
+		nightscoutmodelsEntry.Identifier = &pTypesIdentifierString
 		if (*source).IsCalibration != nil {
 			xbool := *(*source).IsCalibration
 			nightscoutmodelsEntry.IsCalibration = &xbool
 		}
-		if (*source).SensorMgdlAtPairing != nil {
-			typesFlexibleFloat645 := types.FlexibleFloat64(*(*source).SensorMgdlAtPairing)
-			nightscoutmodelsEntry.SensorMgdlAtPairing = &typesFlexibleFloat645
+		nightscoutmodelsEntry.MBG = MBGGlucoseReadingTypeToValue(source, context)
+		nightscoutmodelsEntry.Noise = WholeNoise((*source).Noise)
+		if (*source).Rssi != nil {
+			typesFlexibleFloat643 := types.FlexibleFloat64(*(*source).Rssi)
+			nightscoutmodelsEntry.RSSI = &typesFlexibleFloat643
 		}
-		pTypesDateInt := types.DateInt((*source).OccurredAt)
-		nightscoutmodelsEntry.Date = &pTypesDateInt
+		if (*source).SensorMgdlAtPairing != nil {
+			typesFlexibleFloat644 := types.FlexibleFloat64(*(*source).SensorMgdlAtPairing)
+			nightscoutmodelsEntry.SensorMgdlAtPairing = &typesFlexibleFloat644
+		}
+		nightscoutmodelsEntry.SGV = SGVGlucoseReadingTypeToValue(source, context)
+		pTypesShortString := types.ShortString((*source).CreatedByIdentityName)
+		nightscoutmodelsEntry.Subject = &pTypesShortString
+		nightscoutmodelsEntry.Trend = EntryTrend((*source).Trend)
+		pNightscoutmodelsEntryType := EntryType((*source).ReadingType)
+		nightscoutmodelsEntry.Type = &pNightscoutmodelsEntryType
+		if (*source).Unfiltered != nil {
+			typesFlexibleFloat645 := types.FlexibleFloat64(*(*source).Unfiltered)
+			nightscoutmodelsEntry.Unfiltered = &typesFlexibleFloat645
+		}
+		nightscoutmodelsEntry.Units = UnitsToValue((*source).Mgdl, context)
 		if (*source).UtcOffsetMinutes != nil {
 			typesFlexibleInt64 := types.FlexibleInt64(*(*source).UtcOffsetMinutes)
 			nightscoutmodelsEntry.UtcOffsetMinutes = &typesFlexibleInt64
 		}
-		if (*source).CreatedByDeviceName != nil {
-			typesShortString := types.ShortString(*(*source).CreatedByDeviceName)
-			nightscoutmodelsEntry.Device = &typesShortString
-		}
-		if (*source).CreatedByAppName != nil {
-			typesShortString2 := types.ShortString(*(*source).CreatedByAppName)
-			nightscoutmodelsEntry.App = &typesShortString2
-		}
-		pTypesShortString := types.ShortString((*source).CreatedByIdentityName)
-		nightscoutmodelsEntry.Subject = &pTypesShortString
+		pTypesDateInt := types.DateInt((*source).OccurredAt)
+		nightscoutmodelsEntry.Date = &pTypesDateInt
 		pTypesFlexibleFloat64 := types.FlexibleFloat64((*source).Mgdl)
 		nightscoutmodelsEntry.Mgdl = &pTypesFlexibleFloat64
 	}
