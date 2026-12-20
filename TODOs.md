@@ -36,9 +36,10 @@
     1. P3: Measure what xDrip+, AAPS, Loop and Trio do with a 503 and its `Retry-After` on a phone: none is known to
        read the header, so each sends again at its next upload, which can be 5 minutes later
     1. P4: A Nightscout search of a day of entries (288) spends nearly half its time reading the rows, as
-       `SearchGlucoseReadings` and `AllGlucoseReadings` read all 25 columns of each, and a fifth encoding each entry
-       as JSON and sorting its fields (`AppendJSON` in `nscollections`): read only the columns the API writes, and
-       write a model's fields in their order
+       `SearchGlucoseReadings` and `AllGlucoseReadings` read all 25 columns of each: read only the columns the API
+       writes, and measure with `BenchmarkSearchDayOfEntries` in `nscollections`
+    1. P5: `AppendJSON` in `nscollections` sorts the fields of every model but `Entry`, which declares them in the order
+       of their JSON names (`sortFields`): if a search of treatments or device statuses is slow, declare theirs so too
     1. P4: A small Nightscout request (`/api/v1/entries.json?count=1`) spends about a fifth of its CPU reading its
        site's row from the control DB (`ControlDB.GetSite` in `serveSite`), and as much again on its request log:
        decide whether a site's row can be kept in memory for a few seconds

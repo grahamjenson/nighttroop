@@ -126,6 +126,7 @@ func (s stored[NS]) AppendJSON(dst []byte, v3 bool, only []string) []byte {
 		}
 	}
 	decoders.Put(decoder)
+	fromModel := len(fields)
 	for _, f := range server {
 		add(f.name, f.value)
 	}
@@ -133,7 +134,7 @@ func (s stored[NS]) AppendJSON(dst []byte, v3 bool, only []string) []byte {
 	ascii := !slices.ContainsFunc(fields, func(f field) bool {
 		return strings.ContainsFunc(f.name, func(r rune) bool { return r >= utf8.RuneSelf })
 	})
-	slices.SortFunc(fields, func(a, b field) int { return strings.Compare(a.name, b.name) })
+	sortFields(fields, fromModel)
 	out := append(slices.Grow(dst, len(raw)+256), '{')
 	for i, f := range fields {
 		if i > 0 {
@@ -215,6 +216,24 @@ func canonicalEnd(data []byte) int {
 		}
 	}
 	return -1
+}
+
+// sortFields sorts the fields by name. The model's, the first fromModel of them, are already sorted when its struct
+// declares them in that order, as Entry does: then each of the server's is only put in its place among them.
+func sortFields(fields []field, fromModel int) {
+	for i := 1; i < fromModel; i++ {
+		if fields[i-1].name >= fields[i].name {
+			slices.SortFunc(fields, func(a, b field) int { return strings.Compare(a.name, b.name) })
+			return
+		}
+	}
+	for i := fromModel; i < len(fields); i++ {
+		f, at := fields[i], i
+		for ; at > 0 && fields[at-1].name > f.name; at-- {
+			fields[at] = fields[at-1]
+		}
+		fields[at] = f
+	}
 }
 
 // canonicalScalar is whether a literal or a number is as Canonicalize writes it
