@@ -194,12 +194,13 @@ func TestReplicaMoveThatStops(t *testing.T) {
 	s.run("firstsit", "2027A")
 	first := s.files(0)
 
-	// S3 takes no object, so the first snapshot does not arrive: the replication does not start
+	// S3 takes no object, so the first snapshot does not arrive: the replication does not start. It refuses with 403,
+	// which the S3 client does not retry, so the test does not wait out the retries of a 500.
 	working, err := url.Parse(s.cfg.S3URL)
 	require.NoError(t, err)
 	noPuts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPut {
-			http.Error(w, "<Error><Code>InternalError</Code></Error>", http.StatusInternalServerError)
+			http.Error(w, "<Error><Code>AccessDenied</Code></Error>", http.StatusForbidden)
 			return
 		}
 		httputil.NewSingleHostReverseProxy(working).ServeHTTP(w, r)
