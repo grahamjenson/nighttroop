@@ -43,11 +43,11 @@ func (db *ControlDB) addSiteWorkflow() error {
 		"disable": db.siteEffect(func(ctx context.Context, id string) (int64, error) {
 			res, err := db.Queries.DisableSite(ctx, controldb.DisableSiteParams{ID: id})
 			return rowsOf(res, err)
-		}, "disabled"),
+		}, "disable"),
 		"enable": db.siteEffect(func(ctx context.Context, id string) (int64, error) {
 			res, err := db.Queries.EnableSite(ctx, controldb.EnableSiteParams{ID: id})
 			return rowsOf(res, err)
-		}, "live"),
+		}, "enable"),
 		"archive": db.siteEffect(func(ctx context.Context, id string) (int64, error) {
 			upload := db.SiteEffects.Upload
 			if upload == nil && db.ServerConfig.Status.S3Working {
@@ -56,14 +56,14 @@ func (db *ControlDB) addSiteWorkflow() error {
 				return 0, fmt.Errorf("site %s cannot be archived without S3", id)
 			}
 			return 1, db.ArchiveSite(ctx, id, upload)
-		}, "archived"),
+		}, "archive"),
 		"restore": db.siteEffect(func(ctx context.Context, id string) (int64, error) {
 			download := db.SiteEffects.Download
 			if download == nil && db.ServerConfig.Status.S3Working {
 				download = s3utils.NewS3Client(db.ServerConfig).DownloadFilesFromS3
 			}
 			return 1, db.HydrateSite(ctx, id, download)
-		}, "live"),
+		}, "restore"),
 		"delete": db.siteEffect(func(ctx context.Context, id string) (int64, error) {
 			credentials, err := db.DeleteSites(ctx, []string{id})
 			for _, credential := range credentials {
@@ -72,7 +72,7 @@ func (db *ControlDB) addSiteWorkflow() error {
 				}
 			}
 			return int64(len(credentials)), err
-		}, "deleted"),
+		}, "delete"),
 	})
 	if err != nil {
 		return err
@@ -104,9 +104,10 @@ func (db *ControlDB) logSiteMoves(ctx context.Context, moved WorkflowMoved) {
 	}
 }
 
-// siteEffect is an effect that does nothing to a site whose row is already in the state it makes, as an effect sent
-// again after a stop, and is an error if it moved no row
-func (db *ControlDB) siteEffect(do func(ctx context.Context, id string) (int64, error), makes string) SendEffect {
+// siteEffect is the effect of a move of sitelife.States: it does nothing to a site whose row is already in the state
+// the move makes, as an effect sent again after a stop, and is an error if it moved no row
+func (db *ControlDB) siteEffect(do func(ctx context.Context, id string) (int64, error), move string) SendEffect {
+	makes := sitelife.States.Moves[move].To
 	return func(ctx context.Context, e WorkflowEffect) (any, error) {
 		row, err := db.Queries.GetSiteInAnyState(ctx, controldb.GetSiteInAnyStateParams{ID: e.Of.SiteID})
 		if err != nil {
@@ -134,12 +135,16 @@ func rowsOf(res interface{ RowsAffected() (int64, error) }, err error) (int64, e
 // and runs it, so its effects are done when it returns. It is the effect's error, or ErrSiteNotMoved if the site's
 // state has no such change, or another change of the site is not done.
 func (db *ControlDB) MoveSite(ctx context.Context, siteID, event, by string) error {
-	if _, ok := db.siteMachine.Definition.States[db.siteMachine.Definition.Start].On[event]; !ok {
+	// The workflow's start moves by each event to the state that makes the move of that name
+	move, ok := db.siteMachine.Definition.States[db.siteMachine.Definition.Start].On[event]
+	if !ok {
 		return fmt.Errorf("site: no change %q", event)
 	}
 	row, err := db.Queries.GetSiteInAnyState(ctx, controldb.GetSiteInAnyStateParams{ID: siteID})
 	if err != nil {
 		return err
+	} else if err := sitelife.States.Can(row.State, move); err != nil {
+		return fmt.Errorf("%w: %w", ErrSiteNotMoved, err)
 	}
 	now, id := time.Now().UnixMilli(), ""
 	err = writeWorkflows(ctx, db.Workflows, func(q *workflowdb.Queries) (err error) {

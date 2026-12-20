@@ -1,6 +1,11 @@
 package sitelife_test
 
 import (
+	"maps"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -28,5 +33,44 @@ func TestChange(t *testing.T) {
 				assert.Contains(t, states, state, "%s of a site that is %s", event, state)
 			}
 		}
+	}
+}
+
+// The site's state machine is the one list of its states and moves: the column's CHECK has its states, each change of
+// the site workflow is one of its moves, and each query that moves a site's row from a state to another is one of its
+// moves. A query that changes the state with no state in its WHERE is checked by its move in Go (db.MoveSite).
+func TestTheSitesStatesAreTheStateMachines(t *testing.T) {
+	states := sitelife.States
+	schema, err := os.ReadFile("../../data/sql/controldb/schema_gen.sql")
+	require.NoError(t, err)
+	check := regexp.MustCompile(`state TEXT NOT NULL CHECK \(state IN \(([^)]*)\)\)`).FindSubmatch(schema)
+	require.NotNil(t, check)
+	assert.ElementsMatch(t, slices.Collect(maps.Keys(states.States)), strings.Split(strings.ReplaceAll(string(check[1]), "'", ""), ", "))
+
+	m, err := sitelife.Machine()
+	require.NoError(t, err)
+	for _, move := range m.Definition.States[m.Definition.Start].On {
+		assert.Contains(t, states.Moves, move, "the workflow's change %s is a move", move)
+	}
+
+	queries, err := os.ReadFile("../../data/sql/controldb/queries/sites.sql")
+	require.NoError(t, err)
+	// A comment can have a ";" in it, so only the names of the queries are kept of the comments
+	queries = regexp.MustCompile(`(?m)^\s*--(?: name:)?.*$`).ReplaceAllFunc(queries, func(line []byte) []byte {
+		if strings.Contains(string(line), "-- name:") {
+			return line
+		}
+		return nil
+	})
+	moved := regexp.MustCompile(`(?s)-- name: (\w+)[^;]*?state = '(\w+)'[^;]*?WHERE[^;]*?state = '(\w+)'[^;]*;`)
+	found := moved.FindAllSubmatch(queries, -1)
+	require.Len(t, found, 3, "DisableSite, EnableSite and HydrateSite")
+	for _, query := range found {
+		name, to, from := string(query[1]), string(query[2]), string(query[3])
+		if to == from {
+			continue // a query of a state, not a move
+		}
+		_, err := states.Change(from, to)
+		assert.NoError(t, err, "%s moves a site from %s to %s", name, from, to)
 	}
 }

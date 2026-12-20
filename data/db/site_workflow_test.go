@@ -18,6 +18,7 @@ import (
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/s3utils"
 	"nighttroop.t1d.nz/utils/sitelife"
+	"nighttroop.t1d.nz/utils/statemachine"
 	"nighttroop.t1d.nz/utils/testutils"
 	"nighttroop.t1d.nz/utils/workflow"
 )
@@ -67,6 +68,8 @@ func TestSiteWorkflow(t *testing.T) {
 	assert.Equal(t, "disabled", siteState(t, controlDB, siteID))
 	assert.ErrorIs(t, controlDB.MoveSite(ctx, siteID, "disable", "alice"), db.ErrSiteNotMoved, "a disabled site is not disabled again")
 	assert.ErrorIs(t, controlDB.MoveSite(ctx, siteID, "restore", "alice"), db.ErrSiteNotMoved, "only an archived site is restored")
+	// The state machine refuses them before a workflow starts, so they leave no workflow
+	assert.ErrorIs(t, controlDB.MoveSite(ctx, siteID, "restore", "alice"), statemachine.ErrNotAllowed)
 
 	controlDB.SiteEffects.Upload = func(context.Context, string, s3utils.Retention, []string) error { return errors.New("S3 is down") }
 	assert.ErrorContains(t, controlDB.MoveSite(ctx, siteID, "archive", "alice"), "S3 is down")
@@ -78,15 +81,11 @@ func TestSiteWorkflow(t *testing.T) {
 	require.NoError(t, controlDB.MoveSite(ctx, siteID, "restore", "bob"))
 	assert.Equal(t, "live", siteState(t, controlDB, siteID))
 
-	// Each change is a workflow that ends, and its records say who asked and why
+	// Each change that the state machine allows is a workflow that ends, and its records say who asked and why
 	start := "the start moved to asked, as the workflow started; "
 	assert.ElementsMatch(t, []string{
 		"done ended: " + start + "asked moved to disable, as the event disable; " +
 			`disable moved to done, as the answer to "Is the site live?" is yes: by alice; sent disable (2.0)`,
-		"refused ended: " + start + "asked moved to disable, as the event disable; " +
-			`disable moved to refused, as the answer to "Is the site live?" is no: the site is disabled`,
-		"refused ended: " + start + "asked moved to restore, as the event restore; " +
-			`restore moved to refused, as the answer to "Is the site archived?" is no: the site is disabled`,
 		"failed ended: " + start + "asked moved to archive, as the event archive; " +
 			`archive moved to archiving, as the answer to "Is the site live or disabled?" is yes: by alice; sent archive (2.0); ` +
 			"archiving moved to failed, as the event archive_failed",

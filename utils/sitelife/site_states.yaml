@@ -1,0 +1,39 @@
+name: site
+description: >
+  The states of a site's row (sites.state) and the moves between them. The site workflow (site.yaml) does each move,
+  and its effects write the new state. Each query and page asks this machine if a move is allowed, and what a state
+  is, in place of its own list of states.
+states:
+  live:
+    description: The site is served, and its DB is on this server
+    traits: [served, db_here]
+  disabled:
+    description: A control admin stopped serving the site. Its DB stays on this server
+    traits: [db_here]
+  archived:
+    description: The site's DB is in S3 and in the backup folder, and not open on this server
+    traits: []
+  deleted:
+    description: The site, its identities, its push credentials and its DB files are deleted. No move leaves it
+    traits: []
+moves:
+  disable:
+    description: A control admin stops serving a live site
+    from: [live]
+    to: disabled
+  enable:
+    description: A control admin serves a disabled site again
+    from: [disabled]
+    to: live
+  archive:
+    description: A control admin archives a site, or the site's admin deletes their site, which archives it
+    from: [live, disabled]
+    to: archived
+  restore:
+    description: A control admin restores an archived site from its backup here or from S3
+    from: [archived]
+    to: live
+  delete:
+    description: A site that was never used is deleted
+    from: [live, disabled]
+    to: deleted
