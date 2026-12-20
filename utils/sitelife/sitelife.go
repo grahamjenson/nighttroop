@@ -6,13 +6,20 @@ package sitelife
 import (
 	_ "embed"
 	"encoding/json"
-	"slices"
 
+	"nighttroop.t1d.nz/utils/statemachine"
 	"nighttroop.t1d.nz/utils/workflow"
 )
 
 //go:embed site.yaml
 var yml []byte
+
+//go:embed site_states.yaml
+var statesYML []byte
+
+// States are the states of a site's row and the moves between them (site_states.yaml). Code that changes a site, or
+// asks what its state is, asks States, not a list of states of its own.
+var States = statemachine.MustLoad(statesYML)
 
 // Site is the context of a change of a site: the state of the site's row when the change was asked for, and who
 // asked, and when, in ms, as its log says when the change is done (an archive or a restore)
@@ -25,23 +32,23 @@ type Site struct {
 // Machine is the site workflow with its tasks: each change, from the states of a site that it is made from
 func Machine() (*workflow.Machine[Site], error) {
 	return workflow.Load(yml, workflow.Funcs[Site]{Tasks: map[string]workflow.Task[Site]{
-		"disable": change("disable", "live"),
-		"enable":  change("enable", "disabled"),
-		"archive": change("archive", "live", "disabled"),
-		"restore": change("restore", "archived"),
-		"delete":  change("delete", "live", "disabled"),
+		"disable": change("disable"),
+		"enable":  change("enable"),
+		"archive": change("archive"),
+		"restore": change("restore"),
+		"delete":  change("delete"),
 	}})
 }
 
-// change is a task that sends its effect if the site is in one of the states it is made from, and keeps who asked.
-// Its reason is who asked, or the state that refused it.
-func change(effect string, from ...string) workflow.Task[Site] {
+// change is a task that sends the effect of a move if States allows the move from the site's state, and keeps who
+// asked. Its reason is who asked, or the state that refused it.
+func change(move string) workflow.Task[Site] {
 	return func(s *Site, in workflow.Input) (workflow.Result, error) {
-		if !slices.Contains(from, s.State) {
+		if States.Can(s.State, move) != nil {
 			return workflow.Result{Outcome: "no", Reason: "the site is " + s.State}, nil
 		}
 		s.By, s.Since = who(in), in.At
-		return workflow.Result{Outcome: "yes", Reason: by(in), Sends: []workflow.Send{{Effect: effect}}}, nil
+		return workflow.Result{Outcome: "yes", Reason: by(in), Sends: []workflow.Send{{Effect: move}}}, nil
 	}
 }
 

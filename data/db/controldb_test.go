@@ -23,6 +23,7 @@ import (
 	"nighttroop.t1d.nz/utils"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/s3utils"
+	"nighttroop.t1d.nz/utils/statemachine"
 	"nighttroop.t1d.nz/utils/testutils"
 	"nighttroop.t1d.nz/utils/thin"
 )
@@ -222,7 +223,7 @@ func TestHydrateSiteThatDoesNotOpenIsUnavailable(t *testing.T) {
 	require.FileExists(t, sitedb.GetPath(siteID, &fileCfg))
 
 	// A second restore, as of a request sent two times, is refused, and the DB kept for the fixes stays
-	require.ErrorContains(t, controlDB.HydrateSite(ctx, siteID, nil), "is not archived")
+	require.ErrorIs(t, controlDB.HydrateSite(ctx, siteID, nil), statemachine.ErrNotAllowed)
 	require.FileExists(t, sitedb.GetPath(siteID, &fileCfg))
 	require.Equal(t, "cannot_open", controlDB.UnavailableSites()[siteID])
 }

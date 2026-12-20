@@ -14,8 +14,15 @@ that runs it: the control pages and the job that give its events, and the effect
   did not end in 2 hours, and `refused` when the site's state has no such change. A site has an open workflow only
   while a change is not done, so a change that never ends does not stop the next one for more than 2 hours. The
   effect writes the site's row, so the row has what the change did, as the workflow ended.
-- If the site's state has no such change, or another change of the site is not done, `MoveSite` returns
-  `db.ErrSiteNotMoved`. The workflow writes nothing.
+- The states of a site and the moves between them are a state machine (`utils/statemachine`, `site_states.yaml`),
+  `sitelife.States`. The workflow does a move, and the state machine says if it is allowed. Code that asks about a
+  site's state uses `States`, or `controlmodels.Site.Can` and `DBHere`, not a list of states of its own.
+  - `TestTheSitesStatesAreTheStateMachines` fails if the `sites.state` CHECK, a change of the workflow, or a query
+    of `sites.sql` that moves a site's row from one state to another does not agree with the state machine.
+- If the state machine does not allow the move from the site's state, `MoveSite` returns `db.ErrSiteNotMoved`
+  before a workflow starts, so it leaves no workflow. The task of the workflow asks the state machine again, as the
+  row can change before the workflow runs: then the workflow ends `refused`.
+- If another change of the site is not done, `MoveSite` returns `db.ErrSiteNotMoved`. The workflow writes nothing.
 - The archive and the restore are tried one time, as a person waits for them. If the archive fails, the site stays
   `live` or `disabled`, with its DB here. If the restore fails, the site stays `archived`.
 - The workflow is short, so a change to it can be a new version: a workflow of the old version ends in minutes.

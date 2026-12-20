@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/utils/sitelife"
 )
 
 // Site is what the control API shows of a site: its state and activity, not its settings or data
@@ -47,10 +48,15 @@ func (s *Site) Inactive(days int, now time.Time) bool {
 	return lastWrite <= cutoff || lastSeen <= cutoff
 }
 
+// Can is nil if the site's state allows the move (sitelife.States), else why not
+func (s *Site) Can(move string) error { return sitelife.States.Can(s.State, move) }
+
+// DBHere is whether the site's DB is on this server in its state, as it is while live or disabled
+func (s *Site) DBHere() bool { return sitelife.States.Has(s.State, "db_here") }
+
 // Oversized is whether the site's DB, while it is kept here, is over its size limit, so it can be packaged
 func (s *Site) Oversized() bool {
-	kept := s.State == "live" || s.State == "disabled"
-	return kept && s.EstimatedDbSizeKb != nil && *s.EstimatedDbSizeKb > s.MaxDbSizeKb
+	return s.DBHere() && s.EstimatedDbSizeKb != nil && *s.EstimatedDbSizeKb > s.MaxDbSizeKb
 }
 
 // AbuseLevel is the level of the site's abuse score

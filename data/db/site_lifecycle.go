@@ -18,6 +18,7 @@ import (
 	"nighttroop.t1d.nz/utils/aslog"
 	"nighttroop.t1d.nz/utils/backup"
 	"nighttroop.t1d.nz/utils/s3utils"
+	"nighttroop.t1d.nz/utils/sitelife"
 
 	"nighttroop.t1d.nz/utils/security"
 )
@@ -317,8 +318,8 @@ func (db *ControlDB) HydrateSite(ctx context.Context, subdomain string, download
 	// second restore would write over and then delete
 	if row, err := db.Queries.GetSiteInAnyState(ctx, controldb.GetSiteInAnyStateParams{ID: subdomain}); err != nil {
 		return fmt.Errorf("cannot read site %s: %w", subdomain, err)
-	} else if row.State != "archived" {
-		return fmt.Errorf("site %s is not archived", subdomain)
+	} else if err := sitelife.States.Can(row.State, "restore"); err != nil {
+		return fmt.Errorf("site %s: %w", subdomain, err)
 	}
 	path, backupPath := sitedb.GetPath(subdomain, db.ServerConfig), sitedb.GetBackupPath(subdomain, db.ServerConfig)
 	var hereErr error

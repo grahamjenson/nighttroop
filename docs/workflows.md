@@ -76,16 +76,16 @@ flowchart TD
 | `asked` | `restore`: A control admin restores the site | `restore` | [controlcollections/archived_sites.go:58](../server/controlapi/controlcollections/archived_sites.go#L58) |
 | `asked` | `unused`: The site was never used | `delete` | [backup_sites/job.go:107](../background/backup_sites/job.go#L107) |
 | `asked` | After 1 minute | `refused` | The runner, at the time |
-| `archive` | Task `archive`: no | `refused` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
-| `archive` | Task `archive`: yes | `archiving` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
-| `disable` | Task `disable`: no | `refused` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
-| `disable` | Task `disable`: yes | `done` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
-| `enable` | Task `enable`: no | `refused` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
-| `enable` | Task `enable`: yes | `done` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
-| `restore` | Task `restore`: no | `refused` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
-| `restore` | Task `restore`: yes | `restoring` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
-| `delete` | Task `delete`: no | `refused` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
-| `delete` | Task `delete`: yes | `deleting` | [sitelife/sitelife.go:39](../utils/sitelife/sitelife.go#L39) |
+| `archive` | Task `archive`: no | `refused` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
+| `archive` | Task `archive`: yes | `archiving` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
+| `disable` | Task `disable`: no | `refused` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
+| `disable` | Task `disable`: yes | `done` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
+| `enable` | Task `enable`: no | `refused` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
+| `enable` | Task `enable`: yes | `done` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
+| `restore` | Task `restore`: no | `refused` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
+| `restore` | Task `restore`: yes | `restoring` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
+| `delete` | Task `delete`: no | `refused` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
+| `delete` | Task `delete`: yes | `deleting` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
 | `archiving` | `archive_failed`: The archive failed | `failed` | The runner, after it sends effect `archive` ([db/site_workflow.go:51](../data/db/site_workflow.go#L51)) |
 | `archiving` | `archived`: The archive is done | `done` | The runner, after it sends effect `archive` ([db/site_workflow.go:51](../data/db/site_workflow.go#L51)) |
 | `archiving` | After 2 hours | `failed` | The runner, at the time |

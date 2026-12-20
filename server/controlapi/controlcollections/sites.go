@@ -289,7 +289,7 @@ func (s *SitesCollection) NewEmptyDBHandler(w http.ResponseWriter, r *http.Reque
 // is here. Only admins can.
 func (s *SitesCollection) PackageHandler(w http.ResponseWriter, r *http.Request) {
 	s.siteAction(w, r, control_sites_templ.SitePackaged, func(controlContext *httputils.ControlContext, site *controlmodels.Site) *apiutils.HTTPError {
-		if site.State != "live" && site.State != "disabled" {
+		if !site.DBHere() {
 			return apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.control.package"))
 		}
 		started := time.Now()

@@ -1,0 +1,79 @@
+package statemachine_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"nighttroop.t1d.nz/utils/statemachine"
+)
+
+const door = `name: door
+states:
+  open:
+    traits: [passable]
+  shut: {}
+  locked: {}
+moves:
+  shut:
+    from: [open]
+    to: shut
+  open:
+    from: [shut]
+    to: open
+  lock:
+    from: [shut]
+    to: locked
+  unlock:
+    from: [locked]
+    to: shut
+`
+
+// A machine says which moves are allowed from a state, where they go, which move a change of state is, and what is
+// true of a state. A move it does not allow is ErrNotAllowed, and says why.
+func TestAMachineAllowsOnlyItsMoves(t *testing.T) {
+	m, err := statemachine.Load([]byte(door))
+	require.NoError(t, err)
+	to, err := m.Move("shut", "lock")
+	require.NoError(t, err)
+	assert.Equal(t, "locked", to)
+	assert.NoError(t, m.Can("open", "shut"))
+	assert.Equal(t, []string{"lock", "open"}, m.MovesFrom("shut"))
+	assert.Empty(t, m.MovesFrom("nowhere"))
+
+	err = m.Can("locked", "open")
+	assert.ErrorIs(t, err, statemachine.ErrNotAllowed)
+	assert.EqualError(t, err, "door: open is not allowed from locked")
+	assert.EqualError(t, m.Can("open", "kick"), "door: there is no move kick")
+
+	move, err := m.Change("locked", "shut")
+	require.NoError(t, err)
+	assert.Equal(t, "unlock", move)
+	_, err = m.Change("locked", "open")
+	assert.ErrorIs(t, err, statemachine.ErrNotAllowed)
+	assert.EqualError(t, err, "door: no move from locked to open")
+
+	assert.True(t, m.Has("open", "passable"))
+	assert.False(t, m.Has("shut", "passable"))
+}
+
+// A machine that names a state it does not have, has a state no move is from or to, or has no moves, does not load
+func TestAMachineThatIsNotWholeDoesNotLoad(t *testing.T) {
+	head := "name: m\nstates:\n  a: {}\n  b: {}\nmoves:\n"
+	for _, test := range []struct{ name, yml, err string }{
+		{"no moves", "name: m\nstates:\n  a: {}\n", "needs a name, states and moves"},
+		{"no name", "states:\n  a: {}\nmoves:\n  go:\n    from: [a]\n    to: a\n", "needs a name"},
+		{"a move to a state it does not have", head + "  go:\n    from: [a]\n    to: c\n", `move go names the state "c"`},
+		{"a move from a state it does not have", head + "  go:\n    from: [c]\n    to: b\n", `move go names the state "c"`},
+		{"a move from no state", head + "  go:\n    to: b\n", "move go is from no state"},
+		{"a state in no move", head + "  go:\n    from: [a]\n    to: a\n", "no move is from or to the state b"},
+		{"not YAML", "name: [", "state machine"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := statemachine.Load([]byte(test.yml))
+			assert.ErrorContains(t, err, test.err)
+		})
+	}
+	assert.Panics(t, func() { statemachine.MustLoad([]byte("name: m")) })
+}

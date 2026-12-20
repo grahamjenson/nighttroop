@@ -50,7 +50,7 @@ func (s *ArchivedSitesCollection) UpdateRow(ctx context.Context, controlContext 
 	switch {
 	case model.State != "live":
 		return nil, apiutils.ErrBadBodyWithHint(i18n.NewError("errors.control.hydrate_to_live"))
-	case oldModel.State != "archived":
+	case oldModel.Can("restore") != nil:
 		return nil, apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.control.hydrate_archived_only"))
 	case !config.Status.S3Working && !utils.FileExists(sitedb.GetBackupPath(oldModel.ID, config)):
 		return nil, apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.control.hydrate_needs_s3"))
