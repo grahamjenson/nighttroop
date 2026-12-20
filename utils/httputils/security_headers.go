@@ -12,8 +12,10 @@ import "net/http"
 const ContentSecurityPolicy = "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
 
 // SecurityHeaders sets on every response what keeps a browser from misusing it: nothing sniffs a type it was not sent
-// as, no page frames it, no other origin is sent its URL as the referrer, which would tell it the site's subdomain, and
-// behind HTTPS the host and its subdomains are only reached over HTTPS. A handler can still set its own, stricter ones.
+// as, no page frames it, no other origin is sent its URL as the referrer, which would tell it the site's subdomain, no
+// window of another origin keeps a hold on a page it opened or that opened it, so it cannot count its frames or send it
+// to another URL, and behind HTTPS the host and its subdomains are only reached over HTTPS. A handler can still set its
+// own, stricter ones.
 func SecurityHeaders(https bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -22,6 +24,7 @@ func SecurityHeaders(https bool) func(http.Handler) http.Handler {
 			header.Set("X-Frame-Options", "DENY")
 			header.Set("Content-Security-Policy", ContentSecurityPolicy)
 			header.Set("Referrer-Policy", "same-origin")
+			header.Set("Cross-Origin-Opener-Policy", "same-origin")
 			if https {
 				header.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 			}

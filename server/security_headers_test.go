@@ -9,8 +9,8 @@ import (
 )
 
 // Every response, a site's page, its Nightscout API, Socket.IO and the public and control hosts alike, says not to
-// sniff its type, not to be framed, to have no <base> or plugin content, and not to send its URL to other origins, and
-// behind HTTPS to only be reached over HTTPS. The API docs page keeps its own policy on images as well.
+// sniff its type, not to be framed, to have no <base> or plugin content, not to send its URL to other origins, and not
+// to share its window with another origin's, and behind HTTPS to only be reached over HTTPS. The API docs page keeps its own policy on images as well.
 func TestSecurityHeaders(t *testing.T) {
 	testConfig, controlDB, site := testutils.NewControlDBWithSite(t)
 	siteHost := site.SiteDB.Subdomain + ".localhost"
@@ -43,6 +43,7 @@ func TestSecurityHeaders(t *testing.T) {
 				require.Equal(t, "DENY", header.Get("X-Frame-Options"))
 				require.Equal(t, []string{path.csp}, header.Values("Content-Security-Policy"))
 				require.Equal(t, "same-origin", header.Get("Referrer-Policy"))
+				require.Equal(t, "same-origin", header.Get("Cross-Origin-Opener-Policy"))
 				hsts := ""
 				if protocol == "https" {
 					hsts = "max-age=31536000; includeSubDomains"
