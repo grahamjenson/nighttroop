@@ -2207,6 +2207,9 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
   back to 1 minute. The Connectors page shows the wait and why.
 - If the first sync after a save fails, the connector turns off until it is saved again. If it is saved again before
   its wait ends, it syncs when its wait ends.
+- A connector is removed, off, new (saved on, and no sync worked with its details yet) or synced. Its state machine
+  (`utils/syncing/connector_states.yaml`, [docs/state_machines.md](docs/state_machines.md#connector)) says which
+  sync (new and synced) and backfill, and that a failed sync turns off only a new one.
 - A connector of a site that no one saw in the last day does not sync. Its workflow asks again each 5 minutes.
 - A connector of a site that refuses writes, as it is over its storage, does not sync. Its workflow asks again after
   10 minutes.

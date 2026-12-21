@@ -161,7 +161,8 @@ func saved(c *Sync, in workflow.Input) (workflow.Result, error) {
 // sync asks for the next sync, with what its row keeps after it
 func sync(c *Sync, in workflow.Input) (workflow.Result, error) {
 	c.Syncs++
-	ask := Ask{Sync: c.Syncs, Timed: in.Event == "entry_due", Interval: Interval, Backoff: c.backoff(), TurnOff: !c.Synced}
+	ask := Ask{Sync: c.Syncs, Timed: in.Event == "entry_due", Interval: Interval, Backoff: c.backoff(),
+		TurnOff: Connectors.Has(c.state(), "stops_when_a_sync_fails")}
 	return workflow.Result{Outcome: "asked", Sends: []workflow.Send{{Effect: "sync", Payload: ask}}}, nil
 }
 
@@ -211,7 +212,8 @@ func scheduled(c *Sync, in workflow.Input) (workflow.Result, error) {
 	}
 	c.Interval = c.backoff()
 	c.NextAt = in.At + c.Interval*1000
-	if !c.Synced {
+	// The connector's state machine turns it off when its first sync fails
+	if Connectors.Can(c.state(), "stop") == nil {
 		return workflow.Result{Outcome: "off", Reason: "its first sync failed: " + r.Why}, nil
 	}
 	return workflow.Result{Outcome: "failed", Reason: fmt.Sprintf("it failed, so it syncs again in %ds: %s", c.Interval, r.Why)}, nil

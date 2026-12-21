@@ -9,6 +9,7 @@ Each state machine of the server ([README](../utils/statemachine/README.md)): th
 | [site](#site) | [site_states.yaml](../utils/sitelife/site_states.yaml) | The states of a site's row (sites.state) and the moves between them. |
 | [email](#email) | [email_states.yaml](../utils/emaillink/email_states.yaml) | The states of an owner's email: a site's (sites.email_enc and email_verified_at) or a control admin's (control_identities). |
 | [key_generation](#key_generation) | [generation_states.yaml](../utils/security/generation_states.yaml) | The states of a generation of keys that the server has (KEY_SETS, or one such as KEY_SET_2027A), as the control DB records them (server_settings.key_sets_json, security.KeySets). |
+| [connector](#connector) | [connector_states.yaml](../utils/syncing/connector_states.yaml) | The states of a site's connector, as its row (site_connectors) has them: its details, whether it is on (enabled), and whether a sync worked with its details (first_successful_sync_time). |
 
 ## site
 
@@ -132,3 +133,53 @@ stateDiagram-v2
 | `demote` | A control admin promotes another generation, so this one no longer encrypts or signs | `primary` | `standby` |
 | `disable` | The server stops using the generation. No release disables one yet | `standby` | `disabled` |
 | `promote` | A control admin makes the generation the primary, at once | `standby` | `primary` |
+
+## connector
+
+[utils/syncing/connector_states.yaml](../utils/syncing/connector_states.yaml). The states of a site's connector, as its row (site_connectors) has them: its details, whether it is on (enabled), and whether a sync worked with its details (first_successful_sync_time). Its sync workflow (connector_sync.yaml) syncs it while it syncs. How its syncs go (failing, working) is not a state: a page reads it from its counts.
+
+```mermaid
+stateDiagram-v2
+    state "new (syncs, stops_when_a_sync_fails)" as new
+    off
+    removed
+    state "synced (syncs)" as synced
+    new --> removed: remove
+    off --> removed: remove
+    synced --> removed: remove
+    new --> new: save
+    off --> new: save
+    removed --> new: save
+    synced --> new: save
+    new --> off: stop
+    new --> synced: sync
+    new --> off: turn_off
+    removed --> off: turn_off
+    synced --> off: turn_off
+```
+
+### Traits
+
+| Trait | What it is | States |
+| --- | --- | --- |
+| `stops_when_a_sync_fails` | A failed sync turns the connector off, as no sync worked with its details yet | `new` |
+| `syncs` | The connector syncs from its source, by its sync workflow, and can backfill | `new`, `synced` |
+
+### States
+
+| State | What it is | Traits | Moves from it |
+| --- | --- | --- | --- |
+| `new` | The person saved the connector on, and no sync worked with its details yet | `syncs`, `stops_when_a_sync_fails` | `remove`, `save`, `stop`, `sync`, `turn_off` |
+| `off` | The connector has its details and does not sync. The person turned it off, or its first sync failed | None | `remove`, `save` |
+| `removed` | The site has no connector of the type, or the person removed it, so its details are deleted. A connector that needs no details, as a virtual one, and is off is the same, as neither syncs | None | `save`, `turn_off` |
+| `synced` | A sync worked with the connector's details, so a failed sync does not turn it off | `syncs` | `remove`, `save`, `turn_off` |
+
+### Moves
+
+| Move | What it is | From | To |
+| --- | --- | --- | --- |
+| `remove` | The person removes the connector, and its details are deleted | `off`, `new`, `synced` | `removed` |
+| `save` | The person saves the connector on, with its details, new or not, so its first sync is to come | `removed`, `off`, `new`, `synced` | `new` |
+| `stop` | The first sync with the connector's details fails, so the connector turns itself off | `new` | `off` |
+| `sync` | The first sync with the connector's details works | `new` | `synced` |
+| `turn_off` | The person saves the connector off | `removed`, `new`, `synced` | `off` |
