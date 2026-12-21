@@ -22,6 +22,9 @@ its moves. `go generate` writes it from the YAML: add a new machine to `gen/docs
 - A workflow (`utils/workflow`) does work in order, in the background: it waits, tries again, and records what it did.
 - A state machine is the rules of a thing's states. A workflow that moves a thing asks its state machine if the move
   is allowed.
+- A workflow names its thing's state machine (`machine: site`), and each state that makes a move names it
+  (`move: close`). The workflow asks the machine before it runs the state's task, and refuses a move the machine does
+  not allow ([utils/workflow](../workflow/README.md)).
 - The site's state machine is `utils/sitelife/site_states.yaml`. The site workflow (`utils/sitelife/site.yaml`) does
   each of its moves.
 
