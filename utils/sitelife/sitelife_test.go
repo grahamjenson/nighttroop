@@ -19,7 +19,7 @@ import (
 func TestChange(t *testing.T) {
 	m, err := sitelife.Machine()
 	require.NoError(t, err)
-	from := map[string][]string{"disable": {"live"}, "enable": {"disabled"}, "archive": {"live", "disabled"},
+	from := map[string][]string{"disable": {"live"}, "enable": {"disabled"}, "archive": {"disabled"}, "close": {"live"},
 		"restore": {"archived"}, "unused": {"live", "disabled"}}
 	for event, states := range from {
 		for _, state := range []string{"live", "disabled", "archived", "deleted"} {

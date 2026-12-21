@@ -15,8 +15,11 @@ events:
     label: A control admin enables the site
     description: "A control admin makes the site live again, {\"by\": their name}"
   archive:
-    label: An admin archives the site
-    description: "A control admin archives the site, or the site's admin deletes it, {\"by\": who}"
+    label: A control admin archives the site
+    description: "A control admin archives the site, {\"by\": their name}"
+  close:
+    label: The site's admin deletes the site
+    description: "The site's admin deletes their site, which archives it, {\"by\": who}"
   archived:
     label: The archive is done
     description: "The site's DB is in S3 and in the backup folder, and its DB here is deleted"
@@ -69,6 +72,7 @@ states:
       disable: disable
       enable: enable
       archive: archive
+      close: close
       restore: restore
       unused: delete
     after: 1m
@@ -91,8 +95,16 @@ states:
       "no": refused
   archive:
     description: Archive the site
-    question: Is the site live or disabled?
+    question: Is the site disabled?
     task: archive
+    effects: [archive]
+    next:
+      "yes": archiving
+      "no": refused
+  close:
+    description: Archive the site that its admin deletes
+    question: Is the site live?
+    task: close
     effects: [archive]
     next:
       "yes": archiving

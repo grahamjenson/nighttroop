@@ -112,7 +112,7 @@ func (s *SitesCollection) enable(ctx context.Context, controlContext *httputils.
 // S3 it is refused, as the site admin's delete is: the archive would be on this server only.
 func (s *SitesCollection) archive(ctx context.Context, controlContext *httputils.ControlContext, oldModel *controlmodels.Site) error {
 	config := controlContext.ControlDB.ServerConfig
-	if oldModel.State != "disabled" {
+	if oldModel.Can("archive") != nil {
 		return apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.control.archive_disabled_only"))
 	}
 	if !config.Status.S3Working {

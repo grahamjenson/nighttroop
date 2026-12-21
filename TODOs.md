@@ -251,9 +251,6 @@
        does not leave it
 
 1. State machines (`utils/statemachine`):
-    1. P4: The control page archives only a disabled site (`errors.control.archive_disabled_only`), but the site's
-       state machine (`utils/sitelife/site_states.yaml`) allows `archive` from `live`, as the site's admin deletes a
-       live site. Make them two moves, or say in the machine who can ask for each move, so the rule is in one place
     1. P5: Run a move's listeners, such as its log events (`db.logSiteMoves`), from the state machine when the move's
        effect writes the row, if code other than the site workflow moves sites. Now only the workflow moves them
     1. P4: Give other things with states a state machine: a connector (enabled, disabled, turned off by its errors),
