@@ -251,6 +251,8 @@
        does not leave it
 
 1. State machines (`utils/statemachine`):
+    1. P5: docs/state_machines.md says "Go, not a workflow" for a move that Go code makes, as an email's `verify`.
+       Link the Go that asks the machine for the move, as docs/workflows.md links the sender of an effect
     1. P5: Run a move's listeners, such as its log events (`db.logSiteMoves`), from the state machine when the move's
        effect writes the row, if code other than the site workflow moves sites. Now only the workflow moves them
     1. P4: The Connectors page and control's connectors page each work out how a connector's syncs go (working,

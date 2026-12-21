@@ -2,137 +2,14 @@
 
 # State machines
 
-Each state machine of the server ([README](../utils/statemachine/README.md)): the states a thing can be in, and the moves between them. A box is a state, with its traits in brackets. A line is a move, from a state it is allowed from. A state that no move leaves ends.
+Each state machine of the server ([README](../utils/statemachine/README.md)): the states a thing can be in, and the moves between them. A box is a state, with its traits in brackets. A line is a move, from a state it is allowed from. A state that no move leaves ends. A move made by a state of a workflow links to the workflow ([workflows.md](workflows.md)).
 
 | State machine | YAML | What it is |
 | --- | --- | --- |
-| [site](#site) | [site_states.yaml](../utils/sitelife/site_states.yaml) | The states of a site's row (sites.state) and the moves between them. |
+| [connector](#connector) | [connector_states.yaml](../utils/syncing/connector_states.yaml) | The states of a site's connector, as its row (site_connectors) has them: its details, whether it is on (enabled), and whether a sync worked with its details (first_successful_sync_time). |
 | [email](#email) | [email_states.yaml](../utils/emaillink/email_states.yaml) | The states of an owner's email: a site's (sites.email_enc and email_verified_at) or a control admin's (control_identities). |
 | [key_generation](#key_generation) | [generation_states.yaml](../utils/security/generation_states.yaml) | The states of a generation of keys that the server has (KEY_SETS, or one such as KEY_SET_2027A), as the control DB records them (server_settings.key_sets_json, security.KeySets). |
-| [connector](#connector) | [connector_states.yaml](../utils/syncing/connector_states.yaml) | The states of a site's connector, as its row (site_connectors) has them: its details, whether it is on (enabled), and whether a sync worked with its details (first_successful_sync_time). |
-
-## site
-
-[utils/sitelife/site_states.yaml](../utils/sitelife/site_states.yaml). The states of a site's row (sites.state) and the moves between them. The site workflow (site.yaml) does each move, and its effects write the new state. Each query and page asks this machine if a move is allowed, and what a state is, in place of its own list of states.
-
-```mermaid
-stateDiagram-v2
-    archived
-    deleted
-    state "disabled (db_here)" as disabled
-    state "live (served, db_here)" as live
-    disabled --> archived: archive
-    live --> archived: close
-    disabled --> deleted: delete
-    live --> deleted: delete
-    live --> disabled: disable
-    disabled --> live: enable
-    archived --> live: restore
-    deleted --> [*]
-```
-
-### Traits
-
-| Trait | What it is | States |
-| --- | --- | --- |
-| `db_here` | The site's DB is on this server, so it can be packaged, measured and archived | `disabled`, `live` |
-| `served` | The site's pages and APIs answer | `live` |
-
-### States
-
-| State | What it is | Traits | Moves from it |
-| --- | --- | --- | --- |
-| `archived` | The site's DB is in S3 and in the backup folder, and not open on this server | None | `restore` |
-| `deleted` | The site, its identities, its push credentials and its DB files are deleted. No move leaves it | None | None |
-| `disabled` | A control admin stopped serving the site. Its DB stays on this server | `db_here` | `archive`, `delete`, `enable` |
-| `live` | The site is served, and its DB is on this server | `served`, `db_here` | `close`, `delete`, `disable` |
-
-### Moves
-
-| Move | What it is | From | To |
-| --- | --- | --- | --- |
-| `archive` | A control admin archives a disabled site | `disabled` | `archived` |
-| `close` | The site's admin deletes their live site, which archives it | `live` | `archived` |
-| `delete` | A site that was never used is deleted | `live`, `disabled` | `deleted` |
-| `disable` | A control admin stops serving a live site | `live` | `disabled` |
-| `enable` | A control admin serves a disabled site again | `disabled` | `live` |
-| `restore` | A control admin restores an archived site from its backup here or from S3 | `archived` | `live` |
-
-## email
-
-[utils/emaillink/email_states.yaml](../utils/emaillink/email_states.yaml). The states of an owner's email: a site's (sites.email_enc and email_verified_at) or a control admin's (control_identities). An owner needs none. A link sent to the email verifies it (the email link workflow), and only a verified email is sent emails about its site, or a password to recover.
-
-```mermaid
-stateDiagram-v2
-    none
-    unverified
-    state "verified (verified)" as verified
-    none --> unverified: give
-    unverified --> unverified: give
-    verified --> unverified: give
-    unverified --> none: remove
-    verified --> none: remove
-    unverified --> verified: verify
-```
-
-### Traits
-
-| Trait | What it is | States |
-| --- | --- | --- |
-| `verified` | The owner proved that the email is theirs, so it is sent emails about its site, and a password to recover | `verified` |
-
-### States
-
-| State | What it is | Traits | Moves from it |
-| --- | --- | --- | --- |
-| `none` | The owner gave no email | None | `give` |
-| `unverified` | The owner gave the email, and has not opened the link sent to it. It is sent only that link | None | `give`, `remove`, `verify` |
-| `verified` | The owner opened the link sent to the email | `verified` | `give`, `remove` |
-
-### Moves
-
-| Move | What it is | From | To |
-| --- | --- | --- | --- |
-| `give` | The owner gives an email, a new one or the same one again, and is sent a link to verify it | `none`, `unverified`, `verified` | `unverified` |
-| `remove` | The owner removes the email, and the link sent to it no longer works | `unverified`, `verified` | `none` |
-| `verify` | A person opens the link sent to the email, while it works | `unverified` | `verified` |
-
-## key_generation
-
-[utils/security/generation_states.yaml](../utils/security/generation_states.yaml). The states of a generation of keys that the server has (KEY_SETS, or one such as KEY_SET_2027A), as the control DB records them (server_settings.key_sets_json, security.KeySets). A generation that the environment does not have is in no state, and no move is made to it. Which generation the control DB's replica uses is apart from these states.
-
-```mermaid
-stateDiagram-v2
-    disabled
-    state "primary (encrypts)" as primary
-    standby
-    primary --> standby: demote
-    standby --> disabled: disable
-    standby --> primary: promote
-    disabled --> [*]
-```
-
-### Traits
-
-| Trait | What it is | States |
-| --- | --- | --- |
-| `encrypts` | The generation encrypts each new secret and file, and signs each new token | `primary` |
-
-### States
-
-| State | What it is | Traits | Moves from it |
-| --- | --- | --- | --- |
-| `disabled` | The server no longer uses the generation. Its variable is kept for ever | None | None |
-| `primary` | The generation encrypts and signs, and decrypts and verifies. One generation is the primary | `encrypts` | `demote` |
-| `standby` | The server has the generation, and it decrypts and verifies, but does not encrypt or sign | None | `disable`, `promote` |
-
-### Moves
-
-| Move | What it is | From | To |
-| --- | --- | --- | --- |
-| `demote` | A control admin promotes another generation, so this one no longer encrypts or signs | `primary` | `standby` |
-| `disable` | The server stops using the generation. No release disables one yet | `standby` | `disabled` |
-| `promote` | A control admin makes the generation the primary, at once | `standby` | `primary` |
+| [site](#site) | [site_states.yaml](../utils/sitelife/site_states.yaml) | The states of a site's row (sites.state) and the moves between them. |
 
 ## connector
 
@@ -176,10 +53,133 @@ stateDiagram-v2
 
 ### Moves
 
-| Move | What it is | From | To |
+| Move | What it is | From | To | Made by |
+| --- | --- | --- | --- | --- |
+| `remove` | The person removes the connector, and its details are deleted | `off`, `new`, `synced` | `removed` | Go, not a workflow |
+| `save` | The person saves the connector on, with its details, new or not, so its first sync is to come | `removed`, `off`, `new`, `synced` | `new` | Go, not a workflow |
+| `stop` | The first sync with the connector's details fails, so the connector turns itself off | `new` | `off` | Go, not a workflow |
+| `sync` | The first sync with the connector's details works | `new` | `synced` | Go, not a workflow |
+| `turn_off` | The person saves the connector off | `removed`, `new`, `synced` | `off` | Go, not a workflow |
+
+## email
+
+[utils/emaillink/email_states.yaml](../utils/emaillink/email_states.yaml). The states of an owner's email: a site's (sites.email_enc and email_verified_at) or a control admin's (control_identities). An owner needs none. A link sent to the email verifies it (the email link workflow), and only a verified email is sent emails about its site, or a password to recover.
+
+```mermaid
+stateDiagram-v2
+    none
+    unverified
+    state "verified (verified)" as verified
+    none --> unverified: give
+    unverified --> unverified: give
+    verified --> unverified: give
+    unverified --> none: remove
+    verified --> none: remove
+    unverified --> verified: verify
+```
+
+### Traits
+
+| Trait | What it is | States |
+| --- | --- | --- |
+| `verified` | The owner proved that the email is theirs, so it is sent emails about its site, and a password to recover | `verified` |
+
+### States
+
+| State | What it is | Traits | Moves from it |
 | --- | --- | --- | --- |
-| `remove` | The person removes the connector, and its details are deleted | `off`, `new`, `synced` | `removed` |
-| `save` | The person saves the connector on, with its details, new or not, so its first sync is to come | `removed`, `off`, `new`, `synced` | `new` |
-| `stop` | The first sync with the connector's details fails, so the connector turns itself off | `new` | `off` |
-| `sync` | The first sync with the connector's details works | `new` | `synced` |
-| `turn_off` | The person saves the connector off | `removed`, `new`, `synced` | `off` |
+| `none` | The owner gave no email | None | `give` |
+| `unverified` | The owner gave the email, and has not opened the link sent to it. It is sent only that link | None | `give`, `remove`, `verify` |
+| `verified` | The owner opened the link sent to the email | `verified` | `give`, `remove` |
+
+### Moves
+
+| Move | What it is | From | To | Made by |
+| --- | --- | --- | --- | --- |
+| `give` | The owner gives an email, a new one or the same one again, and is sent a link to verify it | `none`, `unverified`, `verified` | `unverified` | Go, not a workflow |
+| `remove` | The owner removes the email, and the link sent to it no longer works | `unverified`, `verified` | `none` | Go, not a workflow |
+| `verify` | A person opens the link sent to the email, while it works | `unverified` | `verified` | Go, not a workflow |
+
+## key_generation
+
+[utils/security/generation_states.yaml](../utils/security/generation_states.yaml). The states of a generation of keys that the server has (KEY_SETS, or one such as KEY_SET_2027A), as the control DB records them (server_settings.key_sets_json, security.KeySets). A generation that the environment does not have is in no state, and no move is made to it. Which generation the control DB's replica uses is apart from these states.
+
+```mermaid
+stateDiagram-v2
+    disabled
+    state "primary (encrypts)" as primary
+    standby
+    primary --> standby: demote
+    standby --> disabled: disable
+    standby --> primary: promote
+    disabled --> [*]
+```
+
+### Traits
+
+| Trait | What it is | States |
+| --- | --- | --- |
+| `encrypts` | The generation encrypts each new secret and file, and signs each new token | `primary` |
+
+### States
+
+| State | What it is | Traits | Moves from it |
+| --- | --- | --- | --- |
+| `disabled` | The server no longer uses the generation. Its variable is kept for ever | None | None |
+| `primary` | The generation encrypts and signs, and decrypts and verifies. One generation is the primary | `encrypts` | `demote` |
+| `standby` | The server has the generation, and it decrypts and verifies, but does not encrypt or sign | None | `disable`, `promote` |
+
+### Moves
+
+| Move | What it is | From | To | Made by |
+| --- | --- | --- | --- | --- |
+| `demote` | A control admin promotes another generation, so this one no longer encrypts or signs | `primary` | `standby` | Go, not a workflow |
+| `disable` | The server stops using the generation. No release disables one yet | `standby` | `disabled` | Go, not a workflow |
+| `promote` | A control admin makes the generation the primary, at once | `standby` | `primary` | Go, not a workflow |
+
+## site
+
+[utils/sitelife/site_states.yaml](../utils/sitelife/site_states.yaml). The states of a site's row (sites.state) and the moves between them. The site workflow (site.yaml) does each move, and its effects write the new state. Each query and page asks this machine if a move is allowed, and what a state is, in place of its own list of states.
+
+```mermaid
+stateDiagram-v2
+    archived
+    deleted
+    state "disabled (db_here)" as disabled
+    state "live (served, db_here)" as live
+    disabled --> archived: archive
+    live --> archived: close
+    disabled --> deleted: delete
+    live --> deleted: delete
+    live --> disabled: disable
+    disabled --> live: enable
+    archived --> live: restore
+    deleted --> [*]
+```
+
+### Traits
+
+| Trait | What it is | States |
+| --- | --- | --- |
+| `db_here` | The site's DB is on this server, so it can be packaged, measured and archived | `disabled`, `live` |
+| `served` | The site's pages and APIs answer | `live` |
+
+### States
+
+| State | What it is | Traits | Moves from it |
+| --- | --- | --- | --- |
+| `archived` | The site's DB is in S3 and in the backup folder, and not open on this server | None | `restore` |
+| `deleted` | The site, its identities, its push credentials and its DB files are deleted. No move leaves it | None | None |
+| `disabled` | A control admin stopped serving the site. Its DB stays on this server | `db_here` | `archive`, `delete`, `enable` |
+| `live` | The site is served, and its DB is on this server | `served`, `db_here` | `close`, `delete`, `disable` |
+
+### Moves
+
+| Move | What it is | From | To | Made by |
+| --- | --- | --- | --- | --- |
+| `archive` | A control admin archives a disabled site | `disabled` | `archived` | [site](workflows.md#site): `archive` |
+| `close` | The site's admin deletes their live site, which archives it | `live` | `archived` | [site](workflows.md#site): `close` |
+| `delete` | A site that was never used is deleted | `live`, `disabled` | `deleted` | [site](workflows.md#site): `delete` |
+| `disable` | A control admin stops serving a live site | `live` | `disabled` | [site](workflows.md#site): `disable` |
+| `enable` | A control admin serves a disabled site again | `disabled` | `live` | [site](workflows.md#site): `enable` |
+| `restore` | A control admin restores an archived site from its backup here or from S3 | `archived` | `live` | [site](workflows.md#site): `restore` |

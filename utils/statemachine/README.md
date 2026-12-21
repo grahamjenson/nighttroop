@@ -4,7 +4,12 @@
 layer of rules. It runs nothing, and it writes nothing.
 
 [docs/state_machines.md](../../docs/state_machines.md) draws each state machine of the server, with its states and
-its moves. `go generate` writes it from the YAML: add a new machine to `gen/docs/main.go`.
+its moves. `go generate` writes it from the YAML.
+
+- Name a machine's YAML `<thing>_states.yaml`, and embed it in a Go file beside it with `//go:embed`. The generator
+  finds each such file. It fails on a file that `Load` refuses, or that no Go file beside it embeds.
+- The table of moves says the workflow states that make each move, from each workflow YAML that names the machine
+  (`machine:` and `move:`). It fails if a workflow names a machine that no file is.
 
 - Use it to ask:
   - `Can(state, move)`: is the move allowed from the state? If not, the error is a `*MoveError` that wraps
