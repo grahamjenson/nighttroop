@@ -77,3 +77,30 @@ func TestAMachineThatIsNotWholeDoesNotLoad(t *testing.T) {
 	}
 	assert.Panics(t, func() { statemachine.MustLoad([]byte("name: m")) })
 }
+
+// A machine's diagram has each state with its traits, a line for each move from each state it is allowed from, and an
+// end for a state that no move leaves
+func TestAMachineIsDrawn(t *testing.T) {
+	m, err := statemachine.Load([]byte(`
+name: door
+states:
+  open: {traits: [passable]}
+  shut: {}
+  gone: {}
+moves:
+  shut: {from: [open], to: shut}
+  open: {from: [shut], to: open}
+  remove: {from: [open, shut], to: gone}
+`))
+	require.NoError(t, err)
+	assert.Equal(t, `stateDiagram-v2
+    gone
+    state "open (passable)" as open
+    shut
+    shut --> open: open
+    open --> gone: remove
+    shut --> gone: remove
+    open --> shut: shut
+    gone --> [*]
+`, m.Mermaid())
+}

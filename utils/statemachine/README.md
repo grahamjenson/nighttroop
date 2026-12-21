@@ -3,6 +3,9 @@
 `utils/statemachine` is the states that a thing can be in, and the moves between them, written in YAML. It is a
 layer of rules. It runs nothing, and it writes nothing.
 
+[docs/state_machines.md](../../docs/state_machines.md) draws each state machine of the server, with its states and
+its moves. `go generate` writes it from the YAML: add a new machine to `gen/docs/main.go`.
+
 - Use it to ask:
   - `Can(state, move)`: is the move allowed from the state? If not, the error is a `*MoveError` that wraps
     `ErrNotAllowed`, and says why.
