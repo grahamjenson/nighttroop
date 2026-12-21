@@ -32,6 +32,8 @@ its moves. `go generate` writes it from the YAML.
   not allow ([utils/workflow](../workflow/README.md)).
 - The site's state machine is `utils/sitelife/site_states.yaml`. The site workflow (`utils/sitelife/site.yaml`) does
   each of its moves.
+- The alarming workflow keeps many machines, one alarm and one snooze of each alarm type, so it names no machine.
+  Its task `check` moves them by `alarms.Step`, which asks `alarms.Alarms` and `alarms.Snoozes` for each move.
 
 ## YAML
 

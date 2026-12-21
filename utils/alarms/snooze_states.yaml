@@ -1,0 +1,22 @@
+name: alarm_snooze
+description: >
+  The states of the snooze of one alarm type of one identity, and the moves between them. A person snoozes an alarm
+  from the alarm banner or a Nightscout ack (alarms.Snooze), and a check ends a snooze (alarms.Step). The next check
+  moves the alarm (docs/alarms.md).
+traits:
+  stops_alarm: The alarm does not alert, but is snoozed, while its rule is true
+states:
+  awake:
+    description: The alarm is not snoozed
+  snoozed:
+    description: The alarm is snoozed until the snooze's until
+    traits: [stops_alarm]
+moves:
+  snooze:
+    description: A person snoozes the alarm, whether it is active or not. A new snooze takes the place of one not ended
+    from: [awake, snoozed]
+    to: snoozed
+  wake:
+    description: The snooze reaches its until, or an urgent alarm of its side starts (woken)
+    from: [snoozed]
+    to: awake

@@ -6,10 +6,96 @@ Each state machine of the server ([README](../utils/statemachine/README.md)): th
 
 | State machine | YAML | What it is |
 | --- | --- | --- |
+| [alarm](#alarm) | [alarm_states.yaml](../utils/alarms/alarm_states.yaml) | The states of one alarm of one identity, and the moves between them. |
+| [alarm_snooze](#alarm_snooze) | [snooze_states.yaml](../utils/alarms/snooze_states.yaml) | The states of the snooze of one alarm type of one identity, and the moves between them. |
 | [connector](#connector) | [connector_states.yaml](../utils/syncing/connector_states.yaml) | The states of a site's connector, as its row (site_connectors) has them: its details, whether it is on (enabled), and whether a sync worked with its details (first_successful_sync_time). |
 | [email](#email) | [email_states.yaml](../utils/emaillink/email_states.yaml) | The states of an owner's email: a site's (sites.email_enc and email_verified_at) or a control admin's (control_identities). |
 | [key_generation](#key_generation) | [generation_states.yaml](../utils/security/generation_states.yaml) | The states of a generation of keys that the server has (KEY_SETS, or one such as KEY_SET_2027A), as the control DB records them (server_settings.key_sets_json, security.KeySets). |
 | [site](#site) | [site_states.yaml](../utils/sitelife/site_states.yaml) | The states of a site's row (sites.state) and the moves between them. |
+
+## alarm
+
+[utils/alarms/alarm_states.yaml](../utils/alarms/alarm_states.yaml). The states of one alarm of one identity, and the moves between them. All alarm types (alarms.Types) use this machine. A check moves each alarm by its rule (alarms.Step), in the alarming workflow, and a move to alerting pushes. An alarm with a true rule is in the first state that applies: quiet, snoozed, alerting (docs/alarms.md).
+
+```mermaid
+stateDiagram-v2
+    state "alerting (active, heard)" as alerting
+    inactive
+    state "quiet (active)" as quiet
+    state "snoozed (active)" as snoozed
+    inactive --> alerting: alert
+    quiet --> alerting: alert
+    snoozed --> alerting: alert
+    alerting --> inactive: clear
+    quiet --> inactive: clear
+    snoozed --> inactive: clear
+    alerting --> quiet: quiet
+    inactive --> quiet: quiet
+    snoozed --> quiet: quiet
+    alerting --> alerting: repeat
+    alerting --> snoozed: snooze
+    inactive --> snoozed: snooze
+    quiet --> snoozed: snooze
+```
+
+### Traits
+
+| Trait | What it is | States |
+| --- | --- | --- |
+| `active` | The alarm's rule is true, so a clear pushes if the alarm pushed since it became active | `alerting`, `quiet`, `snoozed` |
+| `heard` | The identity hears the alarm, and it pushes when it starts and when it repeats | `alerting` |
+
+### States
+
+| State | What it is | Traits | Moves from it |
+| --- | --- | --- | --- |
+| `alerting` | The rule is true, and nothing stops the alarm | `active`, `heard` | `clear`, `quiet`, `repeat`, `snooze` |
+| `inactive` | The rule is false, or the alarm is off | None | `alert`, `quiet`, `snooze` |
+| `quiet` | The rule is true, and a louder alarm is active too (QuietedBy) | `active` | `alert`, `clear`, `snooze` |
+| `snoozed` | The rule is true, and the identity snoozed the alarm | `active` | `alert`, `clear`, `quiet` |
+
+### Moves
+
+| Move | What it is | From | To | Made by |
+| --- | --- | --- | --- | --- |
+| `alert` | The rule is true and nothing stops the alarm, so it pushes started, or repeated after its snooze or its louder alarm | `inactive`, `snoozed`, `quiet` | `alerting` | Go, not a workflow |
+| `clear` | The rule is false, or the alarm or its identity is turned off. It pushes cleared if the alarm pushed since it became active | `alerting`, `snoozed`, `quiet` | `inactive` | Go, not a workflow |
+| `quiet` | The rule is true and the louder alarm that quiets it is active | `inactive`, `alerting`, `snoozed` | `quiet` | Go, not a workflow |
+| `repeat` | An alerting alarm pushes again, when its repeat passed since it last pushed. It is the only move to the state it is from | `alerting` | `alerting` | Go, not a workflow |
+| `snooze` | The rule is true and the alarm's snooze machine is snoozed | `inactive`, `alerting`, `quiet` | `snoozed` | Go, not a workflow |
+
+## alarm_snooze
+
+[utils/alarms/snooze_states.yaml](../utils/alarms/snooze_states.yaml). The states of the snooze of one alarm type of one identity, and the moves between them. A person snoozes an alarm from the alarm banner or a Nightscout ack (alarms.Snooze), and a check ends a snooze (alarms.Step). The next check moves the alarm (docs/alarms.md).
+
+```mermaid
+stateDiagram-v2
+    awake
+    state "snoozed (stops_alarm)" as snoozed
+    awake --> snoozed: snooze
+    snoozed --> snoozed: snooze
+    snoozed --> awake: wake
+```
+
+### Traits
+
+| Trait | What it is | States |
+| --- | --- | --- |
+| `stops_alarm` | The alarm does not alert, but is snoozed, while its rule is true | `snoozed` |
+
+### States
+
+| State | What it is | Traits | Moves from it |
+| --- | --- | --- | --- |
+| `awake` | The alarm is not snoozed | None | `snooze` |
+| `snoozed` | The alarm is snoozed until the snooze's until | `stops_alarm` | `snooze`, `wake` |
+
+### Moves
+
+| Move | What it is | From | To | Made by |
+| --- | --- | --- | --- | --- |
+| `snooze` | A person snoozes the alarm, whether it is active or not. A new snooze takes the place of one not ended | `awake`, `snoozed` | `snoozed` | Go, not a workflow |
+| `wake` | The snooze reaches its until, or an urgent alarm of its side starts (woken) | `snoozed` | `awake` | Go, not a workflow |
 
 ## connector
 

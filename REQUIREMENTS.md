@@ -2389,6 +2389,9 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
   - `snoozed`: the rule is true, and the identity snoozed the alarm.
   - `quiet`: the rule is true, and the louder alarm that quiets it is active too.
 - A snooze machine is `awake` or `snoozed`. A `snoozed` snooze has an `until`.
+- The two state machines (`utils/alarms/alarm_states.yaml` and `snooze_states.yaml`,
+  [docs/state_machines.md](docs/state_machines.md#alarm)) have the moves between the states. A step that would make
+  a change of state that they do not have fails, and changes no machine.
 - A transition has the state, the reason, when it started (`occurred_at`) and when it ended (`ended_at`).
   - A transition ends at the next transition of its machine. The last transition of a machine has no `ended_at`.
   - The machines and their transitions are written in one transaction.

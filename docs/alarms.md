@@ -41,7 +41,9 @@ The state of an alarm with a true rule is the first that applies: `quiet`, `snoo
 | `louder` | To or from `quiet`, when the louder alarm starts or stops. From `quiet` to `alerting`, the alarm notifies. |
 | `repeat` | `alerting` to `alerting`, when the alarm notifies again. |
 
-No other transition is allowed. A machine does not go from a state to the same state, but for `repeat`.
+No other transition is allowed. A machine does not go from a state to the same state, but for `repeat`. The state
+machine `alarm` (`utils/alarms/alarm_states.yaml`, [state_machines.md](state_machines.md#alarm)) has the moves, and
+`Step` asks it for each transition. Its trait `active` is the states of a true rule, and `heard` is `alerting`.
 
 ### Snooze machine
 
@@ -60,6 +62,8 @@ Each alarm type of each identity has one snooze machine. A snooze is of one alar
 | `woken` | `snoozed` to `awake`, because an urgent alarm of the same side started. |
 
 - A new snooze while the alarm is snoozed goes from `snoozed` to `snoozed`. The new snooze replaces the old one.
+- The state machine `alarm_snooze` (`utils/alarms/snooze_states.yaml`,
+  [state_machines.md](state_machines.md#alarm_snooze)) has the moves: `snooze` and `wake`.
 - A snooze is at most 24 hours (`alarms.MaxSnooze`).
 - A site has at most 2000 snoozes of an alarm in 24 hours (`db.MaxSnoozeTransitionsADay`). A snooze over that is
   refused with 429. The workflow DB is not in the size limit of a site. The count is of the alarms that the snoozes
