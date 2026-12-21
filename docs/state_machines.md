@@ -29,6 +29,13 @@ stateDiagram-v2
     deleted --> [*]
 ```
 
+### Traits
+
+| Trait | What it is | States |
+| --- | --- | --- |
+| `db_here` | The site's DB is on this server, so it can be packaged, measured and archived | `disabled`, `live` |
+| `served` | The site's pages and APIs answer | `live` |
+
 ### States
 
 | State | What it is | Traits | Moves from it |

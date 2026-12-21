@@ -13,6 +13,7 @@ its moves. `go generate` writes it from the YAML: add a new machine to `gen/docs
   - `MovesFrom(state)`: the moves allowed from the state.
   - `Change(from, to)`: the move that a proposed change of state is, as a write or a request gives it.
   - `Has(state, trait)`: is the trait true of a thing in the state? Ask for a trait, not for a list of states.
+  - `With(trait)`: the states that have the trait.
 - The code that makes a move asks the machine first, then writes the new state itself.
 - Attach a machine to a struct with a method that gives it the struct's state, as `controlmodels.Site.Can` does.
 
@@ -29,6 +30,8 @@ its moves. `go generate` writes it from the YAML: add a new machine to `gen/docs
 ```yaml
 name: door
 description: A door
+traits:
+  passable: People can go through
 states:
   open:
     description: People can go through
@@ -45,5 +48,8 @@ moves:
 ```
 
 - A move has the states it is allowed from (`from`), and the state it goes to (`to`).
+- A trait is declared in `traits`, with what it is. A state has only declared traits, and each declared trait is on a
+  state. `Has` panics on a trait that is not declared, as a misspelled trait would else be false for each state.
+  `With(trait)` gives the states that have it.
 - `Load` refuses a machine with no name, states or moves, a move that names a state the machine does not have, a
-  move from no state, and a state that no move is from or to.
+  move from no state, a state that no move is from or to, and a trait that is not declared or that no state has.

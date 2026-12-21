@@ -51,6 +51,12 @@ func write(file string, machines ...machine) {
 		m := s.m
 		fmt.Fprintf(&b, "\n## %s\n\n[%s](../%s). %s\n\n```mermaid\n%s```\n", m.Name, s.yaml, s.yaml,
 			strings.TrimSpace(m.Description), m.Mermaid())
+		if len(m.Traits) > 0 {
+			b.WriteString("\n### Traits\n\n| Trait | What it is | States |\n| --- | --- | --- |\n")
+			for _, name := range slices.Sorted(maps.Keys(m.Traits)) {
+				fmt.Fprintf(&b, "| `%s` | %s | %s |\n", name, cell(m.Traits[name]), codes(m.With(name)))
+			}
+		}
 		b.WriteString("\n### States\n\n| State | What it is | Traits | Moves from it |\n| --- | --- | --- | --- |\n")
 		for _, name := range slices.Sorted(maps.Keys(m.States)) {
 			state := m.States[name]
