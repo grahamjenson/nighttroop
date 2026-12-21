@@ -73,6 +73,12 @@ stateDiagram-v2
     unverified --> verified: verify
 ```
 
+### Traits
+
+| Trait | What it is | States |
+| --- | --- | --- |
+| `verified` | The owner proved that the email is theirs, so it is sent emails about its site, and a password to recover | `verified` |
+
 ### States
 
 | State | What it is | Traits | Moves from it |
