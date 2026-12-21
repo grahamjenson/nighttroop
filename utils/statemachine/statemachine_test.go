@@ -10,6 +10,8 @@ import (
 )
 
 const door = `name: door
+traits:
+  passable: People can go through
 states:
   open:
     traits: [passable]
@@ -56,9 +58,12 @@ func TestAMachineAllowsOnlyItsMoves(t *testing.T) {
 
 	assert.True(t, m.Has("open", "passable"))
 	assert.False(t, m.Has("shut", "passable"))
+	assert.Equal(t, []string{"open"}, m.With("passable"))
+	assert.PanicsWithValue(t, `state machine door: there is no trait "pasable"`, func() { m.Has("open", "pasable") })
 }
 
-// A machine that names a state it does not have, has a state no move is from or to, or has no moves, does not load
+// A machine that names a state it does not have, has a state no move is from or to, has no moves, or has a trait it
+// does not declare or that no state has, does not load
 func TestAMachineThatIsNotWholeDoesNotLoad(t *testing.T) {
 	head := "name: m\nstates:\n  a: {}\n  b: {}\nmoves:\n"
 	for _, test := range []struct{ name, yml, err string }{
@@ -68,6 +73,10 @@ func TestAMachineThatIsNotWholeDoesNotLoad(t *testing.T) {
 		{"a move from a state it does not have", head + "  go:\n    from: [c]\n    to: b\n", `move go names the state "c"`},
 		{"a move from no state", head + "  go:\n    to: b\n", "move go is from no state"},
 		{"a state in no move", head + "  go:\n    from: [a]\n    to: a\n", "no move is from or to the state b"},
+		{"a trait it does not have", "name: m\nstates:\n  a: {traits: [x]}\nmoves:\n  go:\n    from: [a]\n    to: a\n",
+			`the state a has the trait "x", which the machine does not have`},
+		{"a trait no state has", "name: m\ntraits:\n  x: X\nstates:\n  a: {}\nmoves:\n  go:\n    from: [a]\n    to: a\n",
+			"no state has the trait x"},
 		{"not YAML", "name: [", "state machine"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -83,6 +92,8 @@ func TestAMachineThatIsNotWholeDoesNotLoad(t *testing.T) {
 func TestAMachineIsDrawn(t *testing.T) {
 	m, err := statemachine.Load([]byte(`
 name: door
+traits:
+  passable: People can go through
 states:
   open: {traits: [passable]}
   shut: {}
