@@ -1,0 +1,41 @@
+name: alarm
+description: >
+  The states of one alarm of one identity, and the moves between them. All alarm types (alarms.Types) use this machine.
+  A check moves each alarm by its rule (alarms.Step), in the alarming workflow, and a move to alerting pushes. An
+  alarm with a true rule is in the first state that applies: quiet, snoozed, alerting (docs/alarms.md).
+traits:
+  active: The alarm's rule is true, so a clear pushes if the alarm pushed since it became active
+  heard: The identity hears the alarm, and it pushes when it starts and when it repeats
+states:
+  inactive:
+    description: The rule is false, or the alarm is off
+  alerting:
+    description: The rule is true, and nothing stops the alarm
+    traits: [active, heard]
+  snoozed:
+    description: The rule is true, and the identity snoozed the alarm
+    traits: [active]
+  quiet:
+    description: The rule is true, and a louder alarm is active too (QuietedBy)
+    traits: [active]
+moves:
+  alert:
+    description: The rule is true and nothing stops the alarm, so it pushes started, or repeated after its snooze or its louder alarm
+    from: [inactive, snoozed, quiet]
+    to: alerting
+  repeat:
+    description: An alerting alarm pushes again, when its repeat passed since it last pushed. It is the only move to the state it is from
+    from: [alerting]
+    to: alerting
+  snooze:
+    description: The rule is true and the alarm's snooze machine is snoozed
+    from: [inactive, alerting, quiet]
+    to: snoozed
+  quiet:
+    description: The rule is true and the louder alarm that quiets it is active
+    from: [inactive, alerting, snoozed]
+    to: quiet
+  clear:
+    description: The rule is false, or the alarm or its identity is turned off. It pushes cleared if the alarm pushed since it became active
+    from: [alerting, snoozed, quiet]
+    to: inactive

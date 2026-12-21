@@ -2,9 +2,12 @@ package alarms
 
 import (
 	"cmp"
+	_ "embed"
 	"fmt"
 	"maps"
 	"slices"
+
+	"nighttroop.t1d.nz/utils/statemachine"
 )
 
 // State is where an alarm machine is: each alarm of each person is one (docs/alarms.md)
@@ -54,27 +57,24 @@ const (
 	Woken Reason = "woken"
 )
 
-// alarmTransitions are the states each alarm state can go to. Only an alerting alarm goes to the state it is in, as it
-// repeats.
-var alarmTransitions = map[State][]State{
-	Inactive: {Alerting, Snoozed, Quiet},
-	Alerting: {Inactive, Alerting, Snoozed, Quiet},
-	Snoozed:  {Inactive, Alerting, Quiet},
-	Quiet:    {Inactive, Alerting, Snoozed},
-}
+//go:embed alarm_states.yaml
+var alarmStatesYML []byte
 
-// snoozeTransitions are the states each snooze state can go to. A new snooze takes the place of one not ended.
-var snoozeTransitions = map[SnoozeState][]SnoozeState{
-	Awake:  {Asleep},
-	Asleep: {Awake, Asleep},
-}
+//go:embed snooze_states.yaml
+var snoozeStatesYML []byte
 
-// allowed is an error unless a machine's table lets it go from one state to the other
-func allowed[S ~string](table map[S][]S, from, to S) error {
-	if !slices.Contains(table[from], to) {
-		return fmt.Errorf("a machine cannot go from %q to %q", from, to)
-	}
-	return nil
+// Alarms are the states of an alarm machine and the moves between them (alarm_states.yaml), and Snoozes those of a
+// snooze machine (snooze_states.yaml). Step and Snooze ask them for each move. Only an alerting alarm goes to the
+// state it is in, as it repeats, and only a snoozed snooze, as a new snooze takes the place of one not ended.
+var (
+	Alarms  = statemachine.MustLoad(alarmStatesYML)
+	Snoozes = statemachine.MustLoad(snoozeStatesYML)
+)
+
+// change is an error unless the machine has a move from one state to the other
+func change[S ~string](m *statemachine.Machine, from, to S) error {
+	_, err := m.Change(string(from), string(to))
+	return err
 }
 
 // AlarmMachine is an alarm machine's state, all times in milliseconds. The zero one is inactive, and never notified.
@@ -106,9 +106,12 @@ type Machines struct {
 
 // Known is whether the code knows the state. A later version of the server, or a damaged row, can leave one it does not.
 func (s State) Known() bool {
-	_, known := alarmTransitions[s]
+	_, known := Alarms.States[string(s)]
 	return known
 }
+
+// Active is whether an alarm in the state has a true rule, as its machine's trait says. One the code does not know is not.
+func (s State) Active() bool { return Alarms.Has(string(s), "active") }
 
 // alarm is the alarm machine of a type. One with no state, or one the code does not know, is inactive, so a check
 // moves it on from there, and is not stopped by it. It keeps when it last notified.
@@ -123,7 +126,7 @@ func (m Machines) alarm(t Type) AlarmMachine {
 // snooze is the snooze machine of a type. One with no state, or one the code does not know, is awake.
 func (m Machines) snooze(t Type) SnoozeMachine {
 	machine := m.Snoozes[t]
-	if _, known := snoozeTransitions[machine.State]; !known {
+	if _, known := Snoozes.States[string(machine.State)]; !known {
 		machine = SnoozeMachine{State: Awake}
 	}
 	return machine
@@ -205,7 +208,7 @@ func Step(m Machines, in Input) (Result, error) {
 	}
 	active := func(t Type) bool {
 		if in.Held && t != DeviceBattery {
-			return on[t] != nil && m.alarm(t).State != Inactive
+			return on[t] != nil && m.alarm(t).State.Active()
 		}
 		return on[t] != nil && in.Active[t]
 	}
@@ -233,7 +236,7 @@ func Step(m Machines, in Input) (Result, error) {
 		case !active(t):
 		case active(alarm.QuietedBy()):
 			to = Quiet
-		case r.Machines.snooze(t).State == Asleep:
+		case Snoozes.Has(string(r.Machines.snooze(t).State), "stops_alarm"):
 			to = Snoozed
 		default:
 			to = Alerting
@@ -260,7 +263,7 @@ func Step(m Machines, in Input) (Result, error) {
 		if to == last.State && push == nil {
 			continue
 		}
-		if err := allowed(alarmTransitions, last.State, to); err != nil {
+		if err := change(Alarms, last.State, to); err != nil {
 			return Result{}, fmt.Errorf("%s: %w", t, err)
 		}
 		next.State, next.Since = to, in.Now
@@ -273,9 +276,9 @@ func Step(m Machines, in Input) (Result, error) {
 	}
 
 	for _, t := range Types {
-		if state := r.Machines.alarm(t).State; state != Inactive {
+		if state := r.Machines.alarm(t).State; state.Active() {
 			r.Active = append(r.Active, t)
-			if state == Alerting {
+			if Alarms.Has(string(state), "heard") {
 				r.Alerting = append(r.Alerting, t)
 			}
 		}
@@ -300,7 +303,7 @@ func reasonOf(from, to State, on bool) Reason {
 
 // toSnooze moves a snooze machine to a state at a time, keeping its transition
 func (r *Result) toSnooze(t Type, last SnoozeMachine, to SnoozeState, reason Reason, at, until int64) error {
-	if err := allowed(snoozeTransitions, last.State, to); err != nil {
+	if err := change(Snoozes, last.State, to); err != nil {
 		return fmt.Errorf("%s snooze: %w", t, err)
 	}
 	r.Machines.Snoozes[t] = SnoozeMachine{State: to, Since: at, Until: until}
