@@ -253,8 +253,10 @@
 1. State machines (`utils/statemachine`):
     1. P5: Run a move's listeners, such as its log events (`db.logSiteMoves`), from the state machine when the move's
        effect writes the row, if code other than the site workflow moves sites. Now only the workflow moves them
-    1. P4: Give other things with states a state machine: a connector (enabled, disabled, turned off by its errors),
-       a key generation, a site email (not verified, verified)
+    1. P4: Give other things with states a state machine: a key generation, a site email (not verified, verified)
+    1. P4: The Connectors page and control's connectors page each work out how a connector's syncs go (working,
+       failing, stopped) from its counts, in two ways that do not agree: a connector turned off by its person while it
+       fails is Off on one and Disabled after failing on the other. Give them one function
 1. Tests:
     1. P4: A browser test cannot check a text with a time of day in it that is not now, as the end of an alarm's
        snooze 30 minutes on: `{{ now }}` takes no minutes to add, so a test checks only the words before the time

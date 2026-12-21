@@ -7,6 +7,7 @@ Each state machine of the server ([README](../utils/statemachine/README.md)): th
 | State machine | YAML | What it is |
 | --- | --- | --- |
 | [site](#site) | [site_states.yaml](../utils/sitelife/site_states.yaml) | The states of a site's row (sites.state) and the moves between them. |
+| [connector](#connector) | [connector_states.yaml](../utils/syncing/connector_states.yaml) | The states of a site's connector, as its row (site_connectors) has them: its details, whether it is on (enabled), and whether a sync worked with its details (first_successful_sync_time). |
 
 ## site
 
@@ -47,3 +48,46 @@ stateDiagram-v2
 | `disable` | A control admin stops serving a live site | `live` | `disabled` |
 | `enable` | A control admin serves a disabled site again | `disabled` | `live` |
 | `restore` | A control admin restores an archived site from its backup here or from S3 | `archived` | `live` |
+
+## connector
+
+[utils/syncing/connector_states.yaml](../utils/syncing/connector_states.yaml). The states of a site's connector, as its row (site_connectors) has them: its details, whether it is on (enabled), and whether a sync worked with its details (first_successful_sync_time). Its sync workflow (connector_sync.yaml) syncs it while it syncs. How its syncs go (failing, working) is not a state: a page reads it from its counts.
+
+```mermaid
+stateDiagram-v2
+    state "new (syncs, stops_when_a_sync_fails)" as new
+    off
+    removed
+    state "synced (syncs)" as synced
+    new --> removed: remove
+    off --> removed: remove
+    synced --> removed: remove
+    new --> new: save
+    off --> new: save
+    removed --> new: save
+    synced --> new: save
+    new --> off: stop
+    new --> synced: sync
+    new --> off: turn_off
+    removed --> off: turn_off
+    synced --> off: turn_off
+```
+
+### States
+
+| State | What it is | Traits | Moves from it |
+| --- | --- | --- | --- |
+| `new` | The person saved the connector on, and no sync worked with its details yet | `syncs`, `stops_when_a_sync_fails` | `remove`, `save`, `stop`, `sync`, `turn_off` |
+| `off` | The connector has its details and does not sync. The person turned it off, or its first sync failed | None | `remove`, `save` |
+| `removed` | The site has no connector of the type, or the person removed it, so its details are deleted | None | `save`, `turn_off` |
+| `synced` | A sync worked with the connector's details, so a failed sync does not turn it off | `syncs` | `remove`, `save`, `turn_off` |
+
+### Moves
+
+| Move | What it is | From | To |
+| --- | --- | --- | --- |
+| `remove` | The person removes the connector, and its details are deleted | `off`, `new`, `synced` | `removed` |
+| `save` | The person saves the connector on, with its details, new or not, so its first sync is to come | `removed`, `off`, `new`, `synced` | `new` |
+| `stop` | The first sync with the connector's details fails, so the connector turns itself off | `new` | `off` |
+| `sync` | The first sync with the connector's details works | `new` | `synced` |
+| `turn_off` | The person saves the connector off | `removed`, `new`, `synced` | `off` |

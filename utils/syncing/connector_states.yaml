@@ -1,0 +1,40 @@
+name: connector
+description: >
+  The states of a site's connector, as its row (site_connectors) has them: its details, whether it is on (enabled),
+  and whether a sync worked with its details (first_successful_sync_time). Its sync workflow (connector_sync.yaml)
+  syncs it while it syncs. How its syncs go (failing, working) is not a state: a page reads it from its counts.
+traits:
+  syncs: The connector syncs from its source, by its sync workflow, and can backfill
+  stops_when_a_sync_fails: A failed sync turns the connector off, as no sync worked with its details yet
+states:
+  removed:
+    description: The site has no connector of the type, or the person removed it, so its details are deleted
+  "off":
+    description: The connector has its details and does not sync. The person turned it off, or its first sync failed
+  new:
+    description: The person saved the connector on, and no sync worked with its details yet
+    traits: [syncs, stops_when_a_sync_fails]
+  synced:
+    description: A sync worked with the connector's details, so a failed sync does not turn it off
+    traits: [syncs]
+moves:
+  save:
+    description: The person saves the connector on, with its details, new or not, so its first sync is to come
+    from: [removed, "off", new, synced]
+    to: new
+  turn_off:
+    description: The person saves the connector off
+    from: [removed, new, synced]
+    to: "off"
+  sync:
+    description: The first sync with the connector's details works
+    from: [new]
+    to: synced
+  stop:
+    description: The first sync with the connector's details fails, so the connector turns itself off
+    from: [new]
+    to: "off"
+  remove:
+    description: The person removes the connector, and its details are deleted
+    from: ["off", new, synced]
+    to: removed

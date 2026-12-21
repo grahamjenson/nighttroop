@@ -17,6 +17,7 @@ import (
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/i18n"
 	"nighttroop.t1d.nz/utils/metrics"
+	"nighttroop.t1d.nz/utils/syncing"
 )
 
 // BackfillHandler starts a backfill of the site's connector in the URL, answering with what it will fetch. A source
@@ -32,7 +33,7 @@ func BackfillHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	source, err := siteContext.ControlDB.Queries.GetConnector(r.Context(), controldb.GetConnectorParams{Type: connectorType, SiteID: siteContext.SiteID})
-	if err != nil || source == nil || !source.Enabled {
+	if err != nil || source == nil || !syncing.Connectors.Has(syncing.ConnectorState(source.UrlOrUsernameEnc, source.Enabled, source.FirstSuccessfulSyncTime), "syncs") {
 		writeError(w, r, siteContext.AcceptType, apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.site.backfill_off")))
 		return
 	}

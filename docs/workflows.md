@@ -243,13 +243,13 @@ flowchart TD
 | `syncing` | `sync_failed`: The server could not sync | `schedule` | The runner, after it sends effect `sync` ([db/connector_syncs.go:33](../data/db/connector_syncs.go#L33)) |
 | `syncing` | `synced`: The sync ended | `schedule` | The runner, after it sends effect `sync` ([db/connector_syncs.go:33](../data/db/connector_syncs.go#L33)) |
 | `syncing` | After 1 hour | `schedule` | The runner, at the time |
-| `schedule` | Task `schedule`: earlier | `syncing` | [syncing/syncing.go:169](../utils/syncing/syncing.go#L169) |
-| `schedule` | Task `schedule`: failed | `backing_off` | [syncing/syncing.go:169](../utils/syncing/syncing.go#L169) |
-| `schedule` | Task `schedule`: gone | `removed` | [syncing/syncing.go:169](../utils/syncing/syncing.go#L169) |
-| `schedule` | Task `schedule`: off | `turned_off` | [syncing/syncing.go:169](../utils/syncing/syncing.go#L169) |
-| `schedule` | Task `schedule`: renew | `renewed` | [syncing/syncing.go:169](../utils/syncing/syncing.go#L169) |
-| `schedule` | Task `schedule`: skipped | `waiting` | [syncing/syncing.go:169](../utils/syncing/syncing.go#L169) |
-| `schedule` | Task `schedule`: worked | `waiting` | [syncing/syncing.go:169](../utils/syncing/syncing.go#L169) |
+| `schedule` | Task `schedule`: earlier | `syncing` | [syncing/syncing.go:170](../utils/syncing/syncing.go#L170) |
+| `schedule` | Task `schedule`: failed | `backing_off` | [syncing/syncing.go:170](../utils/syncing/syncing.go#L170) |
+| `schedule` | Task `schedule`: gone | `removed` | [syncing/syncing.go:170](../utils/syncing/syncing.go#L170) |
+| `schedule` | Task `schedule`: off | `turned_off` | [syncing/syncing.go:170](../utils/syncing/syncing.go#L170) |
+| `schedule` | Task `schedule`: renew | `renewed` | [syncing/syncing.go:170](../utils/syncing/syncing.go#L170) |
+| `schedule` | Task `schedule`: skipped | `waiting` | [syncing/syncing.go:170](../utils/syncing/syncing.go#L170) |
+| `schedule` | Task `schedule`: worked | `waiting` | [syncing/syncing.go:170](../utils/syncing/syncing.go#L170) |
 
 ### Events
 
