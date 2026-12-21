@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"nighttroop.t1d.nz/utils/statemachine"
 )
 
 // stepper steps one person's machines, as the checker does, keeping the machines between steps
@@ -161,12 +163,33 @@ func TestSnoozeMachine(t *testing.T) {
 	require.Equal(t, Asleep, transition.From)
 }
 
-// A machine goes only between the states its table lists
-func TestAllowed(t *testing.T) {
-	require.NoError(t, allowed(alarmTransitions, Alerting, Alerting))
-	require.Error(t, allowed(alarmTransitions, Inactive, Inactive))
-	require.Error(t, allowed(alarmTransitions, Snoozed, Snoozed))
-	require.Error(t, allowed(snoozeTransitions, Awake, Awake))
+// A machine goes only between the states that its state machine has a move between: an alarm to each other state, and
+// to alerting from alerting as it repeats, and a snooze to snoozed from both states, and to awake from snoozed
+func TestTheMachinesMoves(t *testing.T) {
+	states := []State{Inactive, Alerting, Snoozed, Quiet}
+	for _, from := range states {
+		for _, to := range states {
+			require.Equal(t, from != to || to == Alerting, change(Alarms, from, to) == nil, "%s to %s", from, to)
+		}
+		require.Equal(t, from != Inactive, from.Active(), from)
+	}
+	require.Equal(t, []string{"alerting"}, Alarms.With("heard"))
+	require.Equal(t, "repeat", must(Alarms.Change("alerting", "alerting")))
+	for _, from := range []SnoozeState{Awake, Asleep} {
+		for _, to := range []SnoozeState{Awake, Asleep} {
+			require.Equal(t, to == Asleep || from == Asleep, change(Snoozes, from, to) == nil, "%s to %s", from, to)
+		}
+	}
+	require.Equal(t, []string{string(Asleep)}, Snoozes.With("stops_alarm"))
+	require.ErrorIs(t, change(Alarms, Inactive, Inactive), statemachine.ErrNotAllowed)
+	require.False(t, State("later").Known() || State("later").Active())
+}
+
+func must(move string, err error) string {
+	if err != nil {
+		panic(err)
+	}
+	return move
 }
 
 // A machine in a state the code does not know, as a later version of the server or a damaged row can leave, is at rest:
