@@ -4360,8 +4360,12 @@ device statuses harder:
   - If the email service does not answer before the link's 24 hours end, the email is not sent and the link ends.
   - The workflow DB keeps no email address and no key of a link.
   - If a new primary generation of keys is promoted, a link sent before no longer works. Send a new one.
-  - A link with another key, a used link, or the link of an email that was changed since is refused (400).
+  - A link with another key, a used link, the link of an email that was changed since, or the link of an email that
+    is already verified is refused (400).
 - **Remove**, after a confirmation, removes the email.
+- An email is none, not verified or verified. The email state machine (`utils/emaillink/email_states.yaml`,
+  [docs/state_machines.md](docs/state_machines.md#email)) has these states, for a site's email and a control admin's
+  email. Only a verified email is sent emails about its site, or a password to recover.
 - The email is not in logs, events or errors. A not verified email is never written to again.
 - Getting Started shows an admin, on a server that sends email, **Add an email for the site**, which opens My Account.
 

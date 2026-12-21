@@ -41,7 +41,7 @@ func accountEmail(cfg *config.ServerConfig, identity *controldb.ControlIdentity)
 			slog.Error("cannot read a control admin's email", "control_identity_id", identity.ID, "error", err)
 			return shown
 		}
-		shown.Email, shown.Verified = email, identity.EmailVerifiedAt != nil
+		shown.Email, shown.Verified = email, emaillink.Verified(identity.EmailEnc, identity.EmailVerifiedAt)
 	}
 	return shown
 }
@@ -125,7 +125,7 @@ func DELETEAccountEmail(controlDB *db.ControlDB, cfg *config.ServerConfig) http.
 }
 
 // GETVerifyAccountEmail is the link sent to an admin's email: with the link's key, within a day, it verifies the email
-// the link was sent to, once, and opens Account. It needs no sign in, as whoever has the link has the email.
+// the link was sent to, once, if it is not verified (emaillink.Emails), and opens Account. It needs no sign in, as whoever has the link has the email.
 func GETVerifyAccountEmail(controlDB *db.ControlDB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
@@ -133,7 +133,8 @@ func GETVerifyAccountEmail(controlDB *db.ControlDB) http.HandlerFunc {
 		if err == nil {
 			admin, err = controlDB.Queries.GetControlIdentityByID(r.Context(), controldb.GetControlIdentityByIDParams{ID: id})
 		}
-		valid := err == nil && controlDB.TakeEmailLink(r.Context(), accountEmailOf(id), r.URL.Query().Get("key"), admin.EmailEnc)
+		valid := err == nil && emaillink.Emails.Can(emaillink.EmailState(admin.EmailEnc, admin.EmailVerifiedAt), "verify") == nil &&
+			controlDB.TakeEmailLink(r.Context(), accountEmailOf(id), r.URL.Query().Get("key"), admin.EmailEnc)
 		var verified int64
 		if valid {
 			verified, err = controlDB.Queries.VerifyControlIdentityEmail(r.Context(), controldb.VerifyControlIdentityEmailParams{ID: id, EmailEnc: admin.EmailEnc})

@@ -13,6 +13,7 @@ import (
 	"nighttroop.t1d.nz/server/components/control_templ/control_sites_templ"
 	"nighttroop.t1d.nz/server/controlapi/controlcollections"
 	"nighttroop.t1d.nz/utils/apiutils"
+	"nighttroop.t1d.nz/utils/emaillink"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/i18n"
 	"nighttroop.t1d.nz/utils/mail"
@@ -58,7 +59,7 @@ func SendSiteEmailHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	site, err := controlContext.ControlDB.Queries.GetSite(r.Context(), controldb.GetSiteParams{ID: siteID})
-	if err != nil || site.EmailEnc == nil || site.EmailVerifiedAt == nil {
+	if err != nil || !emaillink.Verified(site.EmailEnc, site.EmailVerifiedAt) {
 		controlcollections.WriteError(w, r, acceptType, apiutils.ErrNotFound)
 		return
 	}
