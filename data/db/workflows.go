@@ -191,25 +191,26 @@ func stepWorkflow[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Mac
 	}
 	step := func(in workflow.Input, event *workflowdb.WorkflowEvent) error {
 		next, rec, err := m.Step(s, in)
-		refused := err != nil
-		if err == nil {
+		failed := err != nil
+		if !failed {
 			err = commitStep(ctx, db, m, id, s, next, rec, event, continuing{successor, of})
-			refused = errors.Is(err, ErrWorkflowStepRefused)
 		}
-		if refused && event != nil {
+		cannotBeKept := errors.Is(err, ErrWorkflowStepRefused)
+		switch {
+		case event != nil && (failed || cannotBeKept):
+			// The same event gives the same step each time, so it is deleted, and does not stop the events after it
 			dropped = append(dropped, fmt.Errorf("workflow %s: event %s: %w", id, event.Event, err))
 			return writeWorkflows(ctx, db, func(q *workflowdb.Queries) error {
 				return q.DeleteWorkflowEvent(ctx, workflowdb.DeleteWorkflowEventParams{ID: event.ID})
 			})
-		} else if event == nil && errors.Is(err, ErrWorkflowStepRefused) {
-			return endRefused(ctx, db, m, id, s, in.At, err)
-		} else if err != nil {
+		case cannotBeKept:
+			return endRefused(ctx, db, m, id, s, in.At, err) // a wait that ended has no event to delete
+		case err != nil:
 			return err
 		}
 		if len(rec.Moves) > 0 {
 			contextJSON, _ := json.Marshal(next.Context) // commitStep kept it, so it is JSON
-			moved = append(moved, WorkflowMoved{ID: id, Of: WorkflowOf{SiteID: row.SiteID, IdentityID: row.IdentityID, Subject: row.Subject},
-				Record: rec, Context: contextJSON})
+			moved = append(moved, WorkflowMoved{ID: id, Of: of, Record: rec, Context: contextJSON})
 			trimRecords(ctx, db, row, next.Seq, kept)
 		}
 		s = next

@@ -268,6 +268,9 @@ The file keeps the things that you add and then remove before a merge. Remove th
   - The runner calls it one time, and does not try it again. If the server stops before the call, the call does not
     occur. Thus a thing that must occur is an effect.
   - The start of a workflow is not a step of the runner. The runner does not call it for the start.
+  - If the function panics, the runner logs an error and goes on with the next function and the next workflow.
+- `SetSendTimeout`, `SetSendLimit` and `OnMoved` change a kind that `Add` added. For a kind that `Add` refused, they
+  do nothing: the kind stays not added, and the runner does not run its workflows.
 
 ### What is late
 
