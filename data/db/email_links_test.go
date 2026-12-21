@@ -175,9 +175,11 @@ func TestEmailLinkThatIsNotSentIsAskedAgainAtOnce(t *testing.T) {
 func TestQuietEmailLinkIsTriedAgain(t *testing.T) {
 	rig := newLinkRig(t, 2)
 	ctx, runner := t.Context(), rig.db.WorkflowRunner
+	id, _ := rig.start(t, true)
+	// The runner's clock starts after the link, which StartEmailLink stamps with the time now: from before it, the
+	// link's email is not due yet, and is not sent
 	clock := time.Now()
 	runner.Clock = func() int64 { return clock.UnixMilli() }
-	id, _ := rig.start(t, true)
 	require.Error(t, runner.RunWorkflow(ctx, id, clock.UnixMilli()))
 	assert.Equal(t, "sending", rig.state(t, id))
 	for _, wait := range []time.Duration{11 * time.Second, 61 * time.Second} {
@@ -194,9 +196,9 @@ func TestQuietEmailLinkIsTriedAgain(t *testing.T) {
 func TestEmailLinkThatIsReplacedOrOfAnotherEmailIsNotSent(t *testing.T) {
 	rig := newLinkRig(t, 1)
 	ctx, runner := t.Context(), rig.db.WorkflowRunner
-	clock := time.Now()
-	runner.Clock = func() int64 { return clock.UnixMilli() }
 	old, _ := rig.start(t, true)
+	clock := time.Now() // after the link, as in TestQuietEmailLinkIsTriedAgain
+	runner.Clock = func() int64 { return clock.UnixMilli() }
 	require.Error(t, runner.RunWorkflow(ctx, old, clock.UnixMilli()))
 
 	id, wait := rig.start(t, true)
