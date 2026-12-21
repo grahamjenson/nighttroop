@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"nighttroop.t1d.nz/utils/emaillink"
 	"nighttroop.t1d.nz/utils/sitelife"
 	"nighttroop.t1d.nz/utils/statemachine"
 )
@@ -31,7 +32,8 @@ type machine struct {
 }
 
 func main() {
-	write("docs/state_machines.md", machine{"utils/sitelife/site_states.yaml", sitelife.States})
+	write("docs/state_machines.md", machine{"utils/sitelife/site_states.yaml", sitelife.States},
+		machine{"utils/emaillink/email_states.yaml", emaillink.Emails})
 }
 
 // write writes the machines to a file, from the repository's root
