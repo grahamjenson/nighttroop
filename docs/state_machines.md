@@ -8,6 +8,7 @@ Each state machine of the server ([README](../utils/statemachine/README.md)): th
 | --- | --- | --- |
 | [site](#site) | [site_states.yaml](../utils/sitelife/site_states.yaml) | The states of a site's row (sites.state) and the moves between them. |
 | [email](#email) | [email_states.yaml](../utils/emaillink/email_states.yaml) | The states of an owner's email: a site's (sites.email_enc and email_verified_at) or a control admin's (control_identities). |
+| [key_generation](#key_generation) | [generation_states.yaml](../utils/security/generation_states.yaml) | The states of a generation of keys that the server has (KEY_SETS, or one such as KEY_SET_2027A), as the control DB records them (server_settings.key_sets_json, security.KeySets). |
 
 ## site
 
@@ -94,3 +95,40 @@ stateDiagram-v2
 | `give` | The owner gives an email, a new one or the same one again, and is sent a link to verify it | `none`, `unverified`, `verified` | `unverified` |
 | `remove` | The owner removes the email, and the link sent to it no longer works | `unverified`, `verified` | `none` |
 | `verify` | A person opens the link sent to the email, while it works | `unverified` | `verified` |
+
+## key_generation
+
+[utils/security/generation_states.yaml](../utils/security/generation_states.yaml). The states of a generation of keys that the server has (KEY_SETS, or one such as KEY_SET_2027A), as the control DB records them (server_settings.key_sets_json, security.KeySets). A generation that the environment does not have is in no state, and no move is made to it. Which generation the control DB's replica uses is apart from these states.
+
+```mermaid
+stateDiagram-v2
+    disabled
+    state "primary (encrypts)" as primary
+    standby
+    primary --> standby: demote
+    standby --> disabled: disable
+    standby --> primary: promote
+    disabled --> [*]
+```
+
+### Traits
+
+| Trait | What it is | States |
+| --- | --- | --- |
+| `encrypts` | The generation encrypts each new secret and file, and signs each new token | `primary` |
+
+### States
+
+| State | What it is | Traits | Moves from it |
+| --- | --- | --- | --- |
+| `disabled` | The server no longer uses the generation. Its variable is kept for ever | None | None |
+| `primary` | The generation encrypts and signs, and decrypts and verifies. One generation is the primary | `encrypts` | `demote` |
+| `standby` | The server has the generation, and it decrypts and verifies, but does not encrypt or sign | None | `disable`, `promote` |
+
+### Moves
+
+| Move | What it is | From | To |
+| --- | --- | --- | --- |
+| `demote` | A control admin promotes another generation, so this one no longer encrypts or signs | `primary` | `standby` |
+| `disable` | The server stops using the generation. No release disables one yet | `standby` | `disabled` |
+| `promote` | A control admin makes the generation the primary, at once | `standby` | `primary` |
