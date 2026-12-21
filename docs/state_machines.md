@@ -79,7 +79,7 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | `new` | The person saved the connector on, and no sync worked with its details yet | `syncs`, `stops_when_a_sync_fails` | `remove`, `save`, `stop`, `sync`, `turn_off` |
 | `off` | The connector has its details and does not sync. The person turned it off, or its first sync failed | None | `remove`, `save` |
-| `removed` | The site has no connector of the type, or the person removed it, so its details are deleted | None | `save`, `turn_off` |
+| `removed` | The site has no connector of the type, or the person removed it, so its details are deleted. A connector that needs no details, as a virtual one, and is off is the same, as neither syncs | None | `save`, `turn_off` |
 | `synced` | A sync worked with the connector's details, so a failed sync does not turn it off | `syncs` | `remove`, `save`, `turn_off` |
 
 ### Moves

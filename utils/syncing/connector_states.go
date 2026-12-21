@@ -14,10 +14,10 @@ var connectorStatesYML []byte
 var Connectors = statemachine.MustLoad(connectorStatesYML)
 
 // ConnectorState is the state of a connector from its row: its URL or username, encrypted, whether it is on, and
-// when a sync first worked with its details
+// when a sync first worked with its details. A connector that needs no details, as a virtual one, has none while on.
 func ConnectorState(details *string, enabled bool, firstSyncAt *int64) string {
 	switch {
-	case details == nil:
+	case !enabled && details == nil:
 		return "removed"
 	case !enabled:
 		return "off"

@@ -11,13 +11,14 @@ import (
 	"nighttroop.t1d.nz/utils/syncing"
 )
 
-// A connector's state is from its row: removed with no details, off, new until a sync works with its details, then
+// A connector's state is from its row: removed when off with no details, off, new until a sync works with its details, then
 // synced. It syncs while new or synced, and a failed sync turns it off only while new.
 func TestAConnectorsState(t *testing.T) {
 	details, at := new("enc"), new(int64(1))
 	assert.Equal(t, "removed", syncing.ConnectorState(nil, false, nil))
 	assert.Equal(t, "off", syncing.ConnectorState(details, false, at))
 	assert.Equal(t, "new", syncing.ConnectorState(details, true, nil))
+	assert.Equal(t, "new", syncing.ConnectorState(nil, true, nil), "a virtual connector has no details")
 	assert.Equal(t, "synced", syncing.ConnectorState(details, true, at))
 	for state, syncs := range map[string]bool{"removed": false, "off": false, "new": true, "synced": true} {
 		assert.Equal(t, syncs, syncing.Connectors.Has(state, "syncs"), state)

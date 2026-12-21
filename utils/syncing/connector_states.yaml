@@ -8,7 +8,9 @@ traits:
   stops_when_a_sync_fails: A failed sync turns the connector off, as no sync worked with its details yet
 states:
   removed:
-    description: The site has no connector of the type, or the person removed it, so its details are deleted
+    description: >
+      The site has no connector of the type, or the person removed it, so its details are deleted. A connector that
+      needs no details, as a virtual one, and is off is the same, as neither syncs
   "off":
     description: The connector has its details and does not sync. The person turned it off, or its first sync failed
   new:
