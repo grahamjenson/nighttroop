@@ -104,7 +104,7 @@ type WorkflowMoved struct {
 // WorkflowRunner steps the workflows of the kinds added to it, and sends their effects
 type WorkflowRunner struct {
 	db    *workflowdb.DB
-	kinds map[string]runnerKind
+	kinds map[string]*runnerKind
 	// Clock, if set, is read for the time of each send: what it expires by, when it was sent, and when it is tried
 	// next. The server sets it. With none, each send of a run is at the run's now, as a test with its own times needs.
 	Clock func() int64
@@ -147,19 +147,27 @@ type keyLock struct {
 	users int
 }
 
-// lock waits for a key's lock, or with try returns false if it is held. It is the unlock.
-func (l *keyLocks) lock(key string, try bool) (unlock func(), ok bool) {
+// lock waits for a key's lock, and is the unlock
+func (l *keyLocks) lock(key string) (unlock func()) {
+	unlock, _ = l.take(key, true)
+	return unlock
+}
+
+// tryLock takes a key's lock if nothing holds or waits for it, and is the unlock, or false
+func (l *keyLocks) tryLock(key string) (unlock func(), ok bool) { return l.take(key, false) }
+
+func (l *keyLocks) take(key string, wait bool) (unlock func(), ok bool) {
 	l.mu.Lock()
 	if l.locks == nil {
 		l.locks = map[string]*keyLock{}
 	}
 	k := l.locks[key]
-	if k == nil {
-		k = &keyLock{}
-		l.locks[key] = k
-	} else if try {
+	if k != nil && !wait {
 		l.mu.Unlock() // a lock that is kept is held or waited for
 		return nil, false
+	} else if k == nil {
+		k = &keyLock{}
+		l.locks[key] = k
 	}
 	k.users++
 	l.mu.Unlock()
@@ -205,36 +213,36 @@ var maxRunWait = 30 * time.Second
 
 // NewWorkflowRunner is a runner of the workflows in db, with no kinds
 func NewWorkflowRunner(db *workflowdb.DB) *WorkflowRunner {
-	r := &WorkflowRunner{db: db, kinds: map[string]runnerKind{}, slots: make(chan struct{}, MaxSending)}
+	r := &WorkflowRunner{db: db, kinds: map[string]*runnerKind{}, slots: make(chan struct{}, MaxSending)}
 	r.health.Store(&WorkflowHealth{RanAt: time.Now().UnixMilli()})
 	return r
 }
 
 // SetSendTimeout gives each send of a kind that was added a time other than EffectTimeout, as an upload needs
 func (r *WorkflowRunner) SetSendTimeout(kind WorkflowKind, timeout time.Duration) {
-	key := kindKey(kind.Definition().Name, int64(kind.Definition().Version))
-	k := r.kinds[key]
-	k.timeout = timeout
-	r.kinds[key] = k
+	r.set(kind, func(k *runnerKind) { k.timeout = timeout })
 }
 
 // SetSendLimit lets the runner send at most n effects of a kind that was added at one time, as syncs that each take
 // seconds would take all of the MaxSending places, and other workflows' effects would wait. An effect that has no
 // place is not tried: it is sent at a later run.
 func (r *WorkflowRunner) SetSendLimit(kind WorkflowKind, n int) {
-	key := kindKey(kind.Definition().Name, int64(kind.Definition().Version))
-	k := r.kinds[key]
-	k.limit = make(chan struct{}, max(n, 1))
-	r.kinds[key] = k
+	r.set(kind, func(k *runnerKind) { k.limit = make(chan struct{}, max(n, 1)) })
 }
 
 // OnMoved has the runner call moved after each step of a workflow of a kind that was added moves it and is kept, by
 // a run or by RunWorkflow. It is called after the workflow's lock is let go, one time for each step, in their order.
 func (r *WorkflowRunner) OnMoved(kind WorkflowKind, moved MovedFunc) {
-	key := kindKey(kind.Definition().Name, int64(kind.Definition().Version))
-	k := r.kinds[key]
-	k.moved = append(k.moved, moved)
-	r.kinds[key] = k
+	r.set(kind, func(k *runnerKind) { k.moved = append(k.moved, moved) })
+}
+
+// set changes a kind that was added. It does nothing for a kind that was not, as one that Add refused, whose error
+// its caller has: such a kind stays not added, so its workflows are not run.
+func (r *WorkflowRunner) set(kind WorkflowKind, change func(k *runnerKind)) {
+	d := kind.Definition()
+	if k := r.kinds[kindKey(d.Name, int64(d.Version))]; k != nil {
+		change(k)
+	}
 }
 
 // Wait waits for the sends that went on after their run returned, at most timeout, and is whether all ended. The
@@ -278,14 +286,11 @@ func (r *WorkflowRunner) Add(kind WorkflowKind, send map[string]SendEffect) erro
 			return fmt.Errorf("workflow %s: %s is not one of its effects", d.Name, name)
 		}
 	}
-	r.kinds[key] = runnerKind{kind: kind, send: send}
+	r.kinds[key] = &runnerKind{kind: kind, send: send}
 	return nil
 }
 
-func (r *WorkflowRunner) lock(id string) func() {
-	unlock, _ := r.locks.lock(id, false)
-	return unlock
-}
+func (r *WorkflowRunner) lock(id string) func() { return r.locks.lock(id) }
 
 func keptKey(workflowID, effectKey string) string { return workflowID + "/" + effectKey }
 
@@ -294,8 +299,7 @@ func keptKey(workflowID, effectKey string) string { return workflowID + "/" + ef
 // it before it writes the effect's result, as an alarm's push does, so the runner's write, which is of what the sender
 // returned, does not take the place of that result. A sender must not call it before it returns.
 func (r *WorkflowRunner) afterKept(workflowID, effectKey string) func() {
-	unlock, _ := r.kept.lock(keptKey(workflowID, effectKey), false)
-	return unlock
+	return r.kept.lock(keptKey(workflowID, effectKey))
 }
 
 // Run steps each workflow that is due, then sends each effect that is due, of every site, in rounds, until no effect
@@ -310,9 +314,7 @@ func (r *WorkflowRunner) Run(ctx context.Context, now int64) error {
 		if err != nil {
 			return err
 		}
-		for _, cause := range failed {
-			errs = append(errs, cause)
-		}
+		errs = append(errs, failed...)
 		effects, err := r.dueEffects(ctx, r.at(now))
 		if err != nil {
 			return err
@@ -398,7 +400,7 @@ func (r *WorkflowRunner) sendAll(ctx context.Context, groups [][]*workflowdb.Wor
 		if waiting.Err() != nil {
 			break
 		}
-		unlock, ok := r.sending.lock(effects[0].WorkflowID, true)
+		unlock, ok := r.sending.tryLock(effects[0].WorkflowID)
 		if !ok {
 			continue
 		}
@@ -620,7 +622,7 @@ func (r *WorkflowRunner) RunWorkflow(ctx context.Context, id string, now int64) 
 			break
 		}
 		gave := false
-		unlock, _ := r.sending.lock(id, false)
+		unlock := r.sending.lock(id)
 		for _, effect := range effects {
 			event, err := r.send(ctx, effect, now, sends)
 			if err != nil {
@@ -644,10 +646,10 @@ func (r *WorkflowRunner) logged(ctx context.Context, id string, err error) error
 }
 
 // kindOf is the kind of a workflow's row
-func (r *WorkflowRunner) kindOf(row *workflowdb.Workflow) (runnerKind, error) {
-	k, ok := r.kinds[kindKey(row.Kind, row.Version)]
-	if !ok {
-		return k, fmt.Errorf("workflow %s is %s version %d, %w", row.ID, row.Kind, row.Version, errKindNotAdded)
+func (r *WorkflowRunner) kindOf(row *workflowdb.Workflow) (*runnerKind, error) {
+	k := r.kinds[kindKey(row.Kind, row.Version)]
+	if k == nil {
+		return nil, fmt.Errorf("workflow %s is %s version %d, %w", row.ID, row.Kind, row.Version, errKindNotAdded)
 	}
 	return k, nil
 }
@@ -691,14 +693,26 @@ func (r *WorkflowRunner) stepRow(ctx context.Context, id string, now int64) (row
 	return row, dropped, ErrWorkflowMoved
 }
 
-// tellMoved tells the OnMoved funcs of a workflow's kind of each step that moved it
+// tellMoved tells the OnMoved funcs of a workflow's kind of each step that moved it. One that panics is logged, and
+// stops no other func, step or workflow: the step is kept, so it is not told again.
 func (r *WorkflowRunner) tellMoved(ctx context.Context, row *workflowdb.Workflow, moved []WorkflowMoved) {
-	if row == nil {
+	if len(moved) == 0 {
+		return
+	}
+	k, err := r.kindOf(row)
+	if err != nil {
 		return
 	}
 	for _, step := range moved {
-		for _, f := range r.kinds[kindKey(row.Kind, row.Version)].moved {
-			f(ctx, step)
+		for _, tell := range k.moved {
+			func() {
+				defer func() {
+					if p := recover(); p != nil {
+						slog.ErrorContext(ctx, "An OnMoved func of a workflow panicked", "workflow_id", step.ID, "site_id", step.Of.SiteID, "panic", fmt.Sprint(p))
+					}
+				}()
+				tell(ctx, step)
+			}()
 		}
 	}
 }
@@ -706,90 +720,113 @@ func (r *WorkflowRunner) tellMoved(ctx context.Context, row *workflowdb.Workflow
 // step steps a workflow as stepRow does, and is the error of each event it deleted with the error that stopped it
 func (r *WorkflowRunner) step(ctx context.Context, id string, now int64) error {
 	_, dropped, err := r.stepRow(ctx, id, now)
-	err = errors.Join(append(dropped, err)...)
-	return err
+	return errors.Join(append(dropped, err)...)
 }
 
 // send sends an effect, if it was not sent since it was read, and keeps how it went: sent, with its sent event, tried
 // again after a wait, or failed, with its failed event, at its last try or when its sender says no try can pass. It is
 // whether it gave its workflow an event, and an EffectError if it was not sent, or what the DB refused.
 func (r *WorkflowRunner) send(ctx context.Context, read *workflowdb.WorkflowEffect, now int64, run *sendRun) (bool, error) {
-	keys := workflowdb.GetWorkflowEffectParams{WorkflowID: read.WorkflowID, EffectKey: read.EffectKey}
-	effect, err := r.db.Queries.GetWorkflowEffect(ctx, keys)
-	if at := r.at(now); err != nil || effect.SentAt != nil || effect.NextAttemptAt > at || (effect.ExpiresAt != nil && *effect.ExpiresAt <= at) {
-		return false, notDeleted(err)
+	try, err := r.tryOf(ctx, read, r.at(now))
+	if try == nil {
+		return false, err
 	}
-	row, err := r.db.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: effect.WorkflowID})
-	if err != nil {
-		return false, notDeleted(err)
-	}
-	to := WorkflowEffect{WorkflowID: row.ID, Of: WorkflowOf{SiteID: row.SiteID, IdentityID: row.IdentityID, Subject: row.Subject},
-		Name: effect.Name, Key: effect.EffectKey, Try: int(effect.Attempts) + 1}
-	if effect.PayloadJson != nil {
-		to.Payload = json.RawMessage(*effect.PayloadJson)
-	}
-	log := slog.With("workflow_id", row.ID, "site_id", row.SiteID, "effect", effect.Name, "effect_key", effect.EffectKey, "try", to.Try)
 	// An effect whose kind, or whose name, is not added, as after a rollback, is a try that failed: it waits, so it
 	// is not read at each run, and is sent when its kind is added. It is logged for the first of a run only.
-	var def *workflow.EffectDef
-	var result any
-	tries, quiet := workflow.MaxTries, false
-	k, sendErr := r.kindOf(row)
-	if sendErr == nil {
-		if def = k.kind.Definition().Effects[effect.Name]; def == nil {
-			sendErr = fmt.Errorf("workflow %s: %s is not one of its effects", row.Kind, effect.Name)
-		}
+	if try.def == nil {
+		quiet := !run.firstOf(kindKey(try.row.Kind, try.row.Version) + " " + try.to.Name)
+		return r.keepNotSent(ctx, try, try.noSender, r.at(now), quiet)
 	}
-	if sendErr == nil && k.limit != nil {
+	if try.kind.limit != nil {
 		select {
-		case k.limit <- struct{}{}:
-			defer func() { <-k.limit }()
+		case try.kind.limit <- struct{}{}:
+			defer func() { <-try.kind.limit }()
 		default:
 			return false, nil // the kind's sends at one time are at their limit
 		}
 	}
-	if sendErr == nil {
-		tries = def.TriesOf()
-		unlock, _ := r.kept.lock(keptKey(keys.WorkflowID, keys.EffectKey), false)
-		defer unlock()
-		result, sendErr = k.call(ctx, to)
-	} else {
-		quiet = !run.firstOf(kindKey(row.Kind, row.Version) + " " + effect.Name)
+	defer r.afterKept(try.to.WorkflowID, try.to.Key)()
+	result, err := try.kind.call(ctx, try.to)
+	if err != nil {
+		return r.keepNotSent(ctx, try, err, r.at(now), false)
 	}
-	at := r.at(now)
-	if sendErr == nil {
-		sent, err := json.Marshal(result)
-		if err != nil {
-			log.ErrorContext(ctx, "What a workflow's effect sent is not JSON, so it is kept as sent with none", "error", err)
-			sent = nil
-		}
-		// A send that was done is kept though the run was stopped, so it is not sent again
-		return r.keep(context.WithoutCancel(ctx), row, def.Sent, sent, at, func(ctx context.Context, q *workflowdb.Queries) error {
-			return q.SentWorkflowEffect(ctx, workflowdb.SentWorkflowEffectParams{WorkflowID: keys.WorkflowID, EffectKey: keys.EffectKey,
-				SentAt: at, ResultJson: resultOrNil(sent)})
-		})
+	return r.keepSent(ctx, try, result, r.at(now))
+}
+
+// effectTry is one try to send an effect: its workflow's row, what its sender is given, and its kind and definition.
+// With no sender, as its kind or its name is not added, it has no definition, and noSender is why.
+type effectTry struct {
+	row      *workflowdb.Workflow
+	to       WorkflowEffect
+	kind     *runnerKind
+	def      *workflow.EffectDef
+	noSender error
+	log      *slog.Logger
+}
+
+// tryOf is the next try of an effect as it is now, or none if it is not to send at a time: it was sent, is not due,
+// expired, or was deleted with its workflow since it was read
+func (r *WorkflowRunner) tryOf(ctx context.Context, read *workflowdb.WorkflowEffect, at int64) (*effectTry, error) {
+	effect, err := r.db.Queries.GetWorkflowEffect(ctx, workflowdb.GetWorkflowEffectParams{WorkflowID: read.WorkflowID, EffectKey: read.EffectKey})
+	if err != nil || effect.SentAt != nil || effect.NextAttemptAt > at || (effect.ExpiresAt != nil && *effect.ExpiresAt <= at) {
+		return nil, notDeleted(err)
 	}
-	fail, ok := errors.AsType[*EffectError](sendErr)
+	row, err := r.db.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: effect.WorkflowID})
+	if err != nil {
+		return nil, notDeleted(err)
+	}
+	try := &effectTry{row: row, to: WorkflowEffect{WorkflowID: row.ID, Of: WorkflowOf{SiteID: row.SiteID, IdentityID: row.IdentityID, Subject: row.Subject},
+		Name: effect.Name, Key: effect.EffectKey, Try: int(effect.Attempts) + 1}}
+	if effect.PayloadJson != nil {
+		try.to.Payload = json.RawMessage(*effect.PayloadJson)
+	}
+	try.log = slog.With("workflow_id", row.ID, "site_id", row.SiteID, "effect", effect.Name, "effect_key", effect.EffectKey, "try", try.to.Try)
+	if try.kind, try.noSender = r.kindOf(row); try.noSender != nil {
+		return try, nil
+	}
+	if try.def = try.kind.kind.Definition().Effects[effect.Name]; try.def == nil {
+		try.noSender = fmt.Errorf("workflow %s: %s is not one of its effects", row.Kind, effect.Name)
+	}
+	return try, nil
+}
+
+// keepSent keeps an effect as sent, with what its sender gave, and gives its workflow the effect's sent event. A send
+// that was done is kept though the run was stopped, so it is not sent again.
+func (r *WorkflowRunner) keepSent(ctx context.Context, try *effectTry, result any, at int64) (bool, error) {
+	sent, err := json.Marshal(result)
+	if err != nil {
+		try.log.ErrorContext(ctx, "What a workflow's effect sent is not JSON, so it is kept as sent with none", "error", err)
+		sent = nil
+	}
+	return r.keep(context.WithoutCancel(ctx), try.row, try.def.Sent, sent, at, func(ctx context.Context, q *workflowdb.Queries) error {
+		return q.SentWorkflowEffect(ctx, workflowdb.SentWorkflowEffectParams{WorkflowID: try.to.WorkflowID, EffectKey: try.to.Key,
+			SentAt: at, ResultJson: resultOrNil(sent)})
+	})
+}
+
+// keepNotSent keeps a try that did not send its effect (cause): the effect is tried again after a wait, or is given
+// up, at its last try or when its sender says no try can pass, and then its workflow is given its failed event. A try
+// that the run stopped is not kept, so the next run makes it again. An effect with no sender waits for one at each
+// try: it has no event that tells its workflow that it failed. It is whether it gave the event, and the EffectError.
+func (r *WorkflowRunner) keepNotSent(ctx context.Context, try *effectTry, cause error, at int64, quiet bool) (bool, error) {
+	fail, ok := errors.AsType[*EffectError](cause)
 	if !ok {
 		fail = &EffectError{}
 	}
 	fail = &EffectError{Permanent: fail.Permanent, After: fail.After,
-		Err: fmt.Errorf("workflow %s: effect %s %s, try %d: %w", row.ID, effect.Name, effect.EffectKey, to.Try, sendErr)}
+		Err: fmt.Errorf("workflow %s: effect %s %s, try %d: %w", try.row.ID, try.to.Name, try.to.Key, try.to.Try, cause)}
 	if ctx.Err() != nil {
-		return false, fail // the run was stopped, so this was not a try: the next run sends it
+		return false, fail
 	}
-	why := sendErr.Error()
-	if len(why) > maxEffectError {
-		why = why[:maxEffectError]
-	}
-	failed, _ := json.Marshal(map[string]string{"error": why})
-	// An effect with no sender waits for one at each try: it has no event that tells its workflow that it failed
-	if !fail.Permanent && (def == nil || to.Try < tries) {
-		wait := max(EffectWaits[min(to.Try, len(EffectWaits))-1], min(fail.After, EffectWaits[len(EffectWaits)-1]))
-		if def == nil && !quiet {
-			log.ErrorContext(ctx, "An effect of a workflow has no sender, and waits for one", "wait", wait, "error", sendErr)
-		} else if def != nil {
-			log.WarnContext(ctx, "An effect of a workflow was not sent, and is tried again", "wait", wait, "error", sendErr)
+	why := cause.Error()
+	failed, _ := json.Marshal(map[string]string{"error": why[:min(len(why), maxEffectError)]})
+	keys := workflowdb.GetWorkflowEffectParams{WorkflowID: try.to.WorkflowID, EffectKey: try.to.Key}
+	if try.def == nil || (!fail.Permanent && try.to.Try < try.def.TriesOf()) {
+		wait := max(EffectWaits[min(try.to.Try, len(EffectWaits))-1], min(fail.After, EffectWaits[len(EffectWaits)-1]))
+		if try.def == nil && !quiet {
+			try.log.ErrorContext(ctx, "An effect of a workflow has no sender, and waits for one", "wait", wait, "error", cause)
+		} else if try.def != nil {
+			try.log.WarnContext(ctx, "An effect of a workflow was not sent, and is tried again", "wait", wait, "error", cause)
 		}
 		r.keeping.Lock()
 		err := r.db.Queries.RetryWorkflowEffect(ctx, workflowdb.RetryWorkflowEffectParams{WorkflowID: keys.WorkflowID,
@@ -800,12 +837,8 @@ func (r *WorkflowRunner) send(ctx context.Context, read *workflowdb.WorkflowEffe
 		}
 		return false, fail
 	}
-	log.ErrorContext(ctx, "An effect of a workflow failed, and is not tried again", "permanent", fail.Permanent, "error", sendErr)
-	event := ""
-	if def != nil {
-		event = def.Failed
-	}
-	gave, err := r.keep(ctx, row, event, failed, at, func(ctx context.Context, q *workflowdb.Queries) error {
+	try.log.ErrorContext(ctx, "An effect of a workflow failed, and is not tried again", "permanent", fail.Permanent, "error", cause)
+	gave, err := r.keep(ctx, try.row, try.def.Failed, failed, at, func(ctx context.Context, q *workflowdb.Queries) error {
 		return q.GiveUpWorkflowEffect(ctx, workflowdb.GiveUpWorkflowEffectParams{WorkflowID: keys.WorkflowID, EffectKey: keys.EffectKey,
 			At: at, ResultJson: new(string(failed))})
 	})
@@ -825,7 +858,7 @@ func notDeleted(err error) error {
 }
 
 // call calls the sender of an effect, with the time its kind gives a send, and makes a panic of it an error
-func (k runnerKind) call(ctx context.Context, to WorkflowEffect) (result any, err error) {
+func (k *runnerKind) call(ctx context.Context, to WorkflowEffect) (result any, err error) {
 	timed, cancel := context.WithTimeout(ctx, cmp.Or(k.timeout, EffectTimeout))
 	defer cancel()
 	defer func() {
