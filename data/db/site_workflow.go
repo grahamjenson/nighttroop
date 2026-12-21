@@ -135,11 +135,13 @@ func rowsOf(res interface{ RowsAffected() (int64, error) }, err error) (int64, e
 // and runs it, so its effects are done when it returns. It is the effect's error, or ErrSiteNotMoved if the site's
 // state has no such change, or another change of the site is not done.
 func (db *ControlDB) MoveSite(ctx context.Context, siteID, event, by string) error {
-	// The workflow's start moves by each event to the state that makes the move of that name
-	move, ok := db.siteMachine.Definition.States[db.siteMachine.Definition.Start].On[event]
+	// The workflow's start moves by each event to a state that makes a move of the site's state machine
+	d := db.siteMachine.Definition
+	state, ok := d.States[d.Start].On[event]
 	if !ok {
 		return fmt.Errorf("site: no change %q", event)
 	}
+	move := d.States[state].Move
 	row, err := db.Queries.GetSiteInAnyState(ctx, controldb.GetSiteInAnyStateParams{ID: siteID})
 	if err != nil {
 		return err

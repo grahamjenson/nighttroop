@@ -32,22 +32,20 @@ type Site struct {
 // Machine is the site workflow with its tasks: each change, from the states of a site that it is made from
 func Machine() (*workflow.Machine[Site], error) {
 	return workflow.Load(yml, workflow.Funcs[Site]{Tasks: map[string]workflow.Task[Site]{
-		"disable": change("disable", "disable"),
-		"enable":  change("enable", "enable"),
-		"archive": change("archive", "archive"),
-		"close":   change("close", "archive"),
-		"restore": change("restore", "restore"),
-		"delete":  change("delete", "delete"),
-	}})
+		"disable": change("disable"),
+		"enable":  change("enable"),
+		"archive": change("archive"),
+		"close":   change("archive"),
+		"restore": change("restore"),
+		"delete":  change("delete"),
+	}, Machine: States, StateOf: func(s *Site) string { return s.State }})
 }
 
-// change is a task that sends the effect of a move if States allows the move from the site's state, and keeps who
-// asked. Its reason is who asked, or the state that refused it. A close is an archive, so it sends the archive effect.
-func change(move, effect string) workflow.Task[Site] {
+// change is the task of a move, which the workflow runs only if States allows the move from the site's state (the
+// move of its state in site.yaml): it keeps who asked, and sends the move's effect. Its reason is who asked. A close is
+// an archive, so it sends the archive effect.
+func change(effect string) workflow.Task[Site] {
 	return func(s *Site, in workflow.Input) (workflow.Result, error) {
-		if States.Can(s.State, move) != nil {
-			return workflow.Result{Outcome: "no", Reason: "the site is " + s.State}, nil
-		}
 		s.By, s.Since = who(in), in.At
 		return workflow.Result{Outcome: "yes", Reason: by(in), Sends: []workflow.Send{{Effect: effect}}}, nil
 	}

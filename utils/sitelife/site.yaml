@@ -7,6 +7,7 @@ description: >
   (sites.state) is what each query reads, so the workflow's effects write it, and a site has an open workflow only
   while a change is not done.
 start: asked
+machine: site
 events:
   disable:
     label: A control admin disables the site
@@ -80,6 +81,7 @@ states:
   disable:
     description: Stop serving the site. Its DB stays here
     question: Is the site live?
+    move: disable
     task: disable
     effects: [disable]
     next:
@@ -88,6 +90,7 @@ states:
   enable:
     description: Serve the site again
     question: Is the site disabled?
+    move: enable
     task: enable
     effects: [enable]
     next:
@@ -96,6 +99,7 @@ states:
   archive:
     description: Archive the site
     question: Is the site disabled?
+    move: archive
     task: archive
     effects: [archive]
     next:
@@ -104,6 +108,7 @@ states:
   close:
     description: Archive the site that its admin deletes
     question: Is the site live?
+    move: close
     task: close
     effects: [archive]
     next:
@@ -119,6 +124,7 @@ states:
   restore:
     description: Restore the site
     question: Is the site archived?
+    move: restore
     task: restore
     effects: [restore]
     next:
@@ -134,6 +140,7 @@ states:
   delete:
     description: Delete the site
     question: Is the site live or disabled?
+    move: delete
     task: delete
     effects: [delete]
     next:

@@ -3,6 +3,7 @@ package security
 import (
 	"bytes"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/streamingaead"
 
 	"nighttroop.t1d.nz/utils/consts"
+	"nighttroop.t1d.nz/utils/statemachine"
 )
 
 // The jobs a key does. A generation of keys has one key for each job, made together.
@@ -245,6 +247,25 @@ type KeyMigration struct {
 	Running   bool `json:"running,omitempty"`
 	// Stopped is whether it ended before it read every secret: the primary changed, or an error that the log has
 	Stopped bool `json:"stopped,omitempty"`
+}
+
+//go:embed generation_states.yaml
+var generationStatesYML []byte
+
+// GenerationStates are the states of a generation of keys and the moves between them (generation_states.yaml). Code
+// that changes which generation does what asks it if the change is allowed.
+var GenerationStates = statemachine.MustLoad(generationStatesYML)
+
+// StateOf is the state of a generation of keys that the server has, by the record, with the primary that the server
+// uses now (InUse), which the record names, or KEY_SETS when it names none
+func (k KeySets) StateOf(name, primary string) string {
+	switch {
+	case slices.Contains(k.Disabled, name):
+		return "disabled"
+	case name == primary:
+		return "primary"
+	}
+	return "standby"
 }
 
 // ParseKeySets reads server_settings.key_sets_json

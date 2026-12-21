@@ -7,6 +7,8 @@ import (
 	"maps"
 	"slices"
 	"time"
+
+	"nighttroop.t1d.nz/utils/statemachine"
 )
 
 // Input is what a step is given: the time, in milliseconds, and an event with its payload, or no event when only the
@@ -24,10 +26,13 @@ type Task[C any] func(c *C, in Input) (Result, error)
 // Timer is the time, in milliseconds, a wait state waits until, from the context as the state is entered
 type Timer[C any] func(c *C, in Input) int64
 
-// Funcs are the Go tasks and timers a workflow's YAML names
+// Funcs are the Go tasks and timers a workflow's YAML names, and the state machine whose moves its move states make,
+// with the state of the thing in a context
 type Funcs[C any] struct {
-	Tasks  map[string]Task[C]
-	Timers map[string]Timer[C]
+	Tasks   map[string]Task[C]
+	Timers  map[string]Timer[C]
+	Machine *statemachine.Machine
+	StateOf func(c *C) string
 }
 
 // Result is what a task gives: its outcome, why, in words a person reads, and the effects to send
@@ -116,12 +121,15 @@ type Machine[C any] struct {
 // Funcs are the Go tasks and timers of the workflow, by their names in its YAML
 func (m *Machine[C]) Funcs() Funcs[C] { return m.funcs }
 
-// Load reads a workflow from its YAML, and is an error if a task or timer it names has no Go function, or a function
-// is not named by it
+// Load reads a workflow from its YAML, and is an error if a task or timer it names has no Go function, a function is
+// not named by it, or it is not the machine its Go gives, or a move it makes is not one of the machine's
 func Load[C any](yml []byte, funcs Funcs[C]) (*Machine[C], error) {
 	d, err := Parse(yml)
 	if err != nil {
 		return nil, err
+	}
+	if err := moves(d, funcs); err != nil {
+		return nil, fmt.Errorf("workflow %s: %w", d.Name, err)
 	}
 	tasks, timers := map[string]bool{}, map[string]bool{}
 	for _, s := range d.States {
@@ -136,6 +144,34 @@ func Load[C any](yml []byte, funcs Funcs[C]) (*Machine[C], error) {
 		return nil, fmt.Errorf("workflow %s: %w", d.Name, err)
 	}
 	return &Machine[C]{Definition: d, funcs: funcs}, nil
+}
+
+// moves is an error if the workflow's machine is not the one its Go gives, with the state of a context, or a move a
+// state makes is not one of the machine's
+func moves[C any](d *Definition, funcs Funcs[C]) error {
+	switch {
+	case d.Machine == "" && (funcs.Machine != nil || funcs.StateOf != nil):
+		return fmt.Errorf("its Go gives a state machine, and it names none")
+	case d.Machine == "":
+		return nil
+	case funcs.Machine == nil || funcs.StateOf == nil:
+		return fmt.Errorf("names the state machine %s, and its Go gives none, or no state of a context", d.Machine)
+	case funcs.Machine.Name != d.Machine:
+		return fmt.Errorf("names the state machine %s, and its Go gives %s", d.Machine, funcs.Machine.Name)
+	}
+	made := false
+	for _, id := range slices.Sorted(maps.Keys(d.States)) {
+		if move := d.States[id].Move; move != "" {
+			if _, ok := funcs.Machine.Moves[move]; !ok {
+				return fmt.Errorf("state %s makes the move %s, which the state machine %s does not have", id, move, d.Machine)
+			}
+			made = true
+		}
+	}
+	if !made {
+		return fmt.Errorf("names the state machine %s, and no state makes one of its moves", d.Machine)
+	}
+	return nil
 }
 
 // same is an error if a name is not in funcs, or a func is not named
@@ -237,7 +273,7 @@ func (m *Machine[C]) move(s *Snapshot[C], to, by, reason string, details json.Ra
 		case state.Task == "":
 			return nil
 		}
-		result, err := m.funcs.Tasks[state.Task](&s.Context, in)
+		result, err := m.task(state, s, in)
 		if err != nil {
 			return fmt.Errorf("workflow %s: state %s: %w", m.Definition.Name, to, err)
 		}
@@ -257,6 +293,16 @@ func (m *Machine[C]) move(s *Snapshot[C], to, by, reason string, details json.Ra
 		to, by, reason = next, result.Outcome, result.Reason
 	}
 	return fmt.Errorf("workflow %s: a step made %d moves, which is the most a step can make", m.Definition.Name, maxMoves)
+}
+
+// task runs a state's task, unless the state's move is not allowed from the thing's state: then the outcome is "no"
+func (m *Machine[C]) task(state *State, s *Snapshot[C], in Input) (Result, error) {
+	if state.Move != "" {
+		if thing := m.funcs.StateOf(&s.Context); m.funcs.Machine.Can(thing, state.Move) != nil {
+			return Result{Outcome: "no", Reason: fmt.Sprintf("the %s is %s", m.Definition.Machine, thing)}, nil
+		}
+	}
+	return m.funcs.Tasks[state.Task](&s.Context, in)
 }
 
 // send records the effects a task asked to send, each keyed by the seq of the step and its place in it

@@ -772,6 +772,8 @@ change them.
     every generation forever.
   - If the replica generation is not the primary, the page says that the replica moves to the primary when the
     server next starts. If not, the page does not show this line.
+- A generation is on standby, the primary, or disabled. Its state machine (`utils/security/generation_states.yaml`,
+  [docs/state_machines.md](docs/state_machines.md#key_generation)) allows a promote only of one on standby.
 - An admin sees **Promote** on each generation that is not the primary and not disabled.
   - Promote asks to confirm. Cancel changes nothing.
   - After the confirm, the generation is the primary immediately, with no restart. A toast says so.

@@ -20,6 +20,8 @@ In each table, a link opens the Go that runs: the task of a state, the timer of 
 
 [utils/sitelife/site.yaml](../utils/sitelife/site.yaml), version 1. One change of a site's state, from the request until it is done. A control admin disables a live site, makes a disabled site live again, archives a disabled site, and restores an archived site. The site's admin deletes their live site, which archives it. A site that was never used is deleted. The state of the site in the control DB (sites.state) is what each query reads, so the workflow's effects write it, and a site has an open workflow only while a change is not done.
 
+Its states that move a site make the moves of its state machine, [site](state_machines.md#site), which allows each move from some states only.
+
 ```mermaid
 flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
@@ -34,26 +36,32 @@ flowchart TD
     s_asked -->|"The site was never used"| s_delete
     s_asked -->|"After 1 minute"| s_refused
     s_archive{"`Is the site disabled?
+*moves the site: archive*
 *sends archive*`"}:::task
     s_archive -->|"no"| s_refused
     s_archive -->|"yes"| s_archiving
     s_close{"`Is the site live?
+*moves the site: close*
 *sends archive*`"}:::task
     s_close -->|"no"| s_refused
     s_close -->|"yes"| s_archiving
     s_disable{"`Is the site live?
+*moves the site: disable*
 *sends disable*`"}:::task
     s_disable -->|"no"| s_refused
     s_disable -->|"yes"| s_done
     s_enable{"`Is the site disabled?
+*moves the site: enable*
 *sends enable*`"}:::task
     s_enable -->|"no"| s_refused
     s_enable -->|"yes"| s_done
     s_restore{"`Is the site archived?
+*moves the site: restore*
 *sends restore*`"}:::task
     s_restore -->|"no"| s_refused
     s_restore -->|"yes"| s_restoring
     s_delete{"`Is the site live or disabled?
+*moves the site: delete*
 *sends delete*`"}:::task
     s_delete -->|"no"| s_refused
     s_delete -->|"yes"| s_deleting
@@ -82,18 +90,18 @@ flowchart TD
 | `asked` | `restore`: A control admin restores the site | `restore` | [controlcollections/archived_sites.go:58](../server/controlapi/controlcollections/archived_sites.go#L58) |
 | `asked` | `unused`: The site was never used | `delete` | [backup_sites/job.go:107](../background/backup_sites/job.go#L107) |
 | `asked` | After 1 minute | `refused` | The runner, at the time |
-| `archive` | Task `archive`: no | `refused` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
-| `archive` | Task `archive`: yes | `archiving` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
-| `close` | Task `close`: no | `refused` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
-| `close` | Task `close`: yes | `archiving` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
-| `disable` | Task `disable`: no | `refused` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
-| `disable` | Task `disable`: yes | `done` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
-| `enable` | Task `enable`: no | `refused` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
-| `enable` | Task `enable`: yes | `done` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
-| `restore` | Task `restore`: no | `refused` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
-| `restore` | Task `restore`: yes | `restoring` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
-| `delete` | Task `delete`: no | `refused` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
-| `delete` | Task `delete`: yes | `deleting` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
+| `archive` | `no`: the site's state machine does not allow `archive` from its state, or task `archive` gives no | `refused` | [site](state_machines.md#site), [sitelife/sitelife.go:48](../utils/sitelife/sitelife.go#L48) |
+| `archive` | Task `archive`: yes | `archiving` | [sitelife/sitelife.go:48](../utils/sitelife/sitelife.go#L48) |
+| `close` | `no`: the site's state machine does not allow `close` from its state, or task `close` gives no | `refused` | [site](state_machines.md#site), [sitelife/sitelife.go:48](../utils/sitelife/sitelife.go#L48) |
+| `close` | Task `close`: yes | `archiving` | [sitelife/sitelife.go:48](../utils/sitelife/sitelife.go#L48) |
+| `disable` | `no`: the site's state machine does not allow `disable` from its state, or task `disable` gives no | `refused` | [site](state_machines.md#site), [sitelife/sitelife.go:48](../utils/sitelife/sitelife.go#L48) |
+| `disable` | Task `disable`: yes | `done` | [sitelife/sitelife.go:48](../utils/sitelife/sitelife.go#L48) |
+| `enable` | `no`: the site's state machine does not allow `enable` from its state, or task `enable` gives no | `refused` | [site](state_machines.md#site), [sitelife/sitelife.go:48](../utils/sitelife/sitelife.go#L48) |
+| `enable` | Task `enable`: yes | `done` | [sitelife/sitelife.go:48](../utils/sitelife/sitelife.go#L48) |
+| `restore` | `no`: the site's state machine does not allow `restore` from its state, or task `restore` gives no | `refused` | [site](state_machines.md#site), [sitelife/sitelife.go:48](../utils/sitelife/sitelife.go#L48) |
+| `restore` | Task `restore`: yes | `restoring` | [sitelife/sitelife.go:48](../utils/sitelife/sitelife.go#L48) |
+| `delete` | `no`: the site's state machine does not allow `delete` from its state, or task `delete` gives no | `refused` | [site](state_machines.md#site), [sitelife/sitelife.go:48](../utils/sitelife/sitelife.go#L48) |
+| `delete` | Task `delete`: yes | `deleting` | [sitelife/sitelife.go:48](../utils/sitelife/sitelife.go#L48) |
 | `archiving` | `archive_failed`: The archive failed | `failed` | The runner, after it sends effect `archive` ([db/site_workflow.go:51](../data/db/site_workflow.go#L51)) |
 | `archiving` | `archived`: The archive is done | `done` | The runner, after it sends effect `archive` ([db/site_workflow.go:51](../data/db/site_workflow.go#L51)) |
 | `archiving` | After 2 hours | `failed` | The runner, at the time |

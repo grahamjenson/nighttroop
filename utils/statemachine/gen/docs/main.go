@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"nighttroop.t1d.nz/utils/emaillink"
+	"nighttroop.t1d.nz/utils/security"
 	"nighttroop.t1d.nz/utils/sitelife"
 	"nighttroop.t1d.nz/utils/statemachine"
 	"nighttroop.t1d.nz/utils/syncing"
@@ -35,6 +36,7 @@ type machine struct {
 func main() {
 	write("docs/state_machines.md", machine{"utils/sitelife/site_states.yaml", sitelife.States},
 		machine{"utils/emaillink/email_states.yaml", emaillink.Emails},
+		machine{"utils/security/generation_states.yaml", security.GenerationStates},
 		machine{"utils/syncing/connector_states.yaml", syncing.Connectors})
 }
 

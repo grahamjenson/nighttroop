@@ -73,6 +73,9 @@ func Mermaid(d *Definition) string {
 		if state.Task != "" && state.Task != id && state.Question == "" {
 			lines = append(lines, "task "+state.Task)
 		}
+		if state.Move != "" {
+			lines = append(lines, fmt.Sprintf("moves the %s: %s", d.Machine, state.Move))
+		}
 		for _, effect := range state.Effects {
 			lines = append(lines, "sends "+effect)
 		}

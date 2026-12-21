@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"nighttroop.t1d.nz/utils/statemachine"
 	"nighttroop.t1d.nz/utils/workflow"
 )
 
@@ -135,6 +136,8 @@ func TestParseRefuses(t *testing.T) {
 		{"tasks that move only to each other", bare + "  a:\n    task: t\n    next:\n      ok: b\n  b:\n    task: t\n    next:\n      ok: a\n", "state a: its task moves back to it with no wait state between"},
 		{"a task that moves to itself", head + "  a:\n    on:\n      go: b\n  b:\n    task: t\n    question: Again?\n    next:\n      \"yes\": b\n      \"no\": a\n", "state b: its task moves back to it"},
 		{"an event no state waits on", head + "  a:\n    end: true\n", "event go: no state waits on it"},
+		{"a move with no machine", bare + "  a:\n    task: t\n    move: m\n    question: Q?\n    next:\n      \"yes\": z\n      \"no\": z\n  z:\n    end: true\n", "state a: makes the move m, so its workflow needs a machine"},
+		{"a move with no outcome no", "name: w\nversion: 1\nstart: a\nmachine: m\nstates:\n  a:\n    task: t\n    move: m\n    next:\n      ok: z\n  z:\n    end: true\n", `state a: makes the move m, so needs a task, and a next state of "no"`},
 		{"an effect that gives an event no state waits on", "name: w\nversion: 1\nstart: a\nevents:\n  done:\n    label: Done\neffects:\n  e:\n    sent: done\nstates:\n  a:\n    task: t\n    effects: [e]\n    next:\n      ok: z\n  z:\n    end: true\n", "event done: no state waits on it"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -153,6 +156,94 @@ func TestLoadNeedsTheSameFuncs(t *testing.T) {
 	funcs.Timers = map[string]workflow.Timer[Light]{"dawn": func(*Light, workflow.Input) int64 { return 0 }}
 	_, err = workflow.Load([]byte(light), funcs)
 	assert.ErrorContains(t, err, "timer dawn is not named by a state")
+}
+
+// bulbYAML is a workflow that lights a bulb, which its state machine allows only from dark
+const bulbYAML = `
+name: bulb
+version: 1
+start: light
+machine: bulb
+states:
+  light:
+    question: Is the bulb dark?
+    move: light
+    task: light
+    next:
+      "yes": lit
+      "no": refused
+  lit:
+    end: true
+  refused:
+    end: true
+`
+
+var bulbStates = statemachine.MustLoad([]byte(`
+name: bulb
+states:
+  dark: {}
+  lit: {}
+  blown: {}
+moves:
+  light: {from: [dark], to: lit}
+  blow: {from: [dark, lit], to: blown}
+`))
+
+// Bulb is the bulb's context: its state, and how many times its task ran
+type Bulb struct {
+	State string `json:"state"`
+	Ran   int    `json:"ran"`
+}
+
+func bulbFuncs() workflow.Funcs[Bulb] {
+	return workflow.Funcs[Bulb]{
+		Tasks: map[string]workflow.Task[Bulb]{"light": func(b *Bulb, _ workflow.Input) (workflow.Result, error) {
+			b.Ran++
+			return workflow.Result{Outcome: "yes", Reason: "it is dark"}, nil
+		}},
+		Machine: bulbStates, StateOf: func(b *Bulb) string { return b.State },
+	}
+}
+
+// A state that makes a move of the workflow's state machine runs its task only if the machine allows the move from the
+// thing's state. Else its outcome is no, and says the thing's state.
+func TestAMoveIsAskedOfTheStateMachine(t *testing.T) {
+	m, err := workflow.Load([]byte(bulbYAML), bulbFuncs())
+	require.NoError(t, err)
+	s, rec, err := m.Start(Bulb{State: "dark"}, 0)
+	require.NoError(t, err)
+	assert.Equal(t, "lit", s.State)
+	assert.Equal(t, 1, s.Context.Ran)
+	assert.Equal(t, "it is dark", rec.Moves[1].Reason)
+
+	s, rec, err = m.Start(Bulb{State: "blown"}, 0)
+	require.NoError(t, err)
+	assert.Equal(t, "refused", s.State)
+	assert.Zero(t, s.Context.Ran, "the task is not run")
+	assert.Equal(t, workflow.Move{From: "light", To: "refused", By: "no", Reason: "the bulb is blown"}, rec.Moves[1])
+	assert.Contains(t, workflow.Mermaid(m.Definition), "*moves the bulb: light*")
+}
+
+// A workflow that names a state machine is loaded with it, and each move its states make is one of the machine's
+func TestLoadNeedsTheStateMachine(t *testing.T) {
+	none := bulbFuncs()
+	none.Machine, none.StateOf = nil, nil
+	_, err := workflow.Load([]byte(bulbYAML), none)
+	assert.ErrorContains(t, err, "names the state machine bulb, and its Go gives none")
+
+	other := bulbFuncs()
+	other.Machine = statemachine.MustLoad([]byte("name: lamp\nstates:\n  dark: {}\nmoves:\n  light: {from: [dark], to: dark}\n"))
+	_, err = workflow.Load([]byte(bulbYAML), other)
+	assert.ErrorContains(t, err, "names the state machine bulb, and its Go gives lamp")
+
+	_, err = workflow.Load([]byte(strings.Replace(bulbYAML, "move: light", "move: dim", 1)), bulbFuncs())
+	assert.ErrorContains(t, err, "state light makes the move dim, which the state machine bulb does not have")
+
+	unmoved := strings.Replace(strings.Replace(bulbYAML, "    move: light\n", "", 1), "machine: bulb\n", "", 1)
+	_, err = workflow.Load([]byte(unmoved), bulbFuncs())
+	assert.ErrorContains(t, err, "its Go gives a state machine, and it names none")
+	_, err = workflow.Load([]byte(strings.Replace(bulbYAML, "    move: light\n", "", 1)), bulbFuncs())
+	assert.ErrorContains(t, err, "names the state machine bulb, and no state makes one of its moves")
 }
 
 // A press moves the light through its task, which records the effect it sends, and its wait ends 10 minutes later

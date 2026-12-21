@@ -37,7 +37,7 @@ func TestChange(t *testing.T) {
 }
 
 // The site's state machine is the one list of its states and moves: the column's CHECK has its states, each change of
-// the site workflow is one of its moves, and each query that moves a site's row from a state to another is one of its
+// the site workflow makes one of its moves, and each query that moves a site's row from a state to another is one of its
 // moves. A query that changes the state with no state in its WHERE is checked by its move in Go (db.MoveSite). A query
 // that reads more than one state reads a trait's states.
 func TestTheSitesStatesAreTheStateMachines(t *testing.T) {
@@ -50,8 +50,8 @@ func TestTheSitesStatesAreTheStateMachines(t *testing.T) {
 
 	m, err := sitelife.Machine()
 	require.NoError(t, err)
-	for _, move := range m.Definition.States[m.Definition.Start].On {
-		assert.Contains(t, states.Moves, move, "the workflow's change %s is a move", move)
+	for event, state := range m.Definition.States[m.Definition.Start].On {
+		assert.NotEmpty(t, m.Definition.States[state].Move, "the workflow's change %s makes a move", event)
 	}
 
 	queries, err := os.ReadFile("../../data/sql/controldb/queries/sites.sql")
