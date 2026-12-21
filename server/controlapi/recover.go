@@ -104,7 +104,7 @@ func verifiedAdmin(ctx context.Context, controlDB *db.ControlDB, cfg *config.Ser
 		slog.ErrorContext(ctx, "cannot list the control admins to recover a password", "error", err)
 	}
 	for _, admin := range admins {
-		if admin.EmailEnc == nil || admin.EmailVerifiedAt == nil {
+		if !emaillink.Verified(admin.EmailEnc, admin.EmailVerifiedAt) {
 			continue
 		}
 		if verified, err := cfg.Security.DecryptFor(security.PurposeControlEmail, "", *admin.EmailEnc); err == nil && verified == email {
@@ -146,7 +146,7 @@ func POSTNewPassword(controlDB *db.ControlDB, cfg *config.ServerConfig) http.Han
 				admin, err = controlDB.Queries.GetControlIdentityByID(r.Context(), controldb.GetControlIdentityByIDParams{ID: id})
 			}
 			// The link is taken only if the admin's email is still the verified one it was sent to
-			if admin != nil && err == nil && admin.EmailVerifiedAt != nil && controlDB.TakeEmailLink(r.Context(), recoverOf(id), form.Key, admin.EmailEnc) {
+			if admin != nil && err == nil && emaillink.Verified(admin.EmailEnc, admin.EmailVerifiedAt) && controlDB.TakeEmailLink(r.Context(), recoverOf(id), form.Key, admin.EmailEnc) {
 				values, err = controlDB.ResetControlIdentityPassword(r.Context(), admin, admin)
 				herr = apiutils.ErrorFor(err, "control admins")
 			}
