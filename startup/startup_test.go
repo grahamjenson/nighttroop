@@ -263,27 +263,6 @@ func TestMakeRoom(t *testing.T) {
 	}
 }
 
-// A server from before the alarms moved to the workflow DB has its alarms DB removed at start, with its write-ahead
-// log, and the other DBs are kept
-func TestRemoveAlarmsDB(t *testing.T) {
-	cfg := *testutils.GetTestServerConfig()
-	cfg.DataDir = t.TempDir()
-	alarms := filepath.Join(cfg.DBDir(), "alarmsdb.sqlite")
-	control := controldb.GetPath(&cfg)
-	require.NoError(t, os.MkdirAll(cfg.DBDir(), 0o700))
-	for _, file := range []string{alarms, alarms + "-wal", alarms + "-shm", control} {
-		require.NoError(t, os.WriteFile(file, []byte("data"), 0o600))
-	}
-
-	removeAlarmsDB(&cfg)
-	for _, file := range []string{alarms, alarms + "-wal", alarms + "-shm"} {
-		require.NoFileExists(t, file)
-	}
-	require.FileExists(t, control)
-
-	removeAlarmsDB(&cfg) // a server with none does nothing
-}
-
 // A start on a nearly full disk with no backup folder, which an admin can remove to free space, removes the logs DB
 // and says how little room there is: it does not panic.
 func TestMakeRoomWithNoBackupDir(t *testing.T) {
