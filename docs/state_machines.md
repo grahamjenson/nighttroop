@@ -71,6 +71,12 @@ stateDiagram-v2
     disabled --> [*]
 ```
 
+### Traits
+
+| Trait | What it is | States |
+| --- | --- | --- |
+| `encrypts` | The generation encrypts each new secret and file, and signs each new token | `primary` |
+
 ### States
 
 | State | What it is | Traits | Moves from it |
