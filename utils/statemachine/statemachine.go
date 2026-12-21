@@ -4,6 +4,8 @@
 // in the background; a state machine is the rules of the moves.
 package statemachine
 
+//go:generate go run ./gen/docs
+
 import (
 	"errors"
 	"fmt"
