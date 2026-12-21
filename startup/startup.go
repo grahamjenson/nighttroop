@@ -112,6 +112,7 @@ func Run() (err error) {
 	}); err != nil {
 		return err
 	}
+	removeAlarmsDB(serverConfig)
 
 	// Run some tests to make sure the server is setup properly
 	if err := ValidateServer(); err != nil {
@@ -277,6 +278,19 @@ func makeRoom(serverConfig *config.ServerConfig, admin page.Func, free func() (f
 		return fmt.Errorf("the DBs' disk has %d MB free, and the server needs %d MB to start: free some space on it", int(after)>>20, minFreeDisk>>20)
 	}
 	return nil
+}
+
+// removeAlarmsDB removes the alarms DB of a server from before the alarms moved to the workflow DB, with its
+// write-ahead log: no server reads it now, and it stays on the disk for ever otherwise
+func removeAlarmsDB(serverConfig *config.ServerConfig) {
+	path := filepath.Join(serverConfig.DBDir(), "alarmsdb.sqlite")
+	if !utils.FileExists(path) {
+		return
+	}
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		_ = os.Remove(path + suffix)
+	}
+	slog.Info("Removed the alarms DB, as the alarms are in the workflow DB", "path", path)
 }
 
 // startingHandler answers every request 503 "starting" until the server is ready, then with its handler. A start can

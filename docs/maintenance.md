@@ -272,8 +272,6 @@ control site (`max_db_size_kb` in `sites.control_settings_json` of the control D
 - `db/workflowdb.sqlite` has the open workflows, and the workflows, records and effects of 90 days, at most the
   10,000 newest records of each workflow. The alarm machines and their transitions are in it. An admin of the
   control site can set a different number of records for one site (`max_workflow_records`, 100 to 100,000).
-- A server from before the alarms moved to the workflow DB has `db/alarmsdb.sqlite`. The server does not read it. You
-  can delete it.
 - **Gap:** The server never deletes `*.unopened-<time>` and `*.replaced-<time>`, the DBs that it moved away before a
   restore.
 

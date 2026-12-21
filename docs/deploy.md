@@ -153,7 +153,8 @@ A server that started without S3:
 
 If the volume has less than 100 MB free, the server removes its local backup copies (`data/backup`), then the logs
 DB if still short. It pages the admin with an SMS, and makes both again. Then it removes what a killed restore,
-archive or backup left: staging folders next to the DBs, and the temp file next to the backups.
+archive or backup left: staging folders next to the DBs, and the temp file next to the backups. It removes
+`data/db/alarmsdb.sqlite`, which a server from before the workflow DB has.
 
 | Problem | Result | Fix |
 | --- | --- | --- |
