@@ -7,6 +7,7 @@ Each state machine of the server ([README](../utils/statemachine/README.md)): th
 | State machine | YAML | What it is |
 | --- | --- | --- |
 | [site](#site) | [site_states.yaml](../utils/sitelife/site_states.yaml) | The states of a site's row (sites.state) and the moves between them. |
+| [key_generation](#key_generation) | [generation_states.yaml](../utils/security/generation_states.yaml) | The states of a generation of keys that the server has (KEY_SETS, or one such as KEY_SET_2027A), as the control DB records them (server_settings.key_sets_json, security.KeySets). |
 
 ## site
 
@@ -47,3 +48,34 @@ stateDiagram-v2
 | `disable` | A control admin stops serving a live site | `live` | `disabled` |
 | `enable` | A control admin serves a disabled site again | `disabled` | `live` |
 | `restore` | A control admin restores an archived site from its backup here or from S3 | `archived` | `live` |
+
+## key_generation
+
+[utils/security/generation_states.yaml](../utils/security/generation_states.yaml). The states of a generation of keys that the server has (KEY_SETS, or one such as KEY_SET_2027A), as the control DB records them (server_settings.key_sets_json, security.KeySets). A generation that the environment does not have is in no state, and no move is made to it. Which generation the control DB's replica uses is apart from these states.
+
+```mermaid
+stateDiagram-v2
+    disabled
+    state "primary (encrypts)" as primary
+    standby
+    primary --> standby: demote
+    standby --> disabled: disable
+    standby --> primary: promote
+    disabled --> [*]
+```
+
+### States
+
+| State | What it is | Traits | Moves from it |
+| --- | --- | --- | --- |
+| `disabled` | The server no longer uses the generation. Its variable is kept for ever | None | None |
+| `primary` | The generation encrypts and signs, and decrypts and verifies. One generation is the primary | `encrypts` | `demote` |
+| `standby` | The server has the generation, and it decrypts and verifies, but does not encrypt or sign | None | `disable`, `promote` |
+
+### Moves
+
+| Move | What it is | From | To |
+| --- | --- | --- | --- |
+| `demote` | A control admin promotes another generation, so this one no longer encrypts or signs | `primary` | `standby` |
+| `disable` | The server stops using the generation. No release disables one yet | `standby` | `disabled` |
+| `promote` | A control admin makes the generation the primary, at once | `standby` | `primary` |

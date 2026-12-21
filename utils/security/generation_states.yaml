@@ -1,0 +1,28 @@
+name: key_generation
+description: >
+  The states of a generation of keys that the server has (KEY_SETS, or one such as KEY_SET_2027A), as the control DB records
+  them (server_settings.key_sets_json, security.KeySets). A generation that the environment does not have is in no
+  state, and no move is made to it. Which generation the control DB's replica uses is apart from these states.
+traits:
+  encrypts: The generation encrypts each new secret and file, and signs each new token
+states:
+  standby:
+    description: The server has the generation, and it decrypts and verifies, but does not encrypt or sign
+  primary:
+    description: The generation encrypts and signs, and decrypts and verifies. One generation is the primary
+    traits: [encrypts]
+  disabled:
+    description: The server no longer uses the generation. Its variable is kept for ever
+moves:
+  promote:
+    description: A control admin makes the generation the primary, at once
+    from: [standby]
+    to: primary
+  demote:
+    description: A control admin promotes another generation, so this one no longer encrypts or signs
+    from: [primary]
+    to: standby
+  disable:
+    description: The server stops using the generation. No release disables one yet
+    from: [standby]
+    to: disabled

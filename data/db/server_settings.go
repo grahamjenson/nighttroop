@@ -137,13 +137,12 @@ func (db *ControlDB) PromoteKeySet(ctx context.Context, name, by string) (string
 	if err != nil {
 		return "", err
 	}
-	switch {
-	case !slices.ContainsFunc(generations, func(g *security.Generation) bool { return g.Name == name }):
+	if !slices.ContainsFunc(generations, func(g *security.Generation) bool { return g.Name == name }) {
 		return "", ErrKeySetNotLoaded
-	case slices.Contains(record.Disabled, name):
-		return "", ErrKeySetDisabled
-	case name == primary.Name:
-		return "", ErrKeySetIsPrimary
+	}
+	// The generation's state allows the promote, as its state machine says, or the error says which state refused it
+	if state := record.StateOf(name, primary.Name); security.GenerationStates.Can(state, "promote") != nil {
+		return "", map[string]error{"disabled": ErrKeySetDisabled, "primary": ErrKeySetIsPrimary}[state]
 	}
 	record.Primary = name
 	if err := db.recordKeySets(ctx, record, &by); err != nil {
