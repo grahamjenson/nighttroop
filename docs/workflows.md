@@ -26,16 +26,21 @@ flowchart TD
     classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
     start((" ")) --> s_asked
     s_asked("asked"):::wait
-    s_asked -->|"An admin archives the site"| s_archive
+    s_asked -->|"A control admin archives the site"| s_archive
+    s_asked -->|"The site's admin deletes the site"| s_close
     s_asked -->|"A control admin disables the site"| s_disable
     s_asked -->|"A control admin enables the site"| s_enable
     s_asked -->|"A control admin restores the site"| s_restore
     s_asked -->|"The site was never used"| s_delete
     s_asked -->|"After 1 minute"| s_refused
-    s_archive{"`Is the site live or disabled?
+    s_archive{"`Is the site disabled?
 *sends archive*`"}:::task
     s_archive -->|"no"| s_refused
     s_archive -->|"yes"| s_archiving
+    s_close{"`Is the site live?
+*sends archive*`"}:::task
+    s_close -->|"no"| s_refused
+    s_close -->|"yes"| s_archiving
     s_disable{"`Is the site live?
 *sends disable*`"}:::task
     s_disable -->|"no"| s_refused
@@ -70,22 +75,25 @@ flowchart TD
 
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
-| `asked` | `archive`: An admin archives the site | `archive` | [controlcollections/sites.go:121](../server/controlapi/controlcollections/sites.go#L121), [sitecollections/site_delete.go:25](../server/siteapi/sitecollections/site_delete.go#L25) |
+| `asked` | `archive`: A control admin archives the site | `archive` | [controlcollections/sites.go:121](../server/controlapi/controlcollections/sites.go#L121) |
+| `asked` | `close`: The site's admin deletes the site | `close` | [sitecollections/site_delete.go:25](../server/siteapi/sitecollections/site_delete.go#L25) |
 | `asked` | `disable`: A control admin disables the site | `disable` | [controlcollections/sites.go:95](../server/controlapi/controlcollections/sites.go#L95) |
 | `asked` | `enable`: A control admin enables the site | `enable` | [controlcollections/sites.go:104](../server/controlapi/controlcollections/sites.go#L104) |
 | `asked` | `restore`: A control admin restores the site | `restore` | [controlcollections/archived_sites.go:58](../server/controlapi/controlcollections/archived_sites.go#L58) |
 | `asked` | `unused`: The site was never used | `delete` | [backup_sites/job.go:107](../background/backup_sites/job.go#L107) |
 | `asked` | After 1 minute | `refused` | The runner, at the time |
-| `archive` | Task `archive`: no | `refused` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
-| `archive` | Task `archive`: yes | `archiving` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
-| `disable` | Task `disable`: no | `refused` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
-| `disable` | Task `disable`: yes | `done` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
-| `enable` | Task `enable`: no | `refused` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
-| `enable` | Task `enable`: yes | `done` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
-| `restore` | Task `restore`: no | `refused` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
-| `restore` | Task `restore`: yes | `restoring` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
-| `delete` | Task `delete`: no | `refused` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
-| `delete` | Task `delete`: yes | `deleting` | [sitelife/sitelife.go:46](../utils/sitelife/sitelife.go#L46) |
+| `archive` | Task `archive`: no | `refused` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
+| `archive` | Task `archive`: yes | `archiving` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
+| `close` | Task `close`: no | `refused` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
+| `close` | Task `close`: yes | `archiving` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
+| `disable` | Task `disable`: no | `refused` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
+| `disable` | Task `disable`: yes | `done` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
+| `enable` | Task `enable`: no | `refused` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
+| `enable` | Task `enable`: yes | `done` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
+| `restore` | Task `restore`: no | `refused` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
+| `restore` | Task `restore`: yes | `restoring` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
+| `delete` | Task `delete`: no | `refused` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
+| `delete` | Task `delete`: yes | `deleting` | [sitelife/sitelife.go:47](../utils/sitelife/sitelife.go#L47) |
 | `archiving` | `archive_failed`: The archive failed | `failed` | The runner, after it sends effect `archive` ([db/site_workflow.go:51](../data/db/site_workflow.go#L51)) |
 | `archiving` | `archived`: The archive is done | `done` | The runner, after it sends effect `archive` ([db/site_workflow.go:51](../data/db/site_workflow.go#L51)) |
 | `archiving` | After 2 hours | `failed` | The runner, at the time |
@@ -99,9 +107,10 @@ flowchart TD
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `archive` | A control admin archives the site, or the site's admin deletes it, {"by": who} | [controlcollections/sites.go:121](../server/controlapi/controlcollections/sites.go#L121), [sitecollections/site_delete.go:25](../server/siteapi/sitecollections/site_delete.go#L25) |
+| `archive` | A control admin archives the site, {"by": their name} | [controlcollections/sites.go:121](../server/controlapi/controlcollections/sites.go#L121) |
 | `archive_failed` | The archive failed, {"error": why} | The runner, after it sends effect `archive` ([db/site_workflow.go:51](../data/db/site_workflow.go#L51)) |
 | `archived` | The site's DB is in S3 and in the backup folder, and its DB here is deleted | The runner, after it sends effect `archive` ([db/site_workflow.go:51](../data/db/site_workflow.go#L51)) |
+| `close` | The site's admin deletes their site, which archives it, {"by": who} | [sitecollections/site_delete.go:25](../server/siteapi/sitecollections/site_delete.go#L25) |
 | `deleted` | The site, its identities, its push credentials and its DB files were deleted | The runner, after it sends effect `delete` ([db/site_workflow.go:67](../data/db/site_workflow.go#L67)) |
 | `disable` | A control admin disables the site, {"by": their name} | [controlcollections/sites.go:95](../server/controlapi/controlcollections/sites.go#L95) |
 | `enable` | A control admin makes the site live again, {"by": their name} | [controlcollections/sites.go:104](../server/controlapi/controlcollections/sites.go#L104) |

@@ -2713,7 +2713,9 @@ registrations".
 
 #### Delete the site
 
-- Admins can **delete** the site, after a confirmation: archived to S3, everyone signed out.
+- Admins can **delete** the site, after a confirmation: archived to S3, everyone signed out. Only a live site is
+  deleted this way (the `close` move of `utils/sitelife/site_states.yaml`). A control admin archives only a disabled
+  site (its `archive` move).
 
 #### Push credentials
 

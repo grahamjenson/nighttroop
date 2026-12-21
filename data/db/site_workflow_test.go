@@ -87,10 +87,10 @@ func TestSiteWorkflow(t *testing.T) {
 		"done ended: " + start + "asked moved to disable, as the event disable; " +
 			`disable moved to done, as the answer to "Is the site live?" is yes: by alice; sent disable (2.0)`,
 		"failed ended: " + start + "asked moved to archive, as the event archive; " +
-			`archive moved to archiving, as the answer to "Is the site live or disabled?" is yes: by alice; sent archive (2.0); ` +
+			`archive moved to archiving, as the answer to "Is the site disabled?" is yes: by alice; sent archive (2.0); ` +
 			"archiving moved to failed, as the event archive_failed",
 		"done ended: " + start + "asked moved to archive, as the event archive; " +
-			`archive moved to archiving, as the answer to "Is the site live or disabled?" is yes: by alice; sent archive (2.0); ` +
+			`archive moved to archiving, as the answer to "Is the site disabled?" is yes: by alice; sent archive (2.0); ` +
 			"archiving moved to done, as the event archived",
 		"done ended: " + start + "asked moved to restore, as the event restore; " +
 			`restore moved to restoring, as the answer to "Is the site archived?" is yes: by bob; sent restore (2.0); ` +
@@ -112,17 +112,24 @@ func TestSiteWorkflow(t *testing.T) {
 	assert.Equal(t, []string{`site_hydrated {"by":"bob"}`, `site_archived {"by":"alice"}`, `site_disabled {"by":"alice"}`, "site_created "}, logged)
 }
 
-// The site's admin deletes their live site, which archives it, and an archive that fails leaves it live
-func TestSiteWorkflowArchivesALiveSite(t *testing.T) {
+// The site's admin deletes their live site, which archives it, and an archive that fails leaves it live. A control
+// admin archives only a disabled site, and the site's admin closes only a live site.
+func TestSiteWorkflowClosesALiveSite(t *testing.T) {
 	_, controlDB, site := testutils.NewControlDBWithSite(t)
 	ctx, siteID := t.Context(), site.SiteDB.Subdomain
+	assert.ErrorIs(t, controlDB.MoveSite(ctx, siteID, "archive", "alice"), statemachine.ErrNotAllowed, "a live site is not archived by control")
 	controlDB.SiteEffects.Upload = func(context.Context, string, s3utils.Retention, []string) error { return errors.New("S3 is down") }
-	require.Error(t, controlDB.MoveSite(ctx, siteID, "archive", "site admin"))
+	require.Error(t, controlDB.MoveSite(ctx, siteID, "close", "site admin"))
 	assert.Equal(t, "live", siteState(t, controlDB, siteID))
 
 	controlDB.SiteEffects.Upload = func(context.Context, string, s3utils.Retention, []string) error { return nil }
-	require.NoError(t, controlDB.MoveSite(ctx, siteID, "archive", "site admin"))
+	require.NoError(t, controlDB.MoveSite(ctx, siteID, "close", "site admin"))
 	assert.Equal(t, "archived", siteState(t, controlDB, siteID))
+	assert.ErrorIs(t, controlDB.MoveSite(ctx, siteID, "close", "site admin"), statemachine.ErrNotAllowed, "an archived site is not closed")
+	assert.Contains(t, siteWorkflows(t, controlDB, siteID), "done ended: the start moved to asked, as the workflow started; "+
+		"asked moved to close, as the event close; "+
+		`close moved to archiving, as the answer to "Is the site live?" is yes: by site admin; sent archive (2.0); `+
+		"archiving moved to done, as the event archived")
 }
 
 // A change starts in the state of the site's row, so a site disabled outside the workflow is enabled, and a change

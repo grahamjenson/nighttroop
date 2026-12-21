@@ -1,6 +1,6 @@
-// Package sitelife is the workflow of one change of a site's state (site.yaml): disable, enable, archive, restore or
-// delete, and who asked for it and why. Its tasks only decide. The effects that write the site's row and its files
-// are in data/db.
+// Package sitelife is the workflow of one change of a site's state (site.yaml): disable, enable, archive, close,
+// restore or delete, and who asked for it and why. Its tasks only decide. The effects that write the site's row and
+// its files are in data/db.
 package sitelife
 
 import (
@@ -32,23 +32,24 @@ type Site struct {
 // Machine is the site workflow with its tasks: each change, from the states of a site that it is made from
 func Machine() (*workflow.Machine[Site], error) {
 	return workflow.Load(yml, workflow.Funcs[Site]{Tasks: map[string]workflow.Task[Site]{
-		"disable": change("disable"),
-		"enable":  change("enable"),
-		"archive": change("archive"),
-		"restore": change("restore"),
-		"delete":  change("delete"),
+		"disable": change("disable", "disable"),
+		"enable":  change("enable", "enable"),
+		"archive": change("archive", "archive"),
+		"close":   change("close", "archive"),
+		"restore": change("restore", "restore"),
+		"delete":  change("delete", "delete"),
 	}})
 }
 
 // change is a task that sends the effect of a move if States allows the move from the site's state, and keeps who
-// asked. Its reason is who asked, or the state that refused it.
-func change(move string) workflow.Task[Site] {
+// asked. Its reason is who asked, or the state that refused it. A close is an archive, so it sends the archive effect.
+func change(move, effect string) workflow.Task[Site] {
 	return func(s *Site, in workflow.Input) (workflow.Result, error) {
 		if States.Can(s.State, move) != nil {
 			return workflow.Result{Outcome: "no", Reason: "the site is " + s.State}, nil
 		}
 		s.By, s.Since = who(in), in.At
-		return workflow.Result{Outcome: "yes", Reason: by(in), Sends: []workflow.Send{{Effect: move}}}, nil
+		return workflow.Result{Outcome: "yes", Reason: by(in), Sends: []workflow.Send{{Effect: effect}}}, nil
 	}
 }
 

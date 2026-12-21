@@ -1,8 +1,8 @@
 # Site workflow
 
 `utils/sitelife` is one change of a site's state as a workflow (`utils/workflow`, `site.yaml`): disable, enable,
-archive, restore, or delete. The site's row in the control DB (`sites.state`) is what each query reads, and it keeps
-the state of the site between changes. The workflow decides if the change can be made, and its effects
+archive, close (the site's admin deletes it, which archives it), restore, or delete. The site's row in the control DB
+(`sites.state`) is what each query reads, and it keeps the state of the site between changes. The workflow decides if the change can be made, and its effects
 (`data/db/site_workflow.go`) write the row and the files.
 
 [docs/workflows.md](../../docs/workflows.md#site) draws the workflow, and links each change of its state to the Go

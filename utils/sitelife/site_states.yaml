@@ -26,8 +26,12 @@ moves:
     from: [disabled]
     to: live
   archive:
-    description: A control admin archives a site, or the site's admin deletes their site, which archives it
-    from: [live, disabled]
+    description: A control admin archives a disabled site
+    from: [disabled]
+    to: archived
+  close:
+    description: The site's admin deletes their live site, which archives it
+    from: [live]
     to: archived
   restore:
     description: A control admin restores an archived site from its backup here or from S3
