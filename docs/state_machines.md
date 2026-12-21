@@ -80,6 +80,13 @@ stateDiagram-v2
     synced --> off: turn_off
 ```
 
+### Traits
+
+| Trait | What it is | States |
+| --- | --- | --- |
+| `stops_when_a_sync_fails` | A failed sync turns the connector off, as no sync worked with its details yet | `new` |
+| `syncs` | The connector syncs from its source, by its sync workflow, and can backfill | `new`, `synced` |
+
 ### States
 
 | State | What it is | Traits | Moves from it |
