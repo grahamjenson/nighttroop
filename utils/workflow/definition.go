@@ -19,11 +19,14 @@ import (
 
 // Definition is a workflow as its YAML writes it: the state it starts in, the events it waits for, and its states
 type Definition struct {
-	Name        string               `yaml:"name"`
-	Version     int                  `yaml:"version"` // a change that strands what an open workflow keeps is a new version (README, Versions)
-	Description string               `yaml:"description"`
-	Start       string               `yaml:"start"`
-	Events      map[string]*EventDef `yaml:"events"` // each event a wait state can be moved by
+	Name        string `yaml:"name"`
+	Version     int    `yaml:"version"` // a change that strands what an open workflow keeps is a new version (README, Versions)
+	Description string `yaml:"description"`
+	Start       string `yaml:"start"`
+	// Machine is the name of the state machine (utils/statemachine) whose moves the workflow's move states make, as
+	// the site's states. Its Go gives the machine (Funcs.Machine).
+	Machine string               `yaml:"machine"`
+	Events  map[string]*EventDef `yaml:"events"` // each event a wait state can be moved by
 	// Timers are each until timer a wait state has, and the words of its line in a diagram as its time comes
 	Timers  map[string]string     `yaml:"timers"`
 	Effects map[string]*EffectDef `yaml:"effects"`
@@ -70,15 +73,18 @@ type State struct {
 	Description string `yaml:"description"`
 	// Question is what a task with more than one outcome asks, and each outcome is an answer to it. A task with one
 	// outcome is an action, and asks nothing.
-	Question string            `yaml:"question"`
-	Task     string            `yaml:"task"`
-	Effects  []string          `yaml:"effects"` // the effects its task can send
-	Next     map[string]string `yaml:"next"`    // the state each outcome of its task moves to
-	On       map[string]string `yaml:"on"`
-	After    string            `yaml:"after"`
-	Until    string            `yaml:"until"`
-	Then     string            `yaml:"then"`
-	End      bool              `yaml:"end"`
+	Question string `yaml:"question"`
+	Task     string `yaml:"task"`
+	// Move is the move of the workflow's state machine that the task makes. The step asks the machine first: if the
+	// move is not allowed from the thing's state, the outcome is "no", and the task is not run.
+	Move    string            `yaml:"move"`
+	Effects []string          `yaml:"effects"` // the effects its task can send
+	Next    map[string]string `yaml:"next"`    // the state each outcome of its task moves to
+	On      map[string]string `yaml:"on"`
+	After   string            `yaml:"after"`
+	Until   string            `yaml:"until"`
+	Then    string            `yaml:"then"`
+	End     bool              `yaml:"end"`
 	// Continue is an end state after which a new workflow of the same thing goes on, with the context, by the newest
 	// version of the workflow, as a workflow that waits for ever is renewed: Temporal's continue-as-new (data/db)
 	Continue bool `yaml:"continue"`
@@ -232,6 +238,10 @@ func (d *Definition) checkState(id string, s *State) error {
 		return fmt.Errorf("has no task, so sends no effects")
 	case s.Task == "" && s.Question != "":
 		return fmt.Errorf("has no task, so asks no question")
+	case s.Move != "" && d.Machine == "":
+		return fmt.Errorf("makes the move %s, so its workflow needs a machine", s.Move)
+	case s.Move != "" && (s.Task == "" || s.Next["no"] == ""):
+		return fmt.Errorf("makes the move %s, so needs a task, and a next state of \"no\" for a move the machine does not allow", s.Move)
 	case strings.ContainsAny(s.Question, "\"<>|"):
 		return fmt.Errorf("question has \", <, > or |, which a diagram cannot show")
 	case len(s.Next) > 1 && !strings.HasSuffix(s.Question, "?"):

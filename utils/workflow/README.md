@@ -19,11 +19,11 @@ the Go that runs each change of its state. [examples/z_diagrams.md](examples/z_d
 ## The YAML
 
 A workflow has a `name`, a `version`, a `description`, a `start` state, its `events`, its `timers`, its `effects` and
-its `states`.
+its `states`. A workflow that changes the state of a thing also names that thing's state machine (`machine`).
 
 | Kind of state | Fields | What it does |
 | --- | --- | --- |
-| Task | `task`, `next`, `effects`, `question` | Runs the Go task. The outcome of the task selects the next state in `next`. |
+| Task | `task`, `next`, `effects`, `question`, `move` | Runs the Go task. The outcome of the task selects the next state in `next`. |
 | Wait | `on`, `after` or `until`, `then` | Waits for an event in `on`, or for its time. Then it moves to `then`. |
 | End | `end: true`, `continue`, `forget` | Does not move again. With `continue: true`, a new workflow goes on from it. |
 
@@ -55,6 +55,12 @@ its `states`.
 - A question asks about one thing, so that each answer has one meaning. Do not ask "Is it A or B?", as `yes` does not
   tell which.
 - A task with one outcome is an action. It has no `question`.
+- A task state with `move` makes a move of the workflow's state machine (`utils/statemachine`), as `move: close` of
+  the site's states. Before the task, the step asks the machine if the move is allowed from the thing's state. If
+  not, the outcome is `no`, with the reason "the site is live", and the task is not run. Thus the task does not check
+  the state itself. A state with `move` needs a `no` in `next`. The Go gives the machine (`Funcs.Machine`) and the
+  state of the thing in the context (`Funcs.StateOf`). `Load` refuses a machine that is not the one the YAML names,
+  and a move that the machine does not have. A diagram shows the move in its state, and the docs link the machine.
 - Each name is snake case. An event or an outcome cannot have the name `start`, `after` or `until`, because a
   record uses these names for the moves that the workflow makes itself.
 
@@ -83,6 +89,7 @@ its `states`.
 - An event or an outcome with the name `start`, `after` or `until`.
 - An event or a timer with no label, or with a label that a diagram cannot show.
 - An `until` that is not in `timers`, or a timer in `timers` that no state waits until.
+- A `move` in a workflow with no `machine`, or a `move` with no `task` or no `no` in `next`.
 
 ## The Go functions
 
@@ -90,7 +97,8 @@ its `states`.
 2. Write a `Task` for each `task` in the YAML. A task reads the context and the input, and can change the context.
 3. Make the task return a `Result`: the outcome, the reason in words, and the effects to send.
 4. Write a `Timer` for each `until` in the YAML.
-5. Call `Load` with the YAML and the functions.
+5. If the YAML names a `machine`, give it and the state of the thing in the context (`Machine`, `StateOf`).
+6. Call `Load` with the YAML and the functions.
 
 If a task or timer in the YAML has no function, `Load` returns an error. If a function is not in the YAML, `Load`
 also returns an error.

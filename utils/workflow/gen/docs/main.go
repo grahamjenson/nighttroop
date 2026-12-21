@@ -174,7 +174,12 @@ func write(file, title string, senders map[string]map[string]string, givers map[
 // section writes a workflow: its description, its flowchart, each change of its state, its events and its effects
 func section(b *strings.Builder, f flow, senders map[string]string, givers map[string][]string) {
 	d := f.d
-	fmt.Fprintf(b, "\n## %s\n\n[%s](../%s), version %d. %s\n\n```mermaid\n%s```\n", d.Name, f.yaml, f.yaml, d.Version, strings.TrimSpace(d.Description), workflow.Mermaid(d))
+	fmt.Fprintf(b, "\n## %s\n\n[%s](../%s), version %d. %s\n", d.Name, f.yaml, f.yaml, d.Version, strings.TrimSpace(d.Description))
+	if d.Machine != "" {
+		fmt.Fprintf(b, "\nIts states that move a %s make the moves of its state machine, [%s](state_machines.md#%s), "+
+			"which allows each move from some states only.\n", d.Machine, d.Machine, d.Machine)
+	}
+	fmt.Fprintf(b, "\n```mermaid\n%s```\n", workflow.Mermaid(d))
 	// The events an effect gives, with its sender. More than one effect can give an event.
 	byEffect := map[string]string{}
 	for _, name := range slices.Sorted(maps.Keys(d.Effects)) {
@@ -193,6 +198,9 @@ func section(b *strings.Builder, f flow, senders map[string]string, givers map[s
 		for _, way := range d.Ways(state) {
 			by, code := "", ""
 			switch {
+			case state.Move != "" && way.By == "no":
+				by = fmt.Sprintf("`no`: the %s's state machine does not allow `%s` from its state, or task `%s` gives no", d.Machine, state.Move, state.Task)
+				code = fmt.Sprintf("[%s](state_machines.md#%s), %s", d.Machine, d.Machine, f.funcs["task "+state.Task])
 			case state.Task != "":
 				by, code = "Task `"+state.Task+"`: "+way.By, f.funcs["task "+state.Task]
 			case way.By == "after":
