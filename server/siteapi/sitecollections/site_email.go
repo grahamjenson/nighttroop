@@ -42,7 +42,7 @@ func SiteEmailFor(siteContext *httputils.SiteContext) *site_settings_templ.SiteE
 			slog.Error("cannot read a site's email", "site_id", siteContext.SiteID, "error", err)
 			return shown
 		}
-		shown.Email, shown.Verified = email, site.EmailVerifiedAt != nil
+		shown.Email, shown.Verified = email, emaillink.Verified(site.EmailEnc, site.EmailVerifiedAt)
 	}
 	return shown
 }
@@ -138,11 +138,12 @@ func RemoveSiteEmailHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // VerifySiteEmailHandler is the link sent to a site's email: with the link's key, within a day, it verifies the email
-// the link was sent to, once, and opens My Account. It needs no sign in, as whoever has the link has the email.
+// the link was sent to, once, if it is not verified (emaillink.Emails), and opens My Account. It needs no sign in, as whoever has the link has the email.
 func VerifySiteEmailHandler(w http.ResponseWriter, r *http.Request) {
 	siteContext := httputils.GetSiteContext(r.Context())
 	emailEnc := siteContext.SiteModel.EmailEnc
-	valid := siteContext.ControlDB.TakeEmailLink(r.Context(), siteEmailOf(siteContext), r.URL.Query().Get("key"), emailEnc)
+	valid := emaillink.Emails.Can(emaillink.EmailState(emailEnc, siteContext.SiteModel.EmailVerifiedAt), "verify") == nil &&
+		siteContext.ControlDB.TakeEmailLink(r.Context(), siteEmailOf(siteContext), r.URL.Query().Get("key"), emailEnc)
 	var verified int64
 	var err error
 	if valid {

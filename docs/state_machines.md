@@ -7,6 +7,7 @@ Each state machine of the server ([README](../utils/statemachine/README.md)): th
 | State machine | YAML | What it is |
 | --- | --- | --- |
 | [site](#site) | [site_states.yaml](../utils/sitelife/site_states.yaml) | The states of a site's row (sites.state) and the moves between them. |
+| [email](#email) | [email_states.yaml](../utils/emaillink/email_states.yaml) | The states of an owner's email: a site's (sites.email_enc and email_verified_at) or a control admin's (control_identities). |
 | [connector](#connector) | [connector_states.yaml](../utils/syncing/connector_states.yaml) | The states of a site's connector, as its row (site_connectors) has them: its details, whether it is on (enabled), and whether a sync worked with its details (first_successful_sync_time). |
 
 ## site
@@ -55,6 +56,45 @@ stateDiagram-v2
 | `disable` | A control admin stops serving a live site | `live` | `disabled` |
 | `enable` | A control admin serves a disabled site again | `disabled` | `live` |
 | `restore` | A control admin restores an archived site from its backup here or from S3 | `archived` | `live` |
+
+## email
+
+[utils/emaillink/email_states.yaml](../utils/emaillink/email_states.yaml). The states of an owner's email: a site's (sites.email_enc and email_verified_at) or a control admin's (control_identities). An owner needs none. A link sent to the email verifies it (the email link workflow), and only a verified email is sent emails about its site, or a password to recover.
+
+```mermaid
+stateDiagram-v2
+    none
+    unverified
+    state "verified (verified)" as verified
+    none --> unverified: give
+    unverified --> unverified: give
+    verified --> unverified: give
+    unverified --> none: remove
+    verified --> none: remove
+    unverified --> verified: verify
+```
+
+### Traits
+
+| Trait | What it is | States |
+| --- | --- | --- |
+| `verified` | The owner proved that the email is theirs, so it is sent emails about its site, and a password to recover | `verified` |
+
+### States
+
+| State | What it is | Traits | Moves from it |
+| --- | --- | --- | --- |
+| `none` | The owner gave no email | None | `give` |
+| `unverified` | The owner gave the email, and has not opened the link sent to it. It is sent only that link | None | `give`, `remove`, `verify` |
+| `verified` | The owner opened the link sent to the email | `verified` | `give`, `remove` |
+
+### Moves
+
+| Move | What it is | From | To |
+| --- | --- | --- | --- |
+| `give` | The owner gives an email, a new one or the same one again, and is sent a link to verify it | `none`, `unverified`, `verified` | `unverified` |
+| `remove` | The owner removes the email, and the link sent to it no longer works | `unverified`, `verified` | `none` |
+| `verify` | A person opens the link sent to the email, while it works | `unverified` | `verified` |
 
 ## connector
 
