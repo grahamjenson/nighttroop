@@ -38,7 +38,8 @@ func TestChange(t *testing.T) {
 
 // The site's state machine is the one list of its states and moves: the column's CHECK has its states, each change of
 // the site workflow makes one of its moves, and each query that moves a site's row from a state to another is one of its
-// moves. A query that changes the state with no state in its WHERE is checked by its move in Go (db.MoveSite).
+// moves. A query that changes the state with no state in its WHERE is checked by its move in Go (db.MoveSite). A query
+// that reads more than one state reads a trait's states.
 func TestTheSitesStatesAreTheStateMachines(t *testing.T) {
 	states := sitelife.States
 	schema, err := os.ReadFile("../../data/sql/controldb/schema_gen.sql")
@@ -72,5 +73,18 @@ func TestTheSitesStatesAreTheStateMachines(t *testing.T) {
 		}
 		_, err := states.Change(from, to)
 		assert.NoError(t, err, "%s moves a site from %s to %s", name, from, to)
+	}
+
+	// A query that reads the sites in more than one state reads the states of a trait, as db_here's
+	traits := map[string]string{}
+	for trait := range states.Traits {
+		traits[strings.Join(states.With(trait), ",")] = trait
+	}
+	lists := regexp.MustCompile(`state IN \(([^)]*)\)`).FindAllSubmatch(queries, -1)
+	require.NotEmpty(t, lists)
+	for _, list := range lists {
+		names := strings.Split(strings.ReplaceAll(strings.ReplaceAll(string(list[1]), "'", ""), " ", ""), ",")
+		slices.Sort(names)
+		assert.Contains(t, traits, strings.Join(names, ","), "the states %s are a trait's", names)
 	}
 }
