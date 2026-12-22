@@ -59,7 +59,7 @@
            themselves). Signal c ÷ (c + 50), at most 0.79 alone, and at most 0.79 with the connectors together
         1. P2: Over use: each write also spends 1 from `site_post_flagged` (each record of a batch); thin the site's
            device statuses harder, then delete its packaged rows at once if it is still over use. Replace `FlaggedForAbuse`'s 3 times and
-           `hardThinSizeFactor`'s 1.5 times with the levels
+           `controldb.ThinnedSizeFactor`'s 1.5 times with the levels
         1. P2: Abusive: each write costs 4 from `site_post_flagged`; delete its packaged rows at once
         1. P2: Blocked: refuse every write with 403 and say why, except glucose readings (the site's glucose create, every
            Nightscout `entries` write on v1, v3 and live updates), sign in and out, alarm snooze, Alexa and Google Home,
@@ -70,8 +70,6 @@
 
 ## Before Prod Deployment
 
-1. P3: Key generations: a move of stored secrets is in memory, so a restart ends it and the admin starts it again.
-       Start it again at the start, from a record of how far it is, if a roll of many sites needs it
 1. P3: Keys page: show every site that has stored secrets to move in pages, and find one site. It lists the first 50
 1. P4: Key generations: stop using a generation (`disabled` in `key_sets_json`). Its variable is still kept forever
 1. P3: Roll the keys of the staging server one time with docs/deploy/roll_keys.md, as only tests have rolled keys
@@ -251,9 +249,6 @@
 1. State machines (`utils/statemachine`):
     1. P5: Run a move's listeners, such as its log events (`db.logSiteMoves`), from the state machine when the move's
        effect writes the row, if code other than the site workflow moves sites. Now only the workflow moves them
-    1. P4: The Connectors page and control's connectors page each work out how a connector's syncs go (working,
-       failing, stopped) from its counts, in two ways that do not agree: a connector turned off by its person while it
-       fails is Off on one and Disabled after failing on the other. Give them one function
 1. Tests:
     1. P4: A browser test cannot check a text with a time of day in it that is not now, as the end of an alarm's
        snooze 30 minutes on: `{{ now }}` takes no minutes to add, so a test checks only the words before the time

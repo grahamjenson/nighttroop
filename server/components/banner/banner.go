@@ -179,9 +179,6 @@ func resourceWarning(ctx context.Context, level config.ResourceLevel) string {
 	return i18n.T(ctx, "control.status_banner.memory_warning", i18n.Data{"UsedBytes": display.Bytes(*level.Total*level.Value/100), "TotalBytes": display.Bytes(*level.Total)})
 }
 
-// nearStoragePercent is how much of its storage limit a site holds before its pages say it is near it
-const nearStoragePercent = 90
-
 // ForSite is what a site's pages tell whoever is signed in to it: that nothing more is stored, that the site is over
 // its storage, and the notices a control admin wrote for the site or for every site, seen as a banner on site pages
 func ForSite(ctx context.Context) []Banner {
@@ -196,13 +193,14 @@ func ForSite(ctx context.Context) []Banner {
 // control admins wrote that have not expired
 func OfSite(ctx context.Context, site *controldb.Site, writesRefused string, written []*controldb.SiteNotice) []Banner {
 	var banners []Banner
+	storage := site.StorageState()
 	switch size, limit := site.EstimatedDbSizeKb, new(site.MaxDBSizeKB()); {
 	case writesRefused != "":
 		banners = append(banners, Banner{ID: "site--banner--storage-full", Level: Error, Title: i18n.T(ctx, "site.banner.storage_full"), Text: writesRefused})
-	case size != nil && limit != nil && *size > *limit:
+	case controldb.StorageStates.Has(storage, "over_limit"):
 		banners = append(banners, Banner{ID: "site--banner--over-storage", Level: Warning, Title: i18n.T(ctx, "site.banner.over_storage"),
 			Text: i18n.T(ctx, "site.banner.over_storage_text", i18n.Data{"Size": display.Bytes(float64(*size) * 1024), "Limit": display.Bytes(float64(*limit) * 1024)})})
-	case size != nil && limit != nil && *size*100 >= *limit*nearStoragePercent:
+	case controldb.StorageStates.Has(storage, "near_limit"):
 		banners = append(banners, Banner{ID: "site--banner--near-storage", Level: Info, Title: i18n.T(ctx, "site.banner.near_storage"),
 			Text: i18n.T(ctx, "site.banner.near_storage_text", i18n.Data{"Size": display.Bytes(float64(*size) * 1024), "Limit": display.Bytes(float64(*limit) * 1024)})})
 	}

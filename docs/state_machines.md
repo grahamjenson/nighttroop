@@ -12,6 +12,7 @@ Each state machine of the server ([README](../utils/statemachine/README.md)): th
 | [email](#email) | [email_states.yaml](../utils/emaillink/email_states.yaml) | The states of an owner's email: a site's (sites.email_enc and email_verified_at) or a control admin's (control_identities). |
 | [key_generation](#key_generation) | [generation_states.yaml](../utils/security/generation_states.yaml) | The states of a generation of keys that the server has (KEY_SETS, or one such as KEY_SET_2027A), as the control DB records them (server_settings.key_sets_json, security.KeySets). |
 | [site](#site) | [site_states.yaml](../utils/sitelife/site_states.yaml) | The states of a site's row (sites.state) and the moves between them. |
+| [site_storage](#site_storage) | [storage_states.yaml](../data/sql/controldb/storage_states.yaml) | The states of a site's storage: the size of its DB against its size limit (controldb.StorageState). |
 
 ## alarm
 
@@ -99,25 +100,29 @@ stateDiagram-v2
 
 ## connector
 
-[utils/syncing/connector_states.yaml](../utils/syncing/connector_states.yaml). The states of a site's connector, as its row (site_connectors) has them: its details, whether it is on (enabled), and whether a sync worked with its details (first_successful_sync_time). Its sync workflow (connector_sync.yaml) syncs it while it syncs. How its syncs go (failing, working) is not a state: a page reads it from its counts.
+[utils/syncing/connector_states.yaml](../utils/syncing/connector_states.yaml). The states of a site's connector, as its row (site_connectors) has them: its details, whether it is on (enabled), and whether a sync worked with its details (first_successful_sync_time). Its sync workflow (connector_sync.yaml) syncs it while it syncs. How its syncs go (failing, waiting, working) is not a state: HealthOf reads it from its counts, for each connector page.
 
 ```mermaid
 stateDiagram-v2
     state "new (syncs, stops_when_a_sync_fails)" as new
     off
     removed
+    stopped
     state "synced (syncs)" as synced
     new --> removed: remove
     off --> removed: remove
+    stopped --> removed: remove
     synced --> removed: remove
     new --> new: save
     off --> new: save
     removed --> new: save
+    stopped --> new: save
     synced --> new: save
-    new --> off: stop
+    new --> stopped: stop
     new --> synced: sync
     new --> off: turn_off
     removed --> off: turn_off
+    stopped --> off: turn_off
     synced --> off: turn_off
 ```
 
@@ -133,19 +138,20 @@ stateDiagram-v2
 | State | What it is | Traits | Moves from it |
 | --- | --- | --- | --- |
 | `new` | The person saved the connector on, and no sync worked with its details yet | `syncs`, `stops_when_a_sync_fails` | `remove`, `save`, `stop`, `sync`, `turn_off` |
-| `off` | The connector has its details and does not sync. The person turned it off, or its first sync failed | None | `remove`, `save` |
+| `off` | The connector has its details and does not sync, as the person turned it off | None | `remove`, `save` |
 | `removed` | The site has no connector of the type, or the person removed it, so its details are deleted. A connector that needs no details, as a virtual one, and is off is the same, as neither syncs | None | `save`, `turn_off` |
+| `stopped` | The connector's first sync failed, so it turned itself off, and it keeps that sync's errors to show its person. A save, on or off, clears them | None | `remove`, `save`, `turn_off` |
 | `synced` | A sync worked with the connector's details, so a failed sync does not turn it off | `syncs` | `remove`, `save`, `turn_off` |
 
 ### Moves
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `remove` | The person removes the connector, and its details are deleted | `off`, `new`, `synced` | `removed` | No workflow, and no Go asks for it by name |
-| `save` | The person saves the connector on, with its details, new or not, so its first sync is to come | `removed`, `off`, `new`, `synced` | `new` | No workflow, and no Go asks for it by name |
-| `stop` | The first sync with the connector's details fails, so the connector turns itself off | `new` | `off` | [syncing/syncing.go:216](../utils/syncing/syncing.go#L216) |
+| `remove` | The person removes the connector, and its details are deleted | `off`, `stopped`, `new`, `synced` | `removed` | No workflow, and no Go asks for it by name |
+| `save` | The person saves the connector on, with its details, new or not, so its first sync is to come | `removed`, `off`, `stopped`, `new`, `synced` | `new` | No workflow, and no Go asks for it by name |
+| `stop` | The first sync with the connector's details fails, so the connector turns itself off | `new` | `stopped` | [syncing/syncing.go:216](../utils/syncing/syncing.go#L216) |
 | `sync` | The first sync with the connector's details works | `new` | `synced` | No workflow, and no Go asks for it by name |
-| `turn_off` | The person saves the connector off | `removed`, `new`, `synced` | `off` | No workflow, and no Go asks for it by name |
+| `turn_off` | The person saves the connector off | `removed`, `stopped`, `new`, `synced` | `off` | No workflow, and no Go asks for it by name |
 
 ## email
 
@@ -269,3 +275,79 @@ stateDiagram-v2
 | `disable` | A control admin stops serving a live site | `live` | `disabled` | [site](workflows.md#site): `disable` |
 | `enable` | A control admin serves a disabled site again | `disabled` | `live` | [site](workflows.md#site): `enable` |
 | `restore` | A control admin restores an archived site from its backup here or from S3 | `archived` | `live` | [site](workflows.md#site): `restore`, [db/site_lifecycle.go:321](../data/db/site_lifecycle.go#L321), [controlcollections/archived_sites.go:53](../server/controlapi/controlcollections/archived_sites.go#L53) |
+
+## site_storage
+
+[data/sql/controldb/storage_states.yaml](../data/sql/controldb/storage_states.yaml). The states of a site's storage: the size of its DB against its size limit (controldb.StorageState). No column keeps the state. A measure of the DB, or a change of the limit, moves it, by any number of states at a time. Code that treats a site by its size asks this machine for a trait, in place of a factor of its own.
+
+```mermaid
+stateDiagram-v2
+    state "full (over_limit, thinned, writes_limited, writes_refused)" as full
+    state "limited (over_limit, thinned, writes_limited)" as limited
+    state "near (near_limit)" as near
+    state "over (over_limit)" as over
+    state "thinned (over_limit, thinned)" as thinned
+    within
+    full --> over: exceed
+    limited --> over: exceed
+    near --> over: exceed
+    thinned --> over: exceed
+    within --> over: exceed
+    limited --> full: fill
+    near --> full: fill
+    over --> full: fill
+    thinned --> full: fill
+    within --> full: fill
+    full --> within: fit
+    limited --> within: fit
+    near --> within: fit
+    over --> within: fit
+    thinned --> within: fit
+    full --> limited: limit
+    near --> limited: limit
+    over --> limited: limit
+    thinned --> limited: limit
+    within --> limited: limit
+    full --> near: near
+    limited --> near: near
+    over --> near: near
+    thinned --> near: near
+    within --> near: near
+    full --> thinned: thin
+    limited --> thinned: thin
+    near --> thinned: thin
+    over --> thinned: thin
+    within --> thinned: thin
+```
+
+### Traits
+
+| Trait | What it is | States |
+| --- | --- | --- |
+| `near_limit` | The site's pages say that it is near its storage limit | `near` |
+| `over_limit` | The site's pages and the control site say that it is over its storage limit | `full`, `limited`, `over`, `thinned` |
+| `thinned` | The site job clears the detail of its device statuses that are over a day old | `full`, `limited`, `thinned` |
+| `writes_limited` | Its writes have a lower limit, as a DB this far over its limit is likely made large on purpose | `full`, `limited` |
+| `writes_refused` | Each write that adds data is refused, so the site cannot fill the disk | `full` |
+
+### States
+
+| State | What it is | Traits | Moves from it |
+| --- | --- | --- | --- |
+| `full` | The DB is over 4 times its limit | `over_limit`, `thinned`, `writes_limited`, `writes_refused` | `exceed`, `fit`, `limit`, `near`, `thin` |
+| `limited` | The DB is over 3 times its limit | `over_limit`, `thinned`, `writes_limited` | `exceed`, `fill`, `fit`, `near`, `thin` |
+| `near` | The DB is at 90% of its limit or more, and not over it | `near_limit` | `exceed`, `fill`, `fit`, `limit`, `thin` |
+| `over` | The DB is over its limit | `over_limit` | `fill`, `fit`, `limit`, `near`, `thin` |
+| `thinned` | The DB is over 1.5 times its limit | `over_limit`, `thinned` | `exceed`, `fill`, `fit`, `limit`, `near` |
+| `within` | The DB is under 90% of its limit, or its size is not known | None | `exceed`, `fill`, `limit`, `near`, `thin` |
+
+### Moves
+
+| Move | What it is | From | To | Made by |
+| --- | --- | --- | --- | --- |
+| `exceed` | The DB is now over its limit | `within`, `near`, `thinned`, `limited`, `full` | `over` | No workflow, and no Go asks for it by name |
+| `fill` | The DB is now over 4 times its limit | `within`, `near`, `over`, `thinned`, `limited` | `full` | No workflow, and no Go asks for it by name |
+| `fit` | The DB is now under 90% of its limit, as its old days were packaged or its limit was raised | `near`, `over`, `thinned`, `limited`, `full` | `within` | No workflow, and no Go asks for it by name |
+| `limit` | The DB is now over 3 times its limit | `within`, `near`, `over`, `thinned`, `full` | `limited` | No workflow, and no Go asks for it by name |
+| `near` | The DB is now at 90% of its limit or more | `within`, `over`, `thinned`, `limited`, `full` | `near` | No workflow, and no Go asks for it by name |
+| `thin` | The DB is now over 1.5 times its limit | `within`, `near`, `over`, `limited`, `full` | `thinned` | No workflow, and no Go asks for it by name |
