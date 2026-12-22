@@ -12,6 +12,7 @@ Each state machine of the server ([README](../utils/statemachine/README.md)): th
 | [email](#email) | [email_states.yaml](../utils/emaillink/email_states.yaml) | The states of an owner's email: a site's (sites.email_enc and email_verified_at) or a control admin's (control_identities). |
 | [key_generation](#key_generation) | [generation_states.yaml](../utils/security/generation_states.yaml) | The states of a generation of keys that the server has (KEY_SETS, or one such as KEY_SET_2027A), as the control DB records them (server_settings.key_sets_json, security.KeySets). |
 | [site](#site) | [site_states.yaml](../utils/sitelife/site_states.yaml) | The states of a site's row (sites.state) and the moves between them. |
+| [site_abuse](#site_abuse) | [abuse_states.yaml](../data/sql/controldb/abuse_states.yaml) | The levels of how much a site may abuse the server, from its abuse score (controldb.AbuseLevelOf). |
 
 ## alarm
 
@@ -269,3 +270,56 @@ stateDiagram-v2
 | `disable` | A control admin stops serving a live site | `live` | `disabled` | [site](workflows.md#site): `disable` |
 | `enable` | A control admin serves a disabled site again | `disabled` | `live` | [site](workflows.md#site): `enable` |
 | `restore` | A control admin restores an archived site from its backup here or from S3 | `archived` | `live` | [site](workflows.md#site): `restore` |
+
+## site_abuse
+
+[data/sql/controldb/abuse_states.yaml](../data/sql/controldb/abuse_states.yaml). The levels of how much a site may abuse the server, from its abuse score (controldb.AbuseLevelOf). The resource check scores each site from its signals, as the size of its DB and its failed syncs, and keeps the score (sites.abuse_score). A new score moves the level, by any number of levels at a time. The control site shows the level. The server does not yet treat a site by its level (TODOs.md, Abuse levels).
+
+```mermaid
+stateDiagram-v2
+    abusive
+    blocked
+    fair
+    good
+    over_use
+    blocked --> abusive: abuse
+    fair --> abusive: abuse
+    good --> abusive: abuse
+    over_use --> abusive: abuse
+    abusive --> blocked: block
+    fair --> blocked: block
+    good --> blocked: block
+    over_use --> blocked: block
+    abusive --> fair: notice
+    blocked --> fair: notice
+    good --> fair: notice
+    over_use --> fair: notice
+    abusive --> over_use: over_use
+    blocked --> over_use: over_use
+    fair --> over_use: over_use
+    good --> over_use: over_use
+    abusive --> good: settle
+    blocked --> good: settle
+    fair --> good: settle
+    over_use --> good: settle
+```
+
+### States
+
+| State | What it is | Traits | Moves from it |
+| --- | --- | --- | --- |
+| `abusive` | The score is 0.6 or more | None | `block`, `notice`, `over_use`, `settle` |
+| `blocked` | The score is 0.8 or more. Only the size of a site's DB, alone or with its connectors, takes it here | None | `abuse`, `notice`, `over_use`, `settle` |
+| `fair` | The score is 0.2 or more. The connectors of a site, alone, do not take it over this level | None | `abuse`, `block`, `over_use`, `settle` |
+| `good` | The score is under 0.2 | None | `abuse`, `block`, `notice`, `over_use` |
+| `over_use` | The score is 0.4 or more | None | `abuse`, `block`, `notice`, `settle` |
+
+### Moves
+
+| Move | What it is | From | To | Made by |
+| --- | --- | --- | --- | --- |
+| `abuse` | The score is now from 0.6 to under 0.8 | `good`, `fair`, `over_use`, `blocked` | `abusive` | Go, not a workflow |
+| `block` | The score is now 0.8 or more | `good`, `fair`, `over_use`, `abusive` | `blocked` | Go, not a workflow |
+| `notice` | The score is now from 0.2 to under 0.4 | `good`, `over_use`, `abusive`, `blocked` | `fair` | Go, not a workflow |
+| `over_use` | The score is now from 0.4 to under 0.6 | `good`, `fair`, `abusive`, `blocked` | `over_use` | Go, not a workflow |
+| `settle` | The score is now under 0.2 | `fair`, `over_use`, `abusive`, `blocked` | `good` | Go, not a workflow |

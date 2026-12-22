@@ -1,6 +1,18 @@
 package controldb
 
-import "math"
+import (
+	_ "embed"
+	"math"
+
+	"nighttroop.t1d.nz/utils/statemachine"
+)
+
+//go:embed abuse_states.yaml
+var abuseStatesYML []byte
+
+// AbuseStates are the abuse levels of a site and the moves between them (abuse_states.yaml). Code that treats a site
+// by its level asks AbuseStates, not a list of levels of its own.
+var AbuseStates = statemachine.MustLoad(abuseStatesYML)
 
 // AbuseSizeFactor is how many times its size limit a site's DB can be before the site is flagged for abuse. The server
 // packages and thins a site near its limit, so a DB far over it is likely bloated on purpose, to hurt the server and its backups.
@@ -27,21 +39,17 @@ func (s *Site) overSize(factor int64) bool {
 	return s.EstimatedDbSizeKb != nil && *s.EstimatedDbSizeKb > factor*s.MaxDBSizeKB()
 }
 
-// AbuseLevel is how much a site may abuse the server, from its abuse score. It is only shown to control admins for now:
-// the server does not yet treat a site differently by its level.
-type AbuseLevel int
+// AbuseLevel is how much a site may abuse the server, from its abuse score: a state of AbuseStates. It is only shown
+// to control admins for now: the server does not yet treat a site differently by its level.
+type AbuseLevel string
 
 const (
-	AbuseGood AbuseLevel = iota
-	AbuseFair
-	AbuseOverUse
-	AbuseAbusive
-	AbuseBlocked
+	AbuseGood    AbuseLevel = "good"
+	AbuseFair    AbuseLevel = "fair"
+	AbuseOverUse AbuseLevel = "over_use"
+	AbuseAbusive AbuseLevel = "abusive"
+	AbuseBlocked AbuseLevel = "blocked"
 )
-
-var abuseLevelNames = []string{"Good", "Fair", "OverUse", "Abusive", "Blocked"}
-
-func (l AbuseLevel) String() string { return abuseLevelNames[l] }
 
 // The abuse score's tuning, all in one place: each level's lowest score, each signal's curve and the caps
 const (
