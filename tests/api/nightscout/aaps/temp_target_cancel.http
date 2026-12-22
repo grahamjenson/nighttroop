@@ -1,0 +1,22 @@
+INCLUDE steps/new_ns_site.steps
+
+// Nightscout's careportal cancels a temp target with the eventType "Temporary Target Cancel" and a duration of 0, and
+// AAPS reads one so. It is kept as a temp target of 0 minutes, which AAPS sends itself to cancel one, not refused.
+NAME add_temp_target
+POST http://{{ site }}/api/v1/treatments?token={{ token }}
+B {"created_at": "{{ time 30 }}", "eventType": "Temporary Target", "duration": 60, "targetTop": 140, "targetBottom": 140, "units": "mg/dl", "enteredBy": "careportal"}
+ASSERT_STATUS 200
+
+NAME cancel_temp_target
+POST http://{{ site }}/api/v1/treatments?token={{ token }}
+B {"created_at": "{{ time 10 }}", "eventType": "Temporary Target Cancel", "duration": 0, "enteredBy": "careportal"}
+ASSERT_STATUS 200
+
+NAME get_temp_targets
+GET http://{{ site }}/api/v1/treatments.json?find[eventType]=Temporary%20Target&token={{ token }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 2 "@"
+ASSERT_EQUALS "Temporary Target" "@0.eventType"
+ASSERT_EQUALS 0 "@0.duration"
+ASSERT_EQUALS "careportal" "@0.enteredBy"
+ASSERT_EQUALS 60 "@1.duration"

@@ -125,8 +125,8 @@
        background are a notification at best each 15 minutes
 1. P2: A temp target, carbs or insulin added on a data page is not a Nightscout treatment until it is in an event
        group, so AAPS does not get it (`tests/api/nightscout/aaps/go_live_34.http`)
-1. P3: The Nightscout API refuses the `eventType` `Mbg`, `Temporary Target Cancel`, `Temp Basal Start` and
-       `Temp Basal End` (400), which AAPS reads and Nightscout keeps
+1. P3: The Nightscout API refuses the `eventType` `Mbg`, `Temp Basal Start` and `Temp Basal End` (400), which AAPS
+       reads and Nightscout keeps
 
 ## Build these things
 

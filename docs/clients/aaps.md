@@ -26,7 +26,8 @@ in NSClient v1.
 | Nighttroop refuses (400) a reading, treatment or food | AAPS does not send it again: the record is lost on the site. The site's client errors show it. See [Upload statuses](#upload-statuses) | `go_live_34.http` |
 | The URL or token of AAPS changes | AAPS does not upload its history to the new server. See [URL or token change](#url-or-token-change) | `background/connectors` `TestNightscoutConnectorCopiesAreUpdatedByTheIdentifierAAPSHas` |
 | A temp target, carbs or insulin added on one of the site's data pages | AAPS does not get it. It is not a Nightscout treatment until it is in an event group | `go_live_34.http` |
-| `eventType` `Mbg`, `Temporary Target Cancel`, `Temp Basal Start`, `Temp Basal End` | Refused (400). AAPS has the names, but makes no record of these types | None |
+| `eventType` `Mbg`, `Temp Basal Start`, `Temp Basal End` | Refused (400). AAPS has the names, but makes no record of these types | None |
+| `eventType` `Temporary Target Cancel` (careportal) | Kept as a `Temporary Target` of its duration, 0 minutes | `temp_target_cancel.http` |
 | A finger stick from xDrip+ (an `mbg` entry) | AAPS does not get it, as on Nightscout: AAPS reads finger sticks only from BG Check treatments | `finger_sticks.http`, `aaps_storage_finger_stick.sio` |
 | A treatment with insulin and carbs (xDrip+, careportal) | AAPS reads only its insulin, as on Nightscout | `careportal_download.http` |
 | Another app uploads AAPS's reading again (an xDrip+ follower) | The copy overwrites AAPS's reading, as on Nightscout | `xdrip/follower_echo.http` |

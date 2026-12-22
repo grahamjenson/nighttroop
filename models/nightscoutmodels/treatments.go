@@ -435,6 +435,12 @@ func (t *TreatmentEventType) UnmarshalJSON(data []byte) error {
 		*t = CarbCorrection
 		return nil
 	}
+	// Nightscout's careportal cancels a temp target as a "Temporary Target Cancel" of 0 minutes, which AAPS sends as a
+	// temp target of 0 minutes
+	if strings.TrimSpace(s) == "Temporary Target Cancel" {
+		*t = TemporaryTarget
+		return nil
+	}
 	for _, et := range TreatmentEventTypes {
 		if strings.TrimSpace(s) == string(et) {
 			*t = et
