@@ -172,6 +172,7 @@ func TestTheMachinesMoves(t *testing.T) {
 			require.Equal(t, from != to || to == Alerting, change(Alarms, from, to) == nil, "%s to %s", from, to)
 		}
 		require.Equal(t, from != Inactive, from.Active(), from)
+		require.Equal(t, from == Alerting, from.Heard(), from)
 	}
 	require.Equal(t, []string{"alerting"}, Alarms.With("heard"))
 	require.Equal(t, "repeat", must(Alarms.Change("alerting", "alerting")))
@@ -179,10 +180,11 @@ func TestTheMachinesMoves(t *testing.T) {
 		for _, to := range []SnoozeState{Awake, Asleep} {
 			require.Equal(t, to == Asleep || from == Asleep, change(Snoozes, from, to) == nil, "%s to %s", from, to)
 		}
+		require.Equal(t, from == Asleep, from.StopsAlarm(), from)
 	}
 	require.Equal(t, []string{string(Asleep)}, Snoozes.With("stops_alarm"))
 	require.ErrorIs(t, change(Alarms, Inactive, Inactive), statemachine.ErrNotAllowed)
-	require.False(t, State("later").Known() || State("later").Active())
+	require.False(t, State("later").Known() || State("later").Active() || State("later").Heard() || SnoozeState("later").StopsAlarm())
 }
 
 func must(move string, err error) string {

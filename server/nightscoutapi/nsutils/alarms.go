@@ -43,7 +43,7 @@ func SnoozeAlarms(siteContext *httputils.SiteContext, identityID int64, level al
 	}
 	var types []alarms.Type
 	for _, alarm := range found {
-		if t := alarm.Type; alarm.State == alarms.Alerting && t.Level() <= level && AlarmGroup(t) == group {
+		if t := alarm.Type; alarm.State.Heard() && t.Level() <= level && AlarmGroup(t) == group {
 			types = append(types, t)
 		}
 	}

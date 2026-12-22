@@ -125,9 +125,9 @@ func TestPromoteKeySet(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(body), &page), body)
 	listed := struct{ Result []controlmodels.KeyGeneration }{page.Result.Generations}
 	require.Equal(t, []controlmodels.KeyGeneration{
-		{Name: "KEY_SETS", EnvVar: "KEY_SETS", Replica: true, EncryptionKeyPrefixes: s.generations[0].EncryptionKeyPrefixes()},
+		{Name: "KEY_SETS", EnvVar: "KEY_SETS", Replica: true, CanPromote: true, EncryptionKeyPrefixes: s.generations[0].EncryptionKeyPrefixes()},
 		{Name: "2027A", EnvVar: "KEY_SET_2027A", Primary: true, EncryptionKeyPrefixes: []string{prefix2027}, Secrets: int64(len(rollSiteSecrets))},
-		{Name: "2028A", EnvVar: "KEY_SET_2028A", EncryptionKeyPrefixes: []string{prefix2028}},
+		{Name: "2028A", EnvVar: "KEY_SET_2028A", CanPromote: true, EncryptionKeyPrefixes: []string{prefix2028}},
 	}, listed.Result)
 
 	// What is refused changes nothing
@@ -168,6 +168,8 @@ func TestPromoteKeySet(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(body), &page), body)
 	listed.Result = page.Result.Generations
 	require.Equal(t, []bool{false, false, true}, []bool{listed.Result[0].Primary, listed.Result[1].Primary, listed.Result[2].Primary})
+	require.Equal(t, []bool{true, true, false}, []bool{listed.Result[0].CanPromote, listed.Result[1].CanPromote, listed.Result[2].CanPromote},
+		"each but the new primary can be promoted")
 	require.True(t, listed.Result[0].Replica, "the replica generation does not move")
 	now, by := s.record()
 	require.Equal(t, `{"primary":"2028A","disabled":["2026A"]}`, now, "the rest of the record is kept")

@@ -13,6 +13,8 @@ type KeyGeneration struct {
 	Replica bool `json:"replica"`
 	// Disabled is whether the control DB records it as no longer read: it cannot be promoted
 	Disabled bool `json:"disabled"`
+	// CanPromote is whether its state lets an admin promote it to primary (security.GenerationStates)
+	CanPromote bool `json:"can_promote"`
 	// EncryptionKeyPrefixes are how the stored secrets its encryption key encrypted start, which every one shows
 	EncryptionKeyPrefixes []string `json:"encryption_key_prefixes"`
 	// Secrets is how many stored secrets its encryption key encrypted

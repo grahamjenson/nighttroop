@@ -239,7 +239,7 @@ func recordedPeriods(recorded []*db.AlarmTransition, alarm alarms.Alarm, since, 
 			to = min(*transition.EndedAt, now)
 		}
 		state := alarms.State(transition.State)
-		if transition.AlarmType != string(alarm.Type()) || state == alarms.Inactive || from >= to {
+		if transition.AlarmType != string(alarm.Type()) || !state.Active() || from >= to {
 			continue
 		}
 		// A state that follows another active one is of the same period

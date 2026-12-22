@@ -113,6 +113,14 @@ func (s State) Known() bool {
 // Active is whether an alarm in the state has a true rule, as its machine's trait says. One the code does not know is not.
 func (s State) Active() bool { return Alarms.Has(string(s), "active") }
 
+// Heard is whether an alarm in the state is heard by its identity, so it pushes as it starts and repeats, as its
+// machine's trait says. One the code does not know is not.
+func (s State) Heard() bool { return Alarms.Has(string(s), "heard") }
+
+// StopsAlarm is whether a snooze in the state stops its alarm alerting while the alarm's rule is true, as its machine's
+// trait says. One the code does not know does not.
+func (s SnoozeState) StopsAlarm() bool { return Snoozes.Has(string(s), "stops_alarm") }
+
 // alarm is the alarm machine of a type. One with no state, or one the code does not know, is inactive, so a check
 // moves it on from there, and is not stopped by it. It keeps when it last notified.
 func (m Machines) alarm(t Type) AlarmMachine {
@@ -215,7 +223,7 @@ func Step(m Machines, in Input) (Result, error) {
 
 	for _, t := range Types {
 		s := m.snooze(t)
-		if s.State != Asleep {
+		if !s.State.StopsAlarm() {
 			continue
 		}
 		var err error
@@ -236,24 +244,24 @@ func Step(m Machines, in Input) (Result, error) {
 		case !active(t):
 		case active(alarm.QuietedBy()):
 			to = Quiet
-		case Snoozes.Has(string(r.Machines.snooze(t).State), "stops_alarm"):
+		case r.Machines.snooze(t).State.StopsAlarm():
 			to = Snoozed
 		default:
 			to = Alerting
 		}
 		next, push := last, (*Notification)(nil)
 		notifiedSinceActive := last.ActiveSince != 0 && last.NotifiedAt >= last.ActiveSince
-		if to == Inactive {
-			if last.State != Inactive && notifiedSinceActive && !in.Silent {
+		if !to.Active() {
+			if last.State.Active() && notifiedSinceActive && !in.Silent {
 				push = &Notification{Type: t, Kind: Cleared, At: in.Now}
 			}
 			next.ActiveSince = 0
-		} else if last.State == Inactive {
+		} else if !last.State.Active() {
 			next.ActiveSince = in.Now
 		}
-		if to == Alerting {
+		if to.Heard() {
 			kind := Started
-			if last.State != Inactive && notifiedSinceActive {
+			if last.State.Active() && notifiedSinceActive {
 				kind = Repeated
 			}
 			if kind == Started || last.State == Quiet || in.Now-last.NotifiedAt >= alarm.RepeatMs() {
@@ -278,7 +286,7 @@ func Step(m Machines, in Input) (Result, error) {
 	for _, t := range Types {
 		if state := r.Machines.alarm(t).State; state.Active() {
 			r.Active = append(r.Active, t)
-			if Alarms.Has(string(state), "heard") {
+			if state.Heard() {
 				r.Alerting = append(r.Alerting, t)
 			}
 		}
@@ -289,9 +297,9 @@ func Step(m Machines, in Input) (Result, error) {
 // reasonOf is why an alarm machine goes from one state to another, as Step moves it
 func reasonOf(from, to State, on bool) Reason {
 	switch {
-	case to == Inactive && !on:
+	case !to.Active() && !on:
 		return ByOff
-	case to == Inactive || from == Inactive:
+	case !to.Active() || !from.Active():
 		return ByRule
 	case from == to:
 		return ByRepeat

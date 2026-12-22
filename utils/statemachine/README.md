@@ -14,6 +14,7 @@ its moves. `go generate` writes it from the YAML.
   machine's variable (the one `MustLoad` makes from its YAML) with the move as text, or a function or method that
   passes its argument to one, as `controlmodels.Site.Can`. It fails on a call that names a move the machine does not
   have. A move with no link is one that Go makes without asking for it by name, as `alarms.Step` asks by `Change`.
+  A call in the Go that templ generates links to the same call in its `.templ` file.
 
 - Use it to ask:
   - `Can(state, move)`: is the move allowed from the state? If not, the error is a `*MoveError` that wraps
@@ -25,6 +26,9 @@ its moves. `go generate` writes it from the YAML.
   - `With(trait)`: the states that have the trait.
 - The code that makes a move asks the machine first, then writes the new state itself.
 - Attach a machine to a struct with a method that gives it the struct's state, as `controlmodels.Site.Can` does.
+- Do not compare a state with the name of a state to know what a thing can do. Ask the machine: `Has` for a trait,
+  `Can` for a move. Use the methods that ask it, as `alarms.State.Heard`, `controlmodels.Site.Served` and
+  `controlmodels.Site.Can`.
 
 ## State machines and workflows
 

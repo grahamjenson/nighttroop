@@ -57,3 +57,22 @@ func TestSiteOversized(t *testing.T) {
 		})
 	}
 }
+
+// The site page asks the site's state machine what a site in each state is and allows, not for the state's name
+func TestSiteStates(t *testing.T) {
+	tests := []struct {
+		state                             string
+		served, dbHere                    bool
+		canDisable, canEnable, canArchive bool
+	}{
+		{"live", true, true, true, false, false},
+		{"disabled", false, true, false, true, true},
+		{"archived", false, false, false, false, false},
+		{"deleted", false, false, false, false, false},
+	}
+	for _, test := range tests {
+		site := &Site{State: test.state}
+		require.Equal(t, []bool{test.served, test.dbHere, test.canDisable, test.canEnable, test.canArchive},
+			[]bool{site.Served(), site.DBHere(), site.Can("disable") == nil, site.Can("enable") == nil, site.Can("archive") == nil}, test.state)
+	}
+}
