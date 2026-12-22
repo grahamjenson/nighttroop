@@ -9,6 +9,7 @@ import (
 	"nighttroop.t1d.nz/server/components/ui/badge"
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/i18n"
+	"nighttroop.t1d.nz/utils/syncing"
 )
 
 func count(n *int64) int64 {
@@ -21,20 +22,22 @@ func count(n *int64) int64 {
 // connectorState is a connector's state, its name in words, the badge's colour for it, and whether to say when it
 // last synced
 func connectorState(ctx context.Context, source *sitemodels.Connector) (string, string, badge.Variant, bool) {
-	switch {
-	case source == nil:
+	if source == nil {
 		return "not_set_up", i18n.T(ctx, "site.settings.connector_state.not_set_up"), badge.VariantNeutral, false
-	case !source.Enabled && len(source.PreviousSyncErrors) > 0:
-		return "stopped", i18n.T(ctx, "site.settings.connector_state.stopped"), badge.VariantError, false
-	case !source.Enabled:
-		return "off", i18n.T(ctx, "site.settings.connector_state.off"), badge.VariantNeutral, false
-	case count(source.ConsecutiveFailedSyncs) > 0:
-		return "failing", i18n.T(ctx, "site.settings.connector_state.failing"), badge.VariantError, source.LastSuccessfulSync != nil
-	case source.LastSuccessfulSync == nil:
-		return "waiting", i18n.T(ctx, "site.settings.connector_state.waiting"), badge.VariantWarning, false
 	}
-	return "working", i18n.T(ctx, "site.settings.connector_state.working"), badge.VariantSuccess, true
+	health := syncing.HealthOf(source.Enabled, len(source.PreviousSyncErrors) > 0, count(source.ConsecutiveFailedSyncs), source.LastSuccessfulSync != nil)
+	synced := health == syncing.HealthWorking || (health == syncing.HealthFailing && source.LastSuccessfulSync != nil)
+	return string(health), i18n.T(ctx, healthLabels[health]), healthVariants[health], synced
 }
+
+// healthLabels and healthVariants are the words, and the badge's colour, for how a connector's syncs go
+var (
+	healthLabels = map[syncing.Health]string{syncing.HealthStopped: "site.settings.connector_state.stopped",
+		syncing.HealthOff: "site.settings.connector_state.off", syncing.HealthFailing: "site.settings.connector_state.failing",
+		syncing.HealthWaiting: "site.settings.connector_state.waiting", syncing.HealthWorking: "site.settings.connector_state.working"}
+	healthVariants = map[syncing.Health]badge.Variant{syncing.HealthStopped: badge.VariantError, syncing.HealthOff: badge.VariantNeutral,
+		syncing.HealthFailing: badge.VariantError, syncing.HealthWaiting: badge.VariantWarning, syncing.HealthWorking: badge.VariantSuccess}
+)
 
 // ConnectorState is a badge beside a connector's title saying, at a glance, whether it is working: not set up, off,
 // stopped by a failed first sync, waiting for its first sync, failing or working, with when it last synced. It is kept

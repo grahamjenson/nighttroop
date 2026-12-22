@@ -13,6 +13,7 @@ import (
 	"nighttroop.t1d.nz/server/components/ui/table"
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/i18n"
+	"nighttroop.t1d.nz/utils/syncing"
 )
 
 // orDash shows an optional count or duration as a whole number, e.g. 12345, or a dash when it is not set
@@ -31,19 +32,19 @@ func averageOrDash(value *float64) string {
 	return strconv.FormatFloat(*value, 'f', 1, 64)
 }
 
-// state is whether the source is off, was turned off after failing, is failing or is syncing
+// state is whether the source is off, was turned off by a failed first sync, is failing or is syncing, by how its syncs
+// go (syncing.HealthOf), as the site's Connectors page shows it
 func state(source *controlmodels.Connector) string {
-	failing := source.ConsecutiveFailedSyncs != nil && *source.ConsecutiveFailedSyncs > 0
-	switch {
-	case !source.Enabled && failing:
-		return "disabled after failing"
-	case !source.Enabled:
-		return "disabled"
-	case failing:
-		return "failing"
+	failed := int64(0)
+	if source.ConsecutiveFailedSyncs != nil {
+		failed = *source.ConsecutiveFailedSyncs
 	}
-	return "syncing"
+	return healthStates[syncing.HealthOf(source.Enabled, len(source.PreviousSyncErrors) > 0, failed, source.LastSuccessfulSync != nil)]
 }
+
+// healthStates are the state that the table shows for how a connector's syncs go
+var healthStates = map[syncing.Health]string{syncing.HealthStopped: "disabled after failing", syncing.HealthOff: "disabled",
+	syncing.HealthFailing: "failing", syncing.HealthWaiting: "syncing", syncing.HealthWorking: "syncing"}
 
 // stateLabels are the ids of each state's text
 var stateLabels = map[string]string{

@@ -99,25 +99,29 @@ stateDiagram-v2
 
 ## connector
 
-[utils/syncing/connector_states.yaml](../utils/syncing/connector_states.yaml). The states of a site's connector, as its row (site_connectors) has them: its details, whether it is on (enabled), and whether a sync worked with its details (first_successful_sync_time). Its sync workflow (connector_sync.yaml) syncs it while it syncs. How its syncs go (failing, working) is not a state: a page reads it from its counts.
+[utils/syncing/connector_states.yaml](../utils/syncing/connector_states.yaml). The states of a site's connector, as its row (site_connectors) has them: its details, whether it is on (enabled), and whether a sync worked with its details (first_successful_sync_time). Its sync workflow (connector_sync.yaml) syncs it while it syncs. How its syncs go (failing, waiting, working) is not a state: HealthOf reads it from its counts, for each connector page.
 
 ```mermaid
 stateDiagram-v2
     state "new (syncs, stops_when_a_sync_fails)" as new
     off
     removed
+    stopped
     state "synced (syncs)" as synced
     new --> removed: remove
     off --> removed: remove
+    stopped --> removed: remove
     synced --> removed: remove
     new --> new: save
     off --> new: save
     removed --> new: save
+    stopped --> new: save
     synced --> new: save
-    new --> off: stop
+    new --> stopped: stop
     new --> synced: sync
     new --> off: turn_off
     removed --> off: turn_off
+    stopped --> off: turn_off
     synced --> off: turn_off
 ```
 
@@ -133,19 +137,20 @@ stateDiagram-v2
 | State | What it is | Traits | Moves from it |
 | --- | --- | --- | --- |
 | `new` | The person saved the connector on, and no sync worked with its details yet | `syncs`, `stops_when_a_sync_fails` | `remove`, `save`, `stop`, `sync`, `turn_off` |
-| `off` | The connector has its details and does not sync. The person turned it off, or its first sync failed | None | `remove`, `save` |
+| `off` | The connector has its details and does not sync, as the person turned it off | None | `remove`, `save` |
 | `removed` | The site has no connector of the type, or the person removed it, so its details are deleted. A connector that needs no details, as a virtual one, and is off is the same, as neither syncs | None | `save`, `turn_off` |
+| `stopped` | The connector's first sync failed, so it turned itself off, and it keeps that sync's errors to show its person. A save, on or off, clears them | None | `remove`, `save`, `turn_off` |
 | `synced` | A sync worked with the connector's details, so a failed sync does not turn it off | `syncs` | `remove`, `save`, `turn_off` |
 
 ### Moves
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `remove` | The person removes the connector, and its details are deleted | `off`, `new`, `synced` | `removed` | Go, not a workflow |
-| `save` | The person saves the connector on, with its details, new or not, so its first sync is to come | `removed`, `off`, `new`, `synced` | `new` | Go, not a workflow |
-| `stop` | The first sync with the connector's details fails, so the connector turns itself off | `new` | `off` | Go, not a workflow |
+| `remove` | The person removes the connector, and its details are deleted | `off`, `stopped`, `new`, `synced` | `removed` | Go, not a workflow |
+| `save` | The person saves the connector on, with its details, new or not, so its first sync is to come | `removed`, `off`, `stopped`, `new`, `synced` | `new` | Go, not a workflow |
+| `stop` | The first sync with the connector's details fails, so the connector turns itself off | `new` | `stopped` | Go, not a workflow |
 | `sync` | The first sync with the connector's details works | `new` | `synced` | Go, not a workflow |
-| `turn_off` | The person saves the connector off | `removed`, `new`, `synced` | `off` | Go, not a workflow |
+| `turn_off` | The person saves the connector off | `removed`, `stopped`, `new`, `synced` | `off` | Go, not a workflow |
 
 ## email
 
