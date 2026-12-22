@@ -36,8 +36,8 @@ type Alert struct {
 	// APNs's apns-collapse-id, at most 64 bytes, and FCM's collapse key and notification tag
 	CollapseID string `json:"-"`
 	// Critical sounds the alert in silent mode and in a Focus: APNs's critical interruption level and sound, which the
-	// app's critical alerts entitlement lets through (else it is a usual alert), and FCM's high priority and
-	// ChannelCritical
+	// app's critical alerts entitlement lets through (else it is a usual alert), and FCM's high priority,
+	// PRIORITY_MAX and ChannelCritical
 	Critical bool `json:"-"`
 	// ExpiresIn, when it has one, is how long after it is sent the push service stops trying to deliver the alert to a
 	// device it cannot reach, so the device is not shown old news when it is back: APNs's apns-expiration, with
@@ -108,8 +108,12 @@ func send(ctx context.Context, sec *security.SecurityConfig, credential *control
 		if alert.CollapseID != "" {
 			android["collapse_key"], notification["tag"], headers["apns-collapse-id"] = alert.CollapseID, alert.CollapseID, alert.CollapseID
 		}
+		// An alarm is of FCM's high priority, so Android in Doze does not delay it, as an alert of normal priority is
+		if alert.Critical || alert.Level == TimeSensitive {
+			android["priority"] = "HIGH"
+		}
 		if alert.Critical {
-			android["priority"], notification["notification_priority"], notification["default_sound"] = "HIGH", "PRIORITY_MAX", true
+			notification["notification_priority"], notification["default_sound"] = "PRIORITY_MAX", true
 			notification["channel_id"] = ChannelCritical
 		}
 		if alert.Level == Passive {

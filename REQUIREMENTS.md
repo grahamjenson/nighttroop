@@ -2580,6 +2580,7 @@ registrations".
   critical alert sounds in silent mode and in a Focus.
 - The `started` and `repeated` pushes of the other alarms are time-sensitive alerts. iOS shows a time-sensitive alert
   in a Focus. APNs gets `interruption-level` `time-sensitive` and the sound `default`.
+  - FCM gets `android.priority` `HIGH`, as for a critical alert. Thus Android in Doze does not delay the push.
 - A `cleared` push makes no sound. The push is sent although the alarm is snoozed, because it replaces the alarm on
   the screen.
   - APNs gets `interruption-level` `passive` and no `sound`.
