@@ -2,7 +2,7 @@
 
 # State machines
 
-Each state machine of the server ([README](../utils/statemachine/README.md)): the states a thing can be in, and the moves between them. A box is a state, with its traits in brackets. A line is a move, from a state it is allowed from. A state that no move leaves ends. A move made by a state of a workflow links to the workflow ([workflows.md](workflows.md)).
+Each state machine of the server ([README](../utils/statemachine/README.md)): the states a thing can be in, and the moves between them. A box is a state, with its traits in brackets. A line is a move, from a state it is allowed from. A state that no move leaves ends. A move made by a state of a workflow links to the workflow ([workflows.md](workflows.md)), and a move that Go asks the machine for by its name links to the call.
 
 | State machine | YAML | What it is |
 | --- | --- | --- |
@@ -12,6 +12,7 @@ Each state machine of the server ([README](../utils/statemachine/README.md)): th
 | [email](#email) | [email_states.yaml](../utils/emaillink/email_states.yaml) | The states of an owner's email: a site's (sites.email_enc and email_verified_at) or a control admin's (control_identities). |
 | [key_generation](#key_generation) | [generation_states.yaml](../utils/security/generation_states.yaml) | The states of a generation of keys that the server has (KEY_SETS, or one such as KEY_SET_2027A), as the control DB records them (server_settings.key_sets_json, security.KeySets). |
 | [site](#site) | [site_states.yaml](../utils/sitelife/site_states.yaml) | The states of a site's row (sites.state) and the moves between them. |
+| [site_abuse](#site_abuse) | [abuse_states.yaml](../data/sql/controldb/abuse_states.yaml) | The levels of how much a site may abuse the server, from its abuse score (controldb.AbuseLevelOf). |
 | [site_db](#site_db) | [site_db_states.yaml](../data/db/site_db_states.yaml) | The states of the DB of a live or disabled site on this server: open, or unavailable with why. |
 | [site_storage](#site_storage) | [storage_states.yaml](../data/sql/controldb/storage_states.yaml) | The states of a site's storage: the size of its DB against its size limit (controldb.StorageState). |
 
@@ -60,11 +61,11 @@ stateDiagram-v2
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `alert` | The rule is true and nothing stops the alarm, so it pushes started, or repeated after its snooze or its louder alarm | `inactive`, `snoozed`, `quiet` | `alerting` | Go, not a workflow |
-| `clear` | The rule is false, or the alarm or its identity is turned off. It pushes cleared if the alarm pushed since it became active | `alerting`, `snoozed`, `quiet` | `inactive` | Go, not a workflow |
-| `quiet` | The rule is true and the louder alarm that quiets it is active | `inactive`, `alerting`, `snoozed` | `quiet` | Go, not a workflow |
-| `repeat` | An alerting alarm pushes again, when its repeat passed since it last pushed. It is the only move to the state it is from | `alerting` | `alerting` | Go, not a workflow |
-| `snooze` | The rule is true and the alarm's snooze machine is snoozed | `inactive`, `alerting`, `quiet` | `snoozed` | Go, not a workflow |
+| `alert` | The rule is true and nothing stops the alarm, so it pushes started, or repeated after its snooze or its louder alarm | `inactive`, `snoozed`, `quiet` | `alerting` | No workflow, and no Go asks for it by name |
+| `clear` | The rule is false, or the alarm or its identity is turned off. It pushes cleared if the alarm pushed since it became active | `alerting`, `snoozed`, `quiet` | `inactive` | No workflow, and no Go asks for it by name |
+| `quiet` | The rule is true and the louder alarm that quiets it is active | `inactive`, `alerting`, `snoozed` | `quiet` | No workflow, and no Go asks for it by name |
+| `repeat` | An alerting alarm pushes again, when its repeat passed since it last pushed. It is the only move to the state it is from | `alerting` | `alerting` | No workflow, and no Go asks for it by name |
+| `snooze` | The rule is true and the alarm's snooze machine is snoozed | `inactive`, `alerting`, `quiet` | `snoozed` | No workflow, and no Go asks for it by name |
 
 ## alarm_snooze
 
@@ -96,8 +97,8 @@ stateDiagram-v2
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `snooze` | A person snoozes the alarm, whether it is active or not. A new snooze takes the place of one not ended | `awake`, `snoozed` | `snoozed` | Go, not a workflow |
-| `wake` | The snooze reaches its until, or an urgent alarm of its side starts (woken) | `snoozed` | `awake` | Go, not a workflow |
+| `snooze` | A person snoozes the alarm, whether it is active or not. A new snooze takes the place of one not ended | `awake`, `snoozed` | `snoozed` | No workflow, and no Go asks for it by name |
+| `wake` | The snooze reaches its until, or an urgent alarm of its side starts (woken) | `snoozed` | `awake` | No workflow, and no Go asks for it by name |
 
 ## connector
 
@@ -148,11 +149,11 @@ stateDiagram-v2
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `remove` | The person removes the connector, and its details are deleted | `off`, `stopped`, `new`, `synced` | `removed` | Go, not a workflow |
-| `save` | The person saves the connector on, with its details, new or not, so its first sync is to come | `removed`, `off`, `stopped`, `new`, `synced` | `new` | Go, not a workflow |
-| `stop` | The first sync with the connector's details fails, so the connector turns itself off | `new` | `stopped` | Go, not a workflow |
-| `sync` | The first sync with the connector's details works | `new` | `synced` | Go, not a workflow |
-| `turn_off` | The person saves the connector off | `removed`, `stopped`, `new`, `synced` | `off` | Go, not a workflow |
+| `remove` | The person removes the connector, and its details are deleted | `off`, `stopped`, `new`, `synced` | `removed` | No workflow, and no Go asks for it by name |
+| `save` | The person saves the connector on, with its details, new or not, so its first sync is to come | `removed`, `off`, `stopped`, `new`, `synced` | `new` | No workflow, and no Go asks for it by name |
+| `stop` | The first sync with the connector's details fails, so the connector turns itself off | `new` | `stopped` | [syncing/syncing.go:216](../utils/syncing/syncing.go#L216) |
+| `sync` | The first sync with the connector's details works | `new` | `synced` | No workflow, and no Go asks for it by name |
+| `turn_off` | The person saves the connector off | `removed`, `stopped`, `new`, `synced` | `off` | No workflow, and no Go asks for it by name |
 
 ## email
 
@@ -189,9 +190,9 @@ stateDiagram-v2
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `give` | The owner gives an email, a new one or the same one again, and is sent a link to verify it | `none`, `unverified`, `verified` | `unverified` | Go, not a workflow |
-| `remove` | The owner removes the email, and the link sent to it no longer works | `unverified`, `verified` | `none` | Go, not a workflow |
-| `verify` | A person opens the link sent to the email, while it works | `unverified` | `verified` | Go, not a workflow |
+| `give` | The owner gives an email, a new one or the same one again, and is sent a link to verify it | `none`, `unverified`, `verified` | `unverified` | No workflow, and no Go asks for it by name |
+| `remove` | The owner removes the email, and the link sent to it no longer works | `unverified`, `verified` | `none` | No workflow, and no Go asks for it by name |
+| `verify` | A person opens the link sent to the email, while it works | `unverified` | `verified` | [controlapi/account_email.go:136](../server/controlapi/account_email.go#L136), [sitecollections/site_email.go:145](../server/siteapi/sitecollections/site_email.go#L145) |
 
 ## key_generation
 
@@ -226,9 +227,9 @@ stateDiagram-v2
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `demote` | A control admin promotes another generation, so this one no longer encrypts or signs | `primary` | `standby` | Go, not a workflow |
-| `disable` | The server stops using the generation. No release disables one yet | `standby` | `disabled` | Go, not a workflow |
-| `promote` | A control admin makes the generation the primary, at once | `standby` | `primary` | Go, not a workflow |
+| `demote` | A control admin promotes another generation, so this one no longer encrypts or signs | `primary` | `standby` | No workflow, and no Go asks for it by name |
+| `disable` | The server stops using the generation. No release disables one yet | `standby` | `disabled` | No workflow, and no Go asks for it by name |
+| `promote` | A control admin makes the generation the primary, at once | `standby` | `primary` | [db/server_settings.go:144](../data/db/server_settings.go#L144) |
 
 ## site
 
@@ -270,12 +271,65 @@ stateDiagram-v2
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `archive` | A control admin archives a disabled site | `disabled` | `archived` | [site](workflows.md#site): `archive` |
+| `archive` | A control admin archives a disabled site | `disabled` | `archived` | [site](workflows.md#site): `archive`, [controlcollections/sites.go:115](../server/controlapi/controlcollections/sites.go#L115) |
 | `close` | The site's admin deletes their live site, which archives it | `live` | `archived` | [site](workflows.md#site): `close` |
 | `delete` | A site that was never used is deleted | `live`, `disabled` | `deleted` | [site](workflows.md#site): `delete` |
 | `disable` | A control admin stops serving a live site | `live` | `disabled` | [site](workflows.md#site): `disable` |
 | `enable` | A control admin serves a disabled site again | `disabled` | `live` | [site](workflows.md#site): `enable` |
-| `restore` | A control admin restores an archived site from its backup here or from S3 | `archived` | `live` | [site](workflows.md#site): `restore` |
+| `restore` | A control admin restores an archived site from its backup here or from S3 | `archived` | `live` | [site](workflows.md#site): `restore`, [db/site_lifecycle.go:321](../data/db/site_lifecycle.go#L321), [controlcollections/archived_sites.go:53](../server/controlapi/controlcollections/archived_sites.go#L53) |
+
+## site_abuse
+
+[data/sql/controldb/abuse_states.yaml](../data/sql/controldb/abuse_states.yaml). The levels of how much a site may abuse the server, from its abuse score (controldb.AbuseLevelOf). The resource check scores each site from its signals, as the size of its DB and its failed syncs, and keeps the score (sites.abuse_score). A new score moves the level, by any number of levels at a time. The control site shows the level. The server does not yet treat a site by its level (TODOs.md, Abuse levels).
+
+```mermaid
+stateDiagram-v2
+    abusive
+    blocked
+    fair
+    good
+    over_use
+    blocked --> abusive: abuse
+    fair --> abusive: abuse
+    good --> abusive: abuse
+    over_use --> abusive: abuse
+    abusive --> blocked: block
+    fair --> blocked: block
+    good --> blocked: block
+    over_use --> blocked: block
+    abusive --> fair: notice
+    blocked --> fair: notice
+    good --> fair: notice
+    over_use --> fair: notice
+    abusive --> over_use: over_use
+    blocked --> over_use: over_use
+    fair --> over_use: over_use
+    good --> over_use: over_use
+    abusive --> good: settle
+    blocked --> good: settle
+    fair --> good: settle
+    over_use --> good: settle
+```
+
+### States
+
+| State | What it is | Traits | Moves from it |
+| --- | --- | --- | --- |
+| `abusive` | The score is 0.6 or more | None | `block`, `notice`, `over_use`, `settle` |
+| `blocked` | The score is 0.8 or more. Only the size of a site's DB, alone or with its connectors, takes it here | None | `abuse`, `notice`, `over_use`, `settle` |
+| `fair` | The score is 0.2 or more. The connectors of a site, alone, do not take it over this level | None | `abuse`, `block`, `over_use`, `settle` |
+| `good` | The score is under 0.2 | None | `abuse`, `block`, `notice`, `over_use` |
+| `over_use` | The score is 0.4 or more | None | `abuse`, `block`, `notice`, `settle` |
+
+### Moves
+
+| Move | What it is | From | To | Made by |
+| --- | --- | --- | --- | --- |
+| `abuse` | The score is now from 0.6 to under 0.8 | `good`, `fair`, `over_use`, `blocked` | `abusive` | No workflow, and no Go asks for it by name |
+| `block` | The score is now 0.8 or more | `good`, `fair`, `over_use`, `abusive` | `blocked` | No workflow, and no Go asks for it by name |
+| `notice` | The score is now from 0.2 to under 0.4 | `good`, `over_use`, `abusive`, `blocked` | `fair` | No workflow, and no Go asks for it by name |
+| `over_use` | The score is now from 0.4 to under 0.6 | `good`, `fair`, `abusive`, `blocked` | `over_use` | No workflow, and no Go asks for it by name |
+| `settle` | The score is now under 0.2 | `fair`, `over_use`, `abusive`, `blocked` | `good` | No workflow, and no Go asks for it by name |
 
 ## site_db
 
@@ -338,13 +392,13 @@ stateDiagram-v2
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `differ` | The schema of the DB, or of its backup in a restore, is not the one the migrations make | `open`, `missing`, `cannot_open`, `migration_failed` | `schema_differs` | Go, not a workflow |
-| `fail_migration` | A migration of the DB, or of its backup in a restore, fails | `open`, `missing`, `cannot_open`, `schema_differs` | `migration_failed` | Go, not a workflow |
-| `fail_open` | The DB does not open | `open`, `missing`, `migration_failed`, `schema_differs` | `cannot_open` | Go, not a workflow |
-| `make_empty` | A control admin makes a new, empty DB | `missing`, `cannot_open`, `migration_failed`, `schema_differs` | `open` | Go, not a workflow |
-| `miss` | The start finds no DB file | `open`, `cannot_open`, `migration_failed`, `schema_differs` | `missing` | Go, not a workflow |
-| `restore` | The server at start, or a control admin, restores the DB from its backup | `missing`, `cannot_open`, `migration_failed`, `schema_differs` | `open` | Go, not a workflow |
-| `upload` | A control admin uploads a DB in its place | `missing`, `cannot_open`, `migration_failed`, `schema_differs` | `open` | Go, not a workflow |
+| `differ` | The schema of the DB, or of its backup in a restore, is not the one the migrations make | `open`, `missing`, `cannot_open`, `migration_failed` | `schema_differs` | No workflow, and no Go asks for it by name |
+| `fail_migration` | A migration of the DB, or of its backup in a restore, fails | `open`, `missing`, `cannot_open`, `schema_differs` | `migration_failed` | No workflow, and no Go asks for it by name |
+| `fail_open` | The DB does not open | `open`, `missing`, `migration_failed`, `schema_differs` | `cannot_open` | No workflow, and no Go asks for it by name |
+| `make_empty` | A control admin makes a new, empty DB | `missing`, `cannot_open`, `migration_failed`, `schema_differs` | `open` | [db/site_unavailable.go:264](../data/db/site_unavailable.go#L264) |
+| `miss` | The start finds no DB file | `open`, `cannot_open`, `migration_failed`, `schema_differs` | `missing` | No workflow, and no Go asks for it by name |
+| `restore` | The server at start, or a control admin, restores the DB from its backup | `missing`, `cannot_open`, `migration_failed`, `schema_differs` | `open` | [db/site_lifecycle.go:66](../data/db/site_lifecycle.go#L66), [db/site_unavailable.go:315](../data/db/site_unavailable.go#L315) |
+| `upload` | A control admin uploads a DB in its place | `missing`, `cannot_open`, `migration_failed`, `schema_differs` | `open` | [db/site_unavailable.go:298](../data/db/site_unavailable.go#L298) |
 
 ## site_storage
 
@@ -415,9 +469,9 @@ stateDiagram-v2
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `exceed` | The DB is now over its limit | `within`, `near`, `thinned`, `limited`, `full` | `over` | Go, not a workflow |
-| `fill` | The DB is now over 4 times its limit | `within`, `near`, `over`, `thinned`, `limited` | `full` | Go, not a workflow |
-| `fit` | The DB is now under 90% of its limit, as its old days were packaged or its limit was raised | `near`, `over`, `thinned`, `limited`, `full` | `within` | Go, not a workflow |
-| `limit` | The DB is now over 3 times its limit | `within`, `near`, `over`, `thinned`, `full` | `limited` | Go, not a workflow |
-| `near` | The DB is now at 90% of its limit or more | `within`, `over`, `thinned`, `limited`, `full` | `near` | Go, not a workflow |
-| `thin` | The DB is now over 1.5 times its limit | `within`, `near`, `over`, `limited`, `full` | `thinned` | Go, not a workflow |
+| `exceed` | The DB is now over its limit | `within`, `near`, `thinned`, `limited`, `full` | `over` | No workflow, and no Go asks for it by name |
+| `fill` | The DB is now over 4 times its limit | `within`, `near`, `over`, `thinned`, `limited` | `full` | No workflow, and no Go asks for it by name |
+| `fit` | The DB is now under 90% of its limit, as its old days were packaged or its limit was raised | `near`, `over`, `thinned`, `limited`, `full` | `within` | No workflow, and no Go asks for it by name |
+| `limit` | The DB is now over 3 times its limit | `within`, `near`, `over`, `thinned`, `full` | `limited` | No workflow, and no Go asks for it by name |
+| `near` | The DB is now at 90% of its limit or more | `within`, `over`, `thinned`, `limited`, `full` | `near` | No workflow, and no Go asks for it by name |
+| `thin` | The DB is now over 1.5 times its limit | `within`, `near`, `over`, `limited`, `full` | `thinned` | No workflow, and no Go asks for it by name |

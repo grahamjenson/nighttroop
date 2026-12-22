@@ -63,8 +63,20 @@ func TestAbuseLevelOf(t *testing.T) {
 	for _, tt := range tests {
 		require.Equal(t, tt.level, controldb.AbuseLevelOf(tt.score), "score %v", tt.score)
 	}
-	require.Equal(t, []string{"Good", "Fair", "OverUse", "Abusive", "Blocked"}, []string{controldb.AbuseGood.String(),
-		controldb.AbuseFair.String(), controldb.AbuseOverUse.String(), controldb.AbuseAbusive.String(), controldb.AbuseBlocked.String()})
+}
+
+// Each level is a state of the abuse state machine, and a new score moves a site from each level to each other
+func TestAbuseLevelsAreTheStatesOfTheMachine(t *testing.T) {
+	levels := []controldb.AbuseLevel{controldb.AbuseGood, controldb.AbuseFair, controldb.AbuseOverUse, controldb.AbuseAbusive, controldb.AbuseBlocked}
+	for _, from := range levels {
+		for _, to := range levels {
+			_, err := controldb.AbuseStates.Change(string(from), string(to))
+			require.Equal(t, from == to, err != nil, "%s to %s: %v", from, to, err)
+		}
+	}
+	for _, score := range []float64{0, 0.2, 0.4, 0.6, 0.8, 1} {
+		require.Contains(t, levels, controldb.AbuseLevelOf(score), "score %v", score)
+	}
 }
 
 // A site's level is from the score last stored, not from its size

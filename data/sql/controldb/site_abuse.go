@@ -1,6 +1,18 @@
 package controldb
 
-import "math"
+import (
+	_ "embed"
+	"math"
+
+	"nighttroop.t1d.nz/utils/statemachine"
+)
+
+//go:embed abuse_states.yaml
+var abuseStatesYML []byte
+
+// AbuseStates are the abuse levels of a site and the moves between them (abuse_states.yaml). Code that treats a site
+// by its level asks AbuseStates, not a list of levels of its own.
+var AbuseStates = statemachine.MustLoad(abuseStatesYML)
 
 // FlaggedForAbuse is whether the site may be abused, so the server limits it harder. Each check of abuse is added here,
 // so all that limit an abused site use the same flag.
@@ -14,21 +26,17 @@ func (s *Site) WritesRefused() bool {
 	return StorageStates.Has(s.StorageState(), "writes_refused")
 }
 
-// AbuseLevel is how much a site may abuse the server, from its abuse score. It is only shown to control admins for now:
-// the server does not yet treat a site differently by its level.
-type AbuseLevel int
+// AbuseLevel is how much a site may abuse the server, from its abuse score: a state of AbuseStates. It is only shown
+// to control admins for now: the server does not yet treat a site differently by its level.
+type AbuseLevel string
 
 const (
-	AbuseGood AbuseLevel = iota
-	AbuseFair
-	AbuseOverUse
-	AbuseAbusive
-	AbuseBlocked
+	AbuseGood    AbuseLevel = "good"
+	AbuseFair    AbuseLevel = "fair"
+	AbuseOverUse AbuseLevel = "over_use"
+	AbuseAbusive AbuseLevel = "abusive"
+	AbuseBlocked AbuseLevel = "blocked"
 )
-
-var abuseLevelNames = []string{"Good", "Fair", "OverUse", "Abusive", "Blocked"}
-
-func (l AbuseLevel) String() string { return abuseLevelNames[l] }
 
 // The abuse score's tuning, all in one place: each level's lowest score, each signal's curve and the caps
 const (
