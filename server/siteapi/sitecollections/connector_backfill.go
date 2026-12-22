@@ -33,7 +33,7 @@ func BackfillHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	source, err := siteContext.ControlDB.Queries.GetConnector(r.Context(), controldb.GetConnectorParams{Type: connectorType, SiteID: siteContext.SiteID})
-	if err != nil || source == nil || !syncing.Connectors.Has(syncing.ConnectorState(source.UrlOrUsernameEnc, source.Enabled, source.FirstSuccessfulSyncTime), "syncs") {
+	if err != nil || source == nil || !syncing.Connectors.Has(syncing.ConnectorState(source.UrlOrUsernameEnc, source.Enabled, source.FirstSuccessfulSyncTime, len(source.PreviousSyncErrors) > 0), "syncs") {
 		writeError(w, r, siteContext.AcceptType, apiutils.ErrConstraintCheckFailedWithHint(i18n.NewError("errors.site.backfill_off")))
 		return
 	}

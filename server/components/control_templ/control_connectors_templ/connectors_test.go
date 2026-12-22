@@ -52,7 +52,8 @@ func TestState(t *testing.T) {
 		{name: "failing", source: controlmodels.Connector{Enabled: true, ConsecutiveFailedSyncs: new(int64(2))}, state: "failing", classes: "font-medium text-red-700"},
 		{name: "turned off", source: controlmodels.Connector{ConsecutiveFailedSyncs: new(int64(0))}, state: "disabled", classes: "text-gray-500"},
 		{name: "turned off, never synced", source: controlmodels.Connector{}, state: "disabled", classes: "text-gray-500"},
-		{name: "turned off after failing", source: controlmodels.Connector{ConsecutiveFailedSyncs: new(int64(3))}, state: "disabled after failing", classes: "font-medium text-amber-800"},
+		{name: "turned off after failing", source: controlmodels.Connector{ConsecutiveFailedSyncs: new(int64(3)), PreviousSyncErrors: []string{"401"}}, state: "disabled after failing", classes: "font-medium text-amber-800"},
+		{name: "turned off by its person while failing", source: controlmodels.Connector{ConsecutiveFailedSyncs: new(int64(3))}, state: "disabled", classes: "text-gray-500"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
