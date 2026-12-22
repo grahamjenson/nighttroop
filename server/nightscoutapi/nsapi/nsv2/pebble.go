@@ -52,8 +52,9 @@ func Pebble(w http.ResponseWriter, r *http.Request, _ *nsutils.Identity) {
 		}
 	}
 	q := siteContext.SiteDB.Queries()
-	// One more than asked for, the delta's previous reading
-	readings, _ := q.AlarmGlucoseReadings(r.Context(), sitedb.AlarmGlucoseReadingsParams{Minutes: pebbleMinutes, Limit: int64(count + 1)})
+	// One more than asked for, the delta's previous reading. One dated further ahead than a clock can be is not read.
+	readings, _ := q.CGMReadingsBefore(r.Context(), sitedb.CGMReadingsBeforeParams{End: time.Now().Add(consts.MaxFutureReading).UnixMilli(),
+		Minutes: pebbleMinutes, Limit: int64(count + 1)})
 	cutoff := time.Now().Add(-pebbleMinutes * time.Minute).UnixMilli()
 	bgs := []pebbleBG{}
 	for i, reading := range readings {
