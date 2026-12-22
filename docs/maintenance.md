@@ -245,6 +245,9 @@ The limit is 20 MB (20480 KB) unless a control admin set another limit for the s
 control site (`max_db_size_kb` in `sites.control_settings_json` of the control DB). A looping site is about 14 MB after 1 year
 ([docs/retention.md](retention.md#size-of-a-site)). The site's admin sees what the site holds on its **Usage** page.
 
+Each row is a state of the `site_storage` state machine ([diagram](state_machines.md#site_storage),
+`data/sql/controldb/storage_states.yaml`). The code asks the machine what the server does in a state.
+
 | DB size | Server | Person sees |
 | --- | --- | --- |
 | 90% (18 MB) | Nothing | Blue banner on the site: `Near the storage limit` |
