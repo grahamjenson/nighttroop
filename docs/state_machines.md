@@ -13,6 +13,7 @@ Each state machine of the server ([README](../utils/statemachine/README.md)): th
 | [key_generation](#key_generation) | [generation_states.yaml](../utils/security/generation_states.yaml) | The states of a generation of keys that the server has (KEY_SETS, or one such as KEY_SET_2027A), as the control DB records them (server_settings.key_sets_json, security.KeySets). |
 | [site](#site) | [site_states.yaml](../utils/sitelife/site_states.yaml) | The states of a site's row (sites.state) and the moves between them. |
 | [site_abuse](#site_abuse) | [abuse_states.yaml](../data/sql/controldb/abuse_states.yaml) | The levels of how much a site may abuse the server, from its abuse score (controldb.AbuseLevelOf). |
+| [site_db](#site_db) | [site_db_states.yaml](../data/db/site_db_states.yaml) | The states of the DB of a live or disabled site on this server: open, or unavailable with why. |
 | [site_storage](#site_storage) | [storage_states.yaml](../data/sql/controldb/storage_states.yaml) | The states of a site's storage: the size of its DB against its size limit (controldb.StorageState). |
 
 ## alarm
@@ -324,11 +325,80 @@ stateDiagram-v2
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `abuse` | The score is now from 0.6 to under 0.8 | `good`, `fair`, `over_use`, `blocked` | `abusive` | Go, not a workflow |
-| `block` | The score is now 0.8 or more | `good`, `fair`, `over_use`, `abusive` | `blocked` | Go, not a workflow |
-| `notice` | The score is now from 0.2 to under 0.4 | `good`, `over_use`, `abusive`, `blocked` | `fair` | Go, not a workflow |
-| `over_use` | The score is now from 0.4 to under 0.6 | `good`, `fair`, `abusive`, `blocked` | `over_use` | Go, not a workflow |
-| `settle` | The score is now under 0.2 | `fair`, `over_use`, `abusive`, `blocked` | `good` | Go, not a workflow |
+| `abuse` | The score is now from 0.6 to under 0.8 | `good`, `fair`, `over_use`, `blocked` | `abusive` | No workflow, and no Go asks for it by name |
+| `block` | The score is now 0.8 or more | `good`, `fair`, `over_use`, `abusive` | `blocked` | No workflow, and no Go asks for it by name |
+| `notice` | The score is now from 0.2 to under 0.4 | `good`, `over_use`, `abusive`, `blocked` | `fair` | No workflow, and no Go asks for it by name |
+| `over_use` | The score is now from 0.4 to under 0.6 | `good`, `fair`, `abusive`, `blocked` | `over_use` | No workflow, and no Go asks for it by name |
+| `settle` | The score is now under 0.2 | `fair`, `over_use`, `abusive`, `blocked` | `good` | No workflow, and no Go asks for it by name |
+
+## site_db
+
+[data/db/site_db_states.yaml](../data/db/site_db_states.yaml). The states of the DB of a live or disabled site on this server: open, or unavailable with why. The server keeps them in memory (unavailableSites), and finds them again at each start. An unavailable site is restored from its backup at start, or a control admin opens it from its page (docs/disaster_recovery.md). A site that is archived or deleted has no DB here, and is in no state.
+
+```mermaid
+stateDiagram-v2
+    state "cannot_open (unavailable)" as cannot_open
+    state "migration_failed (unavailable)" as migration_failed
+    state "missing (unavailable)" as missing
+    open
+    state "schema_differs (unavailable)" as schema_differs
+    cannot_open --> schema_differs: differ
+    migration_failed --> schema_differs: differ
+    missing --> schema_differs: differ
+    open --> schema_differs: differ
+    cannot_open --> migration_failed: fail_migration
+    missing --> migration_failed: fail_migration
+    open --> migration_failed: fail_migration
+    schema_differs --> migration_failed: fail_migration
+    migration_failed --> cannot_open: fail_open
+    missing --> cannot_open: fail_open
+    open --> cannot_open: fail_open
+    schema_differs --> cannot_open: fail_open
+    cannot_open --> open: make_empty
+    migration_failed --> open: make_empty
+    missing --> open: make_empty
+    schema_differs --> open: make_empty
+    cannot_open --> missing: miss
+    migration_failed --> missing: miss
+    open --> missing: miss
+    schema_differs --> missing: miss
+    cannot_open --> open: restore
+    migration_failed --> open: restore
+    missing --> open: restore
+    schema_differs --> open: restore
+    cannot_open --> open: upload
+    migration_failed --> open: upload
+    missing --> open: upload
+    schema_differs --> open: upload
+```
+
+### Traits
+
+| Trait | What it is | States |
+| --- | --- | --- |
+| `unavailable` | The site's requests are refused for now, and the jobs leave the site out, until a move opens its DB | `cannot_open`, `migration_failed`, `missing`, `schema_differs` |
+
+### States
+
+| State | What it is | Traits | Moves from it |
+| --- | --- | --- | --- |
+| `cannot_open` | The DB file is there, and did not open | `unavailable` | `differ`, `fail_migration`, `make_empty`, `miss`, `restore`, `upload` |
+| `migration_failed` | The DB, or its backup, opened but could not be migrated to the latest migration | `unavailable` | `differ`, `fail_open`, `make_empty`, `miss`, `restore`, `upload` |
+| `missing` | The DB file was not there at start | `unavailable` | `differ`, `fail_migration`, `fail_open`, `make_empty`, `restore`, `upload` |
+| `open` | The DB is open, and the site is served by its state (site) | None | `differ`, `fail_migration`, `fail_open`, `miss` |
+| `schema_differs` | The DB, or its backup, is at the latest migration, but its schema is not the one the migrations make | `unavailable` | `fail_migration`, `fail_open`, `make_empty`, `miss`, `restore`, `upload` |
+
+### Moves
+
+| Move | What it is | From | To | Made by |
+| --- | --- | --- | --- | --- |
+| `differ` | The schema of the DB, or of its backup in a restore, is not the one the migrations make | `open`, `missing`, `cannot_open`, `migration_failed` | `schema_differs` | No workflow, and no Go asks for it by name |
+| `fail_migration` | A migration of the DB, or of its backup in a restore, fails | `open`, `missing`, `cannot_open`, `schema_differs` | `migration_failed` | No workflow, and no Go asks for it by name |
+| `fail_open` | The DB does not open | `open`, `missing`, `migration_failed`, `schema_differs` | `cannot_open` | No workflow, and no Go asks for it by name |
+| `make_empty` | A control admin makes a new, empty DB | `missing`, `cannot_open`, `migration_failed`, `schema_differs` | `open` | [db/site_unavailable.go:264](../data/db/site_unavailable.go#L264) |
+| `miss` | The start finds no DB file | `open`, `cannot_open`, `migration_failed`, `schema_differs` | `missing` | No workflow, and no Go asks for it by name |
+| `restore` | The server at start, or a control admin, restores the DB from its backup | `missing`, `cannot_open`, `migration_failed`, `schema_differs` | `open` | [db/site_lifecycle.go:66](../data/db/site_lifecycle.go#L66), [db/site_unavailable.go:315](../data/db/site_unavailable.go#L315) |
+| `upload` | A control admin uploads a DB in its place | `missing`, `cannot_open`, `migration_failed`, `schema_differs` | `open` | [db/site_unavailable.go:298](../data/db/site_unavailable.go#L298) |
 
 ## site_storage
 

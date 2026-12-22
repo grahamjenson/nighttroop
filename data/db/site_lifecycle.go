@@ -63,7 +63,7 @@ func (db *ControlDB) RestoreUnavailableSites(ctx context.Context, download s3uti
 				reason = "not_in_backup"
 			}
 			if reason == "" {
-				db.unavailable.remove(siteID)
+				db.unavailable.opened(siteID, "restore")
 				slog.InfoContext(siteCtx, "Unavailable site's DB restored from its backup", "site_id", siteID)
 			} else {
 				slog.ErrorContext(siteCtx, "Site is unavailable, as its DB could not be restored", "site_id", siteID, "reason", reason)
@@ -249,7 +249,7 @@ func (db *ControlDB) DeleteSites(ctx context.Context, subdomains []string) ([]in
 		if site := db.sites.remove(subdomain); site != nil {
 			site.Close()
 		}
-		db.unavailable.remove(subdomain)
+		db.unavailable.forget(subdomain)
 
 		err := utils.DeleteFiles(files)
 		if err != nil {

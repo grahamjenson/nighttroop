@@ -276,3 +276,31 @@ func TestSnapshotUnavailableSite(t *testing.T) {
 	require.Equal(t, backup, kept, "its DB is not changed")
 	require.Contains(t, controlDB.UnavailableSites(), siteID, "it stays unavailable")
 }
+
+// Each reason a site is unavailable is an unavailable state of the site DB state machine, and each way to open the
+// DB again is a move of it from each of them
+func TestUnavailableReasonsAreStatesOfTheSiteDBMachine(t *testing.T) {
+	reasons := []string{db.UnavailableMissing, db.UnavailableCannotOpen, db.UnavailableMigrationFailed, db.UnavailableSchemaDiffers}
+	require.ElementsMatch(t, reasons, db.SiteDBs.With("unavailable"))
+	for _, reason := range reasons {
+		for _, move := range []string{"restore", "upload", "make_empty"} {
+			to, err := db.SiteDBs.Move(reason, move)
+			require.NoError(t, err, "%s from %s", move, reason)
+			require.Equal(t, "open", to)
+		}
+		for _, other := range append(reasons, "open") {
+			if other != reason {
+				_, err := db.SiteDBs.Change(other, reason)
+				require.NoError(t, err, "%s to %s", other, reason)
+			}
+		}
+	}
+	require.Error(t, db.SiteDBs.Can("open", "restore"), "a site whose DB is open is not restored over")
+}
+
+// A site made unavailable for a reason that is not a state is still unavailable
+func TestSiteUnavailableForAnUnknownReasonCannotOpen(t *testing.T) {
+	controlDB, siteID, _ := missingSite(t)
+	controlDB.MakeSiteUnavailable(siteID, "a reason that is not a state")
+	require.Equal(t, db.UnavailableCannotOpen, controlDB.UnavailableSites()[siteID])
+}

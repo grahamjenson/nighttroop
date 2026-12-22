@@ -1,0 +1,52 @@
+name: site_db
+description: >
+  The states of the DB of a live or disabled site on this server: open, or unavailable with why. The server keeps
+  them in memory (unavailableSites), and finds them again at each start. An unavailable site is restored from its
+  backup at start, or a control admin opens it from its page (docs/disaster_recovery.md). A site that is archived or
+  deleted has no DB here, and is in no state.
+traits:
+  unavailable: The site's requests are refused for now, and the jobs leave the site out, until a move opens its DB
+states:
+  open:
+    description: The DB is open, and the site is served by its state (site)
+  missing:
+    description: The DB file was not there at start
+    traits: [unavailable]
+  cannot_open:
+    description: The DB file is there, and did not open
+    traits: [unavailable]
+  migration_failed:
+    description: The DB, or its backup, opened but could not be migrated to the latest migration
+    traits: [unavailable]
+  schema_differs:
+    description: The DB, or its backup, is at the latest migration, but its schema is not the one the migrations make
+    traits: [unavailable]
+moves:
+  miss:
+    description: The start finds no DB file
+    from: [open, cannot_open, migration_failed, schema_differs]
+    to: missing
+  fail_open:
+    description: The DB does not open
+    from: [open, missing, migration_failed, schema_differs]
+    to: cannot_open
+  fail_migration:
+    description: A migration of the DB, or of its backup in a restore, fails
+    from: [open, missing, cannot_open, schema_differs]
+    to: migration_failed
+  differ:
+    description: The schema of the DB, or of its backup in a restore, is not the one the migrations make
+    from: [open, missing, cannot_open, migration_failed]
+    to: schema_differs
+  restore:
+    description: The server at start, or a control admin, restores the DB from its backup
+    from: [missing, cannot_open, migration_failed, schema_differs]
+    to: open
+  upload:
+    description: A control admin uploads a DB in its place
+    from: [missing, cannot_open, migration_failed, schema_differs]
+    to: open
+  make_empty:
+    description: A control admin makes a new, empty DB
+    from: [missing, cannot_open, migration_failed, schema_differs]
+    to: open
