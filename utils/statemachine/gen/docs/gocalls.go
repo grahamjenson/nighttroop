@@ -1,0 +1,148 @@
+package main
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"log"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// goFile is a Go file of the server, parsed, with its package's import path
+type goFile struct {
+	path, pkg string
+	file      *ast.File
+}
+
+// wrapper is a method that asks a machine for the move that its argument at arg names, as controlmodels.Site.Can does
+type wrapper struct {
+	pkg, name, machine string
+	arg, args          int
+}
+
+var embedRe = regexp.MustCompile(`^//go:embed\s+(\S+_states\.yaml)`)
+
+// goCalls finds each call in the server's Go, not its tests, that asks a machine for a move by its name: Can or Move
+// of the machine's variable with the move's name as text, or a method that passes its argument to one. Each gives a
+// link to the call, by machine (its YAML) and move, as "yaml move". A call that names a move that its machine does not
+// have fails.
+func goCalls(machines []machine, paths []string) map[string][]string {
+	fset, files := token.NewFileSet(), []goFile{}
+	for _, rel := range paths {
+		f, err := parser.ParseFile(fset, filepath.Join(root, rel), nil, parser.ParseComments)
+		if err != nil {
+			log.Fatal(err)
+		}
+		files = append(files, goFile{rel, path.Join("nighttroop.t1d.nz", path.Dir(rel)), f})
+	}
+	// A machine's variable, by import path and name, is the one that MustLoad makes from the bytes that embed its YAML
+	embeds, vars := map[string]string{}, map[string]string{}
+	for pass := range 2 {
+		for _, f := range files {
+			ast.Inspect(f.file, func(n ast.Node) bool {
+				d, ok := n.(*ast.GenDecl)
+				for i := 0; ok && pass == 0 && d.Doc != nil && i < len(d.Doc.List); i++ { // Doc.Text drops //go: lines
+					if m := embedRe.FindStringSubmatch(d.Doc.List[i].Text); m != nil {
+						embeds[f.pkg+"."+d.Specs[0].(*ast.ValueSpec).Names[0].Name] = path.Join(path.Dir(f.path), m[1])
+					}
+				}
+				if s, ok := n.(*ast.ValueSpec); ok && pass == 1 && len(s.Values) == len(s.Names) {
+					for i, v := range s.Values {
+						if call, ok := v.(*ast.CallExpr); ok && resolve(f, call.Fun) == "nighttroop.t1d.nz/utils/statemachine.MustLoad" {
+							if yml, ok := embeds[resolve(f, call.Args[0])]; ok {
+								vars[f.pkg+"."+s.Names[i].Name] = yml
+							}
+						}
+					}
+				}
+				return true
+			})
+		}
+	}
+	// asked is the YAML of the machine that a call asks for a move, and the call's argument that names the move
+	asked := func(f goFile, call *ast.CallExpr) (string, ast.Expr) {
+		if sel, ok := call.Fun.(*ast.SelectorExpr); ok && len(call.Args) == 2 && (sel.Sel.Name == "Can" || sel.Sel.Name == "Move") {
+			return vars[resolve(f, sel.X)], call.Args[1]
+		}
+		return "", nil
+	}
+	var wrappers []wrapper
+	for _, f := range files {
+		for _, decl := range f.file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv != nil && fn.Body != nil {
+				var params []string
+				for _, field := range fn.Type.Params.List {
+					for _, n := range field.Names {
+						params = append(params, n.Name)
+					}
+				}
+				ast.Inspect(fn.Body, func(n ast.Node) bool {
+					if call, ok := n.(*ast.CallExpr); ok {
+						if yml, arg := asked(f, call); yml != "" && slices.Contains(params, name(arg)) {
+							wrappers = append(wrappers, wrapper{f.pkg, fn.Name.Name, yml, slices.Index(params, name(arg)), len(params)})
+						}
+					}
+					return true
+				})
+			}
+		}
+	}
+	found := map[string][]string{}
+	for _, f := range files {
+		ast.Inspect(f.file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			yml, arg := asked(f, call)
+			for _, w := range wrappers {
+				if sel, ok := call.Fun.(*ast.SelectorExpr); ok && yml == "" && sel.Sel.Name == w.name && len(call.Args) == w.args &&
+					(f.pkg == w.pkg || slices.ContainsFunc(f.file.Imports, func(i *ast.ImportSpec) bool { return strings.Trim(i.Path.Value, `"`) == w.pkg })) {
+					yml, arg = w.machine, call.Args[w.arg]
+				}
+			}
+			lit, ok := arg.(*ast.BasicLit)
+			if yml == "" || !ok || lit.Kind != token.STRING {
+				return true
+			}
+			move, _ := strconv.Unquote(lit.Value)
+			line := fset.Position(call.Pos()).Line
+			if i := slices.IndexFunc(machines, func(s machine) bool { return s.yaml == yml }); i < 0 || machines[i].m.Moves[move].To == "" {
+				log.Fatalf("%s:%d asks %s for the move %q, which it does not have", f.path, line, yml, move)
+			}
+			found[yml+" "+move] = append(found[yml+" "+move], fmt.Sprintf("[%s/%s:%d](../%s#L%d)", path.Base(path.Dir(f.path)),
+				path.Base(f.path), line, f.path, line))
+			return true
+		})
+	}
+	return found
+}
+
+// resolve is an identifier, or a package's identifier, as its import path and name
+func resolve(f goFile, x ast.Expr) string {
+	switch e := x.(type) {
+	case *ast.Ident:
+		return f.pkg + "." + e.Name
+	case *ast.SelectorExpr:
+		for _, i := range f.file.Imports {
+			p := strings.Trim(i.Path.Value, `"`)
+			if (i.Name != nil && i.Name.Name == name(e.X)) || (i.Name == nil && path.Base(p) == name(e.X)) {
+				return p + "." + e.Sel.Name
+			}
+		}
+	}
+	return ""
+}
+
+func name(x ast.Expr) string {
+	if id, ok := x.(*ast.Ident); ok {
+		return id.Name
+	}
+	return ""
+}

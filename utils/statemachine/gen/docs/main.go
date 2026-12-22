@@ -25,7 +25,7 @@ const (
 	intro     = "# State machines\n\nEach state machine of the server ([README](../utils/statemachine/README.md)): the " +
 		"states a thing can be in, and the moves between them. A box is a state, with its traits in brackets. A line is a move, " +
 		"from a state it is allowed from. A state that no move leaves ends. A move made by a state of a workflow links to " +
-		"the workflow ([workflows.md](workflows.md)).\n\n" +
+		"the workflow ([workflows.md](workflows.md)), and a move that Go asks the machine for by its name links to the call.\n\n" +
 		"| State machine | YAML | What it is |\n| --- | --- | --- |\n"
 )
 
@@ -55,12 +55,17 @@ func main() {
 func find() []machine {
 	var machines []machine
 	var flows []flow
+	var gos []string
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		} else if d.IsDir() && path != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules") {
 			return fs.SkipDir
-		} else if d.IsDir() || filepath.Ext(path) != ".yaml" {
+		} else if !d.IsDir() && strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
+			rel, _ := filepath.Rel(root, path)
+			gos = append(gos, filepath.ToSlash(rel))
+		}
+		if d.IsDir() || filepath.Ext(path) != ".yaml" {
 			return nil
 		}
 		yml, err := os.ReadFile(path)
@@ -97,6 +102,12 @@ func find() []machine {
 			if move := f.States[state].Move; move != "" {
 				machines[i].madeBy[move] = append(machines[i].madeBy[move], fmt.Sprintf("[%s](workflows.md#%s): `%s`", f.Name, f.Name, state))
 			}
+		}
+	}
+	calls := goCalls(machines, gos)
+	for _, s := range machines {
+		for move := range s.m.Moves {
+			s.madeBy[move] = append(s.madeBy[move], calls[s.yaml+" "+move]...)
 		}
 	}
 	return machines
@@ -143,7 +154,7 @@ func write(file string, machines ...machine) {
 		for _, name := range slices.Sorted(maps.Keys(m.Moves)) {
 			move := m.Moves[name]
 			fmt.Fprintf(&b, "| `%s` | %s | %s | `%s` | %s |\n", name, cell(move.Description), codes(move.From), move.To,
-				cmp.Or(strings.Join(s.madeBy[name], ", "), "Go, not a workflow"))
+				cmp.Or(strings.Join(s.madeBy[name], ", "), "No workflow, and no Go asks for it by name"))
 		}
 	}
 	if err := os.WriteFile(filepath.Join(root, file), []byte(b.String()), 0o644); err != nil {
