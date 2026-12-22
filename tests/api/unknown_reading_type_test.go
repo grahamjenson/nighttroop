@@ -88,7 +88,7 @@ func TestAReadingOfATypeTheCodeDoesNotKnowIsNotGlucose(t *testing.T) {
 	require.Equal(t, "cgm", cleaned[0].Row.ID)
 
 	// No alarm reads it, and no cold day's CGM series packages it or deletes it
-	alarm, err := q.AlarmGlucoseReadings(ctx, sitedb.AlarmGlucoseReadingsParams{Minutes: 60, Limit: 10})
+	alarm, err := q.CGMReadingsBefore(ctx, sitedb.CGMReadingsBeforeParams{End: now.UnixMilli(), Minutes: 60, Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, alarm, 1)
 	require.Equal(t, "cgm", alarm[0].ID)

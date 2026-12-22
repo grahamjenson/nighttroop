@@ -263,11 +263,12 @@ func recordedPeriods(recorded []*db.AlarmTransition, alarm alarms.Alarm, since, 
 // sources
 const maxCGMRows = 3 * 15
 
-// currentGlucose is the newest CGM reading from since, cleaned with the CGM readings trendLookback before it, so its
+// currentGlucose is the newest CGM reading from since, and not dated more than consts.MaxFutureReading ahead, cleaned with the CGM readings trendLookback before it, so its
 // change is since the CGM's reading before and not a finger stick's. With no CGM reading from since, it is the newest
 // of the readings, as a meter's.
 func currentGlucose(ctx context.Context, q *sitedb.Queries, since int64, readings []*sitemodels.SiteCleanGlucoseReading, siteContext *httputils.SiteContext) (*sitemodels.SiteCleanGlucoseReading, error) {
-	rows, err := q.AlarmGlucoseReadings(ctx, sitedb.AlarmGlucoseReadingsParams{Minutes: int64(trendLookback.Minutes()), Limit: maxCGMRows})
+	rows, err := q.CGMReadingsBefore(ctx, sitedb.CGMReadingsBeforeParams{End: time.Now().Add(consts.MaxFutureReading).UnixMilli(),
+		Minutes: int64(trendLookback.Minutes()), Limit: maxCGMRows})
 	if err != nil {
 		return nil, err
 	}

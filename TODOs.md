@@ -175,10 +175,9 @@
        clears an alarm for a low of the last 12 minutes that is over: the check cannot know that a newer reading
        comes. The item below (hold the "cleared" push) would make it one alarm; or check which uploaders send a
        backlog this way, and ask them for one batch
-    1. P3: A stored reading dated more than 15 minutes after now is not in an alarm's series, but it is still the
-       newest reading to the summary's current glucose and to Nightscout's `pebble` and `properties`
-       (`AlarmGlucoseReadings`), and Nightscout `entries` still gives it to followers. Leave it out there too, or
-       soft delete such rows
+    1. P4: A stored reading dated more than 15 minutes after now is not in an alarm's series, the summary's current
+       glucose, or Nightscout's `pebble` and `properties`, but Nightscout `entries` still gives it to followers as the
+       newest. Leave it out there too, or soft delete such rows
     1. P4: A reading dated up to 15 minutes after now is the current reading to the alarms until its time, so a wrong
        one can hide a low for up to 15 minutes
     1. P4: A check holds the alarms while a backlog of old readings arrives (`Checker.held`) from arrival times kept

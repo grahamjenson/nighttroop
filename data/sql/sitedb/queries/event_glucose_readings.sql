@@ -172,19 +172,10 @@ WHERE
 ORDER BY occurred_at DESC
 LIMIT CAST(sqlc.arg('Limit') AS INTEGER) OFFSET CAST(sqlc.arg('Skip') AS INTEGER);
 
--- name: AlarmGlucoseReadings :many
--- The CGM readings back to Minutes before the newest, however old it is, newest first: no data is measured from the
--- newest, and an alarm lasts by its readings, not by the time now
-SELECT * FROM glucose_readings
-WHERE reading_type = 'sgv' AND deleted_at IS NULL
-AND occurred_at >= (SELECT MAX(occurred_at) FROM glucose_readings WHERE reading_type = 'sgv' AND deleted_at IS NULL)
-    - CAST(sqlc.arg('Minutes') AS INTEGER) * 60000
-ORDER BY occurred_at DESC
-LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
-
 -- name: CGMReadingsBefore :many
--- The CGM readings at or before End, back to Minutes before the newest of them, however old it is, newest first: what
--- AlarmGlucoseReadings is at a time before now, so a series of a time in the past reads only its own readings
+-- The CGM readings at or before End, back to Minutes before the newest of them, however old it is, newest first: no
+-- data is measured from the newest, and an alarm lasts by its readings. A series of a time in the past reads only its
+-- own readings, and one of now leaves out a reading dated further ahead than a clock can be
 SELECT * FROM glucose_readings
 WHERE reading_type = 'sgv' AND deleted_at IS NULL AND occurred_at <= CAST(sqlc.arg('End') AS INTEGER)
 AND occurred_at >= (SELECT MAX(occurred_at) FROM glucose_readings WHERE reading_type = 'sgv' AND deleted_at IS NULL

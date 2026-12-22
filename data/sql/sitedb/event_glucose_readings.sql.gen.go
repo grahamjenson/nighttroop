@@ -12,72 +12,6 @@ import (
 	"nighttroop.t1d.nz/utils/consts"
 )
 
-const alarmGlucoseReadings = `-- name: AlarmGlucoseReadings :many
-SELECT id, mgdl, reading_type, units, measurement_method, delta, trend, noise, filtered, unfiltered, rssi, is_calibration, sensor_mgdl_at_pairing, notes, reason, deleted_at, utc_offset_minutes, occurred_at, created_at, updated_at, created_by_app_name, created_by_device_name, updated_by_identity_id, updated_by_identity_name, created_by_identity_id, created_by_identity_name FROM glucose_readings
-WHERE reading_type = 'sgv' AND deleted_at IS NULL
-AND occurred_at >= (SELECT MAX(occurred_at) FROM glucose_readings WHERE reading_type = 'sgv' AND deleted_at IS NULL)
-    - CAST(?1 AS INTEGER) * 60000
-ORDER BY occurred_at DESC
-LIMIT CAST(?2 AS INTEGER)
-`
-
-type AlarmGlucoseReadingsParams struct {
-	Minutes int64
-	Limit   int64
-}
-
-// The CGM readings back to Minutes before the newest, however old it is, newest first: no data is measured from the
-// newest, and an alarm lasts by its readings, not by the time now
-func (q *Queries) AlarmGlucoseReadings(ctx context.Context, arg AlarmGlucoseReadingsParams) ([]*GlucoseReading, error) {
-	rows, err := q.query(ctx, q.alarmGlucoseReadingsStmt, alarmGlucoseReadings, arg.Minutes, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []*GlucoseReading
-	for rows.Next() {
-		var i GlucoseReading
-		if err := rows.Scan(
-			&i.ID,
-			&i.Mgdl,
-			&i.ReadingType,
-			&i.Units,
-			&i.MeasurementMethod,
-			&i.Delta,
-			&i.Trend,
-			&i.Noise,
-			&i.Filtered,
-			&i.Unfiltered,
-			&i.Rssi,
-			&i.IsCalibration,
-			&i.SensorMgdlAtPairing,
-			&i.Notes,
-			&i.Reason,
-			&i.DeletedAt,
-			&i.UtcOffsetMinutes,
-			&i.OccurredAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.CreatedByAppName,
-			&i.CreatedByDeviceName,
-			&i.UpdatedByIdentityID,
-			&i.UpdatedByIdentityName,
-			&i.CreatedByIdentityID,
-			&i.CreatedByIdentityName,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, &i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const allGlucoseReadings = `-- name: AllGlucoseReadings :many
 
 SELECT id, mgdl, reading_type, units, measurement_method, delta, trend, noise, filtered, unfiltered, rssi, is_calibration, sensor_mgdl_at_pairing, notes, reason, deleted_at, utc_offset_minutes, occurred_at, created_at, updated_at, created_by_app_name, created_by_device_name, updated_by_identity_id, updated_by_identity_name, created_by_identity_id, created_by_identity_name FROM glucose_readings 
@@ -176,8 +110,9 @@ type CGMReadingsBeforeParams struct {
 	Limit   int64
 }
 
-// The CGM readings at or before End, back to Minutes before the newest of them, however old it is, newest first: what
-// AlarmGlucoseReadings is at a time before now, so a series of a time in the past reads only its own readings
+// The CGM readings at or before End, back to Minutes before the newest of them, however old it is, newest first: no
+// data is measured from the newest, and an alarm lasts by its readings. A series of a time in the past reads only its
+// own readings, and one of now leaves out a reading dated further ahead than a clock can be
 func (q *Queries) CGMReadingsBefore(ctx context.Context, arg CGMReadingsBeforeParams) ([]*GlucoseReading, error) {
 	rows, err := q.query(ctx, q.cGMReadingsBeforeStmt, cGMReadingsBefore, arg.End, arg.Minutes, arg.Limit)
 	if err != nil {

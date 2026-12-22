@@ -2320,6 +2320,8 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
       not a fast rise or a fast drop.
     - A glucose reading or a device status with a time more than 15 minutes after now is not in the series. Thus a
       stored reading with a future date does not hide a low, and does not stop the no data alarm.
+      - The summary's current glucose, and Nightscout `pebble` and `properties` (`bgnow`, `delta`, `direction`),
+        also leave out such a reading.
     - The device statuses of the series are those in its time. A device with none in its time has its newest
       status of the 24 hours before the series, at the start of the series.
     - The series looks for the status before it of at most 100 devices, the first by name. It reads one status of

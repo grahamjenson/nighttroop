@@ -18,6 +18,7 @@ import (
 	"nighttroop.t1d.nz/models/nightscoutmodels"
 	"nighttroop.t1d.nz/server/nightscoutapi/nsutils"
 	"nighttroop.t1d.nz/utils/apiutils"
+	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/types"
@@ -77,9 +78,10 @@ func Properties(ctx context.Context, q *sitedb.Queries, now time.Time, names ...
 		}
 	}
 
-	// Like Nightscout, bgnow is empty, and delta and direction left out, without a reading in the last 15 minutes
+	// Like Nightscout, bgnow is empty, and delta and direction left out, without a reading in the last 15 minutes. One
+	// dated further ahead than a clock can be is not read.
 	set("bgnow", struct{}{})
-	readings, err := q.AlarmGlucoseReadings(ctx, sitedb.AlarmGlucoseReadingsParams{Minutes: 15, Limit: 2})
+	readings, err := q.CGMReadingsBefore(ctx, sitedb.CGMReadingsBeforeParams{End: now.Add(consts.MaxFutureReading).UnixMilli(), Minutes: 15, Limit: 2})
 	if err != nil || len(readings) == 0 || readings[0].OccurredAt < now.Add(-15*time.Minute).UnixMilli() {
 		return properties
 	}
