@@ -59,7 +59,7 @@
            themselves). Signal c ÷ (c + 50), at most 0.79 alone, and at most 0.79 with the connectors together
         1. P2: Over use: each write also spends 1 from `site_post_flagged` (each record of a batch); thin the site's
            device statuses harder, then delete its packaged rows at once if it is still over use. Replace `FlaggedForAbuse`'s 3 times and
-           `controldb.ThinnedSizeFactor`'s 1.5 times with the levels
+           the 1.5 times of `thinned` in `utils/levels/levels.yml` with the levels
         1. P2: Abusive: each write costs 4 from `site_post_flagged`; delete its packaged rows at once
         1. P2: Blocked: refuse every write with 403 and say why, except glucose readings (the site's glucose create, every
            Nightscout `entries` write on v1, v3 and live updates), sign in and out, alarm snooze, Alexa and Google Home,

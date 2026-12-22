@@ -59,7 +59,7 @@ func (s *Site) DBHere() bool { return sitelife.States.Has(s.State, "db_here") }
 
 // Oversized is whether the site's DB, while it is kept here, is over its size limit, so it can be packaged
 func (s *Site) Oversized() bool {
-	return s.DBHere() && controldb.StorageStates.Has(controldb.StorageState(s.EstimatedDbSizeKb, s.MaxDbSizeKb), "over_limit")
+	return s.DBHere() && controldb.StorageLevels.Has(controldb.StorageLevel(s.EstimatedDbSizeKb, s.MaxDbSizeKb), "over_limit")
 }
 
 // AbuseLevel is the level of the site's abuse score

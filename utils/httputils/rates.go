@@ -97,7 +97,7 @@ func ExtraWritesWithinRateLimit(r *http.Request, n int) bool {
 // SiteOverStorageMessage says why a site flagged for abuse, as its DB is far over its size limit, is refused a write
 const SiteOverStorageMessage = "Too many writes: this site's data is far over its storage limit"
 
-// SiteStorageFullMessage says why a write to a site whose DB is over WritesRefusedSizeFactor times its size limit is
+// SiteStorageFullMessage says why a write to a site whose DB is at the level of controldb.StorageLevels that refuses writes is
 // refused, and how to write again
 const SiteStorageFullMessage = "This site's data is far over its storage limit, so nothing more is stored until some is deleted or the site is thinned"
 
@@ -116,7 +116,7 @@ func SiteFlaggedForAbuse(siteContext *SiteContext) bool {
 }
 
 // SiteWriteRefused is why a write that adds to the request's site's DB is refused, or "" when it is not: the server's
-// disk is nearly full, or the DB is now over WritesRefusedSizeFactor times its size limit
+// disk is nearly full, or the DB is now at the level of controldb.StorageLevels that refuses writes
 func SiteWriteRefused(siteContext *SiteContext) string {
 	if siteContext != nil && siteContext.ControlDB != nil && siteContext.ControlDB.DiskFull() {
 		return ServerDiskFullMessage
@@ -142,7 +142,7 @@ func siteNow(siteContext *SiteContext) *controldb.Site {
 }
 
 // RefuseWritesOverStorage refuses a write that adds to the site's DB, with when to try again, while the DB is over
-// WritesRefusedSizeFactor times its size limit or the server's disk is nearly full. A delete, which makes it smaller,
+// the level of controldb.StorageLevels that refuses writes or the server's disk is nearly full. A delete, which makes it smaller,
 // is let through.
 func RefuseWritesOverStorage(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -68,7 +68,7 @@ func controlSettingsConfirm(ctx context.Context, site *controlmodels.Site, set c
 	case set.HotDays(cfg) > was.HotDays(cfg):
 		text = append(text, i18n.T(ctx, "control.site.control_settings.warn_more_hot_days", days))
 	}
-	sizes := i18n.Data{"From": sizeOf(was.MaxDBSizeKB()), "To": sizeOf(set.MaxDBSizeKB()), "Refused": sizeOf(controldb.WritesRefusedSizeFactor * set.MaxDBSizeKB())}
+	sizes := i18n.Data{"From": sizeOf(was.MaxDBSizeKB()), "To": sizeOf(set.MaxDBSizeKB()), "Refused": sizeOf(controldb.WritesRefusedFromKB(set.MaxDBSizeKB()))}
 	switch size := site.EstimatedDbSizeKb; {
 	case set.MaxDBSizeKB() < was.MaxDBSizeKB() && size != nil && *size > set.MaxDBSizeKB():
 		sizes["Size"] = sizeOf(*size)

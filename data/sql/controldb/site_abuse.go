@@ -1,32 +1,29 @@
 package controldb
 
 import (
-	_ "embed"
 	"math"
 
-	"nighttroop.t1d.nz/utils/statemachine"
+	"nighttroop.t1d.nz/utils/levels"
 )
 
-//go:embed abuse_states.yaml
-var abuseStatesYML []byte
-
-// AbuseStates are the abuse levels of a site and the moves between them (abuse_states.yaml). Code that treats a site
-// by its level asks AbuseStates, not a list of levels of its own.
-var AbuseStates = statemachine.MustLoad(abuseStatesYML)
+// AbuseLevels are the abuse levels of a site and the score at which each starts (site_abuse in
+// utils/levels/levels.yml, drawn in docs/levels.md). Code that treats a site by its level asks AbuseLevels, not a
+// list of levels of its own.
+var AbuseLevels = levels.Of("site_abuse")
 
 // FlaggedForAbuse is whether the site may be abused, so the server limits it harder. Each check of abuse is added here,
 // so all that limit an abused site use the same flag.
 func (s *Site) FlaggedForAbuse() bool {
-	return StorageStates.Has(s.StorageState(), "writes_limited")
+	return StorageLevels.Has(s.StorageLevel(), "writes_limited")
 }
 
-// WritesRefused is whether the site's DB is over WritesRefusedSizeFactor times its size limit, so a write that adds to
-// it is refused until it is thinned or its data deleted
+// WritesRefused is whether the site's DB is so far over its size limit that a write that adds to
+// it is refused (StorageLevels) until it is thinned or its data deleted
 func (s *Site) WritesRefused() bool {
-	return StorageStates.Has(s.StorageState(), "writes_refused")
+	return StorageLevels.Has(s.StorageLevel(), "writes_refused")
 }
 
-// AbuseLevel is how much a site may abuse the server, from its abuse score: a state of AbuseStates. It is only shown
+// AbuseLevel is how much a site may abuse the server, from its abuse score: a level of AbuseLevels. It is only shown
 // to control admins for now: the server does not yet treat a site differently by its level.
 type AbuseLevel string
 
@@ -38,13 +35,8 @@ const (
 	AbuseBlocked AbuseLevel = "blocked"
 )
 
-// The abuse score's tuning, all in one place: each level's lowest score, each signal's curve and the caps
+// The abuse score's tuning: each signal's curve and the caps. The lowest score of each level is in AbuseLevels.
 const (
-	abuseFairFrom    = 0.2
-	abuseOverUseFrom = 0.4
-	abuseAbusiveFrom = 0.6
-	abuseBlockedFrom = 0.8
-
 	// abuseSizeOver is how far over its limit, in limits, a site's DB is when its size signal reaches 1 (at 3.5 times)
 	abuseSizeOver = 2.5
 	// abuseConnectorFailuresHalf is the failed syncs in a row at which the connectors signal is a half (before its cap)
@@ -89,19 +81,7 @@ func (s AbuseSignals) connectors() float64 {
 func clamp(v float64, most float64) float64 { return max(0, min(most, v)) }
 
 // AbuseLevelOf is the level of an abuse score
-func AbuseLevelOf(score float64) AbuseLevel {
-	switch {
-	case score >= abuseBlockedFrom:
-		return AbuseBlocked
-	case score >= abuseAbusiveFrom:
-		return AbuseAbusive
-	case score >= abuseOverUseFrom:
-		return AbuseOverUse
-	case score >= abuseFairFrom:
-		return AbuseFair
-	}
-	return AbuseGood
-}
+func AbuseLevelOf(score float64) AbuseLevel { return AbuseLevel(AbuseLevels.Level(score)) }
 
 // AbuseLevel is the site's level from the abuse score the resource check last stored
 func (s *Site) AbuseLevel() AbuseLevel { return AbuseLevelOf(s.AbuseScore) }
