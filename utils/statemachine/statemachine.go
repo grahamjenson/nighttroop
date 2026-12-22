@@ -17,10 +17,12 @@ import (
 
 // Machine is a state machine as its YAML gives it. Each move has a name, the states it is allowed from, and the state
 // it goes to. A state has traits: what is true of a thing in it, which code asks for in place of a list of states.
-// Traits are each trait, with what it is: a state has only these.
+// Traits are each trait, with what it is: a state has only these. Start is the state a new thing is in, and from which
+// the moves reach each state.
 type Machine struct {
 	Name        string            `yaml:"name"`
 	Description string            `yaml:"description"`
+	Start       string            `yaml:"start"`
 	Traits      map[string]string `yaml:"traits"`
 	States      map[string]State  `yaml:"states"`
 	Moves       map[string]Move   `yaml:"moves"`
@@ -59,8 +61,8 @@ func (e *MoveError) Error() string {
 
 func (e *MoveError) Unwrap() error { return ErrNotAllowed }
 
-// Load reads a machine from YAML, and is an error if a move names a state it does not have, a state is in no move, or
-// a state has a trait that the machine does not have
+// Load reads a machine from YAML, and is an error if a move names a state it does not have, a state is in no move or
+// cannot be reached from the start, or a state has a trait that the machine does not have
 func Load(yml []byte) (*Machine, error) {
 	m := &Machine{}
 	if err := yaml.Unmarshal(yml, m); err != nil {
@@ -68,6 +70,8 @@ func Load(yml []byte) (*Machine, error) {
 	}
 	if m.Name == "" || len(m.States) == 0 || len(m.Moves) == 0 {
 		return nil, fmt.Errorf("state machine %q: needs a name, states and moves", m.Name)
+	} else if _, ok := m.States[m.Start]; !ok {
+		return nil, fmt.Errorf("state machine %s: its start %q is not one of its states", m.Name, m.Start)
 	}
 	used := map[string]bool{}
 	for _, name := range slices.Sorted(maps.Keys(m.Moves)) {
@@ -97,6 +101,19 @@ func Load(yml []byte) (*Machine, error) {
 	for _, trait := range slices.Sorted(maps.Keys(m.Traits)) {
 		if !had[trait] {
 			return nil, fmt.Errorf("state machine %s: no state has the trait %s", m.Name, trait)
+		}
+	}
+	reached, next := map[string]bool{m.Start: true}, []string{m.Start}
+	for ; len(next) > 0; next = next[1:] {
+		for _, move := range m.MovesFrom(next[0]) {
+			if to := m.Moves[move].To; !reached[to] {
+				reached[to], next = true, append(next, to)
+			}
+		}
+	}
+	for _, state := range slices.Sorted(maps.Keys(m.States)) {
+		if !reached[state] {
+			return nil, fmt.Errorf("state machine %s: no moves reach the state %s from its start %s", m.Name, state, m.Start)
 		}
 	}
 	return m, nil

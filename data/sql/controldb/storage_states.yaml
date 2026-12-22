@@ -3,6 +3,7 @@ description: >
   The states of a site's storage: the size of its DB against its size limit (controldb.StorageState). No column keeps
   the state. A measure of the DB, or a change of the limit, moves it, by any number of states at a time. Code that
   treats a site by its size asks this machine for a trait, in place of a factor of its own.
+start: within
 traits:
   near_limit: The site's pages say that it is near its storage limit
   over_limit: The site's pages and the control site say that it is over its storage limit

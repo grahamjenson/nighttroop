@@ -4,6 +4,7 @@ description: >
   them in memory (unavailableSites), and finds them again at each start. An unavailable site is restored from its
   backup at start, or a control admin opens it from its page (docs/disaster_recovery.md). A site that is archived or
   deleted has no DB here, and is in no state.
+start: open
 traits:
   unavailable: The site's requests are refused for now, and the jobs leave the site out, until a move opens its DB
 states:

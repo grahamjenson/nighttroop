@@ -1,6 +1,7 @@
 package statemachine_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,6 +11,7 @@ import (
 )
 
 const door = `name: door
+start: shut
 traits:
   passable: People can go through
 states:
@@ -62,10 +64,10 @@ func TestAMachineAllowsOnlyItsMoves(t *testing.T) {
 	assert.PanicsWithValue(t, `state machine door: there is no trait "pasable"`, func() { m.Has("open", "pasable") })
 }
 
-// A machine that names a state it does not have, has a state no move is from or to, has no moves, or has a trait it
-// does not declare or that no state has, does not load
+// A machine that names a state it does not have, has a state no move is from or to, has no moves, has no start, has a
+// state that its moves do not reach from its start, or has a trait it does not declare or that no state has, does not load
 func TestAMachineThatIsNotWholeDoesNotLoad(t *testing.T) {
-	head := "name: m\nstates:\n  a: {}\n  b: {}\nmoves:\n"
+	head := "name: m\nstart: a\nstates:\n  a: {}\n  b: {}\nmoves:\n"
 	for _, test := range []struct{ name, yml, err string }{
 		{"no moves", "name: m\nstates:\n  a: {}\n", "needs a name, states and moves"},
 		{"no name", "states:\n  a: {}\nmoves:\n  go:\n    from: [a]\n    to: a\n", "needs a name"},
@@ -73,10 +75,14 @@ func TestAMachineThatIsNotWholeDoesNotLoad(t *testing.T) {
 		{"a move from a state it does not have", head + "  go:\n    from: [c]\n    to: b\n", `move go names the state "c"`},
 		{"a move from no state", head + "  go:\n    to: b\n", "move go is from no state"},
 		{"a state in no move", head + "  go:\n    from: [a]\n    to: a\n", "no move is from or to the state b"},
-		{"a trait it does not have", "name: m\nstates:\n  a: {traits: [x]}\nmoves:\n  go:\n    from: [a]\n    to: a\n",
+		{"a trait it does not have", "name: m\nstart: a\nstates:\n  a: {traits: [x]}\nmoves:\n  go:\n    from: [a]\n    to: a\n",
 			`the state a has the trait "x", which the machine does not have`},
-		{"a trait no state has", "name: m\ntraits:\n  x: X\nstates:\n  a: {}\nmoves:\n  go:\n    from: [a]\n    to: a\n",
+		{"a trait no state has", "name: m\nstart: a\ntraits:\n  x: X\nstates:\n  a: {}\nmoves:\n  go:\n    from: [a]\n    to: a\n",
 			"no state has the trait x"},
+		{"no start", strings.Replace(head, "start: a\n", "", 1) + "  go:\n    from: [a]\n    to: b\n", `its start "" is not one of its states`},
+		{"a start it does not have", strings.Replace(head, "start: a", "start: c", 1) + "  go:\n    from: [a]\n    to: b\n",
+			`its start "c" is not one of its states`},
+		{"a state the start does not reach", head + "  go:\n    from: [b]\n    to: a\n", "no moves reach the state b from its start a"},
 		{"not YAML", "name: [", "state machine"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -87,11 +93,12 @@ func TestAMachineThatIsNotWholeDoesNotLoad(t *testing.T) {
 	assert.Panics(t, func() { statemachine.MustLoad([]byte("name: m")) })
 }
 
-// A machine's diagram has each state with its traits, a line for each move from each state it is allowed from, and an
+// A machine's diagram has each state with its traits, a line into its start, a line for each move from each state it is allowed from, and an
 // end for a state that no move leaves
 func TestAMachineIsDrawn(t *testing.T) {
 	m, err := statemachine.Load([]byte(`
 name: door
+start: shut
 traits:
   passable: People can go through
 states:
@@ -108,6 +115,7 @@ moves:
     gone
     state "open (passable)" as open
     shut
+    [*] --> shut
     shut --> open: open
     open --> gone: remove
     shut --> gone: remove

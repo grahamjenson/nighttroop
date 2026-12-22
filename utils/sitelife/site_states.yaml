@@ -3,6 +3,7 @@ description: >
   The states of a site's row (sites.state) and the moves between them. The site workflow (site.yaml) does each move,
   and its effects write the new state. Each query and page asks this machine if a move is allowed, and what a state
   is, in place of its own list of states.
+start: live
 traits:
   served: The site's pages and APIs answer
   db_here: The site's DB is on this server, so it can be packaged, measured and archived

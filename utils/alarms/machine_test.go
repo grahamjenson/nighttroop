@@ -175,6 +175,7 @@ func TestTheMachinesMoves(t *testing.T) {
 		require.Equal(t, from == Alerting, from.Heard(), from)
 	}
 	require.Equal(t, []string{"alerting"}, Alarms.With("heard"))
+	require.Equal(t, []string{string(Inactive), string(Awake)}, []string{Alarms.Start, Snoozes.Start}, "the zero machines")
 	require.Equal(t, "repeat", must(Alarms.Change("alerting", "alerting")))
 	for _, from := range []SnoozeState{Awake, Asleep} {
 		for _, to := range []SnoozeState{Awake, Asleep} {

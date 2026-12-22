@@ -4,6 +4,7 @@ description: >
   and whether a sync worked with its details (first_successful_sync_time). Its sync workflow (connector_sync.yaml)
   syncs it while it syncs. How its syncs go (failing, waiting, working) is not a state: HealthOf reads it from its
   counts, for each connector page.
+start: removed
 traits:
   syncs: The connector syncs from its source, by its sync workflow, and can backfill
   stops_when_a_sync_fails: A failed sync turns the connector off, as no sync worked with its details yet

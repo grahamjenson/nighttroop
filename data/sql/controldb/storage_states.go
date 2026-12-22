@@ -29,10 +29,10 @@ const (
 )
 
 // StorageState is the state of a site's storage (StorageStates), from the size of its DB and its size limit, in KB.
-// A site whose size is not known is within its limit.
+// A site whose size is not known is in the machine's start: within its limit.
 func StorageState(sizeKB *int64, limitKB int64) string {
 	if sizeKB == nil {
-		return "within"
+		return StorageStates.Start
 	}
 	return StorageStateOf(float64(*sizeKB), limitKB)
 }

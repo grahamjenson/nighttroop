@@ -4,6 +4,7 @@ description: >
   check scores each site from its signals, as the size of its DB and its failed syncs, and keeps the score
   (sites.abuse_score). A new score moves the level, by any number of levels at a time. The control site shows the
   level. The server does not yet treat a site by its level (TODOs.md, Abuse levels).
+start: good
 states:
   good:
     description: The score is under 0.2

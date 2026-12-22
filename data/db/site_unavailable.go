@@ -80,12 +80,12 @@ func (u *unavailableSites) release(siteID string) {
 	delete(u.busy, siteID)
 }
 
-// state is the state of a site's DB (SiteDBs). The caller holds mu.
+// state is the state of a site's DB (SiteDBs): its reason, or with none the machine's start, open. The caller holds mu.
 func (u *unavailableSites) state(siteID string) string {
 	if reason, ok := u.reasons[siteID]; ok {
 		return reason
 	}
-	return "open"
+	return SiteDBs.Start
 }
 
 // set makes a site unavailable for a reason. A reason that is not a state of SiteDBs is UnavailableCannotOpen, so

@@ -16,6 +16,7 @@ import (
 func TestAnEmailsState(t *testing.T) {
 	enc, at := new("enc"), new(int64(1))
 	assert.Equal(t, "none", emaillink.EmailState(nil, nil))
+	assert.Equal(t, emaillink.Emails.Start, emaillink.EmailState(nil, nil), "a new site has no email")
 	assert.Equal(t, "unverified", emaillink.EmailState(enc, nil))
 	assert.Equal(t, "verified", emaillink.EmailState(enc, at))
 	assert.False(t, emaillink.Verified(nil, nil))

@@ -180,6 +180,7 @@ states:
 
 var bulbStates = statemachine.MustLoad([]byte(`
 name: bulb
+start: dark
 states:
   dark: {}
   lit: {}
@@ -232,7 +233,7 @@ func TestLoadNeedsTheStateMachine(t *testing.T) {
 	assert.ErrorContains(t, err, "names the state machine bulb, and its Go gives none")
 
 	other := bulbFuncs()
-	other.Machine = statemachine.MustLoad([]byte("name: lamp\nstates:\n  dark: {}\nmoves:\n  light: {from: [dark], to: dark}\n"))
+	other.Machine = statemachine.MustLoad([]byte("name: lamp\nstart: dark\nstates:\n  dark: {}\nmoves:\n  light: {from: [dark], to: dark}\n"))
 	_, err = workflow.Load([]byte(bulbYAML), other)
 	assert.ErrorContains(t, err, "names the state machine bulb, and its Go gives lamp")
 
