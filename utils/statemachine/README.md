@@ -10,6 +10,10 @@ its moves. `go generate` writes it from the YAML.
   finds each such file. It fails on a file that `Load` refuses, or that no Go file beside it embeds.
 - The table of moves says the workflow states that make each move, from each workflow YAML that names the machine
   (`machine:` and `move:`). It fails if a workflow names a machine that no file is.
+- It also links each call in the server's Go that asks a machine for a move by its name: `Can` or `Move` of the
+  machine's variable (the one `MustLoad` makes from its YAML) with the move as text, or a function or method that
+  passes its argument to one, as `controlmodels.Site.Can`. It fails on a call that names a move the machine does not
+  have. A move with no link is one that Go makes without asking for it by name, as `alarms.Step` asks by `Change`.
 
 - Use it to ask:
   - `Can(state, move)`: is the move allowed from the state? If not, the error is a `*MoveError` that wraps

@@ -2,7 +2,7 @@
 
 # State machines
 
-Each state machine of the server ([README](../utils/statemachine/README.md)): the states a thing can be in, and the moves between them. A box is a state, with its traits in brackets. A line is a move, from a state it is allowed from. A state that no move leaves ends. A move made by a state of a workflow links to the workflow ([workflows.md](workflows.md)).
+Each state machine of the server ([README](../utils/statemachine/README.md)): the states a thing can be in, and the moves between them. A box is a state, with its traits in brackets. A line is a move, from a state it is allowed from. A state that no move leaves ends. A move made by a state of a workflow links to the workflow ([workflows.md](workflows.md)), and a move that Go asks the machine for by its name links to the call.
 
 | State machine | YAML | What it is |
 | --- | --- | --- |
@@ -59,11 +59,11 @@ stateDiagram-v2
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `alert` | The rule is true and nothing stops the alarm, so it pushes started, or repeated after its snooze or its louder alarm | `inactive`, `snoozed`, `quiet` | `alerting` | Go, not a workflow |
-| `clear` | The rule is false, or the alarm or its identity is turned off. It pushes cleared if the alarm pushed since it became active | `alerting`, `snoozed`, `quiet` | `inactive` | Go, not a workflow |
-| `quiet` | The rule is true and the louder alarm that quiets it is active | `inactive`, `alerting`, `snoozed` | `quiet` | Go, not a workflow |
-| `repeat` | An alerting alarm pushes again, when its repeat passed since it last pushed. It is the only move to the state it is from | `alerting` | `alerting` | Go, not a workflow |
-| `snooze` | The rule is true and the alarm's snooze machine is snoozed | `inactive`, `alerting`, `quiet` | `snoozed` | Go, not a workflow |
+| `alert` | The rule is true and nothing stops the alarm, so it pushes started, or repeated after its snooze or its louder alarm | `inactive`, `snoozed`, `quiet` | `alerting` | No workflow, and no Go asks for it by name |
+| `clear` | The rule is false, or the alarm or its identity is turned off. It pushes cleared if the alarm pushed since it became active | `alerting`, `snoozed`, `quiet` | `inactive` | No workflow, and no Go asks for it by name |
+| `quiet` | The rule is true and the louder alarm that quiets it is active | `inactive`, `alerting`, `snoozed` | `quiet` | No workflow, and no Go asks for it by name |
+| `repeat` | An alerting alarm pushes again, when its repeat passed since it last pushed. It is the only move to the state it is from | `alerting` | `alerting` | No workflow, and no Go asks for it by name |
+| `snooze` | The rule is true and the alarm's snooze machine is snoozed | `inactive`, `alerting`, `quiet` | `snoozed` | No workflow, and no Go asks for it by name |
 
 ## alarm_snooze
 
@@ -95,8 +95,8 @@ stateDiagram-v2
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `snooze` | A person snoozes the alarm, whether it is active or not. A new snooze takes the place of one not ended | `awake`, `snoozed` | `snoozed` | Go, not a workflow |
-| `wake` | The snooze reaches its until, or an urgent alarm of its side starts (woken) | `snoozed` | `awake` | Go, not a workflow |
+| `snooze` | A person snoozes the alarm, whether it is active or not. A new snooze takes the place of one not ended | `awake`, `snoozed` | `snoozed` | No workflow, and no Go asks for it by name |
+| `wake` | The snooze reaches its until, or an urgent alarm of its side starts (woken) | `snoozed` | `awake` | No workflow, and no Go asks for it by name |
 
 ## connector
 
@@ -147,11 +147,11 @@ stateDiagram-v2
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `remove` | The person removes the connector, and its details are deleted | `off`, `stopped`, `new`, `synced` | `removed` | Go, not a workflow |
-| `save` | The person saves the connector on, with its details, new or not, so its first sync is to come | `removed`, `off`, `stopped`, `new`, `synced` | `new` | Go, not a workflow |
-| `stop` | The first sync with the connector's details fails, so the connector turns itself off | `new` | `stopped` | Go, not a workflow |
-| `sync` | The first sync with the connector's details works | `new` | `synced` | Go, not a workflow |
-| `turn_off` | The person saves the connector off | `removed`, `stopped`, `new`, `synced` | `off` | Go, not a workflow |
+| `remove` | The person removes the connector, and its details are deleted | `off`, `stopped`, `new`, `synced` | `removed` | No workflow, and no Go asks for it by name |
+| `save` | The person saves the connector on, with its details, new or not, so its first sync is to come | `removed`, `off`, `stopped`, `new`, `synced` | `new` | No workflow, and no Go asks for it by name |
+| `stop` | The first sync with the connector's details fails, so the connector turns itself off | `new` | `stopped` | [syncing/syncing.go:216](../utils/syncing/syncing.go#L216) |
+| `sync` | The first sync with the connector's details works | `new` | `synced` | No workflow, and no Go asks for it by name |
+| `turn_off` | The person saves the connector off | `removed`, `stopped`, `new`, `synced` | `off` | No workflow, and no Go asks for it by name |
 
 ## email
 
@@ -188,9 +188,9 @@ stateDiagram-v2
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `give` | The owner gives an email, a new one or the same one again, and is sent a link to verify it | `none`, `unverified`, `verified` | `unverified` | Go, not a workflow |
-| `remove` | The owner removes the email, and the link sent to it no longer works | `unverified`, `verified` | `none` | Go, not a workflow |
-| `verify` | A person opens the link sent to the email, while it works | `unverified` | `verified` | Go, not a workflow |
+| `give` | The owner gives an email, a new one or the same one again, and is sent a link to verify it | `none`, `unverified`, `verified` | `unverified` | No workflow, and no Go asks for it by name |
+| `remove` | The owner removes the email, and the link sent to it no longer works | `unverified`, `verified` | `none` | No workflow, and no Go asks for it by name |
+| `verify` | A person opens the link sent to the email, while it works | `unverified` | `verified` | [controlapi/account_email.go:136](../server/controlapi/account_email.go#L136), [sitecollections/site_email.go:145](../server/siteapi/sitecollections/site_email.go#L145) |
 
 ## key_generation
 
@@ -225,9 +225,9 @@ stateDiagram-v2
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `demote` | A control admin promotes another generation, so this one no longer encrypts or signs | `primary` | `standby` | Go, not a workflow |
-| `disable` | The server stops using the generation. No release disables one yet | `standby` | `disabled` | Go, not a workflow |
-| `promote` | A control admin makes the generation the primary, at once | `standby` | `primary` | Go, not a workflow |
+| `demote` | A control admin promotes another generation, so this one no longer encrypts or signs | `primary` | `standby` | No workflow, and no Go asks for it by name |
+| `disable` | The server stops using the generation. No release disables one yet | `standby` | `disabled` | No workflow, and no Go asks for it by name |
+| `promote` | A control admin makes the generation the primary, at once | `standby` | `primary` | [db/server_settings.go:144](../data/db/server_settings.go#L144) |
 
 ## site
 
@@ -269,12 +269,12 @@ stateDiagram-v2
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `archive` | A control admin archives a disabled site | `disabled` | `archived` | [site](workflows.md#site): `archive` |
+| `archive` | A control admin archives a disabled site | `disabled` | `archived` | [site](workflows.md#site): `archive`, [controlcollections/sites.go:115](../server/controlapi/controlcollections/sites.go#L115) |
 | `close` | The site's admin deletes their live site, which archives it | `live` | `archived` | [site](workflows.md#site): `close` |
 | `delete` | A site that was never used is deleted | `live`, `disabled` | `deleted` | [site](workflows.md#site): `delete` |
 | `disable` | A control admin stops serving a live site | `live` | `disabled` | [site](workflows.md#site): `disable` |
 | `enable` | A control admin serves a disabled site again | `disabled` | `live` | [site](workflows.md#site): `enable` |
-| `restore` | A control admin restores an archived site from its backup here or from S3 | `archived` | `live` | [site](workflows.md#site): `restore` |
+| `restore` | A control admin restores an archived site from its backup here or from S3 | `archived` | `live` | [site](workflows.md#site): `restore`, [db/site_lifecycle.go:321](../data/db/site_lifecycle.go#L321), [controlcollections/archived_sites.go:53](../server/controlapi/controlcollections/archived_sites.go#L53) |
 
 ## site_storage
 
@@ -345,9 +345,9 @@ stateDiagram-v2
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `exceed` | The DB is now over its limit | `within`, `near`, `thinned`, `limited`, `full` | `over` | Go, not a workflow |
-| `fill` | The DB is now over 4 times its limit | `within`, `near`, `over`, `thinned`, `limited` | `full` | Go, not a workflow |
-| `fit` | The DB is now under 90% of its limit, as its old days were packaged or its limit was raised | `near`, `over`, `thinned`, `limited`, `full` | `within` | Go, not a workflow |
-| `limit` | The DB is now over 3 times its limit | `within`, `near`, `over`, `thinned`, `full` | `limited` | Go, not a workflow |
-| `near` | The DB is now at 90% of its limit or more | `within`, `over`, `thinned`, `limited`, `full` | `near` | Go, not a workflow |
-| `thin` | The DB is now over 1.5 times its limit | `within`, `near`, `over`, `limited`, `full` | `thinned` | Go, not a workflow |
+| `exceed` | The DB is now over its limit | `within`, `near`, `thinned`, `limited`, `full` | `over` | No workflow, and no Go asks for it by name |
+| `fill` | The DB is now over 4 times its limit | `within`, `near`, `over`, `thinned`, `limited` | `full` | No workflow, and no Go asks for it by name |
+| `fit` | The DB is now under 90% of its limit, as its old days were packaged or its limit was raised | `near`, `over`, `thinned`, `limited`, `full` | `within` | No workflow, and no Go asks for it by name |
+| `limit` | The DB is now over 3 times its limit | `within`, `near`, `over`, `thinned`, `full` | `limited` | No workflow, and no Go asks for it by name |
+| `near` | The DB is now at 90% of its limit or more | `within`, `over`, `thinned`, `limited`, `full` | `near` | No workflow, and no Go asks for it by name |
+| `thin` | The DB is now over 1.5 times its limit | `within`, `near`, `over`, `limited`, `full` | `thinned` | No workflow, and no Go asks for it by name |
