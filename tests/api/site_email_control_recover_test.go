@@ -14,8 +14,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/server"
 	"nighttroop.t1d.nz/utils/consts"
+	"nighttroop.t1d.nz/utils/emaillink"
 	"nighttroop.t1d.nz/utils/security"
 	"nighttroop.t1d.nz/utils/testutils"
 )
@@ -105,6 +107,13 @@ func TestControlAdminRecoversTheirPasswordByTheirVerifiedEmail(t *testing.T) {
 	require.Equal(t, "Recover your Nighttroop control password", emails()[0].Subject)
 	link := regexp.MustCompile(`/login/recover/password\?id=([0-9]+)&key=([0-9a-f]{64})`).FindStringSubmatch(emails()[0].Text)
 	require.NotNil(t, link, emails()[0].Text)
+	// The email is sent after the answer, and the link works when the server has kept that it is sent, which is
+	// after the email service has the email
+	require.Eventually(t, func() bool {
+		open, err := controlDB.Workflows.Queries.GetOpenWorkflow(t.Context(), workflowdb.GetOpenWorkflowParams{Kind: "email_link",
+			IdentityID: admin.ID, Subject: emaillink.ControlRecover})
+		return err == nil && open.State == "working"
+	}, 5*time.Second, 10*time.Millisecond)
 	status, _ = call("POST", "/login/recover", "", `{"email": "sam@example.com"}`)
 	require.Equal(t, http.StatusOK, status)
 
