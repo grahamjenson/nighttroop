@@ -263,7 +263,6 @@
        alarm pushes do not sound in silent mode
     1. P2: Check the alarm pushes on a real iPhone and a real Android phone: a critical and a time-sensitive alarm in
        a Focus, the `alarms_critical` and `alarms` channels, a silent "cleared", and an iPhone registered through FCM
-    1. P3: An alarm that is not critical has FCM's normal `android.priority`, so Android can delay it in Doze
     1. P3: The test push is not critical, so it does not show that a critical alarm sounds in silent mode
     1. P3: Alarm pushes in the identity's language (`settings.Language`)
     1. P4: A device added for a mg/dL client (`consts.MGDLClients`) gets its alarm pushes in the site's units. A carer
