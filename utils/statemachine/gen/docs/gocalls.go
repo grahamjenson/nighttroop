@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"log"
+	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -18,6 +19,7 @@ import (
 type goFile struct {
 	path, pkg string
 	file      *ast.File
+	src       []byte
 }
 
 // wrapper is a method that asks a machine for the move that its argument at arg names, as controlmodels.Site.Can does
@@ -35,11 +37,15 @@ var embedRe = regexp.MustCompile(`^//go:embed\s+(\S+_states\.yaml)`)
 func goCalls(machines []machine, paths []string) map[string][]string {
 	fset, files := token.NewFileSet(), []goFile{}
 	for _, rel := range paths {
-		f, err := parser.ParseFile(fset, filepath.Join(root, rel), nil, parser.ParseComments)
+		src, err := os.ReadFile(filepath.Join(root, rel))
 		if err != nil {
 			log.Fatal(err)
 		}
-		files = append(files, goFile{rel, path.Join("nighttroop.t1d.nz", path.Dir(rel)), f})
+		f, err := parser.ParseFile(fset, rel, src, parser.ParseComments)
+		if err != nil {
+			log.Fatal(err)
+		}
+		files = append(files, goFile{rel, path.Join("nighttroop.t1d.nz", path.Dir(rel)), f, src})
 	}
 	// A machine's variable, by import path and name, is the one that MustLoad makes from the bytes that embed its YAML
 	embeds, vars := map[string]string{}, map[string]string{}
@@ -116,8 +122,16 @@ func goCalls(machines []machine, paths []string) map[string][]string {
 			if i := slices.IndexFunc(machines, func(s machine) bool { return s.yaml == yml }); i < 0 || machines[i].m.Moves[move].To == "" {
 				log.Fatalf("%s:%d asks %s for the move %q, which it does not have", f.path, line, yml, move)
 			}
-			found[yml+" "+move] = append(found[yml+" "+move], fmt.Sprintf("[%s/%s:%d](../%s#L%d)", path.Base(path.Dir(f.path)),
-				path.Base(f.path), line, f.path, line))
+			file, lines := f.path, []int{line}
+			if templ, ok := strings.CutSuffix(f.path, "_templ.go"); ok { // the call as its .templ has it, not the generated Go
+				file, lines = templ+".templ", templLines(templ+".templ", string(f.src[fset.Position(call.Pos()).Offset:fset.Position(call.End()).Offset]))
+			}
+			for _, l := range lines {
+				link := fmt.Sprintf("[%s/%s:%d](../%s#L%d)", path.Base(path.Dir(file)), path.Base(file), l, file, l)
+				if !slices.Contains(found[yml+" "+move], link) {
+					found[yml+" "+move] = append(found[yml+" "+move], link)
+				}
+			}
 			return true
 		})
 	}
@@ -145,4 +159,22 @@ func name(x ast.Expr) string {
 		return id.Name
 	}
 	return ""
+}
+
+// templLines are the lines of a .templ file that have a call as its generated Go has it, as templ copies Go as it is
+func templLines(rel, call string) []int {
+	src, err := os.ReadFile(filepath.Join(root, rel))
+	if err != nil {
+		log.Fatal(err)
+	}
+	var lines []int
+	for i, line := range strings.Split(string(src), "\n") {
+		if strings.Contains(line, call) {
+			lines = append(lines, i+1)
+		}
+	}
+	if len(lines) == 0 {
+		log.Fatalf("%s has no %s, which its generated Go has", rel, call)
+	}
+	return lines
 }

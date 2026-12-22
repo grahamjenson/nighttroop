@@ -155,12 +155,12 @@ func Opens(c Check) bool {
 // or a snooze ended. The workflow has no timer, so a check that is the same as the last one is given only when Due.
 func (a *Alarming) Due(at int64) bool {
 	for t, m := range a.Machines.Alarms {
-		if m.State == alarms.Alerting && at >= m.NotifiedAt+t.RepeatMs() {
+		if m.State.Heard() && at >= m.NotifiedAt+t.RepeatMs() {
 			return true
 		}
 	}
 	for _, s := range a.Machines.Snoozes {
-		if s.State == alarms.Asleep && at >= s.Until {
+		if s.State.StopsAlarm() && at >= s.Until {
 			return true
 		}
 	}
@@ -217,7 +217,7 @@ func snooze(a *Alarming, in workflow.Input) (workflow.Result, error) {
 	var snoozed []string
 	var transitions []Transition
 	for _, t := range s.Types {
-		if s.OnlyAlerting && a.Machines.Alarms[t].State != alarms.Alerting {
+		if s.OnlyAlerting && !a.Machines.Alarms[t].State.Heard() {
 			continue
 		}
 		machine, tr, err := a.Machines.Snooze(t, in.At, s.Until, s.Reason)
@@ -285,7 +285,7 @@ func (a *Alarming) step(at int64) (workflow.Result, error) {
 	for _, tr := range r.AlarmTransitions {
 		a.move(tr.Type, false, string(tr.To), tr.Reason, tr.At, 0, c.Vars[tr.Type])
 		moved := Transition{Type: tr.Type, From: string(tr.From), To: string(tr.To), Reason: tr.Reason, At: tr.At}
-		if tr.From == alarms.Inactive && tr.Alarm != nil {
+		if !tr.From.Active() && tr.Alarm != nil {
 			moved.Rule, moved.Vars = cmp.Or(c.Rules[tr.Type], tr.Alarm.Rule().String()), c.Vars[tr.Type]
 		}
 		if tr.Push != nil && c.NoPhone {
@@ -343,7 +343,7 @@ func (a *Alarming) notify(r alarms.Result) *Notify {
 		if m, ok := a.Machines.Alarms[t]; ok {
 			alarm.State = m.State
 		}
-		if s := a.Machines.Snoozes[t]; s.State == alarms.Asleep {
+		if s := a.Machines.Snoozes[t]; s.State.StopsAlarm() {
 			alarm.SnoozedUntil = new(s.Until)
 		}
 		n.Alarms = append(n.Alarms, alarm)
@@ -384,7 +384,7 @@ func (a *Alarming) move(t alarms.Type, isSnooze bool, to string, reason alarms.R
 // anyAlerting is whether an alarm alerts
 func anyAlerting(a *Alarming, in workflow.Input) (workflow.Result, error) {
 	for _, t := range slices.Sorted(maps.Keys(a.Machines.Alarms)) {
-		if a.Machines.Alarms[t].State == alarms.Alerting {
+		if a.Machines.Alarms[t].State.Heard() {
 			return a.renew(workflow.Result{Outcome: "yes", Reason: fmt.Sprintf("%s alerts", t)}, in.At), nil
 		}
 	}
@@ -397,7 +397,7 @@ func anyAlerting(a *Alarming, in workflow.Input) (workflow.Result, error) {
 // from the one before.
 func anySnoozed(a *Alarming, in workflow.Input) (workflow.Result, error) {
 	for _, t := range slices.Sorted(maps.Keys(a.Machines.Snoozes)) {
-		if a.Machines.Snoozes[t].State == alarms.Asleep {
+		if a.Machines.Snoozes[t].State.StopsAlarm() {
 			until := time.UnixMilli(a.Machines.Snoozes[t].Until).UTC().Format(time.DateTime)
 			return a.renew(workflow.Result{Outcome: "yes", Reason: fmt.Sprintf("%s is snoozed until %s", t, until)}, in.At), nil
 		}

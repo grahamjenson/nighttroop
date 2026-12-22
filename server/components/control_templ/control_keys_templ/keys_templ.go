@@ -790,7 +790,7 @@ func row(generation controlmodels.KeyGeneration, primary string) templ.Component
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				if httputils.IsControlAdmin(ctx) && !generation.Primary && !generation.Disabled {
+				if httputils.IsControlAdmin(ctx) && generation.CanPromote {
 					templ_7745c5c3_Var45 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 						templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 						templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)

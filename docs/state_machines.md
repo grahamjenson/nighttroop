@@ -229,7 +229,7 @@ stateDiagram-v2
 | --- | --- | --- | --- | --- |
 | `demote` | A control admin promotes another generation, so this one no longer encrypts or signs | `primary` | `standby` | No workflow, and no Go asks for it by name |
 | `disable` | The server stops using the generation. No release disables one yet | `standby` | `disabled` | No workflow, and no Go asks for it by name |
-| `promote` | A control admin makes the generation the primary, at once | `standby` | `primary` | [db/server_settings.go:144](../data/db/server_settings.go#L144) |
+| `promote` | A control admin makes the generation the primary, at once | `standby` | `primary` | [db/server_settings.go:144](../data/db/server_settings.go#L144), [controlapi/keys.go:39](../server/controlapi/keys.go#L39) |
 
 ## site
 
@@ -271,11 +271,11 @@ stateDiagram-v2
 
 | Move | What it is | From | To | Made by |
 | --- | --- | --- | --- | --- |
-| `archive` | A control admin archives a disabled site | `disabled` | `archived` | [site](workflows.md#site): `archive`, [controlcollections/sites.go:115](../server/controlapi/controlcollections/sites.go#L115) |
+| `archive` | A control admin archives a disabled site | `disabled` | `archived` | [site](workflows.md#site): `archive`, [control_sites_templ/sites.templ:647](../server/components/control_templ/control_sites_templ/sites.templ#L647), [controlcollections/sites.go:115](../server/controlapi/controlcollections/sites.go#L115) |
 | `close` | The site's admin deletes their live site, which archives it | `live` | `archived` | [site](workflows.md#site): `close` |
 | `delete` | A site that was never used is deleted | `live`, `disabled` | `deleted` | [site](workflows.md#site): `delete` |
-| `disable` | A control admin stops serving a live site | `live` | `disabled` | [site](workflows.md#site): `disable` |
-| `enable` | A control admin serves a disabled site again | `disabled` | `live` | [site](workflows.md#site): `enable` |
+| `disable` | A control admin stops serving a live site | `live` | `disabled` | [site](workflows.md#site): `disable`, [control_sites_templ/sites.templ:66](../server/components/control_templ/control_sites_templ/sites.templ#L66), [control_sites_templ/sites.templ:640](../server/components/control_templ/control_sites_templ/sites.templ#L640) |
+| `enable` | A control admin serves a disabled site again | `disabled` | `live` | [site](workflows.md#site): `enable`, [control_sites_templ/sites.templ:626](../server/components/control_templ/control_sites_templ/sites.templ#L626) |
 | `restore` | A control admin restores an archived site from its backup here or from S3 | `archived` | `live` | [site](workflows.md#site): `restore`, [db/site_lifecycle.go:321](../data/db/site_lifecycle.go#L321), [controlcollections/archived_sites.go:53](../server/controlapi/controlcollections/archived_sites.go#L53) |
 
 ## site_abuse

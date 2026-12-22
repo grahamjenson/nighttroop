@@ -96,9 +96,9 @@ func notifyAlarms(bus *events.SiteBus, of WorkflowOf, n alarming.Notify) {
 	for _, moved := range n.Alarms {
 		alarm := &IdentityAlarm{IdentityID: identityID, Type: moved.Type, State: moved.State, SnoozedUntil: moved.SnoozedUntil}
 		switch {
-		case moved.From == alarms.Inactive && moved.State != alarms.Inactive:
+		case !moved.From.Active() && moved.State.Active():
 			bus.Publish(siteID, events.ModelChange(siteID, events.Created, alarm))
-		case moved.From != alarms.Inactive && moved.State == alarms.Inactive:
+		case moved.From.Active() && !moved.State.Active():
 			bus.Publish(siteID, events.ModelChange(siteID, events.Deleted, alarm))
 		default:
 			bus.Publish(siteID, events.ModelChange(siteID, events.Updated, alarm))
@@ -396,10 +396,10 @@ func (db *ControlDB) IdentityAlarms(ctx context.Context, siteID string, identity
 		if m, ok := a.Machines.Alarms[t]; ok && m.State.Known() {
 			alarm.State, alarm.ActiveSince = m.State, m.ActiveSince
 		}
-		if s, ok := a.Machines.Snoozes[t]; ok && s.State == alarms.Asleep && s.Until > now {
+		if s, ok := a.Machines.Snoozes[t]; ok && s.State.StopsAlarm() && s.Until > now {
 			alarm.SnoozedUntil = new(s.Until)
 		}
-		if alarm.State != alarms.Inactive || (snoozed && alarm.SnoozedUntil != nil) {
+		if alarm.State.Active() || (snoozed && alarm.SnoozedUntil != nil) {
 			found = append(found, alarm)
 		}
 	}

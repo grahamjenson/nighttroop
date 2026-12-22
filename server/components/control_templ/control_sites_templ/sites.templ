@@ -63,7 +63,7 @@ func unavailable(ctx context.Context, site *controlmodels.Site) bool {
 
 func inactive(ctx context.Context, site *controlmodels.Site) bool {
 	controlContext := httputils.GetControlContext(ctx)
-	if site.State != "live" || controlContext == nil || controlContext.ControlDB == nil {
+	if site.Can("disable") != nil || controlContext == nil || controlContext.ControlDB == nil {
 		return false
 	}
 	return site.Inactive(controlContext.ControlDB.ServerConfig.DisableAfterInactivityDays, time.Now())
@@ -339,7 +339,7 @@ func emailUnavailable(ctx context.Context, site *controlmodels.Site) string {
 	switch {
 	case controlContext == nil || controlContext.ControlDB == nil || !controlContext.ControlDB.ServerConfig.EmailWorking():
 		return i18n.T(ctx, "control.site_emails.off")
-	case site.State != "live":
+	case !site.Served():
 		return i18n.T(ctx, "control.site.open_unavailable")
 	case site.EmailVerifiedAt == nil:
 		return i18n.T(ctx, "control.site_emails.no_email")
@@ -596,7 +596,7 @@ templ siteActions(site *controlmodels.Site) {
 					}
 				}
 			}
-			@actionCard("control--site--action-open", i18n.T(ctx, "control.site.open"), i18n.T(ctx, "control.site.open_intro"), needsDB(ctx, site, url != "" && site.State == "live", i18n.T(ctx, "control.site.open_unavailable")), icon.ExternalLink) {
+			@actionCard("control--site--action-open", i18n.T(ctx, "control.site.open"), i18n.T(ctx, "control.site.open_intro"), needsDB(ctx, site, url != "" && site.Served(), i18n.T(ctx, "control.site.open_unavailable")), icon.ExternalLink) {
 				@footer.NewTabLink("control--site--open", url, "inline-flex items-center justify-center gap-1.5 rounded-md border border-gray-200 bg-white px-3 py-2 text-sm font-medium shadow-sm hover:bg-gray-50") {
 					{ i18n.T(ctx, "control.site.open") }
 					@icon.ExternalLink(icon.Props{Class: "size-4"})
@@ -604,13 +604,13 @@ templ siteActions(site *controlmodels.Site) {
 			}
 			if httputils.IsControlAdmin(ctx) {
 				@actionCard("control--site--action-sugarql", i18n.T(ctx, "control.sugarql.open"), i18n.T(ctx, "control.sugarql.open_intro"),
-					needsDB(ctx, site, site.State == "live" || site.State == "disabled", i18n.T(ctx, "control.site.db_here_only")), icon.Search) {
+					needsDB(ctx, site, site.DBHere(), i18n.T(ctx, "control.site.db_here_only")), icon.Search) {
 					<a id="control--site--sugarql" href={ templ.SafeURL("/sites/" + site.ID + "/sugarql") } class="inline-flex items-center justify-center gap-1.5 rounded-md border border-gray-200 bg-white px-3 py-2 text-sm font-medium shadow-sm hover:bg-gray-50">
 						{ i18n.T(ctx, "control.sugarql.open") }
 					</a>
 				}
 				@actionCard("control--site--action-download-db", i18n.T(ctx, "control.site.download_db"), i18n.T(ctx, "control.site.download_db_intro"),
-					needsDB(ctx, site, site.State == "live" || site.State == "disabled", i18n.T(ctx, "control.site.db_here_only")), icon.Download) {
+					needsDB(ctx, site, site.DBHere(), i18n.T(ctx, "control.site.db_here_only")), icon.Download) {
 					@button.Button(button.Props{
 						ID:         "control--site--download-db",
 						Href:       "/sites/" + site.ID + "/db",
@@ -623,7 +623,7 @@ templ siteActions(site *controlmodels.Site) {
 				@actionCard("control--site--action-email", i18n.T(ctx, "control.site_emails.action"), i18n.T(ctx, "control.site_emails.action_intro"), emailUnavailable(ctx, site), icon.Send) {
 					@siteEmailForm(site.ID)
 				}
-				@actionCard("control--site--action-enable", i18n.T(ctx, "control.site.enable"), i18n.T(ctx, "control.site.enable_intro"), unless(site.State == "disabled", i18n.T(ctx, "control.site.enable_disabled_only")), icon.RotateCcw) {
+				@actionCard("control--site--action-enable", i18n.T(ctx, "control.site.enable"), i18n.T(ctx, "control.site.enable_intro"), unless(site.Can("enable") == nil, i18n.T(ctx, "control.site.enable_disabled_only")), icon.RotateCcw) {
 					@siteActionForm("/sites/"+site.ID, "live", i18n.T(ctx, "control.site.enable_confirm"), "control--site--enable", i18n.T(ctx, "control.site.enable"))
 				}
 			}
@@ -637,14 +637,14 @@ templ dangerousActions(site *controlmodels.Site) {
 	if httputils.IsControlAdmin(ctx) {
 		@card.Card(card.Props{ID: "control--site--dangerous-actions", Title: i18n.T(ctx, "control.site.dangerous_actions"), Danger: true}) {
 			<div class="divide-y divide-gray-200">
-				@actionCard("control--site--action-disable", i18n.T(ctx, "control.site.disable"), i18n.T(ctx, "control.site.disable_intro"), unless(site.State == "live", disableWhen(ctx, site)), icon.Ban) {
+				@actionCard("control--site--action-disable", i18n.T(ctx, "control.site.disable"), i18n.T(ctx, "control.site.disable_intro"), unless(site.Can("disable") == nil, disableWhen(ctx, site)), icon.Ban) {
 					@siteActionForm("/sites/"+site.ID, "disabled", i18n.T(ctx, "control.site.disable_confirm"), "control--site--disable", i18n.T(ctx, "control.site.disable"))
 				}
 				@actionCard("control--site--action-package", i18n.T(ctx, "control.site.package"), i18n.T(ctx, "control.site.package_intro"),
-					needsDB(ctx, site, site.State == "live" || site.State == "disabled", i18n.T(ctx, "control.site.db_here_only")), icon.Scissors) {
+					needsDB(ctx, site, site.DBHere(), i18n.T(ctx, "control.site.db_here_only")), icon.Scissors) {
 					@siteActionForm("/sites/"+site.ID+"/package", "", i18n.T(ctx, "control.site.package_confirm"), "control--site--package", i18n.T(ctx, "control.site.package"))
 				}
-				@actionCard("control--site--action-archive", i18n.T(ctx, "control.site.archive"), i18n.T(ctx, "control.site.archive_intro"), needsDB(ctx, site, site.State == "disabled", i18n.T(ctx, "control.site.archive_unavailable")), icon.Archive) {
+				@actionCard("control--site--action-archive", i18n.T(ctx, "control.site.archive"), i18n.T(ctx, "control.site.archive_intro"), needsDB(ctx, site, site.Can("archive") == nil, i18n.T(ctx, "control.site.archive_unavailable")), icon.Archive) {
 					@siteActionForm("/sites/"+site.ID, "archived", i18n.T(ctx, "control.site.archive_confirm"), "control--site--archive", i18n.T(ctx, "control.site.archive"))
 				}
 			</div>

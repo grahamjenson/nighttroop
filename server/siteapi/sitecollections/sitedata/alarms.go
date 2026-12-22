@@ -66,8 +66,8 @@ var ruleVars = map[alarms.Type][2]string{
 // ToModel is the alarm, not alerting once it is snoozed, with when it became active and its rule's settings: its
 // glucose in the settings' units, as a rise's or drop's change is also
 func (s *AlarmsCollection) ToModel(row *db.IdentityAlarm, siteContext *httputils.SiteContext) *sitemodels.SiteAlarm {
-	model := &sitemodels.SiteAlarm{ID: string(row.Type), Urgent: row.Type.Level() == alarms.Urgent, Active: row.State != alarms.Inactive,
-		Alerting: row.State == alarms.Alerting && row.SnoozedUntil == nil, SnoozedUntil: row.SnoozedUntil}
+	model := &sitemodels.SiteAlarm{ID: string(row.Type), Urgent: row.Type.Level() == alarms.Urgent, Active: row.State.Active(),
+		Alerting: row.State.Heard() && row.SnoozedUntil == nil, SnoozedUntil: row.SnoozedUntil}
 	if row.ActiveSince > 0 {
 		model.ActiveSince = new(row.ActiveSince)
 	}

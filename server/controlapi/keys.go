@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"slices"
 
 	"github.com/go-chi/chi/v5"
 	"nighttroop.t1d.nz/data/db"
@@ -17,6 +16,7 @@ import (
 	"nighttroop.t1d.nz/utils/apiutils"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/i18n"
+	"nighttroop.t1d.nz/utils/security"
 )
 
 // keyGenerations are the generations of keys the server has, KEY_SETS first, as it uses them now, with how many
@@ -33,8 +33,10 @@ func keyGenerations(ctx context.Context, controlDB *db.ControlDB) (controlmodels
 	}
 	generations, primary, replica := controlDB.ServerConfig.Security.InUse()
 	for _, generation := range generations {
-		keys.Generations = append(keys.Generations, controlmodels.KeyGeneration{Name: generation.Name, EnvVar: generation.EnvVar(), Primary: generation == primary,
-			Replica: generation == replica, Disabled: slices.Contains(record.Disabled, generation.Name), EncryptionKeyPrefixes: generation.EncryptionKeyPrefixes(),
+		state := record.StateOf(generation.Name, primary.Name)
+		keys.Generations = append(keys.Generations, controlmodels.KeyGeneration{Name: generation.Name, EnvVar: generation.EnvVar(),
+			Primary: security.GenerationStates.Has(state, "encrypts"), Replica: generation == replica, Disabled: state == "disabled",
+			CanPromote: security.GenerationStates.Can(state, "promote") == nil, EncryptionKeyPrefixes: generation.EncryptionKeyPrefixes(),
 			Secrets: counts[generation.Name]})
 	}
 	keys.UnreadableSecrets = counts[""]

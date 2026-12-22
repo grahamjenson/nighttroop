@@ -51,6 +51,9 @@ func (s *Site) Inactive(days int, now time.Time) bool {
 // Can is nil if the site's state allows the move (sitelife.States), else why not
 func (s *Site) Can(move string) error { return sitelife.States.Can(s.State, move) }
 
+// Served is whether the site's pages and APIs answer in its state, as they do while it is live
+func (s *Site) Served() bool { return sitelife.States.Has(s.State, "served") }
+
 // DBHere is whether the site's DB is on this server in its state, as it is while live or disabled
 func (s *Site) DBHere() bool { return sitelife.States.Has(s.State, "db_here") }
 
