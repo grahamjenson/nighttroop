@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"fmt"
 	"io"
@@ -20,9 +21,17 @@ import (
 	"nighttroop.t1d.nz/utils/backup"
 	pager "nighttroop.t1d.nz/utils/page"
 	"nighttroop.t1d.nz/utils/s3utils"
+	"nighttroop.t1d.nz/utils/statemachine"
 )
 
-// Why a site is unavailable
+//go:embed site_db_states.yaml
+var siteDBStatesYML []byte
+
+// SiteDBs are the states of a site's DB on this server and the moves between them (site_db_states.yaml). Code that
+// makes a site unavailable, or opens its DB again, asks SiteDBs if the move is allowed.
+var SiteDBs = statemachine.MustLoad(siteDBStatesYML)
+
+// Why a site is unavailable: the states of SiteDBs that are unavailable
 const (
 	// UnavailableMissing is a site whose DB file was not there at start
 	UnavailableMissing = "missing"
@@ -40,7 +49,8 @@ const (
 // requests are refused for now rather than answered as a site there is not
 var ErrSiteUnavailable = errors.New("site unavailable")
 
-// unavailableSites are the sites whose DB is not open, by site ID with why, until a restore from its backup opens it
+// unavailableSites are the sites whose DB is not open, by site ID with why (its state of SiteDBs), until a move opens
+// it. A site that is not one of them is open.
 type unavailableSites struct {
 	mu      sync.RWMutex
 	reasons map[string]string
@@ -54,7 +64,7 @@ type unavailableSites struct {
 func (u *unavailableSites) claim(siteID string) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if _, ok := u.reasons[siteID]; !ok || u.busy[siteID] {
+	if !SiteDBs.Has(u.state(siteID), "unavailable") || u.busy[siteID] {
 		return false
 	}
 	if u.busy == nil {
@@ -70,18 +80,48 @@ func (u *unavailableSites) release(siteID string) {
 	delete(u.busy, siteID)
 }
 
+// state is the state of a site's DB (SiteDBs). The caller holds mu.
+func (u *unavailableSites) state(siteID string) string {
+	if reason, ok := u.reasons[siteID]; ok {
+		return reason
+	}
+	return "open"
+}
+
+// set makes a site unavailable for a reason. A reason that is not a state of SiteDBs is UnavailableCannotOpen, so
+// the site is still unavailable.
 func (u *unavailableSites) set(siteID, reason string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	if !SiteDBs.Has(reason, "unavailable") {
+		reason = UnavailableCannotOpen
+	}
 	if u.reasons == nil {
 		u.reasons = map[string]string{}
 	}
 	u.reasons[siteID] = reason
 }
 
-func (u *unavailableSites) remove(siteID string) {
+// opened is an unavailable site whose DB a move of SiteDBs opened: restore, upload or make_empty. A move that is not
+// allowed, as of a site that is not unavailable, changes nothing and is false.
+func (u *unavailableSites) opened(siteID, move string) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	if to, err := SiteDBs.Move(u.state(siteID), move); err != nil || to != "open" {
+		return false
+	}
+	u.forgetLocked(siteID)
+	return true
+}
+
+// forget is a site that has no DB here any more, as one deleted, so it is in no state
+func (u *unavailableSites) forget(siteID string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.forgetLocked(siteID)
+}
+
+func (u *unavailableSites) forgetLocked(siteID string) {
 	delete(u.reasons, siteID)
 	delete(u.failedMigrations, siteID)
 }
@@ -89,8 +129,7 @@ func (u *unavailableSites) remove(siteID string) {
 func (u *unavailableSites) has(siteID string) bool {
 	u.mu.RLock()
 	defer u.mu.RUnlock()
-	_, ok := u.reasons[siteID]
-	return ok
+	return SiteDBs.Has(u.state(siteID), "unavailable")
 }
 
 // UnavailableSites are the unavailable sites, by site ID with why
@@ -222,7 +261,7 @@ func (db *ControlDB) NewEmptySiteDB(ctx context.Context, siteID string) error {
 		return fmt.Errorf("cannot make a new DB: %w", err)
 	}
 	db.sites.add(siteDB)
-	db.unavailable.remove(siteID)
+	db.unavailable.opened(siteID, "make_empty")
 	now := time.Now().UnixMilli()
 	return db.Queries.UpdateSiteDateFlags(ctx, controldb.UpdateSiteDateFlagsParams{LastWriteAt: &now, ID: siteID})
 }
@@ -256,7 +295,7 @@ func (db *ControlDB) UploadSiteDB(ctx context.Context, siteID string, upload io.
 	if err := db.replaceSiteDB(ctx, siteID, staged); err != nil {
 		return err
 	}
-	db.unavailable.remove(siteID)
+	db.unavailable.opened(siteID, "upload")
 	now := time.Now().UnixMilli()
 	return db.Queries.UpdateSiteDateFlags(ctx, controldb.UpdateSiteDateFlagsParams{LastWriteAt: &now, ID: siteID})
 }
@@ -273,7 +312,7 @@ func (db *ControlDB) RestoreUnavailableSite(ctx context.Context, siteID string, 
 	if err != nil || !found {
 		return false, err
 	}
-	db.unavailable.remove(siteID)
+	db.unavailable.opened(siteID, "restore")
 	return true, nil
 }
 

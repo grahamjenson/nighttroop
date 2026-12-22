@@ -12,6 +12,7 @@ Each state machine of the server ([README](../utils/statemachine/README.md)): th
 | [email](#email) | [email_states.yaml](../utils/emaillink/email_states.yaml) | The states of an owner's email: a site's (sites.email_enc and email_verified_at) or a control admin's (control_identities). |
 | [key_generation](#key_generation) | [generation_states.yaml](../utils/security/generation_states.yaml) | The states of a generation of keys that the server has (KEY_SETS, or one such as KEY_SET_2027A), as the control DB records them (server_settings.key_sets_json, security.KeySets). |
 | [site](#site) | [site_states.yaml](../utils/sitelife/site_states.yaml) | The states of a site's row (sites.state) and the moves between them. |
+| [site_db](#site_db) | [site_db_states.yaml](../data/db/site_db_states.yaml) | The states of the DB of a live or disabled site on this server: open, or unavailable with why. |
 
 ## alarm
 
@@ -269,3 +270,72 @@ stateDiagram-v2
 | `disable` | A control admin stops serving a live site | `live` | `disabled` | [site](workflows.md#site): `disable` |
 | `enable` | A control admin serves a disabled site again | `disabled` | `live` | [site](workflows.md#site): `enable` |
 | `restore` | A control admin restores an archived site from its backup here or from S3 | `archived` | `live` | [site](workflows.md#site): `restore` |
+
+## site_db
+
+[data/db/site_db_states.yaml](../data/db/site_db_states.yaml). The states of the DB of a live or disabled site on this server: open, or unavailable with why. The server keeps them in memory (unavailableSites), and finds them again at each start. An unavailable site is restored from its backup at start, or a control admin opens it from its page (docs/disaster_recovery.md). A site that is archived or deleted has no DB here, and is in no state.
+
+```mermaid
+stateDiagram-v2
+    state "cannot_open (unavailable)" as cannot_open
+    state "migration_failed (unavailable)" as migration_failed
+    state "missing (unavailable)" as missing
+    open
+    state "schema_differs (unavailable)" as schema_differs
+    cannot_open --> schema_differs: differ
+    migration_failed --> schema_differs: differ
+    missing --> schema_differs: differ
+    open --> schema_differs: differ
+    cannot_open --> migration_failed: fail_migration
+    missing --> migration_failed: fail_migration
+    open --> migration_failed: fail_migration
+    schema_differs --> migration_failed: fail_migration
+    migration_failed --> cannot_open: fail_open
+    missing --> cannot_open: fail_open
+    open --> cannot_open: fail_open
+    schema_differs --> cannot_open: fail_open
+    cannot_open --> open: make_empty
+    migration_failed --> open: make_empty
+    missing --> open: make_empty
+    schema_differs --> open: make_empty
+    cannot_open --> missing: miss
+    migration_failed --> missing: miss
+    open --> missing: miss
+    schema_differs --> missing: miss
+    cannot_open --> open: restore
+    migration_failed --> open: restore
+    missing --> open: restore
+    schema_differs --> open: restore
+    cannot_open --> open: upload
+    migration_failed --> open: upload
+    missing --> open: upload
+    schema_differs --> open: upload
+```
+
+### Traits
+
+| Trait | What it is | States |
+| --- | --- | --- |
+| `unavailable` | The site's requests are refused for now, and the jobs leave the site out, until a move opens its DB | `cannot_open`, `migration_failed`, `missing`, `schema_differs` |
+
+### States
+
+| State | What it is | Traits | Moves from it |
+| --- | --- | --- | --- |
+| `cannot_open` | The DB file is there, and did not open | `unavailable` | `differ`, `fail_migration`, `make_empty`, `miss`, `restore`, `upload` |
+| `migration_failed` | The DB, or its backup, opened but could not be migrated to the latest migration | `unavailable` | `differ`, `fail_open`, `make_empty`, `miss`, `restore`, `upload` |
+| `missing` | The DB file was not there at start | `unavailable` | `differ`, `fail_migration`, `fail_open`, `make_empty`, `restore`, `upload` |
+| `open` | The DB is open, and the site is served by its state (site) | None | `differ`, `fail_migration`, `fail_open`, `miss` |
+| `schema_differs` | The DB, or its backup, is at the latest migration, but its schema is not the one the migrations make | `unavailable` | `fail_migration`, `fail_open`, `make_empty`, `miss`, `restore`, `upload` |
+
+### Moves
+
+| Move | What it is | From | To | Made by |
+| --- | --- | --- | --- | --- |
+| `differ` | The schema of the DB, or of its backup in a restore, is not the one the migrations make | `open`, `missing`, `cannot_open`, `migration_failed` | `schema_differs` | Go, not a workflow |
+| `fail_migration` | A migration of the DB, or of its backup in a restore, fails | `open`, `missing`, `cannot_open`, `schema_differs` | `migration_failed` | Go, not a workflow |
+| `fail_open` | The DB does not open | `open`, `missing`, `migration_failed`, `schema_differs` | `cannot_open` | Go, not a workflow |
+| `make_empty` | A control admin makes a new, empty DB | `missing`, `cannot_open`, `migration_failed`, `schema_differs` | `open` | Go, not a workflow |
+| `miss` | The start finds no DB file | `open`, `cannot_open`, `migration_failed`, `schema_differs` | `missing` | Go, not a workflow |
+| `restore` | The server at start, or a control admin, restores the DB from its backup | `missing`, `cannot_open`, `migration_failed`, `schema_differs` | `open` | Go, not a workflow |
+| `upload` | A control admin uploads a DB in its place | `missing`, `cannot_open`, `migration_failed`, `schema_differs` | `open` | Go, not a workflow |
