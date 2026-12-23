@@ -45,6 +45,7 @@ The server reads each variable in `utils/config/config.go`, from the first of:
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TRUSTED_PROXIES` | `127.0.0.1,::1` | Comma-separated IPs or CIDR ranges of the reverse proxies whose `X-Forwarded-For` the server believes. The client is the last hop before them. |
+| `NIGHTTROOP_DOMAINS` | `ntr.nz,nighttroop.nz` | Comma-separated domains of each Nighttroop server of the operator. A site cannot sync from a Nightscout URL on one of them, or on a host under one. Set it for servers on other domains. |
 | `FLY_APP_NAME` | Unset | Fly.io sets it. Then the client IP is the `Fly-Client-IP` header, if the TCP peer is in `TRUSTED_PROXIES` and the header is an IP. |
 | `GEOIP_DB_PATH` | Empty. The server image sets its DB-IP IP to City Lite database. | A DB-IP IP to City Lite `.mmdb` file, for the city of a sign in. Without it, the built-in IP to Country Lite gives only the country. |
 | `ALLOWED_COUNTRIES` | Empty: all | Comma-separated ISO 3166-1 alpha-2 codes (example: `NZ,AU`) of the only countries that can create sites, sign in and recover. |

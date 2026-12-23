@@ -12,7 +12,7 @@ import (
 // A Nightscout URL is saved without a fully qualified name's trailing dot, so it cannot name this server, or be
 // another URL for a source already synced, by adding one
 func TestNightscoutURLSavedWithoutTrailingDot(t *testing.T) {
-	cfg := &config.ServerConfig{HostName: "nighttroop.example", Mode: consts.Production}
+	cfg := &config.ServerConfig{HostName: "nighttroop.example", Mode: consts.Production, NighttroopDomains: []string{"ntr.nz"}}
 
 	_, err := nsURLNormalizeValidate(t.Context(), new("https://abcdefgh.ns.nighttroop.example./"), cfg)
 	require.ErrorContains(t, err, "Nightscout cannot be on this host.")

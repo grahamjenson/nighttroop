@@ -13,7 +13,7 @@ import (
 // A sync's Nightscout URL is refused when it is an address the internet cannot reach, so a site cannot make the
 // server a proxy into the networks it is on. The same addresses are refused as a sync connects.
 func TestNightscoutURLBlockedForAddressesNotOnTheInternet(t *testing.T) {
-	cfg := &config.ServerConfig{HostName: "nighttroop.example"}
+	cfg := &config.ServerConfig{HostName: "nighttroop.example", NighttroopDomains: config.ParseDomains("ntr.nz, Nighttroop.NZ.")}
 	tests := []struct {
 		host    string
 		blocked bool
@@ -52,6 +52,8 @@ func TestNightscoutURLBlockedForAddressesNotOnTheInternet(t *testing.T) {
 		{"abcdefgh.staging.nighttroop.nz", true},
 		{"ABCDEFGH.NS.Staging.NightTroop.NZ.", true},
 		// A domain that only ends in the same letters is not one
+		// A domain that the operator did not name (NIGHTTROOP_DOMAINS) is not refused
+		{"abcdefgh.ns.other-operator.example", false},
 		{"notntr.nz", false},
 		{"notnighttroop.nz", false},
 		{"8.8.8.8.", false},
