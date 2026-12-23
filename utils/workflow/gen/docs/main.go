@@ -205,6 +205,8 @@ func section(b *strings.Builder, f flow, senders map[string]string, givers map[s
 				by, code = "Task `"+state.Task+"`: "+way.By, f.funcs["task "+state.Task]
 			case way.By == "after":
 				by, code = way.Label, "The runner, at the time"
+			case way.By == "until" && d.Schedules[state.Until] != nil:
+				by, code = way.Label+" (`"+state.Until+"`: `"+d.Schedules[state.Until].Cron+"`)", "The runner, at the time"
 			case way.By == "until":
 				by, code = way.Label+" (`"+state.Until+"`)", f.funcs["timer "+state.Until]
 			default:

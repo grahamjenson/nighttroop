@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/robfig/cron/v3"
 	"gopkg.in/yaml.v3"
 )
 
@@ -28,9 +29,11 @@ type Definition struct {
 	Machine string               `yaml:"machine"`
 	Events  map[string]*EventDef `yaml:"events"` // each event a wait state can be moved by
 	// Timers are each until timer a wait state has, and the words of its line in a diagram as its time comes
-	Timers  map[string]string     `yaml:"timers"`
-	Effects map[string]*EffectDef `yaml:"effects"`
-	States  map[string]*State     `yaml:"states"`
+	Timers map[string]string `yaml:"timers"`
+	// Schedules are each cron schedule a wait state waits until: the state's wait ends at the schedule's next time
+	Schedules map[string]*ScheduleDef `yaml:"schedules"`
+	Effects   map[string]*EffectDef   `yaml:"effects"`
+	States    map[string]*State       `yaml:"states"`
 }
 
 // EventDef is an event as the YAML declares it: the words of its line in a diagram, as "The archive failed", and what
@@ -38,6 +41,49 @@ type Definition struct {
 type EventDef struct {
 	Label       string `yaml:"label"`
 	Description string `yaml:"description"`
+}
+
+// ScheduleDef is a cron schedule as the YAML declares it: its 5 fields (minute, hour, day of month, month, day of
+// week), as "0 3 * * *", or a word as "@hourly", in UTC, and the words of its line in a diagram, as "Each day at
+// 03:00 UTC". A state that waits until it is moved at the schedule's next time after the state is entered, so a
+// workflow that goes back to the state runs on the schedule, as a cron job does.
+type ScheduleDef struct {
+	Cron  string `yaml:"cron"`
+	Label string `yaml:"label"`
+
+	times cron.Schedule // Cron, as Parse read it
+}
+
+// Next is the schedule's next time after at, each in milliseconds
+func (s *ScheduleDef) Next(at int64) int64 {
+	return s.times.Next(time.UnixMilli(at).UTC()).UnixMilli()
+}
+
+// checkSchedules is an error if a schedule's name, label or cron does not read, it is a timer too, or no state waits
+// until it. A schedule of its own timezone, or of a fixed wait (@every), is refused: the times are in UTC, and after
+// is the wait of a duration.
+func (d *Definition) checkSchedules() error {
+	for _, name := range slices.Sorted(maps.Keys(d.Schedules)) {
+		s := d.Schedules[name]
+		_, timer := d.Timers[name]
+		switch {
+		case !snakeCase.MatchString(name):
+			return fmt.Errorf("schedule %q is not snake case", name)
+		case s == nil || !labelled(s.Label):
+			return fmt.Errorf("schedule %s: %s", name, needsLabel)
+		case timer:
+			return fmt.Errorf("schedule %s is a timer too", name)
+		case strings.Contains(s.Cron, "=") || strings.HasPrefix(s.Cron, "@every"):
+			return fmt.Errorf("schedule %s: cron %q has a timezone or @every: its times are in UTC, and after waits a duration", name, s.Cron)
+		case !slices.ContainsFunc(slices.Collect(maps.Values(d.States)), func(st *State) bool { return st != nil && st.Until == name }):
+			return fmt.Errorf("schedule %s: no state waits until it", name)
+		}
+		var err error
+		if s.times, err = cron.ParseStandard(s.Cron); err != nil {
+			return fmt.Errorf("schedule %s: cron %q is not 5 fields, as \"0 3 * * *\": %w", name, s.Cron, err)
+		}
+	}
+	return nil
 }
 
 // EffectDef is an effect as the YAML declares it: what it does, how many times it is tried, and the events that tell
@@ -67,8 +113,8 @@ func (e *EffectDef) TriesOf() int {
 }
 
 // State is one state of a workflow. A task state runs its Go task and moves on by the outcome it gives. A wait state
-// waits for an event in On, or for its time: After a duration, or Until the time a Go timer gives, then moves to
-// Then. An end state moves no more.
+// waits for an event in On, or for its time: After a duration, or Until the time a Go timer or a schedule gives, then
+// moves to Then. An end state moves no more.
 type State struct {
 	Description string `yaml:"description"`
 	// Question is what a task with more than one outcome asks, and each outcome is an answer to it. A task with one
@@ -157,6 +203,9 @@ func (d *Definition) check() error {
 		case !slices.ContainsFunc(slices.Collect(maps.Values(d.States)), func(s *State) bool { return s != nil && s.Until == timer }):
 			return fmt.Errorf("timer %s: no state waits until it", timer)
 		}
+	}
+	if err := d.checkSchedules(); err != nil {
+		return err
 	}
 	for _, id := range slices.Sorted(maps.Keys(d.Effects)) {
 		if err := d.checkEffect(id, d.Effects[id]); err != nil {
@@ -283,8 +332,8 @@ func (d *Definition) checkState(id string, s *State) error {
 			return fmt.Errorf("waits on %q, which is not one of its events", event)
 		}
 	}
-	if _, ok := d.Timers[s.Until]; s.Until != "" && !ok {
-		return fmt.Errorf("waits until %q, which is not one of its timers", s.Until)
+	if _, ok := d.Timers[s.Until]; s.Until != "" && !ok && d.Schedules[s.Until] == nil {
+		return fmt.Errorf("waits until %q, which is not one of its timers or schedules", s.Until)
 	}
 	for _, out := range d.Ways(s) {
 		if d.States[out.To] == nil {
@@ -335,6 +384,8 @@ func (d *Definition) Ways(s *State) []Way {
 	}
 	if s.After != "" {
 		ways = append(ways, Way{"after", "After " + inWords(s.After), s.Then})
+	} else if schedule := d.Schedules[s.Until]; schedule != nil {
+		ways = append(ways, Way{"until", schedule.Label, s.Then})
 	} else if s.Until != "" {
 		ways = append(ways, Way{"until", d.Timers[s.Until], s.Then})
 	}

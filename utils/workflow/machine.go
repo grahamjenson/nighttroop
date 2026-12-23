@@ -137,6 +137,9 @@ func Load[C any](yml []byte, funcs Funcs[C]) (*Machine[C], error) {
 	}
 	delete(tasks, "")
 	delete(timers, "")
+	for schedule := range d.Schedules { // a schedule gives its own times, so has no Go timer
+		delete(timers, schedule)
+	}
 	if err := same("task", tasks, funcs.Tasks); err != nil {
 		return nil, fmt.Errorf("workflow %s: %w", d.Name, err)
 	}
@@ -265,6 +268,9 @@ func (m *Machine[C]) move(s *Snapshot[C], to, by, reason string, details json.Ra
 		switch {
 		case state.After != "":
 			s.WakeAt = new(in.At + state.wait.Milliseconds())
+			return nil
+		case m.Definition.Schedules[state.Until] != nil:
+			s.WakeAt = new(m.Definition.Schedules[state.Until].Next(in.At))
 			return nil
 		case state.Until != "":
 			// A timer that gives a time that is not after now waits 1 ms, so each wait ends after it starts
