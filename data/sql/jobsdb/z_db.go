@@ -27,17 +27,11 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.allJobStatsDailyStmt, err = db.PrepareContext(ctx, allJobStatsDaily); err != nil {
 		return nil, fmt.Errorf("error preparing query AllJobStatsDaily: %w", err)
 	}
-	if q.completeJobStmt, err = db.PrepareContext(ctx, completeJob); err != nil {
-		return nil, fmt.Errorf("error preparing query CompleteJob: %w", err)
-	}
 	if q.deleteJobsByIdsStmt, err = db.PrepareContext(ctx, deleteJobsByIds); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteJobsByIds: %w", err)
 	}
 	if q.ensureJobStatsDailyForGroupStmt, err = db.PrepareContext(ctx, ensureJobStatsDailyForGroup); err != nil {
 		return nil, fmt.Errorf("error preparing query EnsureJobStatsDailyForGroup: %w", err)
-	}
-	if q.failJobStmt, err = db.PrepareContext(ctx, failJob); err != nil {
-		return nil, fmt.Errorf("error preparing query FailJob: %w", err)
 	}
 	if q.findJobStmt, err = db.PrepareContext(ctx, findJob); err != nil {
 		return nil, fmt.Errorf("error preparing query FindJob: %w", err)
@@ -53,18 +47,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.insertSuccessfulCronJobStmt, err = db.PrepareContext(ctx, insertSuccessfulCronJob); err != nil {
 		return nil, fmt.Errorf("error preparing query InsertSuccessfulCronJob: %w", err)
-	}
-	if q.markJobsForConsumerStmt, err = db.PrepareContext(ctx, markJobsForConsumer); err != nil {
-		return nil, fmt.Errorf("error preparing query MarkJobsForConsumer: %w", err)
-	}
-	if q.queueJobIgnoreDupeStmt, err = db.PrepareContext(ctx, queueJobIgnoreDupe); err != nil {
-		return nil, fmt.Errorf("error preparing query QueueJobIgnoreDupe: %w", err)
-	}
-	if q.queueJobReplaceDupeStmt, err = db.PrepareContext(ctx, queueJobReplaceDupe); err != nil {
-		return nil, fmt.Errorf("error preparing query QueueJobReplaceDupe: %w", err)
-	}
-	if q.resetJobsStmt, err = db.PrepareContext(ctx, resetJobs); err != nil {
-		return nil, fmt.Errorf("error preparing query ResetJobs: %w", err)
 	}
 	if q.searchJobStatsDailyStmt, err = db.PrepareContext(ctx, searchJobStatsDaily); err != nil {
 		return nil, fmt.Errorf("error preparing query SearchJobStatsDaily: %w", err)
@@ -85,11 +67,6 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing allJobStatsDailyStmt: %w", cerr)
 		}
 	}
-	if q.completeJobStmt != nil {
-		if cerr := q.completeJobStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing completeJobStmt: %w", cerr)
-		}
-	}
 	if q.deleteJobsByIdsStmt != nil {
 		if cerr := q.deleteJobsByIdsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing deleteJobsByIdsStmt: %w", cerr)
@@ -98,11 +75,6 @@ func (q *Queries) Close() error {
 	if q.ensureJobStatsDailyForGroupStmt != nil {
 		if cerr := q.ensureJobStatsDailyForGroupStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing ensureJobStatsDailyForGroupStmt: %w", cerr)
-		}
-	}
-	if q.failJobStmt != nil {
-		if cerr := q.failJobStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing failJobStmt: %w", cerr)
 		}
 	}
 	if q.findJobStmt != nil {
@@ -128,26 +100,6 @@ func (q *Queries) Close() error {
 	if q.insertSuccessfulCronJobStmt != nil {
 		if cerr := q.insertSuccessfulCronJobStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing insertSuccessfulCronJobStmt: %w", cerr)
-		}
-	}
-	if q.markJobsForConsumerStmt != nil {
-		if cerr := q.markJobsForConsumerStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing markJobsForConsumerStmt: %w", cerr)
-		}
-	}
-	if q.queueJobIgnoreDupeStmt != nil {
-		if cerr := q.queueJobIgnoreDupeStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing queueJobIgnoreDupeStmt: %w", cerr)
-		}
-	}
-	if q.queueJobReplaceDupeStmt != nil {
-		if cerr := q.queueJobReplaceDupeStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing queueJobReplaceDupeStmt: %w", cerr)
-		}
-	}
-	if q.resetJobsStmt != nil {
-		if cerr := q.resetJobsStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing resetJobsStmt: %w", cerr)
 		}
 	}
 	if q.searchJobStatsDailyStmt != nil {
@@ -205,19 +157,13 @@ type Queries struct {
 	db                              DBTX
 	tx                              *sql.Tx
 	allJobStatsDailyStmt            *sql.Stmt
-	completeJobStmt                 *sql.Stmt
 	deleteJobsByIdsStmt             *sql.Stmt
 	ensureJobStatsDailyForGroupStmt *sql.Stmt
-	failJobStmt                     *sql.Stmt
 	findJobStmt                     *sql.Stmt
 	getJobStatsDailyStmt            *sql.Stmt
 	getJobsToBeSummarisedStmt       *sql.Stmt
 	insertFailedCronJobStmt         *sql.Stmt
 	insertSuccessfulCronJobStmt     *sql.Stmt
-	markJobsForConsumerStmt         *sql.Stmt
-	queueJobIgnoreDupeStmt          *sql.Stmt
-	queueJobReplaceDupeStmt         *sql.Stmt
-	resetJobsStmt                   *sql.Stmt
 	searchJobStatsDailyStmt         *sql.Stmt
 	searchJobsStmt                  *sql.Stmt
 	updateJobStatsDailyStmt         *sql.Stmt
@@ -228,19 +174,13 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		db:                              tx,
 		tx:                              tx,
 		allJobStatsDailyStmt:            q.allJobStatsDailyStmt,
-		completeJobStmt:                 q.completeJobStmt,
 		deleteJobsByIdsStmt:             q.deleteJobsByIdsStmt,
 		ensureJobStatsDailyForGroupStmt: q.ensureJobStatsDailyForGroupStmt,
-		failJobStmt:                     q.failJobStmt,
 		findJobStmt:                     q.findJobStmt,
 		getJobStatsDailyStmt:            q.getJobStatsDailyStmt,
 		getJobsToBeSummarisedStmt:       q.getJobsToBeSummarisedStmt,
 		insertFailedCronJobStmt:         q.insertFailedCronJobStmt,
 		insertSuccessfulCronJobStmt:     q.insertSuccessfulCronJobStmt,
-		markJobsForConsumerStmt:         q.markJobsForConsumerStmt,
-		queueJobIgnoreDupeStmt:          q.queueJobIgnoreDupeStmt,
-		queueJobReplaceDupeStmt:         q.queueJobReplaceDupeStmt,
-		resetJobsStmt:                   q.resetJobsStmt,
 		searchJobStatsDailyStmt:         q.searchJobStatsDailyStmt,
 		searchJobsStmt:                  q.searchJobsStmt,
 		updateJobStatsDailyStmt:         q.updateJobStatsDailyStmt,
