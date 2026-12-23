@@ -92,7 +92,8 @@ func TestReady(t *testing.T) {
 		require.Error(t, controlDB.WorkflowRunner.Run(t.Context(), time.Now().UnixMilli()))
 		answer := ready(t, handler)
 		want := ok
-		want.Workflows, want.WorkflowsLate = "stuck", 1
+		// Its first sync expired, and is parked though its kind is not added, so it is an effect that failed
+		want.Workflows, want.WorkflowsLate, want.WorkflowEffectsFailed = "stuck", 1, 1
 		require.Equal(t, want, answer)
 
 		require.NoError(t, controlDB.Workflows.Queries.DeleteSiteWorkflows(t.Context(), workflowdb.DeleteSiteWorkflowsParams{SiteID: "site"}))
