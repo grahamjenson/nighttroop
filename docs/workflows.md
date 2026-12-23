@@ -15,6 +15,7 @@ In each table, a link opens the Go that runs: the task of a state, the timer of 
 | [connector_sync](#connector_sync) | [connector_sync.yaml](../utils/syncing/connector_sync.yaml) | The syncs of a site's connector, as Dexcom or Nightscout. |
 | [alarming](#alarming) | [alarming.yaml](../utils/alarms/alarming/alarming.yaml) | The alarms of one identity, from when an alarm becomes active or is snoozed, until no alarm is active and no alarm is snoozed. |
 | [email_link](#email_link) | [email_link.yaml](../utils/emaillink/email_link.yaml) | A link sent to an email, which proves that the email is its owner's: a site's email or a control admin's email to verify, or a control admin's password to recover. |
+| [delete_expired_notices](#delete_expired_notices) | [delete_expired_notices.yaml](../utils/jobs/delete_expired_notices.yaml) | The job that deletes the notices past the time they expire at. |
 
 ## site
 
@@ -418,3 +419,44 @@ flowchart TD
 | --- | --- | --- | --- |
 | `email` | Email the link to an owner who waits for the answer, and is told if it is not sent. It is tried one time | 1 | [db/email_links.go:43](../data/db/email_links.go#L43) |
 | `email_quiet` | Email the link to an owner who is not told how it went, as a password to recover | 4 | [db/email_links.go:43](../data/db/email_links.go#L43) |
+
+## delete_expired_notices
+
+[utils/jobs/delete_expired_notices.yaml](../utils/jobs/delete_expired_notices.yaml), version 1. The job that deletes the notices past the time they expire at. A site stops showing a notice at that time, so the job only keeps the table to the notices in use. The schedule starts one each 10 minutes, as a workflow of the server, with no site.
+
+```mermaid
+flowchart TD
+    classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
+    classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
+    start((" ")) -->|"Each 10 minutes"| s_start
+    s_start["`start
+*sends run*`"]:::task
+    s_start --> s_deleting
+    s_deleting("deleting"):::wait
+    s_deleting -->|"The expired notices are deleted"| s_done
+    s_deleting -->|"The delete failed or after 5 minutes"| s_failed
+    s_done((("done"))):::wait
+    s_failed((("failed"))):::wait
+```
+
+### State changes
+
+| From | By | To | The Go that runs |
+| --- | --- | --- | --- |
+| `start` | Task `start`: started | `deleting` | [jobs/jobs.go:27](../utils/jobs/jobs.go#L27) |
+| `deleting` | `deleted`: The expired notices are deleted | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:21](../data/db/job_workflows.go#L21)) |
+| `deleting` | `not_deleted`: The delete failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:21](../data/db/job_workflows.go#L21)) |
+| `deleting` | After 5 minutes | `failed` | The runner, at the time |
+
+### Events
+
+| Event | What it is | Given by |
+| --- | --- | --- |
+| `deleted` | The delete ran, {"deleted": how many notices} | The runner, after it sends effect `run` ([db/job_workflows.go:21](../data/db/job_workflows.go#L21)) |
+| `not_deleted` | The control DB refused the delete, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:21](../data/db/job_workflows.go#L21)) |
+
+### Effects
+
+| Effect | What it does | Tries | Sender |
+| --- | --- | --- | --- |
+| `run` | Delete each notice past the time it expires at. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:21](../data/db/job_workflows.go#L21) |

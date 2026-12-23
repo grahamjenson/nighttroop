@@ -185,6 +185,27 @@
       }
     }
   },
+  "delete_expired_notices": {
+    "1": {
+      "states": [
+        "deleting",
+        "done",
+        "failed",
+        "start"
+      ],
+      "waits": [
+        "deleting deleted",
+        "deleting not_deleted"
+      ],
+      "timed": [
+        "deleting"
+      ],
+      "effects": [
+        "run"
+      ],
+      "context": {}
+    }
+  },
   "email_link": {
     "1": {
       "states": [

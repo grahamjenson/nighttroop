@@ -1,0 +1,29 @@
+// Package jobs has the workflows of the server's jobs. Each job's YAML gives its schedule (triggers: schedule:), so
+// the workflow runner (data/db) starts one workflow at each time of the schedule. A job's workflow sends one effect,
+// run, which does the work of the job, waits for how it went, and ends.
+package jobs
+
+import (
+	_ "embed"
+
+	"nighttroop.t1d.nz/utils/workflow"
+)
+
+//go:embed delete_expired_notices.yaml
+var deleteExpiredNotices []byte
+
+// Job is the context of a job's workflow, which keeps nothing: the runner starts each one with an empty context
+type Job struct{}
+
+// DeleteExpiredNoticesMachine is the workflow of the job that deletes the notices past the time they expire at
+func DeleteExpiredNoticesMachine() (*workflow.Machine[Job], error) { return load(deleteExpiredNotices) }
+
+// load is a job's workflow with the task that each job starts by
+func load(yml []byte) (*workflow.Machine[Job], error) {
+	return workflow.Load(yml, workflow.Funcs[Job]{Tasks: map[string]workflow.Task[Job]{"start": start}})
+}
+
+// start sends the job's run
+func start(*Job, workflow.Input) (workflow.Result, error) {
+	return workflow.Result{Outcome: "started", Sends: []workflow.Send{{Effect: "run"}}}, nil
+}

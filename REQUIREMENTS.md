@@ -853,7 +853,8 @@ change them.
     or a 21st notice.
 - An admin deletes a notice, after a confirmation. Its channels stop showing it. A notice that is not there is 404.
 - A read-only admin sees the list, with no form and no Delete.
-- A job deletes the notices that are past the time they expire at, each 10 minutes.
+- A job deletes the notices that are past the time they expire at, each 10 minutes. The job is a workflow
+  (`delete_expired_notices`) that its schedule starts.
 - The control site shows each notice of **Control site** that is not expired, in its status banner, whatever its
   sites.
 - `GET /api/v1/notices`, on a site's Nightscout host, gives the notices of **Apps** for that site or for every site
