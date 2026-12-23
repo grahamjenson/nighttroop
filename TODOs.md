@@ -249,8 +249,6 @@
     1. P5: Run a move's listeners, such as its log events (`db.logSiteMoves`), from the state machine when the move's
        effect writes the row, if code other than the site workflow moves sites. Now only the workflow moves them
 1. Tests:
-    1. P4: A browser test cannot check a text with a time of day in it that is not now, as the end of an alarm's
-       snooze 30 minutes on: `{{ now }}` takes no minutes to add, so a test checks only the words before the time
     1. P3: The push tests of `background/check_alarms` (`push_test.go`, `push_retry_test.go`,
        `push_no_phone_test.go`) fail on a busy machine: a push that Apple was sent is not yet in the alarm's
        transitions, or a repeat is recorded two times. 8 copies of the package's tests at one time failed 30 of about

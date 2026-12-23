@@ -14,6 +14,18 @@ import (
 	"github.com/pquerna/otp/totp"
 )
 
+// formatIn is a time in a timezone, with each of the minutes added, in a layout
+func formatIn(at time.Time, zone string, layout string, minutes []int) (string, error) {
+	location, err := time.LoadLocation(zone)
+	if err != nil {
+		return "", err
+	}
+	for _, add := range minutes {
+		at = at.Add(time.Duration(add) * time.Minute)
+	}
+	return at.In(location).Format(layout), nil
+}
+
 // Render fills in a step's {{ }} values from the context, with helpers like site, token, dig and server_url
 func Render(input string, ctx map[string]any) (string, error) {
 	tmpl, err := template.New("req").
@@ -75,25 +87,19 @@ func Render(input string, ctx map[string]any) (string, error) {
 				}
 				return value, nil
 			},
-			// now is the time in a timezone, e.g. {{ now "Pacific/Auckland" "2006-01-02 15:" }}
-			"now": func(zone string, layout string) (string, error) {
-				location, err := time.LoadLocation(zone)
-				if err != nil {
-					return "", err
-				}
-				return time.Now().In(location).Format(layout), nil
+			// now is the time in a timezone, e.g. {{ now "Pacific/Auckland" "2006-01-02 15:" }}, or that time with
+			// minutes added, e.g. {{ now "Pacific/Auckland" "3:04 PM" 30 }} for the end of a snooze of 30 minutes
+			"now": func(zone string, layout string, minutes ...int) (string, error) {
+				return formatIn(time.Now(), zone, layout, minutes)
 			},
 			// started is the time the scenario first asked for it, in a timezone, so every step writes the same minute: one
 			// step enters it and those after check it, though an hour ends between them, as now would then differ
-			"started": func(zone string, layout string) (string, error) {
-				location, err := time.LoadLocation(zone)
-				if err != nil {
-					return "", err
-				}
+			// It takes minutes to add too, as now does.
+			"started": func(zone string, layout string, minutes ...int) (string, error) {
 				if _, ok := ctx["started"]; !ok {
 					ctx["started"] = time.Now()
 				}
-				return ctx["started"].(time.Time).In(location).Format(layout), nil
+				return formatIn(ctx["started"].(time.Time), zone, layout, minutes)
 			},
 			// repeat is s count times, e.g. for a value longer than a field keeps
 			"repeat": func(s string, count int) string { return strings.Repeat(s, count) },
