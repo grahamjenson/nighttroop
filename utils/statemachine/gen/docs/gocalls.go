@@ -22,10 +22,11 @@ type goFile struct {
 	src       []byte
 }
 
-// wrapper is a method that asks a machine for the move that its argument at arg names, as controlmodels.Site.Can does
+// wrapper is a method that asks a machine for the move or the trait (kind) that its argument at arg names, as
+// controlmodels.Site.Can does
 type wrapper struct {
-	pkg, name, machine string
-	arg, args          int
+	pkg, name, machine, kind string
+	arg, args                int
 }
 
 var embedRe = regexp.MustCompile(`^//go:embed\s+(\S+_states\.yaml)`)
@@ -71,12 +72,19 @@ func goCalls(machines []machine, paths []string) map[string][]string {
 			})
 		}
 	}
-	// asked is the YAML of the machine that a call asks for a move, and the call's argument that names the move
-	asked := func(f goFile, call *ast.CallExpr) (string, ast.Expr) {
-		if sel, ok := call.Fun.(*ast.SelectorExpr); ok && len(call.Args) == 2 && (sel.Sel.Name == "Can" || sel.Sel.Name == "Move") {
-			return vars[resolve(f, sel.X)], call.Args[1]
+	// asked is the YAML of the machine that a call asks for a move (Can, Move) or a trait (Has, With), which of the two it
+	// asks for, and the call's argument that names it
+	asked := func(f goFile, call *ast.CallExpr) (string, string, ast.Expr) {
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		switch n := len(call.Args); {
+		case ok && n == 2 && (sel.Sel.Name == "Can" || sel.Sel.Name == "Move"):
+			return vars[resolve(f, sel.X)], "move", call.Args[1]
+		case ok && n == 2 && sel.Sel.Name == "Has":
+			return vars[resolve(f, sel.X)], "trait", call.Args[1]
+		case ok && n == 1 && sel.Sel.Name == "With":
+			return vars[resolve(f, sel.X)], "trait", call.Args[0]
 		}
-		return "", nil
+		return "", "", nil
 	}
 	var wrappers []wrapper
 	for _, f := range files {
@@ -90,8 +98,8 @@ func goCalls(machines []machine, paths []string) map[string][]string {
 				}
 				ast.Inspect(fn.Body, func(n ast.Node) bool {
 					if call, ok := n.(*ast.CallExpr); ok {
-						if yml, arg := asked(f, call); yml != "" && slices.Contains(params, name(arg)) {
-							wrappers = append(wrappers, wrapper{f.pkg, fn.Name.Name, yml, slices.Index(params, name(arg)), len(params)})
+						if yml, kind, arg := asked(f, call); yml != "" && slices.Contains(params, name(arg)) {
+							wrappers = append(wrappers, wrapper{f.pkg, fn.Name.Name, yml, kind, slices.Index(params, name(arg)), len(params)})
 						}
 					}
 					return true
@@ -106,21 +114,21 @@ func goCalls(machines []machine, paths []string) map[string][]string {
 			if !ok {
 				return true
 			}
-			yml, arg := asked(f, call)
+			yml, kind, arg := asked(f, call)
 			for _, w := range wrappers {
 				if sel, ok := call.Fun.(*ast.SelectorExpr); ok && yml == "" && sel.Sel.Name == w.name && len(call.Args) == w.args &&
 					(f.pkg == w.pkg || slices.ContainsFunc(f.file.Imports, func(i *ast.ImportSpec) bool { return strings.Trim(i.Path.Value, `"`) == w.pkg })) {
-					yml, arg = w.machine, call.Args[w.arg]
+					yml, kind, arg = w.machine, w.kind, call.Args[w.arg]
 				}
 			}
 			lit, ok := arg.(*ast.BasicLit)
 			if yml == "" || !ok || lit.Kind != token.STRING {
 				return true
 			}
-			move, _ := strconv.Unquote(lit.Value)
+			asks, _ := strconv.Unquote(lit.Value)
 			line := fset.Position(call.Pos()).Line
-			if i := slices.IndexFunc(machines, func(s machine) bool { return s.yaml == yml }); i < 0 || machines[i].m.Moves[move].To == "" {
-				log.Fatalf("%s:%d asks %s for the move %q, which it does not have", f.path, line, yml, move)
+			if i := slices.IndexFunc(machines, func(s machine) bool { return s.yaml == yml }); i < 0 || !machines[i].has(kind, asks) {
+				log.Fatalf("%s:%d asks %s for the %s %q, which it does not have", f.path, line, yml, kind, asks)
 			}
 			file, lines := f.path, []int{line}
 			if templ, ok := strings.CutSuffix(f.path, "_templ.go"); ok { // the call as its .templ has it, not the generated Go
@@ -128,8 +136,8 @@ func goCalls(machines []machine, paths []string) map[string][]string {
 			}
 			for _, l := range lines {
 				link := fmt.Sprintf("[%s/%s:%d](../%s#L%d)", path.Base(path.Dir(file)), path.Base(file), l, file, l)
-				if !slices.Contains(found[yml+" "+move], link) {
-					found[yml+" "+move] = append(found[yml+" "+move], link)
+				if !slices.Contains(found[yml+" "+kind+" "+asks], link) {
+					found[yml+" "+kind+" "+asks] = append(found[yml+" "+kind+" "+asks], link)
 				}
 			}
 			return true
@@ -177,4 +185,13 @@ func templLines(rel, call string) []int {
 		log.Fatalf("%s has no %s, which its generated Go has", rel, call)
 	}
 	return lines
+}
+
+// has is whether the machine has the move or the trait (kind) of the name
+func (s machine) has(kind, name string) bool {
+	if kind == "trait" {
+		_, ok := s.m.Traits[name]
+		return ok
+	}
+	return s.m.Moves[name].To != ""
 }

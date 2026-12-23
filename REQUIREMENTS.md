@@ -4103,6 +4103,10 @@ device statuses harder:
 
 ### Roles
 
+- One file, `utils/can/can.yml`, has each rule on what a role can do. The server reads it at its start, and asks it
+  for each permission. [docs/permissions.md](docs/permissions.md) shows each rule as a table of the roles.
+- The server does not start with a file that names a role that it does not have.
+
 | Role | Signs in to the site | Nightscout API | Changes data | Manages identities and connectors |
 | --- | --- | --- | --- | --- |
 | Admin | Password and TOTP | No | Yes | Yes |

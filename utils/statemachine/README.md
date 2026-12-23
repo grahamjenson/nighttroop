@@ -15,6 +15,8 @@ its moves. `go generate` writes it from the YAML.
   passes its argument to one, as `controlmodels.Site.Can`. It fails on a call that names a move the machine does not
   have. A move with no link is one that Go makes without asking for it by name, as `alarms.Step` asks by `Change`.
   A call in the Go that templ generates links to the same call in its `.templ` file.
+- In the same way, the table of traits links each call that asks for a trait by its name: `Has` or `With`. It fails on
+  a call that names a trait the machine does not have. At run time, `Has` panics on such a trait.
 
 - Use it to ask:
   - `Can(state, move)`: is the move allowed from the state? If not, the error is a `*MoveError` that wraps
