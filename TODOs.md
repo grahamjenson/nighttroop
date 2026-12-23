@@ -224,9 +224,6 @@
        time, about 2000 records a day, 190,000 of 90 days. Its effects have no limit of their own either: an urgent alarm
        that does not clear keeps 288 a day (`push`), 25,920 of 90 days, about 8 MB. Hold a clear for some
        minutes (see Alarms), and keep only the newest effects of a workflow that the pages read
-    1. P4: A wait that ends in a task that returns an error or panics fails at each run, with an error log each 5
-       seconds, as there is no event to delete. Its workflow stops no other. Only a step that the DB limits refuse
-       ends its workflow. A deploy can correct a task, so try such a step less often, not each run
     1. P4: A workflow whose wait ended, and whose step by the time fails or is refused, reads each of its events
        after the time, so each event is deleted with that error before the workflow ends or the step passes
     1. P5: A workflow that the DB limits ended (a record with `refused`) is only in the log. Show it to a control

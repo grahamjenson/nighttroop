@@ -201,7 +201,9 @@ The file keeps the things that you add and then remove before a merge. Remove th
   - Its events that are not read are deleted. Its effects that are not sent are sent.
   - The step returns `ErrWorkflowStepRefused` one time. The next event of the thing starts a new workflow.
   - If the DB is busy or the request ends, the workflow does not end. The next run does the step again.
-- If a task of a wait that ended returns an error or panics, the workflow does not end. The step fails at each run.
+- If a task of a wait that ended returns an error or panics, the workflow does not end. The runner (`data/db`) tries
+  the step again after 10 seconds, then after 20 seconds, to 4 minutes at most, until the step passes. A server that
+  starts tries it at once.
 - A workflow in an end state ends. The step that ends it deletes its events that are not read. The next event of the
   thing starts a new workflow.
 - The DB deletes a workflow that ended, with its records, 90 days later.
