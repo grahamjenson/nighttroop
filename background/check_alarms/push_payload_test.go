@@ -120,6 +120,9 @@ func TestWhatAnAlarmPushTellsThePhone(t *testing.T) {
 		android["tag"] = collapseID
 		require.Equal(t, android, message["android"].(map[string]any)["notification"])
 		require.Equal(t, collapseID, message["android"].(map[string]any)["collapse_key"])
+		// Android in Doze delays no alarm, which is of high priority, but a clear can wait
+		priority := map[bool]any{true: "HIGH", false: nil}[level != "passive"]
+		require.Equal(t, priority, message["android"].(map[string]any)["priority"])
 	}
 
 	r.reading(50)

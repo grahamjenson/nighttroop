@@ -2320,6 +2320,8 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
       not a fast rise or a fast drop.
     - A glucose reading or a device status with a time more than 15 minutes after now is not in the series. Thus a
       stored reading with a future date does not hide a low, and does not stop the no data alarm.
+      - The summary's current glucose, and Nightscout `pebble` and `properties` (`bgnow`, `delta`, `direction`),
+        also leave out such a reading.
     - The device statuses of the series are those in its time. A device with none in its time has its newest
       status of the 24 hours before the series, at the start of the series.
     - The series looks for the status before it of at most 100 devices, the first by name. It reads one status of
@@ -2580,6 +2582,7 @@ registrations".
   critical alert sounds in silent mode and in a Focus.
 - The `started` and `repeated` pushes of the other alarms are time-sensitive alerts. iOS shows a time-sensitive alert
   in a Focus. APNs gets `interruption-level` `time-sensitive` and the sound `default`.
+  - FCM gets `android.priority` `HIGH`, as for a critical alert. Thus Android in Doze does not delay the push.
 - A `cleared` push makes no sound. The push is sent although the alarm is snoozed, because it replaces the alarm on
   the screen.
   - APNs gets `interruption-level` `passive` and no `sound`.
@@ -3366,6 +3369,7 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
 | `eventType` `<none>` with no insulin and no carbs                        | Note                                    |
 | AAPS `eventType` `SettingsExport` (settings exported)                    | Note                                    |
 | `eventType` `Carbs`                                                      | Carb correction                         |
+| `eventType` `Temporary Target Cancel` (careportal)                       | Temporary target of its duration        |
 | `glucoseType` with the reading after a colon (e.g. `Finger: 6.7 mmol/L`) | Finger prick                            |
 | AAPS and iAPS `glucoseType` `Manual` (a finger prick typed in)           | Finger prick, returned as `Manual`      |
 | Another `glucoseType` (e.g. `Lab`)                                       | Kept as sent, at most 32 characters     |

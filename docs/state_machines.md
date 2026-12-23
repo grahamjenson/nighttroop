@@ -2,7 +2,7 @@
 
 # State machines
 
-Each state machine of the server ([README](../utils/statemachine/README.md)): the states a thing can be in, and the moves between them. A box is a state, with its traits in brackets. A new thing starts in the state that the line from the dot goes to. A line is a move, from a state it is allowed from. A state that no move leaves ends. A move made by a state of a workflow links to the workflow ([workflows.md](workflows.md)), and a move that Go asks the machine for by its name links to the call.
+Each state machine of the server ([README](../utils/statemachine/README.md)): the states a thing can be in, and the moves between them. A box is a state, with its traits in brackets. A new thing starts in the state that the line from the dot goes to. A line is a move, from a state it is allowed from. A state that no move leaves ends. A move made by a state of a workflow links to the workflow ([workflows.md](workflows.md)), and a move or a trait that Go asks the machine for by its name links to the call.
 
 | State machine | YAML | What it is |
 | --- | --- | --- |
@@ -44,10 +44,10 @@ stateDiagram-v2
 
 ### Traits
 
-| Trait | What it is | States |
-| --- | --- | --- |
-| `active` | The alarm's rule is true, so a clear pushes if the alarm pushed since it became active | `alerting`, `quiet`, `snoozed` |
-| `heard` | The identity hears the alarm, and it pushes when it starts and when it repeats | `alerting` |
+| Trait | What it is | States | Asked by |
+| --- | --- | --- | --- |
+| `active` | The alarm's rule is true, so a clear pushes if the alarm pushed since it became active | `alerting`, `quiet`, `snoozed` | [alarms/machine.go:114](../utils/alarms/machine.go#L114) |
+| `heard` | The identity hears the alarm, and it pushes when it starts and when it repeats | `alerting` | [alarms/machine.go:118](../utils/alarms/machine.go#L118) |
 
 ### States
 
@@ -84,9 +84,9 @@ stateDiagram-v2
 
 ### Traits
 
-| Trait | What it is | States |
-| --- | --- | --- |
-| `stops_alarm` | The alarm does not alert, but is snoozed, while its rule is true | `snoozed` |
+| Trait | What it is | States | Asked by |
+| --- | --- | --- | --- |
+| `stops_alarm` | The alarm does not alert, but is snoozed, while its rule is true | `snoozed` | [alarms/machine.go:122](../utils/alarms/machine.go#L122) |
 
 ### States
 
@@ -133,10 +133,10 @@ stateDiagram-v2
 
 ### Traits
 
-| Trait | What it is | States |
-| --- | --- | --- |
-| `stops_when_a_sync_fails` | A failed sync turns the connector off, as no sync worked with its details yet | `new` |
-| `syncs` | The connector syncs from its source, by its sync workflow, and can backfill | `new`, `synced` |
+| Trait | What it is | States | Asked by |
+| --- | --- | --- | --- |
+| `stops_when_a_sync_fails` | A failed sync turns the connector off, as no sync worked with its details yet | `new` | [syncing/syncing.go:165](../utils/syncing/syncing.go#L165) |
+| `syncs` | The connector syncs from its source, by its sync workflow, and can backfill | `new`, `synced` | [sitecollections/connector_backfill.go:36](../server/siteapi/sitecollections/connector_backfill.go#L36) |
 
 ### States
 
@@ -178,9 +178,9 @@ stateDiagram-v2
 
 ### Traits
 
-| Trait | What it is | States |
-| --- | --- | --- |
-| `verified` | The owner proved that the email is theirs, so it is sent emails about its site, and a password to recover | `verified` |
+| Trait | What it is | States | Asked by |
+| --- | --- | --- | --- |
+| `verified` | The owner proved that the email is theirs, so it is sent emails about its site, and a password to recover | `verified` | [emaillink/email_states.go:30](../utils/emaillink/email_states.go#L30) |
 
 ### States
 
@@ -216,9 +216,9 @@ stateDiagram-v2
 
 ### Traits
 
-| Trait | What it is | States |
-| --- | --- | --- |
-| `encrypts` | The generation encrypts each new secret and file, and signs each new token | `primary` |
+| Trait | What it is | States | Asked by |
+| --- | --- | --- | --- |
+| `encrypts` | The generation encrypts each new secret and file, and signs each new token | `primary` | [controlapi/keys.go:38](../server/controlapi/keys.go#L38) |
 
 ### States
 
@@ -259,10 +259,10 @@ stateDiagram-v2
 
 ### Traits
 
-| Trait | What it is | States |
-| --- | --- | --- |
-| `db_here` | The site's DB is on this server, so it can be packaged, measured and archived | `disabled`, `live` |
-| `served` | The site's pages and APIs answer | `live` |
+| Trait | What it is | States | Asked by |
+| --- | --- | --- | --- |
+| `db_here` | The site's DB is on this server, so it can be packaged, measured and archived | `disabled`, `live` | [controlmodels/sites.go:58](../models/controlmodels/sites.go#L58) |
+| `served` | The site's pages and APIs answer | `live` | [controlmodels/sites.go:55](../models/controlmodels/sites.go#L55) |
 
 ### States
 
@@ -382,9 +382,9 @@ stateDiagram-v2
 
 ### Traits
 
-| Trait | What it is | States |
-| --- | --- | --- |
-| `unavailable` | The site's requests are refused for now, and the jobs leave the site out, until a move opens its DB | `cannot_open`, `migration_failed`, `missing`, `schema_differs` |
+| Trait | What it is | States | Asked by |
+| --- | --- | --- | --- |
+| `unavailable` | The site's requests are refused for now, and the jobs leave the site out, until a move opens its DB | `cannot_open`, `migration_failed`, `missing`, `schema_differs` | [db/site_unavailable.go:67](../data/db/site_unavailable.go#L67), [db/site_unavailable.go:96](../data/db/site_unavailable.go#L96), [db/site_unavailable.go:132](../data/db/site_unavailable.go#L132) |
 
 ### States
 
@@ -455,13 +455,13 @@ stateDiagram-v2
 
 ### Traits
 
-| Trait | What it is | States |
-| --- | --- | --- |
-| `near_limit` | The site's pages say that it is near its storage limit | `near` |
-| `over_limit` | The site's pages and the control site say that it is over its storage limit | `full`, `limited`, `over`, `thinned` |
-| `thinned` | The site job clears the detail of its device statuses that are over a day old | `full`, `limited`, `thinned` |
-| `writes_limited` | Its writes have a lower limit, as a DB this far over its limit is likely made large on purpose | `full`, `limited` |
-| `writes_refused` | Each write that adds data is refused, so the site cannot fill the disk | `full` |
+| Trait | What it is | States | Asked by |
+| --- | --- | --- | --- |
+| `near_limit` | The site's pages say that it is near its storage limit | `near` | [banner/banner.go:203](../server/components/banner/banner.go#L203) |
+| `over_limit` | The site's pages and the control site say that it is over its storage limit | `full`, `limited`, `over`, `thinned` | [controlmodels/sites.go:62](../models/controlmodels/sites.go#L62), [banner/banner.go:200](../server/components/banner/banner.go#L200) |
+| `thinned` | The site job clears the detail of its device statuses that are over a day old | `full`, `limited`, `thinned` | [db/site_job.go:103](../data/db/site_job.go#L103) |
+| `writes_limited` | Its writes have a lower limit, as a DB this far over its limit is likely made large on purpose | `full`, `limited` | [controldb/site_abuse.go:20](../data/sql/controldb/site_abuse.go#L20) |
+| `writes_refused` | Each write that adds data is refused, so the site cannot fill the disk | `full` | [controldb/site_abuse.go:26](../data/sql/controldb/site_abuse.go#L26) |
 
 ### States
 

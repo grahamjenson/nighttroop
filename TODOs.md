@@ -125,8 +125,8 @@
        background are a notification at best each 15 minutes
 1. P2: A temp target, carbs or insulin added on a data page is not a Nightscout treatment until it is in an event
        group, so AAPS does not get it (`tests/api/nightscout/aaps/go_live_34.http`)
-1. P3: The Nightscout API refuses the `eventType` `Mbg`, `Temporary Target Cancel`, `Temp Basal Start` and
-       `Temp Basal End` (400), which AAPS reads and Nightscout keeps
+1. P3: The Nightscout API refuses the `eventType` `Mbg`, `Temp Basal Start` and `Temp Basal End` (400), which AAPS
+       reads and Nightscout keeps
 
 ## Build these things
 
@@ -175,10 +175,9 @@
        clears an alarm for a low of the last 12 minutes that is over: the check cannot know that a newer reading
        comes. The item below (hold the "cleared" push) would make it one alarm; or check which uploaders send a
        backlog this way, and ask them for one batch
-    1. P3: A stored reading dated more than 15 minutes after now is not in an alarm's series, but it is still the
-       newest reading to the summary's current glucose and to Nightscout's `pebble` and `properties`
-       (`AlarmGlucoseReadings`), and Nightscout `entries` still gives it to followers. Leave it out there too, or
-       soft delete such rows
+    1. P4: A stored reading dated more than 15 minutes after now is not in an alarm's series, the summary's current
+       glucose, or Nightscout's `pebble` and `properties`, but Nightscout `entries` still gives it to followers as the
+       newest. Leave it out there too, or soft delete such rows
     1. P4: A reading dated up to 15 minutes after now is the current reading to the alarms until its time, so a wrong
        one can hide a low for up to 15 minutes
     1. P4: A check holds the alarms while a backlog of old readings arrives (`Checker.held`) from arrival times kept
@@ -264,7 +263,6 @@
        alarm pushes do not sound in silent mode
     1. P2: Check the alarm pushes on a real iPhone and a real Android phone: a critical and a time-sensitive alarm in
        a Focus, the `alarms_critical` and `alarms` channels, a silent "cleared", and an iPhone registered through FCM
-    1. P3: An alarm that is not critical has FCM's normal `android.priority`, so Android can delay it in Doze
     1. P3: The test push is not critical, so it does not show that a critical alarm sounds in silent mode
     1. P3: Alarm pushes in the identity's language (`settings.Language`)
     1. P4: A device added for a mg/dL client (`consts.MGDLClients`) gets its alarm pushes in the site's units. A carer

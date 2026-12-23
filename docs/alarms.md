@@ -136,8 +136,8 @@ What a phone shows and when it sounds:
 
   | Push | APNs `aps` | FCM `android.notification` |
   |---|---|---|
-  | `started`, `repeated` of a critical alarm | `interruption-level` `critical`, the critical sound | `channel_id` `alarms_critical`, `default_sound`, `PRIORITY_MAX` |
-  | `started`, `repeated` of the other alarms | `interruption-level` `time-sensitive`, `sound` `default` | `channel_id` `alarms` |
+  | `started`, `repeated` of a critical alarm | `interruption-level` `critical`, the critical sound | `channel_id` `alarms_critical`, `default_sound`, `PRIORITY_MAX`, and `android.priority` `HIGH` |
+  | `started`, `repeated` of the other alarms | `interruption-level` `time-sensitive`, `sound` `default` | `channel_id` `alarms`, and `android.priority` `HIGH` |
   | `cleared` | `interruption-level` `passive`, no `sound` | `channel_id` `alarms`, `PRIORITY_LOW` |
   | Test push | `sound` `default` | `channel_id` `alarms` |
 

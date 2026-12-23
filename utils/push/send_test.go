@@ -265,10 +265,11 @@ func TestSendFCM(t *testing.T) {
 	require.InDelta(t, time.Now().Add(7*time.Minute).Unix(), expires, 5)
 	require.Equal(t, map[string]any{"apns-collapse-id": "abc123", "apns-priority": "10", "apns-expiration": headers["apns-expiration"]}, headers)
 
-	// An alarm that is not critical is in the alarms channel, and shows in an iPhone's Focus
+	// An alarm that is not critical is in the alarms channel, and shows in an iPhone's Focus. It is of high priority
+	// too, so Android in Doze does not delay it.
 	alarm.Critical = false
 	require.NoError(t, sendTo(t, q, sec, registration, alarm))
-	require.Equal(t, map[string]any{"collapse_key": "abc123", "ttl": "420s", "notification": map[string]any{"tag": "abc123",
+	require.Equal(t, map[string]any{"collapse_key": "abc123", "priority": "HIGH", "ttl": "420s", "notification": map[string]any{"tag": "abc123",
 		"channel_id": "alarms"}}, message["android"])
 	require.Equal(t, map[string]any{"alert": map[string]any{"title": "Urgent low", "body": "Low"}, "sound": "default",
 		"interruption-level": "time-sensitive", "category": "NIGHTTROOP_ALARM"}, message["apns"].(map[string]any)["payload"].(map[string]any)["aps"])

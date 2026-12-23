@@ -36,9 +36,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.activityTotalsStmt, err = db.PrepareContext(ctx, activityTotals); err != nil {
 		return nil, fmt.Errorf("error preparing query ActivityTotals: %w", err)
 	}
-	if q.alarmGlucoseReadingsStmt, err = db.PrepareContext(ctx, alarmGlucoseReadings); err != nil {
-		return nil, fmt.Errorf("error preparing query AlarmGlucoseReadings: %w", err)
-	}
 	if q.allActivitiesStmt, err = db.PrepareContext(ctx, allActivities); err != nil {
 		return nil, fmt.Errorf("error preparing query AllActivities: %w", err)
 	}
@@ -653,11 +650,6 @@ func (q *Queries) Close() error {
 	if q.activityTotalsStmt != nil {
 		if cerr := q.activityTotalsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing activityTotalsStmt: %w", cerr)
-		}
-	}
-	if q.alarmGlucoseReadingsStmt != nil {
-		if cerr := q.alarmGlucoseReadingsStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing alarmGlucoseReadingsStmt: %w", cerr)
 		}
 	}
 	if q.allActivitiesStmt != nil {
@@ -1688,7 +1680,6 @@ type Queries struct {
 	activityHistoryIDsStmt                      *sql.Stmt
 	activitySortedIDsStmt                       *sql.Stmt
 	activityTotalsStmt                          *sql.Stmt
-	alarmGlucoseReadingsStmt                    *sql.Stmt
 	allActivitiesStmt                           *sql.Stmt
 	allDeviceReportsStmt                        *sql.Stmt
 	allEventGroupsStmt                          *sql.Stmt
@@ -1896,7 +1887,6 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		activityHistoryIDsStmt:                      q.activityHistoryIDsStmt,
 		activitySortedIDsStmt:                       q.activitySortedIDsStmt,
 		activityTotalsStmt:                          q.activityTotalsStmt,
-		alarmGlucoseReadingsStmt:                    q.alarmGlucoseReadingsStmt,
 		allActivitiesStmt:                           q.allActivitiesStmt,
 		allDeviceReportsStmt:                        q.allDeviceReportsStmt,
 		allEventGroupsStmt:                          q.allEventGroupsStmt,
