@@ -74,6 +74,7 @@ func TestAbuseLevelsAreTheStatesOfTheMachine(t *testing.T) {
 			require.Equal(t, from == to, err != nil, "%s to %s: %v", from, to, err)
 		}
 	}
+	require.Equal(t, controldb.AbuseStates.Start, string(controldb.AbuseLevelOf(0)), "a new site has no score")
 	for _, score := range []float64{0, 0.2, 0.4, 0.6, 0.8, 1} {
 		require.Contains(t, levels, controldb.AbuseLevelOf(score), "score %v", score)
 	}

@@ -50,6 +50,7 @@ its moves. `go generate` writes it from the YAML.
 ```yaml
 name: door
 description: A door
+start: shut
 traits:
   passable: People can go through
 states:
@@ -67,9 +68,11 @@ moves:
     to: open
 ```
 
+- `start` is the state that a new thing is in. Go that makes a thing with no state gives it `Start`.
 - A move has the states it is allowed from (`from`), and the state it goes to (`to`).
 - A trait is declared in `traits`, with what it is. A state has only declared traits, and each declared trait is on a
   state. `Has` panics on a trait that is not declared, as a misspelled trait would else be false for each state.
   `With(trait)` gives the states that have it.
-- `Load` refuses a machine with no name, states or moves, a move that names a state the machine does not have, a
-  move from no state, a state that no move is from or to, and a trait that is not declared or that no state has.
+- `Load` refuses a machine with no name, start, states or moves, a move that names a state the machine does not have, a
+  move from no state, a state that no move is from or to, a state that the moves do not reach from the start, and a
+  trait that is not declared or that no state has.

@@ -121,21 +121,21 @@ func (s State) Heard() bool { return Alarms.Has(string(s), "heard") }
 // trait says. One the code does not know does not.
 func (s SnoozeState) StopsAlarm() bool { return Snoozes.Has(string(s), "stops_alarm") }
 
-// alarm is the alarm machine of a type. One with no state, or one the code does not know, is inactive, so a check
-// moves it on from there, and is not stopped by it. It keeps when it last notified.
+// alarm is the alarm machine of a type. One with no state, or one the code does not know, is in its start, inactive,
+// so a check moves it on from there, and is not stopped by it. It keeps when it last notified.
 func (m Machines) alarm(t Type) AlarmMachine {
 	machine := m.Alarms[t]
 	if !machine.State.Known() {
-		machine = AlarmMachine{State: Inactive, NotifiedAt: machine.NotifiedAt}
+		machine = AlarmMachine{State: State(Alarms.Start), NotifiedAt: machine.NotifiedAt}
 	}
 	return machine
 }
 
-// snooze is the snooze machine of a type. One with no state, or one the code does not know, is awake.
+// snooze is the snooze machine of a type. One with no state, or one the code does not know, is in its start, awake.
 func (m Machines) snooze(t Type) SnoozeMachine {
 	machine := m.Snoozes[t]
 	if _, known := Snoozes.States[string(machine.State)]; !known {
-		machine = SnoozeMachine{State: Awake}
+		machine = SnoozeMachine{State: SnoozeState(Snoozes.Start)}
 	}
 	return machine
 }

@@ -3,6 +3,7 @@ description: >
   The states of one alarm of one identity, and the moves between them. All alarm types (alarms.Types) use this machine.
   A check moves each alarm by its rule (alarms.Step), in the alarming workflow, and a move to alerting pushes. An
   alarm with a true rule is in the first state that applies: quiet, snoozed, alerting (docs/alarms.md).
+start: inactive
 traits:
   active: The alarm's rule is true, so a clear pushes if the alarm pushed since it became active
   heard: The identity hears the alarm, and it pushes when it starts and when it repeats

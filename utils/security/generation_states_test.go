@@ -16,6 +16,7 @@ func TestAGenerationsState(t *testing.T) {
 	assert.Equal(t, "disabled", record.StateOf("2026A", "2027A"))
 	assert.Equal(t, "primary", record.StateOf("2027A", "2027A"))
 	assert.Equal(t, "standby", record.StateOf("2028A", "2027A"))
+	assert.Equal(t, security.GenerationStates.Start, record.StateOf("2028A", "2027A"), "a new generation waits to be promoted")
 	assert.Equal(t, "standby", record.StateOf(security.FirstGeneration, "2027A"))
 
 	states := security.GenerationStates

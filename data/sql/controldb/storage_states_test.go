@@ -36,6 +36,7 @@ func TestStorageStateIsFromTheSizeAndTheLimit(t *testing.T) {
 		}
 	}
 	assert.Equal(t, "within", controldb.StorageState(nil, limit), "a size that is not known")
+	assert.Equal(t, controldb.StorageStates.Start, controldb.StorageState(nil, limit), "a new site is not measured yet")
 	assert.Equal(t, "thinned", controldb.StorageStateOf(1500.5, limit), "a size that is not a whole number of KB")
 }
 

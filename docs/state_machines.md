@@ -2,7 +2,7 @@
 
 # State machines
 
-Each state machine of the server ([README](../utils/statemachine/README.md)): the states a thing can be in, and the moves between them. A box is a state, with its traits in brackets. A line is a move, from a state it is allowed from. A state that no move leaves ends. A move made by a state of a workflow links to the workflow ([workflows.md](workflows.md)), and a move or a trait that Go asks the machine for by its name links to the call.
+Each state machine of the server ([README](../utils/statemachine/README.md)): the states a thing can be in, and the moves between them. A box is a state, with its traits in brackets. A new thing starts in the state that the line from the dot goes to. A line is a move, from a state it is allowed from. A state that no move leaves ends. A move made by a state of a workflow links to the workflow ([workflows.md](workflows.md)), and a move or a trait that Go asks the machine for by its name links to the call.
 
 | State machine | YAML | What it is |
 | --- | --- | --- |
@@ -26,6 +26,7 @@ stateDiagram-v2
     inactive
     state "quiet (active)" as quiet
     state "snoozed (active)" as snoozed
+    [*] --> inactive
     inactive --> alerting: alert
     quiet --> alerting: alert
     snoozed --> alerting: alert
@@ -75,6 +76,7 @@ stateDiagram-v2
 stateDiagram-v2
     awake
     state "snoozed (stops_alarm)" as snoozed
+    [*] --> awake
     awake --> snoozed: snooze
     snoozed --> snoozed: snooze
     snoozed --> awake: wake
@@ -111,6 +113,7 @@ stateDiagram-v2
     removed
     stopped
     state "synced (syncs)" as synced
+    [*] --> removed
     new --> removed: remove
     off --> removed: remove
     stopped --> removed: remove
@@ -164,6 +167,7 @@ stateDiagram-v2
     none
     unverified
     state "verified (verified)" as verified
+    [*] --> none
     none --> unverified: give
     unverified --> unverified: give
     verified --> unverified: give
@@ -203,6 +207,7 @@ stateDiagram-v2
     disabled
     state "primary (encrypts)" as primary
     standby
+    [*] --> standby
     primary --> standby: demote
     standby --> disabled: disable
     standby --> primary: promote
@@ -241,6 +246,7 @@ stateDiagram-v2
     deleted
     state "disabled (db_here)" as disabled
     state "live (served, db_here)" as live
+    [*] --> live
     disabled --> archived: archive
     live --> archived: close
     disabled --> deleted: delete
@@ -289,6 +295,7 @@ stateDiagram-v2
     fair
     good
     over_use
+    [*] --> good
     blocked --> abusive: abuse
     fair --> abusive: abuse
     good --> abusive: abuse
@@ -342,6 +349,7 @@ stateDiagram-v2
     state "missing (unavailable)" as missing
     open
     state "schema_differs (unavailable)" as schema_differs
+    [*] --> open
     cannot_open --> schema_differs: differ
     migration_failed --> schema_differs: differ
     missing --> schema_differs: differ
@@ -412,6 +420,7 @@ stateDiagram-v2
     state "over (over_limit)" as over
     state "thinned (over_limit, thinned)" as thinned
     within
+    [*] --> within
     full --> over: exceed
     limited --> over: exceed
     near --> over: exceed

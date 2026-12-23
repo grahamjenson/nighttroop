@@ -17,6 +17,7 @@ import (
 func TestAConnectorsState(t *testing.T) {
 	details, at := new("enc"), new(int64(1))
 	assert.Equal(t, "removed", syncing.ConnectorState(nil, false, nil, false))
+	assert.Equal(t, syncing.Connectors.Start, syncing.ConnectorState(nil, false, nil, false), "a site starts with no connector")
 	assert.Equal(t, "off", syncing.ConnectorState(details, false, at, false))
 	assert.Equal(t, "stopped", syncing.ConnectorState(details, false, nil, true))
 	assert.Equal(t, "stopped", syncing.ConnectorState(nil, false, nil, true), "a virtual connector stops too")
