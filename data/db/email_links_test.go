@@ -15,6 +15,7 @@ import (
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
+	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/emaillink"
 	"nighttroop.t1d.nz/utils/security"
 	"nighttroop.t1d.nz/utils/testutils"
@@ -209,4 +210,32 @@ func TestEmailLinkThatIsReplacedOrOfAnotherEmailIsNotSent(t *testing.T) {
 	require.NoError(t, runner.Run(ctx, clock.UnixMilli()))
 	assert.Empty(t, rig.keys(), "neither the old link nor the link of the email that is gone is sent")
 	assert.Equal(t, "not_sent", rig.state(t, id))
+}
+
+// The email links of a control admin end as the admin is deleted, so no open workflow has an owner that is gone
+func TestEmailLinksOfADeletedControlAdminEnd(t *testing.T) {
+	rig := newLinkRig(t, 0)
+	ctx := t.Context()
+	first, err := rig.db.Queries.GetControlIdentity(ctx, controldb.GetControlIdentityParams{Name: consts.FIRST_ADMIN_NAME})
+	require.NoError(t, err)
+	_, err = rig.db.CreateControlIdentity(ctx, "sam", consts.ControlRoleAdmin, first)
+	require.NoError(t, err)
+	sam, err := rig.db.Queries.GetControlIdentity(ctx, controldb.GetControlIdentityParams{Name: "sam"})
+	require.NoError(t, err)
+	var ids []string
+	for _, subject := range []string{emaillink.ControlEmail, emaillink.ControlRecover} {
+		id, _, err := rig.db.StartEmailLink(ctx, db.WorkflowOf{IdentityID: sam.ID, Subject: subject}, emaillink.New(rig.emailEnc, time.Hour, time.Hour, true))
+		require.NoError(t, err)
+		ids = append(ids, id)
+	}
+	site, _ := rig.start(t, true)
+
+	require.NoError(t, rig.db.DeleteControlIdentity(ctx, sam))
+	for _, id := range ids {
+		row, err := rig.db.Workflows.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: id})
+		require.NoError(t, err)
+		assert.Equal(t, "over", row.State)
+		assert.NotNil(t, row.EndedAt)
+	}
+	assert.Equal(t, "sending", rig.state(t, site), "the link of a site is not ended")
 }

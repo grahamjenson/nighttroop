@@ -10,6 +10,7 @@ import (
 	"nighttroop.t1d.nz/utils/can"
 
 	"nighttroop.t1d.nz/utils/consts"
+	"nighttroop.t1d.nz/utils/emaillink"
 	"nighttroop.t1d.nz/utils/security"
 )
 
@@ -238,11 +239,17 @@ func (db *ControlDB) SetControlIdentityRole(ctx context.Context, identity *contr
 		UpdatedByIdentityID: &by.ID, UpdatedByIdentityName: &by.Name, ID: identity.ID}))
 }
 
-// DeleteControlIdentity deletes a control admin and its passkeys, unless it is the last admin
+// DeleteControlIdentity deletes a control admin and its passkeys, unless it is the last admin, and ends its email
+// links, which have no owner then
 func (db *ControlDB) DeleteControlIdentity(ctx context.Context, identity *controldb.ControlIdentity) error {
 	err := lastAdminKept(db.Queries.DeleteControlIdentity(ctx, controldb.DeleteControlIdentityParams{ID: identity.ID}))
 	if err == nil {
 		err = db.Queries.DeleteControlIdentityPasskeys(ctx, controldb.DeleteControlIdentityPasskeysParams{ControlIdentityID: identity.ID})
+	}
+	if err == nil && db.emailLinkMachine != nil {
+		for _, subject := range []string{emaillink.ControlEmail, emaillink.ControlRecover} {
+			err = errors.Join(err, db.EmailLinkEvent(ctx, WorkflowOf{IdentityID: identity.ID, Subject: subject}, "replaced"))
+		}
 	}
 	return err
 }
