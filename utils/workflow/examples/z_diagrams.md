@@ -22,7 +22,7 @@ In each table, a link opens the Go that runs: the task of a state, the timer of 
 flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
     classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
-    start((" ")) --> s_watching
+    start((" ")) -->|"A new reading"| s_watching
     s_watching("watching"):::wait
     s_watching -->|"A new reading"| s_check
     s_watching -->|"The person removes the alarm"| s_removed

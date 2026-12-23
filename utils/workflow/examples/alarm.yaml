@@ -6,6 +6,8 @@ description: >
   hears it. A snooze or an ack stops it until the snooze ends. A day with no reading ends it, and a new alarm goes on
   from it.
 start: watching
+triggers:
+  events: [reading]
 events:
   reading:
     label: A new reading

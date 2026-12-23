@@ -6,6 +6,8 @@ description: >
   alerts, and pushes when it clears. A snooze, from the alarm banner or a Nightscout ack, stops the pushes of an alarm
   until the snooze ends. An urgent alarm can wake the snoozes of its side.
 start: starting
+triggers:
+  events: [check, snooze]
 events:
   check:
     label: A check

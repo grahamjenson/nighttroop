@@ -8,6 +8,8 @@ description: >
   while a change is not done.
 start: asked
 machine: site
+triggers:
+  events: [disable, enable, archive, close, restore, unused]
 events:
   disable:
     label: A control admin disables the site

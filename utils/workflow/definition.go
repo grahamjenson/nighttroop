@@ -48,6 +48,14 @@ type EventDef struct {
 type Triggers struct {
 	// Schedule starts a workflow at each time of a cron schedule, as a cron job runs
 	Schedule *ScheduleDef `yaml:"schedule"`
+	// Events are the events that start a workflow of a thing that has none open: the new workflow then reads the
+	// event. An event that is not one of them is only for a workflow that is open.
+	Events []string `yaml:"events"`
+}
+
+// StartedBy is whether an event starts a workflow of a thing that has none open
+func (d *Definition) StartedBy(event string) bool {
+	return d.Triggers != nil && slices.Contains(d.Triggers.Events, event)
 }
 
 // ScheduleDef is a schedule trigger as the YAML declares it: its cron of 5 fields (minute, hour, day of month, month,
@@ -65,16 +73,26 @@ func (s *ScheduleDef) Next(at int64) int64 {
 	return s.times.Next(time.UnixMilli(at).UTC()).UnixMilli()
 }
 
-// checkTriggers is an error if the triggers have none, or the schedule has no label or a cron that does not read. A
-// cron of its own timezone is refused, as the times are in UTC.
+// checkTriggers is an error if the triggers have none, an event trigger is not one of the events or is there two
+// times, or the schedule has no label or a cron that does not read. A cron of its own timezone is refused, as the
+// times are in UTC.
 func (d *Definition) checkTriggers() error {
 	if d.Triggers == nil {
 		return nil
 	}
+	for i, event := range d.Triggers.Events {
+		if d.Events[event] == nil {
+			return fmt.Errorf("triggers: events: %q is not one of its events", event)
+		} else if slices.Index(d.Triggers.Events, event) != i {
+			return fmt.Errorf("triggers: events: %q is there two times", event)
+		}
+	}
 	s := d.Triggers.Schedule
 	switch {
+	case s == nil && len(d.Triggers.Events) == 0:
+		return fmt.Errorf("triggers: needs a trigger, as schedule or events")
 	case s == nil:
-		return fmt.Errorf("triggers: needs a trigger, as schedule")
+		return nil
 	case !labelled(s.Label):
 		return fmt.Errorf("triggers: schedule: %s", needsLabel)
 	case strings.Contains(s.Cron, "="):

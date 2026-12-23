@@ -661,3 +661,26 @@ func TestParseRefusesATrigger(t *testing.T) {
 		require.NoError(t, err, cron)
 	}
 }
+
+// An event trigger is an event that starts a workflow, and its label is on the line from the start in a diagram,
+// after the schedule's
+func TestAnEventTriggersAWorkflow(t *testing.T) {
+	yml := func(triggers string) string {
+		return "name: w\nversion: 1\nstart: a\ntriggers:\n" + triggers + "events:\n  go:\n    label: A person says go\n  stop:\n    label: Stop\n" +
+			"states:\n  a:\n    on:\n      go: z\n      stop: z\n    after: 1m\n    then: z\n  z:\n    end: true\n"
+	}
+	d, err := workflow.Parse([]byte(yml("  events: [go]\n  schedule:\n    cron: \"@hourly\"\n    label: Each hour\n")))
+	require.NoError(t, err)
+	assert.True(t, d.StartedBy("go"))
+	assert.False(t, d.StartedBy("stop"))
+	assert.Contains(t, workflow.Mermaid(d), `start((" ")) -->|"Each hour or a person says go"| s_a`)
+
+	plain, err := workflow.Parse([]byte(light))
+	require.NoError(t, err)
+	assert.False(t, plain.StartedBy("press"))
+
+	_, err = workflow.Parse([]byte(yml("  events: [jump]\n")))
+	require.ErrorContains(t, err, `triggers: events: "jump" is not one of its events`)
+	_, err = workflow.Parse([]byte(yml("  events: [go, go]\n")))
+	require.ErrorContains(t, err, `"go" is there two times`)
+}
