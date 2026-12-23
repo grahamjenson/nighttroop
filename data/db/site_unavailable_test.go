@@ -282,6 +282,7 @@ func TestSnapshotUnavailableSite(t *testing.T) {
 func TestUnavailableReasonsAreStatesOfTheSiteDBMachine(t *testing.T) {
 	reasons := []string{db.UnavailableMissing, db.UnavailableCannotOpen, db.UnavailableMigrationFailed, db.UnavailableSchemaDiffers}
 	require.ElementsMatch(t, reasons, db.SiteDBs.With("unavailable"))
+	require.Equal(t, "open", db.SiteDBs.Start, "a site with no reason is open")
 	for _, reason := range reasons {
 		for _, move := range []string{"restore", "upload", "make_empty"} {
 			to, err := db.SiteDBs.Move(reason, move)

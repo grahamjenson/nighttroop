@@ -72,6 +72,7 @@ func TestAbuseLevelsAreTheLevelsOfTheFile(t *testing.T) {
 		names = append(names, controldb.AbuseLevel(level.Name))
 	}
 	require.Equal(t, []controldb.AbuseLevel{controldb.AbuseGood, controldb.AbuseFair, controldb.AbuseOverUse, controldb.AbuseAbusive, controldb.AbuseBlocked}, names)
+	require.Equal(t, controldb.AbuseLevels.Levels[0].Name, string(controldb.AbuseLevelOf(0)), "a new site has no score")
 }
 
 // A site's level is from the score last stored, not from its size

@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-// Mermaid is the machine as a Mermaid state diagram: each state, with its traits in brackets, and a line for each move from each
-// state it is allowed from. A state that no move leaves ends.
+// Mermaid is the machine as a Mermaid state diagram: each state, with its traits in brackets, a line into its start, and a
+// line for each move from each state it is allowed from. A state that no move leaves ends.
 func (m *Machine) Mermaid() string {
 	var b strings.Builder
 	b.WriteString("stateDiagram-v2\n")
@@ -19,6 +19,7 @@ func (m *Machine) Mermaid() string {
 			fmt.Fprintf(&b, "    %s\n", name)
 		}
 	}
+	fmt.Fprintf(&b, "    [*] --> %s\n", m.Start)
 	for _, name := range slices.Sorted(maps.Keys(m.Moves)) {
 		move := m.Moves[name]
 		for _, from := range slices.Sorted(slices.Values(move.From)) {

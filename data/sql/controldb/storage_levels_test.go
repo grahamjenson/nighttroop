@@ -36,6 +36,7 @@ func TestStorageLevelIsFromTheSizeAndTheLimit(t *testing.T) {
 		}
 	}
 	assert.Equal(t, "within", controldb.StorageLevel(nil, limit), "a size that is not known")
+	assert.Equal(t, controldb.StorageLevels.Levels[0].Name, controldb.StorageLevel(nil, limit), "a new site is not measured yet")
 	assert.Equal(t, "thinned", controldb.StorageLevelOf(1500.5, limit), "a size that is not a whole number of KB")
 	assert.EqualValues(t, 4000, controldb.WritesRefusedFromKB(limit))
 }

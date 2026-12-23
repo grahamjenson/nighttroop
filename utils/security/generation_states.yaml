@@ -3,6 +3,7 @@ description: >
   The states of a generation of keys that the server has (KEY_SETS, or one such as KEY_SET_2027A), as the control DB records
   them (server_settings.key_sets_json, security.KeySets). A generation that the environment does not have is in no
   state, and no move is made to it. Which generation the control DB's replica uses is apart from these states.
+start: standby
 traits:
   encrypts: The generation encrypts each new secret and file, and signs each new token
 states:

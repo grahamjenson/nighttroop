@@ -3,6 +3,7 @@ description: >
   The states of an owner's email: a site's (sites.email_enc and email_verified_at) or a control admin's
   (control_identities). An owner needs none. A link sent to the email verifies it (the email link workflow), and only
   a verified email is sent emails about its site, or a password to recover.
+start: none
 traits:
   verified: The owner proved that the email is theirs, so it is sent emails about its site, and a password to recover
 states:
