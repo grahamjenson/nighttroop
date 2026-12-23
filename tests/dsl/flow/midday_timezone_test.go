@@ -37,3 +37,18 @@ func TestTemplateDayTimeInTheSitesTimezone(t *testing.T) {
 	require.Equal(t, 12, zoned.Hour())
 	require.Equal(t, time.Now().In(zoned.Location()).AddDate(0, 0, -1).Format(time.DateOnly), zoned.Format(time.DateOnly))
 }
+
+// now and started take minutes to add, so a step can check a time of day that is not now, as the end of a snooze
+func TestTemplateNowAndStartedAddMinutes(t *testing.T) {
+	ctx := map[string]any{"started": time.Date(2026, 3, 1, 23, 45, 0, 0, time.UTC)}
+	got, err := Render(`{{ started "Pacific/Auckland" "2006-01-02 15:04" }} {{ started "Pacific/Auckland" "2006-01-02 3:04 PM" 30 }} {{ started "UTC" "15:04" -60 }}`, ctx)
+	require.NoError(t, err)
+	require.Equal(t, "2026-03-02 12:45 2026-03-02 1:15 PM 22:45", got)
+
+	before := time.Now().UTC().AddDate(0, 0, 2).Format(time.DateOnly)
+	got, err = Render(`{{ now "UTC" "2006-01-02" 2880 }}`, map[string]any{})
+	require.NoError(t, err)
+	require.Contains(t, []string{before, time.Now().UTC().AddDate(0, 0, 2).Format(time.DateOnly)}, got, "2 days on, though midnight passes in the test")
+	_, err = Render(`{{ now "Nowhere/Zone" "15:04" 30 }}`, map[string]any{})
+	require.Error(t, err)
+}
