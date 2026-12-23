@@ -21,7 +21,7 @@ events:
     description: "The owner removed the email, so the link works no more"
   replaced:
     label: The owner asks for a new link
-    description: "The owner can be sent a new link, and asked for one, or the email of this one was not kept"
+    description: "The owner can be sent a new link, and asked for one, or the email of this one was not kept, or the owner, a control admin, was deleted"
 timers:
   link_end: The link no longer works
   next_link: The owner can be sent a new link
