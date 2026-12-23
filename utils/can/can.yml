@@ -1,0 +1,137 @@
+# Each rule on what an identity can do, in one file. utils/can reads it, and a handler asks utils/can: no handler
+# compares roles itself. docs/permissions.md is drawn from this file. A role that a rule does not list cannot.
+
+# The roles of a site's identities (consts.IdentityRole)
+site_roles:
+  admin: Administers the site (identities, settings, connectors, push credentials, logs). Has no Nightscout token
+  user: A person who reads and changes the site's data
+  user_readonly: A person who only reads the site's data
+  clinician: A person who sees only the printable report. Has no Nightscout token
+  device_pwd_phone: The PWD (person with diabetes) phone. Reads and changes all data, and pairs AAPS clients
+  device_read: A follower app that only reads the site's data
+  device_read_write: A Caregiver app. Reads all data and changes only treatments
+
+# The roles of the control site's identities (consts.ControlRole)
+control_roles:
+  admin: Sees and changes the server's sites, admins, rate limits and push
+  read: Sees what an admin sees, and changes nothing
+
+# What a site identity can do, by its role. The Go func of each is can.Identity<Name>
+site:
+  login_to_website:
+    description: >
+      Sign in to the website: the people. A device and a read only user use only their token
+    roles: [admin, user, clinician]
+  always_login_with_totp:
+    description: >
+      Must give a TOTP code to sign in, with or without a TOTP secret of its own, as it administers the site. Each
+      other role must only if it has a TOTP secret. The server makes a secret for a new identity that must
+    roles: [admin]
+  reset_own_credentials:
+    description: >
+      Give itself a new password or TOTP secret, from the settings page of the website. The followers' apps share a
+      device's or a read only user's token, so one holder would end the token for the others: only an admin gives a
+      new one
+    roles: [admin, user]
+  reset_others_credentials:
+    description: Reset the password or TOTP of a different identity
+    roles: [admin]
+  have_nightscout_token:
+    description: Is given a Nightscout token
+    roles: [user, user_readonly, device_pwd_phone, device_read, device_read_write]
+  use_nightscout_token:
+    description: >
+      Sign in with a Nightscout token (or its SHA1), if it has no TOTP secret, as a token has no TOTP code
+    roles: [user, user_readonly, clinician, device_pwd_phone, device_read, device_read_write]
+  authorize_devices:
+    description: Add, list and delete the Nightscout subjects that AAPS pairs its clients with
+    roles: [device_pwd_phone]
+  see_device_tokens:
+    description: >
+      Is given the device tokens that Loop and Trio send in their settings. With the push credentials of the app, a
+      device token sends remote commands to the PWD phone, so only a role that can change the site's data gets it
+    roles: [admin, user, device_pwd_phone, device_read_write]
+  register_loop:
+    description: >
+      Register Loop or Trio for its remote commands, as a role that writes the site's profiles. A Caregiver device
+      could take the commands sent to the PWD phone, or stop them
+    roles: [admin, user, device_pwd_phone]
+  administer_site:
+    description: >
+      Set up where the data comes from and who can use the site, and see its errors page. The Nightscout subjects
+      show this role to AAPS as "admin"
+    roles: [admin]
+  read_site_settings:
+    description: Read the settings of the site. Each other role sees only its own settings
+    roles: [admin]
+  see_all_push_registrations:
+    description: See, test and delete the push registrations of all identities. Each other role sees only its own
+    roles: [admin]
+  only_see_report:
+    description: Sees only the printable report, its home page. The server forbids all other requests
+    roles: [clinician]
+
+# What a control identity can do, by its role. The Go func of each is can.Control<Name>
+control:
+  change_server:
+    description: >
+      Manage sites, admins, rate limits and push credentials, and send test pushes. A reader sees the same pages
+    roles: [admin]
+
+# The stores of the site API, in groups: who reads (search and get) and who changes (create, update and delete) the
+# stores of each group. The group with no stores is each store that is in no other group.
+stores:
+  admin:
+    description: Who can use the site, where its data comes from, and how the server runs it
+    stores: [identities, connector_settings, site_settings, other_identity_settings, push_credentials, site_events,
+             site_errors, site_logs]
+    read: [admin]
+    change: [admin]
+  own:
+    description: The settings, alarms and push registrations of the identity that is signed in
+    stores: [identity_settings, alarms, push_registrations]
+    read: [admin, user, user_readonly, device_pwd_phone, device_read, device_read_write]
+    change: [admin, user, user_readonly, device_pwd_phone, device_read, device_read_write]
+  treatments:
+    description: >
+      The treatments, the only data that a Caregiver device changes, as on the Nightscout API. It cannot change the
+      readings, device statuses, profiles or loop settings that the PWD phone uploads
+    stores: [event_groups, insulin_doses, food, temp_basals, temp_targets, profile_switches, activities,
+             notification_events]
+    read: [admin, user, user_readonly, device_pwd_phone, device_read, device_read_write]
+    change: [admin, user, device_pwd_phone, device_read_write]
+  summaries:
+    description: The site's summaries, which the printable report is made of, so all that a clinician reads
+    stores: [summary_periods]
+    read: [admin, user, user_readonly, clinician, device_pwd_phone, device_read, device_read_write]
+    change: [admin, user, device_pwd_phone]
+  data:
+    description: Each other store, the site's data
+    read: [admin, user, user_readonly, device_pwd_phone, device_read, device_read_write]
+    change: [admin, user, device_pwd_phone]
+
+# The Nightscout API. A permission is "api:<collection>:<read|create|update|delete|admin>", and "*" is any part. The
+# collections are entries, treatments, devicestatus, profile, settings, food and properties.
+nightscout:
+  # The permissions of each role. A role with none cannot use the Nightscout API
+  roles:
+    user: ["api:*:*"]
+    user_readonly: ["api:*:read"]
+    device_pwd_phone: ["api:*:*"]
+    device_read: ["api:*:read"]
+    # A carer's or follower's app, as LoopFollow or Nightguard: it reads all, and writes treatments, as Nightscout's
+    # careportal does, a device status and settings
+    device_read_write: ["api:*:read", "api:treatments:create", "api:treatments:update", "api:treatments:delete",
+                        "api:devicestatus:create", "api:settings:*"]
+  # A device that was added for one of these clients has these permissions, in place of its role's
+  clients:
+    # A device that AAPS pairs as a client, by its QR code: it reads all, and writes only the settings that client
+    # control is made of. Whoever sees the code can read the site
+    aapsclient: ["api:*:read", "api:settings:create", "api:settings:update"]
+
+# The role that an admin must give a device for a client, and cannot change. A loop uploads the treatments it gives
+# and reads the profile it loops with, so it is the PWD phone
+client_roles:
+  aaps: device_pwd_phone
+  trio: device_pwd_phone
+  loop: device_pwd_phone

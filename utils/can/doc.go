@@ -1,6 +1,12 @@
 // Package can holds every rule on what an identity may do, so a reviewer can read them all in one place. A handler
 // asks this package, and does not compare roles itself.
 //
+// The rules are in one file, can.yml: each role, each check with the roles that can, the groups of stores with the
+// roles that read and change them, and the Nightscout permissions of each role. The server reads it at its start, and
+// does not start with a file that names a role or a check it does not have. docs/permissions.md is generated from it,
+// as tables of the roles. To change what a role can do, change can.yml: the Go here only asks it. A check with a
+// second input, as a TOTP secret, has that part in its Go func.
+//
 // Site identity roles (consts.IdentityRole):
 //   - admin: administers the site (identities, settings, connectors, push credentials, logs). Has no Nightscout token.
 //   - user: a person who reads and changes the site's data.
@@ -29,6 +35,7 @@
 //   - nightscout.go: Nightscout tokens, Nightscout permissions, what a permission grants, and AAPS device pairing.
 //   - device_tokens.go: who gets the device tokens of Loop and Trio.
 //   - control.go: what a control admin may do that a control reader may not.
+//   - rules.go: reads can.yml.
 //
 // permissions_test.go has the full matrix of every role and every check.
 package can
