@@ -5,20 +5,18 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/sql/controldb"
-	"nighttroop.t1d.nz/data/sql/jobsdb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/utils/testutils"
 )
 
-// BenchmarkReadsBySite reads what the control, jobs, live and logs DBs' prepared queries read most often by a site or a
-// queue, ordered, as each Users & Devices page, job poll, alarm check and logs page does. Each run binds another site or
-// queue, which must not make SQLite prepare the query again (data/sql/README.md).
+// BenchmarkReadsBySite reads what the control, live and logs DBs' prepared queries read most often by a site, ordered,
+// as each Users & Devices page, alarm check and logs page does. Each run binds another site, which must not make
+// SQLite prepare the query again (data/sql/README.md).
 // Run with go test -run XXX -bench ReadsBySite ./data/db
 func BenchmarkReadsBySite(b *testing.B) {
 	_, control := testutils.NewControlDB(b)
 	ctx := b.Context()
 	sites := []string{"benchsitea", "benchsiteb"}
-	queues := []string{"benchqueuea", "benchqueueb"}
 
 	b.Run("site's identities", func(b *testing.B) {
 		i := 0
@@ -33,14 +31,6 @@ func BenchmarkReadsBySite(b *testing.B) {
 		for b.Loop() {
 			i++
 			_, err := control.Queries.SearchPushRegistrations(ctx, controldb.SearchPushRegistrationsParams{SiteID: sites[i%2], Limit: 10})
-			require.NoError(b, err)
-		}
-	})
-	b.Run("queue's jobs", func(b *testing.B) {
-		i := 0
-		for b.Loop() {
-			i++
-			_, err := control.Jobs.Queries.MarkJobsForConsumer(ctx, jobsdb.MarkJobsForConsumerParams{Queue: queues[i%2], ExecuteAfter: int64(i), Limit: 10})
 			require.NoError(b, err)
 		}
 	})

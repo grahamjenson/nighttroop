@@ -15,7 +15,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/background/backup_sites"
-	"nighttroop.t1d.nz/background/liteq"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/events"
 	"nighttroop.t1d.nz/data/sql/controldb"
@@ -189,7 +188,6 @@ func TestModelChangesRecordTheSiteWritten(t *testing.T) {
 type scheduler map[string]func(context.Context) error
 
 func (s scheduler) AddFunc(name, _ string, job func(context.Context) error)                       { s[name] = job }
-func (s scheduler) AddQueueFunc(string, string, *liteq.JobQueue, func(context.Context) error)     {}
 func (s scheduler) AddFuncSoon(string, time.Duration, time.Duration, func(context.Context) error) {}
 
 // A tick packages each site written just before its backup, as a device report from long ago is deleted from it, and
