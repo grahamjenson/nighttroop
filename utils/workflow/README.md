@@ -18,7 +18,7 @@ the Go that runs each change of its state. [examples/z_diagrams.md](examples/z_d
 
 ## The YAML
 
-A workflow has a `name`, a `version`, a `description`, a `start` state, its `events`, its `timers`, its `schedules`,
+A workflow has a `name`, a `version`, a `description`, a `start` state, its `triggers`, its `events`, its `timers`,
 its `effects` and its `states`. A workflow that changes the state of a thing also names that thing's state machine (`machine`).
 
 | Kind of state | Fields | What it does |
@@ -27,13 +27,13 @@ its `effects` and its `states`. A workflow that changes the state of a thing als
 | Wait | `on`, `after` or `until`, `then` | Waits for an event in `on`, or for its time. Then it moves to `then`. |
 | End | `end: true`, `continue`, `forget` | Does not move again. With `continue: true`, a new workflow goes on from it. |
 
-- `after` is a duration of 1 ms or more, as `5m`. `until` is the name of a Go timer, which gives the time, or of a
-  schedule.
-- `schedules` gives each schedule its `cron` and its `label`, as `cron: "0 3 * * *"` and
-  `label: Each day at 03:00 UTC`. The `cron` has 5 fields (minute, hour, day of month, month, day of week), or a word
-  as `@hourly`. Its times are in UTC. A state that waits `until` a schedule moves at the next time of the schedule
-  after the workflow enters the state. Thus a workflow that goes back to that state runs on the schedule, as a cron
-  job does. A schedule has no Go timer. A run that is late runs one time, and then waits for the next time.
+- `after` is a duration of 1 ms or more, as `5m`. `until` is the name of a Go timer, which gives the time.
+- `triggers` are what starts a workflow with no call from Go. Each trigger has its own key. `schedule` is the only
+  trigger now: it has a `cron` and a `label`, as `cron: "0 3 * * *"` and `label: Each day at 03:00 UTC`. The `cron`
+  has 5 fields (minute, hour, day of month, month, day of week), or is a word as `@hourly` or `@every 10m`. Its
+  times are in UTC. The label is the words of the line from the start in a diagram. Each time of the schedule is
+  to start one new workflow, which runs to its end, as a cron job runs. `ScheduleDef.Next` gives the next time. The
+  runner (`data/db`) does not start them yet.
 - A workflow that has no other end, as the syncs of a connector, ends in a state with `continue: true` from time to
   time (Temporal calls this continue-as-new). In the transaction of that step, the runner starts a new workflow of the
   same thing, by the newest version of its kind that is added, with the context. The start state of the new workflow
@@ -94,10 +94,9 @@ its `effects` and its `states`. A workflow that changes the state of a thing als
   times in one state, or `tries` that is not 0 to 20.
 - An event or an outcome with the name `start`, `after` or `until`.
 - An event or a timer with no label, or with a label that a diagram cannot show.
-- An `until` that is not in `timers` or `schedules`, or a timer or a schedule that no state waits until.
-- A schedule with a `cron` that is not 5 fields or a word, with a timezone, or with `@every` (use `after`), or with
-  the name of a timer.
+- An `until` that is not in `timers`, or a timer in `timers` that no state waits until.
 - A `move` in a workflow with no `machine`, or a `move` with no `task` or no `no` in `next`.
+- `triggers` with no trigger, or a `schedule` with no label, with a `cron` that does not read, or with a timezone.
 
 ## The Go functions
 
