@@ -86,6 +86,8 @@ type WorkflowRunner struct {
 	keeping sync.Mutex
 	// health is what the last run that ended counted as late (workflow_health.go)
 	health atomic.Pointer[WorkflowHealth]
+	// scheduling is held while the workflows that a schedule triggers are started (startScheduled)
+	scheduling sync.Mutex
 	// waits are the workflows whose step at the end of a wait failed, which are tried less often (workflow_runner_step.go)
 	waits failedWaits
 }
@@ -99,6 +101,8 @@ type runnerKind struct {
 	limit chan struct{}
 	// moved are told of each step that moved one of its workflows (OnMoved)
 	moved []MovedFunc
+	// nextStart is when the kind's schedule trigger starts its next workflow, 0 before the first run (startScheduled)
+	nextStart int64
 }
 
 // MaxWorkflowRun is how many due workflows a run reads at a time, of which it steps each one, and how many effects it
@@ -207,7 +211,7 @@ func (r *WorkflowRunner) lock(id string) func() { return r.locks.lock(id) }
 // An effect that was not sent is logged and tried again, and is not the run's error: only what the DB refused is.
 func (r *WorkflowRunner) Run(ctx context.Context, now int64) error {
 	run := r.expireEffects(ctx, now)
-	var errs []error
+	errs := r.startScheduled(ctx, now)
 	sends := &sendRun{until: time.Now().Add(maxRunWait)}
 	for range runRounds {
 		failed, err := r.stepDue(ctx, now, run)
@@ -224,6 +228,39 @@ func (r *WorkflowRunner) Run(ctx context.Context, now int64) error {
 		}
 	}
 	return errors.Join(append(append(errs, sends.errors()...), r.ran(ctx, r.at(now)))...)
+}
+
+// startScheduled starts a workflow of each kind that a schedule triggers (triggers: schedule: in its YAML) and whose
+// time has come, by the newest version added, as a workflow of the server, with an empty context. The first run of a
+// server starts none, and takes each schedule's next time, so a time that passed while the server was stopped is not
+// run. A kind whose last workflow is still open starts no other, and waits for its next time, as a cron job that is
+// still running is not run again. It is what the DB refused.
+func (r *WorkflowRunner) startScheduled(ctx context.Context, now int64) (errs []error) {
+	r.scheduling.Lock()
+	defer r.scheduling.Unlock()
+	for _, k := range r.kinds {
+		d := k.kind.Definition()
+		if d.Triggers == nil || d.Triggers.Schedule == nil || r.newest(d.Name).Definition().Version != d.Version {
+			continue
+		}
+		due := k.nextStart != 0 && now >= k.nextStart
+		if k.nextStart == 0 || due {
+			k.nextStart = d.Triggers.Schedule.Next(now)
+		}
+		if !due {
+			continue
+		}
+		err := writeWorkflows(ctx, r.db, func(q *workflowdb.Queries) error {
+			_, err := k.kind.start(ctx, q, WorkflowOf{}, []byte("{}"), now)
+			return err
+		})
+		if errors.Is(err, ErrWorkflowOpen) {
+			slog.InfoContext(ctx, "Workflow not started by its schedule, as the last one is still open", "kind", d.Name)
+		} else if err != nil {
+			errs = append(errs, fmt.Errorf("workflow %s was not started by its schedule: %w", d.Name, err))
+		}
+	}
+	return errs
 }
 
 // RunWorkflow steps one workflow, and sends its effects that are due, until they give it no event, so a request waits

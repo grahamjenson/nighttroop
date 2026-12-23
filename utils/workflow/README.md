@@ -31,9 +31,11 @@ its `effects` and its `states`. A workflow that changes the state of a thing als
 - `triggers` are what starts a workflow with no call from Go. Each trigger has its own key. `schedule` is the only
   trigger now: it has a `cron` and a `label`, as `cron: "0 3 * * *"` and `label: Each day at 03:00 UTC`. The `cron`
   has 5 fields (minute, hour, day of month, month, day of week), or is a word as `@hourly` or `@every 10m`. Its
-  times are in UTC. The label is the words of the line from the start in a diagram. Each time of the schedule is
-  to start one new workflow, which runs to its end, as a cron job runs. `ScheduleDef.Next` gives the next time. The
-  runner (`data/db`) does not start them yet.
+  times are in UTC. The label is the words of the line from the start in a diagram. At each time of the schedule,
+  the runner (`data/db`) starts one new workflow of the newest version, with an empty context and no site. It runs to
+  its end, as a cron job runs. The work of the job is an effect, not a task, as a task runs in the transaction of
+  its step. If the last workflow of the kind is still open, the runner starts none, and waits for the next time. A
+  time that passed while the server was stopped is not run: a server that starts waits for the next time.
 - A workflow that has no other end, as the syncs of a connector, ends in a state with `continue: true` from time to
   time (Temporal calls this continue-as-new). In the transaction of that step, the runner starts a new workflow of the
   same thing, by the newest version of its kind that is added, with the context. The start state of the new workflow
