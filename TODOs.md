@@ -212,8 +212,6 @@
        added
     1. P4: An email that a control admin sends to a site (`server/controlapi/site_emails.go`) is tried one time, and
        its limit of one a day is in memory. Make it a workflow, as the email links are
-    1. P5: The email link workflows of a control admin who is deleted stay open until their time ends. They do
-       nothing, as the admin's row is gone
     1. P4: Show a control admin the records of a site's workflow (`utils/sitelife`) on the site's page: who disabled,
        archived or restored it, and why an archive failed
     1. P4: The site workflow has no wait: a site with no writes for `DISABLE_AFTER_INACTIVITY_DAYS` only gets a badge.
