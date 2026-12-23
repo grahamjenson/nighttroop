@@ -25,15 +25,17 @@ const (
 	intro     = "# State machines\n\nEach state machine of the server ([README](../utils/statemachine/README.md)): the " +
 		"states a thing can be in, and the moves between them. A box is a state, with its traits in brackets. A line is a move, " +
 		"from a state it is allowed from. A state that no move leaves ends. A move made by a state of a workflow links to " +
-		"the workflow ([workflows.md](workflows.md)), and a move that Go asks the machine for by its name links to the call.\n\n" +
+		"the workflow ([workflows.md](workflows.md)), and a move or a trait that Go asks the machine for by its name links to the call.\n\n" +
 		"| State machine | YAML | What it is |\n| --- | --- | --- |\n"
 )
 
-// machine is a state machine, its YAML from the repository's root, and the workflow states that make each move
+// machine is a state machine, its YAML from the repository's root, the workflow states and Go that make each move,
+// and the Go that asks for each trait
 type machine struct {
-	yaml   string
-	m      *statemachine.Machine
-	madeBy map[string][]string
+	yaml    string
+	m       *statemachine.Machine
+	madeBy  map[string][]string
+	askedBy map[string][]string
 }
 
 // flow is the part of a workflow's YAML that names its machine, and the move of each state
@@ -86,7 +88,7 @@ func find() []machine {
 		} else if !embedded(filepath.Dir(path), d.Name()) {
 			return fmt.Errorf("%s: no Go file beside it embeds it, so the server does not run it", rel)
 		}
-		machines = append(machines, machine{yaml: filepath.ToSlash(rel), m: m, madeBy: map[string][]string{}})
+		machines = append(machines, machine{yaml: filepath.ToSlash(rel), m: m, madeBy: map[string][]string{}, askedBy: map[string][]string{}})
 		return nil
 	})
 	if err != nil {
@@ -107,7 +109,10 @@ func find() []machine {
 	calls := goCalls(machines, gos)
 	for _, s := range machines {
 		for move := range s.m.Moves {
-			s.madeBy[move] = append(s.madeBy[move], calls[s.yaml+" "+move]...)
+			s.madeBy[move] = append(s.madeBy[move], calls[s.yaml+" move "+move]...)
+		}
+		for trait := range s.m.Traits {
+			s.askedBy[trait] = calls[s.yaml+" trait "+trait]
 		}
 	}
 	return machines
@@ -139,9 +144,10 @@ func write(file string, machines ...machine) {
 		fmt.Fprintf(&b, "\n## %s\n\n[%s](../%s). %s\n\n```mermaid\n%s```\n", m.Name, s.yaml, s.yaml,
 			strings.TrimSpace(m.Description), m.Mermaid())
 		if len(m.Traits) > 0 {
-			b.WriteString("\n### Traits\n\n| Trait | What it is | States |\n| --- | --- | --- |\n")
+			b.WriteString("\n### Traits\n\n| Trait | What it is | States | Asked by |\n| --- | --- | --- | --- |\n")
 			for _, name := range slices.Sorted(maps.Keys(m.Traits)) {
-				fmt.Fprintf(&b, "| `%s` | %s | %s |\n", name, cell(m.Traits[name]), codes(m.With(name)))
+				fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", name, cell(m.Traits[name]), codes(m.With(name)),
+					cmp.Or(strings.Join(s.askedBy[name], ", "), "No Go asks for it by name"))
 			}
 		}
 		b.WriteString("\n### States\n\n| State | What it is | Traits | Moves from it |\n| --- | --- | --- | --- |\n")
