@@ -599,3 +599,65 @@ func TestMoveDetails(t *testing.T) {
 	assert.Nil(t, rec.Moves[0].Details)
 	assert.JSONEq(t, `{"counted": 1}`, string(rec.Moves[1].Details))
 }
+
+// nightly is a workflow that a schedule triggers, as a cron job: each time of the schedule starts one, which runs its
+// task and ends
+const nightly = `
+name: nightly
+version: 1
+start: sweep
+triggers:
+  schedule:
+    cron: "0 3 * * *"
+    label: Each day at 03:00 UTC
+states:
+  sweep:
+    task: sweep
+    next:
+      swept: done
+  done:
+    end: true
+`
+
+// A schedule trigger gives the next time of its cron after a time, in UTC, and is the label of the line from the
+// start in a diagram
+func TestAScheduleTriggersAWorkflow(t *testing.T) {
+	d, err := workflow.Parse([]byte(nightly))
+	require.NoError(t, err)
+	at := func(day, hour, minute int) int64 {
+		return time.Date(2026, 3, day, hour, minute, 0, 0, time.UTC).UnixMilli()
+	}
+	schedule := d.Triggers.Schedule
+	assert.Equal(t, at(2, 3, 0), schedule.Next(at(1, 12, 30)))
+	assert.Equal(t, at(2, 3, 0), schedule.Next(at(2, 2, 59)))
+	assert.Equal(t, at(3, 3, 0), schedule.Next(at(2, 3, 0)), "the next time is after the time given")
+	assert.Contains(t, workflow.Mermaid(d), `start((" ")) -->|"Each day at 03:00 UTC"| s_sweep`)
+
+	plain, err := workflow.Parse([]byte(light))
+	require.NoError(t, err)
+	assert.Nil(t, plain.Triggers)
+	assert.Contains(t, workflow.Mermaid(plain), `start((" ")) --> s_off`)
+}
+
+func TestParseRefusesATrigger(t *testing.T) {
+	yml := func(triggers string) string {
+		return "name: w\nversion: 1\nstart: a\ntriggers:" + triggers + "\nstates:\n  a:\n    end: true\n"
+	}
+	for _, tc := range []struct{ name, yml, err string }{
+		{"no trigger", yml(" {}"), "triggers: needs a trigger"},
+		{"a trigger that is not known", yml("\n  webhook:\n    url: x"), "field webhook not found"},
+		{"a cron that does not read", yml("\n  schedule:\n    cron: \"61 3 * * *\"\n    label: Each day"), `cron "61 3 * * *"`},
+		{"a cron of 6 fields", yml("\n  schedule:\n    cron: \"0 0 3 * * *\"\n    label: Each day"), "is not 5 fields"},
+		{"no label", yml("\n  schedule:\n    cron: \"0 3 * * *\""), "triggers: schedule: needs a label"},
+		{"a timezone", yml("\n  schedule:\n    cron: \"CRON_TZ=Pacific/Auckland 0 3 * * *\"\n    label: Each day"), "its times are in UTC"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := workflow.Parse([]byte(tc.yml))
+			require.ErrorContains(t, err, tc.err)
+		})
+	}
+	for _, cron := range []string{"@hourly", "@every 10m", "*/5 * * * 1-5"} {
+		_, err := workflow.Parse([]byte(yml("\n  schedule:\n    cron: \"" + cron + "\"\n    label: On its schedule")))
+		require.NoError(t, err, cron)
+	}
+}

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/robfig/cron/v3"
 	"gopkg.in/yaml.v3"
 )
 
@@ -25,8 +26,11 @@ type Definition struct {
 	Start       string `yaml:"start"`
 	// Machine is the name of the state machine (utils/statemachine) whose moves the workflow's move states make, as
 	// the site's states. Its Go gives the machine (Funcs.Machine).
-	Machine string               `yaml:"machine"`
-	Events  map[string]*EventDef `yaml:"events"` // each event a wait state can be moved by
+	Machine string `yaml:"machine"`
+	// Triggers are what starts a workflow of the kind with no call from Go, as a schedule: each one starts a new
+	// workflow, which runs to its end
+	Triggers *Triggers            `yaml:"triggers"`
+	Events   map[string]*EventDef `yaml:"events"` // each event a wait state can be moved by
 	// Timers are each until timer a wait state has, and the words of its line in a diagram as its time comes
 	Timers  map[string]string     `yaml:"timers"`
 	Effects map[string]*EffectDef `yaml:"effects"`
@@ -38,6 +42,49 @@ type Definition struct {
 type EventDef struct {
 	Label       string `yaml:"label"`
 	Description string `yaml:"description"`
+}
+
+// Triggers are the triggers of a workflow, each under its own key
+type Triggers struct {
+	// Schedule starts a workflow at each time of a cron schedule, as a cron job runs
+	Schedule *ScheduleDef `yaml:"schedule"`
+}
+
+// ScheduleDef is a schedule trigger as the YAML declares it: its cron of 5 fields (minute, hour, day of month, month,
+// day of week), as "0 3 * * *", or a word as "@hourly", in UTC, and the words of its line in a diagram, as "Each day
+// at 03:00 UTC"
+type ScheduleDef struct {
+	Cron  string `yaml:"cron"`
+	Label string `yaml:"label"`
+
+	times cron.Schedule // Cron, as Parse read it
+}
+
+// Next is the schedule's next time after at, each in milliseconds
+func (s *ScheduleDef) Next(at int64) int64 {
+	return s.times.Next(time.UnixMilli(at).UTC()).UnixMilli()
+}
+
+// checkTriggers is an error if the triggers have none, or the schedule has no label or a cron that does not read. A
+// cron of its own timezone is refused, as the times are in UTC.
+func (d *Definition) checkTriggers() error {
+	if d.Triggers == nil {
+		return nil
+	}
+	s := d.Triggers.Schedule
+	switch {
+	case s == nil:
+		return fmt.Errorf("triggers: needs a trigger, as schedule")
+	case !labelled(s.Label):
+		return fmt.Errorf("triggers: schedule: %s", needsLabel)
+	case strings.Contains(s.Cron, "="):
+		return fmt.Errorf("triggers: schedule: cron %q has a timezone, and its times are in UTC", s.Cron)
+	}
+	var err error
+	if s.times, err = cron.ParseStandard(s.Cron); err != nil {
+		return fmt.Errorf("triggers: schedule: cron %q is not 5 fields, as \"0 3 * * *\", or a word, as @hourly: %w", s.Cron, err)
+	}
+	return nil
 }
 
 // EffectDef is an effect as the YAML declares it: what it does, how many times it is tried, and the events that tell
@@ -157,6 +204,9 @@ func (d *Definition) check() error {
 		case !slices.ContainsFunc(slices.Collect(maps.Values(d.States)), func(s *State) bool { return s != nil && s.Until == timer }):
 			return fmt.Errorf("timer %s: no state waits until it", timer)
 		}
+	}
+	if err := d.checkTriggers(); err != nil {
+		return err
 	}
 	for _, id := range slices.Sorted(maps.Keys(d.Effects)) {
 		if err := d.checkEffect(id, d.Effects[id]); err != nil {

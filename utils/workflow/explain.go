@@ -61,12 +61,17 @@ func (d *Definition) Explain(rec Record) []string {
 // its task if it has another name. Its line has no label. A wait state is a round box, and each of its lines is
 // labelled by the label of its event or timer, or by its wait in words ("After 5 minutes"). The labels of the moves to
 // one state are joined by "or". An end state is a double circle. Each state's node is s_ and its
-// name, so no name is one of Mermaid's words, as end.
+// name, so no name is one of Mermaid's words, as end. The line from the start has the label of the schedule that
+// triggers the workflow, if one does.
 func Mermaid(d *Definition) string {
 	var b strings.Builder
 	b.WriteString("flowchart TD\n    classDef task fill:#fde68a,stroke:#b45309,color:#1c1917\n")
 	b.WriteString("    classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917\n")
-	fmt.Fprintf(&b, "    start((\" \")) --> s_%s\n", d.Start)
+	if d.Triggers != nil && d.Triggers.Schedule != nil {
+		fmt.Fprintf(&b, "    start((\" \")) -->|\"%s\"| s_%s\n", d.Triggers.Schedule.Label, d.Start)
+	} else {
+		fmt.Fprintf(&b, "    start((\" \")) --> s_%s\n", d.Start)
+	}
 	for _, id := range d.Order() {
 		state := d.States[id]
 		var lines []string
