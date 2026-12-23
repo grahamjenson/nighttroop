@@ -33,7 +33,7 @@ import (
 // 1. Pointing to different sumdomains of a DNS they control that points to the same server (e.g. a.example.com, b.example.com, c.example.com all point to the same server)
 //
 // To deal with these issues:
-// 1. Cant point URL at Nighttroop (or any subdomain of Nighttroop), or at any Nighttroop server under ntr.nz or nighttroop.nz
+// 1. Cant point URL at Nighttroop (or any subdomain of Nighttroop), or at any Nighttroop server under a domain of NIGHTTROOP_DOMAINS
 // 2. If a users sync is failing decrease the rate at which they sync, and turn off one whose first sync fails
 //    (utils/syncing)
 // 3. A site saves (creates or updates) its connectors only as often as SITE_UPDATE_CONNECTORS_PER_MINUTE allows, and

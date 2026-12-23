@@ -83,8 +83,6 @@
 1. P2: Production environments (one server for each datacenter, `docs/deploy/prod_flyio`): the home page of one
        does not send a person to the environment nearest them, a site cannot move from one environment to another,
        and the Deploy production workflow cannot deploy a tag to only one environment
-1. P3: The Nightscout connector refuses `ntr.nz` and `nighttroop.nz` by their names in the code (`utils/httputils`): a server on
-       another domain does not refuse it, and does not refuse its own other servers
 1. P2: Make a volume snapshot in the Deploy production workflow before each deploy, and wait until it is created
 1. P3: Test Tigris as the S3 store of a Fly.io server (SSE-C, conditional writes, versioning, lifecycle rules)
 1. Operations (the gaps of `docs/disaster_recovery.md`, `docs/maintenance.md` and `docs/data_processes.md`):

@@ -2,10 +2,21 @@ package config
 
 import (
 	"net/netip"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
+
+// The domains of the Nighttroop servers are lower case, with no space and no dot at either end
+func TestParseDomains(t *testing.T) {
+	if got := ParseDomains(" ntr.nz, Nighttroop.NZ. ,, .example.org"); !slices.Equal(got, []string{"ntr.nz", "nighttroop.nz", "example.org"}) {
+		t.Fatalf("got %v", got)
+	}
+	if got := ParseDomains(""); len(got) != 0 {
+		t.Fatalf("an empty list refuses no domain, got %v", got)
+	}
+}
 
 func TestParseTrustedProxies(t *testing.T) {
 	tests := []struct {

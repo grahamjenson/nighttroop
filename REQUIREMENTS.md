@@ -2266,9 +2266,10 @@ another **Nightscout** site, or the **virtual connector** (realistic test data).
 - Copies the current profile store when Nightscout profiles change, however long ago it started. An edit in the
   Nightscout profile editor replaces the copy, whoever saved it, whatever its uploader's identifier (for example
   AAPS). A new one is added beside it.
-- URL refused on save, on a host that is `ntr.nz` or `nighttroop.nz` or ends in `.ntr.nz` or `.nighttroop.nz`, with
-  capitals or a trailing dot too. Each production Nighttroop server is under `ntr.nz`, and staging is under
-  `nighttroop.nz`. Two sites that sync from each other copy each record in a circle.
+- URL refused on save, on a host that is a domain of `NIGHTTROOP_DOMAINS` or ends in `.` and one of them, with
+  capitals or a trailing dot too. The default is `ntr.nz,nighttroop.nz`: each production Nighttroop server is under
+  `ntr.nz`, and staging is under `nighttroop.nz`. An operator with servers on other domains sets the variable. Two
+  sites that sync from each other copy each record in a circle.
 - URL refused on save and on connect, on:
   - This server's host.
   - Private, local or shared (carrier-grade NAT, Tailscale) addresses.

@@ -310,6 +310,9 @@ type ServerConfig struct {
 
 	// TrustedProxies are the reverse proxies, such as Fly's in front of the server, whose X-Forwarded-For is believed
 	TrustedProxies []netip.Prefix
+	// NighttroopDomains are the domains of each Nighttroop server of this operator, this one and the others, in lower
+	// case. A site does not sync from a Nightscout URL under one, or two sites would copy each record in a circle.
+	NighttroopDomains []string
 }
 
 const SITE_GET_LIMIT = 180
@@ -535,6 +538,7 @@ func readServerConfig(mode consts.ServerMode, dotenv map[string]string) (ServerC
 		SocketMaxUnauthPerIP: configIntSelect(dotenv, "SOCKET_MAX_UNAUTH_SESSIONS_PER_IP", 30),
 	}
 
+	serverConfig.NighttroopDomains = ParseDomains(configStringSelect(dotenv, "NIGHTTROOP_DOMAINS", "ntr.nz,nighttroop.nz"))
 	var err error
 	serverConfig.TrustedProxies, err = ParseTrustedProxies(configStringSelect(dotenv, "TRUSTED_PROXIES", "127.0.0.1,::1"))
 	if err != nil {
@@ -953,6 +957,18 @@ func (config *ServerConfig) SiteURL(subdomain string) string {
 // SetupURL is the control site's page a new server is set up on
 func (config *ServerConfig) SetupURL() string {
 	return config.LinkURL("control") + "/setup"
+}
+
+// ParseDomains reads comma separated domains, e.g. "ntr.nz, Nighttroop.nz.", as lower case names with no dot at
+// either end. An empty entry is left out, as it would be each host.
+func ParseDomains(raw string) []string {
+	domains := []string{}
+	for _, part := range strings.Split(raw, ",") {
+		if domain := strings.Trim(strings.ToLower(strings.TrimSpace(part)), "."); domain != "" {
+			domains = append(domains, domain)
+		}
+	}
+	return domains
 }
 
 // ParseTrustedProxies reads comma separated IPs or CIDR ranges, e.g. "127.0.0.1,::1,172.30.0.0/24"
