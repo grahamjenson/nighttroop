@@ -1,0 +1,62 @@
+# Each set of levels of the server: a number that the server measures, and what the server does as the number rises.
+# A level starts where its `at` (the number is this or more) or its `over` (the number is more than this) says. The
+# first level of a set has neither: it is each number below the second. docs/levels.md is drawn from this file.
+
+site_storage:
+  description: >
+    How large a site's DB is against its size limit (controldb.StorageLevel). The server measures each DB, and treats
+    the site by its level: it tells the site's people, then thins the DB, then limits and refuses the writes.
+  measure: The size of the site's DB, divided by its size limit. 1 is the limit
+  traits:
+    near_limit: The site's pages say that it is near its storage limit
+    over_limit: The site's pages and the control site say that it is over its storage limit
+    thinned: The site job clears the detail of its device statuses that are over a day old
+    writes_limited: Its writes have a lower limit, as a DB this far over its limit is likely made large on purpose
+    writes_refused: Each write that adds data is refused, so the site cannot fill the disk
+  levels:
+    - name: within
+      description: The DB is under 90% of its limit, or its size is not known
+    - name: near
+      at: 0.9
+      description: The DB is at 90% of its limit or more, and not over it
+      traits: [near_limit]
+    - name: over
+      over: 1
+      description: The DB is over its limit
+      traits: [over_limit]
+    - name: thinned
+      over: 1.5
+      description: >
+        The DB is over 1.5 times its limit. The packaging of its old days did not keep it small. A person who uses
+        Loop adds about 4.4 MB a month, so takes about 7 months to get here at the default limit of 20 MB
+      traits: [over_limit, thinned]
+    - name: limited
+      over: 3
+      description: The DB is over 3 times its limit
+      traits: [over_limit, thinned, writes_limited]
+    - name: full
+      over: 4
+      description: The DB is over 4 times its limit
+      traits: [over_limit, thinned, writes_limited, writes_refused]
+
+site_abuse:
+  description: >
+    How much a site may abuse the server, from its abuse score (controldb.AbuseLevelOf). The resource check scores each
+    site from its signals, as the size of its DB and its failed syncs, and keeps the score (sites.abuse_score). The
+    control site shows the level. The server does not yet treat a site by its level (TODOs.md, Abuse levels).
+  measure: The site's abuse score, from 0 to 1
+  levels:
+    - name: good
+      description: The score is under 0.2
+    - name: fair
+      at: 0.2
+      description: The connectors of a site, alone, do not take it over this level
+    - name: over_use
+      at: 0.4
+      description: The score is 0.4 or more
+    - name: abusive
+      at: 0.6
+      description: The score is 0.6 or more
+    - name: blocked
+      at: 0.8
+      description: Only the size of a site's DB, alone or with its connectors, takes it here

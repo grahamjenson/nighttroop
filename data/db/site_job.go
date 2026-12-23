@@ -69,7 +69,7 @@ func (db *ControlDB) PackageSites(ctx context.Context, sites []*SiteDB, packaged
 }
 
 const (
-	// hardThinJSONKeptFor is how long a site whose storage is thinned (controldb.StorageStates) keeps the JSON of its device reports,
+	// hardThinJSONKeptFor is how long a site whose storage is thinned (controldb.StorageLevels) keeps the JSON of its device reports,
 	// which matters only while recent
 	hardThinJSONKeptFor = 24 * time.Hour
 	// hardThinnedBy is who the "Site thinned" event says thinned the site
@@ -90,7 +90,7 @@ func vacuumIfMostlyFree(ctx context.Context, site *SiteDB) error {
 	return site.Vacuum(ctx)
 }
 
-// thinSiteHarder thins the device reports of the site harder while its storage is thinned (controldb.StorageStates),
+// thinSiteHarder thins the device reports of the site harder while its storage is thinned (controldb.StorageLevels),
 // by its limit, limitKB: it clears the JSON of those over a day old. It deletes no record: readings, treatments and events are deleted only once their day is packaged (see packageDays). If it
 // changed any, it shrinks the DB if enough of it is free, records the new size and logs a "Site thinned" event.
 func (db *ControlDB) thinSiteHarder(ctx context.Context, site *SiteDB, limitKB int64) error {
@@ -100,7 +100,7 @@ func (db *ControlDB) thinSiteHarder(ctx context.Context, site *SiteDB, limitKB i
 	}
 	// A DB is measured without its free pages, as a DB left unshrunk keeps them and the next writes fill them
 	free, err := site.FreePart(ctx)
-	if err != nil || !controldb.StorageStates.Has(controldb.StorageStateOf(float64(*beforeKB)*(1-free), limitKB), "thinned") {
+	if err != nil || !controldb.StorageLevels.Has(controldb.StorageLevelOf(float64(*beforeKB)*(1-free), limitKB), "thinned") {
 		return err
 	}
 	started, q := time.Now(), site.Queries()

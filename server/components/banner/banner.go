@@ -193,14 +193,14 @@ func ForSite(ctx context.Context) []Banner {
 // control admins wrote that have not expired
 func OfSite(ctx context.Context, site *controldb.Site, writesRefused string, written []*controldb.SiteNotice) []Banner {
 	var banners []Banner
-	storage := site.StorageState()
+	storage := site.StorageLevel()
 	switch size, limit := site.EstimatedDbSizeKb, new(site.MaxDBSizeKB()); {
 	case writesRefused != "":
 		banners = append(banners, Banner{ID: "site--banner--storage-full", Level: Error, Title: i18n.T(ctx, "site.banner.storage_full"), Text: writesRefused})
-	case controldb.StorageStates.Has(storage, "over_limit"):
+	case controldb.StorageLevels.Has(storage, "over_limit"):
 		banners = append(banners, Banner{ID: "site--banner--over-storage", Level: Warning, Title: i18n.T(ctx, "site.banner.over_storage"),
 			Text: i18n.T(ctx, "site.banner.over_storage_text", i18n.Data{"Size": display.Bytes(float64(*size) * 1024), "Limit": display.Bytes(float64(*limit) * 1024)})})
-	case controldb.StorageStates.Has(storage, "near_limit"):
+	case controldb.StorageLevels.Has(storage, "near_limit"):
 		banners = append(banners, Banner{ID: "site--banner--near-storage", Level: Info, Title: i18n.T(ctx, "site.banner.near_storage"),
 			Text: i18n.T(ctx, "site.banner.near_storage_text", i18n.Data{"Size": display.Bytes(float64(*size) * 1024), "Limit": display.Bytes(float64(*limit) * 1024)})})
 	}

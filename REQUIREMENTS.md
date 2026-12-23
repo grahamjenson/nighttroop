@@ -4019,6 +4019,9 @@ device statuses harder:
 
 #### Abuse levels
 
+- One file, `utils/levels/levels.yml`, has the score at which each abuse level starts (`site_abuse`), and the size at
+  which each level of a site's storage starts, with what the server does at it (`site_storage`).
+  [docs/levels.md](docs/levels.md) draws them. The server gets each level from that file.
 - Every 5 minutes, the site measurement gives each open site an abuse score from 0 to 1, and keeps it on the site.
 - The score has these signals, each from 0 to 1:
   - Size: 0 at or under its DB size limit, 0.4 at 2 times it, 0.8 at 3 times it, 1 at 3.5 times it or more.

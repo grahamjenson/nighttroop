@@ -14,7 +14,7 @@ const (
 	DefaultMaxDBSizeKB int64 = 20480
 	// MinMaxDBSizeKB and MaxMaxDBSizeKB are the least and the most a site's DB size limit can be set to: 1 MB, as a
 	// new site's empty DB is under it, and 1 GB, as the server copies a site's whole DB for each backup and refuses
-	// its writes only at WritesRefusedSizeFactor times its limit
+	// its writes only at the full level of StorageLevels
 	MinMaxDBSizeKB, MaxMaxDBSizeKB int64 = 1024, 1 << 20
 	// MaxRetentionHotDays is the most hot days a site can be set to, 10 years: more is a typing mistake
 	MaxRetentionHotDays = 3650

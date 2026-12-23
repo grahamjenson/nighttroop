@@ -65,19 +65,14 @@ func TestAbuseLevelOf(t *testing.T) {
 	}
 }
 
-// Each level is a state of the abuse state machine, and a new score moves a site from each level to each other
-func TestAbuseLevelsAreTheStatesOfTheMachine(t *testing.T) {
-	levels := []controldb.AbuseLevel{controldb.AbuseGood, controldb.AbuseFair, controldb.AbuseOverUse, controldb.AbuseAbusive, controldb.AbuseBlocked}
-	for _, from := range levels {
-		for _, to := range levels {
-			_, err := controldb.AbuseStates.Change(string(from), string(to))
-			require.Equal(t, from == to, err != nil, "%s to %s: %v", from, to, err)
-		}
+// Each level of the code is a level of the abuse levels of levels.yml, and no other is
+func TestAbuseLevelsAreTheLevelsOfTheFile(t *testing.T) {
+	var names []controldb.AbuseLevel
+	for _, level := range controldb.AbuseLevels.Levels {
+		names = append(names, controldb.AbuseLevel(level.Name))
 	}
-	require.Equal(t, controldb.AbuseStates.Start, string(controldb.AbuseLevelOf(0)), "a new site has no score")
-	for _, score := range []float64{0, 0.2, 0.4, 0.6, 0.8, 1} {
-		require.Contains(t, levels, controldb.AbuseLevelOf(score), "score %v", score)
-	}
+	require.Equal(t, []controldb.AbuseLevel{controldb.AbuseGood, controldb.AbuseFair, controldb.AbuseOverUse, controldb.AbuseAbusive, controldb.AbuseBlocked}, names)
+	require.Equal(t, controldb.AbuseLevels.Levels[0].Name, string(controldb.AbuseLevelOf(0)), "a new site has no score")
 }
 
 // A site's level is from the score last stored, not from its size
