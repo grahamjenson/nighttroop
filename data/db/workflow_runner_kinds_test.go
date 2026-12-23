@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 )
 
 // A setting of a kind that the runner refused to add, as a deferred SetSendTimeout after an Add that failed, does not
@@ -43,4 +45,27 @@ func TestWorkflowRunnerGoesOnAfterAnOnMovedFuncPanics(t *testing.T) {
 
 	require.NotPanics(t, func() { require.NoError(t, r.Run(t.Context(), 5000)) })
 	assert.Len(t, told, 2, "the steps of each workflow are told to the func after the one that panicked")
+}
+
+// An effect that expired, of a workflow whose kind is not added to the runner, as one of a version that a deploy
+// removed, is parked with no event: it is a failed effect of the health, and no run reads it again
+func TestWorkflowRunnerParksAnExpiredEffectOfAKindNotAdded(t *testing.T) {
+	r, w, m, _ := boxRunner(t, func(context.Context, db.WorkflowEffect) (any, error) { return nil, errors.New("503") })
+	ctx := t.Context()
+	id, err := db.StartWorkflow(ctx, w, m, db.WorkflowOf{SiteID: "site"}, box{Expires: 15_000}, 0)
+	require.NoError(t, err)
+	require.NoError(t, db.AddWorkflowEvent(ctx, w, id, "ring", nil, 1))
+	_ = r.Run(ctx, 1000) // try 1 fails, and the bell expires at 15 s
+
+	without := db.NewWorkflowRunner(w)
+	_ = without.Run(ctx, 50_000)
+	effect, err := w.Queries.GetWorkflowEffect(ctx, workflowdb.GetWorkflowEffectParams{WorkflowID: id, EffectKey: "2.0"})
+	require.NoError(t, err)
+	assert.Nil(t, effect.SentAt)
+	assert.Equal(t, int64(253402300799999), effect.NextAttemptAt, "it is parked")
+	assert.Equal(t, 0, boxOf(t, w, id).Failed, "its workflow gets no event, as the runner does not know the event of its kind")
+	expired, err := w.Queries.ExpiredWorkflowEffects(ctx, workflowdb.ExpiredWorkflowEffectsParams{Now: 1 << 50, Limit: 10})
+	require.NoError(t, err)
+	assert.Empty(t, expired)
+	assert.EqualValues(t, 1, without.Health().Failed)
 }
