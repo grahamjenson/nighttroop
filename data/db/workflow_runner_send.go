@@ -218,19 +218,19 @@ func (r *WorkflowRunner) expireEffects(ctx context.Context, now int64) *workflow
 
 // expire parks an effect that expired, if it was not sent or parked since it was read, and gives its workflow the
 // effect's failed event, in one transaction. A workflow that ended gets none. Nor does an effect with no try left: its
-// last try gave the event, in a server before a last try parked the effect.
+// last try gave the event, in a server before a last try parked the effect. Nor does an effect of a kind that is not
+// added to the runner, as the failed event of its YAML is not known: it is parked, so it is a failed effect of /ready
+// and is not read again at each run.
 func (r *WorkflowRunner) expire(ctx context.Context, effect *workflowdb.WorkflowEffect, now int64) (*workflowdb.Workflow, bool, error) {
 	defer r.lock(effect.WorkflowID)()
 	row, err := r.db.Queries.GetWorkflow(ctx, workflowdb.GetWorkflowParams{ID: effect.WorkflowID})
 	if err != nil {
 		return nil, false, notDeleted(err)
 	}
-	k, err := r.kindOf(row)
-	if err != nil {
-		return row, false, err
-	}
 	event := ""
-	if def := k.kind.Definition().Effects[effect.Name]; def != nil && int(effect.Attempts) < def.TriesOf() {
+	if k, err := r.kindOf(row); err != nil {
+		slog.ErrorContext(ctx, "An effect that expired is parked with no event, as its workflow's kind is not added", "workflow_id", row.ID, "kind", row.Kind, "version", row.Version, "effect", effect.Name)
+	} else if def := k.kind.Definition().Effects[effect.Name]; def != nil && int(effect.Attempts) < def.TriesOf() {
 		event = def.Failed
 	}
 	var parked int64
