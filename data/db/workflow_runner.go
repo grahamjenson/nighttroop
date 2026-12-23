@@ -86,6 +86,8 @@ type WorkflowRunner struct {
 	keeping sync.Mutex
 	// health is what the last run that ended counted as late (workflow_health.go)
 	health atomic.Pointer[WorkflowHealth]
+	// waits are the workflows whose step at the end of a wait failed, which are tried less often (workflow_runner_step.go)
+	waits failedWaits
 }
 
 type runnerKind struct {

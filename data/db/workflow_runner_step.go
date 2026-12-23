@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
+	"time"
 
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 )
@@ -111,13 +113,65 @@ func (r *WorkflowRunner) stepDue(ctx context.Context, now int64, run *workflowRu
 			return run.log(ctx), err
 		}
 		for _, row := range due {
-			try(row.ID)
+			if !tried[row.ID] && !run.failed[row.ID] && r.waits.due(row.ID, now) {
+				try(row.ID)
+				r.waits.tried(row.ID, now, run.failed[row.ID])
+			}
 			wake, id = *row.WakeAt, row.ID
 		}
 		if len(due) < MaxWorkflowRun {
 			return run.log(ctx), nil
 		}
 	}
+}
+
+// failedWaits are the workflows whose step at the end of a wait failed, as its task returned an error, with how many
+// times in a row and when each is tried next. Such a step has no event to delete, so it would fail, and log an error,
+// at each run until a deploy corrects its task. It is tried after MinWaitRetry, then after 2 times that, to
+// MaxWaitRetry. They are in memory: a server that starts tries each one again at once.
+type failedWaits struct {
+	lock  sync.Mutex
+	fails map[string]int
+	next  map[string]int64
+}
+
+const (
+	MinWaitRetry = 10 * time.Second
+	// MaxWaitRetry is less than WorkflowLate, so a workflow that stays due is tried in the time it becomes late by
+	MaxWaitRetry = 4 * time.Minute
+)
+
+// due is whether a workflow's step at the end of its wait is tried now: it did not fail before, or its time has come
+func (w *failedWaits) due(id string, now int64) bool {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	return now >= w.next[id]
+}
+
+// tried keeps how a workflow's step at the end of its wait went: one that failed is tried later, each time 2 times
+// later than before, and one that passed is forgotten
+func (w *failedWaits) tried(id string, now int64, failed bool) {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	if !failed {
+		delete(w.fails, id)
+		delete(w.next, id)
+		return
+	}
+	if w.fails == nil {
+		w.fails, w.next = map[string]int{}, map[string]int64{}
+	}
+	if len(w.next) >= MaxWorkflowRun { // forget the ones not due for a long time, as a workflow deleted with its site
+		for was, next := range w.next {
+			if now-next > MaxWaitRetry.Milliseconds() {
+				delete(w.fails, was)
+				delete(w.next, was)
+			}
+		}
+	}
+	wait := min(MinWaitRetry<<min(w.fails[id], 10), MaxWaitRetry)
+	w.fails[id]++
+	w.next[id] = now + wait.Milliseconds()
 }
 
 // stepRow steps a workflow by its machine, once more if another step moved it first, and then tells its kind's
