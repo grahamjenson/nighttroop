@@ -50,6 +50,9 @@ type ControlDB struct {
 	Workflows *workflowdb.DB
 	// WorkflowRunner steps the workflows of each kind added to it, and sends their effects (workflow_runner.go)
 	WorkflowRunner *WorkflowRunner
+	// BackupSites is the run of the site job (the workflow backup_sites), which the background manager gives before
+	// the jobs start (job_workflows.go)
+	BackupSites func(context.Context) error
 	// SiteEffects are what the site workflow's effects use that the server or a test sets (site_workflow.go)
 	SiteEffects SiteEffects
 	siteMachine *workflow.Machine[sitelife.Site]

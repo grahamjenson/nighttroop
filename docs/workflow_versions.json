@@ -138,6 +138,27 @@
       }
     }
   },
+  "backup_sites": {
+    "1": {
+      "states": [
+        "backing_up",
+        "done",
+        "failed",
+        "start"
+      ],
+      "waits": [
+        "backing_up backed_up",
+        "backing_up not_backed_up"
+      ],
+      "timed": [
+        "backing_up"
+      ],
+      "effects": [
+        "run"
+      ],
+      "context": {}
+    }
+  },
   "connector_sync": {
     "1": {
       "states": [

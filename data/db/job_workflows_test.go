@@ -1,6 +1,8 @@
 package db_test
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -142,4 +144,24 @@ func TestJobsAreSummarisedByTheirSchedule(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, stats, 1)
 	require.Contains(t, stats[0].DayQueueJob, "CheckAlarms")
+}
+
+// The runner starts the site job each minute, with the run that the server gives. A server that gives none, as one
+// with no background jobs, runs a job that does nothing. A run that fails ends the workflow in failed
+func TestSitesAreBackedUpByTheirSchedule(t *testing.T) {
+	for name, test := range map[string]struct {
+		run   func(context.Context) error
+		state string
+	}{"its run": {run: func(context.Context) error { return nil }, state: "done"},
+		"a run that fails": {run: func(context.Context) error { return errors.New("no S3") }, state: "failed"}, "no run": {state: "done"}} {
+		t.Run(name, func(t *testing.T) {
+			_, controlDB := testutils.NewControlDB(t)
+			ran := 0
+			if test.run != nil {
+				controlDB.BackupSites = func(ctx context.Context) error { ran++; return test.run(ctx) }
+			}
+			require.Equal(t, test.state, ranJob(t, controlDB, "backup_sites").State)
+			require.Equal(t, test.run != nil, ran == 1)
+		})
+	}
 }

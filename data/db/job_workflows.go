@@ -19,7 +19,7 @@ import (
 // addJobWorkflows adds each job's workflow to the runner, with its run
 func (db *ControlDB) addJobWorkflows(config *config.ServerConfig) error {
 	return errors.Join(db.addDeleteExpiredNoticesJob(), db.addTrimWorkflowsJob(), db.addTrimLogsJob(config), db.addMeasureSitesJob(),
-		db.addSummariseJobsJob(config))
+		db.addSummariseJobsJob(config), db.addBackupSitesJob())
 }
 
 // addJob adds a job's workflow to the runner, with the sender of its run
@@ -40,6 +40,25 @@ func (db *ControlDB) addSummariseJobsJob(config *config.ServerConfig) error {
 			after = 0
 		}
 		return nil, db.Jobs.BuildDailyReports(ctx, after)
+	}})
+}
+
+// backupSitesTimeout is how long a run of the site job has, as it copies many sites to S3
+const backupSitesTimeout = 30 * time.Minute
+
+// addBackupSitesJob adds the site job, whose run the server gives (BackupSites). A server with no background jobs, as
+// in a test, gives none: then the job does nothing.
+func (db *ControlDB) addBackupSitesJob() error {
+	defer func() {
+		if m, err := jobs.BackupSitesMachine(); err == nil {
+			db.WorkflowRunner.SetSendTimeout(KindOf(m), backupSitesTimeout)
+		}
+	}()
+	return db.addJob(jobs.BackupSitesMachine, map[string]SendEffect{"run": func(ctx context.Context, _ WorkflowEffect) (any, error) {
+		if db.BackupSites == nil {
+			return nil, nil
+		}
+		return nil, db.BackupSites(ctx)
 	}})
 }
 

@@ -225,7 +225,6 @@ job (`BackupSiteJob`) also deletes sites never used (`DELETE_AFTER_INACTIVITY_MI
 
 | Job | Each | If it stops |
 | --- | --- | --- |
-| `BackupSiteJob` | Minute | No site backups. Site DBs grow. |
 | `ConnectorEntriesDue` | 5 seconds (`CONNECTOR_INTERVAL_IN_SECONDS`) | A Nightscout entry comes only at the next sync of its minute |
 | `CheckAlarmsOfNewReadings` | 5 seconds | Alarms start late |
 | `CheckAlarms` | Minute | No alarm, such as no data. No alarm push. |
@@ -237,6 +236,7 @@ job (`BackupSiteJob`) also deletes sites never used (`DELETE_AFTER_INACTIVITY_MI
 | `trim_logs`, a workflow as `delete_expired_notices` | Minute | Logs DB grows |
 | `measure_sites`, a workflow as `delete_expired_notices` | 5 minutes | Old DB sizes and abuse scores |
 | `summarise_jobs`, a workflow as `delete_expired_notices` | Minute | No daily stats. Jobs DB grows. |
+| `backup_sites`, a workflow as `delete_expired_notices` | Minute | No site backups. Site DBs grow. |
 | `RunWorkflows` | 5 seconds | No workflow moves by its time, and no effect of a workflow is sent, as a connector's sync: no new glucose from Dexcom, LibreLinkUp, Nightscout. Its log `Workflows ran` has the counts of a run, and `Workflows did not run` each cause of a failure. If its `error` says `so the workflow is ended`, the DB limits refused the step of a wait, and the workflow ended: the next event of its site or identity starts a new one. An effect that is not sent is a log line, not a failure of the job. `/ready` shows a run that is late, and what is [stuck](#workflows-that-are-stuck). |
 
 ### Site size levels

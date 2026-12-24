@@ -40,8 +40,8 @@ func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, 
 	controlDB.SiteEffects.Forget = push.Forget
 	// Record each site written to by a model change, such as a connector's sync, for the site backup job
 	controlDB.RecordModelWrites(config.Events)
-	// The site job: packages the sites written to a tick, and backs them up
-	backupSiteJobManager.SetupCron(cron)
+	// The site job, a workflow of each minute: packages the sites written, and backs them up
+	controlDB.BackupSites = backupSiteJobManager.Run
 
 	// Sum the requests refused before they signed in
 	trim_logs.SetupCron(cron)
@@ -103,8 +103,11 @@ func (b *BackGroundManager) Stop() {
 		slog.Error("Stopping background jobs: cron jobs are still running", "timeout", stopCronTimeout)
 	}
 
-	// A workflow's effect that went on after its run is kept as sent if it ends in the time a send has
-	b.db.WorkflowRunner.Wait(db.EffectTimeout)
+	// A workflow's effect that went on after its run is kept as sent if it ends in the time a cron job has, as a run
+	// of the site job, so it does not overlap the final backup or the DBs closing
+	if !b.db.WorkflowRunner.Wait(stopCronTimeout) {
+		slog.Error("Stopping background jobs: effects of workflows are still being sent", "timeout", stopCronTimeout)
+	}
 
 	if b.stopChanges != nil {
 		b.stopChanges()

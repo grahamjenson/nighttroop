@@ -24,6 +24,9 @@ var measureSites []byte
 //go:embed summarise_jobs.yaml
 var summariseJobs []byte
 
+//go:embed backup_sites.yaml
+var backupSites []byte
+
 // Job is the context of a job's workflow, which keeps nothing: the runner starts each one with an empty context
 type Job struct{}
 
@@ -41,6 +44,9 @@ func MeasureSitesMachine() (*workflow.Machine[Job], error) { return load(measure
 
 // SummariseJobsMachine is the workflow of the job that summarises the runs of the cron jobs
 func SummariseJobsMachine() (*workflow.Machine[Job], error) { return load(summariseJobs) }
+
+// BackupSitesMachine is the workflow of the site job, which backs up the sites
+func BackupSitesMachine() (*workflow.Machine[Job], error) { return load(backupSites) }
 
 // load is a job's workflow with the task that each job starts by
 func load(yml []byte) (*workflow.Machine[Job], error) {
