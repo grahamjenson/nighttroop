@@ -4230,6 +4230,7 @@ device statuses harder:
   A repeated finish is refused.
 - A passkey sign in or add finishes only from the IP that started it. Each IP keeps its 5 newest unfinished ones.
 - If one IP starts many passkey sign ins, it removes only its own oldest. Other IPs' sign ins still finish.
+- A passkey sign in or add, on a site or control, reads only the first 64 KiB of its finish. A longer body fails.
 
 #### Sign in help
 
