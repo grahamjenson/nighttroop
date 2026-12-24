@@ -263,8 +263,23 @@ func TestBadPostsCloseTheSession(t *testing.T) {
 	}
 }
 
+// waitPolling waits until the session sid has a poll waiting on the server, so a test does not guess with a sleep
+func waitPolling(t *testing.T, server *Server, sid string) {
+	require.Eventually(t, func() bool {
+		server.mu.Lock()
+		s := server.sessions[sid]
+		server.mu.Unlock()
+		if s == nil {
+			return false
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.polling
+	}, 5*time.Second, time.Millisecond)
+}
+
 func TestConcurrentPollClosesTheSession(t *testing.T) {
-	_, ts, closed := echoServer(t, Config{})
+	server, ts, closed := echoServer(t, Config{})
 	sid := handshake(t, ts.URL, "4")
 	url := ts.URL + "/?EIO=4&transport=polling&sid=" + sid
 
@@ -275,7 +290,7 @@ func TestConcurrentPollClosesTheSession(t *testing.T) {
 		defer wg.Done()
 		_, firstBody = get(t, url)
 	}()
-	time.Sleep(50 * time.Millisecond)
+	waitPolling(t, server, sid)
 	status, _ := get(t, url)
 	require.Equal(t, http.StatusBadRequest, status)
 	require.Equal(t, "concurrent poll", <-closed)
@@ -524,7 +539,7 @@ func upgrade(t *testing.T, base string, version int, sid string) *WebSocket {
 // The JavaScript client, as AAPS's and Nightscout's pages use, pauses polling after the probe and sends upgrade only
 // once its waiting poll ends, so the probe ends the waiting poll with a noop at once, not after pingInterval
 func TestProbeEndsTheWaitingPoll(t *testing.T) {
-	_, ts, _ := echoServer(t, Config{})
+	server, ts, _ := echoServer(t, Config{})
 	sid := handshake(t, ts.URL, "4")
 	url := ts.URL + "/?EIO=4&transport=polling&sid=" + sid
 
@@ -533,7 +548,7 @@ func TestProbeEndsTheWaitingPoll(t *testing.T) {
 		_, body := get(t, url)
 		polled <- body
 	}()
-	time.Sleep(50 * time.Millisecond)
+	waitPolling(t, server, sid)
 	ws, err := DialWebSocket(context.Background(), ts.URL, V4, sid)
 	require.NoError(t, err)
 	t.Cleanup(func() { ws.Close() })
