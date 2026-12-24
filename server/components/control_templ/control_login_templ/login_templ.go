@@ -245,7 +245,7 @@ func Login(recover bool) templ.Component {
 							return nil
 						})
 						templ_7745c5c3_Err = form.Label(form.LabelProps{
-							For: "control--login--otp",
+							For: "control--login--otp-1",
 						}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var12), templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err

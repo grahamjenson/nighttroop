@@ -20,6 +20,11 @@ INPUT #site--login--password password
 CLICK #site--login-button
 ASSERT_STATUS 200
 
+// The code's label is for its first box, so a click on it puts the focus there
+ASSERT_VISIBLE #otp label[for="site--login--otp-1"]
+CLICK #otp label[for="site--login--otp-1"]
+ASSERT_VISIBLE #site--login--otp-1:focus
+
 // The code's boxes take only the digits typed, and log in once they are full
 TYPE #site--login--otp-1 1a2 b3
 ASSERT_PATH /login

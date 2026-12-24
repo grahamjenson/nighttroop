@@ -19,6 +19,11 @@ PRESS Tab
 ASSERT_VISIBLE #control--login--otp-1:focus
 SCREENSHOT login_tab_to_code
 
+// A click on the code's label puts the focus in the code's first box
+CLICK #control--login--name
+CLICK #otp label[for="control--login--otp-1"]
+ASSERT_VISIBLE #control--login--otp-1:focus
+
 // The button still shows the password when clicked
 INPUT #control--login--password password
 CLICK #control--login--password ~ button

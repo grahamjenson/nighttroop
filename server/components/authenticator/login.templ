@@ -31,7 +31,8 @@ templ Title(title string) {
 }
 
 // CodeInput is a TOTP code's six boxes, id-1 to id-6, which fill the hidden input id named name, the first focused
-// when focus is set. Each box has its own name for a screen reader, as the form's label is for the hidden input.
+// when focus is set. Each box has its own name for a screen reader. A form's label is for id-1, as a hidden input
+// cannot take the focus of a click on its label.
 templ CodeInput(id, form, name string, focus bool) {
 	@inputotp.InputOTP(inputotp.Props{ID: id, Form: form, Name: name}) {
 		@inputotp.Group() {

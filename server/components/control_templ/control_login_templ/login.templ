@@ -60,7 +60,7 @@ templ Login(recover bool) {
 					<div class="mt-4"></div>
 					@form.Item() {
 						@form.Label(form.LabelProps{
-							For: "control--login--otp",
+							For: "control--login--otp-1",
 						}) {
 							{ i18n.T(ctx, "control.login.code") }
 						}
