@@ -61,6 +61,7 @@ Sign in to the control site. The check takes 5 minutes.
 | Page | Look at | Correct | If not |
 | --- | --- | --- | --- |
 | **Job Stats** | **Failed** of each job, each day | 0 | Click the row. Read the errors and logs of the failed runs. |
+| **Job Stats** | **Failed** of each row of the queue `effect` (one effect of one kind of workflow, as `alarming.push`), each day | 0 | Click the row. Each error has the site, the workflow and the cause. Read the logs of that site. |
 | **Job Stats** | A row of today for each [job](#the-jobs). A job that is a workflow has a row of the queue `workflow`, by the name of its workflow. | Each job has one | [Background jobs](#background-jobs) |
 | **Sites**, order **Largest DB** | Sites marked `Over limit` | None | [Site size](#site-size) |
 | **Sites**, order **Longest Since Written** | Sites marked `Inactive` | Your decision | **Disable**, then **Archive**, a site that nobody uses. |

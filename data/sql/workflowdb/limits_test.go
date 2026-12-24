@@ -39,10 +39,10 @@ func TestWorkflowLimits(t *testing.T) {
 		"jobs": testutils.Recipe(func(i int) workflowdb.InsertSuccessfulCronJobParams {
 			return workflowdb.InsertSuccessfulCronJobParams{Job: id(i), ConsumerFetchedAt: now}
 		}, q.InsertSuccessfulCronJob, "Queue", "DedupingKey", "Errors", "RunID"),
-		// The lists of a day's stats are bounded by the server, and its totals set whole
-		"job_stats_daily": testutils.Recipe(func(i int) workflowdb.SetJobStatsDailyParams {
-			return workflowdb.SetJobStatsDailyParams{DayQueueJob: "2026-01-01::cron::" + id(i), TotalJobs: 1}
-		}, q.SetJobStatsDaily, "Errors", "FailedRunIdsJson"),
+		// The lists of a day's stats are bounded by the server
+		"job_stats_daily": testutils.Recipe(func(i int) workflowdb.EnsureJobStatsDailyForGroupParams {
+			return workflowdb.EnsureJobStatsDailyForGroupParams{DayQueueJob: "2026-01-01::cron::" + id(i)}
+		}, testutils.NoResult(q.EnsureJobStatsDailyForGroup), "Errors", "FailedRunIdsJson"),
 	})
 }
 

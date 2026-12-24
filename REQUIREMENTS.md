@@ -538,6 +538,12 @@ change them.
     ended in the state `failed`, as a job that is a workflow does when its run fails. The duration is how long a
     workflow was open.
   - The `summarise_jobs` job counts the workflows of yesterday and today again, each minute.
+  - A row of the queue `effect` is one effect of one kind of workflow, made in that day (UTC). Its job is the kind, a
+    `.` and the effect, as `alarming.push` or `connector_sync.sync`. The total is the effects that are done. **Failed**
+    is how many were not sent. The duration is the time from when the effect was made to when it was sent.
+    - Thus a workflow that stays open for days, as the alarms of an identity, is in the stats by what it sends.
+  - The errors of a `workflow` row and of an `effect` row are the newest 16 of the effects that were not sent that
+    day. Each has the site, the workflow, the effect and the cause.
 - A failed job, and each day's stats, link to the logs of failed runs (the day's last 16), filtered by `job_id`.
 - Each cron or queued run logs its name and own `job_id`, plus `queued_job_id` if queued and `site_id` for site work.
 - If a cron or queued run panics, the run fails with the panic as its error, and the server continues.

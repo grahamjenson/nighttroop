@@ -3,6 +3,7 @@ package db_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -142,8 +143,10 @@ func TestJobsAreSummarisedByTheirSchedule(t *testing.T) {
 	require.Equal(t, "done", ranJob(t, controlDB, "summarise_jobs").State)
 	stats, err := controlDB.Workflows.Queries.AllJobStatsDaily(ctx)
 	require.NoError(t, err)
-	require.Len(t, stats, 1)
-	require.Contains(t, stats[0].DayQueueJob, "CheckAlarms")
+	// With the stats of the cron job are those of the effects that the workflows sent before the summary
+	cron := slices.DeleteFunc(stats, func(s *workflowdb.JobStatsDaily) bool { return !strings.Contains(s.DayQueueJob, "::cron::") })
+	require.Len(t, cron, 1)
+	require.Contains(t, cron[0].DayQueueJob, "CheckAlarms")
 }
 
 // The runner starts the site job each minute, with the run that the server gives. A server that gives none, as one
@@ -167,7 +170,8 @@ func TestSitesAreBackedUpByTheirSchedule(t *testing.T) {
 }
 
 // The workflows that ended are in the daily stats, by their kind, with those of the cron jobs: how many
-// ended, and how many in the state failed. A summary that runs again counts the same workflows again, and changes nothing
+// ended, and how many in the state failed. So are their effects, by the kind and the effect: how many are done, how
+// many were not sent, and why. A summary that runs again counts the same workflows again, and changes nothing
 func TestWorkflowsAreSummarisedEachDay(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)
 	ctx := t.Context()
@@ -187,6 +191,17 @@ func TestWorkflowsAreSummarisedEachDay(t *testing.T) {
 		require.EqualValues(t, 0, byJob["workflow::backup_sites"].TotalSuccess)
 		require.EqualValues(t, 1, byJob["workflow::trim_logs"].TotalJobs)
 		require.EqualValues(t, 1, byJob["workflow::trim_logs"].TotalSuccess)
+		require.Empty(t, byJob["workflow::trim_logs"].Errors)
+
+		// Each effect of each kind has its stats too, and what was not sent says why, for which site and workflow
+		run := byJob["effect::backup_sites.run"]
+		require.EqualValues(t, 1, run.TotalJobs)
+		require.EqualValues(t, 1, run.TotalFailed)
+		require.Len(t, run.Errors, 1)
+		require.Regexp(t, `^site , workflow backup_sites_\w+, run: .*no S3`, run.Errors[0])
+		require.Equal(t, run.Errors, byJob["workflow::backup_sites"].Errors)
+		require.EqualValues(t, 1, byJob["effect::trim_logs.run"].TotalSuccess)
+		require.Empty(t, byJob["effect::trim_logs.run"].Errors)
 	}
 }
 
