@@ -54,7 +54,7 @@ templ SetupCredentials(name, password, totpSecret, totpURI, code string) {
 		<form hx-post="/setup/confirm" hx-target="closest .setup-target" hx-swap="outerHTML" hx-status:4xx="target:#toaster swap:beforeend" hx-status:5xx="target:#toaster swap:beforeend" class="space-y-4">
 			<input type="hidden" name="code" value={ code }/>
 			@form.Item() {
-				@form.Label(form.LabelProps{For: "control--setup--otp"}) {
+				@form.Label(form.LabelProps{For: "control--setup--otp-1"}) {
 					{ i18n.T(ctx, "control.setup.totp_code") }
 				}
 				@authenticator.CodeInput("control--setup--otp", "", "totp", false)
