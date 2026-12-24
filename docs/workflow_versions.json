@@ -244,6 +244,27 @@
       }
     }
   },
+  "measure_sites": {
+    "1": {
+      "states": [
+        "done",
+        "failed",
+        "measuring",
+        "start"
+      ],
+      "waits": [
+        "measuring measured",
+        "measuring not_measured"
+      ],
+      "timed": [
+        "measuring"
+      ],
+      "effects": [
+        "run"
+      ],
+      "context": {}
+    }
+  },
   "site": {
     "1": {
       "states": [

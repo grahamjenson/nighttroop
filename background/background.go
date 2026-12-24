@@ -85,9 +85,10 @@ func (b *BackGroundManager) Start() {
 	b.db.JobsRunning.Store(true)
 }
 
-// RunAllNow runs every cron job once, and returns when they are done. Tests call it after each request so background
+// RunAllNow runs every cron job once, and each job that is a workflow of a schedule, and returns when they are done. Tests call it after each request so background
 // work, like syncing, is visible straight away.
 func (b *BackGroundManager) RunAllNow(ctx context.Context) {
+	b.db.WorkflowRunner.ScheduleNow()
 	for _, entry := range b.cron.Entries() {
 		entry.Job.Run()
 	}

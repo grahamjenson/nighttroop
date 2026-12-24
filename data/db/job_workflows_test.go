@@ -52,18 +52,17 @@ func TestExpiredNoticesAreDeletedByTheirSchedule(t *testing.T) {
 }
 
 // ranJob runs the runner now and a minute from now, when the schedule of a job of each minute starts its workflow, and is
-// the workflow, which ended in done
+// the workflow
 func ranJob(t *testing.T, controlDB *db.ControlDB, kind string) *workflowdb.Workflow {
 	t.Helper()
 	ctx, r := t.Context(), controlDB.WorkflowRunner
-	r.Clock = nil // each send is at the run's time, so the test gives the times
+	r.Clock = nil                   // each send is at the run's time, so the test gives the times
 	start := time.Now().UnixMilli() // of today, as the job that deletes the old workflows runs too
 	require.NoError(t, r.Run(ctx, start))
 	require.NoError(t, r.Run(ctx, start+60_000))
 	rows, err := controlDB.Workflows.Queries.SiteWorkflowsOfRange(ctx, workflowdb.SiteWorkflowsOfRangeParams{Kind: kind, To: 1 << 50, Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
-	require.Equal(t, "done", rows[0].State)
 	return rows[0]
 }
 
@@ -87,7 +86,7 @@ func TestLogsDBIsTrimmedByItsSchedule(t *testing.T) {
 				require.NoError(t, logs.Queries.InsertLog(ctx, logsdb.InsertLogParams{Level: "info", Message: log.message, CreatedAt: at}))
 			}
 
-			ranJob(t, controlDB, "trim_logs")
+			require.Equal(t, "done", ranJob(t, controlDB, "trim_logs").State)
 			rows, err := logs.Queries.SearchLogs(ctx, logsdb.SearchLogsParams{Limit: 10})
 			require.NoError(t, err)
 			var kept []string
@@ -103,7 +102,28 @@ func TestLogsDBIsTrimmedByItsSchedule(t *testing.T) {
 func TestWorkflowsAreTrimmedByTheirSchedule(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)
 	ran := ranJob(t, controlDB, "trim_workflows")
+	require.Equal(t, "done", ran.State)
 	effect, err := controlDB.Workflows.Queries.GetWorkflowEffect(t.Context(), workflowdb.GetWorkflowEffectParams{WorkflowID: ran.ID, EffectKey: "1.0"})
 	require.NoError(t, err)
 	require.JSONEq(t, `{"deleted":0}`, *effect.ResultJson)
+}
+
+// The runner starts the job that measures the sites each 5 minutes, or at once after ScheduleNow, as tests do, and
+// it keeps the sizes of the tables of the server's DBs
+func TestSitesAreMeasuredByTheirSchedule(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	ctx, r := t.Context(), controlDB.WorkflowRunner
+	r.Clock = nil // each send is at the run's time
+	measured := func() []*workflowdb.Workflow {
+		rows, err := controlDB.Workflows.Queries.SiteWorkflowsOfRange(ctx, workflowdb.SiteWorkflowsOfRangeParams{Kind: "measure_sites", To: 1 << 50, Limit: 10})
+		require.NoError(t, err)
+		return rows
+	}
+	require.NoError(t, r.Run(ctx, time.Now().UnixMilli()))
+	require.Empty(t, measured(), "not before its time")
+
+	r.ScheduleNow()
+	require.NoError(t, r.Run(ctx, time.Now().UnixMilli()))
+	require.Len(t, measured(), 1)
+	require.Equal(t, "done", measured()[0].State)
 }

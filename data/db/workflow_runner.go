@@ -263,6 +263,16 @@ func (r *WorkflowRunner) startScheduled(ctx context.Context, now int64) (errs []
 	return errs
 }
 
+// ScheduleNow makes each schedule due, so the next run starts a workflow of each kind that a schedule triggers. Tests
+// call it to run the jobs at once, with no wait for their times.
+func (r *WorkflowRunner) ScheduleNow() {
+	r.scheduling.Lock()
+	defer r.scheduling.Unlock()
+	for _, k := range r.kinds {
+		k.nextStart = 1
+	}
+}
+
 // RunWorkflow steps one workflow, and sends its effects that are due, until they give it no event, so a request waits
 // for what it asked, as an archive. It is each effect's error, after the workflow was stepped by how it went.
 func (r *WorkflowRunner) RunWorkflow(ctx context.Context, id string, now int64) error {

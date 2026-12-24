@@ -1,0 +1,44 @@
+name: measure_sites
+version: 1
+description: >
+  The job that measures the sites: it keeps the size of each site DB and of each of its tables, scores each site for
+  abuse, and measures the tables of the server's own DBs. The schedule starts one each 5 minutes, as a workflow of the
+  server, with no site.
+start: start
+triggers:
+  schedule:
+    cron: "@every 5m"
+    label: Each 5 minutes
+events:
+  measured:
+    label: The sites are measured
+    description: The measure ran
+  not_measured:
+    label: The measure failed
+    description: "A size or a score was not kept, {\"error\": why}"
+effects:
+  run:
+    description: Measure each site and the server's DBs. It is tried one time, as the next run is the next try
+    tries: 1
+    sent: measured
+    failed: not_measured
+states:
+  start:
+    description: Ask for the measure
+    task: start
+    effects: [run]
+    next:
+      started: measuring
+  measuring:
+    description: The measure runs. Wait until it ends
+    on:
+      measured: done
+      not_measured: failed
+    after: 5m
+    then: failed
+  done:
+    description: The sizes and the scores are kept
+    end: true
+  failed:
+    description: The measure did not run, or did not end in 5 minutes. The next run measures
+    end: true
