@@ -1,12 +1,9 @@
 package check_alarms
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -18,7 +15,6 @@ import (
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
-	"nighttroop.t1d.nz/data/sql/sqltiming"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/alarms/alarming"
@@ -268,13 +264,17 @@ func TestAnAlarmThatStaysAsItWasIsNotWrittenAgain(t *testing.T) {
 	r := newRig(t)
 	require.NoError(t, r.control.UpdateSiteSettings(t.Context(), controldb.UpdateSiteSettingsParams{ID: r.site,
 		SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
+	// The records of the site's alarming workflows, as the runner also writes those of the jobs it starts
+	records := func() int {
+		rows, err := r.alarms.Workflows.Queries.SiteWorkflowRecordsOfRange(t.Context(), workflowdb.SiteWorkflowRecordsOfRangeParams{
+			SiteID: r.site, Kind: "alarming", To: 1 << 50, Limit: 1000})
+		require.NoError(t, err)
+		return len(rows)
+	}
 	writes := func() int {
-		var logged bytes.Buffer
-		testutils.UseLogHandler(t, slog.NewTextHandler(&logged, nil))
-		sqltiming.SetSlowThreshold(time.Nanosecond)
-		defer sqltiming.SetSlowThreshold(0)
+		before := records()
 		r.check(false)
-		return strings.Count(logged.String(), "query=CreateWorkflowRecord ")
+		return records() - before
 	}
 	// The urgent low starts an alarming workflow for each identity, which keeps a record of its start and of its check
 	r.reading(40)

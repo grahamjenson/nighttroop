@@ -105,7 +105,7 @@
     1. P4: The default of `max_workflow_records`, 10,000, is probably more than the pages need. Measure what the
        alarm pages read of a long alarm, then lower `controldb.DefaultMaxWorkflowRecords`
     1. P5: A workflow that ended with more records than its site keeps, as the number was lowered after, keeps them
-       until `TrimWorkflows` deletes it 90 days later, as only a step deletes old records
+       until the `trim_workflows` job deletes it 90 days later, as only a step deletes old records
     1. P4: More control settings of a site (`sites.control_settings_json`): its rate limits, and its most identities
        and devices
     1. P4: `RETENTION_DELETE_ROWS` for one site, as a control setting, if an operator needs it

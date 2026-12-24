@@ -293,5 +293,47 @@
         "state": "string"
       }
     }
+  },
+  "trim_logs": {
+    "1": {
+      "states": [
+        "done",
+        "failed",
+        "start",
+        "trimming"
+      ],
+      "waits": [
+        "trimming not_trimmed",
+        "trimming trimmed"
+      ],
+      "timed": [
+        "trimming"
+      ],
+      "effects": [
+        "run"
+      ],
+      "context": {}
+    }
+  },
+  "trim_workflows": {
+    "1": {
+      "states": [
+        "done",
+        "failed",
+        "start",
+        "trimming"
+      ],
+      "waits": [
+        "trimming not_trimmed",
+        "trimming trimmed"
+      ],
+      "timed": [
+        "trimming"
+      ],
+      "effects": [
+        "run"
+      ],
+      "context": {}
+    }
   }
 }

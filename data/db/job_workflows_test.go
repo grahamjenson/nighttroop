@@ -5,7 +5,9 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/testutils"
 )
@@ -28,14 +30,16 @@ func TestExpiredNoticesAreDeletedByTheirSchedule(t *testing.T) {
 		return rows
 	}
 
-	require.NoError(t, r.Run(ctx, 0))
-	require.NoError(t, r.Run(ctx, 9*minute))
+	// The times are of today, as the job that deletes the old workflows runs too
+	start := time.Now().UnixMilli()
+	require.NoError(t, r.Run(ctx, start))
+	require.NoError(t, r.Run(ctx, start+9*minute))
 	require.Empty(t, ran(), "not before 10 minutes")
 	kept, err := q.AllNotices(ctx)
 	require.NoError(t, err)
 	require.Len(t, kept, 3)
 
-	require.NoError(t, r.Run(ctx, 10*minute))
+	require.NoError(t, r.Run(ctx, start+10*minute))
 	require.Len(t, ran(), 1)
 	require.Equal(t, "done", ran()[0].State)
 	kept, err = q.AllNotices(ctx)
@@ -45,4 +49,61 @@ func TestExpiredNoticesAreDeletedByTheirSchedule(t *testing.T) {
 	effect, err := controlDB.Workflows.Queries.GetWorkflowEffect(ctx, workflowdb.GetWorkflowEffectParams{WorkflowID: ran()[0].ID, EffectKey: "1.0"})
 	require.NoError(t, err)
 	require.JSONEq(t, `{"deleted":2}`, *effect.ResultJson)
+}
+
+// ranJob runs the runner now and a minute from now, when the schedule of a job of each minute starts its workflow, and is
+// the workflow, which ended in done
+func ranJob(t *testing.T, controlDB *db.ControlDB, kind string) *workflowdb.Workflow {
+	t.Helper()
+	ctx, r := t.Context(), controlDB.WorkflowRunner
+	r.Clock = nil // each send is at the run's time, so the test gives the times
+	start := time.Now().UnixMilli() // of today, as the job that deletes the old workflows runs too
+	require.NoError(t, r.Run(ctx, start))
+	require.NoError(t, r.Run(ctx, start+60_000))
+	rows, err := controlDB.Workflows.Queries.SiteWorkflowsOfRange(ctx, workflowdb.SiteWorkflowsOfRangeParams{Kind: kind, To: 1 << 50, Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, "done", rows[0].State)
+	return rows[0]
+}
+
+// The runner starts the job that trims the logs DB each minute: it keeps the newest rows of the config, as the config
+// is at the run, and deletes the rows older than its days
+func TestLogsDBIsTrimmedByItsSchedule(t *testing.T) {
+	for name, test := range map[string]struct {
+		rows, days int
+		kept       []string
+	}{"to its newest rows": {rows: 2, days: 90, kept: []string{"third", "second"}}, "to its days": {rows: 100, days: 2, kept: []string{"third", "second", "first"}}} {
+		t.Run(name, func(t *testing.T) {
+			cfg, controlDB := testutils.NewControlDB(t)
+			ctx, logs := t.Context(), controlDB.Logs
+			cfg.LogsDBMaxRowsPerTable, cfg.LogsDBMaxDays = test.rows, test.days
+			// Oldest first, as logs are written
+			for _, log := range []struct {
+				message string
+				age     time.Duration
+			}{{"old", 49 * time.Hour}, {"first", 3 * time.Hour}, {"second", 2 * time.Hour}, {"third", time.Hour}} {
+				at := time.Now().Add(-log.age).UnixMilli()
+				require.NoError(t, logs.Queries.InsertLog(ctx, logsdb.InsertLogParams{Level: "info", Message: log.message, CreatedAt: at}))
+			}
+
+			ranJob(t, controlDB, "trim_logs")
+			rows, err := logs.Queries.SearchLogs(ctx, logsdb.SearchLogsParams{Limit: 10})
+			require.NoError(t, err)
+			var kept []string
+			for _, row := range rows {
+				kept = append(kept, row.Message)
+			}
+			require.Equal(t, test.kept, kept)
+		})
+	}
+}
+
+// The runner starts the job that deletes the old workflows each minute, and its run keeps how many rows it deleted
+func TestWorkflowsAreTrimmedByTheirSchedule(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	ran := ranJob(t, controlDB, "trim_workflows")
+	effect, err := controlDB.Workflows.Queries.GetWorkflowEffect(t.Context(), workflowdb.GetWorkflowEffectParams{WorkflowID: ran.ID, EffectKey: "1.0"})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"deleted":0}`, *effect.ResultJson)
 }

@@ -12,11 +12,23 @@ import (
 //go:embed delete_expired_notices.yaml
 var deleteExpiredNotices []byte
 
+//go:embed trim_workflows.yaml
+var trimWorkflows []byte
+
+//go:embed trim_logs.yaml
+var trimLogs []byte
+
 // Job is the context of a job's workflow, which keeps nothing: the runner starts each one with an empty context
 type Job struct{}
 
 // DeleteExpiredNoticesMachine is the workflow of the job that deletes the notices past the time they expire at
 func DeleteExpiredNoticesMachine() (*workflow.Machine[Job], error) { return load(deleteExpiredNotices) }
+
+// TrimWorkflowsMachine is the workflow of the job that deletes the old workflows
+func TrimWorkflowsMachine() (*workflow.Machine[Job], error) { return load(trimWorkflows) }
+
+// TrimLogsMachine is the workflow of the job that trims the logs DB
+func TrimLogsMachine() (*workflow.Machine[Job], error) { return load(trimLogs) }
 
 // load is a job's workflow with the task that each job starts by
 func load(yml []byte) (*workflow.Machine[Job], error) {

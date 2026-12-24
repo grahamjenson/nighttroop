@@ -621,7 +621,8 @@ change them.
   - An ID that is not a number matches no row. A blank ID matches all rows.
   - The details of an event, error or log show **Identity** (the name) and **Identity ID** or **Control admin ID**.
 - Logs waiting to be written are capped at 1 MB. Past that, they are dropped and the logs say how many.
-- The `TrimLogsDB` job deletes old logs, events and errors, as often as `UPKEEP_INTERVAL_IN_SECONDS`:
+- The `trim_logs` job deletes old logs, events and errors, each minute. The job is a workflow that its schedule
+  starts:
   - It keeps the newest `LOGS_DB_MAX_ROWS_PER_TABLE` rows of each (100,000), all sites together.
   - It deletes a row older than `LOGS_DB_MAX_DAYS` days (90). The age of an event is from when it started.
 - Request logs and Sentry show `REDACTED` for the query's `token`, `secret`, Socket.IO `sid`, and the `key` of an
@@ -2445,8 +2446,8 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
 - The Alarm Events page shows the transitions of every identity to an admin. See "Alarm Events page".
 - The Interventions report counts the alarms that started and the snoozes of the signed in identity. See
   "Interventions report".
-- A transition is kept for 90 days from when it started. Then the `TrimWorkflows` job deletes its record, as often as
-  `UPKEEP_INTERVAL_IN_SECONDS`.
+- A transition is kept for 90 days from when it started. Then the `trim_workflows` job deletes its record, each minute.
+  The job is a workflow that its schedule starts.
   - An open workflow is kept until it ends, for any number of days. Its machines are the state of the alarms.
   - A workflow keeps at most its 10,000 newest records, also after it ends. A control admin can set a different
     number for one site, from 100 to 100,000 (the control setting `max_workflow_records`).

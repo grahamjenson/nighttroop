@@ -264,7 +264,7 @@ type ServerConfig struct {
 	// BackfillDays is how far back before a site's oldest glucose reading a backfill fetches records
 	BackfillDays int
 
-	// UpkeepIntervalInSeconds is how often the logs DB is trimmed and the jobs are summarised
+	// UpkeepIntervalInSeconds is how often the jobs are summarised
 	UpkeepIntervalInSeconds int
 	// LogsDBMaxRowsPerTable is how many of the newest logs, events and errors are kept in each of their tables
 	LogsDBMaxRowsPerTable int
