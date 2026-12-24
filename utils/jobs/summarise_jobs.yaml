@@ -2,8 +2,9 @@ name: summarise_jobs
 version: 1
 description: >
   The job that summarises the runs of the cron jobs: it adds each run that ended more than a minute ago to the stats of
-  its job and day, which the Job Stats page shows, and deletes the run. The schedule starts one each minute, as a
-  workflow of the server, with no site.
+  its job and day, which the Job Stats page shows, and deletes the run. It also counts the workflows of each kind that
+  ended yesterday and today, and how many ended in the state failed, into the same stats (the queue workflow). The
+  schedule starts one each minute, as a workflow of the server, with no site.
 start: start
 triggers:
   schedule:

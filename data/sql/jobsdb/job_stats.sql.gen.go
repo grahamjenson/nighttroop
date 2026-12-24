@@ -12,8 +12,6 @@ import (
 )
 
 const allJobStatsDaily = `-- name: AllJobStatsDaily :many
-;
-
 SELECT day_queue_job, total_jobs, total_success, total_failed, duration_sum, duration_squared_sum, errors, failed_run_ids_json, created_at, updated_at FROM job_stats_daily
 `
 
@@ -151,6 +149,40 @@ func (q *Queries) SearchJobStatsDaily(ctx context.Context, arg SearchJobStatsDai
 		return nil, err
 	}
 	return items, nil
+}
+
+const setJobStatsDaily = `-- name: SetJobStatsDaily :exec
+;
+
+INSERT INTO job_stats_daily (day_queue_job, total_jobs, total_success, total_failed, duration_sum, duration_squared_sum, errors, created_at, updated_at)
+VALUES (CAST(?1 AS TEXT), CAST(?2 AS INTEGER), CAST(?3 AS INTEGER),
+    CAST(?4 AS INTEGER), CAST(?5 AS REAL), CAST(?6 AS REAL), '[]',
+    CAST(unixepoch('subsec') * 1000 AS INTEGER), CAST(unixepoch('subsec') * 1000 AS INTEGER))
+ON CONFLICT(day_queue_job) DO UPDATE SET total_jobs = excluded.total_jobs, total_success = excluded.total_success,
+    total_failed = excluded.total_failed, duration_sum = excluded.duration_sum,
+    duration_squared_sum = excluded.duration_squared_sum, updated_at = excluded.updated_at
+`
+
+type SetJobStatsDailyParams struct {
+	DayQueueJob        string
+	TotalJobs          int64
+	TotalSuccess       int64
+	TotalFailed        int64
+	DurationSum        float64
+	DurationSquaredSum float64
+}
+
+// Sets the stats of a day, queue and job to totals counted again, as those of the workflows of a day
+func (q *Queries) SetJobStatsDaily(ctx context.Context, arg SetJobStatsDailyParams) error {
+	_, err := q.exec(ctx, q.setJobStatsDailyStmt, setJobStatsDaily,
+		arg.DayQueueJob,
+		arg.TotalJobs,
+		arg.TotalSuccess,
+		arg.TotalFailed,
+		arg.DurationSum,
+		arg.DurationSquaredSum,
+	)
+	return err
 }
 
 const updateJobStatsDaily = `-- name: UpdateJobStatsDaily :exec

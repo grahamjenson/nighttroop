@@ -530,6 +530,10 @@ change them.
 - Jobs page: newest first, with duration. A click shows details and errors.
 - A job's status is a badge: green for completed, red for failed, the brand colour for fetched, grey for queued.
 - Job stats page: each day, newest first, with totals, errors, and mean and spread of durations in suitable units.
+  - A row of the queue `workflow` is the workflows of one kind that ended in that day (UTC). **Failed** is how many
+    ended in the state `failed`, as a job that is a workflow does when its run fails. The duration is how long a
+    workflow was open.
+  - The `summarise_jobs` job counts the workflows of yesterday and today again, each minute.
 - A failed job, and each day's stats, link to the logs of failed runs (the day's last 16), filtered by `job_id`.
 - Each cron or queued run logs its name and own `job_id`, plus `queued_job_id` if queued and `site_id` for site work.
 - If a cron or queued run panics, the run fails with the panic as its error, and the server continues.
@@ -2448,6 +2452,8 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
   "Interventions report".
 - A transition is kept for 90 days from when it started. Then the `trim_workflows` job deletes its record, each minute.
   The job is a workflow that its schedule starts.
+  - A workflow that a schedule started, as each job, is deleted 72 hours after it ended. The job stats keep how many
+    ended and failed each day.
   - An open workflow is kept until it ends, for any number of days. Its machines are the state of the alarms.
   - A workflow keeps at most its 10,000 newest records, also after it ends. A control admin can set a different
     number for one site, from 100 to 100,000 (the control setting `max_workflow_records`).

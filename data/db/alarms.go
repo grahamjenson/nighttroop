@@ -569,11 +569,21 @@ func pushOf(row *workflowdb.SiteWorkflowRecordsOfRangeRow, tr alarming.Transitio
 }
 
 // TrimWorkflows deletes the workflows of every site that ended more than TransitionDays before now, and the records and
-// the effects of those still open from before then. It is how many were deleted.
+// the effects of those still open from before then. A workflow that a schedule started, as a job's, is deleted
+// ScheduledWorkflowHours after it ended, as there is one each minute, and the daily stats keep how each day went
+// (SummariseWorkflows). It is how many were deleted.
 func (db *ControlDB) TrimWorkflows(ctx context.Context, now time.Time) (int64, error) {
 	before := now.AddDate(0, 0, -TransitionDays).UnixMilli()
+	scheduled := db.WorkflowRunner.ScheduledKinds()
 	var deleted int64
 	for _, trim := range []func(context.Context, int64) (int64, error){
+		func(ctx context.Context, _ int64) (int64, error) {
+			if len(scheduled) == 0 {
+				return 0, nil
+			}
+			return db.Workflows.Queries.DeleteOldWorkflowsOfKinds(ctx, workflowdb.DeleteOldWorkflowsOfKindsParams{
+				Before: now.Add(-ScheduledWorkflowHours * time.Hour).UnixMilli(), Kinds: scheduled})
+		},
 		func(ctx context.Context, before int64) (int64, error) {
 			return db.Workflows.Queries.DeleteOldWorkflows(ctx, workflowdb.DeleteOldWorkflowsParams{Before: before})
 		},
