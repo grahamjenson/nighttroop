@@ -273,6 +273,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.generalSettingsBytesStmt, err = db.PrepareContext(ctx, generalSettingsBytes); err != nil {
 		return nil, fmt.Errorf("error preparing query GeneralSettingsBytes: %w", err)
 	}
+	if q.getActivitiesByIDsStmt, err = db.PrepareContext(ctx, getActivitiesByIDs); err != nil {
+		return nil, fmt.Errorf("error preparing query GetActivitiesByIDs: %w", err)
+	}
 	if q.getActivityStmt, err = db.PrepareContext(ctx, getActivity); err != nil {
 		return nil, fmt.Errorf("error preparing query GetActivity: %w", err)
 	}
@@ -1047,6 +1050,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing generalSettingsBytesStmt: %w", cerr)
 		}
 	}
+	if q.getActivitiesByIDsStmt != nil {
+		if cerr := q.getActivitiesByIDsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getActivitiesByIDsStmt: %w", cerr)
+		}
+	}
 	if q.getActivityStmt != nil {
 		if cerr := q.getActivityStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getActivityStmt: %w", cerr)
@@ -1759,6 +1767,7 @@ type Queries struct {
 	foodPresetSortedIDsStmt                     *sql.Stmt
 	foodPresetsNamedStmt                        *sql.Stmt
 	generalSettingsBytesStmt                    *sql.Stmt
+	getActivitiesByIDsStmt                      *sql.Stmt
 	getActivityStmt                             *sql.Stmt
 	getColdDayStmt                              *sql.Stmt
 	getDeviceReportStmt                         *sql.Stmt
@@ -1966,6 +1975,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		foodPresetSortedIDsStmt:                     q.foodPresetSortedIDsStmt,
 		foodPresetsNamedStmt:                        q.foodPresetsNamedStmt,
 		generalSettingsBytesStmt:                    q.generalSettingsBytesStmt,
+		getActivitiesByIDsStmt:                      q.getActivitiesByIDsStmt,
 		getActivityStmt:                             q.getActivityStmt,
 		getColdDayStmt:                              q.getColdDayStmt,
 		getDeviceReportStmt:                         q.getDeviceReportStmt,

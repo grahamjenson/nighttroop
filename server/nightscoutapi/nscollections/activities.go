@@ -3,6 +3,7 @@ package nscollections
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"log/slog"
 
 	"nighttroop.t1d.nz/data/sql/sitedb"
@@ -48,6 +49,11 @@ func (c ActivityCollection) CreateModel(q *sitedb.Queries, ctx context.Context, 
 
 func (c ActivityCollection) GetModel(q *sitedb.Queries, ctx context.Context, identifier string, includeDeleted bool) (*sitedb.Activity, error) {
 	return q.GetActivity(ctx, sitedb.GetActivityParams{ID: identifier, IncludeDeleted: includeDeleted})
+}
+
+func (c ActivityCollection) GetModels(q *sitedb.Queries, ctx context.Context, ids []string, includeDeleted bool) ([]*sitedb.Activity, error) {
+	idIn, _ := json.Marshal(ids)
+	return q.GetActivitiesByIDs(ctx, sitedb.GetActivitiesByIDsParams{IDs: new(string(idIn)), IncludeDeleted: includeDeleted})
 }
 
 func (c ActivityCollection) Delete(q *sitedb.Queries, ctx context.Context, identifier string, permanent bool) (sql.Result, error) {

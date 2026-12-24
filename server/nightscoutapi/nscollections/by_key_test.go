@@ -15,7 +15,7 @@ import (
 	"nighttroop.t1d.nz/utils/testutils"
 )
 
-// siteWithPages is a site with count glucose readings and device reports, five minutes apart, identified by their index
+// siteWithPages is a site with count glucose readings, device reports, treatments, foods and activities, five minutes apart, identified by their index
 func siteWithPages(t testing.TB, count int64) *httputils.SiteContext {
 	_, controlDB, site := testutils.NewControlDBWithSite(t)
 	siteDB, model, err := controlDB.GetSite(t.Context(), site.SiteDB.Subdomain)
@@ -34,6 +34,8 @@ func siteWithPages(t testing.TB, count int64) *httputils.SiteContext {
 		_, err = q.CreateEventGroup(t.Context(), sitedb.CreateEventGroupParams{ID: id, GroupType: "Correction Bolus", InsulinDoseID: &id, OccurredAt: at, CreatedByIdentityName: "test"})
 		require.NoError(t, err)
 		_, err = q.CreateFoodPreset(t.Context(), sitedb.CreateFoodPresetParams{ID: id, Name: "food", CreatedByIdentityName: "test"})
+		require.NoError(t, err)
+		_, err = q.CreateActivity(t.Context(), sitedb.CreateActivityParams{ID: id, ActivityType: "Exercise", OccurredAt: at, CreatedByIdentityName: "test"})
 		require.NoError(t, err)
 	}
 	require.NoError(t, tx.Commit())
@@ -65,11 +67,14 @@ func TestByKey(t *testing.T) {
 	require.NoError(t, err)
 	_, err = q.SoftDeleteEventGroup(t.Context(), sitedb.SoftDeleteEventGroupParams{ID: deleted})
 	require.NoError(t, err)
+	_, err = q.SoftDeleteActivity(t.Context(), sitedb.SoftDeleteActivityParams{ID: deleted})
+	require.NoError(t, err)
 	ids := []string{fmt.Sprintf("%024d", 2), "missing", fmt.Sprintf("%024d", 0), deleted, fmt.Sprintf("%024d", 3)}
 	entries := NewEntriesCollection().(Collection[nightscoutmodels.Entry, sitedb.GlucoseReading])
 	statuses := NewDeviceStatusCollection().(Collection[nightscoutmodels.DeviceStatus, sitedb.DeviceReport])
 	treatments := NewTreatmentCollection().(Collection[nightscoutmodels.Treatment, sitedb.EventGroupsBundle])
 	foods := NewFoodCollection().(Collection[nightscoutmodels.Food, sitedb.FoodPreset])
+	activities := NewActivityCollection().(Collection[nightscoutmodels.Activity, sitedb.Activity])
 	profiles := NewProfileCollection().(Collection[nightscoutmodels.ProfileStore, sitedb.ProfilePresetBundle])
 	all := []string{ids[0], ids[2], ids[3], ids[4]}
 	for _, includeDeleted := range []bool{false, true} {
@@ -79,6 +84,7 @@ func TestByKey(t *testing.T) {
 		}
 		require.Equal(t, want, keys(entries.byKey(q, t.Context(), ids, includeDeleted)))
 		require.Equal(t, want, keys(statuses.byKey(q, t.Context(), ids, includeDeleted)))
+		require.Equal(t, want, keys(activities.byKey(q, t.Context(), ids, includeDeleted)))
 		bundles, err := treatments.byKey(q, t.Context(), ids, includeDeleted)
 		require.Equal(t, want, keys(bundles, err))
 		for _, bundle := range bundles {
@@ -127,13 +133,13 @@ func TestHistoryWithNoChangeReadsNoRecord(t *testing.T) {
 	require.Equal(t, 1, reads)
 }
 
-// A page of 1000 entries, device statuses and treatments AAPS reads, sorted by date and from API v3 history, each read by its
+// A page of 1000 entries, device statuses, treatments and activities, sorted by date and from API v3 history, each read by its
 // identifier. Run with go test -run XXX -bench PagesByKey ./server/nightscoutapi/nscollections
 func BenchmarkPagesByKey(b *testing.B) {
 	siteContext := siteWithPages(b, 2000)
 	since, ascending := int64(1_700_000_000_000), nsquery.SortOccurredAtAsc
 	for name, collection := range map[string]CollectionStore{"entries": NewEntriesCollection(), "devicestatus": NewDeviceStatusCollection(),
-		"treatments": NewTreatmentCollection()} {
+		"treatments": NewTreatmentCollection(), "activity": NewActivityCollection()} {
 		b.Run(name+"/ascending", func(b *testing.B) {
 			for b.Loop() {
 				docs, err := collection.Search(b.Context(), siteContext, nsquery.Query{Limit: 1000, DateGT: &since, HasFilters: true, SortOrder: &ascending})
@@ -151,8 +157,9 @@ func BenchmarkPagesByKey(b *testing.B) {
 	}
 }
 
-// Treatments and foods read a page in one query
+// Treatments, foods and activities read a page in one query
 var (
 	_ CollectionKeysReader[sitedb.EventGroupsBundle] = TreatmentCollection{}
 	_ CollectionKeysReader[sitedb.FoodPreset]        = FoodCollection{}
+	_ CollectionKeysReader[sitedb.Activity]          = ActivityCollection{}
 )

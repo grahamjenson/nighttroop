@@ -61,6 +61,12 @@ FROM activities WHERE deleted_at IS NULL;
 -- name: GetActivity :one
 SELECT * FROM activities WHERE id = ? AND (CAST(sqlc.arg('IncludeDeleted') AS BOOL) = TRUE OR deleted_at IS NULL);
 
+-- name: GetActivitiesByIDs :many
+-- The activities with the identifiers in IDs, a JSON array, in no order, each found by its primary key in one query
+SELECT * FROM activities
+WHERE id IN (SELECT value FROM json_each(CAST(sqlc.narg('IDs') AS TEXT)))
+    AND (CAST(sqlc.arg('IncludeDeleted') AS BOOL) = TRUE OR deleted_at IS NULL);
+
 
 -- name: ActivityAscendingIDs :many
 -- The activities in the dates searched, the oldest first, from occurred_at's index, for a search sorted by date
