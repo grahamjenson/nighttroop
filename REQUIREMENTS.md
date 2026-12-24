@@ -755,7 +755,7 @@ change them.
   - pushes sent and failed today and this week (from midnight and Monday UTC), in memory since start;
   - memory: the server's total as htop's RES, with SQLite's (not in Go's figures), and the Go heap part;
   - CPU: the last 5 seconds as htop shows it, 100% for each core (up to 400% on 4 cores);
-  - the size of each server DB, each with a label (control, logs with events, alarms, workflows, jobs, live);
+  - the size of each server DB, each with a label (control, logs with events, alarms, workflows with the runs and stats of the jobs, live);
   - each server DB's 5 largest tables with their records, size and share, as on a site's page. The resource check
     measures the tables every 5 minutes, if the size changed;
   - the 25 slowest DB queries by total time, of the `QUERY_SAMPLE_PERCENT` (10%) sampled since start: DB, name, runs,
@@ -3730,7 +3730,7 @@ With `S3_URL`:
 - If the server cannot listen on `HOST_PORT`, it stops as on SIGTERM, with a last backup, then gives the error.
 - A site DB that cannot be opened keeps its file and backup. A fixed deploy opens it with its data.
 - A site creation that fails part way leaves no site or identities.
-- A DB (control, site, jobs, logs or live) with a failed migration, when next opened:
+- A DB (control, site, workflow, logs or live) with a failed migration, when next opened:
   1. Goes back to the version before that migration. A warning names the DB and both versions.
   2. Is migrated again. If this fails, the error names the DB, migration and reason.
 
