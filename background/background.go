@@ -48,8 +48,8 @@ func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, 
 	// Summarise Jobs
 	summariseManager.SetupCron(cron)
 
-	// Trim the logs DB's tables to their newest rows
-	trim_logs.SetupCron(cron, config, controlDB.Logs)
+	// Sum the requests refused before they signed in
+	trim_logs.SetupCron(cron)
 
 	// Check each identity's alarms on new readings, and periodically
 	checker := check_alarms.SetupCron(cron, config, controlDB)

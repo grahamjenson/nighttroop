@@ -1,0 +1,44 @@
+name: trim_logs
+version: 1
+description: >
+  The job that trims the logs DB: it keeps the newest rows of the logs, events and errors tables
+  (LOGS_DB_MAX_ROWS_PER_TABLE), and deletes the rows older than LOGS_DB_MAX_DAYS days. The schedule starts one each
+  minute, as a workflow of the server, with no site.
+start: start
+triggers:
+  schedule:
+    cron: "@every 1m"
+    label: Each minute
+events:
+  trimmed:
+    label: The logs DB is trimmed
+    description: The trim ran
+  not_trimmed:
+    label: The trim failed
+    description: "The logs DB refused a delete, {\"error\": why}"
+effects:
+  run:
+    description: Trim the tables of the logs DB. It is tried one time, as the next run is the next try
+    tries: 1
+    sent: trimmed
+    failed: not_trimmed
+states:
+  start:
+    description: Ask for the trim
+    task: start
+    effects: [run]
+    next:
+      started: trimming
+  trimming:
+    description: The trim runs. Wait until it ends
+    on:
+      trimmed: done
+      not_trimmed: failed
+    after: 5m
+    then: failed
+  done:
+    description: The logs DB is trimmed
+    end: true
+  failed:
+    description: The trim did not run, or did not end in 5 minutes. The next run trims
+    end: true

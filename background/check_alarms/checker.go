@@ -6,7 +6,6 @@ package check_alarms
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"runtime"
 	"sync"
@@ -84,15 +83,11 @@ type Checker struct {
 }
 
 // SetupCron checks the sites whose readings changed or whose alarms were snoozed every 5 seconds, and every site with
-// alarms every minute, and deletes the transitions older than db.TransitionDays
+// alarms every minute
 func SetupCron(c cron.CronScheduler, config *config.ServerConfig, controlDB *db.ControlDB) *Checker {
 	checker := NewChecker(config, controlDB)
 	c.AddFunc("CheckAlarmsOfNewReadings", "@every 5s", func(ctx context.Context) error { return checker.Check(ctx, false) })
 	c.AddFunc("CheckAlarms", "@every 60s", func(ctx context.Context) error { return checker.Check(ctx, true) })
-	c.AddFunc("TrimWorkflows", fmt.Sprintf("@every %ds", config.UpkeepIntervalInSeconds), func(ctx context.Context) error {
-		_, err := controlDB.TrimWorkflows(ctx, checker.now())
-		return err
-	})
 	return checker
 }
 

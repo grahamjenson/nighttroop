@@ -356,7 +356,7 @@ A Nightscout client shows one alarm. Thus, when an urgent alarm clears and the a
 
 ## Retention
 
-- A record is kept for 90 days from when it occurred. Then the `TrimWorkflows` job deletes it. A workflow that ended
+- A record is kept for 90 days from when it occurred. Then the `trim_workflows` job deletes it. A workflow that ended
   is deleted 90 days after it ended.
 - An open workflow is not deleted, because its context is the state of its machines.
 - A workflow keeps at most its 10,000 newest records (`controldb.DefaultMaxWorkflowRecords`).
