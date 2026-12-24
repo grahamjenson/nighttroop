@@ -895,9 +895,9 @@ change them.
 
   | Email | Subject |
   | --- | --- |
-  | `archive` | Your Nighttroop site will be archived |
-  | `storage` | Your Nighttroop site is over its storage limit |
-  | `contact` | A question about your Nighttroop site |
+  | `archive` | Your Nighttroop site {subdomain} will be archived |
+  | `storage` | Your Nighttroop site {subdomain} is over its storage limit |
+  | `contact` | A question about your Nighttroop site {subdomain} |
 
 - Each email has the URL of the site. Text sent with the request is not used.
 - A sent email shows a toast and records a "Site emailed" event for the site, with the admin and the name of the email.
@@ -4377,6 +4377,7 @@ device statuses harder:
 - If the server sends email (`RESEND_API_KEY` and `RESEND_FROM` are set), My Account shows an admin a **Site email**
   card. If it does not, or the identity is not an admin, the card is not shown and the API refuses (400, 403).
 - **Save and send link** keeps the email, encrypted, as **Not verified**, and sends it a link.
+  - The subject is "Verify the email of your Nighttroop site {subdomain}".
   - The email is one address of at most 254 characters. Other text is refused (400).
   - A site is sent one link each hour. Another save in that hour is refused (429), also after the email is removed.
   - The hour starts before the email is sent. Saves at the same time send one link, and the others are refused (429).

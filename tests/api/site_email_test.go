@@ -144,6 +144,7 @@ func TestSiteEmailIsVerifiedByItsLink(t *testing.T) {
 	require.Len(t, sent, 1)
 	require.Equal(t, []string{"sam@example.com"}, sent[0].To)
 	require.Equal(t, "Nighttroop <hello@nt.example.com>", sent[0].From)
+	require.Equal(t, "Verify the email of your Nighttroop site "+site.SiteDB.Subdomain, sent[0].Subject)
 	require.NotContains(t, *stored().EmailEnc, "sam@example.com")
 	require.Nil(t, stored().EmailVerifiedAt)
 	link := regexp.MustCompile(`/settings/account/email/verify\?key=[0-9a-f]{64}`).FindString(sent[0].Text)
