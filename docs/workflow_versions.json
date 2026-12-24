@@ -315,6 +315,27 @@
       }
     }
   },
+  "summarise_jobs": {
+    "1": {
+      "states": [
+        "done",
+        "failed",
+        "start",
+        "summarising"
+      ],
+      "waits": [
+        "summarising not_summarised",
+        "summarising summarised"
+      ],
+      "timed": [
+        "summarising"
+      ],
+      "effects": [
+        "run"
+      ],
+      "context": {}
+    }
+  },
   "trim_logs": {
     "1": {
       "states": [

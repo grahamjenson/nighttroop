@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/data/sql/jobsdb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/testutils"
@@ -126,4 +127,19 @@ func TestSitesAreMeasuredByTheirSchedule(t *testing.T) {
 	require.NoError(t, r.Run(ctx, time.Now().UnixMilli()))
 	require.Len(t, measured(), 1)
 	require.Equal(t, "done", measured()[0].State)
+}
+
+// The runner starts the job that summarises the runs of the cron jobs each minute: a run that ended is then in the
+// stats of its job and day
+func TestJobsAreSummarisedByTheirSchedule(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	ctx := t.Context()
+	require.NoError(t, controlDB.Jobs.Queries.InsertSuccessfulCronJob(ctx, jobsdb.InsertSuccessfulCronJobParams{Job: "CheckAlarms",
+		ConsumerFetchedAt: time.Now().UnixMilli()}))
+
+	require.Equal(t, "done", ranJob(t, controlDB, "summarise_jobs").State)
+	stats, err := controlDB.Jobs.Queries.AllJobStatsDaily(ctx)
+	require.NoError(t, err)
+	require.Len(t, stats, 1)
+	require.Contains(t, stats[0].DayQueueJob, "CheckAlarms")
 }
