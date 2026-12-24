@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/data/sql/jobsdb"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/jobs"
 	"nighttroop.t1d.nz/utils/metrics"
@@ -39,7 +41,7 @@ func (db *ControlDB) addSummariseJobsJob(config *config.ServerConfig) error {
 		if config.IsTest() {
 			after = 0
 		}
-		return nil, db.Jobs.BuildDailyReports(ctx, after)
+		return nil, errors.Join(db.Jobs.BuildDailyReports(ctx, after), db.SummariseWorkflows(ctx, time.Now()))
 	}})
 }
 
@@ -60,6 +62,32 @@ func (db *ControlDB) addBackupSitesJob() error {
 		}
 		return nil, db.BackupSites(ctx)
 	}})
+}
+
+// ScheduledWorkflowHours is how long a workflow that a schedule started is kept after it ended (TrimWorkflows)
+const ScheduledWorkflowHours = 72
+
+// WorkflowStatsQueue is the queue of the daily stats of the workflows, as cron is that of the cron jobs
+const WorkflowStatsQueue = "workflow"
+
+// SummariseWorkflows keeps the daily stats of the workflows in the jobs DB, with those of the cron jobs, so the Job
+// Stats page and reports read both: for each kind, and each day (UTC) that a workflow of it ended in, how many ended,
+// how many of them in the state failed, and how long they were open. It counts yesterday and today again at each run,
+// which is before a workflow of those days is deleted, so a run that is repeated or missed changes nothing.
+func (db *ControlDB) SummariseWorkflows(ctx context.Context, now time.Time) error {
+	from := now.UTC().Truncate(24*time.Hour).AddDate(0, 0, -1)
+	stats, err := db.Workflows.Queries.WorkflowStatsOfDays(ctx, workflowdb.WorkflowStatsOfDaysParams{From: from.UnixMilli()})
+	if err != nil {
+		return fmt.Errorf("the workflows were not counted: %w", err)
+	}
+	for _, s := range stats {
+		if err := db.Jobs.Queries.SetJobStatsDaily(ctx, jobsdb.SetJobStatsDailyParams{DayQueueJob: s.Day + "::" + WorkflowStatsQueue + "::" + s.Kind,
+			TotalJobs: s.Total, TotalSuccess: s.Total - s.Failed, TotalFailed: s.Failed, DurationSum: s.DurationSum,
+			DurationSquaredSum: s.DurationSquaredSum}); err != nil {
+			return fmt.Errorf("the stats of workflow %s of %s were not kept: %w", s.Kind, s.Day, err)
+		}
+	}
+	return nil
 }
 
 // addMeasureSitesJob adds the job that measures the sites

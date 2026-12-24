@@ -57,6 +57,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.deleteOldWorkflowsStmt, err = db.PrepareContext(ctx, deleteOldWorkflows); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteOldWorkflows: %w", err)
 	}
+	if q.deleteOldWorkflowsOfKindsStmt, err = db.PrepareContext(ctx, deleteOldWorkflowsOfKinds); err != nil {
+		return nil, fmt.Errorf("error preparing query DeleteOldWorkflowsOfKinds: %w", err)
+	}
 	if q.deleteSiteWorkflowsStmt, err = db.PrepareContext(ctx, deleteSiteWorkflows); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteSiteWorkflows: %w", err)
 	}
@@ -144,6 +147,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.workflowRecordsStmt, err = db.PrepareContext(ctx, workflowRecords); err != nil {
 		return nil, fmt.Errorf("error preparing query WorkflowRecords: %w", err)
 	}
+	if q.workflowStatsOfDaysStmt, err = db.PrepareContext(ctx, workflowStatsOfDays); err != nil {
+		return nil, fmt.Errorf("error preparing query WorkflowStatsOfDays: %w", err)
+	}
 	return &q, nil
 }
 
@@ -202,6 +208,11 @@ func (q *Queries) Close() error {
 	if q.deleteOldWorkflowsStmt != nil {
 		if cerr := q.deleteOldWorkflowsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing deleteOldWorkflowsStmt: %w", cerr)
+		}
+	}
+	if q.deleteOldWorkflowsOfKindsStmt != nil {
+		if cerr := q.deleteOldWorkflowsOfKindsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing deleteOldWorkflowsOfKindsStmt: %w", cerr)
 		}
 	}
 	if q.deleteSiteWorkflowsStmt != nil {
@@ -349,6 +360,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing workflowRecordsStmt: %w", cerr)
 		}
 	}
+	if q.workflowStatsOfDaysStmt != nil {
+		if cerr := q.workflowStatsOfDaysStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing workflowStatsOfDaysStmt: %w", cerr)
+		}
+	}
 	return err
 }
 
@@ -399,6 +415,7 @@ type Queries struct {
 	deleteOldWorkflowEffectsStmt    *sql.Stmt
 	deleteOldWorkflowRecordsStmt    *sql.Stmt
 	deleteOldWorkflowsStmt          *sql.Stmt
+	deleteOldWorkflowsOfKindsStmt   *sql.Stmt
 	deleteSiteWorkflowsStmt         *sql.Stmt
 	deleteWorkflowEventStmt         *sql.Stmt
 	deleteWorkflowEventsStmt        *sql.Stmt
@@ -428,6 +445,7 @@ type Queries struct {
 	workflowDueEffectsStmt          *sql.Stmt
 	workflowEventsStmt              *sql.Stmt
 	workflowRecordsStmt             *sql.Stmt
+	workflowStatsOfDaysStmt         *sql.Stmt
 }
 
 func (q *Queries) WithTx(tx *sql.Tx) *Queries {
@@ -445,6 +463,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		deleteOldWorkflowEffectsStmt:    q.deleteOldWorkflowEffectsStmt,
 		deleteOldWorkflowRecordsStmt:    q.deleteOldWorkflowRecordsStmt,
 		deleteOldWorkflowsStmt:          q.deleteOldWorkflowsStmt,
+		deleteOldWorkflowsOfKindsStmt:   q.deleteOldWorkflowsOfKindsStmt,
 		deleteSiteWorkflowsStmt:         q.deleteSiteWorkflowsStmt,
 		deleteWorkflowEventStmt:         q.deleteWorkflowEventStmt,
 		deleteWorkflowEventsStmt:        q.deleteWorkflowEventsStmt,
@@ -474,5 +493,6 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		workflowDueEffectsStmt:          q.workflowDueEffectsStmt,
 		workflowEventsStmt:              q.workflowEventsStmt,
 		workflowRecordsStmt:             q.workflowRecordsStmt,
+		workflowStatsOfDaysStmt:         q.workflowStatsOfDaysStmt,
 	}
 }

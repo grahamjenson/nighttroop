@@ -54,6 +54,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.searchJobsStmt, err = db.PrepareContext(ctx, searchJobs); err != nil {
 		return nil, fmt.Errorf("error preparing query SearchJobs: %w", err)
 	}
+	if q.setJobStatsDailyStmt, err = db.PrepareContext(ctx, setJobStatsDaily); err != nil {
+		return nil, fmt.Errorf("error preparing query SetJobStatsDaily: %w", err)
+	}
 	if q.updateJobStatsDailyStmt, err = db.PrepareContext(ctx, updateJobStatsDaily); err != nil {
 		return nil, fmt.Errorf("error preparing query UpdateJobStatsDaily: %w", err)
 	}
@@ -112,6 +115,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing searchJobsStmt: %w", cerr)
 		}
 	}
+	if q.setJobStatsDailyStmt != nil {
+		if cerr := q.setJobStatsDailyStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing setJobStatsDailyStmt: %w", cerr)
+		}
+	}
 	if q.updateJobStatsDailyStmt != nil {
 		if cerr := q.updateJobStatsDailyStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing updateJobStatsDailyStmt: %w", cerr)
@@ -166,6 +174,7 @@ type Queries struct {
 	insertSuccessfulCronJobStmt     *sql.Stmt
 	searchJobStatsDailyStmt         *sql.Stmt
 	searchJobsStmt                  *sql.Stmt
+	setJobStatsDailyStmt            *sql.Stmt
 	updateJobStatsDailyStmt         *sql.Stmt
 }
 
@@ -183,6 +192,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		insertSuccessfulCronJobStmt:     q.insertSuccessfulCronJobStmt,
 		searchJobStatsDailyStmt:         q.searchJobStatsDailyStmt,
 		searchJobsStmt:                  q.searchJobsStmt,
+		setJobStatsDailyStmt:            q.setJobStatsDailyStmt,
 		updateJobStatsDailyStmt:         q.updateJobStatsDailyStmt,
 	}
 }

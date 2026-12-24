@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -261,6 +262,17 @@ func (r *WorkflowRunner) startScheduled(ctx context.Context, now int64) (errs []
 		}
 	}
 	return errs
+}
+
+// ScheduledKinds are the names of the kinds that a schedule triggers, as the jobs, in order
+func (r *WorkflowRunner) ScheduledKinds() (names []string) {
+	for _, k := range r.kinds {
+		if d := k.kind.Definition(); d.Triggers != nil && d.Triggers.Schedule != nil && !slices.Contains(names, d.Name) {
+			names = append(names, d.Name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 // ScheduleNow makes each schedule due, so the next run starts a workflow of each kind that a schedule triggers. Tests

@@ -278,6 +278,23 @@ DELETE FROM workflow_records WHERE workflow_records.workflow_id = CAST(sqlc.arg(
 DELETE FROM workflows WHERE workflows.id IN (
     SELECT old.id FROM workflows AS old WHERE old.ended_at IS NOT NULL AND old.ended_at < CAST(sqlc.arg('Before') AS INTEGER) LIMIT 10000);
 
+-- name: DeleteOldWorkflowsOfKinds :execrows
+-- At most 10000 workflows of Kinds that ended before Before, with their records, events and effects: the workflows of
+-- the jobs, which a schedule starts each minute, are kept a shorter time than the others
+DELETE FROM workflows WHERE workflows.id IN (
+    SELECT old.id FROM workflows AS old WHERE old.ended_at IS NOT NULL AND old.ended_at < CAST(sqlc.arg('Before') AS INTEGER)
+        AND old.kind IN (sqlc.slice('Kinds')) LIMIT 10000);
+
+-- name: WorkflowStatsOfDays :many
+-- For each day (UTC) and kind, the workflows that ended from From: how many, how many ended in the state failed, and
+-- the sum of their durations in ms and of the squares, for the daily stats (the jobs DB's job_stats_daily)
+SELECT CAST(strftime('%Y-%m-%d', ended_at / 1000, 'unixepoch') AS TEXT) AS day, kind, COUNT(*) AS total,
+    CAST(COALESCE(SUM(state = 'failed'), 0) AS INTEGER) AS failed,
+    CAST(COALESCE(SUM(ended_at - started_at), 0) AS REAL) AS duration_sum,
+    CAST(COALESCE(SUM((ended_at - started_at) * (ended_at - started_at)), 0) AS REAL) AS duration_squared_sum
+FROM workflows WHERE ended_at IS NOT NULL AND ended_at >= CAST(sqlc.arg('From') AS INTEGER)
+GROUP BY day, kind;
+
 -- name: DeleteOldWorkflowRecords :execrows
 -- At most 10000 records of every site from before Before, of any workflow: one that is still open keeps only its
 -- newer records, and of those only its newest (DeleteWorkflowRecordsUpTo)

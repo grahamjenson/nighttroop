@@ -2,7 +2,8 @@ name: trim_workflows
 version: 1
 description: >
   The job that deletes the old workflows: each one that ended more than 90 days ago, and the records and effects that
-  old of those still open. The schedule starts one each minute, as a workflow of the server, with no site.
+  old of those still open. A workflow that a schedule started, as each job, is deleted 72 hours after it ended. The
+  schedule starts one each minute, as a workflow of the server, with no site.
 start: start
 triggers:
   schedule:

@@ -7,6 +7,7 @@ package workflowdb
 
 import (
 	"context"
+	"strings"
 )
 
 const countLateWorkflows = `-- name: CountLateWorkflows :one
@@ -327,6 +328,38 @@ type DeleteOldWorkflowsParams struct {
 // At most 10000 workflows of every site that ended before Before, with their records, events and effects
 func (q *Queries) DeleteOldWorkflows(ctx context.Context, arg DeleteOldWorkflowsParams) (int64, error) {
 	result, err := q.exec(ctx, q.deleteOldWorkflowsStmt, deleteOldWorkflows, arg.Before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteOldWorkflowsOfKinds = `-- name: DeleteOldWorkflowsOfKinds :execrows
+DELETE FROM workflows WHERE workflows.id IN (
+    SELECT old.id FROM workflows AS old WHERE old.ended_at IS NOT NULL AND old.ended_at < CAST(?1 AS INTEGER)
+        AND old.kind IN (/*SLICE:Kinds*/?) LIMIT 10000)
+`
+
+type DeleteOldWorkflowsOfKindsParams struct {
+	Before int64
+	Kinds  []string
+}
+
+// At most 10000 workflows of Kinds that ended before Before, with their records, events and effects: the workflows of
+// the jobs, which a schedule starts each minute, are kept a shorter time than the others
+func (q *Queries) DeleteOldWorkflowsOfKinds(ctx context.Context, arg DeleteOldWorkflowsOfKindsParams) (int64, error) {
+	query := deleteOldWorkflowsOfKinds
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.Before)
+	if len(arg.Kinds) > 0 {
+		for _, v := range arg.Kinds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:Kinds*/?", strings.Repeat(",?", len(arg.Kinds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:Kinds*/?", "NULL", 1)
+	}
+	result, err := q.exec(ctx, nil, query, queryParams...)
 	if err != nil {
 		return 0, err
 	}
@@ -1398,6 +1431,60 @@ func (q *Queries) WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams
 			&i.ToState,
 			&i.RecordJson,
 			&i.OccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const workflowStatsOfDays = `-- name: WorkflowStatsOfDays :many
+SELECT CAST(strftime('%Y-%m-%d', ended_at / 1000, 'unixepoch') AS TEXT) AS day, kind, COUNT(*) AS total,
+    CAST(COALESCE(SUM(state = 'failed'), 0) AS INTEGER) AS failed,
+    CAST(COALESCE(SUM(ended_at - started_at), 0) AS REAL) AS duration_sum,
+    CAST(COALESCE(SUM((ended_at - started_at) * (ended_at - started_at)), 0) AS REAL) AS duration_squared_sum
+FROM workflows WHERE ended_at IS NOT NULL AND ended_at >= CAST(?1 AS INTEGER)
+GROUP BY day, kind
+`
+
+type WorkflowStatsOfDaysParams struct {
+	From int64
+}
+
+type WorkflowStatsOfDaysRow struct {
+	Day                string
+	Kind               string
+	Total              int64
+	Failed             int64
+	DurationSum        float64
+	DurationSquaredSum float64
+}
+
+// For each day (UTC) and kind, the workflows that ended from From: how many, how many ended in the state failed, and
+// the sum of their durations in ms and of the squares, for the daily stats (the jobs DB's job_stats_daily)
+func (q *Queries) WorkflowStatsOfDays(ctx context.Context, arg WorkflowStatsOfDaysParams) ([]*WorkflowStatsOfDaysRow, error) {
+	rows, err := q.query(ctx, q.workflowStatsOfDaysStmt, workflowStatsOfDays, arg.From)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*WorkflowStatsOfDaysRow
+	for rows.Next() {
+		var i WorkflowStatsOfDaysRow
+		if err := rows.Scan(
+			&i.Day,
+			&i.Kind,
+			&i.Total,
+			&i.Failed,
+			&i.DurationSum,
+			&i.DurationSquaredSum,
 		); err != nil {
 			return nil, err
 		}

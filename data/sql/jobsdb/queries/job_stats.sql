@@ -21,6 +21,16 @@ WHERE
     day_queue_job = sqlc.arg(day_queue_job)
 ;
 
+-- name: SetJobStatsDaily :exec
+-- Sets the stats of a day, queue and job to totals counted again, as those of the workflows of a day
+INSERT INTO job_stats_daily (day_queue_job, total_jobs, total_success, total_failed, duration_sum, duration_squared_sum, errors, created_at, updated_at)
+VALUES (CAST(sqlc.arg('DayQueueJob') AS TEXT), CAST(sqlc.arg('TotalJobs') AS INTEGER), CAST(sqlc.arg('TotalSuccess') AS INTEGER),
+    CAST(sqlc.arg('TotalFailed') AS INTEGER), CAST(sqlc.arg('DurationSum') AS REAL), CAST(sqlc.arg('DurationSquaredSum') AS REAL), '[]',
+    CAST(unixepoch('subsec') * 1000 AS INTEGER), CAST(unixepoch('subsec') * 1000 AS INTEGER))
+ON CONFLICT(day_queue_job) DO UPDATE SET total_jobs = excluded.total_jobs, total_success = excluded.total_success,
+    total_failed = excluded.total_failed, duration_sum = excluded.duration_sum,
+    duration_squared_sum = excluded.duration_squared_sum, updated_at = excluded.updated_at;
+
 -- name: AllJobStatsDaily :many
 SELECT * FROM job_stats_daily;
 

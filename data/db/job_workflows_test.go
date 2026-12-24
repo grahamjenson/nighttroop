@@ -3,6 +3,7 @@ package db_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -164,4 +165,47 @@ func TestSitesAreBackedUpByTheirSchedule(t *testing.T) {
 			require.Equal(t, test.run != nil, ran == 1)
 		})
 	}
+}
+
+// The workflows that ended are in the daily stats of the jobs DB, by their kind, with those of the cron jobs: how many
+// ended, and how many in the state failed. A summary that runs again counts the same workflows again, and changes nothing
+func TestWorkflowsAreSummarisedEachDay(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	ctx := t.Context()
+	controlDB.BackupSites = func(context.Context) error { return errors.New("no S3") }
+	require.Equal(t, "failed", ranJob(t, controlDB, "backup_sites").State)
+
+	for range 2 {
+		require.NoError(t, controlDB.SummariseWorkflows(ctx, time.Now().Add(time.Minute)))
+		stats, err := controlDB.Jobs.Queries.AllJobStatsDaily(ctx)
+		require.NoError(t, err)
+		byJob := map[string]*jobsdb.JobStatsDaily{}
+		for _, s := range stats {
+			byJob[strings.SplitN(s.DayQueueJob, "::", 2)[1]] = s
+		}
+		require.EqualValues(t, 1, byJob["workflow::backup_sites"].TotalJobs)
+		require.EqualValues(t, 1, byJob["workflow::backup_sites"].TotalFailed)
+		require.EqualValues(t, 0, byJob["workflow::backup_sites"].TotalSuccess)
+		require.EqualValues(t, 1, byJob["workflow::trim_logs"].TotalJobs)
+		require.EqualValues(t, 1, byJob["workflow::trim_logs"].TotalSuccess)
+	}
+}
+
+// A workflow that a schedule started is deleted 72 hours after it ended, not after the 90 days of the others
+func TestScheduledWorkflowsAreTrimmedAfter72Hours(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	ctx := t.Context()
+	ranJob(t, controlDB, "trim_logs")
+	kept := func() int {
+		rows, err := controlDB.Workflows.Queries.SiteWorkflowsOfRange(ctx, workflowdb.SiteWorkflowsOfRangeParams{Kind: "trim_logs", To: 1 << 50, Limit: 10})
+		require.NoError(t, err)
+		return len(rows)
+	}
+	_, err := controlDB.TrimWorkflows(ctx, time.Now().Add(71*time.Hour))
+	require.NoError(t, err)
+	require.Equal(t, 1, kept())
+	deleted, err := controlDB.TrimWorkflows(ctx, time.Now().Add(73*time.Hour))
+	require.NoError(t, err)
+	require.Equal(t, 0, kept())
+	require.Positive(t, deleted)
 }
