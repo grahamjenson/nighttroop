@@ -309,8 +309,14 @@ func PasskeyBegin(w http.ResponseWriter, r *http.Request, cfg *config.ServerConf
 	apiutils.WriteJSON(w, http.StatusOK, options)
 }
 
-// PasskeySession is the session PasskeyBegin kept, and WebAuthn at origin to finish it with
+// passkeyBodyBytes is the most of a passkey finish's body read. A browser's answer is a few KB, and the body is read
+// before anyone is signed in, so a large body cannot make the server decode megabytes of JSON.
+const passkeyBodyBytes = 64 << 10
+
+// PasskeySession is the session PasskeyBegin kept, and WebAuthn at origin to finish it with. It limits the body the
+// finish reads to passkeyBodyBytes.
 func PasskeySession(w http.ResponseWriter, r *http.Request, cfg *config.ServerConfig, origin string) (*webauthn.WebAuthn, webauthn.SessionData, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, passkeyBodyBytes)
 	var session webauthn.SessionData
 	rp, err := relyingParty(origin)
 	if err != nil {
