@@ -1,0 +1,44 @@
+name: summarise_jobs
+version: 1
+description: >
+  The job that summarises the runs of the cron jobs: it adds each run that ended more than a minute ago to the stats of
+  its job and day, which the Job Stats page shows, and deletes the run. The schedule starts one each minute, as a
+  workflow of the server, with no site.
+start: start
+triggers:
+  schedule:
+    cron: "@every 1m"
+    label: Each minute
+events:
+  summarised:
+    label: The runs are summarised
+    description: The summary ran
+  not_summarised:
+    label: The summary failed
+    description: "The jobs DB refused the summary, {\"error\": why}"
+effects:
+  run:
+    description: Summarise the runs of the cron jobs. It is tried one time, as the next run is the next try
+    tries: 1
+    sent: summarised
+    failed: not_summarised
+states:
+  start:
+    description: Ask for the summary
+    task: start
+    effects: [run]
+    next:
+      started: summarising
+  summarising:
+    description: The summary runs. Wait until it ends
+    on:
+      summarised: done
+      not_summarised: failed
+    after: 5m
+    then: failed
+  done:
+    description: The runs are in the stats of their days
+    end: true
+  failed:
+    description: The summary did not run, or did not end in 5 minutes. The next run summarises
+    end: true

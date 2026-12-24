@@ -102,7 +102,8 @@ func link(path string, line int) string {
 func main() {
 	senders, givers := scan()
 	server := []flow{load(sitelife.Machine()), load(backfilling.Machine()), load(syncing.Machine()), load(alarming.Machine()),
-		load(emaillink.Machine()), load(jobs.DeleteExpiredNoticesMachine()), load(jobs.TrimWorkflowsMachine()), load(jobs.TrimLogsMachine()), load(jobs.MeasureSitesMachine())}
+		load(emaillink.Machine()), load(jobs.DeleteExpiredNoticesMachine()), load(jobs.TrimWorkflowsMachine()), load(jobs.TrimLogsMachine()), load(jobs.MeasureSitesMachine()),
+		load(jobs.SummariseJobsMachine())}
 	versions("docs/workflow_versions.json", server...)
 	write("docs/workflows.md", "# Workflows\n\nEach workflow of the server.", senders, givers, server...)
 	write("utils/workflow/examples/z_diagrams.md", "# Example workflows\n\nThe examples of `utils/workflow`, "+

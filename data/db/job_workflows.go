@@ -18,7 +18,8 @@ import (
 
 // addJobWorkflows adds each job's workflow to the runner, with its run
 func (db *ControlDB) addJobWorkflows(config *config.ServerConfig) error {
-	return errors.Join(db.addDeleteExpiredNoticesJob(), db.addTrimWorkflowsJob(), db.addTrimLogsJob(config), db.addMeasureSitesJob())
+	return errors.Join(db.addDeleteExpiredNoticesJob(), db.addTrimWorkflowsJob(), db.addTrimLogsJob(config), db.addMeasureSitesJob(),
+		db.addSummariseJobsJob(config))
 }
 
 // addJob adds a job's workflow to the runner, with the sender of its run
@@ -28,6 +29,18 @@ func (db *ControlDB) addJob(load func() (*workflow.Machine[jobs.Job], error), se
 		return err
 	}
 	return db.WorkflowRunner.Add(KindOf(m), send)
+}
+
+// addSummariseJobsJob adds the job that summarises the runs of the cron jobs that ended more than a minute ago. In
+// tests it summarises each run that ended, so they see the stats at once.
+func (db *ControlDB) addSummariseJobsJob(config *config.ServerConfig) error {
+	return db.addJob(jobs.SummariseJobsMachine, map[string]SendEffect{"run": func(ctx context.Context, _ WorkflowEffect) (any, error) {
+		after := int64(60)
+		if config.IsTest() {
+			after = 0
+		}
+		return nil, db.Jobs.BuildDailyReports(ctx, after)
+	}})
 }
 
 // addMeasureSitesJob adds the job that measures the sites

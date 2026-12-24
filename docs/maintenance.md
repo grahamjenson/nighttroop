@@ -231,12 +231,12 @@ job (`BackupSiteJob`) also deletes sites never used (`DELETE_AFTER_INACTIVITY_MI
 | `CheckAlarms` | Minute | No alarm, such as no data. No alarm push. |
 | `CheckResources` | 30 seconds, first 10 seconds after start | No resource banner. A full disk is not found. |
 | `SampleCPU` | 5 seconds | No CPU value |
-| `SummariseJobs` | Minute (`UPKEEP_INTERVAL_IN_SECONDS`) | No daily stats. Jobs DB grows. |
 | `SumRefusedRequests` | Minute | No summary of requests refused before sign in |
 | `delete_expired_notices`, a workflow that `RunWorkflows` starts by its schedule ([workflows](workflows.md)) | 10 minutes | Expired notices stay |
 | `trim_workflows`, a workflow as `delete_expired_notices` | Minute | Workflow DB grows |
 | `trim_logs`, a workflow as `delete_expired_notices` | Minute | Logs DB grows |
 | `measure_sites`, a workflow as `delete_expired_notices` | 5 minutes | Old DB sizes and abuse scores |
+| `summarise_jobs`, a workflow as `delete_expired_notices` | Minute | No daily stats. Jobs DB grows. |
 | `RunWorkflows` | 5 seconds | No workflow moves by its time, and no effect of a workflow is sent, as a connector's sync: no new glucose from Dexcom, LibreLinkUp, Nightscout. Its log `Workflows ran` has the counts of a run, and `Workflows did not run` each cause of a failure. If its `error` says `so the workflow is ended`, the DB limits refused the step of a wait, and the workflow ended: the next event of its site or identity starts a new one. An effect that is not sent is a log line, not a failure of the job. `/ready` shows a run that is late, and what is [stuck](#workflows-that-are-stuck). |
 
 ### Site size levels

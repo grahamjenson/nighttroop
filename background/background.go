@@ -11,7 +11,6 @@ import (
 	"nighttroop.t1d.nz/background/connectors"
 	"nighttroop.t1d.nz/background/cron"
 	"nighttroop.t1d.nz/background/run_workflows"
-	"nighttroop.t1d.nz/background/summarise_jobs"
 	"nighttroop.t1d.nz/background/trim_logs"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/utils/config"
@@ -35,7 +34,6 @@ func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, 
 	cron := cron.NewCron(controlDB.Jobs)
 
 	backupSiteJobManager := backup_sites.SetupBackupSiteJob(controlDB, config, s3c)
-	summariseManager := summarise_jobs.SetupSummariseJobManager(config, controlDB)
 	connectorJobManager := connectors.SetupConnectorJobManager(config, controlDB)
 
 	// The site workflow's delete forgets the tokens kept in memory of the push credentials it deletes
@@ -44,9 +42,6 @@ func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, 
 	controlDB.RecordModelWrites(config.Events)
 	// The site job: packages the sites written to a tick, and backs them up
 	backupSiteJobManager.SetupCron(cron)
-
-	// Summarise Jobs
-	summariseManager.SetupCron(cron)
 
 	// Sum the requests refused before they signed in
 	trim_logs.SetupCron(cron)

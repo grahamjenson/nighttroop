@@ -264,8 +264,6 @@ type ServerConfig struct {
 	// BackfillDays is how far back before a site's oldest glucose reading a backfill fetches records
 	BackfillDays int
 
-	// UpkeepIntervalInSeconds is how often the jobs are summarised
-	UpkeepIntervalInSeconds int
 	// LogsDBMaxRowsPerTable is how many of the newest logs, events and errors are kept in each of their tables
 	LogsDBMaxRowsPerTable int
 	// LogsDBMaxDays is how many days a log, event or error is kept
@@ -424,7 +422,7 @@ func readServerConfig(mode consts.ServerMode, dotenv map[string]string) (ServerC
 		ResendAPIKey: configStringSelect(dotenv, "RESEND_API_KEY", ""),
 		ResendFrom:   configStringSelect(dotenv, "RESEND_FROM", ""),
 		ResendAPIURL: configStringSelect(dotenv, "RESEND_API_URL", "https://api.resend.com/emails"),
-		Deployment:          configStringSelect(dotenv, "DEPLOYMENT", "development"),
+		Deployment:   configStringSelect(dotenv, "DEPLOYMENT", "development"),
 
 		SupportEmail: configStringSelect(dotenv, "SUPPORT_EMAIL", supportEmail),
 		OperatorName: configStringSelect(dotenv, "OPERATOR_NAME", operatorName),
@@ -498,11 +496,10 @@ func readServerConfig(mode consts.ServerMode, dotenv map[string]string) (ServerC
 		RetentionHotDays:    max(configIntSelect(dotenv, "RETENTION_HOT_DAYS", retention.DefaultHotDays), retention.MinHotDays),
 		RetentionDeleteRows: configStringSelect(dotenv, "RETENTION_DELETE_ROWS", "true") != "false",
 
-		UpkeepIntervalInSeconds: configIntSelect(dotenv, "UPKEEP_INTERVAL_IN_SECONDS", 60),
-		LogsDBMaxRowsPerTable:     configIntSelect(dotenv, "LOGS_DB_MAX_ROWS_PER_TABLE", 100000),
-		LogsDBMaxDays:             configIntSelect(dotenv, "LOGS_DB_MAX_DAYS", 90),
-		SlowQueryMS:               configIntSelect(dotenv, "SLOW_QUERY_MS", 100),
-		QuerySamplePercent:        configIntSelect(dotenv, "QUERY_SAMPLE_PERCENT", 10),
+		LogsDBMaxRowsPerTable: configIntSelect(dotenv, "LOGS_DB_MAX_ROWS_PER_TABLE", 100000),
+		LogsDBMaxDays:         configIntSelect(dotenv, "LOGS_DB_MAX_DAYS", 90),
+		SlowQueryMS:           configIntSelect(dotenv, "SLOW_QUERY_MS", 100),
+		QuerySamplePercent:    configIntSelect(dotenv, "QUERY_SAMPLE_PERCENT", 10),
 
 		// Archiving limits
 		DeleteAfterInactivityMins:  configIntSelect(dotenv, "DELETE_AFTER_INACTIVITY_MINS", 60*24*7), // 1 week
