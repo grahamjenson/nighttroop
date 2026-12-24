@@ -1,0 +1,44 @@
+name: delete_expired_notices
+version: 1
+description: >
+  The job that deletes the notices past the time they expire at. A site stops showing a notice at that time, so the
+  job only keeps the table to the notices in use. The schedule starts one each 10 minutes, as a workflow of the
+  server, with no site.
+start: start
+triggers:
+  schedule:
+    cron: "@every 10m"
+    label: Each 10 minutes
+events:
+  deleted:
+    label: The expired notices are deleted
+    description: "The delete ran, {\"deleted\": how many notices}"
+  not_deleted:
+    label: The delete failed
+    description: "The control DB refused the delete, {\"error\": why}"
+effects:
+  run:
+    description: Delete each notice past the time it expires at. It is tried one time, as the next run is the next try
+    tries: 1
+    sent: deleted
+    failed: not_deleted
+states:
+  start:
+    description: Ask for the delete
+    task: start
+    effects: [run]
+    next:
+      started: deleting
+  deleting:
+    description: The delete runs. Wait until it ends
+    on:
+      deleted: done
+      not_deleted: failed
+    after: 5m
+    then: failed
+  done:
+    description: The expired notices are deleted
+    end: true
+  failed:
+    description: The delete did not run, or did not end in 5 minutes. The next run deletes the notices
+    end: true

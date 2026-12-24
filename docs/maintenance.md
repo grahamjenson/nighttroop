@@ -236,7 +236,7 @@ job (`BackupSiteJob`) also deletes sites never used (`DELETE_AFTER_INACTIVITY_MI
 | `SummariseJobs` | Minute (`UPKEEP_INTERVAL_IN_SECONDS`) | No daily stats. Jobs DB grows. |
 | `TrimLogsDB` | Minute (`UPKEEP_INTERVAL_IN_SECONDS`) | Logs DB grows |
 | `SumRefusedRequests` | Minute | No summary of requests refused before sign in |
-| `DeleteExpiredNotices` | 10 minutes | Expired notices stay |
+| `delete_expired_notices`, a workflow that `RunWorkflows` starts by its schedule ([workflows](workflows.md)) | 10 minutes | Expired notices stay |
 | `RunWorkflows` | 5 seconds | No workflow moves by its time, and no effect of a workflow is sent, as a connector's sync: no new glucose from Dexcom, LibreLinkUp, Nightscout. Its log `Workflows ran` has the counts of a run, and `Workflows did not run` each cause of a failure. If its `error` says `so the workflow is ended`, the DB limits refused the step of a wait, and the workflow ended: the next event of its site or identity starts a new one. An effect that is not sent is a log line, not a failure of the job. `/ready` shows a run that is late, and what is [stuck](#workflows-that-are-stuck). |
 
 ### Site size levels

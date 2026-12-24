@@ -27,6 +27,7 @@ import (
 	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/backfilling"
 	"nighttroop.t1d.nz/utils/emaillink"
+	"nighttroop.t1d.nz/utils/jobs"
 	"nighttroop.t1d.nz/utils/sitelife"
 	"nighttroop.t1d.nz/utils/syncing"
 	"nighttroop.t1d.nz/utils/workflow"
@@ -101,7 +102,7 @@ func link(path string, line int) string {
 func main() {
 	senders, givers := scan()
 	server := []flow{load(sitelife.Machine()), load(backfilling.Machine()), load(syncing.Machine()), load(alarming.Machine()),
-		load(emaillink.Machine())}
+		load(emaillink.Machine()), load(jobs.DeleteExpiredNoticesMachine())}
 	versions("docs/workflow_versions.json", server...)
 	write("docs/workflows.md", "# Workflows\n\nEach workflow of the server.", senders, givers, server...)
 	write("utils/workflow/examples/z_diagrams.md", "# Example workflows\n\nThe examples of `utils/workflow`, "+
@@ -327,7 +328,7 @@ func snakeCase(name string) string {
 			b.WriteRune(r)
 		}
 	}
-	return b.String()
+	return strings.TrimPrefix(b.String(), "_") // DeleteExpiredNotices, of a package's func, is delete_expired_notices
 }
 
 // nameOf is the name of an identifier, or of the last of a selector, as SendEffect for db.SendEffect

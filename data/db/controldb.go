@@ -161,6 +161,9 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 	if err := controlDB.addEmailLinkWorkflow(); err != nil {
 		return nil, fmt.Errorf("cannot load the email link workflow: %w", err)
 	}
+	if err := controlDB.addJobWorkflows(); err != nil {
+		return nil, fmt.Errorf("cannot load the workflows of the jobs: %w", err)
+	}
 	if err := controlDB.addConnectorSyncWorkflow(serverConfig.BackgroundConnectorWorkers); err != nil {
 		return nil, fmt.Errorf("cannot load the connector sync workflow: %w", err)
 	}
