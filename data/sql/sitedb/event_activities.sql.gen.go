@@ -348,6 +348,62 @@ func (q *Queries) CreateActivity(ctx context.Context, arg CreateActivityParams) 
 	return &i, err
 }
 
+const getActivitiesByIDs = `-- name: GetActivitiesByIDs :many
+SELECT id, name, activity_type, duration_minutes, calories, steps, heart_rate, notes, reason, deleted_at, utc_offset_minutes, occurred_at, created_at, updated_at, created_by_app_name, created_by_device_name, updated_by_identity_id, updated_by_identity_name, created_by_identity_id, created_by_identity_name FROM activities
+WHERE id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+    AND (CAST(?2 AS BOOL) = TRUE OR deleted_at IS NULL)
+`
+
+type GetActivitiesByIDsParams struct {
+	IDs            *string
+	IncludeDeleted bool
+}
+
+// The activities with the identifiers in IDs, a JSON array, in no order, each found by its primary key in one query
+func (q *Queries) GetActivitiesByIDs(ctx context.Context, arg GetActivitiesByIDsParams) ([]*Activity, error) {
+	rows, err := q.query(ctx, q.getActivitiesByIDsStmt, getActivitiesByIDs, arg.IDs, arg.IncludeDeleted)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*Activity
+	for rows.Next() {
+		var i Activity
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.ActivityType,
+			&i.DurationMinutes,
+			&i.Calories,
+			&i.Steps,
+			&i.HeartRate,
+			&i.Notes,
+			&i.Reason,
+			&i.DeletedAt,
+			&i.UtcOffsetMinutes,
+			&i.OccurredAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CreatedByAppName,
+			&i.CreatedByDeviceName,
+			&i.UpdatedByIdentityID,
+			&i.UpdatedByIdentityName,
+			&i.CreatedByIdentityID,
+			&i.CreatedByIdentityName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getActivity = `-- name: GetActivity :one
 SELECT id, name, activity_type, duration_minutes, calories, steps, heart_rate, notes, reason, deleted_at, utc_offset_minutes, occurred_at, created_at, updated_at, created_by_app_name, created_by_device_name, updated_by_identity_id, updated_by_identity_name, created_by_identity_id, created_by_identity_name FROM activities WHERE id = ? AND (CAST(?2 AS BOOL) = TRUE OR deleted_at IS NULL)
 `
