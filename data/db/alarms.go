@@ -289,7 +289,7 @@ func (db *ControlDB) CheckAlarming(ctx context.Context, siteID string, identityI
 			return "", nil
 		}
 	}
-	id, err := AddWorkflowEventOrStart(ctx, db.Workflows, db.alarmingMachine, WorkflowOf{SiteID: siteID, IdentityID: identityID}, alarming.Alarming{}, "check", payload, now)
+	id, err := AddWorkflowEventOrStart(ctx, db.Workflows, db.alarmingMachine, WorkflowOf{SiteID: siteID, IdentityID: identityID}, "check", payload, now)
 	if err != nil {
 		return "", err
 	}
@@ -327,7 +327,7 @@ func (db *ControlDB) SnoozeAlarms(ctx context.Context, siteID string, identityID
 	if err != nil {
 		return err
 	}
-	id, err := AddWorkflowEventOrStart(ctx, db.Workflows, db.alarmingMachine, WorkflowOf{SiteID: siteID, IdentityID: identityID}, alarming.Alarming{}, "snooze", payload, now)
+	id, err := AddWorkflowEventOrStart(ctx, db.Workflows, db.alarmingMachine, WorkflowOf{SiteID: siteID, IdentityID: identityID}, "snooze", payload, now)
 	if err != nil {
 		return err
 	}

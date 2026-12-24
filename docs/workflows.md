@@ -27,7 +27,7 @@ Its states that move a site make the moves of its state machine, [site](state_ma
 flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
     classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
-    start((" ")) --> s_asked
+    start((" ")) -->|"A control admin archives the site or the site's admin deletes the site or a control admin disables the site or a control admin enables the site or a control admin restores the site or the site was never used"| s_asked
     s_asked("asked"):::wait
     s_asked -->|"A control admin archives the site"| s_archive
     s_asked -->|"The site's admin deletes the site"| s_close
@@ -187,7 +187,7 @@ flowchart TD
 flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
     classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
-    start((" ")) --> s_starting
+    start((" ")) -->|"The person saves the connector"| s_starting
     s_starting{"Which wait does it go on in?"}:::task
     s_starting -->|"backing_off"| s_backing_off
     s_starting -->|"turned_off"| s_turned_off
@@ -284,7 +284,7 @@ flowchart TD
 flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
     classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
-    start((" ")) --> s_starting
+    start((" ")) -->|"A check or a person snoozes"| s_starting
     s_starting{"Does it go on from a workflow before it?"}:::task
     s_starting -->|"no"| s_asked
     s_starting -->|"yes"| s_any_alerting

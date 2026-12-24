@@ -278,9 +278,9 @@ func TestAddWorkflowEventOrStart(t *testing.T) {
 	of := db.WorkflowOf{SiteID: "site", IdentityID: 1}
 	snooze := json.RawMessage(`{"types": ["low"], "until": 600000, "reason": "site"}`)
 
-	id, err := db.AddWorkflowEventOrStart(ctx, w, m, of, alarming.Alarming{}, "snooze", snooze, 0)
+	id, err := db.AddWorkflowEventOrStart(ctx, w, m, of, "snooze", snooze, 0)
 	require.NoError(t, err)
-	same, err := db.AddWorkflowEventOrStart(ctx, w, m, of, alarming.Alarming{}, "check", json.RawMessage(`{"on": ["low"], "active": []}`), 0)
+	same, err := db.AddWorkflowEventOrStart(ctx, w, m, of, "check", json.RawMessage(`{"on": ["low"], "active": []}`), 0)
 	require.NoError(t, err)
 	assert.Equal(t, id, same)
 	_, err = db.StepWorkflow(ctx, w, m, id, 0)
@@ -296,7 +296,7 @@ func TestAddWorkflowEventOrStart(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "over", row.State, "the snooze expired")
 
-	next, err := db.AddWorkflowEventOrStart(ctx, w, m, of, alarming.Alarming{}, "snooze", snooze, 12*workflowMinute)
+	next, err := db.AddWorkflowEventOrStart(ctx, w, m, of, "snooze", snooze, 12*workflowMinute)
 	require.NoError(t, err)
 	assert.NotEqual(t, id, next)
 }
@@ -316,4 +316,20 @@ func due(t *testing.T, q *workflowdb.Queries, now int64) []string {
 		ids = append(ids, wait.ID)
 	}
 	return ids
+}
+
+// An event that is not one of a workflow's triggers (triggers: events: in its YAML) starts no workflow
+func TestAnEventThatIsNoTriggerStartsNoWorkflow(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	ctx, w := t.Context(), controlDB.Workflows
+	m, err := alarming.Machine()
+	require.NoError(t, err)
+	require.True(t, m.Definition.StartedBy("check"))
+	require.True(t, m.Definition.StartedBy("snooze"))
+
+	_, err = db.AddWorkflowEventOrStart(ctx, w, m, db.WorkflowOf{SiteID: "site", IdentityID: 1}, "pushed", nil, 0)
+	require.ErrorContains(t, err, "event pushed is not one of its triggers")
+	open, err := w.Queries.OpenWorkflows(ctx, workflowdb.OpenWorkflowsParams{Kind: m.Definition.Name, Limit: 10})
+	require.NoError(t, err)
+	require.Empty(t, open)
 }

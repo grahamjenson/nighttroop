@@ -25,7 +25,7 @@ func TestWorkflowOfTheServerStartsWithNoSite(t *testing.T) {
 	require.NoError(t, err)
 	_, err = db.StartWorkflow(ctx, w, m, db.WorkflowOf{IdentityID: 1}, examples.Alarm{Below: 70}, 0)
 	require.ErrorIs(t, err, db.ErrWorkflowOpen)
-	again, err := db.AddWorkflowEventOrStart(ctx, w, m, db.WorkflowOf{IdentityID: 1}, examples.Alarm{Below: 70}, "reading", nil, 0)
+	again, err := db.AddWorkflowEventOrStart(ctx, w, m, db.WorkflowOf{IdentityID: 1}, "reading", nil, 0)
 	require.NoError(t, err)
 	require.Equal(t, id, again)
 

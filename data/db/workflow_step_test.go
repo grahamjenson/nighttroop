@@ -31,6 +31,8 @@ const boxYAML = `
 name: box
 version: 1
 start: waiting
+triggers:
+  events: [add]
 events:
   add:
     label: Count one
@@ -320,7 +322,7 @@ func TestWorkflowWaitWhoseStepCannotBeKeptEndsTheWorkflow(t *testing.T) {
 	assert.Contains(t, lines[0], "context_json", "the limit that refused it")
 
 	assert.Equal(t, box{Ticks: 1}, boxOf(t, w, good), "the wait of another workflow ended")
-	next, err := db.AddWorkflowEventOrStart(ctx, w, m, of, box{}, "add", nil, 2*workflowMinute)
+	next, err := db.AddWorkflowEventOrStart(ctx, w, m, of, "add", nil, 2*workflowMinute)
 	require.NoError(t, err)
 	assert.NotEqual(t, bad, next, "the thing's next event starts a new workflow")
 	require.NoError(t, r.Run(ctx, 2*workflowMinute))
@@ -380,7 +382,7 @@ func TestWorkflowThatEndsDeletesItsEvents(t *testing.T) {
 	require.NoError(t, w.Queries.CreateWorkflowEvent(ctx, workflowdb.CreateWorkflowEventParams{WorkflowID: id, Event: "add", OccurredAt: 2000}))
 	assert.Empty(t, due(t, w.Queries, 100*workflowMinute))
 
-	next, err := db.AddWorkflowEventOrStart(ctx, w, m, of, box{}, "add", nil, 3000)
+	next, err := db.AddWorkflowEventOrStart(ctx, w, m, of, "add", nil, 3000)
 	require.NoError(t, err)
 	assert.NotEqual(t, id, next)
 	require.NoError(t, r.Run(ctx, 3000))
@@ -392,13 +394,13 @@ func TestAddWorkflowEventOrStartStartsNoWorkflowWithoutItsEvent(t *testing.T) {
 	_, w, m, _ := boxRunner(t, bellSent)
 	ctx := t.Context()
 	tooLarge := []byte(`"` + strings.Repeat("x", 17000) + `"`)
-	id, err := db.AddWorkflowEventOrStart(ctx, w, m, db.WorkflowOf{SiteID: "site"}, box{}, "add", tooLarge, 1)
+	id, err := db.AddWorkflowEventOrStart(ctx, w, m, db.WorkflowOf{SiteID: "site"}, "add", tooLarge, 1)
 	require.Error(t, err)
 	assert.Empty(t, id)
 	_, err = w.Queries.GetOpenWorkflow(ctx, workflowdb.GetOpenWorkflowParams{Kind: "box", SiteID: "site"})
 	assert.ErrorIs(t, err, sql.ErrNoRows)
 
-	id, err = db.AddWorkflowEventOrStart(ctx, w, m, db.WorkflowOf{SiteID: "site"}, box{}, "add", nil, 1)
+	id, err = db.AddWorkflowEventOrStart(ctx, w, m, db.WorkflowOf{SiteID: "site"}, "add", nil, 1)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), unreadEvents(t, w, id))
 }

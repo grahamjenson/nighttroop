@@ -7,6 +7,8 @@ description: >
   again. A new workflow starts turned off, and the person's save turns it on. A workflow a day old is renewed: it
   ends, and a new one goes on from its wait, with its context, by the newest version of the workflow.
 start: starting
+triggers:
+  events: [saved]
 events:
   saved:
     label: The person saves the connector

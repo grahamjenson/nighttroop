@@ -138,7 +138,7 @@ func (db *ControlDB) MoveSite(ctx context.Context, siteID, event, by string) err
 	// The workflow's start moves by each event to a state that makes a move of the site's state machine
 	d := db.siteMachine.Definition
 	state, ok := d.States[d.Start].On[event]
-	if !ok {
+	if !ok || !d.StartedBy(event) {
 		return fmt.Errorf("site: no change %q", event)
 	}
 	move := d.States[state].Move

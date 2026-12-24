@@ -69,7 +69,7 @@ func (db *ControlDB) ConnectorSaved(ctx context.Context, siteID string, connecto
 		return err
 	}
 	_, err = AddWorkflowEventOrStart(ctx, db.Workflows, db.connectorSyncMachine, WorkflowOf{SiteID: siteID, Subject: string(connectorType)},
-		syncing.Sync{}, "saved", payload, time.Now().UnixMilli())
+		"saved", payload, time.Now().UnixMilli())
 	return err
 }
 
