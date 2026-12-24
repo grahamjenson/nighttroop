@@ -117,10 +117,6 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 		return nil, err
 	}
 
-	// The jobs DB is no more: the runs of the cron jobs and the daily stats are tables of the workflow DB
-	if err := removeDB(serverConfig.DBDir() + "/jobsdb.sqlite"); err != nil {
-		return nil, fmt.Errorf("cannot remove the old jobs db: %w", err)
-	}
 	workflows, err := openDisposable(ctx, workflowdb.GetPath(serverConfig), func() (*workflowdb.DB, error) { return workflowdb.NewDB(ctx, serverConfig) })
 	if err != nil {
 		return nil, fmt.Errorf("cannot open workflow db: %w", err)

@@ -4,6 +4,10 @@
 // rather than added, it deletes all of them, and their backups, so the server starts empty rather than with only some.
 // The live DB is only ever in memory, so it has none.
 //
+// The workflow DB is not one of them: the server makes it again, so when it cannot be opened, or its schema is old,
+// only it is deleted, and made again, new. A DB the server has no more, as the jobs DB, whose tables are now of the
+// workflow DB, is deleted too.
+//
 //	try_migrate_or_delete /data
 package main
 
@@ -119,8 +123,48 @@ func main() {
 	}
 }
 
-// tryMigrateOrDelete opens every DB in dataDir, deleting them all, and their backups, if one cannot be opened
+// removed are the DBs the server has no more: the jobs DB, whose tables are now of the workflow DB
+var removed = []string{"jobsdb.sqlite"}
+
+// remove deletes a DB, with its write-ahead log and shared memory
+func remove(path string) error {
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if err := os.Remove(path + suffix); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+// rebuildWorkflowDB opens the workflow DB in dir, if it has one. One that cannot be opened, as one from before its
+// first migration was edited, is deleted and made again, new: the server keeps nothing in it that it cannot make again.
+func rebuildWorkflowDB(ctx context.Context, dir string) error {
+	path := filepath.Join(dir, "workflowdb.sqlite")
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return nil
+	}
+	err := openers["workflowdb"](ctx, path)
+	if err == nil {
+		return nil
+	}
+	fmt.Println("try_migrate_or_delete: deleting the workflow database and making it again, as it cannot be migrated:", err)
+	if err := remove(path); err != nil {
+		return err
+	}
+	return openers["workflowdb"](ctx, path)
+}
+
+// tryMigrateOrDelete opens every DB in dataDir, deleting them all, and their backups, if one cannot be opened. Before
+// that it deletes the DBs the server has no more, and makes the workflow DB again if it cannot be opened.
 func tryMigrateOrDelete(ctx context.Context, dataDir string) error {
+	for _, name := range removed {
+		if err := remove(filepath.Join(dataDir, "db", name)); err != nil {
+			return err
+		}
+	}
+	if err := rebuildWorkflowDB(ctx, filepath.Join(dataDir, "db")); err != nil {
+		return err
+	}
 	err := openAll(ctx, filepath.Join(dataDir, "db"))
 	if err == nil {
 		return nil

@@ -91,34 +91,39 @@ func TestTryMigrateOrDeleteChecksTheSchema(t *testing.T) {
 	require.NoDirExists(t, filepath.Join(dataDir, "db"))
 }
 
-// A server from before the runs of the cron jobs moved to the workflow DB, as staging is at the deploy of the move, is
-// kept: its workflow DB, at the first migration, migrates to the new tables and keeps its rows, and the old jobs DB,
-// which no migration knows, is left for the server to remove at its start
-func TestTryMigrateOrDeleteKeepsAServerFromBeforeTheCronJobsMoved(t *testing.T) {
+// The runs of the cron jobs and the daily stats moved from the jobs DB to the workflow DB, in its first migration. A
+// server from before that has a workflow DB without those tables, and a jobs DB. The workflow DB is deleted and made
+// again, new, the jobs DB is deleted, and each other DB is kept, as the control DB
+func TestTryMigrateOrDeleteRebuildsTheWorkflowDBFromBeforeTheCronJobsMoved(t *testing.T) {
 	ctx := context.Background()
 	dataDir := t.TempDir()
 	newDB(t, dataDir, "controldb.sqlite", "controldb")
-	first := fstest.MapFS{}
-	for _, name := range []string{"migrations/000001_init_schema.up.sql", "migrations/000001_init_schema.down.sql"} {
-		data, err := fs.ReadFile(workflowdb.Migrations, name)
-		require.NoError(t, err)
-		first[name] = &fstest.MapFile{Data: data}
-	}
+	// The first migration as it was: without the tables of the jobs, which are its last
+	up, err := fs.ReadFile(workflowdb.Migrations, "migrations/000001_init_schema.up.sql")
+	require.NoError(t, err)
+	before, _, moved := strings.Cut(string(up), "-- The runs of the cron jobs")
+	require.True(t, moved)
+	old := fstest.MapFS{"migrations/000001_init_schema.up.sql": &fstest.MapFile{Data: []byte(before)},
+		"migrations/000001_init_schema.down.sql": &fstest.MapFile{Data: []byte("DROP TABLE IF EXISTS workflows;")}}
 	path := filepath.Join(dataDir, "db", "workflowdb.sqlite")
 	db, err := workflowdb.OpenSqliteDB(path, 0)
 	require.NoError(t, err)
-	require.NoError(t, migrateup.Up("workflowdb", db, first))
+	require.NoError(t, migrateup.Up("workflowdb", db, old))
 	// Not prepared, as the queries of the new tables do not fit a DB from before them
 	err = workflowdb.New(db).CreateWorkflow(ctx, workflowdb.CreateWorkflowParams{ID: "w", Kind: "alarming", Version: 1, SiteID: "site", IdentityID: 1,
 		State: "asked", ContextJson: "{}", Seq: 1})
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 	oldJobs := filepath.Join(dataDir, "db", "jobsdb.sqlite")
-	require.NoError(t, os.WriteFile(oldJobs, []byte("the old jobs DB"), 0o600))
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		require.NoError(t, os.WriteFile(oldJobs+suffix, []byte("the old jobs DB"), 0o600))
+	}
 
 	require.NoError(t, tryMigrateOrDelete(ctx, dataDir))
 	require.FileExists(t, filepath.Join(dataDir, "db", "controldb.sqlite"))
-	require.FileExists(t, oldJobs)
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		require.NoFileExists(t, oldJobs+suffix)
+	}
 	db, err = workflowdb.OpenSqliteDB(path, 0)
 	require.NoError(t, err)
 	defer db.Close()
@@ -127,7 +132,7 @@ func TestTryMigrateOrDeleteKeepsAServerFromBeforeTheCronJobsMoved(t *testing.T) 
 	defer queries.Close()
 	workflows, err := queries.OpenWorkflows(ctx, workflowdb.OpenWorkflowsParams{Kind: "alarming", Limit: 10})
 	require.NoError(t, err)
-	require.Len(t, workflows, 1)
+	require.Empty(t, workflows, "the workflow DB is new")
 	jobs, err := queries.SearchJobs(ctx, workflowdb.SearchJobsParams{Limit: 10})
 	require.NoError(t, err)
 	require.Empty(t, jobs)

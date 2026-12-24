@@ -76,8 +76,7 @@ Nighttroop runs as one server: one process on one machine for each environment. 
   - If a stored secret has the key of no generation, the start pages the admin with an SMS and names each secret
     (column, site, row, connector). The secret is not changed. When its generation is set again, it works.
 - If the workflow DB or the logs DB does not open, the server removes it, makes an empty one, logs an error, and starts.
-  - The workflow DB also has the runs of the cron jobs and the daily stats of the jobs and the workflows. A server
-    from before that, which has a jobs DB, removes the jobs DB at start.
+  - The workflow DB also has the runs of the cron jobs and the daily stats of the jobs and the workflows.
 - If the DBs' disk has less than 100 MB free at start, the server makes room from what it makes again:
   - It removes its local copies of the backups. If the disk is still short, it removes the logs DB.
   - It pages the admin with an SMS, with the space free before and after.
@@ -150,7 +149,10 @@ Nighttroop runs as one server: one process on one machine for each environment. 
     is made again when its data is wiped.
 - A staging deploy wipes every DB and its backups if one DB cannot be migrated and prepared, or has a schema different
   from a new DB's (for example, after a migration's `CHECK` was edited). Otherwise it keeps them.
-- A staging server starts with an empty workflow DB. The next change of each site starts from the state of its row,
+  - The workflow DB is an exception. If it cannot be migrated and prepared, or has a different schema, the deploy
+    deletes only the workflow DB and makes a new one. The other DBs are kept.
+  - The deploy deletes the jobs DB of an older server. Its tables are now in the workflow DB.
+- A staging server starts with no workflows. It keeps the runs of the cron jobs and the daily stats. The next change of each site starts from the state of its row,
   the sync of each connector that is on starts again, and the alarms of each identity start again at their next check.
 
 #### Production deploy (Fly.io)
