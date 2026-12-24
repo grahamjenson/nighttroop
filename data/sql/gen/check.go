@@ -18,7 +18,6 @@ import (
 	_ "modernc.org/sqlite"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/gen"
-	"nighttroop.t1d.nz/data/sql/jobsdb"
 	"nighttroop.t1d.nz/data/sql/livedb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
@@ -45,11 +44,6 @@ func main() {
 	controlDB, err := controldb.NewDB(ctx, &config)
 	if err != nil {
 		log.Fatalf("%sfailed to create control DB: %v %s", topwrapper, err, bottomwrapper)
-	}
-
-	jobsDB, err := jobsdb.NewDB(ctx, &config)
-	if err != nil {
-		log.Fatalf("%sfailed to create jobs DB: %v %s", topwrapper, err, bottomwrapper)
 	}
 
 	logsDB, err := logsdb.NewDB(ctx, &config)
@@ -85,9 +79,6 @@ func main() {
 	if err := executeAllQueries(ctx, controlDB.Queries); err != nil {
 		log.Fatalf("%sfailed to create control DB: %v %s", topwrapper, err, bottomwrapper)
 	}
-	if err := executeAllQueries(ctx, jobsDB.Queries); err != nil {
-		log.Fatalf("%sfailed to create jobs DB: %v %s", topwrapper, err, bottomwrapper)
-	}
 	if err := executeAllQueries(ctx, logsDB.Queries); err != nil {
 		log.Fatalf("%sfailed to create logs DB: %v %s", topwrapper, err, bottomwrapper)
 	}
@@ -104,7 +95,7 @@ func main() {
 	for _, dbi := range []interface {
 		Name() string
 		GetRawDB() *sql.DB
-	}{siteDB, controlDB, jobsDB, logsDB, liveDB, workflowDB} {
+	}{siteDB, controlDB, logsDB, liveDB, workflowDB} {
 		if err := assertAllTablesStrict(dbi.GetRawDB()); err != nil {
 			log.Fatalf("%s%s DB: %v %s", topwrapper, dbi.Name(), err, bottomwrapper)
 		}
@@ -124,9 +115,6 @@ func main() {
 		log.Fatalf("%scheck migrate down control DB failed: %v %s", topwrapper, err, bottomwrapper)
 	}
 
-	if err := checkMigrateDownDB(jobsDB); err != nil {
-		log.Fatalf("%scheck migrate down jobs DB failed: %v %s", topwrapper, err, bottomwrapper)
-	}
 
 	if err := checkMigrateDownDB(logsDB); err != nil {
 		log.Fatalf("%scheck migrate down logs DB failed: %v %s", topwrapper, err, bottomwrapper)
@@ -156,7 +144,6 @@ func main() {
 	}{
 		{"site", sitedb.Migrations, sitedb.OpenSqliteDB},
 		{"control", controldb.Migrations, controldb.OpenSqliteDB},
-		{"jobs", jobsdb.Migrations, jobsdb.OpenSqliteDB},
 		{"logs", logsdb.Migrations, logsdb.OpenSqliteDB},
 		{"live", livedb.Migrations, livedb.OpenSqliteDB},
 		{"workflow", workflowdb.Migrations, workflowdb.OpenSqliteDB},

@@ -31,7 +31,7 @@ import (
 // the jobs are known to run, for the readiness check, from their start to their stop
 func TestStopWaitsForRunningCronJob(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)
-	b := &BackGroundManager{db: controlDB, cron: cron.NewCron(controlDB.Jobs)}
+	b := &BackGroundManager{db: controlDB, cron: cron.NewCron(controlDB.Workflows)}
 	require.False(t, controlDB.JobsRunning.Load())
 	started := make(chan struct{}, 1)
 	var finished atomic.Bool
@@ -107,7 +107,7 @@ func TestStopWaitsForAnAlarmPushBeingSent(t *testing.T) {
 		TeamOrProjectID: "TEAM123456", KeyID: new("ABC123DEFG"), SecretEnc: &secretEnc, AppsJson: `["t1dcarer"]`, CreatedByIdentityName: "admin"})
 	require.NoError(t, err)
 
-	b := &BackGroundManager{db: controlDB, cron: cron.NewCron(controlDB.Jobs), checker: check_alarms.NewChecker(cfg, controlDB)}
+	b := &BackGroundManager{db: controlDB, cron: cron.NewCron(controlDB.Workflows), checker: check_alarms.NewChecker(cfg, controlDB)}
 	b.Start()
 	// The urgent low starts, and is pushed
 	reading(50)

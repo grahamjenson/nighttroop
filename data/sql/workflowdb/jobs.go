@@ -1,4 +1,4 @@
-package jobsdb
+package workflowdb
 
 import (
 	"time"

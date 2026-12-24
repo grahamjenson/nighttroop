@@ -248,6 +248,17 @@ func (q *Queries) CreateWorkflowRecord(ctx context.Context, arg CreateWorkflowRe
 	return err
 }
 
+const deleteAllWorkflows = `-- name: DeleteAllWorkflows :exec
+DELETE FROM workflows
+`
+
+// Every workflow, with its records, events and effects: staging starts with none. The runs of the cron jobs and the
+// daily stats stay.
+func (q *Queries) DeleteAllWorkflows(ctx context.Context) error {
+	_, err := q.exec(ctx, q.deleteAllWorkflowsStmt, deleteAllWorkflows)
+	return err
+}
+
 const deleteContinuedWorkflows = `-- name: DeleteContinuedWorkflows :exec
 DELETE FROM workflows WHERE site_id = CAST(?1 AS TEXT) AND kind = CAST(?2 AS TEXT)
     AND identity_id = CAST(?3 AS INTEGER) AND subject = CAST(?4 AS TEXT)
@@ -1468,7 +1479,7 @@ type WorkflowStatsOfDaysRow struct {
 }
 
 // For each day (UTC) and kind, the workflows that ended from From: how many, how many ended in the state failed, and
-// the sum of their durations in ms and of the squares, for the daily stats (the jobs DB's job_stats_daily)
+// the sum of their durations in ms and of the squares, for the daily stats (job_stats_daily)
 func (q *Queries) WorkflowStatsOfDays(ctx context.Context, arg WorkflowStatsOfDaysParams) ([]*WorkflowStatsOfDaysRow, error) {
 	rows, err := q.query(ctx, q.workflowStatsOfDaysStmt, workflowStatsOfDays, arg.From)
 	if err != nil {

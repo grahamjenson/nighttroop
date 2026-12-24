@@ -278,6 +278,11 @@ DELETE FROM workflow_records WHERE workflow_records.workflow_id = CAST(sqlc.arg(
 DELETE FROM workflows WHERE workflows.id IN (
     SELECT old.id FROM workflows AS old WHERE old.ended_at IS NOT NULL AND old.ended_at < CAST(sqlc.arg('Before') AS INTEGER) LIMIT 10000);
 
+-- name: DeleteAllWorkflows :exec
+-- Every workflow, with its records, events and effects: staging starts with none. The runs of the cron jobs and the
+-- daily stats stay.
+DELETE FROM workflows;
+
 -- name: DeleteOldWorkflowsOfKinds :execrows
 -- At most 10000 workflows of Kinds that ended before Before, with their records, events and effects: the workflows of
 -- the jobs, which a schedule starts each minute, are kept a shorter time than the others
@@ -287,7 +292,7 @@ DELETE FROM workflows WHERE workflows.id IN (
 
 -- name: WorkflowStatsOfDays :many
 -- For each day (UTC) and kind, the workflows that ended from From: how many, how many ended in the state failed, and
--- the sum of their durations in ms and of the squares, for the daily stats (the jobs DB's job_stats_daily)
+-- the sum of their durations in ms and of the squares, for the daily stats (job_stats_daily)
 SELECT CAST(strftime('%Y-%m-%d', ended_at / 1000, 'unixepoch') AS TEXT) AS day, kind, COUNT(*) AS total,
     CAST(COALESCE(SUM(state = 'failed'), 0) AS INTEGER) AS failed,
     CAST(COALESCE(SUM(ended_at - started_at), 0) AS REAL) AS duration_sum,

@@ -3,7 +3,7 @@
 //   sqlc v1.31.1
 // source: job_stats.sql
 
-package jobsdb
+package workflowdb
 
 import (
 	"context"

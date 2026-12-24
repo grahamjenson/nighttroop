@@ -245,6 +245,8 @@ was seen at `172.16.x.x`. Other machines on the private network have `fdaa:` add
 - [`try_migrate_or_delete`](../../../cmd/try_migrate_or_delete/try_migrate_or_delete.go) migrates each DB and
   compares its schema with a new DB. It prepares the queries of only the first site DB.
 - The cause of a wipe is a migration that was edited, not added. A change to only a `CHECK` is sufficient.
+- An edited migration of the workflow DB does not cause a wipe. The deploy deletes only the workflow DB and makes a new
+  one. The deploy also deletes `jobsdb.sqlite`, which an older server had.
 - Each deploy stops the server for about a minute.
 
 ### No S3 and limits

@@ -26,9 +26,8 @@ Both [stop](#step-3-stop-the-old-version) and [start](#step-5-start-the-new-vers
 | --- | --- | --- | --- |
 | Control DB: sites, identities, admin, settings | `data/db/controldb.sqlite` | Litestream, each write in a second and on stop, to `<host>/litestream/control`, with SSE-C | Every site. Restored from S3, or no start ([5.4](#54-restore-the-control-db-if-missing)) |
 | Site DBs | `data/db/site/<first letter>/<site>.sqlite` | Each changed site, an hour after its last backup (`SITE_BACKUP_INTERVAL_IN_SECONDS`), and on stop | The site, until restored ([5.7](#57-restore-unavailable-sites)) |
-| Jobs DB | `data/db/jobsdb.sqlite` | No | Queued jobs (they start again), history. The start makes an empty one. |
 | Logs DB: events, errors, logs | `data/db/logsdb.sqlite` | No | Control plane history. The start makes an empty one. |
-| Workflow DB: workflows, as each identity's alarms, and their records, events and effects | `data/db/workflowdb.sqlite` | No | Open workflows and their history of 90 days, as the alarm history. The start makes an empty one, and the next check of each site starts its alarms again. |
+| Workflow DB: workflows, as each identity's alarms, and their records, events and effects. Also the runs of the cron jobs and the daily stats of the jobs and the workflows | `data/db/workflowdb.sqlite` | No | Open workflows and their history of 90 days, as the alarm history. The start makes an empty one, and the next check of each site starts its alarms again. |
 | Live DB: connections and resource checks | In memory | No | Nothing. The start makes it again. |
 | Local site backups (`.sqlite.lz4`) | `data/backup/` | Uploaded as `<host>/sites/<site>.tar.enc` | Nothing, while the DBs are there |
 | The volume | Fly | No. A Fly snapshot each day, kept 60 days. | The way back to before a release, if a snapshot was made |

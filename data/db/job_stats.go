@@ -8,22 +8,8 @@ import (
 	"log/slog"
 	"os"
 
-	"nighttroop.t1d.nz/data/sql/jobsdb"
-	"nighttroop.t1d.nz/utils/config"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 )
-
-type JobsDB struct {
-	*jobsdb.DB
-}
-
-// NewJobsDB opens the jobs DB, made again, empty, if it does not open
-func NewJobsDB(ctx context.Context, cfg *config.ServerConfig) (*JobsDB, error) {
-	rawDB, err := openDisposable(ctx, jobsdb.GetPath(cfg), func() (*jobsdb.DB, error) { return jobsdb.NewDB(ctx, cfg) })
-	if err != nil {
-		return nil, fmt.Errorf("cannot open jobs db: %w", err)
-	}
-	return &JobsDB{DB: rawDB}, nil
-}
 
 // openDisposable opens a DB that is not backed up, as its rows are not worth stopping a start for: one that does not
 // open, as when its file is corrupt or its migration fails, is removed and made again, empty, and logged as an error
@@ -49,10 +35,13 @@ func removeDB(path string) error {
 	return nil
 }
 
-func (j *JobsDB) BuildDailyReports(ctx context.Context, secondsAgo int64) error {
+// BuildDailyReports adds each run of a cron job that ended more than secondsAgo ago to the daily stats of its job, and
+// deletes the run. The runs and the stats are tables of the workflow DB.
+func (db *ControlDB) BuildDailyReports(ctx context.Context, secondsAgo int64) error {
+	j := db.Workflows
 	q := j.Queries
 
-	gotJobs, err := q.GetJobsToBeSummarised(ctx, jobsdb.GetJobsToBeSummarisedParams{
+	gotJobs, err := q.GetJobsToBeSummarised(ctx, workflowdb.GetJobsToBeSummarisedParams{
 		SecondsAgo: secondsAgo,
 	})
 	if err != nil {
@@ -60,7 +49,7 @@ func (j *JobsDB) BuildDailyReports(ctx context.Context, secondsAgo int64) error 
 	}
 
 	ids := make([]int64, len(gotJobs))
-	dayQueueJobMap := make(map[string]jobsdb.JobStatsDaily)
+	dayQueueJobMap := make(map[string]workflowdb.JobStatsDaily)
 	for i, j := range gotJobs {
 		ids[i] = j.ID
 
@@ -72,10 +61,10 @@ func (j *JobsDB) BuildDailyReports(ctx context.Context, secondsAgo int64) error 
 			stats.DurationSum += j.Duration()
 			stats.DurationSquaredSum += j.DurationSquared()
 			stats.Errors = stats.Errors.AddAll(j.Errors)
-			stats.FailedRunIdsJson = jobsdb.LatestRunIDs(stats.FailedRunIdsJson, j.FailedRunID()...)
+			stats.FailedRunIdsJson = workflowdb.LatestRunIDs(stats.FailedRunIdsJson, j.FailedRunID()...)
 			dayQueueJobMap[j.DayQueueJob()] = stats
 		} else {
-			dayQueueJobMap[j.DayQueueJob()] = jobsdb.JobStatsDaily{
+			dayQueueJobMap[j.DayQueueJob()] = workflowdb.JobStatsDaily{
 				DayQueueJob:        j.DayQueueJob(),
 				TotalJobs:          1,
 				TotalSuccess:       j.TotalSuccess(),
@@ -83,13 +72,13 @@ func (j *JobsDB) BuildDailyReports(ctx context.Context, secondsAgo int64) error 
 				DurationSum:        j.Duration(),
 				DurationSquaredSum: j.DurationSquared(),
 				Errors:             j.Errors,
-				FailedRunIdsJson:   jobsdb.LatestRunIDs(nil, j.FailedRunID()...),
+				FailedRunIdsJson:   workflowdb.LatestRunIDs(nil, j.FailedRunID()...),
 			}
 		}
 	}
 
 	for k, stats := range dayQueueJobMap {
-		existing, err := q.EnsureJobStatsDailyForGroup(ctx, jobsdb.EnsureJobStatsDailyForGroupParams{
+		existing, err := q.EnsureJobStatsDailyForGroup(ctx, workflowdb.EnsureJobStatsDailyForGroupParams{
 			DayQueueJob: k,
 		})
 		if err != nil {
@@ -97,7 +86,7 @@ func (j *JobsDB) BuildDailyReports(ctx context.Context, secondsAgo int64) error 
 		}
 		// Merged here, not in SQL, so the stored list stays bounded and the update cannot fail its CHECK
 		stats.Errors = existing.Errors.AddAll(stats.Errors)
-		stats.FailedRunIdsJson = jobsdb.LatestRunIDs(existing.FailedRunIdsJson, stats.FailedRunIdsJson...)
+		stats.FailedRunIdsJson = workflowdb.LatestRunIDs(existing.FailedRunIdsJson, stats.FailedRunIdsJson...)
 		dayQueueJobMap[k] = stats
 	}
 
@@ -109,7 +98,7 @@ func (j *JobsDB) BuildDailyReports(ctx context.Context, secondsAgo int64) error 
 	qtx := j.Queries.WithTx(tx)
 
 	for _, stats := range dayQueueJobMap {
-		err = qtx.UpdateJobStatsDaily(ctx, jobsdb.UpdateJobStatsDailyParams{
+		err = qtx.UpdateJobStatsDaily(ctx, workflowdb.UpdateJobStatsDailyParams{
 			DayQueueJob:        stats.DayQueueJob,
 			TotalJobs:          stats.TotalJobs,
 			TotalSuccess:       stats.TotalSuccess,
@@ -124,7 +113,7 @@ func (j *JobsDB) BuildDailyReports(ctx context.Context, secondsAgo int64) error 
 		}
 	}
 
-	err = qtx.DeleteJobsByIds(ctx, jobsdb.DeleteJobsByIdsParams{
+	err = qtx.DeleteJobsByIds(ctx, workflowdb.DeleteJobsByIdsParams{
 		Ids: ids,
 	})
 	if err != nil {

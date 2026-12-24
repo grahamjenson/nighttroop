@@ -12,6 +12,33 @@ func ColumnLimitOf(table, field string) (sitedb.ColumnLimit, bool) {
 
 // columnLimits are each table's columns' limits, by their field's name
 var columnLimits = map[string]map[string]sitedb.ColumnLimit{
+	"job_stats_daily": {
+		"DayQueueJob":        {Column: "day_queue_job", Required: true},
+		"TotalJobs":          {Column: "total_jobs", Required: true},
+		"TotalSuccess":       {Column: "total_success", Required: true},
+		"TotalFailed":        {Column: "total_failed", Required: true},
+		"DurationSum":        {Column: "duration_sum", Required: true},
+		"DurationSquaredSum": {Column: "duration_squared_sum", Required: true},
+		"Errors":             {Column: "errors", MaxLength: 51200},
+		"FailedRunIdsJson":   {Column: "failed_run_ids_json", Required: true, MaxLength: 1024},
+		"CreatedAt":          {Column: "created_at", Required: true},
+		"UpdatedAt":          {Column: "updated_at", Required: true},
+	},
+	"jobs": {
+		"ID":                {Column: "id", Required: true},
+		"Queue":             {Column: "queue", Required: true, MaxLength: 64},
+		"Job":               {Column: "job", Required: true, MaxLength: 256},
+		"JobStatus":         {Column: "job_status", Required: true},
+		"ExecuteAfter":      {Column: "execute_after", Required: true},
+		"RemainingAttempts": {Column: "remaining_attempts", Required: true},
+		"ConsumerFetchedAt": {Column: "consumer_fetched_at", Required: true},
+		"FinishedAt":        {Column: "finished_at", Required: true},
+		"DedupingKey":       {Column: "deduping_key", Required: true, MaxLength: 256},
+		"Errors":            {Column: "errors", Required: true, MaxLength: 51200},
+		"RunID":             {Column: "run_id", MaxLength: 32},
+		"CreatedAt":         {Column: "created_at", Required: true},
+		"UpdatedAt":         {Column: "updated_at", Required: true},
+	},
 	"workflow_effects": {
 		"WorkflowID":    {Column: "workflow_id", Required: true},
 		"EffectKey":     {Column: "effect_key", Required: true, MaxLength: 32},

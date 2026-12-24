@@ -5,7 +5,7 @@ import (
 	"strconv"
 
 	"github.com/a-h/templ"
-	"nighttroop.t1d.nz/data/sql/jobsdb"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/models/controlmodels"
 	"nighttroop.t1d.nz/server/components/control_templ/control_jobs_templ"
 	"nighttroop.t1d.nz/utils/apiutils"
@@ -24,12 +24,12 @@ func (s *JobsCollection) GetRoute() string {
 	return "jobs"
 }
 
-func (s *JobsCollection) ToModel(row *jobsdb.Job) *controlmodels.Job {
+func (s *JobsCollection) ToModel(row *workflowdb.Job) *controlmodels.Job {
 	return controlmodels.JobFromDB(row)
 }
 
-func (s *JobsCollection) SearchRows(ctx context.Context, query *apiutils.Query, controlContext *httputils.ControlContext) ([]*jobsdb.Job, error) {
-	return controlContext.ControlDB.Jobs.Queries.SearchJobs(ctx, controlmodels.QueryToSearchJobs(query))
+func (s *JobsCollection) SearchRows(ctx context.Context, query *apiutils.Query, controlContext *httputils.ControlContext) ([]*workflowdb.Job, error) {
+	return controlContext.ControlDB.Workflows.Queries.SearchJobs(ctx, controlmodels.QueryToSearchJobs(query))
 }
 
 func (s *JobsCollection) SearchHTMXResponse(models []*controlmodels.Job, query *apiutils.Query) templ.Component {
@@ -37,12 +37,12 @@ func (s *JobsCollection) SearchHTMXResponse(models []*controlmodels.Job, query *
 }
 
 // GetRow finds a job by its number; anything else is not a job
-func (s *JobsCollection) GetRow(ctx context.Context, id string, controlContext *httputils.ControlContext) (*jobsdb.Job, error) {
+func (s *JobsCollection) GetRow(ctx context.Context, id string, controlContext *httputils.ControlContext) (*workflowdb.Job, error) {
 	jobID, err := strconv.ParseInt(id, 10, 64)
 	if err != nil {
 		return nil, nil
 	}
-	return controlContext.ControlDB.Jobs.Queries.FindJob(ctx, jobsdb.FindJobParams{ID: jobID})
+	return controlContext.ControlDB.Workflows.Queries.FindJob(ctx, workflowdb.FindJobParams{ID: jobID})
 }
 
 // GetHTMXResponse is the job's details and errors, shown in a modal

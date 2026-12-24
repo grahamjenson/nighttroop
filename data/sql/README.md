@@ -10,10 +10,9 @@ The data layer is generated code: SQLc, goverter and the scripts in `gen`. `go g
 | ------ | -------- |
 | `controldb` | Control |
 | `sitedb` | One site. Each site has its own. |
-| `jobsdb` | Jobs |
 | `logsdb` | Logs |
 | `livedb` | Live |
-| `workflowdb` | Workflows |
+| `workflowdb` | Workflows, and the runs and daily stats of the jobs |
 
 ## Keep a query prepared
 

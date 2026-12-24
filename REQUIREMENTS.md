@@ -75,11 +75,12 @@ Nighttroop runs as one server: one process on one machine for each environment. 
     - a Nightscout token works, as a token and as its SHA1.
   - If a stored secret has the key of no generation, the start pages the admin with an SMS and names each secret
     (column, site, row, connector). The secret is not changed. When its generation is set again, it works.
-- If the jobs DB or the logs DB does not open, the server removes it, makes an empty one, logs an error, and starts.
+- If the workflow DB or the logs DB does not open, the server removes it, makes an empty one, logs an error, and starts.
+  - The workflow DB also has the runs of the cron jobs and the daily stats of the jobs and the workflows.
 - If the DBs' disk has less than 100 MB free at start, the server makes room from what it makes again:
   - It removes its local copies of the backups. If the disk is still short, it removes the logs DB.
   - It pages the admin with an SMS, with the space free before and after.
-  - It never removes the control DB, a site's DB or the jobs DB.
+  - It never removes the control DB, a site's DB or the workflow DB.
   - It keeps the backup of a site with no DB on the server: that backup is the archive of an archived site.
   - If there is no backup folder, the server still removes the logs DB when the disk is short.
   - If the disk still has less than 100 MB free, the server does not start, and says how much is free.
@@ -148,7 +149,10 @@ Nighttroop runs as one server: one process on one machine for each environment. 
     is made again when its data is wiped.
 - A staging deploy wipes every DB and its backups if one DB cannot be migrated and prepared, or has a schema different
   from a new DB's (for example, after a migration's `CHECK` was edited). Otherwise it keeps them.
-- A staging server starts with an empty workflow DB. The next change of each site starts from the state of its row,
+  - The workflow DB is an exception. If it cannot be migrated and prepared, or has a different schema, the deploy
+    deletes only the workflow DB and makes a new one. The other DBs are kept.
+  - The deploy deletes the jobs DB of an older server. Its tables are now in the workflow DB.
+- A staging server starts with no workflows. It keeps the runs of the cron jobs and the daily stats. The next change of each site starts from the state of its row,
   the sync of each connector that is on starts again, and the alarms of each identity start again at their next check.
 
 #### Production deploy (Fly.io)
@@ -753,7 +757,7 @@ change them.
   - pushes sent and failed today and this week (from midnight and Monday UTC), in memory since start;
   - memory: the server's total as htop's RES, with SQLite's (not in Go's figures), and the Go heap part;
   - CPU: the last 5 seconds as htop shows it, 100% for each core (up to 400% on 4 cores);
-  - the size of each server DB, each with a label (control, logs with events, alarms, workflows, jobs, live);
+  - the size of each server DB, each with a label (control, logs with events, alarms, workflows with the runs and stats of the jobs, live);
   - each server DB's 5 largest tables with their records, size and share, as on a site's page. The resource check
     measures the tables every 5 minutes, if the size changed;
   - the 25 slowest DB queries by total time, of the `QUERY_SAMPLE_PERCENT` (10%) sampled since start: DB, name, runs,
@@ -3728,7 +3732,7 @@ With `S3_URL`:
 - If the server cannot listen on `HOST_PORT`, it stops as on SIGTERM, with a last backup, then gives the error.
 - A site DB that cannot be opened keeps its file and backup. A fixed deploy opens it with its data.
 - A site creation that fails part way leaves no site or identities.
-- A DB (control, site, jobs, logs or live) with a failed migration, when next opened:
+- A DB (control, site, workflow, logs or live) with a failed migration, when next opened:
   1. Goes back to the version before that migration. A warning names the DB and both versions.
   2. Is migrated again. If this fails, the error names the DB, migration and reason.
 

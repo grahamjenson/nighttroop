@@ -21,3 +21,20 @@ sql:
         output_batch_file_name: "z_batch.go"
         output_copyfrom_file_name: "z_copyfrom.go"
 
+
+overrides:
+  go:
+    overrides:
+      # Bounded lists of strings
+      - column: jobs.errors
+        go_type:
+          import: "nighttroop.t1d.nz/utils/errors"
+          type: "ErrorList"
+      - column: job_stats_daily.errors
+        go_type:
+          import: "nighttroop.t1d.nz/utils/errors"
+          type: "ErrorList"
+      - column: job_stats_daily.failed_run_ids_json
+        go_type:
+          import: "nighttroop.t1d.nz/utils/errors"
+          type: "ErrorList"

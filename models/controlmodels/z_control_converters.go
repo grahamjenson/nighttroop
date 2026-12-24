@@ -5,8 +5,8 @@ package controlmodels
 
 import (
 	controldb "nighttroop.t1d.nz/data/sql/controldb"
-	jobsdb "nighttroop.t1d.nz/data/sql/jobsdb"
 	logsdb "nighttroop.t1d.nz/data/sql/logsdb"
+	workflowdb "nighttroop.t1d.nz/data/sql/workflowdb"
 	apiquery "nighttroop.t1d.nz/utils/apiutils/apiquery"
 	consts "nighttroop.t1d.nz/utils/consts"
 	errors "nighttroop.t1d.nz/utils/errors"
@@ -177,7 +177,7 @@ func EventFromDB(source *logsdb.Event) *Event {
 	}
 	return pControlmodelsEvent
 }
-func JobFromDB(source *jobsdb.Job) *Job {
+func JobFromDB(source *workflowdb.Job) *Job {
 	var pControlmodelsJob *Job
 	if source != nil {
 		var controlmodelsJob Job
@@ -201,7 +201,7 @@ func JobFromDB(source *jobsdb.Job) *Job {
 	}
 	return pControlmodelsJob
 }
-func JobStatsDailyFromDB(source *jobsdb.JobStatsDaily) *JobStatsDaily {
+func JobStatsDailyFromDB(source *workflowdb.JobStatsDaily) *JobStatsDaily {
 	var pControlmodelsJobStatsDaily *JobStatsDaily
 	if source != nil {
 		var controlmodelsJobStatsDaily JobStatsDaily
@@ -336,21 +336,21 @@ func QueryToSearchEvents(source *apiquery.Query) logsdb.SearchEventsParams {
 	}
 	return logsdbSearchEventsParams
 }
-func QueryToSearchJobStatsDaily(source *apiquery.Query) jobsdb.SearchJobStatsDailyParams {
-	var jobsdbSearchJobStatsDailyParams jobsdb.SearchJobStatsDailyParams
+func QueryToSearchJobStatsDaily(source *apiquery.Query) workflowdb.SearchJobStatsDailyParams {
+	var workflowdbSearchJobStatsDailyParams workflowdb.SearchJobStatsDailyParams
 	if source != nil {
-		jobsdbSearchJobStatsDailyParams.Skip = (*source).Skip
-		jobsdbSearchJobStatsDailyParams.Limit = (*source).Limit
+		workflowdbSearchJobStatsDailyParams.Skip = (*source).Skip
+		workflowdbSearchJobStatsDailyParams.Limit = (*source).Limit
 	}
-	return jobsdbSearchJobStatsDailyParams
+	return workflowdbSearchJobStatsDailyParams
 }
-func QueryToSearchJobs(source *apiquery.Query) jobsdb.SearchJobsParams {
-	var jobsdbSearchJobsParams jobsdb.SearchJobsParams
+func QueryToSearchJobs(source *apiquery.Query) workflowdb.SearchJobsParams {
+	var workflowdbSearchJobsParams workflowdb.SearchJobsParams
 	if source != nil {
-		jobsdbSearchJobsParams.Skip = (*source).Skip
-		jobsdbSearchJobsParams.Limit = (*source).Limit
+		workflowdbSearchJobsParams.Skip = (*source).Skip
+		workflowdbSearchJobsParams.Limit = (*source).Limit
 	}
-	return jobsdbSearchJobsParams
+	return workflowdbSearchJobsParams
 }
 func QueryToSearchLogs(source *apiquery.Query) logsdb.SearchLogsParams {
 	var logsdbSearchLogsParams logsdb.SearchLogsParams

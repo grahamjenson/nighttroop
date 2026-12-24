@@ -24,6 +24,9 @@ func New(db DBTX) *Queries {
 func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	q := Queries{db: db}
 	var err error
+	if q.allJobStatsDailyStmt, err = db.PrepareContext(ctx, allJobStatsDaily); err != nil {
+		return nil, fmt.Errorf("error preparing query AllJobStatsDaily: %w", err)
+	}
 	if q.countLateWorkflowsStmt, err = db.PrepareContext(ctx, countLateWorkflows); err != nil {
 		return nil, fmt.Errorf("error preparing query CountLateWorkflows: %w", err)
 	}
@@ -45,8 +48,14 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.createWorkflowRecordStmt, err = db.PrepareContext(ctx, createWorkflowRecord); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateWorkflowRecord: %w", err)
 	}
+	if q.deleteAllWorkflowsStmt, err = db.PrepareContext(ctx, deleteAllWorkflows); err != nil {
+		return nil, fmt.Errorf("error preparing query DeleteAllWorkflows: %w", err)
+	}
 	if q.deleteContinuedWorkflowsStmt, err = db.PrepareContext(ctx, deleteContinuedWorkflows); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteContinuedWorkflows: %w", err)
+	}
+	if q.deleteJobsByIdsStmt, err = db.PrepareContext(ctx, deleteJobsByIds); err != nil {
+		return nil, fmt.Errorf("error preparing query DeleteJobsByIds: %w", err)
 	}
 	if q.deleteOldWorkflowEffectsStmt, err = db.PrepareContext(ctx, deleteOldWorkflowEffects); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteOldWorkflowEffects: %w", err)
@@ -81,8 +90,20 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.dueWorkflowsByWakeStmt, err = db.PrepareContext(ctx, dueWorkflowsByWake); err != nil {
 		return nil, fmt.Errorf("error preparing query DueWorkflowsByWake: %w", err)
 	}
+	if q.ensureJobStatsDailyForGroupStmt, err = db.PrepareContext(ctx, ensureJobStatsDailyForGroup); err != nil {
+		return nil, fmt.Errorf("error preparing query EnsureJobStatsDailyForGroup: %w", err)
+	}
 	if q.expiredWorkflowEffectsStmt, err = db.PrepareContext(ctx, expiredWorkflowEffects); err != nil {
 		return nil, fmt.Errorf("error preparing query ExpiredWorkflowEffects: %w", err)
+	}
+	if q.findJobStmt, err = db.PrepareContext(ctx, findJob); err != nil {
+		return nil, fmt.Errorf("error preparing query FindJob: %w", err)
+	}
+	if q.getJobStatsDailyStmt, err = db.PrepareContext(ctx, getJobStatsDaily); err != nil {
+		return nil, fmt.Errorf("error preparing query GetJobStatsDaily: %w", err)
+	}
+	if q.getJobsToBeSummarisedStmt, err = db.PrepareContext(ctx, getJobsToBeSummarised); err != nil {
+		return nil, fmt.Errorf("error preparing query GetJobsToBeSummarised: %w", err)
 	}
 	if q.getOpenWorkflowStmt, err = db.PrepareContext(ctx, getOpenWorkflow); err != nil {
 		return nil, fmt.Errorf("error preparing query GetOpenWorkflow: %w", err)
@@ -95,6 +116,12 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.giveUpWorkflowEffectStmt, err = db.PrepareContext(ctx, giveUpWorkflowEffect); err != nil {
 		return nil, fmt.Errorf("error preparing query GiveUpWorkflowEffect: %w", err)
+	}
+	if q.insertFailedCronJobStmt, err = db.PrepareContext(ctx, insertFailedCronJob); err != nil {
+		return nil, fmt.Errorf("error preparing query InsertFailedCronJob: %w", err)
+	}
+	if q.insertSuccessfulCronJobStmt, err = db.PrepareContext(ctx, insertSuccessfulCronJob); err != nil {
+		return nil, fmt.Errorf("error preparing query InsertSuccessfulCronJob: %w", err)
 	}
 	if q.lastWorkflowEffectResultStmt, err = db.PrepareContext(ctx, lastWorkflowEffectResult); err != nil {
 		return nil, fmt.Errorf("error preparing query LastWorkflowEffectResult: %w", err)
@@ -114,8 +141,17 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.retryWorkflowEffectStmt, err = db.PrepareContext(ctx, retryWorkflowEffect); err != nil {
 		return nil, fmt.Errorf("error preparing query RetryWorkflowEffect: %w", err)
 	}
+	if q.searchJobStatsDailyStmt, err = db.PrepareContext(ctx, searchJobStatsDaily); err != nil {
+		return nil, fmt.Errorf("error preparing query SearchJobStatsDaily: %w", err)
+	}
+	if q.searchJobsStmt, err = db.PrepareContext(ctx, searchJobs); err != nil {
+		return nil, fmt.Errorf("error preparing query SearchJobs: %w", err)
+	}
 	if q.sentWorkflowEffectStmt, err = db.PrepareContext(ctx, sentWorkflowEffect); err != nil {
 		return nil, fmt.Errorf("error preparing query SentWorkflowEffect: %w", err)
+	}
+	if q.setJobStatsDailyStmt, err = db.PrepareContext(ctx, setJobStatsDaily); err != nil {
+		return nil, fmt.Errorf("error preparing query SetJobStatsDaily: %w", err)
 	}
 	if q.setWorkflowEffectResultStmt, err = db.PrepareContext(ctx, setWorkflowEffectResult); err != nil {
 		return nil, fmt.Errorf("error preparing query SetWorkflowEffectResult: %w", err)
@@ -134,6 +170,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.stepWorkflowStmt, err = db.PrepareContext(ctx, stepWorkflow); err != nil {
 		return nil, fmt.Errorf("error preparing query StepWorkflow: %w", err)
+	}
+	if q.updateJobStatsDailyStmt, err = db.PrepareContext(ctx, updateJobStatsDaily); err != nil {
+		return nil, fmt.Errorf("error preparing query UpdateJobStatsDaily: %w", err)
 	}
 	if q.urgentWorkflowEffectsStmt, err = db.PrepareContext(ctx, urgentWorkflowEffects); err != nil {
 		return nil, fmt.Errorf("error preparing query UrgentWorkflowEffects: %w", err)
@@ -155,6 +194,11 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 
 func (q *Queries) Close() error {
 	var err error
+	if q.allJobStatsDailyStmt != nil {
+		if cerr := q.allJobStatsDailyStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing allJobStatsDailyStmt: %w", cerr)
+		}
+	}
 	if q.countLateWorkflowsStmt != nil {
 		if cerr := q.countLateWorkflowsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing countLateWorkflowsStmt: %w", cerr)
@@ -190,9 +234,19 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing createWorkflowRecordStmt: %w", cerr)
 		}
 	}
+	if q.deleteAllWorkflowsStmt != nil {
+		if cerr := q.deleteAllWorkflowsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing deleteAllWorkflowsStmt: %w", cerr)
+		}
+	}
 	if q.deleteContinuedWorkflowsStmt != nil {
 		if cerr := q.deleteContinuedWorkflowsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing deleteContinuedWorkflowsStmt: %w", cerr)
+		}
+	}
+	if q.deleteJobsByIdsStmt != nil {
+		if cerr := q.deleteJobsByIdsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing deleteJobsByIdsStmt: %w", cerr)
 		}
 	}
 	if q.deleteOldWorkflowEffectsStmt != nil {
@@ -250,9 +304,29 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing dueWorkflowsByWakeStmt: %w", cerr)
 		}
 	}
+	if q.ensureJobStatsDailyForGroupStmt != nil {
+		if cerr := q.ensureJobStatsDailyForGroupStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing ensureJobStatsDailyForGroupStmt: %w", cerr)
+		}
+	}
 	if q.expiredWorkflowEffectsStmt != nil {
 		if cerr := q.expiredWorkflowEffectsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing expiredWorkflowEffectsStmt: %w", cerr)
+		}
+	}
+	if q.findJobStmt != nil {
+		if cerr := q.findJobStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing findJobStmt: %w", cerr)
+		}
+	}
+	if q.getJobStatsDailyStmt != nil {
+		if cerr := q.getJobStatsDailyStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getJobStatsDailyStmt: %w", cerr)
+		}
+	}
+	if q.getJobsToBeSummarisedStmt != nil {
+		if cerr := q.getJobsToBeSummarisedStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getJobsToBeSummarisedStmt: %w", cerr)
 		}
 	}
 	if q.getOpenWorkflowStmt != nil {
@@ -273,6 +347,16 @@ func (q *Queries) Close() error {
 	if q.giveUpWorkflowEffectStmt != nil {
 		if cerr := q.giveUpWorkflowEffectStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing giveUpWorkflowEffectStmt: %w", cerr)
+		}
+	}
+	if q.insertFailedCronJobStmt != nil {
+		if cerr := q.insertFailedCronJobStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing insertFailedCronJobStmt: %w", cerr)
+		}
+	}
+	if q.insertSuccessfulCronJobStmt != nil {
+		if cerr := q.insertSuccessfulCronJobStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing insertSuccessfulCronJobStmt: %w", cerr)
 		}
 	}
 	if q.lastWorkflowEffectResultStmt != nil {
@@ -305,9 +389,24 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing retryWorkflowEffectStmt: %w", cerr)
 		}
 	}
+	if q.searchJobStatsDailyStmt != nil {
+		if cerr := q.searchJobStatsDailyStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing searchJobStatsDailyStmt: %w", cerr)
+		}
+	}
+	if q.searchJobsStmt != nil {
+		if cerr := q.searchJobsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing searchJobsStmt: %w", cerr)
+		}
+	}
 	if q.sentWorkflowEffectStmt != nil {
 		if cerr := q.sentWorkflowEffectStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing sentWorkflowEffectStmt: %w", cerr)
+		}
+	}
+	if q.setJobStatsDailyStmt != nil {
+		if cerr := q.setJobStatsDailyStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing setJobStatsDailyStmt: %w", cerr)
 		}
 	}
 	if q.setWorkflowEffectResultStmt != nil {
@@ -338,6 +437,11 @@ func (q *Queries) Close() error {
 	if q.stepWorkflowStmt != nil {
 		if cerr := q.stepWorkflowStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing stepWorkflowStmt: %w", cerr)
+		}
+	}
+	if q.updateJobStatsDailyStmt != nil {
+		if cerr := q.updateJobStatsDailyStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing updateJobStatsDailyStmt: %w", cerr)
 		}
 	}
 	if q.urgentWorkflowEffectsStmt != nil {
@@ -404,6 +508,7 @@ func (q *Queries) queryRow(ctx context.Context, stmt *sql.Stmt, query string, ar
 type Queries struct {
 	db                              DBTX
 	tx                              *sql.Tx
+	allJobStatsDailyStmt            *sql.Stmt
 	countLateWorkflowsStmt          *sql.Stmt
 	countSiteWorkflowEventItemsStmt *sql.Stmt
 	countWorkflowEventsStmt         *sql.Stmt
@@ -411,7 +516,9 @@ type Queries struct {
 	createWorkflowEffectStmt        *sql.Stmt
 	createWorkflowEventStmt         *sql.Stmt
 	createWorkflowRecordStmt        *sql.Stmt
+	deleteAllWorkflowsStmt          *sql.Stmt
 	deleteContinuedWorkflowsStmt    *sql.Stmt
+	deleteJobsByIdsStmt             *sql.Stmt
 	deleteOldWorkflowEffectsStmt    *sql.Stmt
 	deleteOldWorkflowRecordsStmt    *sql.Stmt
 	deleteOldWorkflowsStmt          *sql.Stmt
@@ -423,24 +530,34 @@ type Queries struct {
 	dueWorkflowEffectsStmt          *sql.Stmt
 	dueWorkflowsByEventStmt         *sql.Stmt
 	dueWorkflowsByWakeStmt          *sql.Stmt
+	ensureJobStatsDailyForGroupStmt *sql.Stmt
 	expiredWorkflowEffectsStmt      *sql.Stmt
+	findJobStmt                     *sql.Stmt
+	getJobStatsDailyStmt            *sql.Stmt
+	getJobsToBeSummarisedStmt       *sql.Stmt
 	getOpenWorkflowStmt             *sql.Stmt
 	getWorkflowStmt                 *sql.Stmt
 	getWorkflowEffectStmt           *sql.Stmt
 	giveUpWorkflowEffectStmt        *sql.Stmt
+	insertFailedCronJobStmt         *sql.Stmt
+	insertSuccessfulCronJobStmt     *sql.Stmt
 	lastWorkflowEffectResultStmt    *sql.Stmt
 	moveWorkflowEventsStmt          *sql.Stmt
 	openWorkflowSitesStmt           *sql.Stmt
 	openWorkflowsStmt               *sql.Stmt
 	parkWorkflowEffectStmt          *sql.Stmt
 	retryWorkflowEffectStmt         *sql.Stmt
+	searchJobStatsDailyStmt         *sql.Stmt
+	searchJobsStmt                  *sql.Stmt
 	sentWorkflowEffectStmt          *sql.Stmt
+	setJobStatsDailyStmt            *sql.Stmt
 	setWorkflowEffectResultStmt     *sql.Stmt
 	siteOpenWorkflowsStmt           *sql.Stmt
 	siteWorkflowEffectsOfRangeStmt  *sql.Stmt
 	siteWorkflowRecordsOfRangeStmt  *sql.Stmt
 	siteWorkflowsOfRangeStmt        *sql.Stmt
 	stepWorkflowStmt                *sql.Stmt
+	updateJobStatsDailyStmt         *sql.Stmt
 	urgentWorkflowEffectsStmt       *sql.Stmt
 	workflowDueEffectsStmt          *sql.Stmt
 	workflowEventsStmt              *sql.Stmt
@@ -452,6 +569,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 	return &Queries{
 		db:                              tx,
 		tx:                              tx,
+		allJobStatsDailyStmt:            q.allJobStatsDailyStmt,
 		countLateWorkflowsStmt:          q.countLateWorkflowsStmt,
 		countSiteWorkflowEventItemsStmt: q.countSiteWorkflowEventItemsStmt,
 		countWorkflowEventsStmt:         q.countWorkflowEventsStmt,
@@ -459,7 +577,9 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		createWorkflowEffectStmt:        q.createWorkflowEffectStmt,
 		createWorkflowEventStmt:         q.createWorkflowEventStmt,
 		createWorkflowRecordStmt:        q.createWorkflowRecordStmt,
+		deleteAllWorkflowsStmt:          q.deleteAllWorkflowsStmt,
 		deleteContinuedWorkflowsStmt:    q.deleteContinuedWorkflowsStmt,
+		deleteJobsByIdsStmt:             q.deleteJobsByIdsStmt,
 		deleteOldWorkflowEffectsStmt:    q.deleteOldWorkflowEffectsStmt,
 		deleteOldWorkflowRecordsStmt:    q.deleteOldWorkflowRecordsStmt,
 		deleteOldWorkflowsStmt:          q.deleteOldWorkflowsStmt,
@@ -471,24 +591,34 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		dueWorkflowEffectsStmt:          q.dueWorkflowEffectsStmt,
 		dueWorkflowsByEventStmt:         q.dueWorkflowsByEventStmt,
 		dueWorkflowsByWakeStmt:          q.dueWorkflowsByWakeStmt,
+		ensureJobStatsDailyForGroupStmt: q.ensureJobStatsDailyForGroupStmt,
 		expiredWorkflowEffectsStmt:      q.expiredWorkflowEffectsStmt,
+		findJobStmt:                     q.findJobStmt,
+		getJobStatsDailyStmt:            q.getJobStatsDailyStmt,
+		getJobsToBeSummarisedStmt:       q.getJobsToBeSummarisedStmt,
 		getOpenWorkflowStmt:             q.getOpenWorkflowStmt,
 		getWorkflowStmt:                 q.getWorkflowStmt,
 		getWorkflowEffectStmt:           q.getWorkflowEffectStmt,
 		giveUpWorkflowEffectStmt:        q.giveUpWorkflowEffectStmt,
+		insertFailedCronJobStmt:         q.insertFailedCronJobStmt,
+		insertSuccessfulCronJobStmt:     q.insertSuccessfulCronJobStmt,
 		lastWorkflowEffectResultStmt:    q.lastWorkflowEffectResultStmt,
 		moveWorkflowEventsStmt:          q.moveWorkflowEventsStmt,
 		openWorkflowSitesStmt:           q.openWorkflowSitesStmt,
 		openWorkflowsStmt:               q.openWorkflowsStmt,
 		parkWorkflowEffectStmt:          q.parkWorkflowEffectStmt,
 		retryWorkflowEffectStmt:         q.retryWorkflowEffectStmt,
+		searchJobStatsDailyStmt:         q.searchJobStatsDailyStmt,
+		searchJobsStmt:                  q.searchJobsStmt,
 		sentWorkflowEffectStmt:          q.sentWorkflowEffectStmt,
+		setJobStatsDailyStmt:            q.setJobStatsDailyStmt,
 		setWorkflowEffectResultStmt:     q.setWorkflowEffectResultStmt,
 		siteOpenWorkflowsStmt:           q.siteOpenWorkflowsStmt,
 		siteWorkflowEffectsOfRangeStmt:  q.siteWorkflowEffectsOfRangeStmt,
 		siteWorkflowRecordsOfRangeStmt:  q.siteWorkflowRecordsOfRangeStmt,
 		siteWorkflowsOfRangeStmt:        q.siteWorkflowsOfRangeStmt,
 		stepWorkflowStmt:                q.stepWorkflowStmt,
+		updateJobStatsDailyStmt:         q.updateJobStatsDailyStmt,
 		urgentWorkflowEffectsStmt:       q.urgentWorkflowEffectsStmt,
 		workflowDueEffectsStmt:          q.workflowDueEffectsStmt,
 		workflowEventsStmt:              q.workflowEventsStmt,

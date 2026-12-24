@@ -21,7 +21,7 @@ import (
 	"nighttroop.t1d.nz/background"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/controldb"
-	"nighttroop.t1d.nz/data/sql/jobsdb"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/data/sql/migrateup"
 	"nighttroop.t1d.nz/server"
 	"nighttroop.t1d.nz/tests/dsl/flow"
@@ -189,7 +189,7 @@ var ownServers = []ownServer{
 	// A server whose TrimLogsDB job failed a run, which kept its run's ID
 	{"control/job_logs.bdd", "192.0.2.42", nil, func(t *testing.T, controlDB *db.ControlDB) map[string]any {
 		seedDevAdmin(t, controlDB)
-		require.NoError(t, controlDB.Jobs.Queries.InsertFailedCronJob(t.Context(), jobsdb.InsertFailedCronJobParams{Job: "TrimLogsDB",
+		require.NoError(t, controlDB.Workflows.Queries.InsertFailedCronJob(t.Context(), workflowdb.InsertFailedCronJobParams{Job: "TrimLogsDB",
 			ConsumerFetchedAt: time.Now().UnixMilli(), Errors: []string{"the logs DB is locked"}, RunID: new("run-of-trimlogsdb")}))
 		return nil
 	}},
