@@ -136,7 +136,7 @@ func TestControlSendsAPreBuiltEmailToAVerifiedSite(t *testing.T) {
 	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
 	require.Len(t, sent, 1)
 	require.Equal(t, []string{"sam@example.com"}, sent[0].To)
-	require.Equal(t, "Your Nighttroop site will be archived", sent[0].Subject)
+	require.Equal(t, "Your Nighttroop site "+siteID+" will be archived", sent[0].Subject)
 	require.Contains(t, sent[0].Text, cfg.SiteURL(siteID))
 	require.NotContains(t, sent[0].Text, "Buy now")
 	events, err := controlDB.Logs.Queries.SearchEvents(t.Context(), logsdb.SearchEventsParams{SiteID: &siteID, Type: new("site_emailed"), Limit: 10})

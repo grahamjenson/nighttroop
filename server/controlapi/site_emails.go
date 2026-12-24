@@ -82,7 +82,7 @@ func SendSiteEmailHandler(w http.ResponseWriter, r *http.Request) {
 	address, err := cfg.Security.DecryptFor(security.PurposeSiteEmail, siteID, *site.EmailEnc)
 	if err == nil {
 		err = mail.New(cfg.ResendAPIKey, cfg.ResendFrom, cfg.ResendAPIURL).Send(ctx, address,
-			i18n.T(r.Context(), texts[0]), i18n.T(r.Context(), texts[1], i18n.Data{"Site": cfg.SiteURL(siteID)}))
+			i18n.T(r.Context(), texts[0], i18n.Data{"Subdomain": siteID}), i18n.T(r.Context(), texts[1], i18n.Data{"Site": cfg.SiteURL(siteID)}))
 	}
 	if err != nil {
 		// The address is not logged. An email that was not sent does not count, so it can be sent again at once.

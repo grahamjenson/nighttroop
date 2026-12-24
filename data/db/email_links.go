@@ -88,8 +88,8 @@ func (db *ControlDB) sendEmailLink(ctx context.Context, e WorkflowEffect) (any, 
 	if err != nil {
 		return nil, err
 	}
-	data := i18n.Data{"Site": origin, "Control": origin, "Name": name, "Link": origin + m.path + query + "key=" + key}
-	return nil, mail.New(cfg.ResendAPIKey, cfg.ResendFrom, cfg.ResendAPIURL).Send(ctx, to, i18n.T(ctx, m.subject), i18n.T(ctx, m.text, data))
+	data := i18n.Data{"Site": origin, "Subdomain": e.Of.SiteID, "Control": origin, "Name": name, "Link": origin + m.path + query + "key=" + key}
+	return nil, mail.New(cfg.ResendAPIKey, cfg.ResendFrom, cfg.ResendAPIURL).Send(ctx, to, i18n.T(ctx, m.subject, data), i18n.T(ctx, m.text, data))
 }
 
 // openEmailLink is an owner's open link, or nil if the owner has none
