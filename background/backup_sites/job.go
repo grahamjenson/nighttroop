@@ -8,7 +8,6 @@ import (
 	"os"
 	"time"
 
-	"nighttroop.t1d.nz/background/cron"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
@@ -26,8 +25,8 @@ type BackupSiteJobManager struct {
 	DeleteAfterInactivity time.Duration
 	// Interval is how old a written site's backup is before it is backed up again
 	Interval time.Duration
-	// MaxSitesEachTick is the most sites one tick backs up, so a burst of writes to many sites is backed up over a few
-	// ticks rather than copying thousands of DBs at once: with a tick each minute, 30,000 sites an hour
+	// MaxSitesEachTick is the most sites one run backs up, so a burst of writes to many sites is backed up over a few
+	// runs rather than copying thousands of DBs at once: with a run each minute, 30,000 sites an hour
 	MaxSitesEachTick int64
 }
 
@@ -43,27 +42,15 @@ func SetupBackupSiteJob(controlDB *db.ControlDB, config *config.ServerConfig, s3
 	}
 }
 
-// checkEvery is how often the site job looks for sites due a backup, so a site is backed up at most a minute after its
-// backup is an interval old, whatever the interval
-const checkEvery = time.Minute
-
-// tick is how often the site job runs: every checkEvery, or every interval when that is shorter, as in tests, and at
-// most every second
-func tick(interval time.Duration) time.Duration {
-	return max(time.Second, min(interval, checkEvery))
-}
-
-// SetupCron runs the site job every tick. A tick deletes the sites never used, backs up the sites not uploaded yet,
-// then packages and backs up those written since their last backup an interval ago. Each runs after the one before,
-// so a site is never packaged while its backup is copied.
-func (b *BackupSiteJobManager) SetupCron(c cron.CronScheduler) {
-	c.AddFunc("BackupSiteJob", fmt.Sprintf("@every %ds", int(tick(b.Interval).Seconds())), func(ctx context.Context) error {
-		if err := b.DeleteUnusedSites(ctx); err != nil {
-			slog.ErrorContext(ctx, "Error deleting unused sites", "error", err)
-		}
-		b.BackupSitesNotUploaded(ctx)
-		return b.BackupWrittenSites(ctx, time.Now().Add(-b.Interval))
-	})
+// Run is a run of the site job (the workflow backup_sites, each minute): it deletes the sites never used, backs up
+// the sites not uploaded yet, then packages and backs up those written since their last backup an interval ago. Each
+// runs after the one before, so a site is never packaged while its backup is copied.
+func (b *BackupSiteJobManager) Run(ctx context.Context) error {
+	if err := b.DeleteUnusedSites(ctx); err != nil {
+		slog.ErrorContext(ctx, "Error deleting unused sites", "error", err)
+	}
+	b.BackupSitesNotUploaded(ctx)
+	return b.BackupWrittenSites(ctx, time.Now().Add(-b.Interval))
 }
 
 // BackupSitesNotUploaded backs up each live site not uploaded yet, such as a new or restored site, so it is in S3

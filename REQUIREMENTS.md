@@ -3605,7 +3605,7 @@ With `S3_URL`:
 
 - Each site DB goes to S3 by itself. S3 keeps old versions for a retention period.
 - A site written to since its last backup is backed up once that backup is an hour old
-  (`SITE_BACKUP_INTERVAL_IN_SECONDS`), checked every minute (or each interval, if it is shorter), and when the server
+  (`SITE_BACKUP_INTERVAL_IN_SECONDS`), checked every minute by the site job, a workflow (`backup_sites`) that its schedule starts, and when the server
   stops.
 - The control DB: see [Control DB replica](#control-db-replica).
 - A site is written to when one of its requests writes, or when a model change (for example a connector's sync or a

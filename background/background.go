@@ -11,7 +11,6 @@ import (
 	"nighttroop.t1d.nz/background/connectors"
 	"nighttroop.t1d.nz/background/cron"
 	"nighttroop.t1d.nz/background/run_workflows"
-	"nighttroop.t1d.nz/background/summarise_jobs"
 	"nighttroop.t1d.nz/background/trim_logs"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/utils/config"
@@ -35,18 +34,14 @@ func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, 
 	cron := cron.NewCron(controlDB.Jobs)
 
 	backupSiteJobManager := backup_sites.SetupBackupSiteJob(controlDB, config, s3c)
-	summariseManager := summarise_jobs.SetupSummariseJobManager(config, controlDB)
 	connectorJobManager := connectors.SetupConnectorJobManager(config, controlDB)
 
 	// The site workflow's delete forgets the tokens kept in memory of the push credentials it deletes
 	controlDB.SiteEffects.Forget = push.Forget
 	// Record each site written to by a model change, such as a connector's sync, for the site backup job
 	controlDB.RecordModelWrites(config.Events)
-	// The site job: packages the sites written to a tick, and backs them up
-	backupSiteJobManager.SetupCron(cron)
-
-	// Summarise Jobs
-	summariseManager.SetupCron(cron)
+	// The site job, a workflow of each minute: packages the sites written, and backs them up
+	controlDB.BackupSites = backupSiteJobManager.Run
 
 	// Sum the requests refused before they signed in
 	trim_logs.SetupCron(cron)
@@ -85,9 +80,10 @@ func (b *BackGroundManager) Start() {
 	b.db.JobsRunning.Store(true)
 }
 
-// RunAllNow runs every cron job once, and returns when they are done. Tests call it after each request so background
+// RunAllNow runs every cron job once, and each job that is a workflow of a schedule, and returns when they are done. Tests call it after each request so background
 // work, like syncing, is visible straight away.
 func (b *BackGroundManager) RunAllNow(ctx context.Context) {
+	b.db.WorkflowRunner.ScheduleNow()
 	for _, entry := range b.cron.Entries() {
 		entry.Job.Run()
 	}
@@ -107,8 +103,11 @@ func (b *BackGroundManager) Stop() {
 		slog.Error("Stopping background jobs: cron jobs are still running", "timeout", stopCronTimeout)
 	}
 
-	// A workflow's effect that went on after its run is kept as sent if it ends in the time a send has
-	b.db.WorkflowRunner.Wait(db.EffectTimeout)
+	// A workflow's effect that went on after its run is kept as sent if it ends in the time a cron job has, as a run
+	// of the site job, so it does not overlap the final backup or the DBs closing
+	if !b.db.WorkflowRunner.Wait(stopCronTimeout) {
+		slog.Error("Stopping background jobs: effects of workflows are still being sent", "timeout", stopCronTimeout)
+	}
 
 	if b.stopChanges != nil {
 		b.stopChanges()

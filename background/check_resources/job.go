@@ -3,7 +3,6 @@ package check_resources
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"runtime"
 	"time"
@@ -22,14 +21,13 @@ import (
 const checkEvery, checkSoon = 30 * time.Second, 10 * time.Second
 
 // SetupCron samples the server's CPU every 5 seconds, to see how long it stays pegged, checks its resources soon after
-// start then every 30 seconds, and measures its sites every 5 minutes
+// start then every 30 seconds. The sites are measured by a job that is a workflow (measure_sites)
 func SetupCron(c cron.CronScheduler, cfg *config.ServerConfig, controlDB *db.ControlDB) {
 	c.AddFunc("SampleCPU", "@every 5s", func(ctx context.Context) error {
 		cfg.Usage.SampleCPU(time.Now(), runtime.NumCPU())
 		return nil
 	})
 	c.AddFuncSoon("CheckResources", checkSoon, checkEvery, func(ctx context.Context) error { return Check(ctx, cfg, controlDB, time.Now()) })
-	c.AddFunc("MeasureSites", "@every 5m", func(ctx context.Context) error { return MeasureSites(ctx, controlDB) })
 }
 
 // Check reads the CPU sampled since the last check, the memory used, the goroutines running and the DBs' disk, keeping them in the live DB and
@@ -68,21 +66,4 @@ func refuseDiskFull(ctx context.Context, cfg *config.ServerConfig, controlDB *db
 		return
 	}
 	slog.InfoContext(ctx, "The DBs' disk has room again, so sites are created and written to again", "free_mb", int(free)>>20)
-}
-
-// MeasureSites keeps each site DB's size and the size of each of its tables, and scores each site for abuse, and
-// measures the tables of the server's own DBs too. Each site's DB, and its tables, are measured here, as its syncs write to it
-// without a request that would measure it, and measuring tables reads a whole DB, too slow for a page or a check every
-// 30 seconds.
-func MeasureSites(ctx context.Context, controlDB *db.ControlDB) error {
-	sites := controlDB.AllSites()
-	var bytes float64
-	for _, site := range sites {
-		if kb := site.EstimatedSizeKB(); kb != nil {
-			bytes += float64(*kb) * 1024
-		}
-	}
-	metrics.SiteDBs(bytes)
-	return errors.Join(controlDB.RecordSiteSizes(ctx, sites), controlDB.RecordAbuseScores(ctx, sites),
-		controlDB.RecordSiteTableSizes(ctx, sites), controlDB.RecordServerTableSizes(ctx))
 }

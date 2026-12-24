@@ -184,18 +184,11 @@ func TestModelChangesRecordTheSiteWritten(t *testing.T) {
 	require.Equal(t, [][]string{upload(site)}, uploads)
 }
 
-// scheduler keeps the jobs added to it, to run them
-type scheduler map[string]func(context.Context) error
-
-func (s scheduler) AddFunc(name, _ string, job func(context.Context) error)                       { s[name] = job }
-func (s scheduler) AddFuncSoon(string, time.Duration, time.Duration, func(context.Context) error) {}
-
 // A tick packages each site written just before its backup, as a device report from long ago is deleted from it, and
 // leaves a site not written as it is, as it does not grow
 func TestBackupSiteJobPackagesOnlyWrittenSites(t *testing.T) {
 	cfg, controlDB := testutils.NewControlDB(t)
-	ctx, cron := t.Context(), scheduler{}
-	backup_sites.SetupBackupSiteJob(controlDB, cfg, &s3utils.S3Client{ServerConfig: cfg}).SetupCron(cron)
+	ctx, job := t.Context(), backup_sites.SetupBackupSiteJob(controlDB, cfg, &s3utils.S3Client{ServerConfig: cfg})
 	device, old := "phone", time.Now().AddDate(0, 0, -40).UnixMilli()
 	writtenSite, notWritten := fileSite(t, controlDB, "taaaaaaa"), fileSite(t, controlDB, "uaaaaaaa")
 	for _, site := range []*db.SiteDB{writtenSite, notWritten} {
@@ -204,7 +197,7 @@ func TestBackupSiteJobPackagesOnlyWrittenSites(t *testing.T) {
 	}
 	written(t, controlDB, writtenSite, time.Now())
 
-	require.NoError(t, cron["BackupSiteJob"](ctx))
+	require.NoError(t, job.Run(ctx))
 	_, err := writtenSite.Queries().GetDeviceReport(ctx, sitedb.GetDeviceReportParams{ID: "old"})
 	require.ErrorIs(t, err, sql.ErrNoRows)
 	require.NotNil(t, stored(t, controlDB, writtenSite).BackedUpAt)

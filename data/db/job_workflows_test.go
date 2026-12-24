@@ -1,12 +1,15 @@
 package db_test
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/controldb"
+	"nighttroop.t1d.nz/data/sql/jobsdb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/testutils"
@@ -52,18 +55,17 @@ func TestExpiredNoticesAreDeletedByTheirSchedule(t *testing.T) {
 }
 
 // ranJob runs the runner now and a minute from now, when the schedule of a job of each minute starts its workflow, and is
-// the workflow, which ended in done
+// the workflow
 func ranJob(t *testing.T, controlDB *db.ControlDB, kind string) *workflowdb.Workflow {
 	t.Helper()
 	ctx, r := t.Context(), controlDB.WorkflowRunner
-	r.Clock = nil // each send is at the run's time, so the test gives the times
+	r.Clock = nil                   // each send is at the run's time, so the test gives the times
 	start := time.Now().UnixMilli() // of today, as the job that deletes the old workflows runs too
 	require.NoError(t, r.Run(ctx, start))
 	require.NoError(t, r.Run(ctx, start+60_000))
 	rows, err := controlDB.Workflows.Queries.SiteWorkflowsOfRange(ctx, workflowdb.SiteWorkflowsOfRangeParams{Kind: kind, To: 1 << 50, Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
-	require.Equal(t, "done", rows[0].State)
 	return rows[0]
 }
 
@@ -87,7 +89,7 @@ func TestLogsDBIsTrimmedByItsSchedule(t *testing.T) {
 				require.NoError(t, logs.Queries.InsertLog(ctx, logsdb.InsertLogParams{Level: "info", Message: log.message, CreatedAt: at}))
 			}
 
-			ranJob(t, controlDB, "trim_logs")
+			require.Equal(t, "done", ranJob(t, controlDB, "trim_logs").State)
 			rows, err := logs.Queries.SearchLogs(ctx, logsdb.SearchLogsParams{Limit: 10})
 			require.NoError(t, err)
 			var kept []string
@@ -103,7 +105,63 @@ func TestLogsDBIsTrimmedByItsSchedule(t *testing.T) {
 func TestWorkflowsAreTrimmedByTheirSchedule(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)
 	ran := ranJob(t, controlDB, "trim_workflows")
+	require.Equal(t, "done", ran.State)
 	effect, err := controlDB.Workflows.Queries.GetWorkflowEffect(t.Context(), workflowdb.GetWorkflowEffectParams{WorkflowID: ran.ID, EffectKey: "1.0"})
 	require.NoError(t, err)
 	require.JSONEq(t, `{"deleted":0}`, *effect.ResultJson)
+}
+
+// The runner starts the job that measures the sites each 5 minutes, or at once after ScheduleNow, as tests do, and
+// it keeps the sizes of the tables of the server's DBs
+func TestSitesAreMeasuredByTheirSchedule(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	ctx, r := t.Context(), controlDB.WorkflowRunner
+	r.Clock = nil // each send is at the run's time
+	measured := func() []*workflowdb.Workflow {
+		rows, err := controlDB.Workflows.Queries.SiteWorkflowsOfRange(ctx, workflowdb.SiteWorkflowsOfRangeParams{Kind: "measure_sites", To: 1 << 50, Limit: 10})
+		require.NoError(t, err)
+		return rows
+	}
+	require.NoError(t, r.Run(ctx, time.Now().UnixMilli()))
+	require.Empty(t, measured(), "not before its time")
+
+	r.ScheduleNow()
+	require.NoError(t, r.Run(ctx, time.Now().UnixMilli()))
+	require.Len(t, measured(), 1)
+	require.Equal(t, "done", measured()[0].State)
+}
+
+// The runner starts the job that summarises the runs of the cron jobs each minute: a run that ended is then in the
+// stats of its job and day
+func TestJobsAreSummarisedByTheirSchedule(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	ctx := t.Context()
+	require.NoError(t, controlDB.Jobs.Queries.InsertSuccessfulCronJob(ctx, jobsdb.InsertSuccessfulCronJobParams{Job: "CheckAlarms",
+		ConsumerFetchedAt: time.Now().UnixMilli()}))
+
+	require.Equal(t, "done", ranJob(t, controlDB, "summarise_jobs").State)
+	stats, err := controlDB.Jobs.Queries.AllJobStatsDaily(ctx)
+	require.NoError(t, err)
+	require.Len(t, stats, 1)
+	require.Contains(t, stats[0].DayQueueJob, "CheckAlarms")
+}
+
+// The runner starts the site job each minute, with the run that the server gives. A server that gives none, as one
+// with no background jobs, runs a job that does nothing. A run that fails ends the workflow in failed
+func TestSitesAreBackedUpByTheirSchedule(t *testing.T) {
+	for name, test := range map[string]struct {
+		run   func(context.Context) error
+		state string
+	}{"its run": {run: func(context.Context) error { return nil }, state: "done"},
+		"a run that fails": {run: func(context.Context) error { return errors.New("no S3") }, state: "failed"}, "no run": {state: "done"}} {
+		t.Run(name, func(t *testing.T) {
+			_, controlDB := testutils.NewControlDB(t)
+			ran := 0
+			if test.run != nil {
+				controlDB.BackupSites = func(ctx context.Context) error { ran++; return test.run(ctx) }
+			}
+			require.Equal(t, test.state, ranJob(t, controlDB, "backup_sites").State)
+			require.Equal(t, test.run != nil, ran == 1)
+		})
+	}
 }
