@@ -8,8 +8,7 @@ import (
 	"time"
 
 	"github.com/robfig/cron/v3"
-	"nighttroop.t1d.nz/data/db"
-	"nighttroop.t1d.nz/data/sql/jobsdb"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/aslog"
 	"nighttroop.t1d.nz/utils/errors"
 	"nighttroop.t1d.nz/utils/metrics"
@@ -24,10 +23,10 @@ type CronScheduler interface {
 
 type ACron struct {
 	*cron.Cron
-	jobsDB *db.JobsDB
+	jobsDB *workflowdb.DB
 }
 
-func NewCron(jobsDB *db.JobsDB) *ACron {
+func NewCron(jobsDB *workflowdb.DB) *ACron {
 
 	return &ACron{
 		Cron: cron.New(
@@ -81,7 +80,7 @@ func (c *ACron) wrap(name string, cmd func(ctx context.Context) error) func() {
 		fail := func(err error) {
 			metrics.JobRun(name, time.UnixMilli(startedAt), err)
 			_, runID := aslog.IDs(ctx)
-			c.jobsDB.Queries.InsertFailedCronJob(ctx, jobsdb.InsertFailedCronJobParams{
+			c.jobsDB.Queries.InsertFailedCronJob(ctx, workflowdb.InsertFailedCronJobParams{
 				Job:               name,
 				ConsumerFetchedAt: startedAt,
 				Errors:            errors.ErrorList{}.Add(err.Error()),
@@ -112,7 +111,7 @@ func (c *ACron) wrap(name string, cmd func(ctx context.Context) error) func() {
 				fail(err)
 			} else {
 				metrics.JobRun(name, time.UnixMilli(startedAt), nil)
-				c.jobsDB.Queries.InsertSuccessfulCronJob(ctx, jobsdb.InsertSuccessfulCronJobParams{
+				c.jobsDB.Queries.InsertSuccessfulCronJob(ctx, workflowdb.InsertSuccessfulCronJobParams{
 					Job:               name,
 					ConsumerFetchedAt: startedAt,
 				})

@@ -1,4 +1,6 @@
--- LITEQ Jobs 
+-- The runs of the cron jobs and the daily stats of the jobs and the workflows, which were the jobs DB (jobsdb.sqlite)
+
+-- A run of a cron job, kept about a minute, until it is summed into job_stats_daily
 CREATE TABLE jobs (
     id INTEGER NOT NULL,
     queue TEXT NOT NULL CHECK(length(queue) <= 64),
@@ -16,19 +18,7 @@ CREATE TABLE jobs (
     PRIMARY KEY (id)
 ) STRICT;
 
-CREATE INDEX todo ON jobs (queue, job_status, execute_after)
-WHERE
-    job_status = 'queued'
-    OR job_status = 'fetched';
-
-CREATE UNIQUE INDEX dedupe ON jobs (deduping_key)
-WHERE
-    deduping_key != ''
-    AND job_status IN ('queued', 'fetched');
-
-
---- For reporting
-
+-- The stats of one day of a cron job (queue cron) or of a kind of workflow (queue workflow), for reports
 CREATE TABLE job_stats_daily (
     day_queue_job TEXT NOT NULL, -- YYYY-MM-DD::queue::job
 
@@ -42,7 +32,6 @@ CREATE TABLE job_stats_daily (
     errors TEXT  NOT  NULL  DEFAULT  "[]" CHECK(length(errors) <= 51200 AND json_valid(errors)),
     failed_run_ids_json TEXT NOT NULL DEFAULT "[]" CHECK(length(failed_run_ids_json) <= 1024 AND json_valid(failed_run_ids_json)), -- the day's last failed runs' job_ids
 
-    -- liteq jobs use epoch in seconds
     created_at INTEGER NOT NULL DEFAULT (CAST(unixepoch() AS INTEGER)),
     updated_at INTEGER NOT NULL DEFAULT (CAST(unixepoch() AS INTEGER)),
 

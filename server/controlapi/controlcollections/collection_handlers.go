@@ -13,7 +13,7 @@ import (
 	"nighttroop.t1d.nz/utils/httputils"
 )
 
-// The control plane's collections work like the site's, on control and jobs DB rows, for a signed in control identity
+// The control plane's collections work like the site's, on control and workflow DB rows, for a signed in control identity
 
 type CollectionBase[R, M any] interface {
 	// GetName is what the collection is called, which its errors use

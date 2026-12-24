@@ -42,7 +42,6 @@ type ControlDB struct {
 	// KeyMigration is the last move of the stored secrets to the primary generation since the start, see MigrateSecrets
 	KeyMigration atomic.Pointer[security.KeyMigration]
 
-	Jobs *JobsDB
 	Logs *LogsDB
 	// Workflows are each site's workflows (utils/workflow): their state and context, records, events and effects, which
 	// include each identity's alarms (alarms.go). It is not backed up, as a record is kept only 90 days and an alarm is
@@ -113,25 +112,26 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 		return nil, fmt.Errorf("cannot open control db: %w", err)
 	}
 
-	jobs, err := NewJobsDB(ctx, serverConfig)
-	if err != nil {
-		return nil, fmt.Errorf("cannot open jobs db: %w", err)
-	}
-
 	logs, err := NewLogsDB(ctx, serverConfig)
 	if err != nil {
 		return nil, err
 	}
 
-	// Staging starts with no workflows, so a workflow changed in place needs no new version for the workflows before it
-	if serverConfig.IsStaging() {
-		if err := removeDB(workflowdb.GetPath(serverConfig)); err != nil {
-			return nil, fmt.Errorf("cannot remove the workflow db of staging: %w", err)
-		}
+	// The jobs DB is no more: the runs of the cron jobs and the daily stats are tables of the workflow DB
+	if err := removeDB(serverConfig.DBDir() + "/jobsdb.sqlite"); err != nil {
+		return nil, fmt.Errorf("cannot remove the old jobs db: %w", err)
 	}
 	workflows, err := openDisposable(ctx, workflowdb.GetPath(serverConfig), func() (*workflowdb.DB, error) { return workflowdb.NewDB(ctx, serverConfig) })
 	if err != nil {
 		return nil, fmt.Errorf("cannot open workflow db: %w", err)
+	}
+
+	// Staging starts with no workflows, so a workflow changed in place needs no new version for the workflows before
+	// it. It keeps the runs of the cron jobs and the daily stats, which are tables of the same DB.
+	if serverConfig.IsStaging() {
+		if err := workflows.Queries.DeleteAllWorkflows(ctx); err != nil {
+			return nil, fmt.Errorf("cannot delete the workflows of staging: %w", err)
+		}
 	}
 
 	live, err := livedb.NewDB(ctx, serverConfig)
@@ -141,7 +141,6 @@ func NewControlDB(ctx context.Context, serverConfig *config.ServerConfig) (*Cont
 
 	controlDB := &ControlDB{
 		DB:        rawDB,
-		Jobs:      jobs,
 		Logs:      logs,
 		Workflows: workflows,
 		Live:      live,
@@ -287,11 +286,6 @@ func (db *ControlDB) Close() error {
 		if err != nil {
 			slog.Error("Failed to close site db", "subdomain", site.Subdomain, "error", err)
 		}
-	}
-
-	err := db.Jobs.Close()
-	if err != nil {
-		slog.Error("Failed to close jobs db", "error", err)
 	}
 
 	if err := db.Logs.Close(); err != nil {

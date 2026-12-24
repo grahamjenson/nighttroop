@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/controldb"
-	"nighttroop.t1d.nz/data/sql/jobsdb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/testutils"
@@ -137,11 +136,11 @@ func TestSitesAreMeasuredByTheirSchedule(t *testing.T) {
 func TestJobsAreSummarisedByTheirSchedule(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)
 	ctx := t.Context()
-	require.NoError(t, controlDB.Jobs.Queries.InsertSuccessfulCronJob(ctx, jobsdb.InsertSuccessfulCronJobParams{Job: "CheckAlarms",
+	require.NoError(t, controlDB.Workflows.Queries.InsertSuccessfulCronJob(ctx, workflowdb.InsertSuccessfulCronJobParams{Job: "CheckAlarms",
 		ConsumerFetchedAt: time.Now().UnixMilli()}))
 
 	require.Equal(t, "done", ranJob(t, controlDB, "summarise_jobs").State)
-	stats, err := controlDB.Jobs.Queries.AllJobStatsDaily(ctx)
+	stats, err := controlDB.Workflows.Queries.AllJobStatsDaily(ctx)
 	require.NoError(t, err)
 	require.Len(t, stats, 1)
 	require.Contains(t, stats[0].DayQueueJob, "CheckAlarms")
@@ -167,7 +166,7 @@ func TestSitesAreBackedUpByTheirSchedule(t *testing.T) {
 	}
 }
 
-// The workflows that ended are in the daily stats of the jobs DB, by their kind, with those of the cron jobs: how many
+// The workflows that ended are in the daily stats, by their kind, with those of the cron jobs: how many
 // ended, and how many in the state failed. A summary that runs again counts the same workflows again, and changes nothing
 func TestWorkflowsAreSummarisedEachDay(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)
@@ -177,9 +176,9 @@ func TestWorkflowsAreSummarisedEachDay(t *testing.T) {
 
 	for range 2 {
 		require.NoError(t, controlDB.SummariseWorkflows(ctx, time.Now().Add(time.Minute)))
-		stats, err := controlDB.Jobs.Queries.AllJobStatsDaily(ctx)
+		stats, err := controlDB.Workflows.Queries.AllJobStatsDaily(ctx)
 		require.NoError(t, err)
-		byJob := map[string]*jobsdb.JobStatsDaily{}
+		byJob := map[string]*workflowdb.JobStatsDaily{}
 		for _, s := range stats {
 			byJob[strings.SplitN(s.DayQueueJob, "::", 2)[1]] = s
 		}

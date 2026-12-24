@@ -2,8 +2,8 @@ package controlmodels
 
 import (
 	"nighttroop.t1d.nz/data/sql/controldb"
-	"nighttroop.t1d.nz/data/sql/jobsdb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/apiutils/apiquery"
 )
 
@@ -26,15 +26,15 @@ type ControlConverter interface {
 	QueryToSearchSites(source *apiquery.Query) controldb.SearchSitesParams
 
 	// goverter:map FailedRunIdsJson FailedRunIDs
-	JobStatsDailyFromDB(source *jobsdb.JobStatsDaily) *JobStatsDaily
+	JobStatsDailyFromDB(source *workflowdb.JobStatsDaily) *JobStatsDaily
 
 	// goverter:useZeroValueOnPointerInconsistency
-	QueryToSearchJobStatsDaily(source *apiquery.Query) jobsdb.SearchJobStatsDailyParams
+	QueryToSearchJobStatsDaily(source *apiquery.Query) workflowdb.SearchJobStatsDailyParams
 
-	JobFromDB(source *jobsdb.Job) *Job
+	JobFromDB(source *workflowdb.Job) *Job
 
 	// goverter:useZeroValueOnPointerInconsistency
-	QueryToSearchJobs(source *apiquery.Query) jobsdb.SearchJobsParams
+	QueryToSearchJobs(source *apiquery.Query) workflowdb.SearchJobsParams
 
 	// goverter:enum no
 	ConnectorFromDB(source *controldb.SiteConnector) *Connector
@@ -61,6 +61,8 @@ type ControlConverter interface {
 	QueryToSearchErrors(source *apiquery.Query) logsdb.SearchErrorsParams
 }
 
-func siteControlSettings(source controldb.Site) controldb.ControlSettings { return source.ControlSettings() }
+func siteControlSettings(source controldb.Site) controldb.ControlSettings {
+	return source.ControlSettings()
+}
 
 func siteMaxDBSizeKB(source controldb.Site) int64 { return source.MaxDBSizeKB() }

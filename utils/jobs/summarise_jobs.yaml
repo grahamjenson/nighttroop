@@ -16,7 +16,7 @@ events:
     description: The summary ran
   not_summarised:
     label: The summary failed
-    description: "The jobs DB refused the summary, {\"error\": why}"
+    description: "The workflow DB refused the summary, {\"error\": why}"
 effects:
   run:
     description: Summarise the runs of the cron jobs. It is tried one time, as the next run is the next try

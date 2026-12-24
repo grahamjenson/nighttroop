@@ -12,7 +12,6 @@ import (
 
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/gen"
-	"nighttroop.t1d.nz/data/sql/jobsdb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
@@ -31,7 +30,6 @@ type DB struct {
 var DBs = []DB{
 	{"controldb", controldb.Migrations, controldb.OpenInMemorySqliteDB, controldb.MigrateUp, controldb.Schema},
 	{"sitedb", sitedb.Migrations, sitedb.OpenInMemorySqliteDB, sitedb.MigrateUp, sitedb.Schema},
-	{"jobsdb", jobsdb.Migrations, jobsdb.OpenInMemorySqliteDB, jobsdb.MigrateUp, jobsdb.Schema},
 	{"logsdb", logsdb.Migrations, logsdb.OpenInMemorySqliteDB, logsdb.MigrateUp, logsdb.Schema},
 	{"workflowdb", workflowdb.Migrations, workflowdb.OpenInMemorySqliteDB, workflowdb.MigrateUp, workflowdb.Schema},
 }

@@ -31,7 +31,7 @@ type BackGroundManager struct {
 }
 
 func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, s3c *s3utils.S3Client) *BackGroundManager {
-	cron := cron.NewCron(controlDB.Jobs)
+	cron := cron.NewCron(controlDB.Workflows)
 
 	backupSiteJobManager := backup_sites.SetupBackupSiteJob(controlDB, config, s3c)
 	connectorJobManager := connectors.SetupConnectorJobManager(config, controlDB)

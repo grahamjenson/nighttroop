@@ -11,8 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/background/cron"
-	"nighttroop.t1d.nz/data/db"
-	"nighttroop.t1d.nz/data/sql/jobsdb"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/aslog"
 	"nighttroop.t1d.nz/utils/testutils"
 )
@@ -35,11 +34,11 @@ func TestAddFunc(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := t.Context()
-			jobsDB, err := db.NewJobsDB(ctx, testutils.GetTestServerConfig())
-			require.NoError(t, err)
+			_, controlDB := testutils.NewControlDB(t)
+			jobsDB := controlDB.Workflows
 			testutils.DumpJobsOnFailure(t, jobsDB, "TestAddFunc")
-			toBeSummarised := func(secondsAgo int64) []*jobsdb.Job {
-				jobs, err := jobsDB.Queries.GetJobsToBeSummarised(ctx, jobsdb.GetJobsToBeSummarisedParams{SecondsAgo: secondsAgo})
+			toBeSummarised := func(secondsAgo int64) []*workflowdb.Job {
+				jobs, err := jobsDB.Queries.GetJobsToBeSummarised(ctx, workflowdb.GetJobsToBeSummarisedParams{SecondsAgo: secondsAgo})
 				require.NoError(t, err)
 				return jobs
 			}
@@ -54,7 +53,7 @@ func TestAddFunc(t *testing.T) {
 			require.Len(t, cron.Entries(), 1)
 			require.Empty(t, toBeSummarised(0))
 
-			// Running it is caught by the jobs DB, even when it panics
+			// Running it is kept as a run of the job, even when it panics
 			cron.Entry(entryid).Job.Run()
 
 			// SecondsAgo is seconds: a job from a few milliseconds ago is not a second old yet
@@ -69,7 +68,7 @@ func TestAddFunc(t *testing.T) {
 				require.Contains(t, logs.String(), "job_id="+*jobs[0].RunID)
 			}
 
-			require.NoError(t, jobsDB.BuildDailyReports(ctx, 0))
+			require.NoError(t, controlDB.BuildDailyReports(ctx, 0))
 			jobStats, err := jobsDB.Queries.AllJobStatsDaily(ctx)
 			require.NoError(t, err)
 			require.Len(t, jobStats, 1)
@@ -88,10 +87,9 @@ func TestAddFunc(t *testing.T) {
 }
 
 func TestAddFuncRunsAgainAfterPanic(t *testing.T) {
-	config := testutils.GetTestServerConfig()
-	jobsDB, _ := db.NewJobsDB(t.Context(), config)
+	_, controlDB := testutils.NewControlDB(t)
 
-	cron := cron.NewCron(jobsDB)
+	cron := cron.NewCron(controlDB.Workflows)
 	runs := 0
 	entryid, _ := cron.RawAddFunc("testing", "@every 1s", func(context.Context) error { runs++; panic("test panic") })
 	entry := cron.Entry(entryid)
@@ -104,8 +102,8 @@ func TestAddFuncRunsAgainAfterPanic(t *testing.T) {
 
 // Each run of a job logs the job and an ID of its own
 func TestAddFuncLogsEachRunsID(t *testing.T) {
-	jobsDB, err := db.NewJobsDB(t.Context(), testutils.GetTestServerConfig())
-	require.NoError(t, err)
+	_, controlDB := testutils.NewControlDB(t)
+	jobsDB := controlDB.Workflows
 	var logs bytes.Buffer
 	testutils.UseLogHandler(t, aslog.ContextHandler{Handler: slog.NewTextHandler(&logs, nil)})
 

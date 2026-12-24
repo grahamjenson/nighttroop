@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils"
 	"nighttroop.t1d.nz/utils/backup"
 )
@@ -40,10 +41,10 @@ func DumpOnFailure(t interface {
 			return
 		}
 
-		backupPath = filepath.Join(dumpFolder, "jobs.sqlite")
-		err = backup.SqliteBackup(context.Background(), controlDB.Jobs.SQLiteDB, backupPath)
+		backupPath = filepath.Join(dumpFolder, "workflows.sqlite")
+		err = backup.SqliteBackup(context.Background(), controlDB.Workflows.SQLiteDB, backupPath)
 		if err != nil {
-			t.Logf("🛑 Test failed! In-memory DB snapshot could not be saved for jobs DB: %v", err)
+			t.Logf("🛑 Test failed! In-memory DB snapshot could not be saved for workflow DB: %v", err)
 			return
 		}
 
@@ -69,7 +70,7 @@ func DumpJobsOnFailure(t interface {
 	Logf(format string, args ...any)
 	Name() string
 	Cleanup(func())
-}, jobs *db.JobsDB, filePrefix string) {
+}, jobs *workflowdb.DB, filePrefix string) {
 	t.Helper()
 
 	dumpFolder := filepath.Join(utils.FindProjectRoot(), ".test/dumps/", filePrefix+"_"+t.Name())
@@ -84,10 +85,10 @@ func DumpJobsOnFailure(t interface {
 		}
 
 		utils.MkDirs(dumpFolder)
-		backupPath := filepath.Join(dumpFolder, "jobs.sqlite")
+		backupPath := filepath.Join(dumpFolder, "workflows.sqlite")
 		err := backup.SqliteBackup(context.Background(), jobs.SQLiteDB, backupPath)
 		if err != nil {
-			t.Logf("🛑 Test failed! In-memory DB snapshot could not be saved for jobs DB: %v", err)
+			t.Logf("🛑 Test failed! In-memory DB snapshot could not be saved for workflow DB: %v", err)
 			return
 		}
 		t.Logf("🛑 Test failed! In-memory DB snapshot saved to: %s", backupPath)

@@ -75,11 +75,13 @@ Nighttroop runs as one server: one process on one machine for each environment. 
     - a Nightscout token works, as a token and as its SHA1.
   - If a stored secret has the key of no generation, the start pages the admin with an SMS and names each secret
     (column, site, row, connector). The secret is not changed. When its generation is set again, it works.
-- If the jobs DB or the logs DB does not open, the server removes it, makes an empty one, logs an error, and starts.
+- If the workflow DB or the logs DB does not open, the server removes it, makes an empty one, logs an error, and starts.
+  - The workflow DB also has the runs of the cron jobs and the daily stats of the jobs and the workflows. A server
+    from before that, which has a jobs DB, removes the jobs DB at start.
 - If the DBs' disk has less than 100 MB free at start, the server makes room from what it makes again:
   - It removes its local copies of the backups. If the disk is still short, it removes the logs DB.
   - It pages the admin with an SMS, with the space free before and after.
-  - It never removes the control DB, a site's DB or the jobs DB.
+  - It never removes the control DB, a site's DB or the workflow DB.
   - It keeps the backup of a site with no DB on the server: that backup is the archive of an archived site.
   - If there is no backup folder, the server still removes the logs DB when the disk is short.
   - If the disk still has less than 100 MB free, the server does not start, and says how much is free.

@@ -17,7 +17,6 @@ import (
 	"strings"
 
 	"nighttroop.t1d.nz/data/sql/controldb"
-	"nighttroop.t1d.nz/data/sql/jobsdb"
 	"nighttroop.t1d.nz/data/sql/logsdb"
 	"nighttroop.t1d.nz/data/sql/migrateup"
 	"nighttroop.t1d.nz/data/sql/sitedb"
@@ -84,8 +83,6 @@ func open[Q interface{ Close() error }](k *kind, prepare func(context.Context, *
 var openers = map[string]opener{
 	"controldb": open(&kind{openDB: controldb.OpenSqliteDB, openNewDB: controldb.OpenInMemorySqliteDB, migrate: controldb.MigrateUp, schema: controldb.Schema},
 		func(ctx context.Context, db *sql.DB) (*controldb.Queries, error) { return controldb.Prepare(ctx, db) }),
-	"jobsdb": open(&kind{openDB: jobsdb.OpenSqliteDB, openNewDB: jobsdb.OpenInMemorySqliteDB, migrate: jobsdb.MigrateUp, schema: jobsdb.Schema},
-		func(ctx context.Context, db *sql.DB) (*jobsdb.Queries, error) { return jobsdb.Prepare(ctx, db) }),
 	"workflowdb": open(&kind{openDB: workflowdb.OpenSqliteDB, openNewDB: workflowdb.OpenInMemorySqliteDB, migrate: workflowdb.MigrateUp, schema: workflowdb.Schema},
 		func(ctx context.Context, db *sql.DB) (*workflowdb.Queries, error) { return workflowdb.Prepare(ctx, db) }),
 	"logsdb": open(&kind{openDB: logsdb.OpenSqliteDB, openNewDB: logsdb.OpenInMemorySqliteDB, migrate: logsdb.MigrateUp, schema: logsdb.Schema},

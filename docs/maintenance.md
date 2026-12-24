@@ -235,7 +235,7 @@ job (`BackupSiteJob`) also deletes sites never used (`DELETE_AFTER_INACTIVITY_MI
 | `trim_workflows`, a workflow as `delete_expired_notices` | Minute | Workflow DB grows |
 | `trim_logs`, a workflow as `delete_expired_notices` | Minute | Logs DB grows |
 | `measure_sites`, a workflow as `delete_expired_notices` | 5 minutes | Old DB sizes and abuse scores |
-| `summarise_jobs`, a workflow as `delete_expired_notices` | Minute | No daily stats. Jobs DB grows. |
+| `summarise_jobs`, a workflow as `delete_expired_notices` | Minute | No daily stats. The `jobs` table of the workflow DB grows. |
 | `backup_sites`, a workflow as `delete_expired_notices` | Minute | No site backups. Site DBs grow. |
 | `RunWorkflows` | 5 seconds | No workflow moves by its time, and no effect of a workflow is sent, as a connector's sync: no new glucose from Dexcom, LibreLinkUp, Nightscout. Its log `Workflows ran` has the counts of a run, and `Workflows did not run` each cause of a failure. If its `error` says `so the workflow is ended`, the DB limits refused the step of a wait, and the workflow ended: the next event of its site or identity starts a new one. An effect that is not sent is a log line, not a failure of the job. `/ready` shows a run that is late, and what is [stuck](#workflows-that-are-stuck). |
 
@@ -282,7 +282,7 @@ the level of a site from that file, and asks what the server does at the level.
 
 - The logs DB keeps the newest 100,000 logs, events and errors (`LOGS_DB_MAX_ROWS_PER_TABLE`), for at most 90 days
   (`LOGS_DB_MAX_DAYS`). It has no IP address.
-- The jobs DB keeps a job about 1 minute, then one row of stats a job a day, with no limit.
+- The workflow DB keeps a run of a cron job about 1 minute, then one row of stats a job a day, with no limit.
 - Neither DB is backed up. A volume loss, or a start with a full disk, loses the logs DB.
 - The workflow DB is not backed up. If it is lost, the open workflows and their records are lost. The Alarm Events
   page and the Interventions report have no alarms from before, and the next check of each site starts its alarms

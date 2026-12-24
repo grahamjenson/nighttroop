@@ -23,7 +23,7 @@ func TestOpenDisposable(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "jobsdb.sqlite")
+			path := filepath.Join(t.TempDir(), "workflowdb.sqlite")
 			for _, file := range dbFiles(path) {
 				require.NoError(t, os.WriteFile(file, []byte("not a DB"), 0o600))
 			}
