@@ -1,7 +1,9 @@
 package db
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -9,6 +11,7 @@ import (
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/config"
+	utilerrors "nighttroop.t1d.nz/utils/errors"
 	"nighttroop.t1d.nz/utils/jobs"
 	"nighttroop.t1d.nz/utils/metrics"
 	"nighttroop.t1d.nz/utils/workflow"
@@ -66,24 +69,69 @@ func (db *ControlDB) addBackupSitesJob() error {
 // ScheduledWorkflowHours is how long a workflow that a schedule started is kept after it ended (TrimWorkflows)
 const ScheduledWorkflowHours = 72
 
-// WorkflowStatsQueue is the queue of the daily stats of the workflows, as cron is that of the cron jobs
-const WorkflowStatsQueue = "workflow"
+// WorkflowStatsQueue is the queue of the daily stats of the workflows, as cron is that of the cron jobs, and
+// EffectStatsQueue that of their effects, whose job is the kind of the workflow, "." and the effect
+const WorkflowStatsQueue, EffectStatsQueue = "workflow", "effect"
 
-// SummariseWorkflows keeps the daily stats of the workflows in job_stats_daily, with those of the cron jobs, so the Job
-// Stats page and reports read both: for each kind, and each day (UTC) that a workflow of it ended in, how many ended,
-// how many of them in the state failed, and how long they were open. It counts yesterday and today again at each run,
-// which is before a workflow of those days is deleted, so a run that is repeated or missed changes nothing.
+// failedEffectsRead is how many failed effects of two days a summary reads for their errors, the newest
+const failedEffectsRead = 1000
+
+// SummariseWorkflows keeps the daily stats of the workflows and of their effects in job_stats_daily, with those of the
+// cron jobs, so the Job Stats page and reports read them all, and a control admin sees what does not work:
+//   - for each kind, and each day (UTC) that a workflow of it ended in: how many ended, how many of them in the state
+//     failed, and how long they were open;
+//   - for each effect of each kind, as the pushes of the alarms or the sync of a connector, and each day that it was
+//     made in: how many are done, how many were not sent, and how long they took. A workflow that stays open for days,
+//     as an identity's alarms, is thus in the stats by what it sends;
+//   - with both, the day's newest errors of the effects that were not sent, each with its site and its workflow.
+//
+// It counts yesterday and today again at each run, which is before a workflow of those days is deleted, so a run that
+// is repeated or missed changes nothing.
 func (db *ControlDB) SummariseWorkflows(ctx context.Context, now time.Time) error {
-	from := now.UTC().Truncate(24*time.Hour).AddDate(0, 0, -1)
-	stats, err := db.Workflows.Queries.WorkflowStatsOfDays(ctx, workflowdb.WorkflowStatsOfDaysParams{From: from.UnixMilli()})
+	q, from := db.Workflows.Queries, now.UTC().Truncate(24*time.Hour).AddDate(0, 0, -1).UnixMilli()
+	failed, err := q.FailedEffectsOfDays(ctx, workflowdb.FailedEffectsOfDaysParams{From: from, Limit: failedEffectsRead})
+	if err != nil {
+		return fmt.Errorf("the failed effects of the workflows were not read: %w", err)
+	}
+	// The errors of a day's workflows of a kind, and of its effects, newest first, as a full list takes no more
+	failures := map[string]utilerrors.ErrorList{}
+	for _, f := range failed {
+		var why struct{ Error string }
+		if f.ResultJson != nil {
+			_ = json.Unmarshal([]byte(*f.ResultJson), &why)
+		}
+		text := fmt.Sprintf("site %s, workflow %s, %s: %s", f.SiteID, f.WorkflowID, f.Name, cmp.Or(why.Error, "not sent before it expired"))
+		for _, key := range []string{f.Day + "::" + WorkflowStatsQueue + "::" + f.Kind, f.Day + "::" + EffectStatsQueue + "::" + f.Kind + "." + f.Name} {
+			failures[key] = failures[key].Add(text)
+		}
+	}
+	set := func(key string, total, failed int64, sum, squares float64) error {
+		errs := failures[key]
+		if errs == nil {
+			errs = utilerrors.ErrorList{}
+		}
+		if err := q.SetJobStatsDaily(ctx, workflowdb.SetJobStatsDailyParams{DayQueueJob: key, TotalJobs: total, TotalSuccess: total - failed,
+			TotalFailed: failed, DurationSum: sum, DurationSquaredSum: squares, Errors: errs}); err != nil {
+			return fmt.Errorf("the stats %s were not kept: %w", key, err)
+		}
+		return nil
+	}
+	stats, err := q.WorkflowStatsOfDays(ctx, workflowdb.WorkflowStatsOfDaysParams{From: from})
 	if err != nil {
 		return fmt.Errorf("the workflows were not counted: %w", err)
 	}
 	for _, s := range stats {
-		if err := db.Workflows.Queries.SetJobStatsDaily(ctx, workflowdb.SetJobStatsDailyParams{DayQueueJob: s.Day + "::" + WorkflowStatsQueue + "::" + s.Kind,
-			TotalJobs: s.Total, TotalSuccess: s.Total - s.Failed, TotalFailed: s.Failed, DurationSum: s.DurationSum,
-			DurationSquaredSum: s.DurationSquaredSum}); err != nil {
-			return fmt.Errorf("the stats of workflow %s of %s were not kept: %w", s.Kind, s.Day, err)
+		if err := set(s.Day+"::"+WorkflowStatsQueue+"::"+s.Kind, s.Total, s.Failed, s.DurationSum, s.DurationSquaredSum); err != nil {
+			return err
+		}
+	}
+	effects, err := q.EffectStatsOfDays(ctx, workflowdb.EffectStatsOfDaysParams{From: from})
+	if err != nil {
+		return fmt.Errorf("the effects of the workflows were not counted: %w", err)
+	}
+	for _, s := range effects {
+		if err := set(s.Day+"::"+EffectStatsQueue+"::"+s.Kind+"."+s.Name, s.Total, s.Failed, s.DurationSum, s.DurationSquaredSum); err != nil {
+			return err
 		}
 	}
 	return nil

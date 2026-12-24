@@ -300,6 +300,28 @@ SELECT CAST(strftime('%Y-%m-%d', ended_at / 1000, 'unixepoch') AS TEXT) AS day, 
 FROM workflows WHERE ended_at IS NOT NULL AND ended_at >= CAST(sqlc.arg('From') AS INTEGER)
 GROUP BY day, kind;
 
+-- name: EffectStatsOfDays :many
+-- For each day (UTC), kind of workflow and effect, the effects made from From that are done: how many, how many were
+-- not sent (given up, or expired first), and the sum of how long they took in ms and of the squares, for the daily
+-- stats. An effect that is still to be sent, or to be tried again, is not counted yet.
+SELECT CAST(strftime('%Y-%m-%d', e.occurred_at / 1000, 'unixepoch') AS TEXT) AS day, w.kind, e.name, COUNT(*) AS total,
+    CAST(COALESCE(SUM(e.sent_at IS NULL), 0) AS INTEGER) AS failed,
+    CAST(COALESCE(SUM(COALESCE(e.sent_at, e.expires_at, e.occurred_at) - e.occurred_at), 0) AS REAL) AS duration_sum,
+    CAST(COALESCE(SUM((COALESCE(e.sent_at, e.expires_at, e.occurred_at) - e.occurred_at)
+        * (COALESCE(e.sent_at, e.expires_at, e.occurred_at) - e.occurred_at)), 0) AS REAL) AS duration_squared_sum
+FROM workflow_effects AS e JOIN workflows AS w ON w.id = e.workflow_id
+WHERE e.occurred_at >= CAST(sqlc.arg('From') AS INTEGER) AND (e.sent_at IS NOT NULL OR e.next_attempt_at = 253402300799999)
+GROUP BY day, w.kind, e.name;
+
+-- name: FailedEffectsOfDays :many
+-- The newest effects made from From that were not sent, newest first, each with its workflow, its site and why, so
+-- the daily stats say what failed, and for which site
+SELECT CAST(strftime('%Y-%m-%d', e.occurred_at / 1000, 'unixepoch') AS TEXT) AS day, w.kind, e.name, e.workflow_id, w.site_id,
+    e.result_json
+FROM workflow_effects AS e JOIN workflows AS w ON w.id = e.workflow_id
+WHERE e.occurred_at >= CAST(sqlc.arg('From') AS INTEGER) AND e.sent_at IS NULL AND e.next_attempt_at = 253402300799999
+ORDER BY e.occurred_at DESC LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
+
 -- name: DeleteOldWorkflowRecords :execrows
 -- At most 10000 records of every site from before Before, of any workflow: one that is still open keeps only its
 -- newer records, and of those only its newest (DeleteWorkflowRecordsUpTo)

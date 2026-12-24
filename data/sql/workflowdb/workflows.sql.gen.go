@@ -587,6 +587,65 @@ func (q *Queries) DueWorkflowsByWake(ctx context.Context, arg DueWorkflowsByWake
 	return items, nil
 }
 
+const effectStatsOfDays = `-- name: EffectStatsOfDays :many
+SELECT CAST(strftime('%Y-%m-%d', e.occurred_at / 1000, 'unixepoch') AS TEXT) AS day, w.kind, e.name, COUNT(*) AS total,
+    CAST(COALESCE(SUM(e.sent_at IS NULL), 0) AS INTEGER) AS failed,
+    CAST(COALESCE(SUM(COALESCE(e.sent_at, e.expires_at, e.occurred_at) - e.occurred_at), 0) AS REAL) AS duration_sum,
+    CAST(COALESCE(SUM((COALESCE(e.sent_at, e.expires_at, e.occurred_at) - e.occurred_at)
+        * (COALESCE(e.sent_at, e.expires_at, e.occurred_at) - e.occurred_at)), 0) AS REAL) AS duration_squared_sum
+FROM workflow_effects AS e JOIN workflows AS w ON w.id = e.workflow_id
+WHERE e.occurred_at >= CAST(?1 AS INTEGER) AND (e.sent_at IS NOT NULL OR e.next_attempt_at = 253402300799999)
+GROUP BY day, w.kind, e.name
+`
+
+type EffectStatsOfDaysParams struct {
+	From int64
+}
+
+type EffectStatsOfDaysRow struct {
+	Day                string
+	Kind               string
+	Name               string
+	Total              int64
+	Failed             int64
+	DurationSum        float64
+	DurationSquaredSum float64
+}
+
+// For each day (UTC), kind of workflow and effect, the effects made from From that are done: how many, how many were
+// not sent (given up, or expired first), and the sum of how long they took in ms and of the squares, for the daily
+// stats. An effect that is still to be sent, or to be tried again, is not counted yet.
+func (q *Queries) EffectStatsOfDays(ctx context.Context, arg EffectStatsOfDaysParams) ([]*EffectStatsOfDaysRow, error) {
+	rows, err := q.query(ctx, q.effectStatsOfDaysStmt, effectStatsOfDays, arg.From)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*EffectStatsOfDaysRow
+	for rows.Next() {
+		var i EffectStatsOfDaysRow
+		if err := rows.Scan(
+			&i.Day,
+			&i.Kind,
+			&i.Name,
+			&i.Total,
+			&i.Failed,
+			&i.DurationSum,
+			&i.DurationSquaredSum,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const expiredWorkflowEffects = `-- name: ExpiredWorkflowEffects :many
 SELECT workflow_id, effect_key, name, payload_json, attempts, next_attempt_at, sent_at, result_json, expires_at, occurred_at FROM workflow_effects
 WHERE sent_at IS NULL AND next_attempt_at < 253402300799999
@@ -631,6 +690,60 @@ func (q *Queries) ExpiredWorkflowEffects(ctx context.Context, arg ExpiredWorkflo
 			&i.ResultJson,
 			&i.ExpiresAt,
 			&i.OccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const failedEffectsOfDays = `-- name: FailedEffectsOfDays :many
+SELECT CAST(strftime('%Y-%m-%d', e.occurred_at / 1000, 'unixepoch') AS TEXT) AS day, w.kind, e.name, e.workflow_id, w.site_id,
+    e.result_json
+FROM workflow_effects AS e JOIN workflows AS w ON w.id = e.workflow_id
+WHERE e.occurred_at >= CAST(?1 AS INTEGER) AND e.sent_at IS NULL AND e.next_attempt_at = 253402300799999
+ORDER BY e.occurred_at DESC LIMIT CAST(?2 AS INTEGER)
+`
+
+type FailedEffectsOfDaysParams struct {
+	From  int64
+	Limit int64
+}
+
+type FailedEffectsOfDaysRow struct {
+	Day        string
+	Kind       string
+	Name       string
+	WorkflowID string
+	SiteID     string
+	ResultJson *string
+}
+
+// The newest effects made from From that were not sent, newest first, each with its workflow, its site and why, so
+// the daily stats say what failed, and for which site
+func (q *Queries) FailedEffectsOfDays(ctx context.Context, arg FailedEffectsOfDaysParams) ([]*FailedEffectsOfDaysRow, error) {
+	rows, err := q.query(ctx, q.failedEffectsOfDaysStmt, failedEffectsOfDays, arg.From, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*FailedEffectsOfDaysRow
+	for rows.Next() {
+		var i FailedEffectsOfDaysRow
+		if err := rows.Scan(
+			&i.Day,
+			&i.Kind,
+			&i.Name,
+			&i.WorkflowID,
+			&i.SiteID,
+			&i.ResultJson,
 		); err != nil {
 			return nil, err
 		}

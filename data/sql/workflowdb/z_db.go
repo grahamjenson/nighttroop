@@ -90,11 +90,17 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.dueWorkflowsByWakeStmt, err = db.PrepareContext(ctx, dueWorkflowsByWake); err != nil {
 		return nil, fmt.Errorf("error preparing query DueWorkflowsByWake: %w", err)
 	}
+	if q.effectStatsOfDaysStmt, err = db.PrepareContext(ctx, effectStatsOfDays); err != nil {
+		return nil, fmt.Errorf("error preparing query EffectStatsOfDays: %w", err)
+	}
 	if q.ensureJobStatsDailyForGroupStmt, err = db.PrepareContext(ctx, ensureJobStatsDailyForGroup); err != nil {
 		return nil, fmt.Errorf("error preparing query EnsureJobStatsDailyForGroup: %w", err)
 	}
 	if q.expiredWorkflowEffectsStmt, err = db.PrepareContext(ctx, expiredWorkflowEffects); err != nil {
 		return nil, fmt.Errorf("error preparing query ExpiredWorkflowEffects: %w", err)
+	}
+	if q.failedEffectsOfDaysStmt, err = db.PrepareContext(ctx, failedEffectsOfDays); err != nil {
+		return nil, fmt.Errorf("error preparing query FailedEffectsOfDays: %w", err)
 	}
 	if q.findJobStmt, err = db.PrepareContext(ctx, findJob); err != nil {
 		return nil, fmt.Errorf("error preparing query FindJob: %w", err)
@@ -304,6 +310,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing dueWorkflowsByWakeStmt: %w", cerr)
 		}
 	}
+	if q.effectStatsOfDaysStmt != nil {
+		if cerr := q.effectStatsOfDaysStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing effectStatsOfDaysStmt: %w", cerr)
+		}
+	}
 	if q.ensureJobStatsDailyForGroupStmt != nil {
 		if cerr := q.ensureJobStatsDailyForGroupStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing ensureJobStatsDailyForGroupStmt: %w", cerr)
@@ -312,6 +323,11 @@ func (q *Queries) Close() error {
 	if q.expiredWorkflowEffectsStmt != nil {
 		if cerr := q.expiredWorkflowEffectsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing expiredWorkflowEffectsStmt: %w", cerr)
+		}
+	}
+	if q.failedEffectsOfDaysStmt != nil {
+		if cerr := q.failedEffectsOfDaysStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing failedEffectsOfDaysStmt: %w", cerr)
 		}
 	}
 	if q.findJobStmt != nil {
@@ -530,8 +546,10 @@ type Queries struct {
 	dueWorkflowEffectsStmt          *sql.Stmt
 	dueWorkflowsByEventStmt         *sql.Stmt
 	dueWorkflowsByWakeStmt          *sql.Stmt
+	effectStatsOfDaysStmt           *sql.Stmt
 	ensureJobStatsDailyForGroupStmt *sql.Stmt
 	expiredWorkflowEffectsStmt      *sql.Stmt
+	failedEffectsOfDaysStmt         *sql.Stmt
 	findJobStmt                     *sql.Stmt
 	getJobStatsDailyStmt            *sql.Stmt
 	getJobsToBeSummarisedStmt       *sql.Stmt
@@ -591,8 +609,10 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		dueWorkflowEffectsStmt:          q.dueWorkflowEffectsStmt,
 		dueWorkflowsByEventStmt:         q.dueWorkflowsByEventStmt,
 		dueWorkflowsByWakeStmt:          q.dueWorkflowsByWakeStmt,
+		effectStatsOfDaysStmt:           q.effectStatsOfDaysStmt,
 		ensureJobStatsDailyForGroupStmt: q.ensureJobStatsDailyForGroupStmt,
 		expiredWorkflowEffectsStmt:      q.expiredWorkflowEffectsStmt,
+		failedEffectsOfDaysStmt:         q.failedEffectsOfDaysStmt,
 		findJobStmt:                     q.findJobStmt,
 		getJobStatsDailyStmt:            q.getJobStatsDailyStmt,
 		getJobsToBeSummarisedStmt:       q.getJobsToBeSummarisedStmt,
