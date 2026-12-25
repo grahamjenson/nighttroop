@@ -77,7 +77,7 @@ func BenchmarkWriteRecordsV1Entries(b *testing.B) {
 	}
 }
 
-// A search's response takes few allocations for each of its documents to write: 6, where the 25 of API v1 and 31 of
+// A search's response takes few allocations for each of its documents to write: 4, where the 25 of API v1 and 31 of
 // API v3 took a third of the time it was written in (BenchmarkWriteRecordsV1Entries)
 func TestWriteRecordsAllocatesLittle(t *testing.T) {
 	documents := dayOfEntries()
