@@ -5,6 +5,9 @@ description: >
   the last days again. A connector has one backfill open at a time, so a second click while one runs starts nothing.
   The connector's row keeps how the last backfill went, as its sender writes it.
 start: backfill
+triggers:
+  request:
+    label: The person asks for a backfill
 events:
   backfilled:
     label: The backfill ended
