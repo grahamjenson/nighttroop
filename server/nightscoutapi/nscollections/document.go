@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
-	"unsafe"
 
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/httputils"
@@ -97,9 +96,9 @@ func (s stored[NS]) AppendJSON(dst []byte, v3 bool, only []string) []byte {
 			fields = append(fields, field{name, value})
 		}
 	}
-	// The names are cut from the model's JSON itself, which is not copied as nothing writes to it, so that each is not
-	// copied. The decoder reads it from the buffer kept with the decoder, so that neither is allocated.
-	text := unsafe.String(unsafe.SliceData(raw), len(raw))
+	// The names are cut from one copy of the model's JSON, so that each is not copied. The decoder reads the JSON
+	// from the buffer kept with the decoder, so that neither is allocated.
+	text := string(raw)
 	read := readers.Get().(*reader)
 	read.input = *bytes.NewBuffer(raw)
 	decoder := &read.decoder
