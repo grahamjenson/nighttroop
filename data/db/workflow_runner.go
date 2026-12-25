@@ -264,6 +264,14 @@ func (r *WorkflowRunner) startScheduled(ctx context.Context, now int64) (errs []
 	return errs
 }
 
+// Definitions are the definitions of the kinds added, each version of each
+func (r *WorkflowRunner) Definitions() (definitions []*workflow.Definition) {
+	for _, k := range r.kinds {
+		definitions = append(definitions, k.kind.Definition())
+	}
+	return definitions
+}
+
 // ScheduledKinds are the names of the kinds that a schedule triggers, as the jobs, in order
 func (r *WorkflowRunner) ScheduledKinds() (names []string) {
 	for _, k := range r.kinds {

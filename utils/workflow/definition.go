@@ -51,6 +51,15 @@ type Triggers struct {
 	// Events are the events that start a workflow of a thing that has none open: the new workflow then reads the
 	// event. An event that is not one of them is only for a workflow that is open.
 	Events []string `yaml:"events"`
+	// Request is that a request starts a workflow, with its context: a person asks for it, and Go starts it
+	// (StartWorkflow in data/db), as a backfill
+	Request *RequestDef `yaml:"request"`
+}
+
+// RequestDef is a request trigger as the YAML declares it: the words of its line in a diagram, as "The person asks
+// for a backfill"
+type RequestDef struct {
+	Label string `yaml:"label"`
 }
 
 // StartedBy is whether an event starts a workflow of a thing that has none open
@@ -74,7 +83,7 @@ func (s *ScheduleDef) Next(at int64) int64 {
 }
 
 // checkTriggers is an error if the triggers have none, an event trigger is not one of the events or is there two
-// times, or the schedule has no label or a cron that does not read. A cron of its own timezone is refused, as the
+// times, the request has no label, or the schedule has no label or a cron that does not read. A cron of its own timezone is refused, as the
 // times are in UTC.
 func (d *Definition) checkTriggers() error {
 	if d.Triggers == nil {
@@ -87,10 +96,12 @@ func (d *Definition) checkTriggers() error {
 			return fmt.Errorf("triggers: events: %q is there two times", event)
 		}
 	}
-	s := d.Triggers.Schedule
+	s, request := d.Triggers.Schedule, d.Triggers.Request
 	switch {
-	case s == nil && len(d.Triggers.Events) == 0:
-		return fmt.Errorf("triggers: needs a trigger, as schedule or events")
+	case s == nil && request == nil && len(d.Triggers.Events) == 0:
+		return fmt.Errorf("triggers: needs a trigger, as schedule, events or request")
+	case request != nil && !labelled(request.Label):
+		return fmt.Errorf("triggers: request: %s", needsLabel)
 	case s == nil:
 		return nil
 	case !labelled(s.Label):
