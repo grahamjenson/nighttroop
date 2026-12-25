@@ -100,6 +100,10 @@ The words the pages, toasts, errors and docs use for one thing (UI text is in `u
 - The nightscout APIs should remain compatible with clients like AAPS, Trio, Loop, Xdrip, T1DCarer...
 - In the Nightscout API: Do not fix bugs that exist in Nightscout by making Nighttroop's code more complicated. If a fixed bug makes code more readable or less complicated, fix that bug.
 
+## Unsafe Code
+
+- Never use unsafe code: do not import Go's `unsafe` package, and do not use `//go:linkname` or cgo. If code is too slow without it, write the safe code and say so in the PR.
+
 ## SQL
 
 - Never add a database column if you can help it. If a fix can be done without changing the schema do it without changing the schema.
