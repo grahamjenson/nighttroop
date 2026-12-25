@@ -40,6 +40,7 @@ var labels = map[string]string{
 	"site_backfill":          "control.rate_limits.limiter_site_backfill",
 	"site_push":              "control.rate_limits.limiter_site_push",
 	"connector_sync":         "control.rate_limits.limiter_connector_sync",
+	"site_email":             "control.rate_limits.limiter_site_email",
 }
 
 // settingLabels are the ids of what each rate limit setting limits
@@ -61,6 +62,7 @@ var settingLabels = map[string]string{
 	"site_backfill":          "control.rate_limits.setting_site_backfill",
 	"site_push":              "control.rate_limits.setting_site_push",
 	"connector_sync":         "control.rate_limits.setting_connector_sync",
+	"site_email":             "control.rate_limits.setting_site_email",
 }
 
 func number(n float64) string { return strconv.FormatFloat(n, 'f', -1, 64) }
@@ -87,7 +89,7 @@ var groups = []struct {
 	{"site_create", "control.rate_limits.group_site_create", "control.rate_limits.group_site_create_note", []string{"site_create", "site_create_ip"}},
 	{"site_data", "control.rate_limits.group_site_data", "control.rate_limits.group_site_data_note", []string{"site_get", "site_post", "site_post_flagged"}},
 	{"site_actions", "control.rate_limits.group_site_actions", "control.rate_limits.group_site_actions_note",
-		[]string{"site_update_connectors", "site_identity_create", "site_download", "site_report_print", "site_backfill", "site_push"}},
+		[]string{"site_update_connectors", "site_identity_create", "site_download", "site_report_print", "site_backfill", "site_push", "site_email"}},
 	{"connectors", "control.rate_limits.group_connectors", "control.rate_limits.group_connectors_note", []string{"connector_sync"}},
 }
 

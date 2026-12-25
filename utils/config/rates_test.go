@@ -133,7 +133,7 @@ func TestRateLimiterStats(t *testing.T) {
 	for _, s := range limiters.Stats(now) {
 		byName[s.Name] = s
 	}
-	require.Len(t, byName, 20)
+	require.Len(t, byName, 21)
 	require.Equal(t, RateLimiterStats{Name: "site_get", Per: "site", Setting: "site_get", Scale: SiteIdentitiesShare, PerMinute: 240, Burst: 16, Tracked: 2, Limited: 1, FullestPercent: 100},
 		byName["site_get"], "busy has spent its burst, quiet a sixteenth")
 	require.Equal(t, RateLimiterStats{Name: "global", Per: "server", Setting: "global", Scale: 1, PerMinute: 60, Burst: 10, Tracked: 1}, byName["global"])

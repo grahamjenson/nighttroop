@@ -194,7 +194,7 @@ stateDiagram-v2
 | --- | --- | --- | --- | --- |
 | `give` | The owner gives an email, a new one or the same one again, and is sent a link to verify it | `none`, `unverified`, `verified` | `unverified` | No workflow, and no Go asks for it by name |
 | `remove` | The owner removes the email, and the link sent to it no longer works | `unverified`, `verified` | `none` | No workflow, and no Go asks for it by name |
-| `verify` | A person opens the link sent to the email, while it works | `unverified` | `verified` | [controlapi/account_email.go:136](../server/controlapi/account_email.go#L136), [sitecollections/site_email.go:145](../server/siteapi/sitecollections/site_email.go#L145) |
+| `verify` | A person opens the link sent to the email, while it works | `unverified` | `verified` | [controlapi/account_email.go:136](../server/controlapi/account_email.go#L136), [sitecollections/site_email.go:160](../server/siteapi/sitecollections/site_email.go#L160) |
 
 ## key_generation
 

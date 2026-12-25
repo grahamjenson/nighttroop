@@ -212,6 +212,10 @@ type ServerConfig struct {
 	// SitePushPerMinuteLimit and Burst cap the pushes a site sends, each a request to Apple or Firebase
 	SitePushPerMinuteLimit int
 	SitePushPerMinuteBurst int
+	// SiteEmailPerMinuteLimit and Burst cap the emails every site together sends, as each site's one an hour, of any
+	// number of sites, would otherwise use up the server's email account
+	SiteEmailPerMinuteLimit int
+	SiteEmailPerMinuteBurst int
 	// ConnectorSyncPerMinuteLimit and Burst cap the syncs from a Nightscout host, or of a Dexcom or LibreLinkUp
 	// connector, so a host many sites sync from, or a fault in scheduling, is never synced too often
 	ConnectorSyncPerMinuteLimit int
@@ -485,6 +489,8 @@ func readServerConfig(mode consts.ServerMode, dotenv map[string]string) (ServerC
 		SiteBackfillPerMinuteBurst:    configIntSelect(dotenv, "SITE_BACKFILL_PER_MINUTE_BURST", 2),
 		SitePushPerMinuteLimit:        configIntSelect(dotenv, "SITE_PUSH_PER_MINUTE_LIMIT", 10),
 		SitePushPerMinuteBurst:        configIntSelect(dotenv, "SITE_PUSH_PER_MINUTE_BURST", 30),
+		SiteEmailPerMinuteLimit:       configIntSelect(dotenv, "SITE_EMAIL_PER_MINUTE_LIMIT", 1),
+		SiteEmailPerMinuteBurst:       configIntSelect(dotenv, "SITE_EMAIL_PER_MINUTE_BURST", 10),
 		ConnectorSyncPerMinuteLimit:   configIntSelect(dotenv, "CONNECTOR_SYNC_PER_MINUTE_LIMIT", 6),
 		ConnectorSyncPerMinuteBurst:   configIntSelect(dotenv, "CONNECTOR_SYNC_PER_MINUTE_BURST", 1),
 
