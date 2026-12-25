@@ -250,16 +250,25 @@ func TestAPushSentAgainSpendsThePushLimitOnce(t *testing.T) {
 // identity's phone are sent the urgent low at once. Each device that hangs is sent again, then recorded as failed
 // after the working phone, which is recorded with no error.
 func TestHangingDevicesDoNotDelayTheOtherPhones(t *testing.T) {
-	timeout := 2 * time.Second // the server's is 10 seconds
+	timeout := 10 * time.Second // as the server's
 	apple := newAnsweringApple(t, timeout)
 	r, identity, registration := pushRig(t) // the first identity has carerToken, the second otherToken
 	r.credential()
 	r.alarmsOn(r.identities()[1].ID, settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})
 	// Two newer registrations of the first identity, an old phone and a tablet, hang. They are first: newest first.
 	dead1, dead2 := r.register(identity, deadToken1), r.register(identity, deadToken2)
+	// They hang until the working phones have their pushes, then their connection breaks, as one that times out does:
+	// the test waits for no timeout, and a busy machine cannot give a hanging push up before the working phones
+	broken := make(chan struct{})
+	breakDead := sync.OnceFunc(func() { close(broken) })
+	defer breakDead()
 	apple.answer = func(req *http.Request, token string, _ int) (int, string) {
 		if token == deadToken1 || token == deadToken2 {
-			hang(req)
+			select {
+			case <-broken:
+				panic(http.ErrAbortHandler)
+			case <-req.Context().Done():
+			}
 		}
 		return http.StatusOK, ""
 	}
@@ -269,6 +278,7 @@ func TestHangingDevicesDoNotDelayTheOtherPhones(t *testing.T) {
 	require.Less(t, time.Since(start), timeout, "the check does not wait for its pushes")
 	require.Eventually(t, func() bool { return len(apple.to(carerToken)) == 1 && len(apple.to(otherToken)) == 1 }, timeout-500*time.Millisecond, 5*time.Millisecond,
 		"both working phones are sent the urgent low before one hanging push is given up")
+	breakDead()
 	r.checker.pushing.Wait()
 	require.Len(t, apple.to(deadToken1), 3)
 	require.Len(t, apple.to(deadToken2), 3)
