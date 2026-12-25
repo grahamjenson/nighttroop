@@ -42,6 +42,8 @@ type RateLimiters struct {
 
 	SiteCreateLimiter   *rate.Limiter
 	siteCreateIpLimiter *lru.Cache[string, *rate.Limiter]
+	// SiteEmailLimiter is the emails of every site together, as anyone can make many sites, and each sends one an hour
+	SiteEmailLimiter *rate.Limiter
 
 	GlobalRateLimiter    *rate.Limiter // Limiter for all requestes everywhere
 	globalIPRateLimiters *lru.Cache[string, *rate.Limiter]
@@ -88,6 +90,7 @@ func NewRateLimiters(config ServerConfig) *RateLimiters {
 
 		SiteCreateLimiter:   defaultRate("site_create").limiter(),
 		siteCreateIpLimiter: lruMust(maxSites * wiggle),
+		SiteEmailLimiter:    defaultRate("site_email").limiter(),
 
 		GlobalRateLimiter:    defaultRate("global").limiter(),
 		globalIPRateLimiters: lruMust(maxSites * maxIdentities * wiggle * 2), // If a DDOS attack wiped out this cache with unique addresses the global rate limiter would still catch it
@@ -316,6 +319,7 @@ func rateDefaults(c ServerConfig) []RateSetting {
 		{Name: "login_name", Env: "SITE_LOGIN_NAME_PER_MINUTE", Default: Rate{float64(c.SiteLoginNamePerMinuteLimit), c.SiteLoginNamePerMinuteBurst}},
 		{Name: "site_post_flagged", Env: "SITE_POST_FLAGGED_PER_MINUTE", Default: Rate{float64(c.SitePOSTFlaggedPerMinuteLimit), c.SitePOSTFlaggedPerMinuteBurst}},
 		{Name: "connector_sync", Env: "CONNECTOR_SYNC_PER_MINUTE", Default: Rate{float64(c.ConnectorSyncPerMinuteLimit), c.ConnectorSyncPerMinuteBurst}},
+		{Name: "site_email", Env: "SITE_EMAIL_PER_MINUTE", Default: Rate{float64(c.SiteEmailPerMinuteLimit), c.SiteEmailPerMinuteBurst}},
 	}
 	for i := range settings {
 		settings[i].Rate = settings[i].Default
@@ -391,6 +395,7 @@ func (r *RateLimiters) kinds() []limiterKind {
 		{"site_backfill", "site", "site_backfill", r.siteBackfillRateLimiters.Values(), 1},
 		{"site_post_flagged", "site", "site_post_flagged", r.siteFlaggedPOSTRateLimiters.Values(), 1},
 		{"connector_sync", "connector", "connector_sync", r.connectorSyncRateLimiters.Values(), 1},
+		{"site_email", "server", "site_email", []*rate.Limiter{r.SiteEmailLimiter}, 1},
 	}
 }
 

@@ -945,8 +945,8 @@ change them.
   - **Sign in**: sign ins for each username and IP, and requests to a site before signing in;
   - **Site creation**: new sites, from the server and from each IP;
   - **Site reads and writes**: each site's and identity's reads and writes, and a flagged site's writes;
-  - **Site actions**: connector changes, identities created, downloads, printable reports, connector backfills and
-    pushes.
+  - **Site actions**: connector changes, identities created, downloads, printable reports, connector backfills,
+    pushes, and the email links of all sites together.
 - Each limit shows its env variables, its env default, and its rate and burst now.
 - Under each limit are the limiter kinds that use it. Each kind shows:
   - what one is for (server, IP, site, identity, username or IP on a site), and its multiple of the limit if more
@@ -4393,6 +4393,8 @@ device statuses harder:
   - The email is one address of at most 254 characters. Other text is refused (400).
   - A site is sent one link each hour. Another save in that hour is refused (429), also after the email is removed.
   - The hour starts before the email is sent. Saves at the same time send one link, and the others are refused (429).
+  - All sites together send at most `SITE_EMAIL_PER_MINUTE_LIMIT` links a minute (`SITE_EMAIL_PER_MINUTE_BURST` at
+    one time). More are refused (429), and keep and send nothing. A save refused by its site's hour does not count.
   - If the client drops its request while the email is sent, the email is sent and the hour starts.
   - If the email cannot be sent, the email is kept as not verified, and the page says to try again. The hour does not
     start.

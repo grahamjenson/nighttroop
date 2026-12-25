@@ -16,6 +16,7 @@ import (
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/i18n"
 	sendmail "nighttroop.t1d.nz/utils/mail"
+	"nighttroop.t1d.nz/utils/metrics"
 	"nighttroop.t1d.nz/utils/security"
 )
 
@@ -82,6 +83,17 @@ func SaveSiteEmailHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Every site's emails share the server's limit, as anyone can make many sites. Only an email that is started spends
+	// it, so a save refused by the site's own hour does not; one refused is given back at the time it was reserved.
+	now := time.Now()
+	limit := siteContext.Config.RateLimiters.SiteEmailLimiter.ReserveN(now, 1)
+	if wait := limit.DelayFrom(now); !limit.OK() || wait > 0 {
+		limit.CancelAt(now)
+		metrics.RateLimited()
+		writeError(w, r, siteContext.AcceptType, apiutils.ErrRateLimitExceeded(int(wait.Seconds())+1))
+		return
+	}
+
 	// The link is started before the email is kept and sent, so requests at once keep and send one email
 	of, controlDB := siteEmailOf(siteContext), siteContext.ControlDB
 	emailEnc, err := siteContext.Config.Security.EncryptFor(security.PurposeSiteEmail, siteContext.SiteID, email)
@@ -89,6 +101,9 @@ func SaveSiteEmailHandler(w http.ResponseWriter, r *http.Request) {
 	var wait time.Duration
 	if err == nil {
 		id, wait, err = controlDB.StartEmailLink(r.Context(), of, emaillink.New(emailEnc, emailLinkLasts, emailLinkEvery, false))
+	}
+	if wait > 0 || err != nil {
+		limit.CancelAt(now)
 	}
 	if wait > 0 {
 		writeError(w, r, siteContext.AcceptType, apiutils.ErrRateLimitExceeded(int(wait.Seconds())+1))

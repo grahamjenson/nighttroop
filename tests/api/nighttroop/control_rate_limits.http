@@ -23,6 +23,11 @@ ASSERT_EQUALS 1 "@result.17.per_minute"
 ASSERT_EQUALS "site_post_flagged" "@result.18.name"
 ASSERT_EQUALS 12 "@result.18.per_minute"
 ASSERT_EQUALS 36 "@result.18.burst"
+// The email links of every site together have one limit of the server's, 1 a minute
+ASSERT_EQUALS "site_email" "@result.20.name"
+ASSERT_EQUALS "server" "@result.20.per"
+ASSERT_EQUALS 1 "@result.20.per_minute"
+ASSERT_EQUALS 10 "@result.20.burst"
 
 // Setting one uses it at once, and says it was set, its env default kept beside it
 NAME set_rate_limits
