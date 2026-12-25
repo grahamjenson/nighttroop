@@ -699,4 +699,11 @@ func TestAnEventTriggersAWorkflow(t *testing.T) {
 	require.ErrorContains(t, err, "start when go is not in triggers: when:")
 	_, err = workflow.Parse([]byte(yml("  events: [go]\n  when:\n    stop: Never\n")))
 	require.ErrorContains(t, err, `triggers: when: "stop" is not one of triggers: events:`)
+
+	// A request trigger says that a request starts the workflow, and its label is the last on the line
+	d, err = workflow.Parse([]byte(yml("  events: [go]\n  request:\n    label: The person asks for it\n")))
+	require.NoError(t, err)
+	assert.Contains(t, workflow.Mermaid(d), `start((" ")) -->|"A person says go or the person asks for it"| s_a`)
+	_, err = workflow.Parse([]byte(yml("  request: {}\n")))
+	require.ErrorContains(t, err, "triggers: request: needs a label")
 }

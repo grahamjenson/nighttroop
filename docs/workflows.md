@@ -151,7 +151,7 @@ flowchart TD
 flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
     classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
-    start((" ")) --> s_backfill
+    start((" ")) -->|"The person asks for a backfill"| s_backfill
     s_backfill["`backfill
 *sends backfill*`"]:::task
     s_backfill --> s_backfilling
@@ -372,7 +372,7 @@ flowchart TD
 flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
     classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
-    start((" ")) --> s_send
+    start((" ")) -->|"The owner asks for a link"| s_send
     s_send["`send
 *sends email*
 *sends email_quiet*`"]:::task

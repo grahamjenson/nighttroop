@@ -65,7 +65,8 @@ func (d *Definition) Explain(rec Record) []string {
 // labelled by the label of its event or timer, or by its wait in words ("After 5 minutes"). The labels of the moves to
 // one state are joined by "or". An end state is a double circle. Each state's node is s_ and its
 // name, so no name is one of Mermaid's words, as end. The line from the start has the labels of the workflow's
-// triggers, if it has them: its schedule, and each event that starts one, by the words of its when if it has one.
+// triggers, if it has them: its schedule, each event that starts one, by the words of its when if it has one, and its
+// request.
 func Mermaid(d *Definition) string {
 	var b strings.Builder
 	b.WriteString("flowchart TD\n    classDef task fill:#fde68a,stroke:#b45309,color:#1c1917\n")
@@ -78,6 +79,9 @@ func Mermaid(d *Definition) string {
 		if d.StartedBy(event) {
 			triggers = append(triggers, cmp.Or(d.Triggers.When[event], d.Events[event].Label))
 		}
+	}
+	if d.Triggers != nil && d.Triggers.Request != nil {
+		triggers = append(triggers, d.Triggers.Request.Label)
 	}
 	if len(triggers) > 0 {
 		fmt.Fprintf(&b, "    start((\" \")) -->|\"%s\"| s_%s\n", joinLabels(triggers), d.Start)

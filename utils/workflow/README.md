@@ -28,7 +28,7 @@ its `effects` and its `states`. A workflow that changes the state of a thing als
 | End | `end: true`, `continue`, `forget` | Does not move again. With `continue: true`, a new workflow goes on from it. |
 
 - `after` is a duration of 1 ms or more, as `5m`. `until` is the name of a Go timer, which gives the time.
-- `triggers` are what starts a workflow. Each trigger has its own key: `schedule` and `events`, and `when` for an event that starts a workflow only of some payloads. The line from the
+- `triggers` are what starts a workflow. Each trigger has its own key: `schedule`, `events` and `request`, and `when` for an event that starts a workflow only of some payloads. The line from the
   start in a diagram has their labels.
 - `triggers: events:` is a list of the events that start a workflow of a thing that has none open, as
   `events: [check, snooze]`. The new workflow then reads the event. Each one must be in the workflow's `events`. An
@@ -39,6 +39,9 @@ its `effects` and its `states`. A workflow that changes the state of a thing als
   (`Funcs.StartWhen`), which reads the payload. If it is false, the event starts no workflow, and a workflow that is
   open still gets the event. The words are the label of the line from the start in a diagram, in place of the label
   of the event.
+- `triggers: request:` has a `label`, as `label: The person asks for a backfill`. It says that a request starts the
+  workflow: Go starts it with its context (`StartWorkflow` in `data/db`). The label is the words of the line from the
+  start in a diagram. Each workflow that the server runs has a trigger, so each diagram shows why its workflow starts.
 - `triggers: schedule:` has a `cron` and a `label`, as `cron: "0 3 * * *"` and `label: Each day at 03:00 UTC`. The `cron`
   has 5 fields (minute, hour, day of month, month, day of week), or is a word as `@hourly` or `@every 10m`. Its
   times are in UTC. The label is the words of the line from the start in a diagram. At each time of the schedule,
@@ -108,7 +111,7 @@ its `effects` and its `states`. A workflow that changes the state of a thing als
 - An event or a timer with no label, or with a label that a diagram cannot show.
 - An `until` that is not in `timers`, or a timer in `timers` that no state waits until.
 - A `move` in a workflow with no `machine`, or a `move` with no `task` or no `no` in `next`.
-- `triggers` with no trigger, an event trigger that is not in `events` or is there two times, a `when` that is not of an event trigger, has no label or has no Go function, or a `schedule` with no label, with a `cron` that does not read, or with a timezone.
+- `triggers` with no trigger, an event trigger that is not in `events` or is there two times, a `when` that is not of an event trigger, has no label or has no Go function, a `request` with no label, or a `schedule` with no label, with a `cron` that does not read, or with a timezone.
 
 ## The Go functions
 

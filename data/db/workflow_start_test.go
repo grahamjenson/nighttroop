@@ -77,3 +77,14 @@ func TestAnEventStartsAWorkflowOnlyWhenItsWhenSaysSo(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, started, id, "the open workflow gets a check with no alarm active")
 }
+
+// Each workflow that the server runs says in its YAML what starts it (triggers:), so its diagram shows it, and no
+// workflow starts for a cause that only the Go code has
+func TestEachWorkflowOfTheServerSaysWhatStartsIt(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	definitions := controlDB.WorkflowRunner.Definitions()
+	require.NotEmpty(t, definitions)
+	for _, d := range definitions {
+		require.NotNil(t, d.Triggers, "workflow %s has no triggers", d.Name)
+	}
+}
