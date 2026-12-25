@@ -244,7 +244,9 @@
        `push_no_phone_test.go`) fail on a busy machine: a push that Apple was sent is not yet in the alarm's
        transitions, or a repeat is recorded two times. 8 copies of the package's tests at one time failed 30 of about
        400 runs of them, and `TestAnAlarmIsPushedAsItStartsRepeatsAndClears` failed one time in a `go test ./...`
-       beside another. Find what the rig's `check` does not wait for, or if the runner sends an effect two times
+       beside another. Find what the rig's `check` does not wait for, or if the runner sends an effect two times.
+       On a machine of 4 cores they did not fail in about 900 runs (8 to 12 copies at one time, some beside 8
+       processes that use all the CPU), at `main` or at the commit that added this item
 
 
 1. Push notifications (the control DB's `push_credentials` and `push_registrations`):
