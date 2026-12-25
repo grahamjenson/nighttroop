@@ -683,4 +683,20 @@ func TestAnEventTriggersAWorkflow(t *testing.T) {
 	require.ErrorContains(t, err, `triggers: events: "jump" is not one of its events`)
 	_, err = workflow.Parse([]byte(yml("  events: [go, go]\n")))
 	require.ErrorContains(t, err, `"go" is there two times`)
+
+	// A when says of which payloads the event starts a workflow, by a Go function, and its words are on the line
+	guarded := yml("  events: [go, stop]\n  when:\n    go: A person says go loudly\n")
+	loud := map[string]func(json.RawMessage) bool{"go": func(payload json.RawMessage) bool { return string(payload) == `"LOUD"` }}
+	m, err := workflow.Load([]byte(guarded), workflow.Funcs[struct{}]{StartWhen: loud})
+	require.NoError(t, err)
+	assert.True(t, m.Starts("go", json.RawMessage(`"LOUD"`)))
+	assert.False(t, m.Starts("go", json.RawMessage(`"quiet"`)))
+	assert.True(t, m.Starts("stop", nil), "an event trigger with no when starts one of any payload")
+	assert.Contains(t, workflow.Mermaid(m.Definition), `start((" ")) -->|"A person says go loudly or stop"| s_a`)
+	_, err = workflow.Load([]byte(guarded), workflow.Funcs[struct{}]{})
+	require.ErrorContains(t, err, "triggers: when: go has no Go function")
+	_, err = workflow.Load([]byte(yml("  events: [go]\n")), workflow.Funcs[struct{}]{StartWhen: loud})
+	require.ErrorContains(t, err, "start when go is not in triggers: when:")
+	_, err = workflow.Parse([]byte(yml("  events: [go]\n  when:\n    stop: Never\n")))
+	require.ErrorContains(t, err, `triggers: when: "stop" is not one of triggers: events:`)
 }

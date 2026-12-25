@@ -29,10 +29,12 @@ type Timer[C any] func(c *C, in Input) int64
 // Funcs are the Go tasks and timers a workflow's YAML names, and the state machine whose moves its move states make,
 // with the state of the thing in a context
 type Funcs[C any] struct {
-	Tasks   map[string]Task[C]
-	Timers  map[string]Timer[C]
-	Machine *statemachine.Machine
-	StateOf func(c *C) string
+	Tasks  map[string]Task[C]
+	Timers map[string]Timer[C]
+	// StartWhen has, for each event of triggers: when:, whether an event of that payload starts a workflow
+	StartWhen map[string]func(payload json.RawMessage) bool
+	Machine   *statemachine.Machine
+	StateOf   func(c *C) string
 }
 
 // Result is what a task gives: its outcome, why, in words a person reads, and the effects to send
@@ -121,7 +123,14 @@ type Machine[C any] struct {
 // Funcs are the Go tasks and timers of the workflow, by their names in its YAML
 func (m *Machine[C]) Funcs() Funcs[C] { return m.funcs }
 
-// Load reads a workflow from its YAML, and is an error if a task or timer it names has no Go function, a function is
+// Starts is whether an event of a payload starts a workflow of a thing that has none open: it is one of the event
+// triggers, and its when, if it has one, says so
+func (m *Machine[C]) Starts(event string, payload json.RawMessage) bool {
+	when := m.funcs.StartWhen[event]
+	return m.Definition.StartedBy(event) && (when == nil || when(payload))
+}
+
+// Load reads a workflow from its YAML, and is an error if a task, timer or when it names has no Go function, a function is
 // not named by it, or it is not the machine its Go gives, or a move it makes is not one of the machine's
 func Load[C any](yml []byte, funcs Funcs[C]) (*Machine[C], error) {
 	d, err := Parse(yml)
@@ -142,6 +151,20 @@ func Load[C any](yml []byte, funcs Funcs[C]) (*Machine[C], error) {
 	}
 	if err := same("timer", timers, funcs.Timers); err != nil {
 		return nil, fmt.Errorf("workflow %s: %w", d.Name, err)
+	}
+	var when map[string]string
+	if d.Triggers != nil {
+		when = d.Triggers.When
+	}
+	for _, event := range slices.Sorted(maps.Keys(when)) {
+		if funcs.StartWhen[event] == nil {
+			return nil, fmt.Errorf("workflow %s: triggers: when: %s has no Go function", d.Name, event)
+		}
+	}
+	for _, event := range slices.Sorted(maps.Keys(funcs.StartWhen)) {
+		if _, ok := when[event]; !ok {
+			return nil, fmt.Errorf("workflow %s: start when %s is not in triggers: when:", d.Name, event)
+		}
 	}
 	return &Machine[C]{Definition: d, funcs: funcs}, nil
 }

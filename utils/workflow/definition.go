@@ -51,6 +51,9 @@ type Triggers struct {
 	// Events are the events that start a workflow of a thing that has none open: the new workflow then reads the
 	// event. An event that is not one of them is only for a workflow that is open.
 	Events []string `yaml:"events"`
+	// When are the event triggers that start a workflow only when their Go function says so of the event's payload
+	// (Funcs.StartWhen), each with the words of its line in a diagram, as "A check finds an alarm whose rule is true"
+	When map[string]string `yaml:"when"`
 }
 
 // StartedBy is whether an event starts a workflow of a thing that has none open
@@ -74,7 +77,7 @@ func (s *ScheduleDef) Next(at int64) int64 {
 }
 
 // checkTriggers is an error if the triggers have none, an event trigger is not one of the events or is there two
-// times, or the schedule has no label or a cron that does not read. A cron of its own timezone is refused, as the
+// times, a when is not of an event trigger or has no label, or the schedule has no label or a cron that does not read. A cron of its own timezone is refused, as the
 // times are in UTC.
 func (d *Definition) checkTriggers() error {
 	if d.Triggers == nil {
@@ -85,6 +88,13 @@ func (d *Definition) checkTriggers() error {
 			return fmt.Errorf("triggers: events: %q is not one of its events", event)
 		} else if slices.Index(d.Triggers.Events, event) != i {
 			return fmt.Errorf("triggers: events: %q is there two times", event)
+		}
+	}
+	for _, event := range slices.Sorted(maps.Keys(d.Triggers.When)) {
+		if !slices.Contains(d.Triggers.Events, event) {
+			return fmt.Errorf("triggers: when: %q is not one of triggers: events:", event)
+		} else if !labelled(d.Triggers.When[event]) {
+			return fmt.Errorf("triggers: when: %s: %s", event, needsLabel)
 		}
 	}
 	s := d.Triggers.Schedule

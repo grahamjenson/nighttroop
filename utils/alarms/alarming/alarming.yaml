@@ -8,6 +8,8 @@ description: >
 start: starting
 triggers:
   events: [check, snooze]
+  when:
+    check: A check finds an alarm that is on and whose rule is true
 events:
   check:
     label: A check

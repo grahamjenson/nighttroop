@@ -175,6 +175,10 @@ func Machine() (*workflow.Machine[Alarming], error) {
 	return workflow.Load(yml, workflow.Funcs[Alarming]{
 		Tasks: map[string]workflow.Task[Alarming]{"starting": starting, "check": check, "alert": alert, "snooze": snooze,
 			"any_alerting": anyAlerting, "any_snoozed": anySnoozed},
+		StartWhen: map[string]func(json.RawMessage) bool{"check": func(payload json.RawMessage) bool {
+			var c Check
+			return json.Unmarshal(payload, &c) == nil && Opens(c)
+		}},
 	})
 }
 
