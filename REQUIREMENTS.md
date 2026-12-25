@@ -1857,6 +1857,7 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
   - A field of whole numbers (e.g. minutes) has `numeric`. Other fields (e.g. glucose, a percent) have `decimal`.
   - A field that can be negative (a dose, carbs) has no `inputmode`, as the number keys of a phone have no minus sign.
 - Time: in the settings' timezone; blank is now. Other blank fields: not set.
+- Help: each input has its help as its `aria-describedby`, so a screen reader says the help with the label.
 
 #### Record details form
 

@@ -1,0 +1,31 @@
+INCLUDE steps/new_site_admin.steps
+ASSERT_VISIBLE "Nighttroop"
+
+// Each input of an add modal points at its help, so a screen reader says the help, such as its units, with its label:
+// a number, a time, a dropdown and a text
+GOTO /data/glucose
+ASSERT_STATUS 200
+CLICK #site--glucose--add
+ASSERT_VISIBLE #site--glucose--create--modal
+ASSERT_VISIBLE #site--glucose--create--reading[aria-describedby="site--glucose--create--reading--help"]
+ASSERT_TEXT_EQUALS #site--glucose--create--reading--help The glucose measured, in your units.
+ASSERT_VISIBLE #site--glucose--create--occurred-at[aria-describedby="site--glucose--create--occurred-at--help"]
+ASSERT_VISIBLE #site--glucose--create--reading-type[aria-describedby="site--glucose--create--reading-type--help"]
+ASSERT_TEXT_EQUALS #site--glucose--create--reading-type--help A finger prick meter or a sensor.
+ASSERT_VISIBLE #site--glucose--create--notes[aria-describedby="site--glucose--create--notes--help"]
+SCREENSHOT glucose_add_help
+CLICK #site--glucose--create--modal--close
+ASSERT_NOT_VISIBLE #site--glucose--create--modal
+
+// The edit form of a record's details points at the same help, with its own IDs
+GOTO /data/food
+ASSERT_STATUS 200
+CLICK #site--food--add
+INPUT #site--food--create--carbs 20
+CLICK #site--food--create--submit
+ASSERT_STATUS 201
+CLICK #foodIntakesTable tbody tr >> nth=0
+ASSERT_VISIBLE #site--food--details
+ASSERT_VISIBLE #site--food--edit--carbs[aria-describedby="site--food--edit--carbs--help"]
+ASSERT_TEXT_EQUALS #site--food--edit--carbs--help Grams of carbohydrate eaten. Enter a negative amount to undo food entered by mistake.
+SCREENSHOT food_edit_help
