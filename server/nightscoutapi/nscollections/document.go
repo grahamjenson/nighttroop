@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+	"unsafe"
 
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/httputils"
@@ -68,8 +69,14 @@ func (s stored[NS]) JSON(v3 bool, only []string) json.RawMessage {
 	return s.AppendJSON(nil, v3, only)
 }
 
-// decoders read the documents' models' JSON, one kept for the next document, as a search writes many
-var decoders = sync.Pool{New: func() any { return new(jsontext.Decoder) }}
+// reader is a decoder of a document's model's JSON, and the buffer it reads
+type reader struct {
+	decoder jsontext.Decoder
+	input   bytes.Buffer
+}
+
+// readers read the documents' models' JSON, one kept for the next document, as a search writes many
+var readers = sync.Pool{New: func() any { return new(reader) }}
 
 // AppendJSON appends its JSON to dst. As a search writes many, the model's fields are copied from its JSON rather than
 // read back into values, and the object is then written as its fields read back would be: names in order, numbers as
@@ -90,10 +97,13 @@ func (s stored[NS]) AppendJSON(dst []byte, v3 bool, only []string) []byte {
 			fields = append(fields, field{name, value})
 		}
 	}
-	// The names are cut from one copy of the model's JSON, so that each is not copied
-	text := string(raw)
-	decoder := decoders.Get().(*jsontext.Decoder)
-	decoder.Reset(bytes.NewBuffer(raw), jsontext.AllowDuplicateNames(true))
+	// The names are cut from the model's JSON itself, which is not copied as nothing writes to it, so that each is not
+	// copied. The decoder reads it from the buffer kept with the decoder, so that neither is allocated.
+	text := unsafe.String(unsafe.SliceData(raw), len(raw))
+	read := readers.Get().(*reader)
+	read.input = *bytes.NewBuffer(raw)
+	decoder := &read.decoder
+	decoder.Reset(&read.input, jsontext.AllowDuplicateNames(true))
 	if token, err := decoder.ReadToken(); err == nil && token.Kind() == '{' {
 		for decoder.PeekKind() == '"' {
 			quoted, _ := decoder.ReadValue()
@@ -125,7 +135,8 @@ func (s stored[NS]) AppendJSON(dst []byte, v3 bool, only []string) []byte {
 			}
 		}
 	}
-	decoders.Put(decoder)
+	read.input = bytes.Buffer{}
+	readers.Put(read)
 	fromModel := len(fields)
 	for _, f := range server {
 		add(f.name, f.value)

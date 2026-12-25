@@ -40,6 +40,9 @@
        writes, and measure with `BenchmarkSearchDayOfEntries` in `nscollections`
     1. P5: `AppendJSON` in `nscollections` sorts the fields of every model but `Entry`, which declares them in the order
        of their JSON names (`sortFields`): if a search of treatments or device statuses is slow, declare theirs so too
+    1. P5: `AppendJSON` in `nscollections` makes 4 allocations for each entry: its model's JSON, its server fields'
+       buffer, its quoted units label, and its copy of the document, which `&s.model` moves to the heap; and
+       `json.Marshal` of the model is about a third of its time (`BenchmarkWriteRecordsV1Entries`)
     1. P4: A small Nightscout request (`/api/v1/entries.json?count=1`) spends about a fifth of its CPU reading its
        site's row from the control DB (`ControlDB.GetSite` in `serveSite`), and as much again on its request log:
        decide whether a site's row can be kept in memory for a few seconds
