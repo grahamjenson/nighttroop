@@ -274,15 +274,16 @@ func (db *ControlDB) AlarmingSites(ctx context.Context) ([]string, error) {
 
 // CheckAlarming gives an identity's alarming workflow a check at now, in ms, and runs it, so its pushes are sent: its
 // open one, open, if the check is not the one it has or a repeat or the end of a snooze is due (alarming.Due), or a
-// new one if the check opens one (alarming.Opens). Thus an alarm that stays as it was writes nothing each minute. It
+// new one if the check opens one (triggers: when: of its YAML, which is alarming.Opens). Thus an alarm that stays as it was writes nothing each minute. It
 // is the workflow's ID, or "" when it gave none the check.
 func (db *ControlDB) CheckAlarming(ctx context.Context, siteID string, identityID int64, open *OpenAlarming, c alarming.Check, now int64) (string, error) {
-	if open == nil && !alarming.Opens(c) {
-		return "", nil
-	}
 	payload, err := json.Marshal(c)
 	if err != nil {
 		return "", err
+	}
+	if open == nil && !db.alarmingMachine.Starts("check", payload) {
+		// No read of the workflow DB each minute for an identity with no alarm
+		return "", nil
 	}
 	if open != nil {
 		if last, err := json.Marshal(open.Alarming.Last); err == nil && string(last) == string(payload) && !open.Alarming.Due(now) {
@@ -290,7 +291,7 @@ func (db *ControlDB) CheckAlarming(ctx context.Context, siteID string, identityI
 		}
 	}
 	id, err := AddWorkflowEventOrStart(ctx, db.Workflows, db.alarmingMachine, WorkflowOf{SiteID: siteID, IdentityID: identityID}, "check", payload, now)
-	if err != nil {
+	if err != nil || id == "" {
 		return "", err
 	}
 	return id, db.WorkflowRunner.RunWorkflow(ctx, id, now)

@@ -289,7 +289,7 @@ flowchart TD
 flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
     classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
-    start((" ")) -->|"A check or a person snoozes"| s_starting
+    start((" ")) -->|"A check finds an alarm that is on and whose rule is true or a person snoozes"| s_starting
     s_starting{"Does it go on from a workflow before it?"}:::task
     s_starting -->|"no"| s_asked
     s_starting -->|"yes"| s_any_alerting
@@ -329,34 +329,34 @@ flowchart TD
 
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
-| `starting` | Task `starting`: no | `asked` | [alarming/alarming.go:183](../utils/alarms/alarming/alarming.go#L183) |
-| `starting` | Task `starting`: yes | `any_alerting` | [alarming/alarming.go:183](../utils/alarms/alarming/alarming.go#L183) |
-| `asked` | `check`: A check | `check` | [db/alarms.go:292](../data/db/alarms.go#L292) |
-| `asked` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:330](../data/db/alarms.go#L330) |
+| `starting` | Task `starting`: no | `asked` | [alarming/alarming.go:187](../utils/alarms/alarming/alarming.go#L187) |
+| `starting` | Task `starting`: yes | `any_alerting` | [alarming/alarming.go:187](../utils/alarms/alarming/alarming.go#L187) |
+| `asked` | `check`: A check | `check` | [db/alarms.go:293](../data/db/alarms.go#L293) |
+| `asked` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:331](../data/db/alarms.go#L331) |
 | `asked` | After 1 minute | `over` | The runner, at the time |
-| `any_alerting` | Task `any_alerting`: no | `any_snoozed` | [alarming/alarming.go:385](../utils/alarms/alarming/alarming.go#L385) |
-| `any_alerting` | Task `any_alerting`: renew | `renewed` | [alarming/alarming.go:385](../utils/alarms/alarming/alarming.go#L385) |
-| `any_alerting` | Task `any_alerting`: yes | `alarming` | [alarming/alarming.go:385](../utils/alarms/alarming/alarming.go#L385) |
-| `check` | Task `check`: no | `any_alerting` | [alarming/alarming.go:200](../utils/alarms/alarming/alarming.go#L200) |
-| `check` | Task `check`: yes | `alert` | [alarming/alarming.go:200](../utils/alarms/alarming/alarming.go#L200) |
-| `snooze` | Task `snooze`: snoozed | `check` | [alarming/alarming.go:212](../utils/alarms/alarming/alarming.go#L212) |
-| `any_snoozed` | Task `any_snoozed`: no | `over` | [alarming/alarming.go:398](../utils/alarms/alarming/alarming.go#L398) |
-| `any_snoozed` | Task `any_snoozed`: renew | `renewed` | [alarming/alarming.go:398](../utils/alarms/alarming/alarming.go#L398) |
-| `any_snoozed` | Task `any_snoozed`: yes | `snoozing` | [alarming/alarming.go:398](../utils/alarms/alarming/alarming.go#L398) |
-| `alarming` | `check`: A check | `check` | [db/alarms.go:292](../data/db/alarms.go#L292) |
-| `alarming` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:330](../data/db/alarms.go#L330) |
+| `any_alerting` | Task `any_alerting`: no | `any_snoozed` | [alarming/alarming.go:389](../utils/alarms/alarming/alarming.go#L389) |
+| `any_alerting` | Task `any_alerting`: renew | `renewed` | [alarming/alarming.go:389](../utils/alarms/alarming/alarming.go#L389) |
+| `any_alerting` | Task `any_alerting`: yes | `alarming` | [alarming/alarming.go:389](../utils/alarms/alarming/alarming.go#L389) |
+| `check` | Task `check`: no | `any_alerting` | [alarming/alarming.go:204](../utils/alarms/alarming/alarming.go#L204) |
+| `check` | Task `check`: yes | `alert` | [alarming/alarming.go:204](../utils/alarms/alarming/alarming.go#L204) |
+| `snooze` | Task `snooze`: snoozed | `check` | [alarming/alarming.go:216](../utils/alarms/alarming/alarming.go#L216) |
+| `any_snoozed` | Task `any_snoozed`: no | `over` | [alarming/alarming.go:402](../utils/alarms/alarming/alarming.go#L402) |
+| `any_snoozed` | Task `any_snoozed`: renew | `renewed` | [alarming/alarming.go:402](../utils/alarms/alarming/alarming.go#L402) |
+| `any_snoozed` | Task `any_snoozed`: yes | `snoozing` | [alarming/alarming.go:402](../utils/alarms/alarming/alarming.go#L402) |
+| `alarming` | `check`: A check | `check` | [db/alarms.go:293](../data/db/alarms.go#L293) |
+| `alarming` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:331](../data/db/alarms.go#L331) |
 | `alarming` | After 24 hours | `renewed` | The runner, at the time |
-| `alert` | Task `alert`: pushed | `any_alerting` | [alarming/alarming.go:243](../utils/alarms/alarming/alarming.go#L243) |
-| `snoozing` | `check`: A check | `check` | [db/alarms.go:292](../data/db/alarms.go#L292) |
-| `snoozing` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:330](../data/db/alarms.go#L330) |
+| `alert` | Task `alert`: pushed | `any_alerting` | [alarming/alarming.go:247](../utils/alarms/alarming/alarming.go#L247) |
+| `snoozing` | `check`: A check | `check` | [db/alarms.go:293](../data/db/alarms.go#L293) |
+| `snoozing` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:331](../data/db/alarms.go#L331) |
 | `snoozing` | After 24 hours | `renewed` | The runner, at the time |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `check` | A check of the identity's alarms: the alarms that are on, those whose rule is true, and their settings | [db/alarms.go:292](../data/db/alarms.go#L292) |
-| `snooze` | A person snoozes alarms until a time, from the alarm banner (site) or a Nightscout ack (nightscout) | [db/alarms.go:330](../data/db/alarms.go#L330) |
+| `check` | A check of the identity's alarms: the alarms that are on, those whose rule is true, and their settings | [db/alarms.go:293](../data/db/alarms.go#L293) |
+| `snooze` | A person snoozes alarms until a time, from the alarm banner (site) or a Nightscout ack (nightscout) | [db/alarms.go:331](../data/db/alarms.go#L331) |
 
 ### Effects
 

@@ -1,6 +1,7 @@
 package db_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -8,6 +9,8 @@ import (
 
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
+	"nighttroop.t1d.nz/utils/alarms"
+	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/testutils"
 	"nighttroop.t1d.nz/utils/workflow"
 	"nighttroop.t1d.nz/utils/workflow/examples"
@@ -50,6 +53,29 @@ func TestWorkflowIDIsItsKindAndRandom(t *testing.T) {
 	longest := db.WorkflowID(strings.Repeat("a", workflow.MaxNameLength))
 	require.Len(t, longest, 36)
 	require.NotEqual(t, longest, db.WorkflowID(strings.Repeat("a", workflow.MaxNameLength)))
+}
+
+// An event trigger with a when starts a workflow only of the payloads that its when says: a check with no alarm
+// whose rule is true starts no alarming workflow, and a check with one does. A workflow that is open gets each check.
+func TestAnEventStartsAWorkflowOnlyWhenItsWhenSaysSo(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	ctx, w, of := t.Context(), controlDB.Workflows, db.WorkflowOf{SiteID: "site", IdentityID: 1}
+	m, err := alarming.Machine()
+	require.NoError(t, err)
+	check := func(active ...alarms.Type) (string, error) {
+		payload, err := json.Marshal(alarming.Check{On: []alarms.Type{alarms.Low}, Active: active})
+		require.NoError(t, err)
+		return db.AddWorkflowEventOrStart(ctx, w, m, of, "check", payload, 0)
+	}
+	id, err := check()
+	require.NoError(t, err)
+	require.Empty(t, id, "no alarm is active, so no workflow starts")
+	started, err := check(alarms.Low)
+	require.NoError(t, err)
+	require.NotEmpty(t, started)
+	id, err = check()
+	require.NoError(t, err)
+	require.Equal(t, started, id, "the open workflow gets a check with no alarm active")
 }
 
 // Each workflow that the server runs says in its YAML what starts it (triggers:), so its diagram shows it, and no

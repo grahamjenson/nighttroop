@@ -132,7 +132,8 @@ func AddWorkflowEventIfOpen(ctx context.Context, db *workflowdb.DB, kind string,
 
 // AddWorkflowEventOrStart gives the open workflow of a kind of a thing an event and, if the thing has none open, as
 // its last one ended, first starts one with an empty context. The event must be one that starts the workflow
-// (triggers: events: in its YAML). It is one transaction, so a workflow is not started without its event, and of two
+// (triggers: events: in its YAML). An event whose when (triggers: when:) says that its payload starts none is given
+// only to a workflow that is open: with none open, it does nothing, and the ID is "". It is one transaction, so a workflow is not started without its event, and of two
 // at the same time one starts the workflow and the other adds to it. It is the workflow's ID.
 func AddWorkflowEventOrStart[C any](ctx context.Context, db *workflowdb.DB, m *workflow.Machine[C], of WorkflowOf, event string, payload json.RawMessage, at int64) (string, error) {
 	if !m.Definition.StartedBy(event) {
@@ -142,7 +143,9 @@ func AddWorkflowEventOrStart[C any](ctx context.Context, db *workflowdb.DB, m *w
 	var c C
 	err := writeWorkflows(ctx, db, func(q *workflowdb.Queries) error {
 		row, err := q.GetOpenWorkflow(ctx, workflowdb.GetOpenWorkflowParams{Kind: m.Definition.Name, SiteID: of.SiteID, IdentityID: of.IdentityID, Subject: of.Subject})
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) && !m.Starts(event, payload) {
+			return nil
+		} else if errors.Is(err, sql.ErrNoRows) {
 			id, err = startWorkflow(ctx, q, m, of, c, at)
 		} else if err == nil {
 			id = row.ID
