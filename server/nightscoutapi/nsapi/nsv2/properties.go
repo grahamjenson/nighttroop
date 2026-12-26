@@ -254,11 +254,11 @@ func GetSensorAge(lastSensorStart, lastSensorChange *sitedb.EventGroup, now time
 }
 
 // GetUptimeBattery levels the battery in quarters, as Nightscout does
-func GetUptimeBattery(dr *sitedb.DeviceReport) UptimeBattery {
-	if dr == nil || dr.DeviceBatteryPercent == nil {
+func GetUptimeBattery(percent *float64) UptimeBattery {
+	if percent == nil {
 		return UptimeBattery{Found: new(false)}
 	}
-	battery := *dr.DeviceBatteryPercent
+	battery := *percent
 	level := 25.0
 	switch {
 	case battery >= 95:
