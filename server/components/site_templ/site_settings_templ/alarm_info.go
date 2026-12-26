@@ -12,7 +12,7 @@ import (
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/i18n"
-	"nighttroop.t1d.nz/utils/sugarql"
+	"sugarql.t1d.nz"
 )
 
 // This file says what each alarm on the alarms page is, with the settings in effect for the signed in identity: in

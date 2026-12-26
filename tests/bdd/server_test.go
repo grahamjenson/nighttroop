@@ -8,7 +8,7 @@ import (
 
 	"github.com/mxschmitt/playwright-go"
 	"nighttroop.t1d.nz/background"
-	"nighttroop.t1d.nz/socketio"
+	"socketio.t1d.nz"
 	"flow.t1d.nz"
 )
 

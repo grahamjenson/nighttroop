@@ -12,7 +12,7 @@ import (
 
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/settings"
-	"nighttroop.t1d.nz/utils/sugarql"
+	"sugarql.t1d.nz"
 )
 
 // Kind is whether a reason is an intervention, and of which side

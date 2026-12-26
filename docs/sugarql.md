@@ -1,13 +1,13 @@
 # SugarQL
 
 SugarQL is the query language for the data of a site. A rule is a SugarQL query: a string that is true, false or
-unknown at one time. The code is in `utils/sugarql`. The engine keeps no state and does no I/O.
+unknown at one time. The code is in `modules/sugarql`. The engine keeps no state and does no I/O.
 
 | Used by | Code | Rules |
 |---|---|---|
 | Alarms | `utils/alarms` | [Alarms](#alarms) |
 | Reasons that the Review page suggests | `utils/reasons` | [Suggested reasons](#suggested-reasons) |
-| Interventions report | `ChainRules` in `utils/sugarql/catalog.go` | [Interventions report](#interventions-report) |
+| Interventions report | `ChainRules` in `modules/sugarql/catalog.go` | [Interventions report](#interventions-report) |
 
 ## Metrics: events and states
 

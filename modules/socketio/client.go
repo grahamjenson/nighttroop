@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"sync"
 
-	"nighttroop.t1d.nz/socketio/engineio"
+	"socketio.t1d.nz/engineio"
 )
 
 // Client is a Socket.IO client over long-polling or a websocket, used to test the server

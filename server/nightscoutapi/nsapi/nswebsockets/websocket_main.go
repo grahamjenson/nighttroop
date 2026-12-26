@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"nighttroop.t1d.nz/server/nightscoutapi/nsapi/nsv1"
-	"nighttroop.t1d.nz/socketio"
+	"socketio.t1d.nz"
 )
 
 // dataReceivers is the room of sockets that can read, which get every dataUpdate

@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/server/components/control_templ/control_sites_templ"
-	"nighttroop.t1d.nz/utils/sugarql"
+	"sugarql.t1d.nz"
 	"nighttroop.t1d.nz/utils/testutils"
 )
 

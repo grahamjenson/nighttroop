@@ -11,7 +11,7 @@ import (
 
 	"nighttroop.t1d.nz/background"
 	"nighttroop.t1d.nz/server"
-	"nighttroop.t1d.nz/socketio"
+	"socketio.t1d.nz"
 	"flow.t1d.nz"
 	"nighttroop.t1d.nz/utils/s3utils"
 	"nighttroop.t1d.nz/utils/testutils"

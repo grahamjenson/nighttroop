@@ -24,7 +24,7 @@ import (
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/siteseries"
-	"nighttroop.t1d.nz/utils/sugarql"
+	"sugarql.t1d.nz"
 )
 
 // The hours of data a rule is asked of on the SugarQL page: what it is with none given, and the most

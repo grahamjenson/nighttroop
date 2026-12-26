@@ -136,7 +136,7 @@ Set the hot days of each site on the control site.
 - A control admin can set the hot days of one site, from 3 to 3650, on the site's page of the control site. See
   [Hot days of one site](#hot-days-of-one-site).
 - `RETENTION_DELETE_ROWS` is one value for all sites.
-- A series on a page has at most 31 days (`MaxRange` in `utils/sugarql/series.go`). The hot days do not change this.
+- A series on a page has at most 31 days (`MaxRange` in `modules/sugarql/series.go`). The hot days do not change this.
 - The body of a cold day is at most 16384 bytes packed. Measured, one day holds one of these:
   - About 500 short events (example: a meter reading, or a manual bolus).
   - About 270 meals, each with carbs and a bolus.

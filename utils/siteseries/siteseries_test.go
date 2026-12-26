@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/models/nightscoutmodels"
-	"nighttroop.t1d.nz/utils/sugarql"
+	"sugarql.t1d.nz"
 	"nighttroop.t1d.nz/utils/testutils"
 )
 

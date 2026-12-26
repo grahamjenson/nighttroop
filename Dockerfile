@@ -9,6 +9,9 @@ COPY go.mod go.sum ./
 COPY modules/statemachine/go.mod modules/statemachine/go.sum modules/statemachine/
 COPY modules/workflow/go.mod modules/workflow/go.sum modules/workflow/
 COPY modules/flow/go.mod modules/flow/go.sum modules/flow/
+COPY modules/socketio/go.mod modules/socketio/go.sum modules/socketio/
+COPY modules/sugarql/go.mod modules/sugarql/go.sum modules/sugarql/
+COPY modules/levels/go.mod modules/levels/go.sum modules/levels/
 RUN go mod download
 COPY . .
 # The release the image is built from, such as its tag or commit, which the server's /ready answers

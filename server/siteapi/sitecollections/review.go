@@ -24,7 +24,7 @@ import (
 	"nighttroop.t1d.nz/utils/reasons"
 	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/siteseries"
-	"nighttroop.t1d.nz/utils/sugarql"
+	"sugarql.t1d.nz"
 )
 
 const (
