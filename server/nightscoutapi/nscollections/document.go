@@ -85,6 +85,10 @@ func (s stored[NS]) AppendJSON(dst []byte, v3 bool, only []string) []byte {
 	if forV3, ok := model.(interface{ V3() any }); ok && v3 {
 		model = forV3.V3()
 	}
+	// A model with its own MarshalJSON is marshalled from its value, so its JSON is not copied and checked again
+	if value, ok := model.(interface{ JSONValue() any }); ok {
+		model = value.JSONValue()
+	}
 	raw, _ := json.Marshal(model)
 	// The fields are kept on the stack, to be written once they are sorted
 	var room [32]field

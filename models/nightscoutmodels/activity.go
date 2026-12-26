@@ -76,15 +76,6 @@ func (t Activity) TimeAliases() types.TimeAliases {
 	return activityTimes
 }
 
-func (t *Activity) MarshalJSON() ([]byte, error) {
-	type Alias Activity
-	return json.Marshal(&struct {
-		*Alias
-	}{
-		Alias: (*Alias)(t),
-	})
-}
-
 func (t Activity) GetDevice() *string {
 	return t.Device.Stringp()
 }
