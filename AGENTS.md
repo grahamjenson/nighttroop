@@ -22,9 +22,9 @@ DO NOT UPDATE THIS FILE UNLESS SPECIFICALLY ASKED TO DO SO.
 - `docs`: posts and docs
 - `models`: models for the various inputs, including converters built with goverter
 - `cmd`: command line tools and CI scripts: creating the key bundle, decrypting backups, running scripts against a server, and checking migrations
-- `modules`: libraries that are each their own Go module, with their own `go.mod`: `workflow`, `statemachine` and `flow`. They must not import the server's code. The server's `go.mod` replaces each by its folder
+- `modules`: libraries that are each their own Go module, with their own `go.mod`: `workflow`, `statemachine`, `flow`, `socketio`, `sugarql` and `levels`. They must not import the server's code. The server's `go.mod` replaces each by its folder
 - `server`: primary routers and controllers for the requests
-- `socketio`: Socket.IO and Engine.IO (long-polling and websocket) server and client, for Nightscout live updates
+- `modules/socketio`: Socket.IO and Engine.IO (long-polling and websocket) server and client, for Nightscout live updates
 - `tests`: integration tests across the site
 - `utils`: all the useful stateless functions
 - `utils/can`: all identity to permissions code.
