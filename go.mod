@@ -16,12 +16,12 @@ require (
 	github.com/go-echarts/go-echarts/v2 v2.7.3
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/golang-migrate/migrate/v4 v4.20.1
-	github.com/grahamjenson/nighttroop/modules/flow v0.1.0
-	github.com/grahamjenson/nighttroop/modules/levels v0.1.0
-	github.com/grahamjenson/nighttroop/modules/socketio v0.1.0
-	github.com/grahamjenson/nighttroop/modules/statemachine v0.1.0
-	github.com/grahamjenson/nighttroop/modules/sugarql v0.1.0
-	github.com/grahamjenson/nighttroop/modules/workflow v0.1.0
+	github.com/grahamjenson/nighttroop/modules/flow v0.0.0-20261226191307-67a54813a2fc
+	github.com/grahamjenson/nighttroop/modules/levels v0.0.0-20261226191307-67a54813a2fc
+	github.com/grahamjenson/nighttroop/modules/socketio v0.0.0-20261226191307-67a54813a2fc
+	github.com/grahamjenson/nighttroop/modules/statemachine v0.0.0-20261226191307-67a54813a2fc
+	github.com/grahamjenson/nighttroop/modules/sugarql v0.0.0-20261226191307-67a54813a2fc
+	github.com/grahamjenson/nighttroop/modules/workflow v0.0.0-20261226191307-67a54813a2fc
 	github.com/hashicorp/golang-lru/v2 v2.0.7
 	github.com/johannesboyne/gofakes3 v1.2.0
 	github.com/mxschmitt/playwright-go v0.6201.1
