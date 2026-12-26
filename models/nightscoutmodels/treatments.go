@@ -505,11 +505,17 @@ func (t *GlucoseType) UnmarshalJSON(data []byte) error {
 
 // MarshalJSON writes its duration as its fields
 func (t Treatment) MarshalJSON() ([]byte, error) {
+	return json.Marshal(t.JSONValue())
+}
+
+// JSONValue is what MarshalJSON writes, a value with no MarshalJSON of its own, so that it is marshalled with no
+// copy of its JSON to check, as a search writes many
+func (t Treatment) JSONValue() any {
 	type Alias Treatment
-	return json.Marshal(struct {
+	return struct {
 		Alias
 		types.DurationFields
-	}{Alias(t), t.Duration.Fields()})
+	}{Alias(t), t.Duration.Fields()}
 }
 
 func (t Treatment) GetDevice() *string {

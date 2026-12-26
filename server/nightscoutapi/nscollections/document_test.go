@@ -77,6 +77,18 @@ func BenchmarkWriteRecordsV1Entries(b *testing.B) {
 	}
 }
 
+// A treatment as AAPS sends a temp basal, written as a search writes each of its documents
+func BenchmarkAppendJSONTreatment(b *testing.B) {
+	treatment := stored[nightscoutmodels.Treatment]{meta: meta{id: "a", occurredAt: 1794512149000, utcOffset: 780, subject: "b"},
+		model: model[nightscoutmodels.Treatment](b, `{"eventType":"Temp Basal","rate":0.85,"absolute":0.85,"duration":30,`+
+			`"enteredBy":"AAPS","pumpId":123456,"pumpType":"OMNIPOD_DASH","pumpSerial":"abc123","isValid":true}`)}
+	b.ReportAllocs()
+	written := make([]byte, 0, 4096)
+	for b.Loop() {
+		written = treatment.AppendJSON(written[:0], false, nil)
+	}
+}
+
 // A search's response takes few allocations for each of its documents to write: 4, where the 25 of API v1 and 31 of
 // API v3 took a third of the time it was written in (BenchmarkWriteRecordsV1Entries)
 func TestWriteRecordsAllocatesLittle(t *testing.T) {
