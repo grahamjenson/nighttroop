@@ -1,4 +1,4 @@
-module levels.t1d.nz
+module github.com/grahamjenson/nighttroop/modules/levels
 
 go 1.27.0
 

@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"levels.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/levels"
 )
 
 const ladder = `

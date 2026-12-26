@@ -13,11 +13,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
+	"github.com/grahamjenson/nighttroop/modules/workflow"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/settings"
-	"sugarql.t1d.nz"
-	"workflow.t1d.nz"
 )
 
 const minute = int64(60_000)

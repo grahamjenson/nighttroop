@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/server"
-	"socketio.t1d.nz"
-	"socketio.t1d.nz/engineio"
+	"github.com/grahamjenson/nighttroop/modules/socketio"
+	"github.com/grahamjenson/nighttroop/modules/socketio/engineio"
 	"nighttroop.t1d.nz/utils/testutils"
 )
 

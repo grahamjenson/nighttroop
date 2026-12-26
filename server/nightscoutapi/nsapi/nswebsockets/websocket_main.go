@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/grahamjenson/nighttroop/modules/socketio"
 	"nighttroop.t1d.nz/server/nightscoutapi/nsapi/nsv1"
-	"socketio.t1d.nz"
 )
 
 // dataReceivers is the room of sockets that can read, which get every dataUpdate

@@ -1,4 +1,4 @@
-module flow.t1d.nz
+module github.com/grahamjenson/nighttroop/modules/flow
 
 go 1.27.0
 

@@ -10,7 +10,7 @@ import (
 	"maps"
 	"slices"
 
-	lib "levels.t1d.nz"
+	lib "github.com/grahamjenson/nighttroop/modules/levels"
 )
 
 //go:embed levels.yml

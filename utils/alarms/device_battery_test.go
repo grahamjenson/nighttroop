@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
 	"github.com/stretchr/testify/require"
-	"sugarql.t1d.nz"
 )
 
 // status is what a device said of itself at a time: its battery, if it said, and whether it charges

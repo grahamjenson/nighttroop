@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
 	"nighttroop.t1d.nz/models/controlmodels"
 	"nighttroop.t1d.nz/server/components/card"
 	"nighttroop.t1d.nz/server/components/field"
@@ -21,7 +22,6 @@ import (
 	"nighttroop.t1d.nz/server/components/ui/button"
 	"nighttroop.t1d.nz/server/components/ui/input"
 	"nighttroop.t1d.nz/utils/i18n"
-	"sugarql.t1d.nz"
 )
 
 // sugarQLExampleNames are what each example rule shows

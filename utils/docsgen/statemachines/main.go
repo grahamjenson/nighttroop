@@ -16,7 +16,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"statemachine.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/statemachine"
 )
 
 const (

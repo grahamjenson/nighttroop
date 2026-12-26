@@ -4,12 +4,12 @@ Each folder here is a library with its own `go.mod`. It is a Go module of its ow
 
 | Module | Import | What it is |
 | --- | --- | --- |
-| [statemachine](statemachine/README.md) | `statemachine.t1d.nz` | The states of a thing and the moves between them, written in YAML |
-| [levels](levels/README.md) | `levels.t1d.nz` | The levels that a number is in as it rises, written in YAML |
-| [workflow](workflow/README.md) | `workflow.t1d.nz` | Workflows written in YAML, with steps that can be replayed |
-| [sugarql](sugarql/README.md) | `sugarql.t1d.nz` | A query language for rules about values in time |
-| [socketio](socketio/README.md) | `socketio.t1d.nz` | A Socket.IO and Engine.IO server and client |
-| [flow](flow/README.md) | `flow.t1d.nz` | A script language for tests of an API, a socket and pages in a browser |
+| [statemachine](statemachine/README.md) | `github.com/grahamjenson/nighttroop/modules/statemachine` | The states of a thing and the moves between them, written in YAML |
+| [levels](levels/README.md) | `github.com/grahamjenson/nighttroop/modules/levels` | The levels that a number is in as it rises, written in YAML |
+| [workflow](workflow/README.md) | `github.com/grahamjenson/nighttroop/modules/workflow` | Workflows written in YAML, with steps that can be replayed |
+| [sugarql](sugarql/README.md) | `github.com/grahamjenson/nighttroop/modules/sugarql` | A query language for rules about values in time |
+| [socketio](socketio/README.md) | `github.com/grahamjenson/nighttroop/modules/socketio` | A Socket.IO and Engine.IO server and client |
+| [flow](flow/README.md) | `github.com/grahamjenson/nighttroop/modules/flow` | A script language for tests of an API, a socket and pages in a browser |
 
 ## Rules
 
@@ -24,20 +24,28 @@ Each folder here is a library with its own `go.mod`. It is a Go module of its ow
 
 ## How to use a module in a different project
 
-The import paths (`workflow.t1d.nz`) are names only. No server answers for them, so `go get` cannot download a module.
-A different project gets a copy of the folder and tells Go where it is:
+The repository is public, so `go get` downloads a module by its import path:
 
-1. Put the folder in the project: copy it, or add this repository as a Git submodule.
-2. Add the module to the `go.mod` of the project, with a `replace` line that gives its folder:
+```bash
+go get github.com/grahamjenson/nighttroop/modules/statemachine@latest
+```
 
-   ```
-   require statemachine.t1d.nz v0.0.0
+```go
+import "github.com/grahamjenson/nighttroop/modules/statemachine"
+```
 
-   replace statemachine.t1d.nz => ./third_party/nighttroop/modules/statemachine
-   ```
+- A version of a module is a Git tag with the folder of the module before the version: `modules/statemachine/v0.1.0`.
+  Go finds only tags of this form for a module in a folder.
+- Without a tag, `@latest` gives the newest commit of the default branch.
+- `workflow` requires `statemachine` at a version, so `statemachine` must have its tag before a different project can
+  get `workflow`.
 
-3. For `workflow`, do the same for `statemachine`. Go does not use the `replace` line in the `go.mod` of `workflow`
-   when a different project imports it.
-4. Run `go mod tidy`.
+## Versions
 
-The server uses the modules in the same way: see the `replace` lines in the `go.mod` at the root.
+- To release a module, tag a commit of `main`: `git tag modules/<name>/v0.<minor>.<patch>`, then push the tag.
+- Change the minor number for a change that breaks the API, while the major number is 0.
+- When `statemachine` gets a new tag that `workflow` needs, change the version in `modules/workflow/go.mod`, then
+  tag `workflow`.
+- The server does not use the tags. Its `go.mod` has a `replace` line for each module, so it always builds the code
+  of the folder. The `go.mod` of `workflow` has one for `statemachine` in the same way. Go does not use a `replace`
+  line of a module that a different project imports.

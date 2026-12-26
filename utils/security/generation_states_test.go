@@ -5,8 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/grahamjenson/nighttroop/modules/statemachine"
 	"nighttroop.t1d.nz/utils/security"
-	"statemachine.t1d.nz"
 )
 
 // A generation of keys is disabled if the record says so, else the primary the server uses, else on standby. Only one

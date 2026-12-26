@@ -23,7 +23,7 @@ import (
 	"nighttroop.t1d.nz/utils"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/s3utils"
-	"statemachine.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/statemachine"
 	"nighttroop.t1d.nz/utils/testutils"
 	"nighttroop.t1d.nz/utils/thin"
 )

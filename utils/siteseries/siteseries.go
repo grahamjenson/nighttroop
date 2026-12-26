@@ -8,11 +8,11 @@ import (
 	"slices"
 	"time"
 
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/models/nightscoutmodels"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/glucose"
-	"sugarql.t1d.nz"
 )
 
 const (

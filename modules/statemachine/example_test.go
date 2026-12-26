@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"statemachine.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/statemachine"
 )
 
 const doorYAML = `

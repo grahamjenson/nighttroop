@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"workflow.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/workflow"
 )
 
 // Email is the context of an email workflow: the links sent

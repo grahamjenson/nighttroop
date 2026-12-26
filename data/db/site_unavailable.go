@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/grahamjenson/nighttroop/modules/statemachine"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/migrateup"
 	"nighttroop.t1d.nz/data/sql/sitedb"
@@ -21,7 +22,6 @@ import (
 	"nighttroop.t1d.nz/utils/backup"
 	pager "nighttroop.t1d.nz/utils/page"
 	"nighttroop.t1d.nz/utils/s3utils"
-	"statemachine.t1d.nz"
 )
 
 //go:embed site_db_states.yaml

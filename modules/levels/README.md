@@ -1,6 +1,6 @@
 # Levels
 
-`levels.t1d.nz` reads sets of levels from YAML. A set of levels is a number that a program measures, and what is true
+`github.com/grahamjenson/nighttroop/modules/levels` reads sets of levels from YAML. A set of levels is a number that a program measures, and what is true
 as the number rises: how full a disk is, or how many times a client failed. It runs nothing, and it writes nothing.
 It imports only a YAML parser.
 

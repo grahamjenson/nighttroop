@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"sugarql.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
 )
 
 var now = time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)

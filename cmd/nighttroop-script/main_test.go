@@ -12,7 +12,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/server"
-	"flow.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/flow"
 	"nighttroop.t1d.nz/utils/testutils"
 )
 

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"statemachine.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/statemachine"
 )
 
 // Input is what a step is given: the time, in milliseconds, and an event with its payload, or no event when only the

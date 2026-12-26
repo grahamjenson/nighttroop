@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
 	"golang.org/x/sync/errgroup"
 	"nighttroop.t1d.nz/background/cron"
 	"nighttroop.t1d.nz/data/db"
@@ -24,7 +25,6 @@ import (
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/siteseries"
-	"sugarql.t1d.nz"
 )
 
 // seriesLength is how long before now the series a check asks its rules of is: twice the longest alarm, so an alarm

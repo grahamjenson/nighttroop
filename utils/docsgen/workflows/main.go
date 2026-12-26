@@ -24,14 +24,14 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/grahamjenson/nighttroop/modules/workflow"
+	"github.com/grahamjenson/nighttroop/modules/workflow/examples"
 	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/backfilling"
 	"nighttroop.t1d.nz/utils/emaillink"
 	"nighttroop.t1d.nz/utils/jobs"
 	"nighttroop.t1d.nz/utils/sitelife"
 	"nighttroop.t1d.nz/utils/syncing"
-	"workflow.t1d.nz"
-	"workflow.t1d.nz/examples"
 )
 
 const (

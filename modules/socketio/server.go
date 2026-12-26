@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"socketio.t1d.nz/engineio"
+	"github.com/grahamjenson/nighttroop/modules/socketio/engineio"
 )
 
 // EventHandler handles an event's arguments; ack is nil unless the client asked for an acknowledgement,

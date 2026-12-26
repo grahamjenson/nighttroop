@@ -1,6 +1,6 @@
 # Socket.IO
 
-`socketio.t1d.nz` is a Socket.IO server and client in Go. `socketio.t1d.nz/engineio` is the Engine.IO protocol below
+`github.com/grahamjenson/nighttroop/modules/socketio` is a Socket.IO server and client in Go. `github.com/grahamjenson/nighttroop/modules/socketio/engineio` is the Engine.IO protocol below
 it. It imports a websocket library (`gorilla/websocket`) and a rate limiter (`golang.org/x/time`).
 
 | It speaks | For |

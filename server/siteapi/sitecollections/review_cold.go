@@ -7,12 +7,12 @@ import (
 	"slices"
 	"time"
 
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/retention"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/models/nightscoutmodels"
 	"nighttroop.t1d.nz/utils/httputils"
-	"sugarql.t1d.nz"
 )
 
 // coldKinds are the tables whose cold events are records the Review page and the Interventions report list, each with

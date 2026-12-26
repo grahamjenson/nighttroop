@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/utils/settings"
-	"sugarql.t1d.nz"
 )
 
 func TestKindOf(t *testing.T) {

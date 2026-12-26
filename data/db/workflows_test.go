@@ -9,12 +9,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grahamjenson/nighttroop/modules/workflow"
+	"github.com/grahamjenson/nighttroop/modules/workflow/examples"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/testutils"
-	"workflow.t1d.nz"
-	"workflow.t1d.nz/examples"
 )
 
 const workflowMinute = int64(60_000)

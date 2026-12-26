@@ -6,7 +6,7 @@ package jobs
 import (
 	_ "embed"
 
-	"workflow.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/workflow"
 )
 
 //go:embed delete_expired_notices.yaml

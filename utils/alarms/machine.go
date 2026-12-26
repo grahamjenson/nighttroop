@@ -7,7 +7,7 @@ import (
 	"maps"
 	"slices"
 
-	"statemachine.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/statemachine"
 )
 
 // State is where an alarm machine is: each alarm of each person is one (docs/alarms.md)

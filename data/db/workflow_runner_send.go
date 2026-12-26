@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/grahamjenson/nighttroop/modules/workflow"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
-	"workflow.t1d.nz"
 )
 
 // How the runner sends the effects of the workflows (workflow_runner.go): each try, how it went, and the effects that

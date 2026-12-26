@@ -5,7 +5,7 @@ package examples
 import (
 	"embed"
 
-	"workflow.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/workflow"
 )
 
 //go:embed *.yaml

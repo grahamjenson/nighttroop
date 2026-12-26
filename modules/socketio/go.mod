@@ -1,4 +1,4 @@
-module socketio.t1d.nz
+module github.com/grahamjenson/nighttroop/modules/socketio
 
 go 1.27.0
 

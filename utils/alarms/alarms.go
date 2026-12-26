@@ -7,7 +7,7 @@ package alarms
 import (
 	"time"
 
-	"sugarql.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
 )
 
 // Alarm is one of a person's alarms with its settings, each kind its own struct, as LowAlarm

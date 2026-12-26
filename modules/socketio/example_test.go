@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"net/http/httptest"
 
-	"socketio.t1d.nz"
-	"socketio.t1d.nz/engineio"
+	"github.com/grahamjenson/nighttroop/modules/socketio"
+	"github.com/grahamjenson/nighttroop/modules/socketio/engineio"
 )
 
 // A server that answers an event, and a client that sends it

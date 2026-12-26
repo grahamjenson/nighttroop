@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grahamjenson/nighttroop/modules/workflow"
 	"nighttroop.t1d.nz/utils/sitelife"
-	"workflow.t1d.nz"
 )
 
 // Each change is made only from the states of the site it is made from, and each workflow ends after its change

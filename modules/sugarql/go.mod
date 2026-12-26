@@ -1,4 +1,4 @@
-module sugarql.t1d.nz
+module github.com/grahamjenson/nighttroop/modules/sugarql
 
 go 1.27.0
 

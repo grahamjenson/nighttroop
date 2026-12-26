@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"sync"
 
-	"socketio.t1d.nz/engineio"
+	"github.com/grahamjenson/nighttroop/modules/socketio/engineio"
 )
 
 // Client is a Socket.IO client over long-polling or a websocket. It is enough to test a server and to follow one,

@@ -7,8 +7,8 @@ import (
 	_ "embed"
 	"encoding/json"
 
-	"statemachine.t1d.nz"
-	"workflow.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/statemachine"
+	"github.com/grahamjenson/nighttroop/modules/workflow"
 )
 
 //go:embed site.yaml
