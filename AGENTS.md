@@ -8,7 +8,7 @@ DO NOT UPDATE THIS FILE UNLESS SPECIFICALLY ASKED TO DO SO.
 
 - **Generate** `go generate ./...`
 - **Build:** `go build main.go`
-- **Test:** `go test ./...`
+- **Test:** `go test ./...`, and `go test ./...` in each folder of `modules` that the change touches
 - **Run** `docker-compose up -d && air` will run and rebuild as files change
 - **Clean** `docker-compose restart && rm -rf .dbs` wipes the local DBs and the backups in `minio`
 
@@ -22,6 +22,7 @@ DO NOT UPDATE THIS FILE UNLESS SPECIFICALLY ASKED TO DO SO.
 - `docs`: posts and docs
 - `models`: models for the various inputs, including converters built with goverter
 - `cmd`: command line tools and CI scripts: creating the key bundle, decrypting backups, running scripts against a server, and checking migrations
+- `modules`: libraries that are each their own Go module, with their own `go.mod`: `workflow`, `statemachine` and `flow`. They must not import the server's code. The server's `go.mod` replaces each by its folder
 - `server`: primary routers and controllers for the requests
 - `socketio`: Socket.IO and Engine.IO (long-polling and websocket) server and client, for Nightscout live updates
 - `tests`: integration tests across the site
@@ -114,7 +115,7 @@ The words the pages, toasts, errors and docs use for one thing (UI text is in `u
 
 ## Workflows
 
-- Give a workflow (`utils/workflow`) a new `version` only if the change strands what an open workflow keeps in the workflow DB: a removed or renamed state or effect, an event removed from a state's `on`, or a context field that is removed or has a new JSON type. Changes to tasks, outcomes and waits, and new states, events, effects or context fields, keep the version. See `utils/workflow/README.md`, Versions.
+- Give a workflow (`modules/workflow`) a new `version` only if the change strands what an open workflow keeps in the workflow DB: a removed or renamed state or effect, an event removed from a state's `on`, or a context field that is removed or has a new JSON type. Changes to tasks, outcomes and waits, and new states, events, effects or context fields, keep the version. See `modules/workflow/README.md`, Versions.
 - `go generate` fails if a change needs a new version (`docs/workflow_versions.json`). Do not remove an entry from that file to make it pass, unless no open workflow can have it. Then say why in the PR.
 
 ## Models and the JSON API

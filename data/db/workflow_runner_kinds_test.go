@@ -12,7 +12,7 @@ import (
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/testutils"
-	"nighttroop.t1d.nz/utils/workflow"
+	"workflow.t1d.nz"
 )
 
 // A setting of a kind that the runner refused to add, as a deferred SetSendTimeout after an Add that failed, does not

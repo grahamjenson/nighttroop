@@ -18,9 +18,9 @@ import (
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/s3utils"
 	"nighttroop.t1d.nz/utils/sitelife"
-	"nighttroop.t1d.nz/utils/statemachine"
+	"statemachine.t1d.nz"
 	"nighttroop.t1d.nz/utils/testutils"
-	"nighttroop.t1d.nz/utils/workflow"
+	"workflow.t1d.nz"
 )
 
 // siteWorkflows are a site's workflows, each with the moves of its records, oldest first, as Explain writes them

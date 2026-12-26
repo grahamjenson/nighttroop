@@ -1,7 +1,7 @@
 package api_test
 
 import (
-	"nighttroop.t1d.nz/tests/dsl/flow"
+	"flow.t1d.nz"
 	"nighttroop.t1d.nz/utils/aslog"
 )
 

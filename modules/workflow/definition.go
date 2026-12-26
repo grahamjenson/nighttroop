@@ -24,7 +24,7 @@ type Definition struct {
 	Version     int    `yaml:"version"` // a change that strands what an open workflow keeps is a new version (README, Versions)
 	Description string `yaml:"description"`
 	Start       string `yaml:"start"`
-	// Machine is the name of the state machine (utils/statemachine) whose moves the workflow's move states make, as
+	// Machine is the name of the state machine (modules/statemachine) whose moves the workflow's move states make, as
 	// the site's states. Its Go gives the machine (Funcs.Machine).
 	Machine string `yaml:"machine"`
 	// Triggers are what starts a workflow of the kind with no call from Go, as a schedule: each one starts a new

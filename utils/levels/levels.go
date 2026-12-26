@@ -1,7 +1,7 @@
 // Package levels is each set of levels of the server, written in one YAML file (levels.yml): a number that the server
 // measures, the levels that the number is in as it rises, and what is true of a thing at each level. It runs nothing:
 // code gives a set its number, gets the level, and asks if the level has a trait, in place of a factor of its own.
-// A state machine (utils/statemachine) is for a thing that moves between states by rules; a set of levels is for a
+// A state machine (modules/statemachine) is for a thing that moves between states by rules; a set of levels is for a
 // thing whose state is only how large a number is.
 package levels
 

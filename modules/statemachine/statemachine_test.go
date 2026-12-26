@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"nighttroop.t1d.nz/utils/statemachine"
+	"statemachine.t1d.nz"
 )
 
 const door = `name: door

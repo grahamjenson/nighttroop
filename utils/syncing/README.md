@@ -1,6 +1,6 @@
 # Connector sync workflow
 
-`utils/syncing` is the syncs of a site's connector as a workflow (`utils/workflow`, `connector_sync.yaml`). Each
+`utils/syncing` is the syncs of a site's connector as a workflow (`modules/workflow`, `connector_sync.yaml`). Each
 connector has one, of its site with the connector's type as its subject.
 
 - A person who saves a connector gives its workflow the `saved` event, and starts one if it has none

@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"nighttroop.t1d.nz/utils/statemachine"
-	"nighttroop.t1d.nz/utils/workflow"
+	"statemachine.t1d.nz"
+	"workflow.t1d.nz"
 )
 
 // light is a small workflow: a light that is off until a press, which a task turns on, or refuses when the power is

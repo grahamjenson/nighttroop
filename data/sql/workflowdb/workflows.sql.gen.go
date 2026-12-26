@@ -142,7 +142,7 @@ type CreateWorkflowParams struct {
 	EndedAt     *int64
 }
 
-// The workflows of each site (utils/workflow), their records, their events not yet read, and their effects. Only
+// The workflows of each site (modules/workflow), their records, their events not yet read, and their effects. Only
 // data/db writes them, each step in one transaction. Each query is of one workflow or one site, but those that find
 // or delete rows of every site for the server's upkeep, and the open workflows of a kind.
 // -----

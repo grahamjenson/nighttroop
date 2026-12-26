@@ -21,7 +21,7 @@ import (
 	"nighttroop.t1d.nz/utils/backup"
 	pager "nighttroop.t1d.nz/utils/page"
 	"nighttroop.t1d.nz/utils/s3utils"
-	"nighttroop.t1d.nz/utils/statemachine"
+	"statemachine.t1d.nz"
 )
 
 //go:embed site_db_states.yaml

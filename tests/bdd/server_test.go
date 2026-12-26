@@ -9,7 +9,7 @@ import (
 	"github.com/mxschmitt/playwright-go"
 	"nighttroop.t1d.nz/background"
 	"nighttroop.t1d.nz/socketio"
-	"nighttroop.t1d.nz/tests/dsl/flow"
+	"flow.t1d.nz"
 )
 
 // RunTheActionFileAsATest runs the .bdd or .flow file at path, its templates filled from actionContext, its API and

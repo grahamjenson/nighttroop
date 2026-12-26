@@ -14,7 +14,7 @@ import (
 	utilerrors "nighttroop.t1d.nz/utils/errors"
 	"nighttroop.t1d.nz/utils/jobs"
 	"nighttroop.t1d.nz/utils/metrics"
-	"nighttroop.t1d.nz/utils/workflow"
+	"workflow.t1d.nz"
 )
 
 // The workflows of the server's jobs (utils/jobs): the runner starts each one by the schedule of its YAML, and sends

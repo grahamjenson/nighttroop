@@ -14,8 +14,8 @@ import (
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/testutils"
-	"nighttroop.t1d.nz/utils/workflow"
-	"nighttroop.t1d.nz/utils/workflow/examples"
+	"workflow.t1d.nz"
+	"workflow.t1d.nz/examples"
 )
 
 // connectorRunner is a runner of the connector example, whose fetch is sent by fetch

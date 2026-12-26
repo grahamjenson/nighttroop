@@ -9,7 +9,7 @@ import (
 	"encoding/hex"
 	"time"
 
-	"nighttroop.t1d.nz/utils/workflow"
+	"workflow.t1d.nz"
 )
 
 //go:embed email_link.yaml

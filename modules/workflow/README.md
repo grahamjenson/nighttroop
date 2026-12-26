@@ -76,7 +76,7 @@ its `effects` and its `states`. A workflow that changes the state of a thing als
 - A question asks about one thing, so that each answer has one meaning. Do not ask "Is it A or B?", as `yes` does not
   tell which.
 - A task with one outcome is an action. It has no `question`.
-- A task state with `move` makes a move of the workflow's state machine (`utils/statemachine`), as `move: close` of
+- A task state with `move` makes a move of the workflow's state machine (`modules/statemachine`), as `move: close` of
   the site's states. Before the task, the step asks the machine if the move is allowed from the thing's state. If
   not, the outcome is `no`, with the reason "the site is live", and the task is not run. Thus the task does not check
   the state itself. A state with `move` needs a `no` in `next`. The Go gives the machine (`Funcs.Machine`) and the

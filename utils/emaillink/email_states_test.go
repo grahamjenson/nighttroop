@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"nighttroop.t1d.nz/utils/emaillink"
-	"nighttroop.t1d.nz/utils/statemachine"
+	"statemachine.t1d.nz"
 )
 
 // An email's state is from its row: none, given and not verified, or verified. Only a verified email is sent emails,

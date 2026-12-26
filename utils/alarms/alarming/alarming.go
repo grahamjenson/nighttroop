@@ -17,7 +17,7 @@ import (
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/sugarql"
-	"nighttroop.t1d.nz/utils/workflow"
+	"workflow.t1d.nz"
 )
 
 //go:embed alarming.yaml

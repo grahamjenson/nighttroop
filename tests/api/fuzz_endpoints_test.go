@@ -17,7 +17,7 @@ import (
 	"testing"
 
 	"nighttroop.t1d.nz/server"
-	"nighttroop.t1d.nz/tests/dsl/flow"
+	"flow.t1d.nz"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/testutils"
 )

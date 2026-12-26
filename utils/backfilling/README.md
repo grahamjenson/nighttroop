@@ -1,6 +1,6 @@
 # Backfill workflow
 
-`utils/backfilling` is one backfill of a site's connector as a workflow (`utils/workflow`, `backfill.yaml`).
+`utils/backfilling` is one backfill of a site's connector as a workflow (`modules/workflow`, `backfill.yaml`).
 
 - A request starts the workflow (`db.ControlDB.StartBackfill`). If the connector has a backfill open, the request
   gets 409, and no backfill starts.

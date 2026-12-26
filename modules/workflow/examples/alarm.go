@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"nighttroop.t1d.nz/utils/workflow"
+	"workflow.t1d.nz"
 )
 
 // Alarm is the context of an alarm workflow: the level it alarms under, the newest reading, the pushes since it

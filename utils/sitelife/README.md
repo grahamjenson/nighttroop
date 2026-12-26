@@ -1,6 +1,6 @@
 # Site workflow
 
-`utils/sitelife` is one change of a site's state as a workflow (`utils/workflow`, `site.yaml`): disable, enable,
+`utils/sitelife` is one change of a site's state as a workflow (`modules/workflow`, `site.yaml`): disable, enable,
 archive, close (the site's admin deletes it, which archives it), restore, or delete. The site's row in the control DB
 (`sites.state`) is what each query reads, and it keeps the state of the site between changes. The workflow decides if the change can be made, and its effects
 (`data/db/site_workflow.go`) write the row and the files.
@@ -14,7 +14,7 @@ that runs it: the control pages and the job that give its events, and the effect
   did not end in 2 hours, and `refused` when the site's state has no such change. A site has an open workflow only
   while a change is not done, so a change that never ends does not stop the next one for more than 2 hours. The
   effect writes the site's row, so the row has what the change did, as the workflow ended.
-- The states of a site and the moves between them are a state machine (`utils/statemachine`, `site_states.yaml`),
+- The states of a site and the moves between them are a state machine (`modules/statemachine`, `site_states.yaml`),
   `sitelife.States`. The workflow does a move, and the state machine says if it is allowed. Code that asks about a
   site's state uses `States`, or `controlmodels.Site.Can` and `DBHere`, not a list of states of its own.
   - `TestTheSitesStatesAreTheStateMachines` fails if the `sites.state` CHECK, a change of the workflow, or a query

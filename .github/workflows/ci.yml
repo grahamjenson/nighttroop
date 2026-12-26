@@ -53,6 +53,7 @@ jobs:
       - name: Check generated code is up to date
         run: |
           go generate ./...
+          for module in modules/*/; do (cd "$module" && go generate ./... && go mod tidy); done
           git add -N .
           git diff --exit-code || { echo "::error::go generate ./... changed files; run it and commit"; exit 1; }
 
@@ -119,6 +120,13 @@ jobs:
       # The browser suite in it saves its SCREENSHOT steps to .test/savedScreenshots.
       - name: Test
         run: go test -count=1 ./...
+
+      # Each module in modules/ is its own Go module, which go test ./... at the root does not test
+      - name: Test the modules
+        run: |
+          for module in modules/*/; do
+            (cd "$module" && go vet ./... && go test -count=1 ./...)
+          done
 
       # Once the tests pass, a pull request is shown the screenshots its description lists under ## Screenshots, in a
       # comment, from the pr-<number> branch of the screenshots repo, beside the same screenshots taken on the base

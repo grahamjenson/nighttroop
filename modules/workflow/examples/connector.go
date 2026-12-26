@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"nighttroop.t1d.nz/utils/workflow"
+	"workflow.t1d.nz"
 )
 
 // Connector is the context of a connector workflow: whether it synced since its credentials were saved, the failed

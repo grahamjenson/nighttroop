@@ -24,7 +24,7 @@ import (
 
 	"github.com/mxschmitt/playwright-go"
 	"nighttroop.t1d.nz/socketio"
-	"nighttroop.t1d.nz/tests/dsl/flow"
+	"flow.t1d.nz"
 )
 
 // settings is how scripts are run, from the command line
