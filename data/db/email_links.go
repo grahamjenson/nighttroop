@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
-	"sync"
 	"time"
 
 	"nighttroop.t1d.nz/data/sql/controldb"
@@ -149,14 +148,19 @@ func (db *ControlDB) EmailLinkEvent(ctx context.Context, of WorkflowOf, event st
 	return db.WorkflowRunner.RunWorkflow(ctx, open.ID, now)
 }
 
-// emailLinkTakes is held while a link is taken, so of two requests with a link's key at the same time, one takes it
-var emailLinkTakes sync.Mutex
+// emailLinkTakes are held while an owner's link is taken, so of two requests with a link's key at the same time, one
+// takes it. Each owner has its own, as a take is reached with no sign in, and many takes must not hold back others'.
+var emailLinkTakes keyLocks
+
+// key is the owner as one string, for its lock
+func (of WorkflowOf) key() string {
+	return strconv.Quote(of.SiteID) + " " + strconv.FormatInt(of.IdentityID, 10) + " " + strconv.Quote(of.Subject)
+}
 
 // TakeEmailLink is whether key is the key of an owner's link that works, and that is for the email the owner's row has
 // now (emailEnc). The link then works no more.
 func (db *ControlDB) TakeEmailLink(ctx context.Context, of WorkflowOf, key string, emailEnc *string) bool {
-	emailLinkTakes.Lock()
-	defer emailLinkTakes.Unlock()
+	defer emailLinkTakes.lock(of.key())()
 	open, link, err := db.openEmailLink(ctx, of)
 	if err != nil || open == nil || open.State != "working" || emailEnc == nil || emaillink.Hash(*emailEnc) != link.EmailHash ||
 		time.Now().UnixMilli() >= link.SentAt+link.Lasts {

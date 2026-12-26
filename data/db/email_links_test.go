@@ -148,6 +148,18 @@ func TestEmailLinkIsTakenOneTimeAndKeepsNoAddressOrKey(t *testing.T) {
 	assert.Equal(t, 1, n)
 	assert.Equal(t, "resting", rig.state(t, id))
 
+	// A take does not wait for another owner's, as a take needs no sign in and many could hold back each site's
+	unlock := db.LockEmailLinkTakes(db.WorkflowOf{SiteID: "othersite", Subject: emaillink.SiteEmail})
+	defer unlock()
+	taken := make(chan bool)
+	go func() { taken <- rig.db.TakeEmailLink(ctx, rig.of, key, &rig.emailEnc) }()
+	select {
+	case ok := <-taken:
+		assert.False(t, ok, "a link is taken one time")
+	case <-time.After(5 * time.Second):
+		t.Fatal("a take waits for another owner's")
+	}
+
 	// The owner's hour is kept after the link is used, and after its email is removed
 	require.NoError(t, rig.db.EmailLinkEvent(ctx, rig.of, "removed"))
 	_, wait = rig.start(t, false)
