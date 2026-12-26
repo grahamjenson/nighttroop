@@ -27,7 +27,7 @@ import (
 	"nighttroop.t1d.nz/utils/security"
 	"nighttroop.t1d.nz/utils/sitelife"
 	"nighttroop.t1d.nz/utils/syncing"
-	"nighttroop.t1d.nz/utils/workflow"
+	"workflow.t1d.nz"
 )
 
 type ControlDB struct {
@@ -43,7 +43,7 @@ type ControlDB struct {
 	KeyMigration atomic.Pointer[security.KeyMigration]
 
 	Logs *LogsDB
-	// Workflows are each site's workflows (utils/workflow): their state and context, records, events and effects, which
+	// Workflows are each site's workflows (modules/workflow): their state and context, records, events and effects, which
 	// include each identity's alarms (alarms.go). It is not backed up, as a record is kept only 90 days and an alarm is
 	// remade by the next check (docs/alarms.md).
 	Workflows *workflowdb.DB

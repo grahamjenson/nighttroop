@@ -1,10 +1,8 @@
 // Package statemachine is the states a thing can be in and the moves between them, written in YAML. It runs nothing:
 // it says if a move or a change of state is allowed, what moves a state has, and what a state is. The code that makes
-// a move asks it first, and writes the new state itself. A workflow (utils/workflow) is how a move is done in order,
+// a move asks it first, and writes the new state itself. A workflow (modules/workflow) is how a move is done in order,
 // in the background; a state machine is the rules of the moves.
 package statemachine
-
-//go:generate go run ./gen/docs
 
 import (
 	"errors"

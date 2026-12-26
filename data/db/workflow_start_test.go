@@ -12,8 +12,8 @@ import (
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/testutils"
-	"nighttroop.t1d.nz/utils/workflow"
-	"nighttroop.t1d.nz/utils/workflow/examples"
+	"workflow.t1d.nz"
+	"workflow.t1d.nz/examples"
 )
 
 // A workflow with no site is a workflow of the server, as a control admin's link: a thing of the server has one

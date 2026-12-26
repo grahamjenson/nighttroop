@@ -13,10 +13,10 @@ import (
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	nterrors "nighttroop.t1d.nz/utils/errors"
 	"nighttroop.t1d.nz/utils/security"
-	"nighttroop.t1d.nz/utils/workflow"
+	"workflow.t1d.nz"
 )
 
-// The workflows of each site (utils/workflow) in the workflow DB. A workflow's row is its state and its context, so
+// The workflows of each site (modules/workflow) in the workflow DB. A workflow's row is its state and its context, so
 // it is all its Go tasks keep. StartWorkflow starts one, AddWorkflowEvent gives one an event, and StepWorkflow steps
 // one by its events and its wait. Each step is one transaction: it moves the row only if no other step moved it since
 // it was read, and adds the step's record and effects, and deletes the event it read. The step that ends a workflow

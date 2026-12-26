@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"nighttroop.t1d.nz/data/sql/workflowdb"
-	"nighttroop.t1d.nz/utils/workflow"
+	"workflow.t1d.nz"
 )
 
-// The runner of the workflows (utils/workflow): it steps each workflow that is due, sends each effect that is due by
+// The runner of the workflows (modules/workflow): it steps each workflow that is due, sends each effect that is due by
 // the Go function added for it, and gives a workflow the event its YAML names for how an effect went. A workflow is
 // stepped by the machine of its kind and version, so a workflow started by an older version ends by it.
 //

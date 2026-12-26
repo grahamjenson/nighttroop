@@ -25,5 +25,5 @@ Use it to ask:
 - `With(trait)`: the levels that have the trait.
 - `Start(level)`: the number at which the level starts.
 
-Use a state machine ([utils/statemachine](../statemachine/README.md)) for a thing that moves between states by
+Use a state machine ([modules/statemachine](../statemachine/README.md)) for a thing that moves between states by
 rules. Use levels for a thing whose state is only how large a number is.

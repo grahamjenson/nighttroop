@@ -61,7 +61,7 @@ func goCalls(machines []machine, paths []string) map[string][]string {
 				}
 				if s, ok := n.(*ast.ValueSpec); ok && pass == 1 && len(s.Values) == len(s.Names) {
 					for i, v := range s.Values {
-						if call, ok := v.(*ast.CallExpr); ok && resolve(f, call.Fun) == "nighttroop.t1d.nz/utils/statemachine.MustLoad" {
+						if call, ok := v.(*ast.CallExpr); ok && resolve(f, call.Fun) == "statemachine.t1d.nz.MustLoad" {
 							if yml, ok := embeds[resolve(f, call.Args[0])]; ok {
 								vars[f.pkg+"."+s.Names[i].Name] = yml
 							}

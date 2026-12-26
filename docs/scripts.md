@@ -1,6 +1,6 @@
 # Test scripts
 
-The API, Socket.IO and browser tests are scripts, read by one parser (`tests/dsl/flow`).
+The API, Socket.IO and browser tests are scripts, read by one parser (`modules/flow`).
 
 | File | Folder | Steps |
 | --- | --- | --- |

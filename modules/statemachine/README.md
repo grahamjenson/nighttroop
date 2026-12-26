@@ -1,6 +1,6 @@
 # State machines
 
-`utils/statemachine` is the states that a thing can be in, and the moves between them, written in YAML. It is a
+`modules/statemachine` is the states that a thing can be in, and the moves between them, written in YAML. It is a
 layer of rules. It runs nothing, and it writes nothing.
 
 [docs/state_machines.md](../../docs/state_machines.md) draws each state machine of the server, with its states and
@@ -34,12 +34,12 @@ its moves. `go generate` writes it from the YAML.
 
 ## State machines and workflows
 
-- A workflow (`utils/workflow`) does work in order, in the background: it waits, tries again, and records what it did.
+- A workflow (`modules/workflow`) does work in order, in the background: it waits, tries again, and records what it did.
 - A state machine is the rules of a thing's states. A workflow that moves a thing asks its state machine if the move
   is allowed.
 - A workflow names its thing's state machine (`machine: site`), and each state that makes a move names it
   (`move: close`). The workflow asks the machine before it runs the state's task, and refuses a move the machine does
-  not allow ([utils/workflow](../workflow/README.md)).
+  not allow ([modules/workflow](../workflow/README.md)).
 - The site's state machine is `utils/sitelife/site_states.yaml`. The site workflow (`utils/sitelife/site.yaml`) does
   each of its moves.
 - The alarming workflow keeps many machines, one alarm and one snooze of each alarm type, so it names no machine.

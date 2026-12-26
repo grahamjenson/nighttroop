@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"nighttroop.t1d.nz/utils/backfilling"
-	"nighttroop.t1d.nz/utils/workflow"
+	"workflow.t1d.nz"
 )
 
 // A backfill sends its range at once, waits for it, and ends as it went

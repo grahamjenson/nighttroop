@@ -75,7 +75,8 @@ The restart makes the `minio` bucket empty. If it is not empty, the server resto
 
 1. Make one small pull request for each feature or fix, against `main` ([AGENTS.md](AGENTS.md)).
 2. Run `go generate ./...` and commit what it changes. If you do not, CI fails.
-3. Run `go test ./...`.
+3. Run `go test ./...`. Each folder in `modules/` is its own Go module, which that command does not test: run
+   `go test ./...` in the folder of a module that you change.
 4. Update `REQUIREMENTS.md`, `docs/config.md` and `clients/nighttroop/openapi.json` if the change touches them.
 5. Say what changed and why, list the tests, and end with a [`## Screenshots`](#screenshots) section.
 6. Disclose AI use, as [AI_POLICY.md](AI_POLICY.md) asks.

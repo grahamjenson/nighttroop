@@ -13,7 +13,7 @@ import (
 	"nighttroop.t1d.nz/server/publicapi"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/testutils"
-	"nighttroop.t1d.nz/utils/workflow/examples"
+	"workflow.t1d.nz/examples"
 )
 
 // /ready has the status ok only when the server serves its data: its control DB answers, it is set up, every site is

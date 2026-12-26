@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"nighttroop.t1d.nz/utils/syncing"
-	"nighttroop.t1d.nz/utils/workflow"
+	"workflow.t1d.nz"
 )
 
 // connector steps a connector's workflow, and keeps the Ask of each sync it sends

@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"nighttroop.t1d.nz/utils/workflow"
-	"nighttroop.t1d.nz/utils/workflow/examples"
+	"workflow.t1d.nz"
+	"workflow.t1d.nz/examples"
 )
 
 const minute = int64(60_000)

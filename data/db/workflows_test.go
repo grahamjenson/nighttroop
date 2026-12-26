@@ -13,8 +13,8 @@ import (
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/testutils"
-	"nighttroop.t1d.nz/utils/workflow"
-	"nighttroop.t1d.nz/utils/workflow/examples"
+	"workflow.t1d.nz"
+	"workflow.t1d.nz/examples"
 )
 
 const workflowMinute = int64(60_000)

@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"nighttroop.t1d.nz/utils/workflow"
+	"workflow.t1d.nz"
 )
 
 //go:embed connector_sync.yaml

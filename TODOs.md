@@ -196,7 +196,7 @@
        minutes, so a short clear is one alarm on the phone. The machine must keep "cleared, not yet told", which
        needs a new column or state after the migrations freeze, and a check each minute of a site with such a machine
 
-1. Workflows (`utils/workflow`, kept in the workflow DB by `data/db/workflows.go`, run by `data/db/workflow_runner.go`)
+1. Workflows (`modules/workflow`, kept in the workflow DB by `data/db/workflows.go`, run by `data/db/workflow_runner.go`)
     1. P4: The alarm transitions are made again from the records at each read (`db.AlarmTransitions`), and a read of a
        time reads the records of each workflow open in it. Keep the periods of the context (`Alarming.Periods`) for
        the summary, and read them in place of the records, if a read is slow
@@ -238,7 +238,7 @@
     1. P4: A sender that does not return when its context ends holds its place and its workflow's lock: the runner
        does not leave it
 
-1. State machines (`utils/statemachine`):
+1. State machines (`modules/statemachine`):
     1. P5: Run a move's listeners, such as its log events (`db.logSiteMoves`), from the state machine when the move's
        effect writes the row, if code other than the site workflow moves sites. Now only the workflow moves them
 1. Tests:

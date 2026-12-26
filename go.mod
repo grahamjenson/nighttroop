@@ -3,6 +3,7 @@ module nighttroop.t1d.nz
 go 1.27.0
 
 require (
+	flow.t1d.nz v0.0.0
 	github.com/Oudwins/tailwind-merge-go v0.2.3
 	github.com/a-h/templ v0.3.1100
 	github.com/aws/aws-sdk-go-v2 v1.47.5
@@ -39,8 +40,11 @@ require (
 	golang.org/x/sync v0.24.0
 	golang.org/x/text v0.43.0
 	golang.org/x/time v0.16.0
+	google.golang.org/protobuf v1.36.11 // indirect
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.61.0
+	statemachine.t1d.nz v0.0.0
+	workflow.t1d.nz v0.0.0
 )
 
 require (
@@ -125,7 +129,6 @@ require (
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/telemetry v0.0.0-20261009151841-97e8ea77aa2a // indirect
 	golang.org/x/tools v0.52.0 // indirect
-	google.golang.org/protobuf v1.36.11 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 	modernc.org/libc v1.79.0 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
@@ -138,3 +141,9 @@ tool (
 	github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen
 	golang.org/x/tools/cmd/goimports
 )
+
+replace statemachine.t1d.nz => ./modules/statemachine
+
+replace workflow.t1d.nz => ./modules/workflow
+
+replace flow.t1d.nz => ./modules/flow

@@ -1,7 +1,6 @@
 package workflow
 
 // docs/workflows.md draws each workflow, with links to the Go that runs each move
-//go:generate go run ./gen/docs
 
 import (
 	"cmp"

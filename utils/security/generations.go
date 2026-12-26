@@ -22,7 +22,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/streamingaead"
 
 	"nighttroop.t1d.nz/utils/consts"
-	"nighttroop.t1d.nz/utils/statemachine"
+	"statemachine.t1d.nz"
 )
 
 // The jobs a key does. A generation of keys has one key for each job, made together.

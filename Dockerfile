@@ -5,6 +5,10 @@
 FROM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
+# The modules of the repository (modules/), which go.mod replaces by their folders: go mod download reads their go.mod
+COPY modules/statemachine/go.mod modules/statemachine/go.sum modules/statemachine/
+COPY modules/workflow/go.mod modules/workflow/go.sum modules/workflow/
+COPY modules/flow/go.mod modules/flow/go.sum modules/flow/
 RUN go mod download
 COPY . .
 # The release the image is built from, such as its tag or commit, which the server's /ready answers
