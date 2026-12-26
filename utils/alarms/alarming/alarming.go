@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
+	"github.com/grahamjenson/nighttroop/modules/workflow"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/settings"
-	"sugarql.t1d.nz"
-	"workflow.t1d.nz"
 )
 
 //go:embed alarming.yaml

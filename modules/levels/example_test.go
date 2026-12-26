@@ -3,7 +3,7 @@ package levels_test
 import (
 	"fmt"
 
-	"levels.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/levels"
 )
 
 const diskYAML = `

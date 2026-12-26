@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"statemachine.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/statemachine"
 )
 
 // stepper steps one person's machines, as the checker does, keeping the machines between steps

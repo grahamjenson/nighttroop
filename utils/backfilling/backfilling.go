@@ -7,7 +7,7 @@ import (
 	_ "embed"
 	"time"
 
-	"workflow.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/workflow"
 )
 
 //go:embed backfill.yaml

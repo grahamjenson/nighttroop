@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/grahamjenson/nighttroop/modules/workflow"
 	"nighttroop.t1d.nz/data/replica"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/livedb"
@@ -27,7 +28,6 @@ import (
 	"nighttroop.t1d.nz/utils/security"
 	"nighttroop.t1d.nz/utils/sitelife"
 	"nighttroop.t1d.nz/utils/syncing"
-	"workflow.t1d.nz"
 )
 
 type ControlDB struct {

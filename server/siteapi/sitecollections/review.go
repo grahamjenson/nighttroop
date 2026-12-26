@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/site_templ/site_data_templ"
@@ -24,7 +25,6 @@ import (
 	"nighttroop.t1d.nz/utils/reasons"
 	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/siteseries"
-	"sugarql.t1d.nz"
 )
 
 const (

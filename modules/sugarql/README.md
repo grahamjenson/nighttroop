@@ -1,6 +1,6 @@
 # SugarQL
 
-`sugarql.t1d.nz` is SugarQL, a query language for rules about values in time. A rule is a string, as
+`github.com/grahamjenson/nighttroop/modules/sugarql` is SugarQL, a query language for rules about values in time. A rule is a string, as
 `no glucose_reading for 20m` or `insulin then carbs within 20m`, that is true, false or unknown at one time. A program
 uses it to say what an alarm or a report looks for, in one language, in place of Go for each rule.
 

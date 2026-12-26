@@ -21,8 +21,8 @@ import (
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 	"github.com/tink-crypto/tink-go/v2/streamingaead"
 
+	"github.com/grahamjenson/nighttroop/modules/statemachine"
 	"nighttroop.t1d.nz/utils/consts"
-	"statemachine.t1d.nz"
 )
 
 // The jobs a key does. A generation of keys has one key for each job, made together.

@@ -1,6 +1,6 @@
 # Flow
 
-`flow.t1d.nz` parses and runs test scripts: plain text files of steps and asserts, for an HTTP API, a Socket.IO
+`github.com/grahamjenson/nighttroop/modules/flow` parses and runs test scripts: plain text files of steps and asserts, for an HTTP API, a Socket.IO
 connection, a stream of server-sent events, and pages in a browser. One script can mix them. A person who does not
 write Go can read a script, and can write one.
 

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
 	"nighttroop.t1d.nz/utils/settings"
-	"sugarql.t1d.nz"
 )
 
 // benchSeries is a series of readings every 5 minutes, which wander through the range, and a phone's status every 5

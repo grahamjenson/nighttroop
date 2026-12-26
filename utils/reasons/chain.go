@@ -1,6 +1,6 @@
 package reasons
 
-import "sugarql.t1d.nz"
+import "github.com/grahamjenson/nighttroop/modules/sugarql"
 
 // ChainRules are what the Interventions report asks at an intervention: whether another, against what the rule
 // names last, was 6 hours or less before it, as carbs against a low after a dose against a high. Two against the same

@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/settings"
-	"sugarql.t1d.nz"
 )
 
 // Kind is whether a reason is an intervention, and of which side

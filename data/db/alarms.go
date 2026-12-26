@@ -12,13 +12,13 @@ import (
 	"sort"
 	"time"
 
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
+	"github.com/grahamjenson/nighttroop/modules/workflow"
 	"nighttroop.t1d.nz/data/events"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/consts"
-	"sugarql.t1d.nz"
-	"workflow.t1d.nz"
 )
 
 // The alarms of each site's identities (docs/alarms.md) are alarming workflows (utils/alarms/alarming), in the

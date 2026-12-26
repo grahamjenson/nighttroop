@@ -3,8 +3,8 @@ package workflow_test
 import (
 	"fmt"
 
-	"workflow.t1d.nz"
-	"workflow.t1d.nz/examples"
+	"github.com/grahamjenson/nighttroop/modules/workflow"
+	"github.com/grahamjenson/nighttroop/modules/workflow/examples"
 )
 
 // A program keeps the snapshot and the record of each step, sends the effects of the record, and steps the workflow

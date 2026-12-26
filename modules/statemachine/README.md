@@ -1,6 +1,6 @@
 # State machines
 
-`statemachine.t1d.nz` is the states that a thing can be in, and the moves between them, written in YAML. It is a
+`github.com/grahamjenson/nighttroop/modules/statemachine` is the states that a thing can be in, and the moves between them, written in YAML. It is a
 layer of rules. It runs nothing, and it writes nothing: the code that makes a move asks the machine first, then writes
 the new state itself. It imports only a YAML parser.
 

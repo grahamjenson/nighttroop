@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
 	"github.com/stretchr/testify/require"
-	"sugarql.t1d.nz"
 )
 
 var noon = time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)

@@ -121,7 +121,7 @@ import (
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/settings"
 	"nighttroop.t1d.nz/utils/siteseries"
-	"sugarql.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
 	"nighttroop.t1d.nz/utils/testutils"
 )
 

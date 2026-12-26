@@ -9,11 +9,11 @@ import (
 	"log/slog"
 	"sync"
 
+	"github.com/grahamjenson/nighttroop/modules/workflow"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	nterrors "nighttroop.t1d.nz/utils/errors"
 	"nighttroop.t1d.nz/utils/security"
-	"workflow.t1d.nz"
 )
 
 // The workflows of each site (modules/workflow) in the workflow DB. A workflow's row is its state and its context, so

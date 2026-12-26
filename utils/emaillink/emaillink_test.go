@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grahamjenson/nighttroop/modules/workflow"
 	"nighttroop.t1d.nz/utils/emaillink"
-	"workflow.t1d.nz"
 )
 
 const hour = int64(time.Hour / time.Millisecond)

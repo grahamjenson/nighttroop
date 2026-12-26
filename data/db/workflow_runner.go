@@ -11,8 +11,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/grahamjenson/nighttroop/modules/workflow"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
-	"workflow.t1d.nz"
 )
 
 // The runner of the workflows (modules/workflow): it steps each workflow that is due, sends each effect that is due by

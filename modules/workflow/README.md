@@ -1,6 +1,6 @@
 # Workflows
 
-`workflow.t1d.nz` is workflows written in YAML, as Temporal and AWS Step Functions run workflows. A YAML file writes
+`github.com/grahamjenson/nighttroop/modules/workflow` is workflows written in YAML, as Temporal and AWS Step Functions run workflows. A YAML file writes
 the states of a workflow and the moves between them. Go functions do the work of each task state.
 
 | The module does | The program that uses it does |

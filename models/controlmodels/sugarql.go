@@ -3,7 +3,7 @@ package controlmodels
 import (
 	"time"
 
-	"sugarql.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
 )
 
 // SugarQLPage is a rule asked of a site's data, with how each part of it was answered: the page a control admin asks

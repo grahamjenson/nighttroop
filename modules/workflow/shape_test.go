@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"workflow.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/workflow"
 )
 
 type bulb struct {

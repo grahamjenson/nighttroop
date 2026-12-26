@@ -3,7 +3,6 @@ module nighttroop.t1d.nz
 go 1.27.0
 
 require (
-	flow.t1d.nz v0.0.0
 	github.com/Oudwins/tailwind-merge-go v0.2.3
 	github.com/a-h/templ v0.3.1100
 	github.com/aws/aws-sdk-go-v2 v1.47.5
@@ -17,6 +16,12 @@ require (
 	github.com/go-echarts/go-echarts/v2 v2.7.3
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/golang-migrate/migrate/v4 v4.20.1
+	github.com/grahamjenson/nighttroop/modules/flow v0.1.0
+	github.com/grahamjenson/nighttroop/modules/levels v0.1.0
+	github.com/grahamjenson/nighttroop/modules/socketio v0.1.0
+	github.com/grahamjenson/nighttroop/modules/statemachine v0.1.0
+	github.com/grahamjenson/nighttroop/modules/sugarql v0.1.0
+	github.com/grahamjenson/nighttroop/modules/workflow v0.1.0
 	github.com/hashicorp/golang-lru/v2 v2.0.7
 	github.com/johannesboyne/gofakes3 v1.2.0
 	github.com/mxschmitt/playwright-go v0.6201.1
@@ -41,12 +46,7 @@ require (
 	golang.org/x/time v0.16.0
 	google.golang.org/protobuf v1.36.11 // indirect
 	gopkg.in/yaml.v3 v3.0.1
-	levels.t1d.nz v0.0.0
 	modernc.org/sqlite v1.61.0
-	socketio.t1d.nz v0.0.0
-	statemachine.t1d.nz v0.0.0
-	sugarql.t1d.nz v0.0.0
-	workflow.t1d.nz v0.0.0
 )
 
 require (
@@ -145,14 +145,14 @@ tool (
 	golang.org/x/tools/cmd/goimports
 )
 
-replace statemachine.t1d.nz => ./modules/statemachine
+replace github.com/grahamjenson/nighttroop/modules/statemachine => ./modules/statemachine
 
-replace workflow.t1d.nz => ./modules/workflow
+replace github.com/grahamjenson/nighttroop/modules/workflow => ./modules/workflow
 
-replace flow.t1d.nz => ./modules/flow
+replace github.com/grahamjenson/nighttroop/modules/flow => ./modules/flow
 
-replace socketio.t1d.nz => ./modules/socketio
+replace github.com/grahamjenson/nighttroop/modules/socketio => ./modules/socketio
 
-replace sugarql.t1d.nz => ./modules/sugarql
+replace github.com/grahamjenson/nighttroop/modules/sugarql => ./modules/sugarql
 
-replace levels.t1d.nz => ./modules/levels
+replace github.com/grahamjenson/nighttroop/modules/levels => ./modules/levels

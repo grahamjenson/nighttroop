@@ -6,7 +6,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"flow.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/flow"
 	"github.com/stretchr/testify/require"
 )
 

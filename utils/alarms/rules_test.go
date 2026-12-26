@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
 	"github.com/stretchr/testify/require"
-	"sugarql.t1d.nz"
 )
 
 // every is each kind of alarm, with settings

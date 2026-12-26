@@ -1,7 +1,7 @@
 package socket_test
 
 import (
-	"flow.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/flow"
 	"nighttroop.t1d.nz/utils/aslog"
 )
 

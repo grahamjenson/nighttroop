@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"sugarql.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/sugarql"
 )
 
 // The rig runs timelines. A timeline is a config and steps, one a line, each followed by a check, as a new reading or

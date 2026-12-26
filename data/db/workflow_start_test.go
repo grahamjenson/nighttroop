@@ -7,13 +7,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/grahamjenson/nighttroop/modules/workflow"
+	"github.com/grahamjenson/nighttroop/modules/workflow/examples"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/alarms/alarming"
 	"nighttroop.t1d.nz/utils/testutils"
-	"workflow.t1d.nz"
-	"workflow.t1d.nz/examples"
 )
 
 // A workflow with no site is a workflow of the server, as a control admin's link: a thing of the server has one

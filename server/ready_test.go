@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grahamjenson/nighttroop/modules/workflow/examples"
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/server/publicapi"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/testutils"
-	"workflow.t1d.nz/examples"
 )
 
 // /ready has the status ok only when the server serves its data: its control DB answers, it is set up, every site is

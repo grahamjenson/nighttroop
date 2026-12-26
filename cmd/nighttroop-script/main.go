@@ -23,8 +23,8 @@ import (
 	"time"
 
 	"github.com/mxschmitt/playwright-go"
-	"socketio.t1d.nz"
-	"flow.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/socketio"
+	"github.com/grahamjenson/nighttroop/modules/flow"
 )
 
 // settings is how scripts are run, from the command line

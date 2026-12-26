@@ -3,7 +3,7 @@ package syncing
 import (
 	_ "embed"
 
-	"statemachine.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/statemachine"
 )
 
 //go:embed connector_states.yaml

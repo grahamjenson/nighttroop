@@ -25,7 +25,7 @@ import (
 	"nighttroop.t1d.nz/data/events"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
-	"socketio.t1d.nz"
+	"github.com/grahamjenson/nighttroop/modules/socketio"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/push"
 	"nighttroop.t1d.nz/utils/security"
