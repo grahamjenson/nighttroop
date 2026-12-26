@@ -16,10 +16,10 @@ func LastDeviceStatusFromPWD(q *sitedb.Queries, ctx context.Context) *sitedb.Dev
 	return ret
 }
 
-// LastBatteryStatus is the newest device status with the uploader's battery in the last 30 minutes, from any
+// LastBatteryStatus is the uploader's battery of the newest device status with one in the last 30 minutes, from any
 // device, nil when there is none
-func LastBatteryStatus(q *sitedb.Queries, ctx context.Context) *sitedb.DeviceReport {
-	ret, err := q.GetLatestDeviceReportWithBattery(ctx)
+func LastBatteryStatus(q *sitedb.Queries, ctx context.Context) *float64 {
+	ret, err := q.LatestDeviceBatteryPercent(ctx)
 	if err != nil {
 		return nil
 	}

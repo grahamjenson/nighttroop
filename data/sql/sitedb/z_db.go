@@ -321,9 +321,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getInsulinDoseStmt, err = db.PrepareContext(ctx, getInsulinDose); err != nil {
 		return nil, fmt.Errorf("error preparing query GetInsulinDose: %w", err)
 	}
-	if q.getLatestDeviceReportWithBatteryStmt, err = db.PrepareContext(ctx, getLatestDeviceReportWithBattery); err != nil {
-		return nil, fmt.Errorf("error preparing query GetLatestDeviceReportWithBattery: %w", err)
-	}
 	if q.getLatestDeviceReportWithPWDInformationStmt, err = db.PrepareContext(ctx, getLatestDeviceReportWithPWDInformation); err != nil {
 		return nil, fmt.Errorf("error preparing query GetLatestDeviceReportWithPWDInformation: %w", err)
 	}
@@ -428,6 +425,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.lastWrittenOfDayStmt, err = db.PrepareContext(ctx, lastWrittenOfDay); err != nil {
 		return nil, fmt.Errorf("error preparing query LastWrittenOfDay: %w", err)
+	}
+	if q.latestDeviceBatteryPercentStmt, err = db.PrepareContext(ctx, latestDeviceBatteryPercent); err != nil {
+		return nil, fmt.Errorf("error preparing query LatestDeviceBatteryPercent: %w", err)
 	}
 	if q.markColdDaysStaleStmt, err = db.PrepareContext(ctx, markColdDaysStale); err != nil {
 		return nil, fmt.Errorf("error preparing query MarkColdDaysStale: %w", err)
@@ -1130,11 +1130,6 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing getInsulinDoseStmt: %w", cerr)
 		}
 	}
-	if q.getLatestDeviceReportWithBatteryStmt != nil {
-		if cerr := q.getLatestDeviceReportWithBatteryStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing getLatestDeviceReportWithBatteryStmt: %w", cerr)
-		}
-	}
 	if q.getLatestDeviceReportWithPWDInformationStmt != nil {
 		if cerr := q.getLatestDeviceReportWithPWDInformationStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getLatestDeviceReportWithPWDInformationStmt: %w", cerr)
@@ -1308,6 +1303,11 @@ func (q *Queries) Close() error {
 	if q.lastWrittenOfDayStmt != nil {
 		if cerr := q.lastWrittenOfDayStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing lastWrittenOfDayStmt: %w", cerr)
+		}
+	}
+	if q.latestDeviceBatteryPercentStmt != nil {
+		if cerr := q.latestDeviceBatteryPercentStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing latestDeviceBatteryPercentStmt: %w", cerr)
 		}
 	}
 	if q.markColdDaysStaleStmt != nil {
@@ -1783,7 +1783,6 @@ type Queries struct {
 	getGlucoseReadingStmt                       *sql.Stmt
 	getGlucoseReadingsByIDsStmt                 *sql.Stmt
 	getInsulinDoseStmt                          *sql.Stmt
-	getLatestDeviceReportWithBatteryStmt        *sql.Stmt
 	getLatestDeviceReportWithPWDInformationStmt *sql.Stmt
 	getLoopSettingsStmt                         *sql.Stmt
 	getMostRecentProfileStoreStmt               *sql.Stmt
@@ -1819,6 +1818,7 @@ type Queries struct {
 	insulinDosesExtendedIntoStmt                *sql.Stmt
 	lastModifiedCollectionsStmt                 *sql.Stmt
 	lastWrittenOfDayStmt                        *sql.Stmt
+	latestDeviceBatteryPercentStmt              *sql.Stmt
 	markColdDaysStaleStmt                       *sql.Stmt
 	newestEventGroupOfEachTypeStmt              *sql.Stmt
 	notificationEventTotalsStmt                 *sql.Stmt
@@ -1991,7 +1991,6 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getGlucoseReadingStmt:                       q.getGlucoseReadingStmt,
 		getGlucoseReadingsByIDsStmt:                 q.getGlucoseReadingsByIDsStmt,
 		getInsulinDoseStmt:                          q.getInsulinDoseStmt,
-		getLatestDeviceReportWithBatteryStmt:        q.getLatestDeviceReportWithBatteryStmt,
 		getLatestDeviceReportWithPWDInformationStmt: q.getLatestDeviceReportWithPWDInformationStmt,
 		getLoopSettingsStmt:                         q.getLoopSettingsStmt,
 		getMostRecentProfileStoreStmt:               q.getMostRecentProfileStoreStmt,
@@ -2027,6 +2026,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		insulinDosesExtendedIntoStmt:                q.insulinDosesExtendedIntoStmt,
 		lastModifiedCollectionsStmt:                 q.lastModifiedCollectionsStmt,
 		lastWrittenOfDayStmt:                        q.lastWrittenOfDayStmt,
+		latestDeviceBatteryPercentStmt:              q.latestDeviceBatteryPercentStmt,
 		markColdDaysStaleStmt:                       q.markColdDaysStaleStmt,
 		newestEventGroupOfEachTypeStmt:              q.newestEventGroupOfEachTypeStmt,
 		notificationEventTotalsStmt:                 q.notificationEventTotalsStmt,
