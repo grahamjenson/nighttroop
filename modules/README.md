@@ -34,18 +34,19 @@ go get github.com/grahamjenson/nighttroop/modules/statemachine@latest
 import "github.com/grahamjenson/nighttroop/modules/statemachine"
 ```
 
-- A version of a module is a Git tag with the folder of the module before the version: `modules/statemachine/v0.1.0`.
-  Go finds only tags of this form for a module in a folder.
-- Without a tag, `@latest` gives the newest commit of the default branch.
-- `workflow` requires `statemachine` at a version, so `statemachine` must have its tag before a different project can
-  get `workflow`.
+- No tag is necessary. Without one, `@latest` gives the newest commit of the default branch, as a version of the form
+  `v0.0.0-<time>-<commit>`.
+- `workflow` requires `statemachine` at such a version: a commit of `main`. So a different project can get `workflow`
+  with no tag.
 
 ## Versions
 
-- To release a module, tag a commit of `main`: `git tag modules/<name>/v0.<minor>.<patch>`, then push the tag.
-- Change the minor number for a change that breaks the API, while the major number is 0.
-- When `statemachine` gets a new tag that `workflow` needs, change the version in `modules/workflow/go.mod`, then
-  tag `workflow`.
-- The server does not use the tags. Its `go.mod` has a `replace` line for each module, so it always builds the code
-  of the folder. The `go.mod` of `workflow` has one for `statemachine` in the same way. Go does not use a `replace`
-  line of a module that a different project imports.
+- The server does not use versions. Its `go.mod` has a `replace` line for each module, so it always builds the code
+  of the folder. The `go.mod` of `workflow` has one for `statemachine` in the same way.
+- Go does not use a `replace` line of a module that a different project imports. That project gets `statemachine` at
+  the commit that `modules/workflow/go.mod` requires.
+- When `workflow` needs a change to `statemachine`, merge the change to `statemachine` first. Then, in
+  `modules/workflow`, run `go get github.com/grahamjenson/nighttroop/modules/statemachine@main` and merge the new
+  `go.mod`.
+- A tag is optional. To give a module a version with a name, tag a commit of `main` with the folder of the module
+  before the version: `modules/statemachine/v0.1.0`.
