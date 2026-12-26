@@ -18,6 +18,9 @@ import (
 // FlushFrom writes buffer's held logs, for a test to write its own buffer's rather than the server's shared one
 func (l *LogsDB) FlushFrom(buffer *aslog.Buffer) { l.flush(buffer) }
 
+// LockEmailLinkTakes holds an owner's lock of TakeEmailLink, and is the unlock
+func LockEmailLinkTakes(of WorkflowOf) (unlock func()) { return emailLinkTakes.lock(of.key()) }
+
 // OpenSite puts site's DB with the server's open ones, for a test to stand in a DB on disk for one in memory
 func (db *ControlDB) OpenSite(site *SiteDB) { db.sites.add(site) }
 
