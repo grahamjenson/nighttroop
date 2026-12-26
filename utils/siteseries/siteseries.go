@@ -1,4 +1,4 @@
-// Package siteseries is a site's data as the one series its rules are asked of (utils/sugarql): how each metric is
+// Package siteseries is a site's data as the one series its rules are asked of (modules/sugarql): how each metric is
 // read from the site's database. A metric is read the first time a rule asks of it, and never if none does, so a
 // check reads only what its rules need.
 package siteseries
@@ -12,7 +12,7 @@ import (
 	"nighttroop.t1d.nz/models/nightscoutmodels"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/glucose"
-	"nighttroop.t1d.nz/utils/sugarql"
+	"sugarql.t1d.nz"
 )
 
 const (

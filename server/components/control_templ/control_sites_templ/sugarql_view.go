@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"nighttroop.t1d.nz/models/controlmodels"
-	"nighttroop.t1d.nz/utils/sugarql"
+	"sugarql.t1d.nz"
 )
 
 // This file lays out the SugarQL page's timeline: where each time is across it, and the rows it has, one for each

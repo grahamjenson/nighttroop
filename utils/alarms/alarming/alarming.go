@@ -16,7 +16,7 @@ import (
 
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/settings"
-	"nighttroop.t1d.nz/utils/sugarql"
+	"sugarql.t1d.nz"
 	"workflow.t1d.nz"
 )
 

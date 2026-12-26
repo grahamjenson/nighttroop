@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"nighttroop.t1d.nz/socketio/engineio"
+	"socketio.t1d.nz/engineio"
 )
 
 var versions = map[string]int{"socket.io v5": engineio.V4, "socket.io v2": engineio.V3}

@@ -35,7 +35,7 @@ import (
 	"nighttroop.t1d.nz/data/sql/sqltiming"
 	"nighttroop.t1d.nz/server"
 	"nighttroop.t1d.nz/server/components/errortoast"
-	"nighttroop.t1d.nz/socketio/engineio"
+	"socketio.t1d.nz/engineio"
 	"nighttroop.t1d.nz/utils"
 	"nighttroop.t1d.nz/utils/apiutils"
 	"nighttroop.t1d.nz/utils/aslog"

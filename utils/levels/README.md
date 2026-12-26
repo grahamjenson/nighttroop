@@ -1,6 +1,7 @@
 # Levels
 
-`utils/levels` is each set of levels of the server, written in one YAML file, [levels.yml](levels.yml). A set of
+`utils/levels` is each set of levels of the server, written in one YAML file, [levels.yml](levels.yml). The library that
+reads a set is its own Go module, [modules/levels](../../modules/levels/README.md). A set of
 levels is a number that the server measures, and what the server does as the number rises: the size of a site's DB
 against its limit, or a site's abuse score. It runs nothing, and it writes nothing.
 
@@ -25,5 +26,5 @@ Use it to ask:
 - `With(trait)`: the levels that have the trait.
 - `Start(level)`: the number at which the level starts.
 
-Use a state machine ([modules/statemachine](../statemachine/README.md)) for a thing that moves between states by
+Use a state machine ([modules/statemachine](../../modules/statemachine/README.md)) for a thing that moves between states by
 rules. Use levels for a thing whose state is only how large a number is.
