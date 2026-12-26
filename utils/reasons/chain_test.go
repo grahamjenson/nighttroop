@@ -1,21 +1,14 @@
-package sugarql
+package reasons
 
 import (
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"sugarql.t1d.nz"
 )
 
-func rule(t *testing.T, rules Rules, name string) Query {
-	for _, r := range rules {
-		if r.Name == name {
-			return r.Query
-		}
-	}
-	t.Fatalf("no rule %s", name)
-	return nil
-}
+var noon = time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
 
 // Each chain rule is true at an intervention that another, against what the rule names last, was 6 hours or less
 // before, and at no other time
@@ -37,12 +30,12 @@ func TestChainRules(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := New(noon.Add(-time.Hour), noon.Add(16*time.Hour), time.UTC)
+			s := sugarql.New(noon.Add(-time.Hour), noon.Add(16*time.Hour), time.UTC)
 			for _, minute := range tt.high {
-				s.Add(Intervention, noon.Add(minutes(minute)), 1, "against", "high")
+				s.Add(sugarql.Intervention, noon.Add(time.Duration(minute)*time.Minute), 1, "against", "high")
 			}
 			for _, minute := range tt.low {
-				s.Add(Intervention, noon.Add(minutes(minute)), 1, "against", "low")
+				s.Add(sugarql.Intervention, noon.Add(time.Duration(minute)*time.Minute), 1, "against", "low")
 			}
 			got := map[string][]int{}
 			for _, rule := range ChainRules {
@@ -56,9 +49,21 @@ func TestChainRules(t *testing.T) {
 		})
 	}
 	// Two against the same in one millisecond are one event of 2: each is after the other
-	s := New(noon.Add(-time.Hour), noon.Add(time.Hour), time.UTC)
-	s.Add(Intervention, noon, 1, "against", "low")
-	s.Add(Intervention, noon, 1, "against", "low")
-	require.True(t, isAt(t, s, rule(t, ChainRules, "low_after_low"), noon, nil))
-	require.False(t, isAt(t, s, rule(t, ChainRules, "high_after_high"), noon, nil))
+	s := sugarql.New(noon.Add(-time.Hour), noon.Add(time.Hour), time.UTC)
+	s.Add(sugarql.Intervention, noon, 1, "against", "low")
+	s.Add(sugarql.Intervention, noon, 1, "against", "low")
+	for _, rule := range ChainRules {
+		is, err := s.At(rule.Query, noon, nil)
+		require.NoError(t, err)
+		require.Equal(t, rule.Name == "low_after_low", is, rule.Name)
+	}
+}
+
+// The text of each chain rule parses to the rule
+func TestChainRulesParse(t *testing.T) {
+	for _, rule := range ChainRules {
+		again, err := sugarql.Parse(rule.Query.String())
+		require.NoError(t, err, rule.Query.String())
+		require.Equal(t, rule.Query, again, rule.Query.String())
+	}
 }

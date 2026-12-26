@@ -13,60 +13,10 @@ The alarm, alarm push and SugarQL value tests are `.sugar` scripts in `tests/sug
 (`tests/dsl/sugartest`). `TestSugarScripts` runs each file on its own new site. The package comment of sugartest lists
 its steps.
 
-The flow package imports nothing from nighttroop. A `flow.Runner` gets its HTTP client, a Socket.IO client for `CONNECT`
-(`NewSocket`; here nighttroop's `socketio.NewClient`) and a page for browser steps.
-
-## Writing one
-
-- A line `HTTP` or `BROWSE` switches the lines after it. A `.bdd` file starts with browser steps, others with HTTP.
-- A `.steps` file continues as the file that `INCLUDE`s it was. A switch in it lasts until it ends.
-
-### HTTP steps
-
-`NAME`, then one of:
-
-- a request (`GET <url>`, `POST <url>`…, with `H` headers and a `B` JSON body);
-- `CONNECT <url>` (with `NS` and a `B` auth), `EMIT <event>` (with `B` or `ARGS`, and `ACK`), or `DISCONNECT`;
-- `STREAM <url>`: a page's live updates (`…/events`), with its `H` headers;
-- `WAIT <event>` or `COLLECT <event>`: an event from the socket or a stream (example: `created`);
-- `RUN_BACKGROUND_JOBS`.
-
-### Browser steps
-
-`GOTO`, `CLICK`, `INPUT`, `TYPE` and the others.
-
-### Asserts and `SET`
-
-After a step, an assert checks its result and `SET` keeps it. In the browser:
-
-- `SAVE_TEXT <locator> <key>` keeps an element's text as `{{ .key }}`.
-- `SAVE_VALUE <locator> <key>` keeps an input's value, even hidden (example: the TOTP secret behind a new site's
-  QR code, `#public--site-info--totp-secret`).
-
-### Expected values
-
-For `ASSERT_EQUALS <expected> <actual>` and `ASSERT_CONTAINS <expected> <actual>`, after an HTTP step:
-
-| `<expected>` | Meaning |
-| --- | --- |
-| A quoted text, a number, `true`, `false` or `null` | That value |
-| A quoted path, as `<actual>` is | `"@result.id"` (the step's result), `"#Location.0"` (its headers) or `".name.id"` (an earlier step's result, or a `SET` value) |
-| A text in backquotes | Never a path: `` `#ffffff` `` is the text `#ffffff` |
-
-If the path has no value, or the value is null, the assert fails. To expect no value, write `null`.
-
-### Values from `{{ }}`
-
-| Value | Meaning |
-| --- | --- |
-| `{{ .name.field }}` or `{{ dig "name.0.field" }}` | From an earlier step. If the step has no such value, or the value is null, the step fails. |
-| `{{ site_url "abcdefgh" }}` | A site's address |
-| `{{ server_url }}` | The server's address |
-| `{{ env "PASSWORD" }}` | An environment variable |
-| `{{ totp .create_site.totp_secret }}` | The code an authenticator app shows when the step runs |
+The parser and the runner are a Go module of their own, `modules/flow`. The steps, the asserts and the values of the
+script language are in its README: [modules/flow/README.md](../modules/flow/README.md).
 
 - A dev or test server takes its dev TOTP secret's code and `123123`, so a script runs on it as on staging.
-- A code signs an identity in one time. A second sign in within 30 seconds waits for the next code.
 
 ## Running one against staging
 

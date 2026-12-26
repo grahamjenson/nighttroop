@@ -2,8 +2,8 @@ package sugarql
 
 import "time"
 
-// This file is the catalog: the metrics rules ask of. Each alarm has its own rule (utils/alarms), and the reasons
-// suggested for a record have theirs (utils/reasons).
+// This file is the catalog: the metrics of a person with diabetes that rules ask of. A program with other metrics
+// gives a Series a Schema of its own.
 
 // The metrics of the catalog. A State has a value at every time, which stands until the next, for at most its hold:
 // a rule compares it at any minute. An Event is in the minute it happened and no other: a rule asks whether one was
@@ -38,13 +38,3 @@ var Catalog = Schema{
 	Carbs: {Kind: Event, Type: "grams"}, Insulin: {Kind: Event, Type: "units"}, TempBasal: {Kind: Event, Type: "rate"},
 	SiteChange: {Kind: Event, Type: "number"}, Intervention: {Kind: Event, Type: "number"},
 }
-
-// ChainRules are what the Interventions report asks at an intervention: whether another, against what the rule
-// names last, was 6 hours or less before it, as carbs against a low after a dose against a high. Two against the same
-// are a sum of 2, as the intervention is itself in its 6 hours.
-var ChainRules = MustRules(
-	"low_after_high", `intervention{against="low"} and intervention{against="high"} in last 6h`,
-	"high_after_low", `intervention{against="high"} and intervention{against="low"} in last 6h`,
-	"low_after_low", `intervention{against="low"} and sum(intervention{against="low"}[6h]) >= 2`,
-	"high_after_high", `intervention{against="high"} and sum(intervention{against="high"}[6h]) >= 2`,
-)

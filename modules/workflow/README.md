@@ -1,12 +1,31 @@
 # Workflows
 
-The `workflow` package runs state machines, as Temporal and AWS Step Functions run workflows. A YAML file writes
-the states and the moves between them. Go functions do the work of each task state.
+`workflow.t1d.nz` is workflows written in YAML, as Temporal and AWS Step Functions run workflows. A YAML file writes
+the states of a workflow and the moves between them. Go functions do the work of each task state.
 
-[docs/workflows.md](../../docs/workflows.md) shows the state diagram of each workflow of the server, with a link to
-the Go that runs each change of its state. [examples/z_diagrams.md](examples/z_diagrams.md) shows the examples.
-`go generate` writes both (`gen/docs`). It also keeps the shape of each version of the server's workflows in
-[docs/workflow_versions.json](../../docs/workflow_versions.json) (see [Versions](#versions)).
+| The module does | The program that uses it does |
+| --- | --- |
+| Reads and checks the YAML (`Load`) | Keeps the snapshot and the record of each step, in a database |
+| Moves a workflow by one input (`Start`, `Step`) | Calls `Step` when an event comes, or when the time of a wait passes |
+| Records each move and each effect to send (`Record`) | Sends each effect, at least one time |
+| Replays kept records to find a change that breaks them (`Replay`) | Starts the workflows of a schedule or of an event (`triggers`) |
+| Draws a workflow (`Mermaid`) and says a record in words (`Explain`) | |
+
+- A step reads no clock and does no I/O, so the same input always gives the same step.
+- It imports a YAML parser, a cron parser for schedules (`robfig/cron`), and
+  [statemachine](../statemachine/README.md).
+- The module does not have a runner. [In Nighttroop](#in-nighttroop) says how the server keeps and runs workflows: a
+  design that a different program can copy.
+
+```go
+machine, err := workflow.Load(yml, workflow.Funcs[Email]{Tasks: tasks})
+
+snapshot, record, err := machine.Start(Email{}, now)  // keep both; send record.Effects
+snapshot, record, err = machine.Step(snapshot, workflow.Input{At: now, Event: "verified"})
+```
+
+[example_test.go](example_test.go) is this example, as a test. [examples/z_diagrams.md](examples/z_diagrams.md) draws
+the examples below.
 
 ## Examples
 
@@ -169,6 +188,9 @@ Replay that record with the machine of its version.
 
 ## Versions
 
+This section is for a program that keeps open workflows while its code changes. The runner and `go generate` that
+it names are those of the server ([In Nighttroop](#in-nighttroop)).
+
 The row of each workflow keeps the kind and the version of its machine. The runner steps the workflow by the machine
 of that kind and version. Thus, if you change the YAML or the Go of a version, the open workflows of that version
 use the change at their next step.
@@ -198,7 +220,16 @@ thing that the file has for the same version, `go generate` fails. Thus CI fails
 
 The file keeps the things that you add and then remove before a merge. Remove them from the file too.
 
-## The workflow DB
+## In Nighttroop
+
+The sections from here say how the server keeps and runs workflows. They are not part of the module.
+
+- [docs/workflows.md](../../docs/workflows.md) shows the state diagram of each workflow of the server, with a link
+  to the Go that runs each change of its state. `go generate` writes it (`utils/docsgen/workflows`).
+- `go generate` also keeps the shape of each version of the workflows of the server in
+  [docs/workflow_versions.json](../../docs/workflow_versions.json) (see [Versions](#versions)).
+
+### The workflow DB
 
 `data/db/workflows.go` keeps workflows in the workflow DB (`data/sql/workflowdb`).
 
@@ -231,7 +262,7 @@ The file keeps the things that you add and then remove before a merge. Remove th
 - The DB deletes a workflow that ended, with its records, 90 days later.
 - The DB deletes a record, and an effect, 90 days after it occurred, also if its workflow is open.
 
-### The records that a workflow keeps
+#### The records that a workflow keeps
 
 - A step that moves the workflow writes one record. A step that does not move it writes no record.
 - A workflow keeps its 10,000 newest records (`controldb.DefaultMaxWorkflowRecords`), or the number that a control
@@ -252,7 +283,7 @@ The file keeps the things that you add and then remove before a merge. Remove th
 - If a page must show more of a workflow than the newest records that it keeps, keep that in the context.
 - `DueWorkflowEffects` gives the effects to send. It does not give an effect after its `expires_at`.
 
-## The runner
+### The runner
 
 `data/db/workflow_runner.go` runs the workflows. The server has one runner, `ControlDB.WorkflowRunner`. The
 `RunWorkflows` job runs it each 5 seconds.
@@ -296,7 +327,7 @@ The file keeps the things that you add and then remove before a merge. Remove th
 - `SetSendTimeout`, `SetSendLimit` and `OnMoved` change a kind that `Add` added. For a kind that `Add` refused, they
   do nothing: the kind stays not added, and the runner does not run its workflows.
 
-### What is late
+#### What is late
 
 When a run ends, the runner counts what is late (`data/db/workflow_health.go`). `WorkflowRunner.Health` gives the
 counts of the last run, and `GET /ready` shows them.
@@ -316,7 +347,7 @@ counts of the last run, and `GET /ready` shows them.
   reads the 1000 newest effects that are parked.
 - When the first workflow or effect becomes late, the runner logs the error `Workflows are stuck` one time.
 
-### How the runner sends effects
+#### How the runner sends effects
 
 - `Run` sends the effects of 32 workflows at the same time (`MaxSending`). It sends the effects of one workflow one
   at a time, in their order. Thus a sender that does not answer does not delay the effects of another workflow.
@@ -338,7 +369,7 @@ counts of the last run, and `GET /ready` shows them.
 - If a workflow is deleted during the send of its effects, as with its site, the runner sends no more of them. This
   is not an error of `Run`.
 
-### An effect that fails
+#### An effect that fails
 
 | The sender returns | The runner |
 | --- | --- |
