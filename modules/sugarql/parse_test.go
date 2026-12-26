@@ -86,13 +86,6 @@ func TestARuleIsAStringOrStructs(t *testing.T) {
 			require.Equal(t, tt.want, again, got.String())
 		})
 	}
-	for _, rule := range ChainRules {
-		t.Run("catalog/"+rule.Name, func(t *testing.T) {
-			again, err := Parse(rule.Query.String())
-			require.NoError(t, err, rule.Query.String())
-			require.Equal(t, rule.Query, again, rule.Query.String())
-		})
-	}
 }
 
 // A string that is not a rule is refused, with what is wrong with it and the character it is at, from 0

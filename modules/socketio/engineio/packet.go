@@ -1,5 +1,5 @@
-// Package engineio is the Engine.IO protocol under Socket.IO, over HTTP long-polling only.
-// It speaks v4 (EIO=4, Socket.IO v3+ clients) and v3 (EIO=3, Socket.IO v2 clients like xDrip+ and AAPS).
+// Package engineio is the Engine.IO protocol under Socket.IO, over HTTP long-polling and websockets.
+// It speaks v4 (EIO=4, Socket.IO v3+ clients) and v3 (EIO=3, Socket.IO v2 clients).
 // https://github.com/socketio/engine.io-protocol
 package engineio
 

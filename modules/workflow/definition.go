@@ -54,8 +54,8 @@ type Triggers struct {
 	// When are the event triggers that start a workflow only when their Go function says so of the event's payload
 	// (Funcs.StartWhen), each with the words of its line in a diagram, as "A check finds an alarm whose rule is true"
 	When map[string]string `yaml:"when"`
-	// Request is that a request starts a workflow, with its context: a person asks for it, and Go starts it
-	// (StartWorkflow in data/db), as a backfill
+	// Request is that a request starts a workflow, with its context: a person asks for it, and the program
+	// that keeps the workflows starts it, as a backfill
 	Request *RequestDef `yaml:"request"`
 }
 
@@ -127,7 +127,8 @@ func (d *Definition) checkTriggers() error {
 }
 
 // EffectDef is an effect as the YAML declares it: what it does, how many times it is tried, and the events that tell
-// the workflow how it went. A step only records an effect; the runner (data/db) sends it after the step is kept.
+// the workflow how it went. A step only records an effect; the program that keeps the
+// workflows sends it after it keeps the step.
 type EffectDef struct {
 	Description string `yaml:"description"`
 	// Tries is how many times it is tried before it fails, 0 for DefaultTries
@@ -172,7 +173,8 @@ type State struct {
 	Then    string            `yaml:"then"`
 	End     bool              `yaml:"end"`
 	// Continue is an end state after which a new workflow of the same thing goes on, with the context, by the newest
-	// version of the workflow, as a workflow that waits for ever is renewed: Temporal's continue-as-new (data/db)
+	// version of the workflow, as a workflow that waits for ever is renewed: Temporal's continue-as-new. The program that keeps the
+	// workflows starts the new one
 	Continue bool `yaml:"continue"`
 	// Forget is a state that continues, after which the workflows of the thing that continued before are deleted, with
 	// their records, as no page reads them

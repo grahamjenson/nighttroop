@@ -414,7 +414,7 @@ func countAlarms(ctx context.Context, siteContext *httputils.SiteContext, report
 // intervention event of what it was against.
 func follow(interventions []*sitemodels.ReviewItem, start, end time.Time, location *time.Location) error {
 	rules, reach := map[string]sugarql.Query{}, time.Duration(0)
-	for _, rule := range sugarql.ChainRules {
+	for _, rule := range reasons.ChainRules {
 		back, _, err := sugarql.Reach(rule.Query, nil)
 		if err != nil {
 			return err

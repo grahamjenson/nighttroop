@@ -10,7 +10,8 @@ import (
 	"socketio.t1d.nz/engineio"
 )
 
-// Client is a Socket.IO client over long-polling or a websocket, used to test the server
+// Client is a Socket.IO client over long-polling or a websocket. It is enough to test a server and to follow one,
+// but it does not connect again by itself when its connection closes.
 type Client struct {
 	engine *engineio.Client
 

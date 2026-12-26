@@ -1,6 +1,7 @@
 package workflow
 
-// docs/workflows.md draws each workflow, with links to the Go that runs each move
+// This file is what a program that draws a workflow asks of its definition: the order of its states, the ways out
+// of each, and what a record says in words
 
 import (
 	"cmp"

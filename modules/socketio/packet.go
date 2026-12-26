@@ -1,5 +1,4 @@
-// Package socketio is a Socket.IO server and client, built on Engine.IO long-polling, so
-// Nightscout clients (the web app, xDrip+, AAPS) can get live updates from NightTroop.
+// Package socketio is a Socket.IO server and client in Go, built on Engine.IO long-polling and websockets.
 // It speaks Socket.IO v5 (EIO=4) and v4 (EIO=3, Socket.IO v2 clients). Binary packets are not supported.
 // https://github.com/socketio/socket.io/blob/main/docs/socket.io-protocol/v5-current.md
 package socketio
