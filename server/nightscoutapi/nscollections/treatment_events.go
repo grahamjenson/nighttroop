@@ -252,8 +252,10 @@ var (
 		of: func(b *sitedb.EventGroupsBundle) (**string, **sitedb.TempBasal) {
 			return &b.EventGroup.TempBasalID, &b.TempBasal
 		},
+		// A Temp Basal with none of them, as the careportal's Temp Basal End, is a cancel, as Nightscout reads it
 		has: func(source nightscoutmodels.Treatment) bool {
-			return isAssigned(source.Absolute, source.Rate, source.TempBasalPercent, source.Duration)
+			return isAssigned(source.Absolute, source.Rate, source.TempBasalPercent, source.Duration) ||
+				source.EventType != nil && *source.EventType == nightscoutmodels.TempBasal
 		},
 		partial: nightscoutmodels.PartialTreatmentToTempBasal,
 		// AAPS sends its rate as rate, and Loop as absolute too, or AAPS on a percent pump its percent, see

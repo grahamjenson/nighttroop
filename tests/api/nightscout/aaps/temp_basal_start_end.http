@@ -1,0 +1,26 @@
+INCLUDE steps/new_ns_site.steps
+
+// Nightscout's careportal starts a temp basal with the eventType "Temp Basal Start" and ends it with a "Temp Basal
+// End" with no rate and no duration. Nightscout reads each as a temp basal, so each is kept as a "Temp Basal": the
+// end as a cancel, a rate of 0 for 0 minutes, not refused.
+NAME start_temp_basal
+POST http://{{ site }}/api/v1/treatments?token={{ token }}
+B {"created_at": "{{ time 30 }}", "eventType": "Temp Basal Start", "absolute": 0.5, "duration": 60, "enteredBy": "careportal"}
+ASSERT_STATUS 200
+
+NAME end_temp_basal
+POST http://{{ site }}/api/v1/treatments?token={{ token }}
+B {"created_at": "{{ time 10 }}", "eventType": "Temp Basal End", "enteredBy": "careportal"}
+ASSERT_STATUS 200
+
+NAME get_temp_basals
+GET http://{{ site }}/api/v1/treatments.json?find[eventType]=Temp%20Basal&token={{ token }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 2 "@"
+ASSERT_EQUALS "Temp Basal" "@0.eventType"
+ASSERT_EQUALS 0 "@0.duration"
+ASSERT_EQUALS 0 "@0.absolute"
+ASSERT_EQUALS "careportal" "@0.enteredBy"
+ASSERT_EQUALS "Temp Basal" "@1.eventType"
+ASSERT_EQUALS 60 "@1.duration"
+ASSERT_EQUALS 0.5 "@1.absolute"
