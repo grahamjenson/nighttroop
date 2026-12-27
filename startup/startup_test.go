@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -189,12 +190,20 @@ func TestPageFailure(t *testing.T) {
 }
 
 // A control DB that is here and cannot be checked against its replica, as S3 gives an error, does not stop the start:
-// S3 is turned off for this run, the banner is told why, and the admin is paged
+// S3 is turned off for this run, the banner is told why, and the admin is paged. S3 refuses with 403, which Litestream
+// does not try again, so the test does not wait for its 8 tries a second apart of one that does not answer.
 func TestRestoreFromS3TurnsS3OffWhenItCannotCheck(t *testing.T) {
 	t.Setenv("AWS_CA_BUNDLE", "")
+	var asked atomic.Int32
+	s3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`<Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>`))
+	}))
+	t.Cleanup(s3.Close)
 	cfg := *testutils.GetTestServerConfig()
 	cfg.Mode, cfg.DataDir = consts.Development, t.TempDir()
-	cfg.S3URL, cfg.Status.S3Working = "http://127.0.0.1:1", true // nothing listens there
+	cfg.S3URL, cfg.Status.S3Working = s3.URL, true
 	path := controldb.GetPath(&cfg)
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
 	require.NoError(t, os.WriteFile(path, []byte("a control DB"), 0o600))
@@ -204,6 +213,7 @@ func TestRestoreFromS3TurnsS3OffWhenItCannotCheck(t *testing.T) {
 	}
 
 	require.NoError(t, restoreFromS3(t.Context(), &cfg, replica.New(&cfg, s3utils.NewS3Client(&cfg)), admin))
+	require.Positive(t, asked.Load(), "the replica in S3 was asked for")
 	require.False(t, cfg.Status.S3Working)
 	require.Equal(t, config.S3OffCheck, cfg.Status.S3Off)
 	require.Len(t, pages, 1)
