@@ -1685,7 +1685,8 @@ The reports (overview, AGP, TDD, print), the summary's yesterday, last week, las
 #### Confirmation dialogs
 
 - Each delete asks first. All confirmations (site and control) are dialogs in the site's style, not the browser's.
-- Question, Cancel, and red Delete (also for the site), red Remove (a passkey) or Continue (others).
+- Question, Cancel, and red Delete (also for the site), red Remove (a passkey), red Reset password or Reset TOTP (a
+  site identity's reset), or Continue (others).
 - Cancel, Escape, or a click outside does nothing. Details that are open under the dialog stay open.
 
 #### Paging and record counts
