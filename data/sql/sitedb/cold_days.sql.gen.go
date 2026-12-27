@@ -123,7 +123,7 @@ func (q *Queries) ClearStaleColdDays(ctx context.Context, arg ClearStaleColdDays
 }
 
 const coldDayAfter = `-- name: ColdDayAfter :one
-SELECT date FROM cold_days WHERE kind = ?1 AND date > ?2 ORDER BY date LIMIT 1
+SELECT date FROM cold_days WHERE kind = CAST(?1 AS TEXT) AND date > CAST(?2 AS TEXT) ORDER BY date LIMIT 1
 `
 
 type ColdDayAfterParams struct {
@@ -140,7 +140,7 @@ func (q *Queries) ColdDayAfter(ctx context.Context, arg ColdDayAfterParams) (str
 }
 
 const coldDayBefore = `-- name: ColdDayBefore :one
-SELECT date FROM cold_days WHERE kind = ?1 AND date < ?2 ORDER BY date DESC LIMIT 1
+SELECT date FROM cold_days WHERE kind = CAST(?1 AS TEXT) AND date < CAST(?2 AS TEXT) ORDER BY date DESC LIMIT 1
 `
 
 type ColdDayBeforeParams struct {
@@ -243,7 +243,8 @@ func (q *Queries) ColdDayTotals(ctx context.Context, arg ColdDayTotalsParams) (*
 }
 
 const coldDaysNewestFirst = `-- name: ColdDaysNewestFirst :many
-SELECT kind, date, body, created_at, updated_at FROM cold_days WHERE kind = ?1 AND date >= ?2 AND date <= ?3
+SELECT kind, date, body, created_at, updated_at FROM cold_days WHERE kind = CAST(?1 AS TEXT) AND date >= CAST(?2 AS TEXT)
+AND date <= CAST(?3 AS TEXT)
 ORDER BY date DESC LIMIT CAST(?4 AS INTEGER)
 `
 
@@ -254,7 +255,8 @@ type ColdDaysNewestFirstParams struct {
 	Limit    int64
 }
 
-// The days of one kind from From to To, as dates, the newest first, to read a time range a few days at a time
+// The days of one kind from From to To, as dates, the newest first, to read a time range a few days at a time. Each
+// value is in a CAST, so SQLite does not prepare the query again for each kind and dates (data/sql/README.md)
 func (q *Queries) ColdDaysNewestFirst(ctx context.Context, arg ColdDaysNewestFirstParams) ([]*ColdDay, error) {
 	rows, err := q.query(ctx, q.coldDaysNewestFirstStmt, coldDaysNewestFirst,
 		arg.Kind,
@@ -290,7 +292,8 @@ func (q *Queries) ColdDaysNewestFirst(ctx context.Context, arg ColdDaysNewestFir
 }
 
 const coldDaysOldestFirst = `-- name: ColdDaysOldestFirst :many
-SELECT kind, date, body, created_at, updated_at FROM cold_days WHERE kind = ?1 AND date >= ?2 AND date <= ?3
+SELECT kind, date, body, created_at, updated_at FROM cold_days WHERE kind = CAST(?1 AS TEXT) AND date >= CAST(?2 AS TEXT)
+AND date <= CAST(?3 AS TEXT)
 ORDER BY date LIMIT CAST(?4 AS INTEGER)
 `
 

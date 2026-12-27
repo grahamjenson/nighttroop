@@ -22,22 +22,25 @@ SELECT CAST(COALESCE(MAX(written.updated_at), 0) AS INTEGER) AS written_at FROM 
 SELECT * FROM cold_days WHERE kind = sqlc.arg('Kind') AND date = sqlc.arg('Date');
 
 -- name: ColdDaysNewestFirst :many
--- The days of one kind from From to To, as dates, the newest first, to read a time range a few days at a time
-SELECT * FROM cold_days WHERE kind = sqlc.arg('Kind') AND date >= sqlc.arg('FromDate') AND date <= sqlc.arg('ToDate')
+-- The days of one kind from From to To, as dates, the newest first, to read a time range a few days at a time. Each
+-- value is in a CAST, so SQLite does not prepare the query again for each kind and dates (data/sql/README.md)
+SELECT * FROM cold_days WHERE kind = CAST(sqlc.arg('Kind') AS TEXT) AND date >= CAST(sqlc.arg('FromDate') AS TEXT)
+AND date <= CAST(sqlc.arg('ToDate') AS TEXT)
 ORDER BY date DESC LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
 
 -- name: ColdDaysOldestFirst :many
 -- The same days, the oldest first, for a search the oldest first
-SELECT * FROM cold_days WHERE kind = sqlc.arg('Kind') AND date >= sqlc.arg('FromDate') AND date <= sqlc.arg('ToDate')
+SELECT * FROM cold_days WHERE kind = CAST(sqlc.arg('Kind') AS TEXT) AND date >= CAST(sqlc.arg('FromDate') AS TEXT)
+AND date <= CAST(sqlc.arg('ToDate') AS TEXT)
 ORDER BY date LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
 
 -- name: ColdDayBefore :one
 -- The newest day of a kind before a day, for an opened cold day to go to
-SELECT date FROM cold_days WHERE kind = sqlc.arg('Kind') AND date < sqlc.arg('Date') ORDER BY date DESC LIMIT 1;
+SELECT date FROM cold_days WHERE kind = CAST(sqlc.arg('Kind') AS TEXT) AND date < CAST(sqlc.arg('Date') AS TEXT) ORDER BY date DESC LIMIT 1;
 
 -- name: ColdDayAfter :one
 -- The oldest day of a kind after a day
-SELECT date FROM cold_days WHERE kind = sqlc.arg('Kind') AND date > sqlc.arg('Date') ORDER BY date LIMIT 1;
+SELECT date FROM cold_days WHERE kind = CAST(sqlc.arg('Kind') AS TEXT) AND date > CAST(sqlc.arg('Date') AS TEXT) ORDER BY date LIMIT 1;
 
 -- name: ColdDayKindsOfDate :many
 -- The kinds a UTC day has cold days of, for an opened cold day to go to the day's others
