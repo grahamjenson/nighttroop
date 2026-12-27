@@ -55,13 +55,36 @@ func passkeyUserFor(r *http.Request, controlDB *db.ControlDB, identity *controld
 	user := passkeyUser{identity: identity}
 	rows, err := controlDB.Queries.ListSiteIdentityPasskeys(r.Context(), controldb.ListSiteIdentityPasskeysParams{SiteID: identity.SiteID, IdentityID: identity.ID})
 	for _, row := range rows {
-		var credential webauthn.Credential
-		if err := json.Unmarshal([]byte(row.CredentialJson), &credential); err != nil {
+		credential, err := PasskeyCredential(row.CredentialJson)
+		if err != nil {
 			return user, err
 		}
 		user.credentials = append(user.credentials, credential)
 	}
 	return user, err
+}
+
+// PasskeyCredential is a kept passkey, as a sign in checks it. A warning that it was copied, kept before sign ins with
+// one were refused, is not kept: each sign in is checked on its own.
+func PasskeyCredential(kept string) (webauthn.Credential, error) {
+	var credential webauthn.Credential
+	err := json.Unmarshal([]byte(kept), &credential)
+	credential.Authenticator.CloneWarning = false
+	return credential, err
+}
+
+// errPasskeyCopied refuses a passkey whose sign count did not go up since its last sign in
+var errPasskeyCopied = errors.New("the passkey's sign count did not go up, so its key may be copied")
+
+// FinishPasskeyLogin finishes signing in with a passkey, as rp.FinishDiscoverableLogin does. It refuses a passkey that
+// counts its sign ins, as a security key does, whose count did not go up: a copy of its key, made by malware or taken
+// from the device, would answer so. A passkey that counts nothing, as a synced one, always sends 0, and is not refused.
+func FinishPasskeyLogin(rp *webauthn.WebAuthn, user webauthn.DiscoverableUserHandler, session webauthn.SessionData, r *http.Request) (*webauthn.Credential, error) {
+	credential, err := rp.FinishDiscoverableLogin(user, session, r)
+	if err == nil && credential.Authenticator.CloneWarning {
+		return nil, errPasskeyCopied
+	}
+	return credential, err
 }
 
 // MaxPasskeys is how many passkeys an identity may have, one a device or password manager, so none fills the table
@@ -244,8 +267,8 @@ func POSTPasskeyLoginBegin(cfg *config.ServerConfig) http.HandlerFunc {
 	}
 }
 
-// POSTPasskeyLoginFinish signs in the enabled identity whose passkey answered, keeping the passkey's new sign count.
-// Attempts are limited by IP, as before signing in nothing else is known.
+// POSTPasskeyLoginFinish signs in the enabled identity whose passkey answered, keeping the passkey's new sign count,
+// and refuses a passkey whose count did not go up (FinishPasskeyLogin). Attempts are limited by IP, as before signing in nothing else is known.
 func POSTPasskeyLoginFinish(controlDB *db.ControlDB, cfg *config.ServerConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		siteID := httputils.GetSiteContext(r.Context()).SiteID
@@ -257,7 +280,7 @@ func POSTPasskeyLoginFinish(controlDB *db.ControlDB, cfg *config.ServerConfig) h
 		rp, session, err := PasskeySession(w, r, cfg, siteOrigin(cfg, r))
 		var credential *webauthn.Credential
 		if err == nil {
-			credential, err = rp.FinishDiscoverableLogin(func(rawID, _ []byte) (webauthn.User, error) {
+			credential, err = FinishPasskeyLogin(rp, func(rawID, _ []byte) (webauthn.User, error) {
 				passkey, err := controlDB.Queries.GetSiteIdentityPasskey(r.Context(), controldb.GetSiteIdentityPasskeyParams{SiteID: siteID, CredentialID: base64.RawURLEncoding.EncodeToString(rawID)})
 				if err != nil {
 					return nil, err

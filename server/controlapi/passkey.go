@@ -3,7 +3,6 @@ package controlapi
 import (
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 
@@ -52,8 +51,8 @@ func controlUserFor(r *http.Request, controlDB *db.ControlDB, identity *controld
 	user := controlUser{identity: identity, passkeys: []*controldb.Passkey{}}
 	rows, err := controlDB.Queries.ListControlPasskeys(r.Context(), controldb.ListControlPasskeysParams{ControlIdentityID: identity.ID})
 	for _, row := range rows {
-		var credential webauthn.Credential
-		if err := json.Unmarshal([]byte(row.CredentialJson), &credential); err != nil {
+		credential, err := sitelogin.PasskeyCredential(row.CredentialJson)
+		if err != nil {
 			return user, err
 		}
 		user.passkeys, user.credentials = append(user.passkeys, row), append(user.credentials, credential)
@@ -150,7 +149,7 @@ func POSTPasskeyLoginBegin(cfg *config.ServerConfig) http.HandlerFunc {
 }
 
 // POSTPasskeyLoginFinish signs in the control admin whose passkey answered, on its own, as a password and TOTP do,
-// keeping the passkey's new sign count. Attempts are limited by IP, as before signing in nothing else is known.
+// keeping the passkey's new sign count, and refuses a passkey whose count did not go up. Attempts are limited by IP, as before signing in nothing else is known.
 func POSTPasskeyLoginFinish(controlDB *db.ControlDB, cfg *config.ServerConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if allowed, _ := httputils.ControlLoginAttemptsWithinRateLimit(cfg, r, "passkey"); !allowed {
@@ -161,7 +160,7 @@ func POSTPasskeyLoginFinish(controlDB *db.ControlDB, cfg *config.ServerConfig) h
 		rp, session, err := sitelogin.PasskeySession(w, r, cfg, controlOrigin(cfg))
 		var credential *webauthn.Credential
 		if err == nil {
-			credential, err = rp.FinishDiscoverableLogin(func(rawID, _ []byte) (webauthn.User, error) {
+			credential, err = sitelogin.FinishPasskeyLogin(rp, func(rawID, _ []byte) (webauthn.User, error) {
 				passkey, err := controlDB.Queries.GetControlPasskey(r.Context(), controldb.GetControlPasskeyParams{CredentialID: base64.RawURLEncoding.EncodeToString(rawID)})
 				if err != nil {
 					return nil, err
