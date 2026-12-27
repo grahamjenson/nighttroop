@@ -404,7 +404,8 @@ templ identityActions(identity *sitemodels.UserIdentity) {
 					@menuLabel(icon.UserCog, i18n.T(ctx, "site.settings.identities.settings"))
 				}
 				@dropdown.Item(dropdown.ItemProps{ID: id + "--reset-password", Disabled: identity.CurrentIdentity,
-					Attributes: resetAttributes(identity.ID, "password", i18n.T(ctx, "site.settings.identities.reset_password_confirm", i18n.Data{"Name": identity.Name}))}) {
+					Attributes: resetAttributes(identity.ID, "password", i18n.T(ctx, "site.settings.identities.reset_password_confirm", i18n.Data{"Name": identity.Name}),
+						i18n.T(ctx, "site.settings.identities.reset_password"))}) {
 					// A device's apps use its token, so that is what its reset is named for
 					if consts.IdentityRole(identity.Role).GetType() == consts.IdentityTypeDevice {
 						@menuLabel(icon.KeyRound, i18n.T(ctx, "site.settings.identities.reset_token"))
@@ -414,7 +415,8 @@ templ identityActions(identity *sitemodels.UserIdentity) {
 				}
 				if identity.HasTotpSecret {
 					@dropdown.Item(dropdown.ItemProps{ID: id + "--reset-totp", Disabled: identity.CurrentIdentity,
-						Attributes: resetAttributes(identity.ID, "totp", i18n.T(ctx, "site.settings.identities.reset_totp_confirm", i18n.Data{"Name": identity.Name}))}) {
+						Attributes: resetAttributes(identity.ID, "totp", i18n.T(ctx, "site.settings.identities.reset_totp_confirm", i18n.Data{"Name": identity.Name}),
+							i18n.T(ctx, "site.settings.identities.reset_totp"))}) {
 						@menuLabel(icon.RotateCcwKey, i18n.T(ctx, "site.settings.identities.reset_totp"))
 					}
 				}
@@ -453,11 +455,13 @@ templ menuLabel(ic func(...icon.Props) templ.Component, label string) {
 	</span>
 }
 
-// resetAttributes reset an identity's password or totp after confirming, showing the new one in the page's modal
-func resetAttributes(identityID int64, credential string, confirm string) templ.Attributes {
+// resetAttributes reset an identity's password or totp after confirming, showing the new one in the page's modal. The
+// question's red button is named label, as the old one stops working, not Continue
+func resetAttributes(identityID int64, credential string, confirm string, label string) templ.Attributes {
 	return templ.Attributes{
-		"hx-post":       "/settings/identities/" + strconv.FormatInt(identityID, 10) + "/" + credential,
-		"hx-confirm":    confirm,
+		"hx-post":             "/settings/identities/" + strconv.FormatInt(identityID, 10) + "/" + credential,
+		"hx-confirm":          confirm,
+		"data-confirm-delete": label,
 		"hx-target":     "#modal-container",
 		"hx-swap":       "innerHTML",
 		"hx-status:4xx": "target:#toaster swap:beforeend",
@@ -465,15 +469,16 @@ func resetAttributes(identityID int64, credential string, confirm string) templ.
 	}
 }
 
-// resetButton resets an identity's password or totp after confirming, showing the new one in the page's modal
-templ resetButton(props button.Props, identityID int64, credential string, title string, confirm string) {
+// resetButton, named label, resets an identity's password or totp after confirming, showing the new one in the page's
+// modal
+templ resetButton(props button.Props, identityID int64, credential string, label string, title string, confirm string) {
 	{{
-		props.Attributes = resetAttributes(identityID, credential, confirm)
+		props.Attributes = resetAttributes(identityID, credential, confirm, label)
 		props.Attributes["title"] = title
 	}}
 	@button.Button(props) {
 		@icon.RotateCcw()
-		{ children... }
+		{ label }
 	}
 }
 
