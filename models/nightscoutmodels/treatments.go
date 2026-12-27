@@ -441,6 +441,12 @@ func (t *TreatmentEventType) UnmarshalJSON(data []byte) error {
 		*t = TemporaryTarget
 		return nil
 	}
+	// Nightscout's careportal starts and ends a temp basal as a "Temp Basal Start" and a "Temp Basal End", with no
+	// rate, which Nightscout reads as temp basals as it reads each type with "Temp Basal" in it
+	if s := strings.TrimSpace(s); s == "Temp Basal Start" || s == "Temp Basal End" {
+		*t = TempBasal
+		return nil
+	}
 	for _, et := range TreatmentEventTypes {
 		if strings.TrimSpace(s) == string(et) {
 			*t = et
