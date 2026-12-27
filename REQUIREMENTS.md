@@ -4238,6 +4238,8 @@ device statuses harder:
 - A passkey sign in or add finishes only from the IP that started it. Each IP keeps its 5 newest unfinished ones.
 - If one IP starts many passkey sign ins, it removes only its own oldest. Other IPs' sign ins still finish.
 - A passkey sign in or add, on a site or control, reads only the first 64 KiB of its finish. A longer body fails.
+- If a passkey counts its sign ins and its count did not go up, the sign in fails and its count is kept. A copy of its
+  key answers so. A passkey that counts nothing (always 0), as a synced one, signs in. This is on a site and control.
 
 #### Sign in help
 
