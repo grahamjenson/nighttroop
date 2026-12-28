@@ -8,8 +8,14 @@ ASSERT_TEXT_EQUALS      #public--create-site-button Create Site
 
 SCREENSHOT create_site
 
+// While the site is created, its button is disabled, so a second click creates no second site. A click passes through a
+// disabled button, so it is checked as drawn, not as what a click hits.
+HOLD /site
 CLICK "Create Site"
-ASSERT_STATUS 200
+ASSERT_HELD /site
+ASSERT_DRAWN #public--create-site-button:disabled
+SCREENSHOT create_site_creating
+RELEASE /site
 // It opens the new site's own address, which shows its credentials
 ASSERT_PATH /welcome
 ASSERT_VISIBLE #public--copy-button

@@ -24,12 +24,14 @@ templ CreateSite(open bool) {
 				{ i18n.T(ctx, "public.create_site.turned_off") }
 			</p>
 		} else {
+			// It is disabled while the site is created, so a second click does not create a second site
 			@button.Button(button.Props{
 				ID:    "public--create-site-button",
 				Size:  button.SizeLg,
 				Class: "h-14 px-10 rounded-full text-lg font-semibold text-white bg-brand-night hover:bg-brand-night/90 shadow-lg shadow-brand-night/30 hover:shadow-xl transition-all duration-200",
 				Attributes: templ.Attributes{
 					"hx-post":       "/site",
+					"hx-disable":    "this",
 					"hx-vals":       "js:{timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, language: navigator.language}",
 					"hx-status:4xx": "target:#error-container",
 					"hx-status:5xx": "target:#error-container",

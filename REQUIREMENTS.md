@@ -1014,6 +1014,7 @@ change them.
 #### Create a site
 
 - One click on the public home page creates a site, with no account.
+- While the site is created, the **Create Site** button is disabled, so a second click does not create a second site.
 - A new site gets its browser's time zone and language, and its country's units and formats.
 - Limits:
   - Rate limited for each IP and for the server.
