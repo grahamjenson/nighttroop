@@ -392,6 +392,22 @@ func QueryToSearchSites(source *apiquery.Query) controldb.SearchSitesParams {
 	}
 	return controldbSearchSitesParams
 }
+func QueryToSearchWorkflows(source *apiquery.Query) workflowdb.SearchWorkflowsParams {
+	var workflowdbSearchWorkflowsParams workflowdb.SearchWorkflowsParams
+	if source != nil {
+		if (*source).SiteID != nil {
+			xstring := *(*source).SiteID
+			workflowdbSearchWorkflowsParams.SiteID = &xstring
+		}
+		if (*source).Search != nil {
+			xstring2 := *(*source).Search
+			workflowdbSearchWorkflowsParams.Search = &xstring2
+		}
+		workflowdbSearchWorkflowsParams.Skip = (*source).Skip
+		workflowdbSearchWorkflowsParams.Limit = (*source).Limit
+	}
+	return workflowdbSearchWorkflowsParams
+}
 func SiteFromDB(source *controldb.Site) *Site {
 	var pControlmodelsSite *Site
 	if source != nil {
@@ -472,6 +488,33 @@ func SiteIdentityFromDB(source *controldb.SiteIdentity) *SiteIdentity {
 		pControlmodelsSiteIdentity = &controlmodelsSiteIdentity
 	}
 	return pControlmodelsSiteIdentity
+}
+func WorkflowFromDB(source *workflowdb.Workflow) *Workflow {
+	var pControlmodelsWorkflow *Workflow
+	if source != nil {
+		var controlmodelsWorkflow Workflow
+		controlmodelsWorkflow.ID = (*source).ID
+		controlmodelsWorkflow.Kind = (*source).Kind
+		controlmodelsWorkflow.Version = (*source).Version
+		controlmodelsWorkflow.SiteID = (*source).SiteID
+		controlmodelsWorkflow.IdentityID = (*source).IdentityID
+		controlmodelsWorkflow.Subject = (*source).Subject
+		controlmodelsWorkflow.State = (*source).State
+		controlmodelsWorkflow.Seq = (*source).Seq
+		controlmodelsWorkflow.EnteredAt = (*source).EnteredAt
+		if (*source).WakeAt != nil {
+			xint64 := *(*source).WakeAt
+			controlmodelsWorkflow.WakeAt = &xint64
+		}
+		controlmodelsWorkflow.StartedAt = (*source).StartedAt
+		controlmodelsWorkflow.UpdatedAt = (*source).UpdatedAt
+		if (*source).EndedAt != nil {
+			xint642 := *(*source).EndedAt
+			controlmodelsWorkflow.EndedAt = &xint642
+		}
+		pControlmodelsWorkflow = &controlmodelsWorkflow
+	}
+	return pControlmodelsWorkflow
 }
 func errorsErrorListToStringList(source errors.ErrorList) []string {
 	var stringList []string

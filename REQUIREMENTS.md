@@ -544,6 +544,22 @@ change them.
     - Thus a workflow that stays open for days, as the alarms of an identity, is in the stats by what it sends.
   - The errors of a `workflow` row and of an `effect` row are the newest 16 of the effects that were not sent that
     day. Each has the site, the workflow, the effect and the cause.
+- Workflows page (`/workflows`): the workflows of every site and of the server, the one that started last first.
+  - Each row: the kind, the site and the identity (`server` for a workflow of the server), the state as a badge, the
+    count of steps, when it started, and when it ended or `Open`.
+    - The badge is the brand colour for an open workflow, red for one that ended in `failed`, and grey for another
+      that ended.
+  - A search keeps the workflows that have the text in their ID. An ID starts with the kind, thus `alarming` keeps
+    the alarming workflows. A site ID box keeps the workflows of one site.
+  - A click shows one workflow: the description of its kind, its details, its newest 100 steps and its newest 100
+    effects, the newest first.
+    - A step is in words, one line for each move and each effect: the state it left, the state it moved to, and why.
+      A move by an answer has the question. Times are UTC.
+    - A step of a version that the server no longer has shows only the two states.
+    - An effect has its name, its key, when it was made, the count of tries, and a badge: green `sent`, grey
+      `waiting`, or red `not sent`.
+    - The page does not show the context of a workflow, nor the payload or the result of an effect, as they can have
+      the data of a person.
 - A failed job, and each day's stats, link to the logs of failed runs (the day's last 16), filtered by `job_id`.
 - Each cron or queued run logs its name and own `job_id`, plus `queued_job_id` if queued and `site_id` for site work.
 - If a cron or queued run panics, the run fails with the panic as its error, and the server continues.

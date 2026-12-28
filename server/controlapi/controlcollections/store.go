@@ -26,6 +26,7 @@ func NewControlStore() *ControlStore {
 	store.registerCollection(&ArchivedSitesCollection{})
 	store.registerCollection(&JobStatsCollection{})
 	store.registerCollection(&JobsCollection{})
+	store.registerCollection(&WorkflowsCollection{})
 	store.registerCollection(&ConnectorsCollection{})
 	store.registerCollection(&LogsCollection{})
 	store.registerCollection(&EventsCollection{})
