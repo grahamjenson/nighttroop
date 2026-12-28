@@ -1060,6 +1060,66 @@ func (q *Queries) RetryWorkflowEffect(ctx context.Context, arg RetryWorkflowEffe
 	return err
 }
 
+const searchWorkflows = `-- name: SearchWorkflows :many
+SELECT id, kind, version, site_id, identity_id, subject, state, context_json, seq, entered_at, wake_at, started_at, updated_at, ended_at FROM workflows
+WHERE (CAST(?1 AS TEXT) IS NULL OR site_id = ?1)
+AND (CAST(?2 AS TEXT) IS NULL OR instr(id, ?2) > 0)
+ORDER BY rowid DESC
+LIMIT CAST(?4 AS INTEGER) OFFSET CAST(?3 AS INTEGER)
+`
+
+type SearchWorkflowsParams struct {
+	SiteID *string
+	Search *string
+	Skip   int64
+	Limit  int64
+}
+
+// The workflows of every site, the one that started last first, for the control site: only the site's when SiteID is
+// set, and only those with Search in their ID, which starts with their kind, when it is set
+func (q *Queries) SearchWorkflows(ctx context.Context, arg SearchWorkflowsParams) ([]*Workflow, error) {
+	rows, err := q.query(ctx, q.searchWorkflowsStmt, searchWorkflows,
+		arg.SiteID,
+		arg.Search,
+		arg.Skip,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*Workflow
+	for rows.Next() {
+		var i Workflow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Version,
+			&i.SiteID,
+			&i.IdentityID,
+			&i.Subject,
+			&i.State,
+			&i.ContextJson,
+			&i.Seq,
+			&i.EnteredAt,
+			&i.WakeAt,
+			&i.StartedAt,
+			&i.UpdatedAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sentWorkflowEffect = `-- name: SentWorkflowEffect :exec
 UPDATE workflow_effects SET sent_at = CAST(?1 AS INTEGER), result_json = ?2, attempts = attempts + 1
 WHERE workflow_id = ?3 AND effect_key = ?4
@@ -1456,6 +1516,51 @@ type WorkflowDueEffectsParams struct {
 // A workflow's effects not yet sent whose next attempt is by Now, and that have not expired, soonest first
 func (q *Queries) WorkflowDueEffects(ctx context.Context, arg WorkflowDueEffectsParams) ([]*WorkflowEffect, error) {
 	rows, err := q.query(ctx, q.workflowDueEffectsStmt, workflowDueEffects, arg.WorkflowID, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*WorkflowEffect
+	for rows.Next() {
+		var i WorkflowEffect
+		if err := rows.Scan(
+			&i.WorkflowID,
+			&i.EffectKey,
+			&i.Name,
+			&i.PayloadJson,
+			&i.Attempts,
+			&i.NextAttemptAt,
+			&i.SentAt,
+			&i.ResultJson,
+			&i.ExpiresAt,
+			&i.OccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const workflowEffectsOf = `-- name: WorkflowEffectsOf :many
+SELECT workflow_id, effect_key, name, payload_json, attempts, next_attempt_at, sent_at, result_json, expires_at, occurred_at FROM workflow_effects WHERE workflow_id = CAST(?1 AS TEXT)
+ORDER BY occurred_at DESC, effect_key LIMIT CAST(?2 AS INTEGER)
+`
+
+type WorkflowEffectsOfParams struct {
+	WorkflowID string
+	Limit      int64
+}
+
+// A workflow's effects, the newest first, to show how each went
+func (q *Queries) WorkflowEffectsOf(ctx context.Context, arg WorkflowEffectsOfParams) ([]*WorkflowEffect, error) {
+	rows, err := q.query(ctx, q.workflowEffectsOfStmt, workflowEffectsOf, arg.WorkflowID, arg.Limit)
 	if err != nil {
 		return nil, err
 	}

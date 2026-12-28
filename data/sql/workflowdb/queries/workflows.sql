@@ -38,6 +38,20 @@ ON CONFLICT (workflow_id, effect_key) DO NOTHING;
 -- name: GetWorkflow :one
 SELECT * FROM workflows WHERE id = sqlc.arg('ID');
 
+-- name: SearchWorkflows :many
+-- The workflows of every site, the one that started last first, for the control site: only the site's when SiteID is
+-- set, and only those with Search in their ID, which starts with their kind, when it is set
+SELECT * FROM workflows
+WHERE (CAST(sqlc.narg('SiteID') AS TEXT) IS NULL OR site_id = sqlc.narg('SiteID'))
+AND (CAST(sqlc.narg('Search') AS TEXT) IS NULL OR instr(id, sqlc.narg('Search')) > 0)
+ORDER BY rowid DESC
+LIMIT CAST(sqlc.arg('Limit') AS INTEGER) OFFSET CAST(sqlc.arg('Skip') AS INTEGER);
+
+-- name: WorkflowEffectsOf :many
+-- A workflow's effects, the newest first, to show how each went
+SELECT * FROM workflow_effects WHERE workflow_id = CAST(sqlc.arg('WorkflowID') AS TEXT)
+ORDER BY occurred_at DESC, effect_key LIMIT CAST(sqlc.arg('Limit') AS INTEGER);
+
 -- name: GetOpenWorkflow :one
 -- The open workflow of a kind of a thing of a site, if there is one
 SELECT * FROM workflows WHERE kind = CAST(sqlc.arg('Kind') AS TEXT) AND site_id = CAST(sqlc.arg('SiteID') AS TEXT)

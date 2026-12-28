@@ -36,6 +36,12 @@ type ControlConverter interface {
 	// goverter:useZeroValueOnPointerInconsistency
 	QueryToSearchJobs(source *apiquery.Query) workflowdb.SearchJobsParams
 
+	// goverter:ignore Description Steps Effects
+	WorkflowFromDB(source *workflowdb.Workflow) *Workflow
+
+	// goverter:useZeroValueOnPointerInconsistency
+	QueryToSearchWorkflows(source *apiquery.Query) workflowdb.SearchWorkflowsParams
+
 	// goverter:enum no
 	ConnectorFromDB(source *controldb.SiteConnector) *Connector
 

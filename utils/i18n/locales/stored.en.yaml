@@ -115,6 +115,11 @@ stored:
     fetched: "fetched"
     completed: "completed"
     failed: "failed"
+  # How an effect of a workflow went
+  workflow_effect_statuses:
+    sent: "sent"
+    waiting: "waiting"
+    failed: "not sent"
   # Why a connector syncs as often as it does
   sync_reasons:
     default: "Default"

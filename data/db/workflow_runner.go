@@ -264,6 +264,14 @@ func (r *WorkflowRunner) startScheduled(ctx context.Context, now int64) (errs []
 	return errs
 }
 
+// Definition is the definition of a version of a kind, or nil if it is not added, as a version that a deploy removed
+func (r *WorkflowRunner) Definition(kind string, version int64) *workflow.Definition {
+	if k := r.kinds[kindKey(kind, version)]; k != nil {
+		return k.kind.Definition()
+	}
+	return nil
+}
+
 // Definitions are the definitions of the kinds added, each version of each
 func (r *WorkflowRunner) Definitions() (definitions []*workflow.Definition) {
 	for _, k := range r.kinds {
