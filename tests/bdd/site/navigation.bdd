@@ -273,10 +273,12 @@ ASSERT_TEXT_EQUALS #site--nav--search--settings--connectors>[data-hint] Nightsco
 ASSERT_COUNT #site--nav--search-results [role=option] 1
 PRESS Control+k
 TYPE #site--nav--search low
-ASSERT_VISIBLE #site--nav--search--settings--alarms[aria-selected="true"]
+// "low" is also a part of "Workflows", a Data page of an admin, which is before Alarms
+ASSERT_VISIBLE #site--nav--search--data--workflows[aria-selected="true"]
+ASSERT_VISIBLE #site--nav--search--settings--alarms
 ASSERT_TEXT_EQUALS #site--nav--search--settings--alarms>[data-hint] Low Alarm
 ASSERT_VISIBLE #site--nav--search-results [role=group][aria-label="Alarms"] #site--nav--search--settings--alarms
-ASSERT_COUNT #site--nav--search-results [role=option] 1
+ASSERT_COUNT #site--nav--search-results [role=option] 2
 SCREENSHOT navigation_search_keyword
 
 // and by what people also call it, such as BGL for glucose or bolus for an insulin dose
