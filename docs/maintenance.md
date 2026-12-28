@@ -229,8 +229,7 @@ job (`BackupSiteJob`) also deletes sites never used (`DELETE_AFTER_INACTIVITY_MI
 | `ConnectorEntriesDue` | 5 seconds (`CONNECTOR_INTERVAL_IN_SECONDS`) | A Nightscout entry comes only at the next sync of its minute |
 | `CheckAlarmsOfNewReadings` | 5 seconds | Alarms start late |
 | `CheckAlarms` | Minute | No alarm, such as no data. No alarm push. |
-| `CheckResources` | 30 seconds, first 10 seconds after start | No resource banner. A full disk is not found. |
-| `SampleCPU` | 5 seconds | No CPU value |
+| `CheckResources` | 5 seconds, to sample the CPU. It checks the resources at each sixth run (30 seconds), first 10 seconds after start | No resource banner. No CPU value. A full disk is not found. |
 | `SumRefusedRequests` | Minute | No summary of requests refused before sign in |
 | `delete_expired_notices`, a workflow that `RunWorkflows` starts by its schedule ([workflows](workflows.md)) | 10 minutes | Expired notices stay |
 | `trim_workflows`, a workflow as `delete_expired_notices` | Minute | Workflow DB grows |

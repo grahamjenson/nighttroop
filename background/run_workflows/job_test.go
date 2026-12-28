@@ -18,10 +18,6 @@ import (
 type scheduler map[string]func(context.Context) error
 
 func (s scheduler) AddFunc(name string, _ string, cmd func(context.Context) error) { s[name] = cmd }
-func (s scheduler) AddFuncSoon(name string, _, _ time.Duration, cmd func(context.Context) error) {
-	s[name] = cmd
-}
-
 const wait = `
 name: wait
 version: 1

@@ -16,18 +16,33 @@ import (
 	"nighttroop.t1d.nz/utils/usage"
 )
 
-// checkEvery is how often the server's resources are checked, and checkSoon how long after start the first check is,
-// once the CPU is sampled
-const checkEvery, checkSoon = 30 * time.Second, 10 * time.Second
+// sampleEvery is how often the CPU is sampled, to see how long it stays pegged. checkEach is how many samples are
+// between checks of the server's resources, 30 seconds, and firstCheck the sample at which the first check is, 10
+// seconds after start: the first sample only starts the CPU's measure
+const (
+	sampleEvery = 5 * time.Second
+	checkEach   = 6
+	firstCheck  = 2
+)
 
-// SetupCron samples the server's CPU every 5 seconds, to see how long it stays pegged, checks its resources soon after
-// start then every 30 seconds. The sites are measured by a job that is a workflow (measure_sites)
+// SetupCron samples the server's CPU every 5 seconds, and checks its resources at each sixth sample, the first 10
+// seconds after start: one job, as a check reports what the samples since the last one found. The sites are measured
+// by a job that is a workflow (measure_sites)
 func SetupCron(c cron.CronScheduler, cfg *config.ServerConfig, controlDB *db.ControlDB) {
-	c.AddFunc("SampleCPU", "@every 5s", func(ctx context.Context) error {
-		cfg.Usage.SampleCPU(time.Now(), runtime.NumCPU())
-		return nil
+	samples := 0
+	c.AddFunc("CheckResources", "@every "+sampleEvery.String(), func(ctx context.Context) error {
+		now := time.Now()
+		cfg.Usage.SampleCPU(now, runtime.NumCPU())
+		if samples++; !isCheck(samples) {
+			return nil
+		}
+		return Check(ctx, cfg, controlDB, now)
 	})
-	c.AddFuncSoon("CheckResources", checkSoon, checkEvery, func(ctx context.Context) error { return Check(ctx, cfg, controlDB, time.Now()) })
+}
+
+// isCheck is whether the server's resources are checked at this sample, counted from 1
+func isCheck(sample int) bool {
+	return sample >= firstCheck && (sample-firstCheck)%checkEach == 0
 }
 
 // Check reads the CPU sampled since the last check, the memory used, the goroutines running and the DBs' disk, keeping them in the live DB and
