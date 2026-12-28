@@ -60,7 +60,7 @@ func TestVisible(t *testing.T) {
 	}
 	admin := &controldb.SiteIdentity{Role: consts.IdentityRoleAdmin}
 	require.Len(t, Visible(admin), len(Pages))
-	require.Len(t, Visible(admin, Data), 16)
+	require.Len(t, Visible(admin, Data), 17)
 	require.Len(t, Visible(admin, Reports), 5)
 	require.Len(t, Visible(admin, Settings), 4)
 	require.Equal(t, []string{"site--settings--connectors-button"}, ids(Visible(admin, Connectors)))
@@ -75,7 +75,7 @@ func TestVisible(t *testing.T) {
 		require.Empty(t, Visible(&controldb.SiteIdentity{Role: role}, Logs), role)
 		require.Empty(t, Visible(&controldb.SiteIdentity{Role: role}, Usage), role)
 		require.Empty(t, Visible(&controldb.SiteIdentity{Role: role}, Connectors), role)
-		// Cold Storage and Alarm Events are the Data pages only an admin opens
+		// Cold Storage, Alarm Events and Workflows are the Data pages only an admin opens
 		require.Len(t, Visible(&controldb.SiteIdentity{Role: role}, Data), 14, role)
 		require.NotContains(t, ids(Visible(&controldb.SiteIdentity{Role: role}, Data)), "site--cold-storage-button", role)
 	}
@@ -137,7 +137,8 @@ func TestSearchText(t *testing.T) {
 	}{
 		{"nightscout", []string{"site--settings--connectors-button"}},
 		{"dexcom", []string{"site--settings--connectors-button"}},
-		{"low", []string{"site--settings--alarms-button"}},
+		// "low" is also in "workflows"
+		{"low", []string{"site--data--workflows-button", "site--settings--alarms-button"}},
 		{"urgent high", []string{"site--settings--alarms-button"}},
 		{"bgl", []string{"site--data--glucose-button"}},
 		{"blood sugar", []string{"site--data--glucose-button"}},

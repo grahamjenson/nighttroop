@@ -46,7 +46,7 @@ ASSERT_TITLE Review · Nighttroop
 ASSERT_VISIBLE #site--nav--data[aria-current="page"]
 ASSERT_NOT_VISIBLE #site--nav--home-icon[aria-current="page"]
 ASSERT_VISIBLE #site--data--review-button[aria-current="page"]
-ASSERT_COUNT #site--hub--data nav a 16
+ASSERT_COUNT #site--hub--data nav a 17
 // Data's tabs are on the left, in groups, like Settings'
 ASSERT_VISIBLE #site--hub--data ul[aria-label="Readings & treatments"] #site--data--glucose-button
 ASSERT_VISIBLE #site--hub--data ul[aria-label="Events"] #site--data--activities-button
@@ -57,9 +57,10 @@ ASSERT_VISIBLE #site--hub--data ul[aria-label="Devices"] #site--data--device-sta
 // Food presets and profiles are with the data they are used to enter
 ASSERT_VISIBLE #site--hub--data ul[aria-label="Presets"] #site--presets--food-button
 ASSERT_VISIBLE #site--hub--data ul[aria-label="Presets"] #site--presets--profiles-button
-// Cold Storage, what the site keeps of its old days, and Alarm Events are last, in Storage
+// Cold Storage, what the site keeps of its old days, Alarm Events and Workflows are last, in Storage
 ASSERT_VISIBLE #site--hub--data ul[aria-label="Storage"] #site--cold-storage-button >> text=Cold Storage
 ASSERT_VISIBLE #site--hub--data ul[aria-label="Storage"] #site--data--alarm-events-button >> text=Alarm Events
+ASSERT_VISIBLE #site--hub--data ul[aria-label="Storage"] #site--data--workflows-button >> text=Workflows
 SCREENSHOT navigation_data_hub
 
 // A tab opens its page, changing the URL and the content, and moves the mark
@@ -272,10 +273,12 @@ ASSERT_TEXT_EQUALS #site--nav--search--settings--connectors>[data-hint] Nightsco
 ASSERT_COUNT #site--nav--search-results [role=option] 1
 PRESS Control+k
 TYPE #site--nav--search low
-ASSERT_VISIBLE #site--nav--search--settings--alarms[aria-selected="true"]
+// "low" is also a part of "Workflows", a Data page of an admin, which is before Alarms
+ASSERT_VISIBLE #site--nav--search--data--workflows[aria-selected="true"]
+ASSERT_VISIBLE #site--nav--search--settings--alarms
 ASSERT_TEXT_EQUALS #site--nav--search--settings--alarms>[data-hint] Low Alarm
 ASSERT_VISIBLE #site--nav--search-results [role=group][aria-label="Alarms"] #site--nav--search--settings--alarms
-ASSERT_COUNT #site--nav--search-results [role=option] 1
+ASSERT_COUNT #site--nav--search-results [role=option] 2
 SCREENSHOT navigation_search_keyword
 
 // and by what people also call it, such as BGL for glucose or bolus for an insulin dose

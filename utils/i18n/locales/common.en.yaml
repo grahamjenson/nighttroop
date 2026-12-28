@@ -60,6 +60,11 @@ common:
       other: "{{.Records}} records"
     used: "{{.Percent}}% of its limit used"
     measured_by: "It is measured in the background, so check back soon."
+  workflow_view:
+    steps: "Steps"
+    steps_note: "The newest 100 steps, the newest first. Times are UTC."
+    effects: "Effects"
+    attempts: "{{.Count}} tries"
   log_view:
     identity: "Identity"
     identity_id: "Identity ID"

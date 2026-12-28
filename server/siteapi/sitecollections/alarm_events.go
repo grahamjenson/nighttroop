@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"nighttroop.t1d.nz/data/db"
-	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/server/components/site_templ/site_data_templ"
 	"nighttroop.t1d.nz/utils/apiutils"
@@ -32,13 +31,9 @@ func AlarmEventsHandler(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		snoozeRows, err = controlDB.SnoozeTransitions(ctx, siteID, 0, until, nil, limit)
 	}
-	names := map[int64]string{}
+	var names map[int64]string
 	if err == nil {
-		var identities []*controldb.SiteIdentity
-		identities, err = siteContext.ControlDB.Queries.AllSiteIdentities(ctx, controldb.AllSiteIdentitiesParams{SiteID: siteContext.SiteID})
-		for _, identity := range identities {
-			names[identity.ID] = identity.Name
-		}
+		names, err = identityNames(ctx, siteContext)
 	}
 	var events []*sitemodels.AlarmEvent
 	for _, row := range alarmRows {

@@ -553,6 +553,7 @@ change them.
     the alarming workflows. A site ID box keeps the workflows of one site.
   - A click shows one workflow: the description of its kind, its details, its newest 100 steps and its newest 100
     effects, the newest first.
+    - An ID that the server does not have is not found (404).
     - A step is in words, one line for each move and each effect: the state it left, the state it moved to, and why.
       A move by an answer has the question. Times are UTC.
     - A step of a version that the server no longer has shows only the two states.
@@ -1194,7 +1195,7 @@ change them.
 
 | Hub | From | Tabs |
 |---|---|---|
-| Data | Header | Side groups: **Readings & treatments** (Review, Glucose Readings, Insulin Doses, Food Intakes, Temp Targets, Temp Basals, Profile Switches), **Events** (Activities, Notifications, Event Groups), **Devices** (Device Status), **Presets** (Food Presets, Profiles, Loop Settings), **Storage** (Cold Storage, Alarm Events, admins) |
+| Data | Header | Side groups: **Readings & treatments** (Review, Glucose Readings, Insulin Doses, Food Intakes, Temp Targets, Temp Basals, Profile Switches), **Events** (Activities, Notifications, Event Groups), **Devices** (Device Status), **Presets** (Food Presets, Profiles, Loop Settings), **Storage** (Cold Storage, Alarm Events, Workflows, admins) |
 | Reports | Header | Summaries (first), Overview, AGP, TDD, Interventions |
 | Settings | User menu | Side groups: **This site** (General, Connectors, Alarms, Usage), **People & devices** (Users & Devices, also another identity's settings), **Push** (Push Devices, Push Credentials) |
 | Connectors | User menu | The Settings side groups (`/settings/connectors`) |
@@ -1211,7 +1212,7 @@ change them.
 - User menu, with no scroll on a computer: who is signed in, My Account, Getting Started, Settings, Connectors
   (admins), Alarms, Logs & Events, Usage (admins), Sign out. Each has its icon and is marked when its page shows.
 - Only tabs and items the identity can open show. A non-admin has no Users & Devices or Push Credentials tab, and no
-  Connectors, Logs & Events or Usage item, and no Cold Storage or Alarm Events tab.
+  Connectors, Logs & Events or Usage item, and no Cold Storage, Alarm Events or Workflows tab.
 
 #### Not found page
 
@@ -2551,6 +2552,24 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
 - A machine in a state that the code does not know is `inactive` or `awake`. The check moves it on from there.
 - The workflow DB is not backed up, so it can be empty after a deploy. Then the next check starts each active alarm
   again, and pushes `started` again. The snoozes are lost.
+
+#### Workflows page
+
+- Workflows is a Data page: a side tab under **Storage**, after Alarm Events. The page search also finds it.
+- It is for a site's admins. Other identities do not see its tab (403 from the API).
+- It is at `/data/workflows`.
+- It lists the workflows of the site in a table, the one that started last first: the alarms of each identity, the
+  syncs and the backfills of each connector, the email links, and the life of the site.
+  - Each row shows the kind, whose it is (the name of the identity, or `Site`), the state as a badge, the count of
+    steps, when it started, and when it ended or `Open`.
+  - A search keeps the workflows that have the text in their ID. An ID starts with the kind, thus `alarming` keeps
+    the alarming workflows.
+- A click on a row shows that workflow (`/data/workflows/{id}`): the description of its kind, its details, its
+  newest 100 steps in words and its newest 100 effects, the newest first. They are the same as on the Workflows page
+  of the control site. See "Background jobs".
+- A site sees only its own workflows. A workflow of another site, or of the server, is not in the list, and its ID
+  is not found (404).
+- The page does not show the site ID, the context of a workflow, nor the payload or the result of an effect.
 
 #### Alarm Events page
 

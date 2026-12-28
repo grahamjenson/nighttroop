@@ -114,6 +114,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getOpenWorkflowStmt, err = db.PrepareContext(ctx, getOpenWorkflow); err != nil {
 		return nil, fmt.Errorf("error preparing query GetOpenWorkflow: %w", err)
 	}
+	if q.getSiteWorkflowStmt, err = db.PrepareContext(ctx, getSiteWorkflow); err != nil {
+		return nil, fmt.Errorf("error preparing query GetSiteWorkflow: %w", err)
+	}
 	if q.getWorkflowStmt, err = db.PrepareContext(ctx, getWorkflow); err != nil {
 		return nil, fmt.Errorf("error preparing query GetWorkflow: %w", err)
 	}
@@ -152,6 +155,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.searchJobsStmt, err = db.PrepareContext(ctx, searchJobs); err != nil {
 		return nil, fmt.Errorf("error preparing query SearchJobs: %w", err)
+	}
+	if q.searchSiteWorkflowsStmt, err = db.PrepareContext(ctx, searchSiteWorkflows); err != nil {
+		return nil, fmt.Errorf("error preparing query SearchSiteWorkflows: %w", err)
 	}
 	if q.searchWorkflowsStmt, err = db.PrepareContext(ctx, searchWorkflows); err != nil {
 		return nil, fmt.Errorf("error preparing query SearchWorkflows: %w", err)
@@ -356,6 +362,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing getOpenWorkflowStmt: %w", cerr)
 		}
 	}
+	if q.getSiteWorkflowStmt != nil {
+		if cerr := q.getSiteWorkflowStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getSiteWorkflowStmt: %w", cerr)
+		}
+	}
 	if q.getWorkflowStmt != nil {
 		if cerr := q.getWorkflowStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getWorkflowStmt: %w", cerr)
@@ -419,6 +430,11 @@ func (q *Queries) Close() error {
 	if q.searchJobsStmt != nil {
 		if cerr := q.searchJobsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing searchJobsStmt: %w", cerr)
+		}
+	}
+	if q.searchSiteWorkflowsStmt != nil {
+		if cerr := q.searchSiteWorkflowsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing searchSiteWorkflowsStmt: %w", cerr)
 		}
 	}
 	if q.searchWorkflowsStmt != nil {
@@ -570,6 +586,7 @@ type Queries struct {
 	getJobStatsDailyStmt            *sql.Stmt
 	getJobsToBeSummarisedStmt       *sql.Stmt
 	getOpenWorkflowStmt             *sql.Stmt
+	getSiteWorkflowStmt             *sql.Stmt
 	getWorkflowStmt                 *sql.Stmt
 	getWorkflowEffectStmt           *sql.Stmt
 	giveUpWorkflowEffectStmt        *sql.Stmt
@@ -583,6 +600,7 @@ type Queries struct {
 	retryWorkflowEffectStmt         *sql.Stmt
 	searchJobStatsDailyStmt         *sql.Stmt
 	searchJobsStmt                  *sql.Stmt
+	searchSiteWorkflowsStmt         *sql.Stmt
 	searchWorkflowsStmt             *sql.Stmt
 	sentWorkflowEffectStmt          *sql.Stmt
 	setJobStatsDailyStmt            *sql.Stmt
@@ -635,6 +653,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getJobStatsDailyStmt:            q.getJobStatsDailyStmt,
 		getJobsToBeSummarisedStmt:       q.getJobsToBeSummarisedStmt,
 		getOpenWorkflowStmt:             q.getOpenWorkflowStmt,
+		getSiteWorkflowStmt:             q.getSiteWorkflowStmt,
 		getWorkflowStmt:                 q.getWorkflowStmt,
 		getWorkflowEffectStmt:           q.getWorkflowEffectStmt,
 		giveUpWorkflowEffectStmt:        q.giveUpWorkflowEffectStmt,
@@ -648,6 +667,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		retryWorkflowEffectStmt:         q.retryWorkflowEffectStmt,
 		searchJobStatsDailyStmt:         q.searchJobStatsDailyStmt,
 		searchJobsStmt:                  q.searchJobsStmt,
+		searchSiteWorkflowsStmt:         q.searchSiteWorkflowsStmt,
 		searchWorkflowsStmt:             q.searchWorkflowsStmt,
 		sentWorkflowEffectStmt:          q.sentWorkflowEffectStmt,
 		setJobStatsDailyStmt:            q.setJobStatsDailyStmt,

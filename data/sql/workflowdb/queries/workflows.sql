@@ -47,6 +47,19 @@ AND (CAST(sqlc.narg('Search') AS TEXT) IS NULL OR instr(id, sqlc.narg('Search'))
 ORDER BY rowid DESC
 LIMIT CAST(sqlc.arg('Limit') AS INTEGER) OFFSET CAST(sqlc.arg('Skip') AS INTEGER);
 
+-- name: SearchSiteWorkflows :many
+-- The workflows of one site, the one that started last first, for the site's own page: only those with Search in
+-- their ID, which starts with their kind, when it is set. It gives no workflow of another site, nor of the server.
+SELECT * FROM workflows
+WHERE site_id = CAST(sqlc.arg('SiteID') AS TEXT) AND site_id <> ''
+AND (CAST(sqlc.narg('Search') AS TEXT) IS NULL OR instr(id, sqlc.narg('Search')) > 0)
+ORDER BY started_at DESC, id DESC
+LIMIT CAST(sqlc.arg('Limit') AS INTEGER) OFFSET CAST(sqlc.arg('Skip') AS INTEGER);
+
+-- name: GetSiteWorkflow :one
+-- A workflow of one site by its ID: no row for a workflow of another site, or of the server
+SELECT * FROM workflows WHERE id = CAST(sqlc.arg('ID') AS TEXT) AND site_id = CAST(sqlc.arg('SiteID') AS TEXT) AND site_id <> '';
+
 -- name: WorkflowEffectsOf :many
 -- A workflow's effects, the newest first, to show how each went
 SELECT * FROM workflow_effects WHERE workflow_id = CAST(sqlc.arg('WorkflowID') AS TEXT)

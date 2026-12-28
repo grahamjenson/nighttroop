@@ -799,6 +799,38 @@ func (q *Queries) GetOpenWorkflow(ctx context.Context, arg GetOpenWorkflowParams
 	return &i, err
 }
 
+const getSiteWorkflow = `-- name: GetSiteWorkflow :one
+SELECT id, kind, version, site_id, identity_id, subject, state, context_json, seq, entered_at, wake_at, started_at, updated_at, ended_at FROM workflows WHERE id = CAST(?1 AS TEXT) AND site_id = CAST(?2 AS TEXT) AND site_id <> ''
+`
+
+type GetSiteWorkflowParams struct {
+	ID     string
+	SiteID string
+}
+
+// A workflow of one site by its ID: no row for a workflow of another site, or of the server
+func (q *Queries) GetSiteWorkflow(ctx context.Context, arg GetSiteWorkflowParams) (*Workflow, error) {
+	row := q.queryRow(ctx, q.getSiteWorkflowStmt, getSiteWorkflow, arg.ID, arg.SiteID)
+	var i Workflow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Version,
+		&i.SiteID,
+		&i.IdentityID,
+		&i.Subject,
+		&i.State,
+		&i.ContextJson,
+		&i.Seq,
+		&i.EnteredAt,
+		&i.WakeAt,
+		&i.StartedAt,
+		&i.UpdatedAt,
+		&i.EndedAt,
+	)
+	return &i, err
+}
+
 const getWorkflow = `-- name: GetWorkflow :one
 
 SELECT id, kind, version, site_id, identity_id, subject, state, context_json, seq, entered_at, wake_at, started_at, updated_at, ended_at FROM workflows WHERE id = ?1
@@ -1058,6 +1090,66 @@ func (q *Queries) RetryWorkflowEffect(ctx context.Context, arg RetryWorkflowEffe
 		arg.EffectKey,
 	)
 	return err
+}
+
+const searchSiteWorkflows = `-- name: SearchSiteWorkflows :many
+SELECT id, kind, version, site_id, identity_id, subject, state, context_json, seq, entered_at, wake_at, started_at, updated_at, ended_at FROM workflows
+WHERE site_id = CAST(?1 AS TEXT) AND site_id <> ''
+AND (CAST(?2 AS TEXT) IS NULL OR instr(id, ?2) > 0)
+ORDER BY started_at DESC, id DESC
+LIMIT CAST(?4 AS INTEGER) OFFSET CAST(?3 AS INTEGER)
+`
+
+type SearchSiteWorkflowsParams struct {
+	SiteID string
+	Search *string
+	Skip   int64
+	Limit  int64
+}
+
+// The workflows of one site, the one that started last first, for the site's own page: only those with Search in
+// their ID, which starts with their kind, when it is set. It gives no workflow of another site, nor of the server.
+func (q *Queries) SearchSiteWorkflows(ctx context.Context, arg SearchSiteWorkflowsParams) ([]*Workflow, error) {
+	rows, err := q.query(ctx, q.searchSiteWorkflowsStmt, searchSiteWorkflows,
+		arg.SiteID,
+		arg.Search,
+		arg.Skip,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*Workflow
+	for rows.Next() {
+		var i Workflow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Version,
+			&i.SiteID,
+			&i.IdentityID,
+			&i.Subject,
+			&i.State,
+			&i.ContextJson,
+			&i.Seq,
+			&i.EnteredAt,
+			&i.WakeAt,
+			&i.StartedAt,
+			&i.UpdatedAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const searchWorkflows = `-- name: SearchWorkflows :many

@@ -1,0 +1,39 @@
+INCLUDE steps/new_site_admin.steps
+
+// Workflows, a Data page under Storage after Alarm Events, lists what the server does for the site in steps
+CLICK #site--nav--data
+CLICK #site--data--workflows-button
+ASSERT_PATH /data/workflows
+ASSERT_TITLE Workflows · Nighttroop
+ASSERT_VISIBLE #site--hub--data ul[aria-label="Storage"] #site--data--workflows-button[aria-current="page"]
+
+// The admin turns on the urgent high for themselves, and a reading over it, of 25 mmol/L, comes in
+GOTO /settings/alarms
+ASSERT_STATUS 200
+CLICK #site--alarms--identity--alarm_urgent_high_enabled--switch
+CLICK #site--alarms--identity--save
+ASSERT_STATUS 200
+ASSERT_TEXT_VISIBLE Settings Saved
+POST /data/glucose {"reading": 25, "reading_type": "sgv"}
+RUN_BACKGROUND_JOBS
+
+// The page has the alarming workflow of the admin, which is open, and not the jobs of the server
+GOTO /data/workflows
+ASSERT_STATUS 200
+ASSERT_VISIBLE #site--workflows section.panel #site--workflows--table
+ASSERT_VISIBLE #site--workflows--table tr:has(td:text-is("alarming")) >> text="admin"
+ASSERT_VISIBLE #site--workflows--table tr:has(td:text-is("alarming")) >> text="Open"
+ASSERT_NOT_VISIBLE #site--workflows--table >> text=trim_logs
+SCREENSHOT workflows
+
+// A search keeps only the workflows of one kind
+INPUT #site--workflows--filter--search alarming
+CLICK #site--workflows--filter--submit
+ASSERT_COUNT #site--workflows--table tbody tr:has(td:text-is("alarming")) 1
+
+// A click on the workflow shows what it is and its steps in words
+CLICK #site--workflows--table tr:has(td:text-is("alarming"))
+ASSERT_VISIBLE #site--workflow--details
+ASSERT_VISIBLE #workflow--description >> text=The alarms of one identity
+ASSERT_VISIBLE #workflow--steps >> text=as the workflow started
+SCREENSHOT workflow_details
