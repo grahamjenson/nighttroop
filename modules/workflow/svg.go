@@ -71,7 +71,8 @@ func SVG(d *Definition) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" class="wf-diagram" data-workflow="%s" viewBox="0 0 %.0f %.0f" width="%.0f" height="%.0f" role="img" aria-label="%s" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">`,
 		d.Name, width, height, width, height, html.EscapeString(d.Name))
-	b.WriteString(`<defs><marker id="wf-arrow-` + d.Name + `" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#57534e"/></marker></defs>`)
+	// The arrow keeps its size if a page makes its line thick to mark it (userSpaceOnUse)
+	b.WriteString(`<defs><marker id="wf-arrow-` + d.Name + `" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#57534e"/></marker></defs>`)
 
 	start := nodes[d.Start]
 	dot := &svgNode{x: start.middle() - 6, y: svgPad, w: 12, h: 12}
