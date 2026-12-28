@@ -43,6 +43,9 @@ func NewControlRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.
 
 		// The control plane's collections, each at its route: sites, jobs, job stats and connectors
 		store.Routes(r)
+		// The workflows of every site and of the server, with a summary of each kind, and the steps of one
+		r.Get("/workflows", (&controlcollections.WorkflowsCollection{}).SearchHandler)
+		r.Get("/workflows/{id}", (&controlcollections.WorkflowsCollection{}).PageHandler)
 		// Only an admin can change the server, its sites, its push credentials and its admins, send a test push, or
 		// download or upload a DB, not a read only identity
 		admin := r.With(controlcollections.AdminOnly)

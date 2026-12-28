@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/a-h/templ"
 	"github.com/go-chi/chi/v5"
+	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/models/controlmodels"
 	"nighttroop.t1d.nz/server/components/control_templ/control_workflows_templ"
@@ -30,12 +30,40 @@ func (s *WorkflowsCollection) ToModel(row *workflowdb.Workflow) *controlmodels.W
 	return controlmodels.WorkflowFromDB(row)
 }
 
-func (s *WorkflowsCollection) SearchRows(ctx context.Context, query *apiutils.Query, controlContext *httputils.ControlContext) ([]*workflowdb.Workflow, error) {
-	return controlContext.ControlDB.Workflows.Queries.SearchWorkflows(ctx, controlmodels.QueryToSearchWorkflows(query))
+// SearchRows are one page of the workflows, each with how many of its effects were not sent: of one kind with the
+// query's type, and only those that failed with its order failed
+func (s *WorkflowsCollection) SearchRows(ctx context.Context, query *apiutils.Query, controlContext *httputils.ControlContext) ([]*workflowdb.SearchWorkflowsRow, error) {
+	params := controlmodels.QueryToSearchWorkflows(query)
+	if query.Order != nil && *query.Order == db.FailedOrder {
+		params.Failed = 1
+	}
+	return controlContext.ControlDB.Workflows.Queries.SearchWorkflows(ctx, params)
 }
 
-func (s *WorkflowsCollection) SearchHTMXResponse(models []*controlmodels.Workflow, query *apiutils.Query) templ.Component {
-	return control_workflows_templ.WorkflowsTable(models, query)
+// SearchHandler is the page of the workflows: a summary of each kind, then one page of the workflows, the one that
+// started last first. An API client gets the workflows.
+func (s *WorkflowsCollection) SearchHandler(w http.ResponseWriter, r *http.Request) {
+	ctx, controlContext, acceptType := r.Context(), httputils.GetControlContext(r.Context()), httputils.GetAcceptType(r)
+	query, herr := apiutils.QueryFromParams(r.URL.Query())
+	if herr != nil {
+		WriteError(w, r, acceptType, herr)
+		return
+	}
+	rows, err := s.SearchRows(ctx, query, controlContext)
+	var summaries []*db.WorkflowSummary
+	if err == nil {
+		summaries, err = controlContext.ControlDB.WorkflowSummaries(ctx, query.SiteID)
+	}
+	models, herr := apiutils.Searched(rows, err, s.GetName(), func(row *workflowdb.SearchWorkflowsRow) *controlmodels.Workflow {
+		model := s.ToModel(&row.Workflow)
+		model.FailedEffects = row.FailedEffects
+		return model
+	})
+	if herr != nil {
+		WriteError(w, r, acceptType, herr)
+		return
+	}
+	WriteResponse(w, r, acceptType, http.StatusOK, models, control_workflows_templ.WorkflowsTable(models, summaries, query))
 }
 
 func (s *WorkflowsCollection) GetRow(ctx context.Context, id string, controlContext *httputils.ControlContext) (*workflowdb.Workflow, error) {

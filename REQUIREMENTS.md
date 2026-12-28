@@ -549,8 +549,17 @@ change them.
     count of steps, when it started, and when it ended or `Open`.
     - The badge is the brand colour for an open workflow, red for one that ended in `failed`, and grey for another
       that ended.
-  - A search keeps the workflows that have the text in their ID. An ID starts with the kind, thus `alarming` keeps
-    the alarming workflows. A site ID box keeps the workflows of one site.
+    - A workflow failed if it ended in `failed`, or if one of its effects was not sent. Its row is red. After the
+      state, a red badge has the count of its effects that were not sent (example: `1 not sent`).
+  - Above the table, each kind that has a workflow has a card: its name, the first sentence of its description, how
+    many are open, how many are kept, how many failed, when the last one started, and how long one is kept after it
+    ends.
+    - A click on the name of a card keeps the workflows of that kind (`type`), and marks the card.
+    - The count of the failed is red and a link when it is more than 0: it keeps the failed workflows of that kind.
+    - With a site ID, the cards count the workflows of that site only.
+  - A switch keeps only the workflows that failed (`order=failed`), and back.
+  - A search keeps the workflows that have the text in their ID. A kind list keeps the workflows of one kind. A site
+    ID box keeps the workflows of one site.
   - A click shows one workflow: the description of its kind, its details, its newest 100 steps and its newest 100
     effects, the newest first.
     - An ID that the server does not have is not found (404).
@@ -2562,8 +2571,8 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
   syncs and the backfills of each connector, the email links, and the life of the site.
   - Each row shows the kind, whose it is (the name of the identity, or `Site`), the state as a badge, the count of
     steps, when it started, and when it ended or `Open`.
-  - A search keeps the workflows that have the text in their ID. An ID starts with the kind, thus `alarming` keeps
-    the alarming workflows.
+  - The cards of the kinds, the red rows of the failed, the switch to only the failed, the kind list and the search
+    are the same as on the Workflows page of the control site. The cards count the workflows of this site only.
 - A click on a row shows that workflow (`/data/workflows/{id}`): the description of its kind, its details, its
   newest 100 steps in words and its newest 100 effects, the newest first. They are the same as on the Workflows page
   of the control site. See "Background jobs".

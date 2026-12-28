@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/grahamjenson/nighttroop/modules/workflow"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
@@ -82,4 +83,37 @@ func storyEffect(row *workflowdb.WorkflowEffect) *StoryEffect {
 		status = "failed"
 	}
 	return &StoryEffect{Key: row.EffectKey, Name: row.Name, Status: status, Attempts: row.Attempts, OccurredAt: row.OccurredAt, SentAt: row.SentAt}
+}
+
+// FailedOrder is the order a search of workflows asks for to get only those that failed: they ended in the state
+// failed, or have an effect that was not sent
+const FailedOrder = "failed"
+
+// WorkflowSummary is the workflows of one kind in numbers, for a page to show before the list: what the kind is, how
+// many there are, how many are open, how many failed, when the last one started and how long one is kept
+type WorkflowSummary struct {
+	Kind          string `json:"kind"`
+	Description   string `json:"description,omitempty"`
+	Total         int64  `json:"total"`
+	Open          int64  `json:"open"`
+	Failed        int64  `json:"failed"`
+	LastStartedAt int64  `json:"last_started_at"`
+	KeepHours     int64  `json:"keep_hours,omitempty"`
+}
+
+// WorkflowSummaries are the summaries of each kind that has a workflow, in order of kind: of every site, or with
+// siteID of that site only. The description is the first sentence of what the YAML of the kind says.
+func (db *ControlDB) WorkflowSummaries(ctx context.Context, siteID *string) ([]*WorkflowSummary, error) {
+	rows, err := db.Workflows.Queries.WorkflowSummaries(ctx, workflowdb.WorkflowSummariesParams{SiteID: siteID})
+	summaries := make([]*WorkflowSummary, 0, len(rows))
+	for _, row := range rows {
+		summary := &WorkflowSummary{Kind: row.Kind, Total: row.Total, Open: row.Open, Failed: row.Failed, LastStartedAt: row.LastStartedAt}
+		if newest := db.WorkflowRunner.newest(row.Kind); newest != nil {
+			d := newest.Definition()
+			summary.Description, _, _ = strings.Cut(strings.Join(strings.Fields(d.Description), " "), ". ")
+			summary.KeepHours = int64(d.KeepFor().Hours())
+		}
+		summaries = append(summaries, summary)
+	}
+	return summaries, err
 }

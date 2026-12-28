@@ -1,0 +1,133 @@
+package workflowview
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/server/components/filter"
+	"nighttroop.t1d.nz/server/components/nav"
+	"nighttroop.t1d.nz/server/components/ui/badge"
+	"nighttroop.t1d.nz/server/components/ui/table"
+	"nighttroop.t1d.nz/utils/apiutils/apiquery"
+	"nighttroop.t1d.nz/utils/display"
+	"nighttroop.t1d.nz/utils/i18n"
+)
+
+// FailedOnly is whether a search asks for only the workflows that failed
+func FailedOnly(q *apiquery.Query) bool {
+	return q.Order != nil && *q.Order == db.FailedOrder
+}
+
+// Failed is whether a workflow failed: it ended in the state failed, or has an effect that was not sent
+func Failed(state string, open bool, failedEffects int64) bool {
+	return (!open && state == "failed") || failedEffects > 0
+}
+
+// ListPath is the URL of the list at path with the workflows of one kind, or of every kind for "", with the search
+// and the IDs, and only those that failed with failed
+func ListPath(path string, kind string, search *string, failed bool, ids ...filter.ID) string {
+	var selected *string
+	if kind != "" {
+		selected = &kind
+	}
+	listPath := filter.PagePath(path, selected, search, ids...)
+	if !failed {
+		return listPath
+	}
+	if strings.Contains(listPath, "?") {
+		return listPath + "&order=" + db.FailedOrder
+	}
+	return listPath + "?order=" + db.FailedOrder
+}
+
+// PagerKind is the kind a search asks for, or "" for every kind
+func PagerKind(q *apiquery.Query) string {
+	if q.Type != nil {
+		return *q.Type
+	}
+	return ""
+}
+
+// PagerPath is the URL of the list as a search asks for it, for the pages either side
+func PagerPath(path string, q *apiquery.Query, ids ...filter.ID) string {
+	return ListPath(path, PagerKind(q), q.Search, FailedOnly(q), ids...)
+}
+
+// RowProps are the row of a workflow, which opens the workflow at path in the modal: red if the workflow failed
+func RowProps(id, path string, failed bool) table.RowProps {
+	props := table.RowProps{ID: id, Attributes: templ.Attributes{"hx-get": path, "hx-target": "#modal-container", "hx-swap": "innerHTML"}}
+	if failed {
+		props.Class, props.Attributes["data-failed"] = "bg-red-50 hover:bg-red-100", "true"
+	}
+	return props
+}
+
+// State is the state of a workflow as a badge, and after it, in red, how many of its effects were not sent
+templ State(id, state string, open bool, failedEffects int64) {
+	@badge.Badge(badge.Props{ID: id, Variant: StateVariant(state, open)}) {
+		{ state }
+	}
+	if failedEffects > 0 {
+		@badge.Badge(badge.Props{ID: id + "--not-sent", Variant: badge.VariantError, Class: "ml-1"}) {
+			{ i18n.T(ctx, "common.workflow_view.not_sent", i18n.Data{"Count": failedEffects}) }
+		}
+	}
+}
+
+// Above is what a list of workflows has above its table: a card of each kind with its numbers, which a click makes the
+// list of that kind, then a switch between every workflow and only those that failed, and the filter
+templ Above(summaries []*db.WorkflowSummary, path string, q *apiquery.Query, filterID string, ids ...filter.ID) {
+	{{
+	kinds := make([]string, 0, len(summaries))
+	for _, summary := range summaries {
+		kinds = append(kinds, summary.Kind)
+	}
+	}}
+	<ul id="workflow--summaries" class="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+		for _, summary := range summaries {
+			<li
+				id={ "workflow--summary--" + summary.Kind }
+				class={ "rounded-lg border bg-white p-3 text-sm", templ.KV("border-primary ring-1 ring-primary", q.Type != nil && *q.Type == summary.Kind),
+					templ.KV("border-gray-200", q.Type == nil || *q.Type != summary.Kind) }
+			>
+				@nav.Link("workflow--summary--"+summary.Kind+"--link", ListPath(path, summary.Kind, nil, false, ids...), "font-semibold text-primary hover:underline") {
+					{ summary.Kind }
+				}
+				if summary.Description != "" {
+					<p class="mt-1 text-xs text-gray-500">{ summary.Description }</p>
+				}
+				<p class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums">
+					<span>{ i18n.T(ctx, "common.workflow_view.open", i18n.Data{"Count": summary.Open}) }</span>
+					<span>{ i18n.T(ctx, "common.workflow_view.total", i18n.Data{"Count": summary.Total}) }</span>
+					if summary.Failed > 0 {
+						@nav.Link("workflow--summary--"+summary.Kind+"--failed", ListPath(path, summary.Kind, nil, true, ids...), "font-semibold text-red-700 underline") {
+							{ i18n.T(ctx, "common.workflow_view.failed", i18n.Data{"Count": summary.Failed}) }
+						}
+					} else {
+						<span class="text-green-800">{ i18n.T(ctx, "common.workflow_view.failed", i18n.Data{"Count": 0}) }</span>
+					}
+				</p>
+				<p class="mt-1 text-xs text-gray-500">
+					{ i18n.T(ctx, "common.workflow_view.last_started", i18n.Data{"Ago": display.Ago(ctx, &summary.LastStartedAt, time.Now())}) }
+					if summary.KeepHours > 0 {
+						{ " · " + i18n.T(ctx, "common.workflow_view.kept", i18n.Data{"Hours": fmt.Sprint(summary.KeepHours)}) }
+					}
+				</p>
+			</li>
+		}
+	</ul>
+	<div class="flex flex-wrap items-start justify-between gap-2">
+		if FailedOnly(q) {
+			@nav.Link("workflow--failed-only", ListPath(path, PagerKind(q), q.Search, false, ids...), "rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-sm font-semibold text-red-800") {
+				{ i18n.T(ctx, "common.workflow_view.showing_failed") }
+			}
+		} else {
+			@nav.Link("workflow--failed-only", ListPath(path, PagerKind(q), q.Search, true, ids...), "rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm") {
+				{ i18n.T(ctx, "common.workflow_view.failed_only") }
+			}
+		}
+		@filter.Filter(filter.Props{ID: filterID, Path: path, All: i18n.T(ctx, "common.workflow_view.all_kinds"), Types: kinds, Stored: "workflow_kinds", Selected: q.Type, Search: q.Search, IDs: ids})
+	</div>
+}

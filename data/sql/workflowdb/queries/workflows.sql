@@ -39,22 +39,45 @@ ON CONFLICT (workflow_id, effect_key) DO NOTHING;
 SELECT * FROM workflows WHERE id = sqlc.arg('ID');
 
 -- name: SearchWorkflows :many
--- The workflows of every site, the one that started last first, for the control site: only the site's when SiteID is
--- set, and only those with Search in their ID, which starts with their kind, when it is set
-SELECT * FROM workflows
-WHERE (CAST(sqlc.narg('SiteID') AS TEXT) IS NULL OR site_id = sqlc.narg('SiteID'))
-AND (CAST(sqlc.narg('Search') AS TEXT) IS NULL OR instr(id, sqlc.narg('Search')) > 0)
-ORDER BY rowid DESC
+-- The workflows of every site, the one that started last first, for the control site, each with how many of its
+-- effects were not sent: only the site's when SiteID is set, only those of the kind when Type is set, only those with
+-- Search in their ID when it is set, and with Failed only those that ended in the state failed or have an effect that
+-- was not sent
+SELECT sqlc.embed(w), CAST((SELECT COUNT(*) FROM workflow_effects AS e WHERE e.workflow_id = w.id AND e.sent_at IS NULL
+        AND e.next_attempt_at = 253402300799999) AS INTEGER) AS failed_effects
+FROM workflows AS w
+WHERE (CAST(sqlc.narg('SiteID') AS TEXT) IS NULL OR w.site_id = sqlc.narg('SiteID'))
+AND (CAST(sqlc.narg('Type') AS TEXT) IS NULL OR w.kind = sqlc.narg('Type'))
+AND (CAST(sqlc.narg('Search') AS TEXT) IS NULL OR instr(w.id, sqlc.narg('Search')) > 0)
+AND (CAST(sqlc.arg('Failed') AS INTEGER) = 0 OR (w.ended_at IS NOT NULL AND w.state = 'failed') OR EXISTS (
+    SELECT 1 FROM workflow_effects AS f WHERE f.workflow_id = w.id AND f.sent_at IS NULL AND f.next_attempt_at = 253402300799999))
+ORDER BY w.rowid DESC
 LIMIT CAST(sqlc.arg('Limit') AS INTEGER) OFFSET CAST(sqlc.arg('Skip') AS INTEGER);
 
 -- name: SearchSiteWorkflows :many
--- The workflows of one site, the one that started last first, for the site's own page: only those with Search in
--- their ID, which starts with their kind, when it is set. It gives no workflow of another site, nor of the server.
-SELECT * FROM workflows
-WHERE site_id = CAST(sqlc.arg('SiteID') AS TEXT) AND site_id <> ''
-AND (CAST(sqlc.narg('Search') AS TEXT) IS NULL OR instr(id, sqlc.narg('Search')) > 0)
-ORDER BY started_at DESC, id DESC
+-- The workflows of one site, the one that started last first, for the site's own page, as SearchWorkflows gives
+-- them. It gives no workflow of another site, nor of the server.
+SELECT sqlc.embed(w), CAST((SELECT COUNT(*) FROM workflow_effects AS e WHERE e.workflow_id = w.id AND e.sent_at IS NULL
+        AND e.next_attempt_at = 253402300799999) AS INTEGER) AS failed_effects
+FROM workflows AS w
+WHERE w.site_id = CAST(sqlc.arg('SiteID') AS TEXT) AND w.site_id <> ''
+AND (CAST(sqlc.narg('Type') AS TEXT) IS NULL OR w.kind = sqlc.narg('Type'))
+AND (CAST(sqlc.narg('Search') AS TEXT) IS NULL OR instr(w.id, sqlc.narg('Search')) > 0)
+AND (CAST(sqlc.arg('Failed') AS INTEGER) = 0 OR (w.ended_at IS NOT NULL AND w.state = 'failed') OR EXISTS (
+    SELECT 1 FROM workflow_effects AS f WHERE f.workflow_id = w.id AND f.sent_at IS NULL AND f.next_attempt_at = 253402300799999))
+ORDER BY w.started_at DESC, w.id DESC
 LIMIT CAST(sqlc.arg('Limit') AS INTEGER) OFFSET CAST(sqlc.arg('Skip') AS INTEGER);
+
+-- name: WorkflowSummaries :many
+-- For each kind, its workflows of every site, or of one site with SiteID: how many, how many are open, how many
+-- failed (they ended in the state failed, or have an effect that was not sent), and when the last one started
+SELECT w.kind, COUNT(*) AS total, CAST(COALESCE(SUM(w.ended_at IS NULL), 0) AS INTEGER) AS open,
+    CAST(COALESCE(SUM((w.ended_at IS NOT NULL AND w.state = 'failed') OR EXISTS (
+        SELECT 1 FROM workflow_effects AS f WHERE f.workflow_id = w.id AND f.sent_at IS NULL AND f.next_attempt_at = 253402300799999)), 0) AS INTEGER) AS failed,
+    CAST(MAX(w.started_at) AS INTEGER) AS last_started_at
+FROM workflows AS w
+WHERE (CAST(sqlc.narg('SiteID') AS TEXT) IS NULL OR w.site_id = sqlc.narg('SiteID'))
+GROUP BY w.kind ORDER BY w.kind LIMIT 200;
 
 -- name: GetSiteWorkflow :one
 -- A workflow of one site by its ID: no row for a workflow of another site, or of the server

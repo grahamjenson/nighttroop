@@ -399,9 +399,13 @@ func QueryToSearchWorkflows(source *apiquery.Query) workflowdb.SearchWorkflowsPa
 			xstring := *(*source).SiteID
 			workflowdbSearchWorkflowsParams.SiteID = &xstring
 		}
+		if (*source).Type != nil {
+			xstring2 := *(*source).Type
+			workflowdbSearchWorkflowsParams.Type = &xstring2
+		}
 		if (*source).Search != nil {
-			xstring2 := *(*source).Search
-			workflowdbSearchWorkflowsParams.Search = &xstring2
+			xstring3 := *(*source).Search
+			workflowdbSearchWorkflowsParams.Search = &xstring3
 		}
 		workflowdbSearchWorkflowsParams.Skip = (*source).Skip
 		workflowdbSearchWorkflowsParams.Limit = (*source).Limit

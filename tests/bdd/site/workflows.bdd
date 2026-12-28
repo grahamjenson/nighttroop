@@ -24,7 +24,18 @@ ASSERT_VISIBLE #site--workflows section.panel #site--workflows--table
 ASSERT_VISIBLE #site--workflows--table tr:has(td:text-is("alarming")) >> text="admin"
 ASSERT_VISIBLE #site--workflows--table tr:has(td:text-is("alarming")) >> text="Open"
 ASSERT_NOT_VISIBLE #site--workflows--table >> text=trim_logs
+// Above the table, the card of the kind has its numbers, of this site only
+ASSERT_VISIBLE #workflow--summary--alarming >> text="1 open"
+ASSERT_NOT_VISIBLE #workflow--summary--trim_logs
 SCREENSHOT workflows
+
+// The workflow did not fail, so the card says so, no row is red, and the switch to only the failed leaves none
+ASSERT_VISIBLE #workflow--summary--alarming >> text="0 failed"
+ASSERT_COUNT #site--workflows--table tbody tr[data-failed="true"] 0
+CLICK #workflow--failed-only
+ASSERT_VISIBLE #site--workflows--none
+CLICK #workflow--failed-only
+ASSERT_VISIBLE #site--workflows--table tr:has(td:text-is("alarming"))
 
 // A search keeps only the workflows of one kind
 INPUT #site--workflows--filter--search alarming
