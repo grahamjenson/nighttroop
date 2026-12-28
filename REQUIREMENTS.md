@@ -2892,6 +2892,13 @@ registrations".
 - `loop` (Loop): `lastLoop`, `lastEnacted` and `lastPredicted` as sent, and `lastOkMoment`.
   - `display`: `error` for a failure or an enacted not received, else `enacted` or `looping` in the last 15
     minutes, else `warning`.
+- `basal` (watch faces): the basal in force now. If no profile has a basal now, `basal` is not in the properties.
+  - `current.basal`: the profile's basal now, with the profile switch's percent and timeshift.
+  - `current.treatment`: the newest Temp Basal treatment, as v1 `treatments` gives it, if it runs now.
+  - A suspended pump of 0 minutes runs until the next temp basal. A cancel (0 minutes) ends the temp basal.
+  - `current.tempbasal` and `current.totalbasal`: the U/hr of that temp basal, else the profile's basal.
+  - A temp basal sent as a percent is that percent of the profile's basal now.
+  - `display`: `totalbasal` to 3 decimals and `U`, with `T: ` first if a temp basal runs (e.g. `T: 1.200U`).
 
 #### v1 batches
 

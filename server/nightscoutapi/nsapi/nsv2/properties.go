@@ -16,11 +16,14 @@ import (
 	"github.com/go-chi/chi/v5"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/models/nightscoutmodels"
+	"nighttroop.t1d.nz/models/sitemodels"
+	"nighttroop.t1d.nz/server/nightscoutapi/nscollections"
 	"nighttroop.t1d.nz/server/nightscoutapi/nsutils"
 	"nighttroop.t1d.nz/utils/apiutils"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/httputils"
+	"nighttroop.t1d.nz/utils/limits"
 	"nighttroop.t1d.nz/utils/types"
 )
 
@@ -62,11 +65,15 @@ func Properties(ctx context.Context, q *sitedb.Queries, now time.Time, names ...
 		"pump":    func() any { return GetPump(ctx, dr(), now) },
 		"openaps": func() any { return GetOpenAPS(dr(), now) },
 		"loop":    func() any { return GetLoop(dr(), now) },
+		// Watch faces show the basal in force, which is left out without a profile's basal, as Nightscout leaves it out
+		"basal": func() any { return GetBasal(ctx, q, now) },
 	}
 	properties := map[string]any{}
 	for name, read := range readers {
 		if asked(name) {
-			properties[name] = read()
+			if property := read(); property != nil {
+				properties[name] = property
+			}
 		}
 	}
 	if !asked("bgnow") && !asked("delta") && !asked("direction") {
@@ -447,4 +454,54 @@ func GetLoop(dr *sitedb.DeviceReport, now time.Time) map[string]any {
 		result["display"] = map[bool]LoopState{true: {"⌁", "enacted", "Enacted"}, false: {"↻", "looping", "Looping"}}[enacted != nil]
 	}
 	return result
+}
+
+// Basal is Nightscout's basal property: the basal in force, with a T when a temp basal runs, and what it is made from
+type Basal struct {
+	Display string       `json:"display"`
+	Current CurrentBasal `json:"current"`
+}
+
+// CurrentBasal is Nightscout's getTempBasal: the profile's basal, the Temp Basal treatment running and its rate. A
+// Combo Bolus's extended rate is not in the basal, as in the summary, so combobolusbasal is left out.
+type CurrentBasal struct {
+	Basal      float64         `json:"basal"`
+	Treatment  json.RawMessage `json:"treatment,omitempty"`
+	TempBasal  float64         `json:"tempbasal"`
+	TotalBasal float64         `json:"totalbasal"`
+}
+
+// treatments make a Temp Basal its document, as the v1 treatments API gives it
+var treatments = nscollections.NewTreatmentCollection().(interface {
+	Record(model any, siteContext *httputils.SiteContext) (nsutils.Document, bool)
+})
+
+// maxTempBasalMs is the longest temp basal the site takes, so one still running is looked for
+var maxTempBasalMs = func() int64 { limit, _ := limits.Of("temp_basals.DurationMinutes"); return int64(*limit.Max) * 60_000 }()
+
+// GetBasal is the profile's basal now, and the newest Temp Basal treatment if it runs now, as the summary reads them: a
+// percent is of the basal now, and a suspended pump of 0 minutes runs until the next. It is nil when no profile has a
+// basal now.
+func GetBasal(ctx context.Context, q *sitedb.Queries, now time.Time) any {
+	siteContext, at := httputils.GetSiteContext(ctx), now.UnixMilli()
+	basals, err := sitemodels.ScheduledBasals(ctx, q, siteContext.GetSiteTimezone(), []int64{at})
+	if err != nil || basals[at] == nil {
+		return nil
+	}
+	current := CurrentBasal{Basal: *basals[at], TempBasal: *basals[at]}
+	newest, err := q.SearchEventGroups(ctx, sitedb.SearchEventGroupsParams{TypeEq: new(nightscoutmodels.TempBasal.String()),
+		DateGTE: new(at - maxTempBasalMs), DateLTE: &at, Limit: 1})
+	if err == nil && len(newest) > 0 {
+		bundle := sitedb.GetEventGroupToEventGroupsBundle(sitedb.GetEventGroupRow(*newest[0]))
+		if tempBasal := sitemodels.TempBasalFromDB(bundle.TempBasal); tempBasal != nil && tempBasal.Running(at) {
+			treatment, _ := treatments.Record(&bundle, siteContext)
+			current.Treatment, current.TempBasal = treatment.JSON(false, nil), *tempBasal.RateAt(basals[at])
+		}
+	}
+	current.TotalBasal = current.TempBasal
+	display := fmt.Sprintf("%.3fU", current.TotalBasal)
+	if current.Treatment != nil {
+		display = "T: " + display
+	}
+	return Basal{Display: display, Current: current}
 }
