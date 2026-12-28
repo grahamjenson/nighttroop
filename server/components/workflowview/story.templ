@@ -1,0 +1,64 @@
+// Package workflowview is what the pages of the control site and of a site share to show one workflow
+package workflowview
+
+import (
+	"fmt"
+
+	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/server/components/ui/badge"
+	"nighttroop.t1d.nz/utils/display"
+	"nighttroop.t1d.nz/utils/i18n"
+)
+
+// effectVariants are the colour of the badge of each effect status: green for sent and red for failed. One that
+// waits is grey.
+var effectVariants = map[string]badge.Variant{"sent": badge.VariantSuccess, "failed": badge.VariantError}
+
+// StateVariant is the colour of the badge of a workflow's state: the theme's for one that is open, red for one that
+// ended in failed, and grey for another that ended
+func StateVariant(state string, open bool) badge.Variant {
+	switch {
+	case open:
+		return badge.VariantPrimary
+	case state == "failed":
+		return badge.VariantError
+	}
+	return badge.VariantNeutral
+}
+
+// Description is what the YAML of a workflow's kind says the workflow is
+templ Description(story *db.WorkflowStory) {
+	if story.Description != "" {
+		<p id="workflow--description" class="mt-2 text-sm text-gray-500">{ story.Description }</p>
+	}
+}
+
+// Story is the newest steps of a workflow in words and how its newest effects went, each the newest first
+templ Story(story *db.WorkflowStory) {
+	<h3 class="mt-4 text-sm font-semibold">{ i18n.T(ctx, "common.workflow_view.steps") }</h3>
+	<p class="text-xs text-gray-500">{ i18n.T(ctx, "common.workflow_view.steps_note") }</p>
+	<ol id="workflow--steps" class="mt-1 max-h-64 space-y-2 overflow-y-auto text-sm">
+		for _, step := range story.Steps {
+			<li class="border-l-2 border-primary pl-2">
+				<span class="text-xs text-gray-500 tabular-nums">{ fmt.Sprint(step.Seq) }</span>
+				for _, line := range step.Lines {
+					<p class="break-words">{ line }</p>
+				}
+			</li>
+		}
+	</ol>
+	if len(story.Effects) > 0 {
+		<h3 class="mt-4 text-sm font-semibold">{ i18n.T(ctx, "common.workflow_view.effects") }</h3>
+		<ul id="workflow--effects" class="mt-1 max-h-48 space-y-1 overflow-y-auto text-sm">
+			for _, effect := range story.Effects {
+				<li class="flex flex-wrap items-center gap-2">
+					@badge.Badge(badge.Props{Variant: effectVariants[effect.Status]}) {
+						{ i18n.Stored(ctx, "workflow_effect_statuses", effect.Status) }
+					}
+					<span class="break-all">{ effect.Name } ({ effect.Key })</span>
+					<span class="text-xs text-gray-500">{ display.DateTime(&effect.OccurredAt) } · { i18n.T(ctx, "common.workflow_view.attempts", i18n.Data{"Count": effect.Attempts}) }</span>
+				</li>
+			}
+		</ul>
+	}
+}

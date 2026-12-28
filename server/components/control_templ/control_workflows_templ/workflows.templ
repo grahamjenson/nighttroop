@@ -12,26 +12,11 @@ import (
 	"nighttroop.t1d.nz/server/components/pager"
 	"nighttroop.t1d.nz/server/components/ui/badge"
 	"nighttroop.t1d.nz/server/components/ui/table"
+	"nighttroop.t1d.nz/server/components/workflowview"
 	"nighttroop.t1d.nz/utils/apiutils/apiquery"
 	"nighttroop.t1d.nz/utils/display"
 	"nighttroop.t1d.nz/utils/i18n"
 )
-
-// effectVariants are the colour of the badge of each effect status: green for sent and red for failed. One that
-// waits is grey.
-var effectVariants = map[string]badge.Variant{"sent": badge.VariantSuccess, "failed": badge.VariantError}
-
-// stateVariant is the colour of the badge of a workflow's state: red for one that ended in failed, grey for another
-// that ended, and the theme's for one that is open
-func stateVariant(w *controlmodels.Workflow) badge.Variant {
-	switch {
-	case w.EndedAt == nil:
-		return badge.VariantPrimary
-	case w.State == "failed":
-		return badge.VariantError
-	}
-	return badge.VariantNeutral
-}
 
 // of is whose a workflow is: the server's, a site's, or an identity's of a site
 func of(ctx context.Context, w *controlmodels.Workflow) string {
@@ -86,7 +71,7 @@ templ WorkflowsTable(workflows []*controlmodels.Workflow, q *apiquery.Query) {
 					{ of(ctx, w) }
 				}
 				@table.Cell() {
-					@badge.Badge(badge.Props{ID: "control--workflow--" + w.ID + "--state", Variant: stateVariant(w)}) {
+					@badge.Badge(badge.Props{ID: "control--workflow--" + w.ID + "--state", Variant: workflowview.StateVariant(w.State, w.EndedAt == nil)}) {
 						{ w.State }
 					}
 				}
@@ -107,9 +92,7 @@ templ WorkflowsTable(workflows []*controlmodels.Workflow, q *apiquery.Query) {
 // WorkflowModal shows one workflow: what it is, where it is, its newest steps in words and how its newest effects went
 templ WorkflowModal(w *controlmodels.Workflow) {
 	@modal.Modal(modal.Props{ID: "control--workflow--details", Title: w.ID}) {
-		if w.Description != "" {
-			<p id="control--workflow--description" class="mt-2 text-sm text-gray-500">{ w.Description }</p>
-		}
+		@workflowview.Description(w.WorkflowStory)
 		<dl class="mt-4 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
 			@modal.Detail(i18n.T(ctx, "control.workflows.kind"), fmt.Sprintf("%s (%s)", w.Kind, i18n.T(ctx, "control.workflows.version", i18n.Data{"Version": w.Version})))
 			@modal.Detail(i18n.T(ctx, "control.workflows.of"), of(ctx, w))
@@ -121,31 +104,6 @@ templ WorkflowModal(w *controlmodels.Workflow) {
 				@modal.Detail(i18n.T(ctx, "control.workflows.wakes"), display.DateTime(w.WakeAt))
 			}
 		</dl>
-		<h3 class="mt-4 text-sm font-semibold">{ i18n.T(ctx, "control.workflows.steps") }</h3>
-		<p class="text-xs text-gray-500">{ i18n.T(ctx, "control.workflows.steps_note") }</p>
-		<ol id="control--workflow--steps" class="mt-1 max-h-64 space-y-2 overflow-y-auto text-sm">
-			for _, step := range w.Steps {
-				<li class="border-l-2 border-primary pl-2">
-					<span class="text-xs text-gray-500 tabular-nums">{ fmt.Sprint(step.Seq) }</span>
-					for _, line := range step.Lines {
-						<p class="break-words">{ line }</p>
-					}
-				</li>
-			}
-		</ol>
-		if len(w.Effects) > 0 {
-			<h3 class="mt-4 text-sm font-semibold">{ i18n.T(ctx, "control.workflows.effects") }</h3>
-			<ul id="control--workflow--effects" class="mt-1 max-h-48 space-y-1 overflow-y-auto text-sm">
-				for _, effect := range w.Effects {
-					<li class="flex flex-wrap items-center gap-2">
-						@badge.Badge(badge.Props{Variant: effectVariants[effect.Status]}) {
-							{ i18n.Stored(ctx, "workflow_effect_statuses", effect.Status) }
-						}
-						<span class="break-all">{ effect.Name } ({ effect.Key })</span>
-						<span class="text-xs text-gray-500">{ display.DateTime(&effect.OccurredAt) } · { i18n.T(ctx, "control.workflows.attempts", i18n.Data{"Count": effect.Attempts}) }</span>
-					</li>
-				}
-			</ul>
-		}
+		@workflowview.Story(w.WorkflowStory)
 	}
 }

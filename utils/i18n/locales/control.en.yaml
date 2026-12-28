@@ -267,12 +267,9 @@ control:
     subject: "Subject"
     state: "State"
     steps: "Steps"
-    steps_note: "The newest 100 steps, the newest first. Times are UTC."
     started: "Started"
     ended: "Ended"
     wakes: "Wakes"
-    effects: "Effects"
-    attempts: "{{.Count}} tries"
   logs:
     site: "Site"
     server: "server"

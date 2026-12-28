@@ -10,7 +10,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
-	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/models/controlmodels"
 	"nighttroop.t1d.nz/utils/apiutils"
 	"nighttroop.t1d.nz/utils/httputils"
@@ -60,13 +59,4 @@ func TestWorkflowsAreSearchedAndFollowed(t *testing.T) {
 	require.Contains(t, last.Lines[0], "as the workflow started")
 	require.NotEmpty(t, page.Effects)
 	require.Equal(t, "sent", page.Effects[0].Status)
-}
-
-// A step of a workflow whose version the server no longer has is shown by its states only, and an effect is sent,
-// waits for a try, or is not sent again
-func TestWorkflowStepsAndEffectsWithNoDefinition(t *testing.T) {
-	require.Equal(t, []string{"waiting moved to done"}, stepLines(nil, &workflowdb.WorkflowRecord{FromState: "waiting", ToState: "done"}))
-	require.Equal(t, "sent", effectModel(&workflowdb.WorkflowEffect{SentAt: new(int64(1))}).Status)
-	require.Equal(t, "waiting", effectModel(&workflowdb.WorkflowEffect{NextAttemptAt: 5}).Status)
-	require.Equal(t, "failed", effectModel(&workflowdb.WorkflowEffect{NextAttemptAt: effectParked}).Status)
 }

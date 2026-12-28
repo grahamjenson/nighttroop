@@ -1,0 +1,105 @@
+package site_data_templ
+
+import (
+	"context"
+	"fmt"
+
+	"nighttroop.t1d.nz/models/sitemodels"
+	"nighttroop.t1d.nz/server/components/filter"
+	"nighttroop.t1d.nz/server/components/listpage"
+	"nighttroop.t1d.nz/server/components/modal"
+	"nighttroop.t1d.nz/server/components/pager"
+	"nighttroop.t1d.nz/server/components/ui/badge"
+	"nighttroop.t1d.nz/server/components/ui/table"
+	"nighttroop.t1d.nz/server/components/workflowview"
+	"nighttroop.t1d.nz/utils/apiutils/apiquery"
+	"nighttroop.t1d.nz/utils/i18n"
+)
+
+// workflowOf is whose a workflow is: the site's, or an identity's by its name, or by its ID if the site no longer
+// has it
+func workflowOf(ctx context.Context, w *sitemodels.Workflow) string {
+	switch {
+	case w.IdentityID == 0:
+		return i18n.T(ctx, "site.data.workflows.site")
+	case w.IdentityName != nil:
+		return *w.IdentityName
+	}
+	return fmt.Sprint(w.IdentityID)
+}
+
+// workflowEnded is when a workflow ended, or that it is open
+func workflowEnded(ctx context.Context, w *sitemodels.Workflow) string {
+	if w.EndedAt == nil {
+		return i18n.T(ctx, "site.data.workflows.open")
+	}
+	return formatReadingDate(ctx, *w.EndedAt)
+}
+
+// Workflows is one page of the workflows of the site, the one that started last first, for its admins to look at,
+// with a search of their IDs, which start with their kind. A click on one opens its steps.
+templ Workflows(workflows []*sitemodels.Workflow, q *apiquery.Query) {
+	@listpage.Page(listpage.Props{
+		ID:          "site--workflows",
+		Title:       i18n.T(ctx, "site.nav.pages.workflows"),
+		Description: i18n.T(ctx, "site.data.workflows.about"),
+		Modal:       true,
+		Above:       filter.Filter(filter.Props{ID: "site--workflows--filter", Path: "/data/workflows", Search: q.Search}),
+		Table: listpage.TableProps{
+			ID:      "site--workflows--table",
+			Static:  true,
+			Rows:    len(workflows),
+			EmptyID: "site--workflows--none",
+			Empty:   i18n.T(ctx, "site.data.workflows.empty"),
+			Columns: []table.Column{
+				{Label: i18n.T(ctx, "site.data.workflows.kind")}, {Label: i18n.T(ctx, "site.data.workflows.of")}, {Label: i18n.T(ctx, "site.data.workflows.state")},
+				{Label: i18n.T(ctx, "site.data.workflows.steps"), Numeric: true}, {Label: i18n.T(ctx, "site.data.workflows.started")}, {Label: i18n.T(ctx, "site.data.workflows.ended")},
+			},
+		},
+		Pager: &pager.Props{ID: "site--workflows", Path: filter.PagePath("/data/workflows", nil, q.Search), Count: len(workflows), Skip: q.Skip, Limit: q.Limit},
+	}) {
+		for _, w := range workflows {
+			@table.ModalRow("site--workflow--"+w.ID, "/data/workflows/"+w.ID) {
+				@table.Cell() {
+					{ w.Kind }
+				}
+				@table.Cell() {
+					{ workflowOf(ctx, w) }
+				}
+				@table.Cell() {
+					@badge.Badge(badge.Props{ID: "site--workflow--" + w.ID + "--state", Variant: workflowview.StateVariant(w.State, w.EndedAt == nil)}) {
+						{ w.State }
+					}
+				}
+				@table.Cell(table.NumCell) {
+					{ fmt.Sprint(w.Seq) }
+				}
+				@table.Cell() {
+					{ formatReadingDate(ctx, w.StartedAt) }
+				}
+				@table.Cell() {
+					{ workflowEnded(ctx, w) }
+				}
+			}
+		}
+	}
+}
+
+// WorkflowModal shows one workflow of the site: what it is, where it is, its newest steps in words and how its
+// newest effects went
+templ WorkflowModal(w *sitemodels.Workflow) {
+	@modal.Modal(modal.Props{ID: "site--workflow--details", Title: w.Kind}) {
+		@workflowview.Description(w.WorkflowStory)
+		<dl class="mt-4 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+			@modal.Detail(i18n.T(ctx, "site.data.workflows.of"), workflowOf(ctx, w))
+			@modal.DetailIfSet(i18n.T(ctx, "site.data.workflows.subject"), w.Subject)
+			@modal.Detail(i18n.T(ctx, "site.data.workflows.state"), w.State)
+			@modal.Detail(i18n.T(ctx, "site.data.workflows.started"), formatReadingDate(ctx, w.StartedAt))
+			@modal.Detail(i18n.T(ctx, "site.data.workflows.ended"), workflowEnded(ctx, w))
+			if w.EndedAt == nil && w.WakeAt != nil {
+				@modal.Detail(i18n.T(ctx, "site.data.workflows.wakes"), formatReadingDate(ctx, *w.WakeAt))
+			}
+		</dl>
+		@workflowview.Story(w.WorkflowStory)
+	}
+}

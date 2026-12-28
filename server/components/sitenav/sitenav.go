@@ -77,6 +77,8 @@ var Pages = []Page{
 	{Hub: Data, Group: "site.nav.groups.storage", Label: "site.nav.pages.cold_storage", Path: "/cold-storage", ID: "site--cold-storage-button", Icon: icon.Archive, Store: "site_settings"},
 	// Alarm Events are what happened to each identity's alarms, for the site's admins to look at
 	{Hub: Data, Group: "site.nav.groups.storage", Label: "site.nav.pages.alarm_events", Path: "/data/alarm-events", ID: "site--data--alarm-events-button", Icon: icon.BellRing, Store: "site_settings"},
+	// Workflows are what the server does for the site in steps, as its alarms and its syncs, for the site's admins to follow
+	{Hub: Data, Group: "site.nav.groups.storage", Label: "site.nav.pages.workflows", Path: "/data/workflows", ID: "site--data--workflows-button", Icon: icon.Activity, Store: "site_settings"},
 
 	// Summaries are first, so the Reports hub opens them
 	{Hub: Reports, Label: "site.nav.pages.summaries", Path: "/reports", ID: "site--reports--summaries-button", Icon: icon.Table, Store: "summary_periods",

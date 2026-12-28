@@ -133,6 +133,9 @@ func NewSiteRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Rou
 		r.Post("/data/alarms/{id}/snooze", sitecollections.SnoozeAlarmHandler)
 		// What happened to each identity's alarms, to look at only
 		r.Get("/data/alarm-events", sitecollections.AlarmEventsHandler)
+		// The workflows of the site, and the steps of each one, to look at only
+		r.Get("/data/workflows", sitecollections.WorkflowsHandler)
+		r.Get("/data/workflows/{id}", sitecollections.WorkflowHandler)
 		r.Get("/cold-storage", sitecollections.ColdStorageHandler)
 		r.Get("/cold-storage/{kind}/{date}", sitecollections.ColdStorageDayHandler)
 		// Cold Storage was Cold Days, under Usage: its old addresses go to it

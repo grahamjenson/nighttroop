@@ -24,6 +24,7 @@ site:
     pages:
       cold_storage: "Cold Storage"
       alarm_events: "Alarm Events"
+      workflows: "Workflows"
       review: "Review"
       glucose_readings: "Glucose Readings"
       insulin_doses: "Insulin Doses"

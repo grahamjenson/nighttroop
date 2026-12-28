@@ -29,9 +29,9 @@ ASSERT_NOT_VISIBLE #controlWorkflowsTable td:text-is("trim_workflows")
 // A click on a workflow shows what it is and its steps in words
 CLICK #controlWorkflowsTable tbody tr >> nth=0
 ASSERT_VISIBLE #control--workflow--details
-ASSERT_VISIBLE #control--workflow--description
+ASSERT_VISIBLE #workflow--description
 ASSERT_TEXT_VISIBLE as the workflow started
-ASSERT_VISIBLE #control--workflow--effects
+ASSERT_VISIBLE #workflow--effects
 SCREENSHOT workflow_details
 
 CLICK #control--workflow--details--close
