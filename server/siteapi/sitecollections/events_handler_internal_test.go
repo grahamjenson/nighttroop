@@ -71,7 +71,12 @@ func eventStreamOf(t *testing.T, streams streams, site string, identity *control
 		handler(w, r.WithContext(httputils.SetIdentityModelInSiteContext(ctx, identity)))
 	}))
 	t.Cleanup(server.Close)
-	resp, err := http.Get(server.URL)
+	// The connection is not kept, so closing the body ends the stream at once: the client would otherwise read what is
+	// left of it for up to 50 ms, to keep the connection, and the server's Close waits for that
+	request, err := http.NewRequest(http.MethodGet, server.URL, nil)
+	require.NoError(t, err)
+	request.Close = true
+	resp, err := http.DefaultClient.Do(request)
 	require.NoError(t, err)
 	t.Cleanup(func() { resp.Body.Close() })
 	return resp, bufio.NewReader(resp.Body)
