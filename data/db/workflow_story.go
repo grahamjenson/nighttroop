@@ -19,7 +19,7 @@ const effectParked = 253402300799999
 // words and how its newest effects went, each the newest first. It has no context, payload or result, which can have
 // a person's data.
 type WorkflowStory struct {
-	Description string            `json:"description,omitempty"`
+	Description string         `json:"description,omitempty"`
 	Steps       []*StoryStep   `json:"steps"`
 	Effects     []*StoryEffect `json:"effects"`
 }

@@ -13,14 +13,14 @@ type Workflow struct {
 	Version int64  `json:"version"`
 	// IdentityID is the identity it is of, as the alarms of a person, or 0 for a workflow of the site. IdentityName
 	// is the name of that identity, if the site still has it.
-	IdentityID   int64  `json:"identity_id"`
+	IdentityID   int64   `json:"identity_id"`
 	IdentityName *string `json:"identity_name"`
-	Subject      string `json:"subject"`
-	State        string `json:"state"`
-	Seq          int64  `json:"seq"`
-	WakeAt       *int64 `json:"wake_at"`
-	StartedAt    int64  `json:"started_at"`
-	EndedAt      *int64 `json:"ended_at"`
+	Subject      string  `json:"subject"`
+	State        string  `json:"state"`
+	Seq          int64   `json:"seq"`
+	WakeAt       *int64  `json:"wake_at"`
+	StartedAt    int64   `json:"started_at"`
+	EndedAt      *int64  `json:"ended_at"`
 
 	*db.WorkflowStory
 }
