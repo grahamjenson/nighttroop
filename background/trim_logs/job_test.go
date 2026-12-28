@@ -12,6 +12,7 @@ import (
 type scheduler map[string]func(context.Context) error
 
 func (s scheduler) AddFunc(name string, spec string, cmd func(context.Context) error) { s[name] = cmd }
+
 // The requests refused before signing in are summed in the logs each minute, by a job of its own
 func TestSumRefusedRequestsCron(t *testing.T) {
 	jobs := scheduler{}
