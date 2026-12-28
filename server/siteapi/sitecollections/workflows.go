@@ -66,6 +66,9 @@ func WorkflowHandler(w http.ResponseWriter, r *http.Request) {
 		names, err = identityNames(ctx, siteContext)
 	}
 	model, herr := apiutils.Found(row, err, "workflow", func(row *workflowdb.Workflow) *sitemodels.Workflow { return sitemodels.WorkflowFromDB(row, names) })
+	if herr == nil && model == nil {
+		herr = apiutils.ErrNotFound
+	}
 	if herr == nil {
 		model.WorkflowStory, err = controlDB.WorkflowStory(ctx, row)
 		_, herr = apiutils.Found(row, err, "workflow", func(row *workflowdb.Workflow) *sitemodels.Workflow { return model })

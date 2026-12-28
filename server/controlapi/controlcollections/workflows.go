@@ -48,6 +48,9 @@ func (s *WorkflowsCollection) PageHandler(w http.ResponseWriter, r *http.Request
 	ctx, controlContext, acceptType := r.Context(), httputils.GetControlContext(r.Context()), httputils.GetAcceptType(r)
 	row, err := s.GetRow(ctx, chi.URLParam(r, "id"), controlContext)
 	model, herr := apiutils.Found(row, err, s.GetName(), s.ToModel)
+	if herr == nil && model == nil {
+		herr = apiutils.ErrNotFound
+	}
 	if herr == nil {
 		model.WorkflowStory, err = controlContext.ControlDB.WorkflowStory(ctx, row)
 		_, herr = apiutils.Found(row, err, s.GetName(), s.ToModel)

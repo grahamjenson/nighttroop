@@ -41,12 +41,17 @@ func TestWorkflowsAreSearchedAndFollowed(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, other, "the workflows of the server are not those of a site")
 
-	route := chi.NewRouteContext()
-	route.URLParams.Add("id", trims[0].ID)
-	r := httptest.NewRequest(http.MethodGet, "/workflows/"+trims[0].ID, nil).WithContext(context.WithValue(ctx, chi.RouteCtxKey, route))
-	r.Header.Set("Accept", "application/json")
-	w := httptest.NewRecorder()
-	s.PageHandler(w, r)
+	get := func(id string) *httptest.ResponseRecorder {
+		route := chi.NewRouteContext()
+		route.URLParams.Add("id", id)
+		r := httptest.NewRequest(http.MethodGet, "/workflows/"+id, nil).WithContext(context.WithValue(ctx, chi.RouteCtxKey, route))
+		r.Header.Set("Accept", "application/json")
+		w := httptest.NewRecorder()
+		s.PageHandler(w, r)
+		return w
+	}
+	require.Equal(t, http.StatusNotFound, get("no_such_workflow").Code)
+	w := get(trims[0].ID)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	require.NotContains(t, w.Body.String(), "context")
 	var body struct{ Result controlmodels.Workflow }
