@@ -2484,8 +2484,12 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
   "Interventions report".
 - A transition is kept for 90 days from when it started. Then the `trim_workflows` job deletes its record, each minute.
   The job is a workflow that its schedule starts.
-  - A workflow that a schedule started, as each job, is deleted 72 hours after it ended. The job stats keep how many
-    ended and failed each day.
+  - The YAML of each workflow says how long a workflow of its kind is kept after it ended, in whole hours (`keep`).
+    Then the job deletes it, with its records, events and effects. `docs/workflows.md` shows the time of each.
+    - The alarming, connector sync, email link, site and backfill workflows: 2160 hours (90 days).
+    - Each job that is a workflow: 72 hours. The job stats keep how many ended and failed each day.
+  - The job also deletes what is older than the longest of these times: a record and an effect of an open workflow,
+    and a workflow of a kind that the server no longer has.
   - An open workflow is kept until it ends, for any number of days. Its machines are the state of the alarms.
   - A workflow keeps at most its 10,000 newest records, also after it ends. A control admin can set a different
     number for one site, from 100 to 100,000 (the control setting `max_workflow_records`).

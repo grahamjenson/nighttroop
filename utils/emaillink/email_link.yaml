@@ -6,6 +6,7 @@ description: >
   owner can be sent another, so an owner is sent one link each hour. The link works one time, until its time ends.
   The workflow DB keeps no address and no key of a link.
 start: send
+keep: 2160h
 triggers:
   request:
     label: The owner asks for a link

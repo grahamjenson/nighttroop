@@ -7,6 +7,7 @@ description: >
   (sites.state) is what each query reads, so the workflow's effects write it, and a site has an open workflow only
   while a change is not done.
 start: asked
+keep: 2160h
 machine: site
 triggers:
   events: [disable, enable, archive, close, restore, unused]

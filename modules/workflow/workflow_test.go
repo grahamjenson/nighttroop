@@ -93,6 +93,9 @@ func TestParseRefuses(t *testing.T) {
 		{"no version", "name: w\nstart: a\nstates:\n  a:\n    end: true\n", "version of 1 or more"},
 		{"a name too long for its IDs", "name: twenty_eight_letters_too_lon\nversion: 1\nstart: a\nstates:\n  a:\n    end: true\n", "at most 27 characters"},
 		{"a start that is no state", "name: w\nversion: 1\nstart: b\nstates:\n  a:\n    end: true\n", `starts in "b"`},
+		{"a keep that is not a time", "name: w\nversion: 1\nstart: a\nkeep: long\nstates:\n  a:\n    end: true\n", `keep "long" is not whole hours`},
+		{"a keep of part of an hour", "name: w\nversion: 1\nstart: a\nkeep: 90m\nstates:\n  a:\n    end: true\n", `keep "90m" is not whole hours`},
+		{"a keep of no time", "name: w\nversion: 1\nstart: a\nkeep: 0h\nstates:\n  a:\n    end: true\n", `keep "0h" is not whole hours`},
 		{"a state that is not snake case", head + "  a:\n    on:\n      go: B\n  B:\n    end: true\n", "state B: is not snake case"},
 		{"a move to no state", head + "  a:\n    on:\n      go: b\n", `moves by go to "b"`},
 		{"an event not declared", head + "  a:\n    on:\n      stop: a\n", `waits on "stop"`},
@@ -706,4 +709,14 @@ func TestAnEventTriggersAWorkflow(t *testing.T) {
 	assert.Contains(t, workflow.Mermaid(d), `start((" ")) -->|"A person says go or the person asks for it"| s_a`)
 	_, err = workflow.Parse([]byte(yml("  request: {}\n")))
 	require.ErrorContains(t, err, "triggers: request: needs a label")
+}
+
+// A definition says how long its workflows are kept after they end, in whole hours, or does not say
+func TestKeepFor(t *testing.T) {
+	d, err := workflow.Parse([]byte("name: w\nversion: 1\nstart: a\nkeep: 72h\nstates:\n  a:\n    end: true\n"))
+	require.NoError(t, err)
+	assert.Equal(t, 72*time.Hour, d.KeepFor())
+	d, err = workflow.Parse([]byte("name: w\nversion: 1\nstart: a\nstates:\n  a:\n    end: true\n"))
+	require.NoError(t, err)
+	assert.Zero(t, d.KeepFor())
 }

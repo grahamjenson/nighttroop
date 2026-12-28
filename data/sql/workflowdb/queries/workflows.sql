@@ -311,8 +311,8 @@ DELETE FROM workflows WHERE workflows.id IN (
 DELETE FROM workflows;
 
 -- name: DeleteOldWorkflowsOfKinds :execrows
--- At most 10000 workflows of Kinds that ended before Before, with their records, events and effects: the workflows of
--- the jobs, which a schedule starts each minute, are kept a shorter time than the others
+-- At most 10000 workflows of Kinds that ended before Before, with their records, events and effects: the YAML of
+-- each kind says how long its workflows are kept (keep), as those of the jobs a shorter time than the others
 DELETE FROM workflows WHERE workflows.id IN (
     SELECT old.id FROM workflows AS old WHERE old.ended_at IS NOT NULL AND old.ended_at < CAST(sqlc.arg('Before') AS INTEGER)
         AND old.kind IN (sqlc.slice('Kinds')) LIMIT 10000);

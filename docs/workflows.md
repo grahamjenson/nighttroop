@@ -26,6 +26,8 @@ In each table, a link opens the Go that runs: the task of a state, the timer of 
 
 [utils/sitelife/site.yaml](../utils/sitelife/site.yaml), version 1. One change of a site's state, from the request until it is done. A control admin disables a live site, makes a disabled site live again, archives a disabled site, and restores an archived site. The site's admin deletes their live site, which archives it. A site that was never used is deleted. The state of the site in the control DB (sites.state) is what each query reads, so the workflow's effects write it, and a site has an open workflow only while a change is not done.
 
+A workflow that ended is kept for 2160 hours (`keep`).
+
 Its states that move a site make the moves of its state machine, [site](state_machines.md#site), which allows each move from some states only.
 
 ```mermaid
@@ -147,6 +149,8 @@ flowchart TD
 
 [utils/backfilling/backfill.yaml](../utils/backfilling/backfill.yaml), version 1. One backfill of a site's connector: it fetches the connector's records from before the site's oldest reading, and the last days again. A connector has one backfill open at a time, so a second click while one runs starts nothing. The connector's row keeps how the last backfill went, as its sender writes it.
 
+A workflow that ended is kept for 2160 hours (`keep`).
+
 ```mermaid
 flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
@@ -187,6 +191,8 @@ flowchart TD
 ## connector_sync
 
 [utils/syncing/connector_sync.yaml](../utils/syncing/connector_sync.yaml), version 1. The syncs of a site's connector, as Dexcom or Nightscout. A connector that works syncs each minute, and a Nightscout connector that works also syncs as its next entry is due. A failed sync doubles the wait to the next, to at most 10 minutes. If the first sync after the person saves the connector fails, the connector turns off until they save it again. A new workflow starts turned off, and the person's save turns it on. A workflow a day old is renewed: it ends, and a new one goes on from its wait, with its context, by the newest version of the workflow.
+
+A workflow that ended is kept for 2160 hours (`keep`).
 
 ```mermaid
 flowchart TD
@@ -285,6 +291,8 @@ flowchart TD
 
 [utils/alarms/alarming/alarming.yaml](../utils/alarms/alarming/alarming.yaml), version 1. The alarms of one identity, from when an alarm becomes active or is snoozed, until no alarm is active and no alarm is snoozed. A check gives the rule of each alarm. An alarm pushes when it starts, pushes again each repeat while it alerts, and pushes when it clears. A snooze, from the alarm banner or a Nightscout ack, stops the pushes of an alarm until the snooze ends. An urgent alarm can wake the snoozes of its side.
 
+A workflow that ended is kept for 2160 hours (`keep`).
+
 ```mermaid
 flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
@@ -331,8 +339,8 @@ flowchart TD
 | --- | --- | --- | --- |
 | `starting` | Task `starting`: no | `asked` | [alarming/alarming.go:187](../utils/alarms/alarming/alarming.go#L187) |
 | `starting` | Task `starting`: yes | `any_alerting` | [alarming/alarming.go:187](../utils/alarms/alarming/alarming.go#L187) |
-| `asked` | `check`: A check | `check` | [db/alarms.go:293](../data/db/alarms.go#L293) |
-| `asked` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:331](../data/db/alarms.go#L331) |
+| `asked` | `check`: A check | `check` | [db/alarms.go:292](../data/db/alarms.go#L292) |
+| `asked` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:330](../data/db/alarms.go#L330) |
 | `asked` | After 1 minute | `over` | The runner, at the time |
 | `any_alerting` | Task `any_alerting`: no | `any_snoozed` | [alarming/alarming.go:389](../utils/alarms/alarming/alarming.go#L389) |
 | `any_alerting` | Task `any_alerting`: renew | `renewed` | [alarming/alarming.go:389](../utils/alarms/alarming/alarming.go#L389) |
@@ -343,30 +351,32 @@ flowchart TD
 | `any_snoozed` | Task `any_snoozed`: no | `over` | [alarming/alarming.go:402](../utils/alarms/alarming/alarming.go#L402) |
 | `any_snoozed` | Task `any_snoozed`: renew | `renewed` | [alarming/alarming.go:402](../utils/alarms/alarming/alarming.go#L402) |
 | `any_snoozed` | Task `any_snoozed`: yes | `snoozing` | [alarming/alarming.go:402](../utils/alarms/alarming/alarming.go#L402) |
-| `alarming` | `check`: A check | `check` | [db/alarms.go:293](../data/db/alarms.go#L293) |
-| `alarming` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:331](../data/db/alarms.go#L331) |
+| `alarming` | `check`: A check | `check` | [db/alarms.go:292](../data/db/alarms.go#L292) |
+| `alarming` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:330](../data/db/alarms.go#L330) |
 | `alarming` | After 24 hours | `renewed` | The runner, at the time |
 | `alert` | Task `alert`: pushed | `any_alerting` | [alarming/alarming.go:247](../utils/alarms/alarming/alarming.go#L247) |
-| `snoozing` | `check`: A check | `check` | [db/alarms.go:293](../data/db/alarms.go#L293) |
-| `snoozing` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:331](../data/db/alarms.go#L331) |
+| `snoozing` | `check`: A check | `check` | [db/alarms.go:292](../data/db/alarms.go#L292) |
+| `snoozing` | `snooze`: A person snoozes | `snooze` | [db/alarms.go:330](../data/db/alarms.go#L330) |
 | `snoozing` | After 24 hours | `renewed` | The runner, at the time |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `check` | A check of the identity's alarms: the alarms that are on, those whose rule is true, and their settings | [db/alarms.go:293](../data/db/alarms.go#L293) |
-| `snooze` | A person snoozes alarms until a time, from the alarm banner (site) or a Nightscout ack (nightscout) | [db/alarms.go:331](../data/db/alarms.go#L331) |
+| `check` | A check of the identity's alarms: the alarms that are on, those whose rule is true, and their settings | [db/alarms.go:292](../data/db/alarms.go#L292) |
+| `snooze` | A person snoozes alarms until a time, from the alarm banner (site) or a Nightscout ack (nightscout) | [db/alarms.go:330](../data/db/alarms.go#L330) |
 
 ### Effects
 
 | Effect | What it does | Tries | Sender |
 | --- | --- | --- | --- |
-| `push` | Push an alarm that started, repeats or cleared to the identity's phones. The push pipeline sends it again to a phone that fails. The runner tries it again only when the server stopped before the push started | 2 | [db/alarms.go:69](../data/db/alarms.go#L69) |
+| `push` | Push an alarm that started, repeats or cleared to the identity's phones. The push pipeline sends it again to a phone that fails. The runner tries it again only when the server stopped before the push started | 2 | [db/alarms.go:68](../data/db/alarms.go#L68) |
 
 ## email_link
 
 [utils/emaillink/email_link.yaml](../utils/emaillink/email_link.yaml), version 1. A link sent to an email, which proves that the email is its owner's: a site's email or a control admin's email to verify, or a control admin's password to recover. An owner has one open at a time, and it stays open until the owner can be sent another, so an owner is sent one link each hour. The link works one time, until its time ends. The workflow DB keeps no address and no key of a link.
+
+A workflow that ended is kept for 2160 hours (`keep`).
 
 ```mermaid
 flowchart TD
@@ -429,6 +439,8 @@ flowchart TD
 
 [utils/jobs/delete_expired_notices.yaml](../utils/jobs/delete_expired_notices.yaml), version 1. The job that deletes the notices past the time they expire at. A site stops showing a notice at that time, so the job only keeps the table to the notices in use. The schedule starts one each 10 minutes, as a workflow of the server, with no site.
 
+A workflow that ended is kept for 72 hours (`keep`).
+
 ```mermaid
 flowchart TD
     classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
@@ -449,26 +461,28 @@ flowchart TD
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
 | `start` | Task `start`: started | `deleting` | [jobs/jobs.go:57](../utils/jobs/jobs.go#L57) |
-| `deleting` | `deleted`: The expired notices are deleted | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:164](../data/db/job_workflows.go#L164)) |
-| `deleting` | `not_deleted`: The delete failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:164](../data/db/job_workflows.go#L164)) |
+| `deleting` | `deleted`: The expired notices are deleted | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:161](../data/db/job_workflows.go#L161)) |
+| `deleting` | `not_deleted`: The delete failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:161](../data/db/job_workflows.go#L161)) |
 | `deleting` | After 5 minutes | `failed` | The runner, at the time |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `deleted` | The delete ran, {"deleted": how many notices} | The runner, after it sends effect `run` ([db/job_workflows.go:164](../data/db/job_workflows.go#L164)) |
-| `not_deleted` | The control DB refused the delete, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:164](../data/db/job_workflows.go#L164)) |
+| `deleted` | The delete ran, {"deleted": how many notices} | The runner, after it sends effect `run` ([db/job_workflows.go:161](../data/db/job_workflows.go#L161)) |
+| `not_deleted` | The control DB refused the delete, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:161](../data/db/job_workflows.go#L161)) |
 
 ### Effects
 
 | Effect | What it does | Tries | Sender |
 | --- | --- | --- | --- |
-| `run` | Delete each notice past the time it expires at. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:164](../data/db/job_workflows.go#L164) |
+| `run` | Delete each notice past the time it expires at. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:161](../data/db/job_workflows.go#L161) |
 
 ## trim_workflows
 
 [utils/jobs/trim_workflows.yaml](../utils/jobs/trim_workflows.yaml), version 1. The job that deletes the old workflows: each one that ended more than 90 days ago, and the records and effects that old of those still open. A workflow that a schedule started, as each job, is deleted 72 hours after it ended. The schedule starts one each minute, as a workflow of the server, with no site.
+
+A workflow that ended is kept for 72 hours (`keep`).
 
 ```mermaid
 flowchart TD
@@ -490,26 +504,28 @@ flowchart TD
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
 | `start` | Task `start`: started | `trimming` | [jobs/jobs.go:57](../utils/jobs/jobs.go#L57) |
-| `trimming` | `not_trimmed`: The trim failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:169](../data/db/job_workflows.go#L169)) |
-| `trimming` | `trimmed`: The old workflows are deleted | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:169](../data/db/job_workflows.go#L169)) |
+| `trimming` | `not_trimmed`: The trim failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:166](../data/db/job_workflows.go#L166)) |
+| `trimming` | `trimmed`: The old workflows are deleted | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:166](../data/db/job_workflows.go#L166)) |
 | `trimming` | After 5 minutes | `failed` | The runner, at the time |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `not_trimmed` | The workflow DB refused a delete, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:169](../data/db/job_workflows.go#L169)) |
-| `trimmed` | The trim ran, {"deleted": how many rows} | The runner, after it sends effect `run` ([db/job_workflows.go:169](../data/db/job_workflows.go#L169)) |
+| `not_trimmed` | The workflow DB refused a delete, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:166](../data/db/job_workflows.go#L166)) |
+| `trimmed` | The trim ran, {"deleted": how many rows} | The runner, after it sends effect `run` ([db/job_workflows.go:166](../data/db/job_workflows.go#L166)) |
 
 ### Effects
 
 | Effect | What it does | Tries | Sender |
 | --- | --- | --- | --- |
-| `run` | Delete the old workflows, records and effects. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:169](../data/db/job_workflows.go#L169) |
+| `run` | Delete the old workflows, records and effects. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:166](../data/db/job_workflows.go#L166) |
 
 ## trim_logs
 
 [utils/jobs/trim_logs.yaml](../utils/jobs/trim_logs.yaml), version 1. The job that trims the logs DB: it keeps the newest rows of the logs, events and errors tables (LOGS_DB_MAX_ROWS_PER_TABLE), and deletes the rows older than LOGS_DB_MAX_DAYS days. The schedule starts one each minute, as a workflow of the server, with no site.
+
+A workflow that ended is kept for 72 hours (`keep`).
 
 ```mermaid
 flowchart TD
@@ -531,26 +547,28 @@ flowchart TD
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
 | `start` | Task `start`: started | `trimming` | [jobs/jobs.go:57](../utils/jobs/jobs.go#L57) |
-| `trimming` | `not_trimmed`: The trim failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:177](../data/db/job_workflows.go#L177)) |
-| `trimming` | `trimmed`: The logs DB is trimmed | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:177](../data/db/job_workflows.go#L177)) |
+| `trimming` | `not_trimmed`: The trim failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:174](../data/db/job_workflows.go#L174)) |
+| `trimming` | `trimmed`: The logs DB is trimmed | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:174](../data/db/job_workflows.go#L174)) |
 | `trimming` | After 5 minutes | `failed` | The runner, at the time |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `not_trimmed` | The logs DB refused a delete, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:177](../data/db/job_workflows.go#L177)) |
-| `trimmed` | The trim ran | The runner, after it sends effect `run` ([db/job_workflows.go:177](../data/db/job_workflows.go#L177)) |
+| `not_trimmed` | The logs DB refused a delete, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:174](../data/db/job_workflows.go#L174)) |
+| `trimmed` | The trim ran | The runner, after it sends effect `run` ([db/job_workflows.go:174](../data/db/job_workflows.go#L174)) |
 
 ### Effects
 
 | Effect | What it does | Tries | Sender |
 | --- | --- | --- | --- |
-| `run` | Trim the tables of the logs DB. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:177](../data/db/job_workflows.go#L177) |
+| `run` | Trim the tables of the logs DB. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:174](../data/db/job_workflows.go#L174) |
 
 ## measure_sites
 
 [utils/jobs/measure_sites.yaml](../utils/jobs/measure_sites.yaml), version 1. The job that measures the sites: it keeps the size of each site DB and of each of its tables, scores each site for abuse, and measures the tables of the server's own DBs. The schedule starts one each 5 minutes, as a workflow of the server, with no site.
+
+A workflow that ended is kept for 72 hours (`keep`).
 
 ```mermaid
 flowchart TD
@@ -572,26 +590,28 @@ flowchart TD
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
 | `start` | Task `start`: started | `measuring` | [jobs/jobs.go:57](../utils/jobs/jobs.go#L57) |
-| `measuring` | `measured`: The sites are measured | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:142](../data/db/job_workflows.go#L142)) |
-| `measuring` | `not_measured`: The measure failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:142](../data/db/job_workflows.go#L142)) |
+| `measuring` | `measured`: The sites are measured | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:139](../data/db/job_workflows.go#L139)) |
+| `measuring` | `not_measured`: The measure failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:139](../data/db/job_workflows.go#L139)) |
 | `measuring` | After 5 minutes | `failed` | The runner, at the time |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `measured` | The measure ran | The runner, after it sends effect `run` ([db/job_workflows.go:142](../data/db/job_workflows.go#L142)) |
-| `not_measured` | A size or a score was not kept, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:142](../data/db/job_workflows.go#L142)) |
+| `measured` | The measure ran | The runner, after it sends effect `run` ([db/job_workflows.go:139](../data/db/job_workflows.go#L139)) |
+| `not_measured` | A size or a score was not kept, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:139](../data/db/job_workflows.go#L139)) |
 
 ### Effects
 
 | Effect | What it does | Tries | Sender |
 | --- | --- | --- | --- |
-| `run` | Measure each site and the server's DBs. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:142](../data/db/job_workflows.go#L142) |
+| `run` | Measure each site and the server's DBs. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:139](../data/db/job_workflows.go#L139) |
 
 ## summarise_jobs
 
 [utils/jobs/summarise_jobs.yaml](../utils/jobs/summarise_jobs.yaml), version 1. The job that summarises the runs of the cron jobs: it adds each run that ended more than a minute ago to the stats of its job and day, which the Job Stats page shows, and deletes the run. It also counts the workflows of each kind that ended yesterday and today, and how many ended in the state failed, into the same stats (the queue workflow). The schedule starts one each minute, as a workflow of the server, with no site.
+
+A workflow that ended is kept for 72 hours (`keep`).
 
 ```mermaid
 flowchart TD
@@ -633,6 +653,8 @@ flowchart TD
 ## backup_sites
 
 [utils/jobs/backup_sites.yaml](../utils/jobs/backup_sites.yaml), version 1. The site job. It deletes the sites never used, backs up to S3 the sites not uploaded yet, then packages and backs up the sites written since their last backup an interval ago (SITE_BACKUP_INTERVAL_IN_SECONDS). Each runs after the one before, so a site is never packaged while its backup is copied. The schedule starts one each minute, as a workflow of the server, with no site. While one is open the schedule starts no other, so two backups do not run at one time.
+
+A workflow that ended is kept for 72 hours (`keep`).
 
 ```mermaid
 flowchart TD
