@@ -56,6 +56,9 @@ func (s *WorkflowsCollection) GetRow(ctx context.Context, id string, controlCont
 func (s *WorkflowsCollection) PageHandler(w http.ResponseWriter, r *http.Request) {
 	ctx, controlContext, acceptType := r.Context(), httputils.GetControlContext(r.Context()), httputils.GetAcceptType(r)
 	model, herr := get(ctx, s, chi.URLParam(r, "id"), controlContext)
+	if herr == nil && model == nil {
+		herr = apiutils.ErrNotFound
+	}
 	if herr != nil {
 		WriteError(w, r, acceptType, herr)
 		return
