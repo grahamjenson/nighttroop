@@ -66,9 +66,6 @@ func (db *ControlDB) addBackupSitesJob() error {
 	}})
 }
 
-// ScheduledWorkflowHours is how long a workflow that a schedule started is kept after it ended (TrimWorkflows)
-const ScheduledWorkflowHours = 72
-
 // WorkflowStatsQueue is the queue of the daily stats of the workflows, as cron is that of the cron jobs, and
 // EffectStatsQueue that of their effects, whose job is the kind of the workflow, "." and the effect
 const WorkflowStatsQueue, EffectStatsQueue = "workflow", "effect"

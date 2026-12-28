@@ -157,7 +157,7 @@ func TestTheRecordsOfAnEndedWorkflowAndTheNewestOfAnOpenOneAreKept(t *testing.T)
 		}
 	}
 
-	deleted, err = controlDB.TrimWorkflows(ctx, time.UnixMilli(at).AddDate(0, 0, db.TransitionDays+1))
+	deleted, err = controlDB.TrimWorkflows(ctx, time.UnixMilli(at).AddDate(0, 0, 90+1))
 	require.NoError(t, err)
 	assert.Equal(t, int64(2+most), deleted, "the 2 workflows that ended, and each record of the open one")
 }

@@ -177,6 +177,9 @@ func write(file, title string, senders map[string]map[string]string, givers map[
 func section(b *strings.Builder, f flow, senders map[string]string, givers map[string][]string) {
 	d := f.d
 	fmt.Fprintf(b, "\n## %s\n\n[%s](../%s), version %d. %s\n", d.Name, f.yaml, f.yaml, d.Version, strings.TrimSpace(d.Description))
+	if keep := d.KeepFor(); keep > 0 {
+		fmt.Fprintf(b, "\nA workflow that ended is kept for %d hours (`keep`).\n", int(keep.Hours()))
+	}
 	if d.Machine != "" {
 		fmt.Fprintf(b, "\nIts states that move a %s make the moves of its state machine, [%s](state_machines.md#%s), "+
 			"which allows each move from some states only.\n", d.Machine, d.Machine, d.Machine)

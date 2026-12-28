@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -87,4 +88,21 @@ func TestEachWorkflowOfTheServerSaysWhatStartsIt(t *testing.T) {
 	for _, d := range definitions {
 		require.NotNil(t, d.Triggers, "workflow %s has no triggers", d.Name)
 	}
+}
+
+// Each workflow of the server says in its YAML how long it is kept after it ends, so the trim deletes none by a time
+// that only Go has
+func TestEachWorkflowOfTheServerSaysHowLongItIsKept(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	kept := map[string]time.Duration{}
+	for keep, kinds := range controlDB.WorkflowRunner.Kept() {
+		for _, kind := range kinds {
+			kept[kind] = keep
+		}
+	}
+	for _, d := range controlDB.WorkflowRunner.Definitions() {
+		require.NotZero(t, kept[d.Name], "workflow %s has no keep", d.Name)
+	}
+	require.Equal(t, 72*time.Hour, kept["trim_logs"])
+	require.Equal(t, 2160*time.Hour, kept["alarming"])
 }

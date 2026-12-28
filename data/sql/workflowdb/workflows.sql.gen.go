@@ -356,8 +356,8 @@ type DeleteOldWorkflowsOfKindsParams struct {
 	Kinds  []string
 }
 
-// At most 10000 workflows of Kinds that ended before Before, with their records, events and effects: the workflows of
-// the jobs, which a schedule starts each minute, are kept a shorter time than the others
+// At most 10000 workflows of Kinds that ended before Before, with their records, events and effects: the YAML of
+// each kind says how long its workflows are kept (keep), as those of the jobs a shorter time than the others
 func (q *Queries) DeleteOldWorkflowsOfKinds(ctx context.Context, arg DeleteOldWorkflowsOfKindsParams) (int64, error) {
 	query := deleteOldWorkflowsOfKinds
 	var queryParams []interface{}

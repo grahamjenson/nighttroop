@@ -479,7 +479,7 @@ func TestTrimDeletesTheOldEffectsOfAnOpenWorkflow(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)
 	_, w, m, _ := boxRunnerOf(t, controlDB.Workflows, bellSent)
 	ctx, q, now := t.Context(), controlDB.Workflows.Queries, time.Now()
-	old := now.AddDate(0, 0, -db.TransitionDays-1).UnixMilli()
+	old := now.AddDate(0, 0, -90-1).UnixMilli()
 	id, err := db.StartWorkflow(ctx, w, m, db.WorkflowOf{SiteID: "site"}, box{}, old)
 	require.NoError(t, err)
 	effects := map[string]int64{"old.sent": old, "old.not_sent": old, "new.sent": now.UnixMilli(), "new.to_send": now.UnixMilli()}

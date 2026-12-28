@@ -6,6 +6,7 @@ description: >
   before, so a site is never packaged while its backup is copied. The schedule starts one each minute, as a workflow of
   the server, with no site. While one is open the schedule starts no other, so two backups do not run at one time.
 start: start
+keep: 72h
 triggers:
   schedule:
     cron: "@every 1m"
