@@ -35,9 +35,11 @@
        uploads that way
     1. P3: Measure what xDrip+, AAPS, Loop and Trio do with a 503 and its `Retry-After` on a phone: none is known to
        read the header, so each sends again at its next upload, which can be 5 minutes later
-    1. P4: A Nightscout search of a day of entries (288) spends nearly half its time reading the rows, as
-       `SearchGlucoseReadings` and `AllGlucoseReadings` read all 25 columns of each: read only the columns the API
-       writes, and measure with `BenchmarkSearchDayOfEntries` in `nscollections`
+    1. P5: A Nightscout search of a day of entries (288) spends about a third of its time reading the rows, though
+       `SearchEntries` and `AllEntries` read only 19 of the 26 columns (5% faster): `modernc.org/sqlite` opens each
+       connection `SQLITE_OPEN_FULLMUTEX`, so each column of each row takes SQLite's mutex for its type and again for
+       its value. `database/sql` uses a connection in one goroutine at a time: measure a driver that opens them
+       `SQLITE_OPEN_NOMUTEX` with `BenchmarkSearchDayOfEntries` and `BenchmarkAllDayOfEntries` in `nscollections`
     1. P5: `AppendJSON` in `nscollections` sorts the fields of every model but `Entry`, which declares them in the order
        of their JSON names (`sortFields`): if a search of treatments or device statuses is slow, declare theirs so too
     1. P5: `AppendJSON` in `nscollections` makes 4 allocations for each entry: its model's JSON, its server fields'

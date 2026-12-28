@@ -172,6 +172,62 @@ WHERE
 ORDER BY occurred_at DESC
 LIMIT CAST(sqlc.arg('Limit') AS INTEGER) OFFSET CAST(sqlc.arg('Skip') AS INTEGER);
 
+-- name: SearchEntries :many
+-- SearchGlucoseReadings of the entries, with only the columns a Nightscout document of one writes
+-- (nightscoutmodels.DBModelToEntry and the server's fields), as a search reads each column of each row
+SELECT id, mgdl, reading_type, delta, trend, noise, filtered, unfiltered, rssi, is_calibration, sensor_mgdl_at_pairing,
+    deleted_at, utc_offset_minutes, occurred_at, created_at, updated_at, created_by_app_name, created_by_device_name,
+    created_by_identity_name
+FROM glucose_readings
+WHERE
+    -- The date filters as one range, occurred_at's CHECK where unset, so SQLite reads only that range of its index
+    occurred_at BETWEEN MAX(COALESCE(CAST(sqlc.narg('DateGTE') AS INTEGER), 0), COALESCE(CAST(sqlc.narg('DateGT') AS INTEGER) + 1, 0), COALESCE(CAST(sqlc.narg('DateEQ') AS INTEGER), 0))
+        AND MIN(COALESCE(CAST(sqlc.narg('DateLTE') AS INTEGER), 253402300799999), COALESCE(CAST(sqlc.narg('DateLT') AS INTEGER) - 1, 253402300799999), COALESCE(sqlc.narg('DateEQ'), 253402300799999))
+    -- The exact times of readings, as xDrip4iOS deletes the readings a rebuild hides
+    AND (CAST(sqlc.narg('DateIn') AS TEXT) IS NULL OR occurred_at IN (SELECT CAST(value AS INTEGER) FROM json_each(sqlc.narg('DateIn'))))
+
+    AND (CAST(sqlc.narg('CreatedAtGTE') AS INTEGER) IS NULL OR created_at >= sqlc.narg('CreatedAtGTE'))
+    AND (CAST(sqlc.narg('CreatedAtLTE') AS INTEGER) IS NULL OR created_at <= sqlc.narg('CreatedAtLTE'))
+    AND (CAST(sqlc.narg('CreatedAtGT') AS INTEGER) IS NULL OR created_at > sqlc.narg('CreatedAtGT'))
+    AND (CAST(sqlc.narg('CreatedAtLT') AS INTEGER) IS NULL OR created_at < sqlc.narg('CreatedAtLT'))
+
+    AND (CAST(sqlc.narg('UpdatedGTE') AS INTEGER) IS NULL OR updated_at >= sqlc.narg('UpdatedGTE'))
+    AND (CAST(sqlc.narg('UpdatedLTE') AS INTEGER) IS NULL OR updated_at <= sqlc.narg('UpdatedLTE'))
+    AND (CAST(sqlc.narg('UpdatedGT') AS INTEGER) IS NULL OR updated_at > sqlc.narg('UpdatedGT'))
+    AND (CAST(sqlc.narg('UpdatedLT') AS INTEGER) IS NULL OR updated_at < sqlc.narg('UpdatedLT'))
+
+    AND (CAST(sqlc.narg('TypeEq') AS TEXT) IS NULL OR reading_type = sqlc.narg('TypeEq'))
+    AND (CAST(sqlc.narg('TypeNeq') AS TEXT) IS NULL OR reading_type != sqlc.narg('TypeNeq'))
+    AND (CAST(sqlc.narg('TypeIn') AS TEXT) IS NULL OR reading_type IN (SELECT value FROM json_each(sqlc.narg('TypeIn'))))
+    AND (CAST(sqlc.narg('TypeNin') AS TEXT) IS NULL OR reading_type NOT IN (SELECT value FROM json_each(sqlc.narg('TypeNin'))))
+
+    AND (CAST(sqlc.narg('IDEq') AS TEXT) IS NULL OR id = sqlc.narg('IDEq'))
+    AND (CAST(sqlc.narg('IDIn') AS TEXT) IS NULL OR id IN (SELECT value FROM json_each(sqlc.narg('IDIn'))))
+
+    AND (CAST(sqlc.narg('DeviceEq') AS TEXT) IS NULL OR created_by_device_name = sqlc.narg('DeviceEq'))
+    AND (CAST(sqlc.narg('AppEq') AS TEXT) IS NULL OR created_by_app_name = sqlc.narg('AppEq'))
+
+    AND (CAST(sqlc.narg('SgvEQ') AS INTEGER) IS NULL OR mgdl = sqlc.narg('SgvEQ'))
+    AND (CAST(sqlc.narg('SgvGTE') AS INTEGER) IS NULL OR mgdl >= sqlc.narg('SgvGTE'))
+    AND (CAST(sqlc.narg('SgvGT') AS INTEGER) IS NULL OR mgdl > sqlc.narg('SgvGT'))
+    AND (CAST(sqlc.narg('SgvLTE') AS INTEGER) IS NULL OR mgdl <= sqlc.narg('SgvLTE'))
+    AND (CAST(sqlc.narg('SgvLT') AS INTEGER) IS NULL OR mgdl < sqlc.narg('SgvLT'))
+    
+    AND (CAST(sqlc.arg('IncludeDeleted') AS BOOL) = TRUE OR deleted_at IS NULL)
+    AND reading_type != 'treatment'
+ORDER BY occurred_at DESC
+LIMIT CAST(sqlc.arg('Limit') AS INTEGER) OFFSET CAST(sqlc.arg('Skip') AS INTEGER);
+
+-- name: AllEntries :many
+-- AllGlucoseReadings of the entries, with only the columns SearchEntries reads
+SELECT id, mgdl, reading_type, delta, trend, noise, filtered, unfiltered, rssi, is_calibration, sensor_mgdl_at_pairing,
+    deleted_at, utc_offset_minutes, occurred_at, created_at, updated_at, created_by_app_name, created_by_device_name,
+    created_by_identity_name
+FROM glucose_readings
+WHERE (CAST(sqlc.arg('IncludeDeleted') AS BOOL) = TRUE OR deleted_at IS NULL) AND reading_type != 'treatment'
+ORDER BY occurred_at DESC, id DESC
+LIMIT CAST(sqlc.arg('Limit') AS INTEGER) OFFSET CAST(sqlc.arg('Skip') AS INTEGER);
+
 -- name: CGMReadingsBefore :many
 -- The CGM readings at or before End, back to Minutes before the newest of them, however old it is, newest first: no
 -- data is measured from the newest, and an alarm lasts by its readings. A series of a time in the past reads only its

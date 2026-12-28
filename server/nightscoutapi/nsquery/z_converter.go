@@ -324,6 +324,128 @@ func DeviceReportSorted(source Query) sitedb.DeviceReportSortedIDsParams {
 	sitedbDeviceReportSortedIDsParams.Limit = source.Limit
 	return sitedbDeviceReportSortedIDsParams
 }
+func EntriesAll(source Query) sitedb.AllEntriesParams {
+	var sitedbAllEntriesParams sitedb.AllEntriesParams
+	sitedbAllEntriesParams.IncludeDeleted = source.IncludeDeleted
+	sitedbAllEntriesParams.Skip = source.Skip
+	sitedbAllEntriesParams.Limit = source.Limit
+	return sitedbAllEntriesParams
+}
+func EntriesSearch(source Query) sitedb.SearchEntriesParams {
+	var sitedbSearchEntriesParams sitedb.SearchEntriesParams
+	if source.DateGTE != nil {
+		xint64 := *source.DateGTE
+		sitedbSearchEntriesParams.DateGTE = &xint64
+	}
+	if source.DateGT != nil {
+		xint642 := *source.DateGT
+		sitedbSearchEntriesParams.DateGT = &xint642
+	}
+	if source.DateEQ != nil {
+		xint643 := *source.DateEQ
+		sitedbSearchEntriesParams.DateEQ = &xint643
+	}
+	if source.DateLTE != nil {
+		xint644 := *source.DateLTE
+		sitedbSearchEntriesParams.DateLTE = &xint644
+	}
+	if source.DateLT != nil {
+		xint645 := *source.DateLT
+		sitedbSearchEntriesParams.DateLT = &xint645
+	}
+	if source.DateIn != nil {
+		xstring := *source.DateIn
+		sitedbSearchEntriesParams.DateIn = &xstring
+	}
+	if source.CreatedAtGTE != nil {
+		xint646 := *source.CreatedAtGTE
+		sitedbSearchEntriesParams.CreatedAtGTE = &xint646
+	}
+	if source.CreatedAtLTE != nil {
+		xint647 := *source.CreatedAtLTE
+		sitedbSearchEntriesParams.CreatedAtLTE = &xint647
+	}
+	if source.CreatedAtGT != nil {
+		xint648 := *source.CreatedAtGT
+		sitedbSearchEntriesParams.CreatedAtGT = &xint648
+	}
+	if source.CreatedAtLT != nil {
+		xint649 := *source.CreatedAtLT
+		sitedbSearchEntriesParams.CreatedAtLT = &xint649
+	}
+	if source.UpdatedGTE != nil {
+		xint6410 := *source.UpdatedGTE
+		sitedbSearchEntriesParams.UpdatedGTE = &xint6410
+	}
+	if source.UpdatedLTE != nil {
+		xint6411 := *source.UpdatedLTE
+		sitedbSearchEntriesParams.UpdatedLTE = &xint6411
+	}
+	if source.UpdatedGT != nil {
+		xint6412 := *source.UpdatedGT
+		sitedbSearchEntriesParams.UpdatedGT = &xint6412
+	}
+	if source.UpdatedLT != nil {
+		xint6413 := *source.UpdatedLT
+		sitedbSearchEntriesParams.UpdatedLT = &xint6413
+	}
+	if source.TypeEq != nil {
+		xstring2 := *source.TypeEq
+		sitedbSearchEntriesParams.TypeEq = &xstring2
+	}
+	if source.TypeNeq != nil {
+		xstring3 := *source.TypeNeq
+		sitedbSearchEntriesParams.TypeNeq = &xstring3
+	}
+	if source.TypeIn != nil {
+		xstring4 := *source.TypeIn
+		sitedbSearchEntriesParams.TypeIn = &xstring4
+	}
+	if source.TypeNin != nil {
+		xstring5 := *source.TypeNin
+		sitedbSearchEntriesParams.TypeNin = &xstring5
+	}
+	if source.IDEq != nil {
+		xstring6 := *source.IDEq
+		sitedbSearchEntriesParams.IDEq = &xstring6
+	}
+	if source.IDIn != nil {
+		xstring7 := *source.IDIn
+		sitedbSearchEntriesParams.IDIn = &xstring7
+	}
+	if source.DeviceEq != nil {
+		xstring8 := *source.DeviceEq
+		sitedbSearchEntriesParams.DeviceEq = &xstring8
+	}
+	if source.AppEq != nil {
+		xstring9 := *source.AppEq
+		sitedbSearchEntriesParams.AppEq = &xstring9
+	}
+	if source.SgvEQ != nil {
+		xint6414 := *source.SgvEQ
+		sitedbSearchEntriesParams.SgvEQ = &xint6414
+	}
+	if source.SgvGTE != nil {
+		xint6415 := *source.SgvGTE
+		sitedbSearchEntriesParams.SgvGTE = &xint6415
+	}
+	if source.SgvGT != nil {
+		xint6416 := *source.SgvGT
+		sitedbSearchEntriesParams.SgvGT = &xint6416
+	}
+	if source.SgvLTE != nil {
+		xint6417 := *source.SgvLTE
+		sitedbSearchEntriesParams.SgvLTE = &xint6417
+	}
+	if source.SgvLT != nil {
+		xint6418 := *source.SgvLT
+		sitedbSearchEntriesParams.SgvLT = &xint6418
+	}
+	sitedbSearchEntriesParams.IncludeDeleted = source.IncludeDeleted
+	sitedbSearchEntriesParams.Skip = source.Skip
+	sitedbSearchEntriesParams.Limit = source.Limit
+	return sitedbSearchEntriesParams
+}
 func EventGroupAscending(source Query) sitedb.EventGroupAscendingIDsParams {
 	var sitedbEventGroupAscendingIDsParams sitedb.EventGroupAscendingIDsParams
 	if source.DateGTE != nil {

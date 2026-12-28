@@ -23,4 +23,13 @@ type ToCreateParams interface {
 	ActivityFromView(source ActivitiesVw) Activity
 	// goverter:useZeroValueOnPointerInconsistency
 	NotificationEventFromView(source NotificationEventsVw) NotificationEvent
+
+	// ENTRIES: a Nightscout search's rows, with only the columns its documents write, as readings that share their
+	// values
+	// goverter:skipCopySameType
+	// goverter:ignoreMissing
+	EntryFromSearch(source SearchEntriesRow) GlucoseReading
+	// goverter:skipCopySameType
+	// goverter:ignoreMissing
+	EntryFromAll(source AllEntriesRow) GlucoseReading
 }

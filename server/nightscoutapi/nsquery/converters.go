@@ -39,6 +39,8 @@ type ToSearchParams interface {
 	GlucoseSearch(source Query) sitedb.SearchGlucoseReadingsParams
 	GlucoseAscending(source Query) sitedb.GlucoseReadingAscendingIDsParams
 	GlucoseSorted(source Query) sitedb.GlucoseReadingSortedIDsParams
+	EntriesAll(source Query) sitedb.AllEntriesParams
+	EntriesSearch(source Query) sitedb.SearchEntriesParams
 
 	//////
 	// Activities

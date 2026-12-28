@@ -533,6 +533,9 @@ func (c Collection[NS, DM]) Get(ctx context.Context, siteContext *httputils.Site
 
 func (c Collection[NS, DM]) Search(ctx context.Context, siteContext *httputils.SiteContext, query nsquery.Query) ([]nsutils.Document, *nsutils.HTTPError) {
 	search, q := c.db.SearchModels, siteContext.SiteDB.Queries()
+	if documents, ok := any(c.db).(documentsSearcher[DM]); ok {
+		search = documents.SearchDocuments
+	}
 	sortedIDs := c.sortedIDs(query.SortOrder)
 	if sortedIDs != nil {
 		search = func(q *sitedb.Queries, ctx context.Context, query nsquery.Query) ([]*DM, error) {
@@ -554,6 +557,12 @@ func (c Collection[NS, DM]) Search(ctx context.Context, siteContext *httputils.S
 		return nil, nsutils.ErrInternal
 	}
 	return c.documents(models, siteContext), nil
+}
+
+// documentsSearcher is a collection whose search for documents reads only the columns they write: its models are not
+// whole, so they are not published, as a delete by query publishes those SearchModels finds
+type documentsSearcher[DM any] interface {
+	SearchDocuments(q *sitedb.Queries, ctx context.Context, query nsquery.Query) ([]*DM, error)
 }
 
 // coldSearcher is a collection that can search its packaged days whose rows are deleted (see docs/retention.md)

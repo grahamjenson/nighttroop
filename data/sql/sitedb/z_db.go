@@ -42,6 +42,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.allDeviceReportsStmt, err = db.PrepareContext(ctx, allDeviceReports); err != nil {
 		return nil, fmt.Errorf("error preparing query AllDeviceReports: %w", err)
 	}
+	if q.allEntriesStmt, err = db.PrepareContext(ctx, allEntries); err != nil {
+		return nil, fmt.Errorf("error preparing query AllEntries: %w", err)
+	}
 	if q.allEventGroupsStmt, err = db.PrepareContext(ctx, allEventGroups); err != nil {
 		return nil, fmt.Errorf("error preparing query AllEventGroups: %w", err)
 	}
@@ -498,6 +501,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.searchDeviceReportsStmt, err = db.PrepareContext(ctx, searchDeviceReports); err != nil {
 		return nil, fmt.Errorf("error preparing query SearchDeviceReports: %w", err)
 	}
+	if q.searchEntriesStmt, err = db.PrepareContext(ctx, searchEntries); err != nil {
+		return nil, fmt.Errorf("error preparing query SearchEntries: %w", err)
+	}
 	if q.searchEventGroupsStmt, err = db.PrepareContext(ctx, searchEventGroups); err != nil {
 		return nil, fmt.Errorf("error preparing query SearchEventGroups: %w", err)
 	}
@@ -663,6 +669,11 @@ func (q *Queries) Close() error {
 	if q.allDeviceReportsStmt != nil {
 		if cerr := q.allDeviceReportsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing allDeviceReportsStmt: %w", cerr)
+		}
+	}
+	if q.allEntriesStmt != nil {
+		if cerr := q.allEntriesStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing allEntriesStmt: %w", cerr)
 		}
 	}
 	if q.allEventGroupsStmt != nil {
@@ -1425,6 +1436,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing searchDeviceReportsStmt: %w", cerr)
 		}
 	}
+	if q.searchEntriesStmt != nil {
+		if cerr := q.searchEntriesStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing searchEntriesStmt: %w", cerr)
+		}
+	}
 	if q.searchEventGroupsStmt != nil {
 		if cerr := q.searchEventGroupsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing searchEventGroupsStmt: %w", cerr)
@@ -1690,6 +1706,7 @@ type Queries struct {
 	activityTotalsStmt                          *sql.Stmt
 	allActivitiesStmt                           *sql.Stmt
 	allDeviceReportsStmt                        *sql.Stmt
+	allEntriesStmt                              *sql.Stmt
 	allEventGroupsStmt                          *sql.Stmt
 	allFoodIntakesStmt                          *sql.Stmt
 	allFoodPresetsStmt                          *sql.Stmt
@@ -1842,6 +1859,7 @@ type Queries struct {
 	rewriteTempTargetStmt                       *sql.Stmt
 	searchActivitiesStmt                        *sql.Stmt
 	searchDeviceReportsStmt                     *sql.Stmt
+	searchEntriesStmt                           *sql.Stmt
 	searchEventGroupsStmt                       *sql.Stmt
 	searchFoodIntakesStmt                       *sql.Stmt
 	searchFoodPresetsStmt                       *sql.Stmt
@@ -1898,6 +1916,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		activityTotalsStmt:                          q.activityTotalsStmt,
 		allActivitiesStmt:                           q.allActivitiesStmt,
 		allDeviceReportsStmt:                        q.allDeviceReportsStmt,
+		allEntriesStmt:                              q.allEntriesStmt,
 		allEventGroupsStmt:                          q.allEventGroupsStmt,
 		allFoodIntakesStmt:                          q.allFoodIntakesStmt,
 		allFoodPresetsStmt:                          q.allFoodPresetsStmt,
@@ -2050,6 +2069,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		rewriteTempTargetStmt:                       q.rewriteTempTargetStmt,
 		searchActivitiesStmt:                        q.searchActivitiesStmt,
 		searchDeviceReportsStmt:                     q.searchDeviceReportsStmt,
+		searchEntriesStmt:                           q.searchEntriesStmt,
 		searchEventGroupsStmt:                       q.searchEventGroupsStmt,
 		searchFoodIntakesStmt:                       q.searchFoodIntakesStmt,
 		searchFoodPresetsStmt:                       q.searchFoodPresetsStmt,

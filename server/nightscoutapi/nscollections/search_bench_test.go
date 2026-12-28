@@ -24,3 +24,17 @@ func BenchmarkSearchDayOfEntries(b *testing.B) {
 		nsutils.WriteRecordsV1(httptest.NewRecorder(), docs, nil)
 	}
 }
+
+// The newest day of entries (288) with no filters, as a follower asks for entries.json?count=288, written as API v1
+// writes them. Run with go test -run XXX -bench AllDayOfEntries ./server/nightscoutapi/nscollections
+func BenchmarkAllDayOfEntries(b *testing.B) {
+	siteContext := siteWithPages(b, 288)
+	entries := NewEntriesCollection()
+	b.ReportAllocs()
+	for b.Loop() {
+		docs, err := entries.Search(b.Context(), siteContext, nsquery.Query{Limit: 288})
+		require.Nil(b, err)
+		require.Len(b, docs, 288)
+		nsutils.WriteRecordsV1(httptest.NewRecorder(), docs, nil)
+	}
+}

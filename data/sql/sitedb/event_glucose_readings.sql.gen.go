@@ -12,6 +12,88 @@ import (
 	"nighttroop.t1d.nz/utils/consts"
 )
 
+const allEntries = `-- name: AllEntries :many
+SELECT id, mgdl, reading_type, delta, trend, noise, filtered, unfiltered, rssi, is_calibration, sensor_mgdl_at_pairing,
+    deleted_at, utc_offset_minutes, occurred_at, created_at, updated_at, created_by_app_name, created_by_device_name,
+    created_by_identity_name
+FROM glucose_readings
+WHERE (CAST(?1 AS BOOL) = TRUE OR deleted_at IS NULL) AND reading_type != 'treatment'
+ORDER BY occurred_at DESC, id DESC
+LIMIT CAST(?3 AS INTEGER) OFFSET CAST(?2 AS INTEGER)
+`
+
+type AllEntriesParams struct {
+	IncludeDeleted bool
+	Skip           int64
+	Limit          int64
+}
+
+type AllEntriesRow struct {
+	ID                    string
+	Mgdl                  float64
+	ReadingType           string
+	Delta                 *float64
+	Trend                 *int64
+	Noise                 *float64
+	Filtered              *float64
+	Unfiltered            *float64
+	Rssi                  *float64
+	IsCalibration         *bool
+	SensorMgdlAtPairing   *float64
+	DeletedAt             *int64
+	UtcOffsetMinutes      *int64
+	OccurredAt            int64
+	CreatedAt             int64
+	UpdatedAt             int64
+	CreatedByAppName      *string
+	CreatedByDeviceName   *string
+	CreatedByIdentityName string
+}
+
+// AllGlucoseReadings of the entries, with only the columns SearchEntries reads
+func (q *Queries) AllEntries(ctx context.Context, arg AllEntriesParams) ([]*AllEntriesRow, error) {
+	rows, err := q.query(ctx, q.allEntriesStmt, allEntries, arg.IncludeDeleted, arg.Skip, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*AllEntriesRow
+	for rows.Next() {
+		var i AllEntriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Mgdl,
+			&i.ReadingType,
+			&i.Delta,
+			&i.Trend,
+			&i.Noise,
+			&i.Filtered,
+			&i.Unfiltered,
+			&i.Rssi,
+			&i.IsCalibration,
+			&i.SensorMgdlAtPairing,
+			&i.DeletedAt,
+			&i.UtcOffsetMinutes,
+			&i.OccurredAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CreatedByAppName,
+			&i.CreatedByDeviceName,
+			&i.CreatedByIdentityName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const allGlucoseReadings = `-- name: AllGlucoseReadings :many
 
 SELECT id, mgdl, reading_type, units, measurement_method, delta, trend, noise, filtered, unfiltered, rssi, is_calibration, sensor_mgdl_at_pairing, notes, reason, deleted_at, utc_offset_minutes, occurred_at, created_at, updated_at, created_by_app_name, created_by_device_name, updated_by_identity_id, updated_by_identity_name, created_by_identity_id, created_by_identity_name FROM glucose_readings 
@@ -737,6 +819,182 @@ func (q *Queries) RewriteGlucoseReading(ctx context.Context, arg RewriteGlucoseR
 		&i.CreatedByIdentityName,
 	)
 	return &i, err
+}
+
+const searchEntries = `-- name: SearchEntries :many
+SELECT id, mgdl, reading_type, delta, trend, noise, filtered, unfiltered, rssi, is_calibration, sensor_mgdl_at_pairing,
+    deleted_at, utc_offset_minutes, occurred_at, created_at, updated_at, created_by_app_name, created_by_device_name,
+    created_by_identity_name
+FROM glucose_readings
+WHERE
+    -- The date filters as one range, occurred_at's CHECK where unset, so SQLite reads only that range of its index
+    occurred_at BETWEEN MAX(COALESCE(CAST(?1 AS INTEGER), 0), COALESCE(CAST(?2 AS INTEGER) + 1, 0), COALESCE(CAST(?3 AS INTEGER), 0))
+        AND MIN(COALESCE(CAST(?4 AS INTEGER), 253402300799999), COALESCE(CAST(?5 AS INTEGER) - 1, 253402300799999), COALESCE(?3, 253402300799999))
+    -- The exact times of readings, as xDrip4iOS deletes the readings a rebuild hides
+    AND (CAST(?6 AS TEXT) IS NULL OR occurred_at IN (SELECT CAST(value AS INTEGER) FROM json_each(?6)))
+
+    AND (CAST(?7 AS INTEGER) IS NULL OR created_at >= ?7)
+    AND (CAST(?8 AS INTEGER) IS NULL OR created_at <= ?8)
+    AND (CAST(?9 AS INTEGER) IS NULL OR created_at > ?9)
+    AND (CAST(?10 AS INTEGER) IS NULL OR created_at < ?10)
+
+    AND (CAST(?11 AS INTEGER) IS NULL OR updated_at >= ?11)
+    AND (CAST(?12 AS INTEGER) IS NULL OR updated_at <= ?12)
+    AND (CAST(?13 AS INTEGER) IS NULL OR updated_at > ?13)
+    AND (CAST(?14 AS INTEGER) IS NULL OR updated_at < ?14)
+
+    AND (CAST(?15 AS TEXT) IS NULL OR reading_type = ?15)
+    AND (CAST(?16 AS TEXT) IS NULL OR reading_type != ?16)
+    AND (CAST(?17 AS TEXT) IS NULL OR reading_type IN (SELECT value FROM json_each(?17)))
+    AND (CAST(?18 AS TEXT) IS NULL OR reading_type NOT IN (SELECT value FROM json_each(?18)))
+
+    AND (CAST(?19 AS TEXT) IS NULL OR id = ?19)
+    AND (CAST(?20 AS TEXT) IS NULL OR id IN (SELECT value FROM json_each(?20)))
+
+    AND (CAST(?21 AS TEXT) IS NULL OR created_by_device_name = ?21)
+    AND (CAST(?22 AS TEXT) IS NULL OR created_by_app_name = ?22)
+
+    AND (CAST(?23 AS INTEGER) IS NULL OR mgdl = ?23)
+    AND (CAST(?24 AS INTEGER) IS NULL OR mgdl >= ?24)
+    AND (CAST(?25 AS INTEGER) IS NULL OR mgdl > ?25)
+    AND (CAST(?26 AS INTEGER) IS NULL OR mgdl <= ?26)
+    AND (CAST(?27 AS INTEGER) IS NULL OR mgdl < ?27)
+    
+    AND (CAST(?28 AS BOOL) = TRUE OR deleted_at IS NULL)
+    AND reading_type != 'treatment'
+ORDER BY occurred_at DESC
+LIMIT CAST(?30 AS INTEGER) OFFSET CAST(?29 AS INTEGER)
+`
+
+type SearchEntriesParams struct {
+	DateGTE        *int64
+	DateGT         *int64
+	DateEQ         *int64
+	DateLTE        *int64
+	DateLT         *int64
+	DateIn         *string
+	CreatedAtGTE   *int64
+	CreatedAtLTE   *int64
+	CreatedAtGT    *int64
+	CreatedAtLT    *int64
+	UpdatedGTE     *int64
+	UpdatedLTE     *int64
+	UpdatedGT      *int64
+	UpdatedLT      *int64
+	TypeEq         *string
+	TypeNeq        *string
+	TypeIn         *string
+	TypeNin        *string
+	IDEq           *string
+	IDIn           *string
+	DeviceEq       *string
+	AppEq          *string
+	SgvEQ          *int64
+	SgvGTE         *int64
+	SgvGT          *int64
+	SgvLTE         *int64
+	SgvLT          *int64
+	IncludeDeleted bool
+	Skip           int64
+	Limit          int64
+}
+
+type SearchEntriesRow struct {
+	ID                    string
+	Mgdl                  float64
+	ReadingType           string
+	Delta                 *float64
+	Trend                 *int64
+	Noise                 *float64
+	Filtered              *float64
+	Unfiltered            *float64
+	Rssi                  *float64
+	IsCalibration         *bool
+	SensorMgdlAtPairing   *float64
+	DeletedAt             *int64
+	UtcOffsetMinutes      *int64
+	OccurredAt            int64
+	CreatedAt             int64
+	UpdatedAt             int64
+	CreatedByAppName      *string
+	CreatedByDeviceName   *string
+	CreatedByIdentityName string
+}
+
+// SearchGlucoseReadings of the entries, with only the columns a Nightscout document of one writes
+// (nightscoutmodels.DBModelToEntry and the server's fields), as a search reads each column of each row
+func (q *Queries) SearchEntries(ctx context.Context, arg SearchEntriesParams) ([]*SearchEntriesRow, error) {
+	rows, err := q.query(ctx, q.searchEntriesStmt, searchEntries,
+		arg.DateGTE,
+		arg.DateGT,
+		arg.DateEQ,
+		arg.DateLTE,
+		arg.DateLT,
+		arg.DateIn,
+		arg.CreatedAtGTE,
+		arg.CreatedAtLTE,
+		arg.CreatedAtGT,
+		arg.CreatedAtLT,
+		arg.UpdatedGTE,
+		arg.UpdatedLTE,
+		arg.UpdatedGT,
+		arg.UpdatedLT,
+		arg.TypeEq,
+		arg.TypeNeq,
+		arg.TypeIn,
+		arg.TypeNin,
+		arg.IDEq,
+		arg.IDIn,
+		arg.DeviceEq,
+		arg.AppEq,
+		arg.SgvEQ,
+		arg.SgvGTE,
+		arg.SgvGT,
+		arg.SgvLTE,
+		arg.SgvLT,
+		arg.IncludeDeleted,
+		arg.Skip,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*SearchEntriesRow
+	for rows.Next() {
+		var i SearchEntriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Mgdl,
+			&i.ReadingType,
+			&i.Delta,
+			&i.Trend,
+			&i.Noise,
+			&i.Filtered,
+			&i.Unfiltered,
+			&i.Rssi,
+			&i.IsCalibration,
+			&i.SensorMgdlAtPairing,
+			&i.DeletedAt,
+			&i.UtcOffsetMinutes,
+			&i.OccurredAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CreatedByAppName,
+			&i.CreatedByDeviceName,
+			&i.CreatedByIdentityName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const searchGlucoseReadings = `-- name: SearchGlucoseReadings :many

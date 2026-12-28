@@ -174,3 +174,23 @@ func (c EntriesCollection) SearchModels(q *sitedb.Queries, ctx context.Context, 
 	params.EntriesOnly = true
 	return q.SearchGlucoseReadings(ctx, params)
 }
+
+// SearchDocuments are the entries SearchModels finds, with only the columns their documents write, for a search
+func (c EntriesCollection) SearchDocuments(q *sitedb.Queries, ctx context.Context, query nsquery.Query) ([]*sitedb.GlucoseReading, error) {
+	if !query.HasFilters {
+		rows, err := q.AllEntries(ctx, nsquery.EntriesAll(query))
+		return readings(rows, sitedb.EntryFromAll), err
+	}
+	rows, err := q.SearchEntries(ctx, nsquery.EntriesSearch(query))
+	return readings(rows, sitedb.EntryFromSearch), err
+}
+
+// readings are the rows as readings, made in one slice
+func readings[R any](rows []*R, reading func(R) sitedb.GlucoseReading) []*sitedb.GlucoseReading {
+	values, readings := make([]sitedb.GlucoseReading, len(rows)), make([]*sitedb.GlucoseReading, len(rows))
+	for i, row := range rows {
+		values[i] = reading(*row)
+		readings[i] = &values[i]
+	}
+	return readings
+}

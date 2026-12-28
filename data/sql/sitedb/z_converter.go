@@ -83,6 +83,52 @@ func ActivityFromView(source ActivitiesVw) Activity {
 	}
 	return sitedbActivity
 }
+func EntryFromAll(source AllEntriesRow) GlucoseReading {
+	var sitedbGlucoseReading GlucoseReading
+	sitedbGlucoseReading.ID = source.ID
+	sitedbGlucoseReading.Mgdl = source.Mgdl
+	sitedbGlucoseReading.ReadingType = source.ReadingType
+	sitedbGlucoseReading.Delta = source.Delta
+	sitedbGlucoseReading.Trend = source.Trend
+	sitedbGlucoseReading.Noise = source.Noise
+	sitedbGlucoseReading.Filtered = source.Filtered
+	sitedbGlucoseReading.Unfiltered = source.Unfiltered
+	sitedbGlucoseReading.Rssi = source.Rssi
+	sitedbGlucoseReading.IsCalibration = source.IsCalibration
+	sitedbGlucoseReading.SensorMgdlAtPairing = source.SensorMgdlAtPairing
+	sitedbGlucoseReading.DeletedAt = source.DeletedAt
+	sitedbGlucoseReading.UtcOffsetMinutes = source.UtcOffsetMinutes
+	sitedbGlucoseReading.OccurredAt = source.OccurredAt
+	sitedbGlucoseReading.CreatedAt = source.CreatedAt
+	sitedbGlucoseReading.UpdatedAt = source.UpdatedAt
+	sitedbGlucoseReading.CreatedByAppName = source.CreatedByAppName
+	sitedbGlucoseReading.CreatedByDeviceName = source.CreatedByDeviceName
+	sitedbGlucoseReading.CreatedByIdentityName = source.CreatedByIdentityName
+	return sitedbGlucoseReading
+}
+func EntryFromSearch(source SearchEntriesRow) GlucoseReading {
+	var sitedbGlucoseReading GlucoseReading
+	sitedbGlucoseReading.ID = source.ID
+	sitedbGlucoseReading.Mgdl = source.Mgdl
+	sitedbGlucoseReading.ReadingType = source.ReadingType
+	sitedbGlucoseReading.Delta = source.Delta
+	sitedbGlucoseReading.Trend = source.Trend
+	sitedbGlucoseReading.Noise = source.Noise
+	sitedbGlucoseReading.Filtered = source.Filtered
+	sitedbGlucoseReading.Unfiltered = source.Unfiltered
+	sitedbGlucoseReading.Rssi = source.Rssi
+	sitedbGlucoseReading.IsCalibration = source.IsCalibration
+	sitedbGlucoseReading.SensorMgdlAtPairing = source.SensorMgdlAtPairing
+	sitedbGlucoseReading.DeletedAt = source.DeletedAt
+	sitedbGlucoseReading.UtcOffsetMinutes = source.UtcOffsetMinutes
+	sitedbGlucoseReading.OccurredAt = source.OccurredAt
+	sitedbGlucoseReading.CreatedAt = source.CreatedAt
+	sitedbGlucoseReading.UpdatedAt = source.UpdatedAt
+	sitedbGlucoseReading.CreatedByAppName = source.CreatedByAppName
+	sitedbGlucoseReading.CreatedByDeviceName = source.CreatedByDeviceName
+	sitedbGlucoseReading.CreatedByIdentityName = source.CreatedByIdentityName
+	return sitedbGlucoseReading
+}
 func FoodIntakeFromView(source FoodIntakesVw) FoodIntake {
 	var sitedbFoodIntake FoodIntake
 	if source.ID != nil {
