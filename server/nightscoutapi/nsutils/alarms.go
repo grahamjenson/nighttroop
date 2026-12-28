@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"nighttroop.t1d.nz/data/db"
+	"nighttroop.t1d.nz/models/sitemodels"
 	"nighttroop.t1d.nz/utils/alarms"
 	"nighttroop.t1d.nz/utils/httputils"
 )
@@ -27,8 +28,9 @@ func AlarmGroup(t alarms.Type) string {
 // it snoozes the identity's alarms in that group up to that level that are alerting now, through the identity's
 // alarming workflow, which moves the alarms at once and tells the pages, and records the snooze in the logs DB's
 // events. An alarm that is not alerting is not snoozed, so one that starts later, as an urgent low after an acked
-// high, alerts. It is a write, so within the site's write limit; it is false when over it, or when the site has its
-// most snoozes of a day.
+// high, alerts. An ack of an urgent alarm snoozes for at most sitemodels.UrgentSnoozeMinutes, as the site's Snooze
+// button does: a follower's token is shared, so a longer ack would silence the urgent low for every follower. It is a
+// write, so within the site's write limit; it is false when over it, or when the site has its most snoozes of a day.
 func SnoozeAlarms(siteContext *httputils.SiteContext, identityID int64, level alarms.Level, group string, silenceMs int64) bool {
 	controlDB, siteID, ctx := siteContext.ControlDB, siteContext.SiteID, context.Background()
 	if allowed, _ := httputils.WithinRateLimitAll(siteContext.Config.RateLimiters.SitePOSTLimiter(siteID)); !allowed {
@@ -45,6 +47,9 @@ func SnoozeAlarms(siteContext *httputils.SiteContext, identityID int64, level al
 	for _, alarm := range found {
 		if t := alarm.Type; alarm.State.Heard() && t.Level() <= level && AlarmGroup(t) == group {
 			types = append(types, t)
+			if t.Level() == alarms.Urgent {
+				silence = min(silence, sitemodels.UrgentSnoozeMinutes*time.Minute)
+			}
 		}
 	}
 	if len(types) == 0 {

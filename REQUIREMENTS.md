@@ -2444,6 +2444,8 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
   - A Nightscout ack (`/api/v1/notifications/ack`, or the `ack` of the `/alarm` socket) snoozes each alarm that it
     acks (`nightscout`): each alarm of its group that is `alerting` and is at or below its level.
     - Level 1 is warn. Level 2 is urgent: only the urgent low and the urgent high are urgent.
+    - If an ack snoozes an urgent alarm, it snoozes each of its alarms for at most 1 hour, as the Snooze button
+      does for an urgent alarm. A longer `time` gives 1 hour.
     - An ack does not snooze an alarm that is `inactive`, `quiet` or `snoozed`. If no alarm is `alerting`, the ack
       snoozes nothing, and writes no transition and no event.
     - Thus an alarm that starts after the ack notifies. Example: an urgent low after an ack of a high.

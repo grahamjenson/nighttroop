@@ -1,0 +1,20 @@
+# A Nightscout ack snoozes an urgent alarm for at most an hour, as the site's Snooze button does. A follower app shares
+# its identity's token with the other followers, so an ack of 24 hours would silence an urgent low for all of them.
+# The ack is of the identity of the API's token, pwd_phone, and snoozes from the real time, so the clock starts at it
+START NOW
+SET pwd_phone alarm_urgent_low_enabled true
+
+GLUCOSE 50
+CHECK
+ASSERT_SENT pwd_phone urgent_low started
+
+# An ack of 24 hours snoozes the urgent low for 1 hour only
+ACK urgent 24h
+ASSERT_SNOOZED pwd_phone urgent_low
+CHECK
+ASSERT_MACHINES pwd_phone urgent_low snoozed
+
+# It still repeats 1 hour after the ack
+WAIT 61m
+CHECK ALL
+ASSERT_SENT pwd_phone urgent_low repeated
