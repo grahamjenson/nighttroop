@@ -71,18 +71,7 @@ func Mermaid(d *Definition) string {
 	var b strings.Builder
 	b.WriteString("flowchart TD\n    classDef task fill:#fde68a,stroke:#b45309,color:#1c1917\n")
 	b.WriteString("    classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917\n")
-	var triggers []string
-	if d.Triggers != nil && d.Triggers.Schedule != nil {
-		triggers = append(triggers, d.Triggers.Schedule.Label)
-	}
-	for _, event := range slices.Sorted(maps.Keys(d.Events)) {
-		if d.StartedBy(event) {
-			triggers = append(triggers, cmp.Or(d.Triggers.When[event], d.Events[event].Label))
-		}
-	}
-	if d.Triggers != nil && d.Triggers.Request != nil {
-		triggers = append(triggers, d.Triggers.Request.Label)
-	}
+	triggers := triggerLabels(d)
 	if len(triggers) > 0 {
 		fmt.Fprintf(&b, "    start((\" \")) -->|\"%s\"| s_%s\n", joinLabels(triggers), d.Start)
 	} else {
@@ -148,4 +137,22 @@ func label(name string, lines []string) string {
 		return `"` + name + `"`
 	}
 	return "\"`" + name + "\n*" + strings.Join(lines, "*\n*") + "*`\""
+}
+
+// triggerLabels are the labels of what starts a workflow with no call from Go: its schedule, each event that starts
+// one, by the words of its when if it has one, and its request
+func triggerLabels(d *Definition) []string {
+	var triggers []string
+	if d.Triggers != nil && d.Triggers.Schedule != nil {
+		triggers = append(triggers, d.Triggers.Schedule.Label)
+	}
+	for _, event := range slices.Sorted(maps.Keys(d.Events)) {
+		if d.StartedBy(event) {
+			triggers = append(triggers, cmp.Or(d.Triggers.When[event], d.Events[event].Label))
+		}
+	}
+	if d.Triggers != nil && d.Triggers.Request != nil {
+		triggers = append(triggers, d.Triggers.Request.Label)
+	}
+	return triggers
 }

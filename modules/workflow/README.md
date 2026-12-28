@@ -9,7 +9,7 @@ the states of a workflow and the moves between them. Go functions do the work of
 | Moves a workflow by one input (`Start`, `Step`) | Calls `Step` when an event comes, or when the time of a wait passes |
 | Records each move and each effect to send (`Record`) | Sends each effect, at least one time |
 | Replays kept records to find a change that breaks them (`Replay`) | Starts the workflows of a schedule or of an event (`triggers`) |
-| Draws a workflow (`Mermaid`) and says a record in words (`Explain`) | |
+| Draws a workflow (`Mermaid`, `SVG`) and says a record in words (`Explain`) | |
 
 - A step reads no clock and does no I/O, so the same input always gives the same step.
 - It imports a YAML parser, a cron parser for schedules (`robfig/cron`), and
@@ -165,6 +165,14 @@ also returns an error.
   safe to do again.
 - If a task gives a `Send` an `Expires`, the effect has an `ExpiresAt`. After that time, the effect is not sent.
 - `Explain` writes a record as lines that a person can read.
+- `Mermaid` writes a workflow as a Mermaid flowchart, for a document that a viewer of Mermaid shows.
+- `SVG` writes a workflow as an SVG picture, for a page with no script and no other library.
+  - It reads from the top. A task is an amber box, with its question. A wait state is a violet box with round ends.
+    An end state has a double border.
+  - A state is in a row below each state that moves to it. A line back to an earlier state goes up the right side.
+  - A page can mark the picture, as the state a workflow is in. A state is `<g class="wf-state" data-state="NAME">`.
+    A move is `<g class="wf-move" data-from="NAME" data-to="NAME">`. The line from the start is from `""`.
+  - The layout is simple: the lines of a workflow with many moves can cross.
 - A record with a `refused` text is not a step. The workflow DB writes it when it ends a workflow (see "The workflow
   DB"). `Explain` gives its text, and `Replay` returns an error for it.
 - A step fails if the snapshot has a state that is not in the YAML, or if a task returns an error, panics, gives an
