@@ -3,6 +3,7 @@ package workflowview
 
 import (
 	"fmt"
+	"strings"
 
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/server/components/ui/badge"
@@ -33,20 +34,116 @@ templ Description(story *db.WorkflowStory) {
 	}
 }
 
-// Story is the newest steps of a workflow in words and how its newest effects went, each the newest first
+// pictureClass is how the picture shows what follow marks: a state or line no step went through is pale, the place of
+// the step pressed has a thick line in the theme's colour, and the place of a step that failed is red
+const pictureClass = "max-h-[26rem] overflow-auto rounded-md border bg-white p-2 lg:max-h-[32rem] " +
+	"[&_svg:has(.wf-seen)_.wf-move:not(.wf-seen)]:opacity-30 [&_svg:has(.wf-seen)_.wf-state:not(.wf-seen)]:opacity-40 " +
+	"[&_.wf-here>rect:first-of-type]:stroke-primary [&_.wf-here>rect:first-of-type]:stroke-[4px] [&_.wf-here>path]:stroke-primary [&_.wf-here>path]:stroke-[3px] " +
+	"[&_.wf-error>rect:first-of-type]:stroke-red-600 [&_.wf-error>rect:first-of-type]:stroke-[4px] [&_.wf-error>path]:stroke-red-600 [&_.wf-error>path]:stroke-[3px]"
+
+// fact is one number of a workflow, with what it is
+templ fact(id, name, value string, bad bool) {
+	<div class={ "rounded-md border px-3 py-2", templ.KV("border-red-200 bg-red-50", bad) }>
+		<dt class="text-xs text-gray-500">{ name }</dt>
+		<dd id={ id } class={ "text-sm font-semibold tabular-nums", templ.KV("text-red-700", bad) }>{ value }</dd>
+	</div>
+}
+
+// Summary is a workflow in numbers: how long it was open, how many steps it made, and how many of its effects were
+// sent, wait, and were not sent
+templ Summary(story *db.WorkflowStory) {
+	<dl id="workflow--summary" class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
+		@fact("workflow--summary--time", i18n.T(ctx, "common.workflow_view.time"), display.Duration(ctx, story.Milliseconds), false)
+		@fact("workflow--summary--steps", i18n.T(ctx, "common.workflow_view.steps"), fmt.Sprint(story.StepCount), false)
+		@fact("workflow--summary--sent", i18n.T(ctx, "common.workflow_view.sent"), fmt.Sprint(story.Sent), false)
+		@fact("workflow--summary--waiting", i18n.T(ctx, "common.workflow_view.waiting"), fmt.Sprint(story.Waiting), false)
+		@fact("workflow--summary--not-sent", i18n.T(ctx, "common.workflow_view.effects_not_sent"), fmt.Sprint(story.NotSent), story.NotSent > 0)
+	</dl>
+}
+
+// Story is the picture of a workflow's kind, the newest steps of the workflow in words and how its newest effects
+// went, each the newest first. A press on a step marks in the picture the state the step ended in and the lines of
+// its moves, so a person can follow the workflow. The newest step is marked first, which is where the workflow is. A
+// step that failed is red, in the list and in the picture.
 templ Story(story *db.WorkflowStory) {
-	<h3 class="mt-4 text-sm font-semibold">{ i18n.T(ctx, "common.workflow_view.steps") }</h3>
-	<p class="text-xs text-gray-500">{ i18n.T(ctx, "common.workflow_view.steps_note") }</p>
-	<ol id="workflow--steps" class="mt-1 max-h-64 space-y-2 overflow-y-auto text-sm">
-		for _, step := range story.Steps {
-			<li class="border-l-2 border-primary pl-2">
-				<span class="text-xs text-gray-500 tabular-nums">{ fmt.Sprint(step.Seq) }</span>
-				for _, line := range step.Lines {
-					<p class="break-words">{ line }</p>
-				}
-			</li>
+	<div
+		id="workflow--follow"
+		class={ "mt-4 grid gap-4", templ.KV("lg:grid-cols-[3fr_2fr]", story.Diagram != "") }
+	>
+		if story.Diagram != "" {
+			<div class="min-w-0">
+				<h3 class="text-sm font-semibold">{ i18n.T(ctx, "common.workflow_view.picture") }</h3>
+				<p class="text-xs text-gray-500">{ i18n.T(ctx, "common.workflow_view.picture_note") }</p>
+				<div id="workflow--picture" class={ "mt-1", pictureClass }>
+					@templ.Raw(story.Diagram)
+				</div>
+			</div>
 		}
-	</ol>
+		<div class="min-w-0">
+			<h3 class="text-sm font-semibold">{ i18n.T(ctx, "common.workflow_view.steps") }</h3>
+			<p class="text-xs text-gray-500">{ i18n.T(ctx, "common.workflow_view.steps_note") }</p>
+			<ol id="workflow--steps" class="mt-1 max-h-[26rem] space-y-1 overflow-y-auto text-sm lg:max-h-[32rem]">
+				for _, step := range story.Steps {
+					<li>
+						<button
+							type="button"
+							id={ fmt.Sprintf("workflow--step--%d", step.Seq) }
+							data-wf-step
+							data-wf-to={ step.To }
+							data-wf-moves={ strings.Join(step.Moves, ",") }
+							if step.Failed {
+								data-wf-failed="true"
+							}
+							class={ "w-full cursor-pointer rounded-md border-l-4 px-2 py-1 text-left hover:bg-gray-50 aria-[current=step]:bg-primary/10",
+								templ.KV("border-primary", !step.Failed), templ.KV("border-red-600 bg-red-50 aria-[current=step]:bg-red-100", step.Failed) }
+						>
+							<span class="flex items-center gap-2 text-xs text-gray-500">
+								<span class="tabular-nums">{ fmt.Sprint(step.Seq) }</span>
+								@badge.Badge(badge.Props{Variant: stepVariant(step)}) {
+									{ step.To }
+								}
+							</span>
+							for _, line := range step.Lines {
+								<span class="block break-words">{ line }</span>
+							}
+						</button>
+					</li>
+				}
+			</ol>
+		</div>
+	</div>
+	// A press on a step marks in the picture where the step was: the lines of its moves and the state it ended in
+	// get wf-here, or wf-error for a step that failed, the step is the current one (aria-current), and the picture
+	// scrolls to the state. When the
+	// workflow shows, each state and line that a step went through gets wf-seen, so the others are pale, and the
+	// newest step is pressed, to mark where the workflow is. htmx runs a script of what it swaps in.
+	<script>
+		(() => {
+			const root = document.getElementById("workflow--follow"), svg = root.querySelector("svg")
+			const steps = [...root.querySelectorAll("[data-wf-step]")]
+			const moves = (step) => step.dataset.wfMoves.split(",").filter(Boolean).map((move) => move.split(">"))
+			const parts = [...(svg?.querySelectorAll(".wf-move, .wf-state") ?? [])]
+			const line = (from, to) => parts.filter((e) => e.dataset.from === from && e.dataset.to === to)
+			const box = (state) => parts.filter((e) => e.dataset.state === state)
+			root.addEventListener("click", (event) => {
+				const step = event.target.closest("[data-wf-step]")
+				if (!step) return
+				steps.forEach((s) => s.setAttribute("aria-current", s === step ? "step" : "false"))
+				parts.forEach((e) => e.classList.remove("wf-here", "wf-error"))
+				const mark = step.dataset.wfFailed ? "wf-error" : "wf-here"
+				moves(step).flatMap(([from, to]) => line(from, to)).concat(box(step.dataset.wfTo)).forEach((e) => e.classList.add(mark))
+				// The state is put in the middle of the picture's box, which scrolls: the page does not
+				const state = box(step.dataset.wfTo)[0], view = svg?.parentElement
+				if (!state) return
+				const a = state.getBoundingClientRect(), b = view.getBoundingClientRect()
+				view.scrollBy({ top: a.top - b.top - (b.height - a.height) / 2, left: a.left - b.left - (b.width - a.width) / 2 })
+			})
+			steps.flatMap((step) => moves(step).flatMap(([from, to]) => [...line(from, to), ...box(from), ...box(to)]))
+				.concat(line("", parts.find((e) => e.dataset.from === "")?.dataset.to))
+				.forEach((e) => e.classList.add("wf-seen"))
+			steps[0]?.click()
+		})()
+	</script>
 	if len(story.Effects) > 0 {
 		<h3 class="mt-4 text-sm font-semibold">{ i18n.T(ctx, "common.workflow_view.effects") }</h3>
 		<ul id="workflow--effects" class="mt-1 max-h-48 space-y-1 overflow-y-auto text-sm">
@@ -61,4 +158,12 @@ templ Story(story *db.WorkflowStory) {
 			}
 		</ul>
 	}
+}
+
+// stepVariant is the colour of the badge of the state a step ended in: red for a step that failed
+func stepVariant(step *db.StoryStep) badge.Variant {
+	if step.Failed {
+		return badge.VariantError
+	}
+	return badge.VariantNeutral
 }

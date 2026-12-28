@@ -42,9 +42,15 @@ INPUT #site--workflows--filter--search alarming
 CLICK #site--workflows--filter--submit
 ASSERT_COUNT #site--workflows--table tbody tr:has(td:text-is("alarming")) 1
 
-// A click on the workflow shows what it is and its steps in words
+// A click on the workflow shows what it is, its numbers, the picture of its kind and its steps in words
 CLICK #site--workflows--table tr:has(td:text-is("alarming"))
 ASSERT_VISIBLE #site--workflow--details
 ASSERT_VISIBLE #workflow--description >> text=The alarms of one identity
 ASSERT_VISIBLE #workflow--steps >> text=as the workflow started
+
+// The picture of the kind has its states. The newest step is the current one, and where it ended is marked.
+ASSERT_VISIBLE #workflow--summary--steps
+ASSERT_VISIBLE #workflow--picture svg .wf-state[data-state="starting"]
+ASSERT_COUNT #workflow--steps [aria-current="step"] 1
+ASSERT_COUNT #workflow--picture .wf-state.wf-here 1
 SCREENSHOT workflow_details

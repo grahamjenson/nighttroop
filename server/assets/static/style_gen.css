@@ -666,6 +666,9 @@
   .max-h-96 {
     max-height: calc(var(--spacing) * 96);
   }
+  .max-h-\[26rem\] {
+    max-height: 26rem;
+  }
   .max-h-\[70vh\] {
     max-height: 70vh;
   }
@@ -1234,10 +1237,6 @@
     border-left-style: var(--tw-border-style);
     border-left-width: 1px;
   }
-  .border-l-2 {
-    border-left-style: var(--tw-border-style);
-    border-left-width: 2px;
-  }
   .border-l-4 {
     border-left-style: var(--tw-border-style);
     border-left-width: 4px;
@@ -1330,6 +1329,9 @@
   }
   .border-red-200 {
     border-color: var(--color-red-200);
+  }
+  .border-red-600 {
+    border-color: var(--color-red-600);
   }
   .border-red-800 {
     border-color: var(--color-red-800);
@@ -3118,6 +3120,19 @@
       color: var(--color-white);
     }
   }
+  .aria-\[current\=step\]\:bg-primary\/10 {
+    &[aria-current="step"] {
+      background-color: var(--primary);
+      @supports (color: color-mix(in lab, red, red)) {
+        background-color: color-mix(in oklab, var(--primary) 10%, transparent);
+      }
+    }
+  }
+  .aria-\[current\=step\]\:bg-red-100 {
+    &[aria-current="step"] {
+      background-color: var(--color-red-100);
+    }
+  }
   .data-\[delete\]\:bg-red-600 {
     &[data-delete] {
       background-color: var(--color-red-600);
@@ -3996,6 +4011,11 @@
       display: none;
     }
   }
+  .lg\:max-h-\[32rem\] {
+    @media (width >= 64rem) {
+      max-height: 32rem;
+    }
+  }
   .lg\:w-64 {
     @media (width >= 64rem) {
       width: calc(var(--spacing) * 64);
@@ -4034,6 +4054,11 @@
   .lg\:grid-cols-6 {
     @media (width >= 64rem) {
       grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+  }
+  .lg\:grid-cols-\[3fr_2fr\] {
+    @media (width >= 64rem) {
+      grid-template-columns: 3fr 2fr;
     }
   }
   .lg\:border-0 {
@@ -4208,6 +4233,46 @@
       box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
     }
   }
+  .\[\&_\.wf-error\>path\]\:stroke-red-600 {
+    & .wf-error>path {
+      stroke: var(--color-red-600);
+    }
+  }
+  .\[\&_\.wf-error\>path\]\:stroke-\[3px\] {
+    & .wf-error>path {
+      stroke-width: 3px;
+    }
+  }
+  .\[\&_\.wf-error\>rect\:first-of-type\]\:stroke-red-600 {
+    & .wf-error>rect:first-of-type {
+      stroke: var(--color-red-600);
+    }
+  }
+  .\[\&_\.wf-error\>rect\:first-of-type\]\:stroke-\[4px\] {
+    & .wf-error>rect:first-of-type {
+      stroke-width: 4px;
+    }
+  }
+  .\[\&_\.wf-here\>path\]\:stroke-primary {
+    & .wf-here>path {
+      stroke: var(--primary);
+    }
+  }
+  .\[\&_\.wf-here\>path\]\:stroke-\[3px\] {
+    & .wf-here>path {
+      stroke-width: 3px;
+    }
+  }
+  .\[\&_\.wf-here\>rect\:first-of-type\]\:stroke-primary {
+    & .wf-here>rect:first-of-type {
+      stroke: var(--primary);
+    }
+  }
+  .\[\&_\.wf-here\>rect\:first-of-type\]\:stroke-\[4px\] {
+    & .wf-here>rect:first-of-type {
+      stroke-width: 4px;
+    }
+  }
   .\[\&_a\]\:text-primary {
     & a {
       color: var(--primary);
@@ -4368,6 +4433,16 @@
   .\[\&_svg\]\:shrink-0 {
     & svg {
       flex-shrink: 0;
+    }
+  }
+  .\[\&_svg\:has\(\.wf-seen\)_\.wf-move\:not\(\.wf-seen\)\]\:opacity-30 {
+    & svg:has(.wf-seen) .wf-move:not(.wf-seen) {
+      opacity: 30%;
+    }
+  }
+  .\[\&_svg\:has\(\.wf-seen\)_\.wf-state\:not\(\.wf-seen\)\]\:opacity-40 {
+    & svg:has(.wf-seen) .wf-state:not(.wf-seen) {
+      opacity: 40%;
     }
   }
   .\[\&_svg\:not\(\[class\*\=\'size-\'\]\)\]\:size-4 {

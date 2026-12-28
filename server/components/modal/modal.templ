@@ -15,6 +15,8 @@ type Props struct {
 	// Dismiss, when set, is the JavaScript Escape and pressing beside the modal run instead of closing it, and the modal
 	// has no Close button, so its Actions are the only way out, such as credentials warning they are never shown again
 	Dismiss string
+	// Wide is a modal for a picture or two columns: it is as wide as the window lets it be, to 72rem
+	Wide bool
 }
 
 // Modal shows its children over the page in #modal-container. Close, Escape or pressing beside it empties the container.
@@ -54,7 +56,7 @@ templ Modal(p Props) {
 			tabindex="-1"
 			autofocus
 			hx-on:keydown={ templ.JSUnsafeFuncCall(dismissOnEscape(p.Dismiss) + trapTab) }
-			class="flex max-h-full w-full max-w-2xl flex-col rounded-lg bg-white shadow-lg outline-none"
+			class={ "flex max-h-full w-full flex-col rounded-lg bg-white shadow-lg outline-none", templ.KV("max-w-2xl", !p.Wide), templ.KV("max-w-6xl", p.Wide) }
 		>
 			<div class="overflow-y-auto px-6 pt-6">
 				<h2 id={ p.ID + "--title" } class="text-lg font-semibold">{ p.Title }</h2>

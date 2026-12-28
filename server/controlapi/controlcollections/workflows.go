@@ -3,6 +3,7 @@ package controlcollections
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"nighttroop.t1d.nz/data/db"
@@ -80,7 +81,7 @@ func (s *WorkflowsCollection) PageHandler(w http.ResponseWriter, r *http.Request
 		herr = apiutils.ErrNotFound
 	}
 	if herr == nil {
-		model.WorkflowStory, err = controlContext.ControlDB.WorkflowStory(ctx, row)
+		model.WorkflowStory, err = controlContext.ControlDB.WorkflowStory(ctx, row, time.Now())
 		_, herr = apiutils.Found(row, err, s.GetName(), s.ToModel)
 	}
 	if herr != nil {

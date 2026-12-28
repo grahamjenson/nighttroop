@@ -560,9 +560,22 @@ change them.
   - A switch keeps only the workflows that failed (`order=failed`), and back.
   - A search keeps the workflows that have the text in their ID. A kind list keeps the workflows of one kind. A site
     ID box keeps the workflows of one site.
-  - A click shows one workflow: the description of its kind, its details, its newest 100 steps and its newest 100
-    effects, the newest first.
+  - A click shows one workflow: the description of its kind, its details, its numbers, the picture of its kind, its
+    newest 100 steps and its newest 100 effects, the newest first.
     - An ID that the server does not have is not found (404).
+    - The numbers are: the time it was open or has been open, the count of its steps, and the counts of its effects
+      that were sent, that wait, and that were not sent. A count of effects that were not sent that is more than 0
+      is red.
+    - The picture is the workflow of its kind and version as an SVG, which the server draws from the YAML. It needs
+      no script library. A task is an amber box, a wait state is a violet box with round ends, and an end state
+      has a double border. The picture is not in the JSON.
+    - A state or a line that no step shown went through is pale.
+    - A press on a step marks the step, and marks in the picture the state the step ended in and the lines of its
+      moves, with a thick line in the colour of the theme. The picture scrolls to that state.
+    - When the workflow shows, the newest step is marked. That is the state the workflow is in.
+    - A step that ended in the state `failed`, or that the server refused, is red in the list, and its marks in the
+      picture are red.
+    - A workflow of a version that the server no longer has shows no picture.
     - A step is in words, one line for each move and each effect: the state it left, the state it moved to, and why.
       A move by an answer has the question. Times are UTC.
     - A step of a version that the server no longer has shows only the two states.
@@ -2574,8 +2587,9 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
   - The cards of the kinds, the red rows of the failed, the switch to only the failed, the kind list and the search
     are the same as on the Workflows page of the control site. The cards count the workflows of this site only.
 - A click on a row shows that workflow (`/data/workflows/{id}`): the description of its kind, its details, its
-  newest 100 steps in words and its newest 100 effects, the newest first. They are the same as on the Workflows page
-  of the control site. See "Background jobs".
+  numbers, the picture of its kind, its newest 100 steps in words and its newest 100 effects, the newest first. They
+  are the same as on the Workflows page of the control site, with the press on a step that marks the picture. See
+  "Background jobs".
 - A site sees only its own workflows. A workflow of another site, or of the server, is not in the list, and its ID
   is not found (404).
 - The page does not show the site ID, the context of a workflow, nor the payload or the result of an effect.
