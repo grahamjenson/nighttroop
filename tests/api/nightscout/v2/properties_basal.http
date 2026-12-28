@@ -1,0 +1,90 @@
+INCLUDE steps/new_ns_site.steps
+
+// With no profile, there is no basal, so the basal property is left out, as Nightscout leaves it out
+NAME get_basal_no_profile_v2
+GET http://{{ site }}/api/v2/properties/basal?token={{ token }}
+ASSERT_STATUS 200
+ASSERT_LENGTH 0 "@"
+
+// The default profile, a basal of 0.8 U/hr all day
+NAME create_basal_profile_v1
+POST http://{{ site }}/api/v1/profile?token={{ token }}
+B {"defaultProfile": "Base", "startDate": "{{ time 2880 }}", "created_at": "{{ time 2880 }}", "units": "mg/dL", "store": {"Base": {"dia": 5, "units": "mg/dL", "timezone": "UTC", "sens": [{"time": "00:00", "timeAsSeconds": 0, "value": 50}], "carbratio": [{"time": "00:00", "timeAsSeconds": 0, "value": 10}], "basal": [{"time": "00:00", "timeAsSeconds": 0, "value": 0.8}], "target_low": [{"time": "00:00", "timeAsSeconds": 0, "value": 100}], "target_high": [{"time": "00:00", "timeAsSeconds": 0, "value": 100}]}}}
+ASSERT_STATUS 200
+
+NAME get_basal_profile_v2
+GET http://{{ site }}/api/v2/properties/basal?token={{ token }}
+ASSERT_STATUS 200
+ASSERT_EQUALS "0.800U" "@basal.display"
+ASSERT_EQUALS 0.8 "@basal.current.basal"
+ASSERT_EQUALS 0.8 "@basal.current.tempbasal"
+ASSERT_EQUALS 0.8 "@basal.current.totalbasal"
+ASSERT_LENGTH 3 "@basal.current"
+
+// A temp basal that ended is not running, so the basal is the profile's
+NAME create_ended_temp_basal_v1
+POST http://{{ site }}/api/v1/treatments?token={{ token }}
+B [{"eventType": "Temp Basal", "created_at": "{{ time 60 }}", "absolute": 2, "rate": 2, "duration": 30, "app": "AAPS"}]
+ASSERT_STATUS 200
+
+NAME get_basal_ended_temp_v2
+GET http://{{ site }}/api/v2/properties/basal?token={{ token }}
+ASSERT_STATUS 200
+ASSERT_EQUALS "0.800U" "@basal.display"
+ASSERT_LENGTH 3 "@basal.current"
+
+// A temp basal of 1.2 U/hr that runs now is the basal, marked with a T, with its treatment
+NAME create_running_temp_basal_v1
+POST http://{{ site }}/api/v1/treatments?token={{ token }}
+B [{"eventType": "Temp Basal", "created_at": "{{ time 10 }}", "absolute": 1.2, "rate": 1.2, "duration": 30, "app": "AAPS"}]
+ASSERT_STATUS 200
+
+NAME get_basal_running_temp_v2
+GET http://{{ site }}/api/v2/properties/basal?token={{ token }}
+ASSERT_STATUS 200
+ASSERT_EQUALS "T: 1.200U" "@basal.display"
+ASSERT_EQUALS 0.8 "@basal.current.basal"
+ASSERT_EQUALS 1.2 "@basal.current.tempbasal"
+ASSERT_EQUALS 1.2 "@basal.current.totalbasal"
+ASSERT_EQUALS "Temp Basal" "@basal.current.treatment.eventType"
+ASSERT_EQUALS 1.2 "@basal.current.treatment.absolute"
+ASSERT_EQUALS 30 "@basal.current.treatment.duration"
+ASSERT_EXISTS "@basal.current.treatment._id"
+
+// A newer temp basal sent as a percent, -50, is half the profile's basal now
+NAME create_percent_temp_basal_v1
+POST http://{{ site }}/api/v1/treatments?token={{ token }}
+B [{"eventType": "Temp Basal", "created_at": "{{ time 5 }}", "percent": -50, "duration": 30, "app": "AAPS"}]
+ASSERT_STATUS 200
+
+NAME get_basal_percent_temp_v2
+GET http://{{ site }}/api/v2/properties/basal?token={{ token }}
+ASSERT_STATUS 200
+ASSERT_EQUALS "T: 0.400U" "@basal.display"
+ASSERT_EQUALS 0.4 "@basal.current.tempbasal"
+ASSERT_EQUALS -50 "@basal.current.treatment.percent"
+
+// A newer cancel, a temp basal of 0 minutes, ends it, so the basal is the profile's again
+NAME create_cancel_temp_basal_v1
+POST http://{{ site }}/api/v1/treatments?token={{ token }}
+B [{"eventType": "Temp Basal", "created_at": "{{ time 1 }}", "duration": 0, "app": "AAPS"}]
+ASSERT_STATUS 200
+
+NAME get_basal_cancelled_temp_v2
+GET http://{{ site }}/api/v2/properties/basal?token={{ token }}
+ASSERT_STATUS 200
+ASSERT_EQUALS "0.800U" "@basal.display"
+ASSERT_LENGTH 3 "@basal.current"
+
+// A suspended pump of 0 minutes, as AAPS sends one, runs until the next temp basal, so the basal is 0
+NAME create_pump_suspend_v1
+POST http://{{ site }}/api/v1/treatments?token={{ token }}
+B [{"eventType": "Temp Basal", "created_at": "{{ time 0 }}", "type": "PUMP_SUSPEND", "rate": 0, "absolute": 0, "duration": 0, "app": "AAPS"}]
+ASSERT_STATUS 200
+
+NAME get_basal_pump_suspend_v2
+GET http://{{ site }}/api/v2/properties/basal?token={{ token }}
+ASSERT_STATUS 200
+ASSERT_EQUALS "T: 0.000U" "@basal.display"
+ASSERT_EQUALS 0 "@basal.current.totalbasal"
+ASSERT_EQUALS "PUMP_SUSPEND" "@basal.current.treatment.type"

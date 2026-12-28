@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/data/sql/sqltiming"
+	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/testutils"
 )
 
@@ -34,10 +36,12 @@ func openAPSStatus(at time.Time) string {
 		"suggested": {` + run + `}, "enacted": {` + run + `, "received": true}}`
 }
 
-// seedProperties gives an AAPS site what every property is made from: readings, change treatments and a loop's status
+// seedProperties gives an AAPS site what every property is made from, but the basal's profile: readings, change
+// treatments and a loop's status, and a context with the site, as a request has
 func seedProperties(t testing.TB) (context.Context, *sitedb.Queries) {
-	_, _, site := testutils.NewControlDBWithSite(t)
-	ctx, q, now := t.Context(), site.SiteDB.Queries(), time.Now()
+	cfg, controlDB, site := testutils.NewControlDBWithSite(t)
+	ctx := httputils.CreateSiteContext(t.Context(), cfg, controlDB, site.SiteDB, &controldb.Site{}, "site", "", 0, 0, "")
+	q, now := site.SiteDB.Queries(), time.Now()
 	for i := range int64(12) {
 		_, err := q.CreateGlucoseReading(ctx, sitedb.CreateGlucoseReadingParams{ID: fmt.Sprint("r", i), Mgdl: float64(120 + i),
 			ReadingType: "sgv", Trend: new(int64(4)), OccurredAt: now.Add(-time.Duration(i) * 5 * time.Minute).UnixMilli(), CreatedByIdentityName: "test"})
@@ -92,9 +96,9 @@ func TestPropertiesAskedFor(t *testing.T) {
 	}
 	now, before := time.Now(), queries()
 	all := Properties(ctx, q, now)
-	require.Equal(t, int64(4), queries()-before)
+	require.Equal(t, int64(6), queries()-before)
 	require.Len(t, all, 13)
-	for names, reads := range map[string]int64{"dbsize": 0, "cage": 1, "sage": 1, "cage,iage,bage,sage": 1, "upbat": 1, "delta": 1,
+	for names, reads := range map[string]int64{"dbsize": 0, "basal": 2, "cage": 1, "sage": 1, "cage,iage,bage,sage": 1, "upbat": 1, "delta": 1,
 		"bgnow,delta,direction": 1, "iob,cob,pump,openaps,loop": 1, "cage,notaproperty,bgnow": 2, ",": 0} {
 		want := map[string]any{}
 		for _, name := range strings.Split(names, ",") {
@@ -110,6 +114,14 @@ func TestPropertiesAskedFor(t *testing.T) {
 
 // The newest treatment of each type is read without one that is deleted, a type with none has none, and one type or
 // several give the same treatments
+// A device status stored with a loop name the code does not know, as one a later version of the server wrote, has no
+// loop's name as its source
+func TestTheSourceOfALoopTheCodeDoesNotKnow(t *testing.T) {
+	require.Nil(t, GetSource(&sitedb.DeviceReport{LoopName: new("omnia")}).Source)
+	require.Equal(t, "Loop", *GetSource(&sitedb.DeviceReport{LoopName: new("loop")}).Source)
+	require.Equal(t, "OpenAPS", *GetSource(&sitedb.DeviceReport{LoopName: new("openaps")}).Source)
+}
+
 func TestLastOfTypes(t *testing.T) {
 	ctx, q := seedProperties(t)
 	now := time.Now()

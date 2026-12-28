@@ -284,8 +284,8 @@
 
 
 1. Nightscout API:
-    1. P3: Add the v2 `basal` property watch faces read: the profile's basal now (`sitemodels.Profiles.BasalAt`) and
-       the temp basal running, as `display` and `current` (`basal`, `tempbasal`, `totalbasal`, `treatment`)
+    1. P5: The v2 `basal` property leaves out a Combo Bolus's extended rate (`combobolusbasal`, `C: ` in `display`),
+       which Nightscout adds to `totalbasal`, as the summary's basal does not have it either
     1. P4: The v2 `pump`, `openaps` and `loop` properties read only the newest loop device status of the last 20
        minutes. Nightscout reads 6 hours (2 for the pump), so it also has a pump with no loop, and an earlier
        enacted when the newest status has none

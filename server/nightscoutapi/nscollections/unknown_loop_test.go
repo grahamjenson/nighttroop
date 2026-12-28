@@ -10,7 +10,6 @@ import (
 	"nighttroop.t1d.nz/data/sql/sitedb"
 	"nighttroop.t1d.nz/models/nightscoutmodels"
 	"nighttroop.t1d.nz/models/sitemodels"
-	"nighttroop.t1d.nz/server/nightscoutapi/nsapi/nsv2"
 	"nighttroop.t1d.nz/utils/consts"
 	"nighttroop.t1d.nz/utils/httputils"
 	"nighttroop.t1d.nz/utils/push"
@@ -68,7 +67,7 @@ func TestLoopSettingsOfAnAppTheCodeDoesNotKnow(t *testing.T) {
 
 // The site DB takes any loop name, so the code is what keeps to those it knows: a device status is kept with openaps
 // or loop, whatever else it is sent with, and one stored with another name, as one a later version of the server
-// wrote, is given back with no loop status and no loop's name
+// wrote, is given back with no loop status (nsv2's TestTheSourceOfALoopTheCodeDoesNotKnow: and no loop's name)
 func TestADeviceStatusOfALoopTheCodeDoesNotKnow(t *testing.T) {
 	_, _, site := testutils.NewControlDBWithSite(t)
 	q, ctx := site.SiteDB.Queries(), t.Context()
@@ -94,7 +93,6 @@ func TestADeviceStatusOfALoopTheCodeDoesNotKnow(t *testing.T) {
 	given := DBToNightscoutDeviceStatus(report, &httputils.SiteContext{SiteDB: site.SiteDB})
 	require.Nil(t, given.OpenAPSRaw)
 	require.Nil(t, given.LoopRaw)
-	require.Nil(t, nsv2.GetSource(report).Source)
 	_, err = q.CreateDeviceReport(ctx, sitedb.CreateDeviceReportParams{ID: "long", LoopName: ptr(strings.Repeat("l", 33)), CreatedByIdentityName: "phone"})
 	require.Error(t, err)
 }
