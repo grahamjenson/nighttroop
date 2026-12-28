@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"time"
@@ -34,8 +35,6 @@ const (
 	maxTransitions = 1000
 	// maxAlarmings is the most open alarming workflows of a site that a check reads: one of each identity
 	maxAlarmings = 1000
-	// TransitionDays is how many days a record, and a workflow that ended, are kept from when they occurred
-	TransitionDays = 90
 	// MaxSnoozeTransitionsADay is the most snoozes a site has of a day before a snooze of it is refused. The workflow DB
 	// is every site's, and is in no site's size limit, so a client that acks without end must not fill it. 10
 	// identities that each snooze all their alarms 10 times a day write fewer.
@@ -569,22 +568,26 @@ func pushOf(row *workflowdb.SiteWorkflowRecordsOfRangeRow, tr alarming.Transitio
 	return nil, nil
 }
 
-// TrimWorkflows deletes the workflows of every site that ended more than TransitionDays before now, and the records and
-// the effects of those still open from before then. A workflow that a schedule started, as a job's, is deleted
-// ScheduledWorkflowHours after it ended, as there is one each minute, and the daily stats keep how each day went
-// (SummariseWorkflows). It is how many were deleted.
+// TrimWorkflows deletes each workflow that ended longer ago than the keep of its kind, which its YAML says (keep): a
+// job's, of which there is one each minute, is kept a shorter time than an identity's alarms, and the daily stats
+// keep how each day went (SummariseWorkflows). It also deletes what is older than the longest keep: the workflows of
+// a kind that is not added, and the records and the effects of the workflows still open. It is how many were deleted.
 func (db *ControlDB) TrimWorkflows(ctx context.Context, now time.Time) (int64, error) {
-	before := now.AddDate(0, 0, -TransitionDays).UnixMilli()
-	scheduled := db.WorkflowRunner.ScheduledKinds()
-	var deleted int64
-	for _, trim := range []func(context.Context, int64) (int64, error){
-		func(ctx context.Context, _ int64) (int64, error) {
-			if len(scheduled) == 0 {
-				return 0, nil
-			}
+	kept := db.WorkflowRunner.Kept()
+	if len(kept) == 0 {
+		return 0, nil
+	}
+	keeps := slices.Sorted(maps.Keys(kept))
+	before := now.Add(-keeps[len(keeps)-1]).UnixMilli()
+	trims := []func(context.Context, int64) (int64, error){}
+	for _, keep := range keeps {
+		trims = append(trims, func(ctx context.Context, _ int64) (int64, error) {
 			return db.Workflows.Queries.DeleteOldWorkflowsOfKinds(ctx, workflowdb.DeleteOldWorkflowsOfKindsParams{
-				Before: now.Add(-ScheduledWorkflowHours * time.Hour).UnixMilli(), Kinds: scheduled})
-		},
+				Before: now.Add(-keep).UnixMilli(), Kinds: kept[keep]})
+		})
+	}
+	var deleted int64
+	for _, trim := range append(trims,
 		func(ctx context.Context, before int64) (int64, error) {
 			return db.Workflows.Queries.DeleteOldWorkflows(ctx, workflowdb.DeleteOldWorkflowsParams{Before: before})
 		},
@@ -594,7 +597,7 @@ func (db *ControlDB) TrimWorkflows(ctx context.Context, now time.Time) (int64, e
 		func(ctx context.Context, before int64) (int64, error) {
 			return db.Workflows.Queries.DeleteOldWorkflowEffects(ctx, workflowdb.DeleteOldWorkflowEffectsParams{Before: before})
 		},
-	} {
+	) {
 		// Each delete is of at most 10000 rows, so the write lock is not held long
 		for {
 			n, err := trim(ctx, before)

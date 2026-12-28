@@ -5,6 +5,7 @@ description: >
   abuse, and measures the tables of the server's own DBs. The schedule starts one each 5 minutes, as a workflow of the
   server, with no site.
 start: start
+keep: 72h
 triggers:
   schedule:
     cron: "@every 5m"

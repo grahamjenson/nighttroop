@@ -5,6 +5,7 @@ description: >
   job only keeps the table to the notices in use. The schedule starts one each 10 minutes, as a workflow of the
   server, with no site.
 start: start
+keep: 72h
 triggers:
   schedule:
     cron: "@every 10m"

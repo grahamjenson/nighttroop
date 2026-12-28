@@ -272,15 +272,18 @@ func (r *WorkflowRunner) Definitions() (definitions []*workflow.Definition) {
 	return definitions
 }
 
-// ScheduledKinds are the names of the kinds that a schedule triggers, as the jobs, in order
-func (r *WorkflowRunner) ScheduledKinds() (names []string) {
+// Kept are the names of the kinds added, in order, by how long a workflow of the kind is kept after it ends: the
+// keep of the newest version of its YAML. A kind whose YAML does not say is not in it.
+func (r *WorkflowRunner) Kept() map[time.Duration][]string {
+	kept := map[time.Duration][]string{}
 	for _, k := range r.kinds {
-		if d := k.kind.Definition(); d.Triggers != nil && d.Triggers.Schedule != nil && !slices.Contains(names, d.Name) {
-			names = append(names, d.Name)
+		name := k.kind.Definition().Name
+		if keep := r.newest(name).Definition().KeepFor(); keep > 0 && !slices.Contains(kept[keep], name) {
+			kept[keep] = append(kept[keep], name)
+			slices.Sort(kept[keep])
 		}
 	}
-	slices.Sort(names)
-	return names
+	return kept
 }
 
 // ScheduleNow makes each schedule due, so the next run starts a workflow of each kind that a schedule triggers. Tests

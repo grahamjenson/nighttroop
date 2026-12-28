@@ -205,7 +205,7 @@ func TestWorkflowsAreSummarisedEachDay(t *testing.T) {
 	}
 }
 
-// A workflow that a schedule started is deleted 72 hours after it ended, not after the 90 days of the others
+// A workflow of a job is deleted 72 hours after it ended, the keep of its YAML, not after the 2160 hours of an alarming one
 func TestScheduledWorkflowsAreTrimmedAfter72Hours(t *testing.T) {
 	_, controlDB := testutils.NewControlDB(t)
 	ctx := t.Context()

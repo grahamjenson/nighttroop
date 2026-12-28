@@ -37,7 +37,7 @@ the examples below.
 
 ## The YAML
 
-A workflow has a `name`, a `version`, a `description`, a `start` state, its `triggers`, its `events`, its `timers`,
+A workflow has a `name`, a `version`, a `description`, a `start` state, a `keep` time, its `triggers`, its `events`, its `timers`,
 its `effects` and its `states`. A workflow that changes the state of a thing also names that thing's state machine (`machine`).
 
 | Kind of state | Fields | What it does |
@@ -46,6 +46,8 @@ its `effects` and its `states`. A workflow that changes the state of a thing als
 | Wait | `on`, `after` or `until`, `then` | Waits for an event in `on`, or for its time. Then it moves to `then`. |
 | End | `end: true`, `continue`, `forget` | Does not move again. With `continue: true`, a new workflow goes on from it. |
 
+- `keep` is how long a workflow is kept after it ends, in whole hours, as `72h`. The module deletes nothing: the
+  program that keeps the workflows reads it (`Definition.KeepFor`). A change to `keep` is not a new version.
 - `after` is a duration of 1 ms or more, as `5m`. `until` is the name of a Go timer, which gives the time.
 - `triggers` are what starts a workflow. Each trigger has its own key: `schedule`, `events` and `request`, and `when` for an event that starts a workflow only of some payloads. The line from the
   start in a diagram has their labels.
@@ -259,8 +261,10 @@ The sections from here say how the server keeps and runs workflows. They are not
   starts tries it at once.
 - A workflow in an end state ends. The step that ends it deletes its events that are not read. The next event of the
   thing starts a new workflow.
-- The DB deletes a workflow that ended, with its records, 90 days later.
-- The DB deletes a record, and an effect, 90 days after it occurred, also if its workflow is open.
+- The DB deletes a workflow that ended, with its records, after the `keep` of its YAML: 2160 hours (90 days), or 72
+  hours for a job. Each workflow of the server must have a `keep`: a test fails if one does not.
+- The DB deletes a record, and an effect, after the longest `keep` of the server (90 days) from when it occurred, also
+  if its workflow is open.
 
 #### The records that a workflow keeps
 

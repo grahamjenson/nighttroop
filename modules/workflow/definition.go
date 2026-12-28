@@ -27,6 +27,9 @@ type Definition struct {
 	// Machine is the name of the state machine (modules/statemachine) whose moves the workflow's move states make, as
 	// the site's states. Its Go gives the machine (Funcs.Machine).
 	Machine string `yaml:"machine"`
+	// Keep is how long a workflow of the kind is kept after it ends, in whole hours, as "72h". The module deletes
+	// nothing: the program that keeps the workflows reads KeepFor. A definition that does not say has none.
+	Keep string `yaml:"keep"`
 	// Triggers are what starts a workflow of the kind with no call from Go, as a schedule: each one starts a new
 	// workflow, which runs to its end
 	Triggers *Triggers            `yaml:"triggers"`
@@ -215,6 +218,12 @@ func Parse(yml []byte) (*Definition, error) {
 	return &d, nil
 }
 
+// KeepFor is how long a workflow of the kind is kept after it ends (keep), or 0 if the definition does not say
+func (d *Definition) KeepFor() time.Duration {
+	keep, _ := time.ParseDuration(d.Keep)
+	return keep
+}
+
 // MaxNameLength is the most characters a workflow's name has: the ID of each of its workflows is its name, "_" and
 // 8 random characters, and an ID has at most 36
 const MaxNameLength = 27
@@ -228,6 +237,8 @@ func (d *Definition) check() error {
 		return fmt.Errorf("needs a version of 1 or more")
 	} else if d.States[d.Start] == nil {
 		return fmt.Errorf("starts in %q, which is not a state", d.Start)
+	} else if keep, err := time.ParseDuration(d.Keep); d.Keep != "" && (err != nil || keep < time.Hour || keep%time.Hour != 0) {
+		return fmt.Errorf("keep %q is not whole hours, as 72h", d.Keep)
 	}
 	for _, event := range slices.Sorted(maps.Keys(d.Events)) {
 		if err := named("event", event); err != nil {
