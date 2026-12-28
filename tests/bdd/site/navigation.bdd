@@ -57,9 +57,10 @@ ASSERT_VISIBLE #site--hub--data ul[aria-label="Devices"] #site--data--device-sta
 // Food presets and profiles are with the data they are used to enter
 ASSERT_VISIBLE #site--hub--data ul[aria-label="Presets"] #site--presets--food-button
 ASSERT_VISIBLE #site--hub--data ul[aria-label="Presets"] #site--presets--profiles-button
-// Cold Storage, what the site keeps of its old days, and Alarm Events are last, in Storage
+// Cold Storage, what the site keeps of its old days, Alarm Events and Workflows are last, in Storage
 ASSERT_VISIBLE #site--hub--data ul[aria-label="Storage"] #site--cold-storage-button >> text=Cold Storage
 ASSERT_VISIBLE #site--hub--data ul[aria-label="Storage"] #site--data--alarm-events-button >> text=Alarm Events
+ASSERT_VISIBLE #site--hub--data ul[aria-label="Storage"] #site--data--workflows-button >> text=Workflows
 SCREENSHOT navigation_data_hub
 
 // A tab opens its page, changing the URL and the content, and moves the mark
