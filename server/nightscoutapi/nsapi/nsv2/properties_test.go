@@ -114,6 +114,14 @@ func TestPropertiesAskedFor(t *testing.T) {
 
 // The newest treatment of each type is read without one that is deleted, a type with none has none, and one type or
 // several give the same treatments
+// A device status stored with a loop name the code does not know, as one a later version of the server wrote, has no
+// loop's name as its source
+func TestTheSourceOfALoopTheCodeDoesNotKnow(t *testing.T) {
+	require.Nil(t, GetSource(&sitedb.DeviceReport{LoopName: new("omnia")}).Source)
+	require.Equal(t, "Loop", *GetSource(&sitedb.DeviceReport{LoopName: new("loop")}).Source)
+	require.Equal(t, "OpenAPS", *GetSource(&sitedb.DeviceReport{LoopName: new("openaps")}).Source)
+}
+
 func TestLastOfTypes(t *testing.T) {
 	ctx, q := seedProperties(t)
 	now := time.Now()
