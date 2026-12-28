@@ -28,6 +28,9 @@ type BackGroundManager struct {
 	checker     *check_alarms.Checker
 	stopChanges context.CancelFunc
 	changesDone chan struct{}
+
+	// checkResources checks the server's resources at once, for RunAllNow
+	checkResources func(ctx context.Context) error
 }
 
 func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, s3c *s3utils.S3Client) *BackGroundManager {
@@ -52,7 +55,7 @@ func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, 
 	run_workflows.SetupCron(cron, controlDB)
 
 	// Watch the server's CPU, memory and disk, warning the control site when one gets high
-	check_resources.SetupCron(cron, config, controlDB)
+	checkResources := check_resources.SetupCron(cron, config, controlDB)
 
 	// Each connector that is on has a sync workflow, which the workflow runner syncs, and a Nightscout entry that is
 	// due syncs its connector
@@ -63,6 +66,7 @@ func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, 
 		cron:                 cron,
 		BackupSiteJobManager: backupSiteJobManager,
 		checker:              checker,
+		checkResources:       checkResources,
 	}
 }
 
@@ -81,11 +85,18 @@ func (b *BackGroundManager) Start() {
 }
 
 // RunAllNow runs every cron job once, and each job that is a workflow of a schedule, and returns when they are done. Tests call it after each request so background
-// work, like syncing, is visible straight away.
+// work, like syncing, is visible straight away. It also checks the server's resources, as one run of that job only
+// samples the CPU.
 func (b *BackGroundManager) RunAllNow(ctx context.Context) {
 	b.db.WorkflowRunner.ScheduleNow()
 	for _, entry := range b.cron.Entries() {
 		entry.Job.Run()
+	}
+	if b.checkResources == nil {
+		return
+	}
+	if err := b.checkResources(ctx); err != nil {
+		slog.ErrorContext(ctx, "Checking the server's resources", "error", err)
 	}
 }
 

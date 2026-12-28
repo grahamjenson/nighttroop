@@ -27,8 +27,9 @@ const (
 
 // SetupCron samples the server's CPU every 5 seconds, and checks its resources at each sixth sample, the first 10
 // seconds after start: one job, as a check reports what the samples since the last one found. The sites are measured
-// by a job that is a workflow (measure_sites)
-func SetupCron(c cron.CronScheduler, cfg *config.ServerConfig, controlDB *db.ControlDB) {
+// by a job that is a workflow (measure_sites). It returns a check for a test to run at once, as a run of the job
+// is a check only at each sixth
+func SetupCron(c cron.CronScheduler, cfg *config.ServerConfig, controlDB *db.ControlDB) (checkNow func(ctx context.Context) error) {
 	samples := 0
 	c.AddFunc("CheckResources", "@every "+sampleEvery.String(), func(ctx context.Context) error {
 		now := time.Now()
@@ -38,6 +39,7 @@ func SetupCron(c cron.CronScheduler, cfg *config.ServerConfig, controlDB *db.Con
 		}
 		return Check(ctx, cfg, controlDB, now)
 	})
+	return func(ctx context.Context) error { return Check(ctx, cfg, controlDB, time.Now()) }
 }
 
 // isCheck is whether the server's resources are checked at this sample, counted from 1
