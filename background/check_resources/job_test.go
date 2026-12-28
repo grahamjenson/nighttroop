@@ -24,3 +24,14 @@ func TestCheckRefusesWhileDiskNearlyFull(t *testing.T) {
 	require.NoError(t, Check(t.Context(), cfg, controlDB, time.Now().Add(time.Second)))
 	require.False(t, controlDB.DiskFull())
 }
+
+// The resources are checked at the second sample of the CPU, 10 seconds after start, then at each sixth, 30 seconds
+func TestTheResourcesAreCheckedAtEachSixthSample(t *testing.T) {
+	checks := []int{}
+	for sample := 1; sample <= 20; sample++ {
+		if isCheck(sample) {
+			checks = append(checks, sample)
+		}
+	}
+	require.Equal(t, []int{2, 8, 14, 20}, checks)
+}

@@ -3,7 +3,6 @@ package trim_logs_test
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 	"nighttroop.t1d.nz/background/trim_logs"
@@ -13,9 +12,6 @@ import (
 type scheduler map[string]func(context.Context) error
 
 func (s scheduler) AddFunc(name string, spec string, cmd func(context.Context) error) { s[name] = cmd }
-func (s scheduler) AddFuncSoon(name string, _, _ time.Duration, cmd func(context.Context) error) {
-	s[name] = cmd
-}
 
 // The requests refused before signing in are summed in the logs each minute, by a job of its own
 func TestSumRefusedRequestsCron(t *testing.T) {
