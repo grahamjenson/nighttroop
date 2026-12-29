@@ -82,12 +82,12 @@ type Checker struct {
 	stopped  bool
 }
 
-// SetupCron checks the sites whose readings changed or whose alarms were snoozed every 5 seconds, and every site with
-// alarms every minute
+// SetupCron checks the sites whose readings changed or whose alarms were snoozed every 5 seconds. The check of every
+// site with alarms, each minute, is a workflow (utils/jobs check_alarms), and this gives it its run.
 func SetupCron(c cron.CronScheduler, config *config.ServerConfig, controlDB *db.ControlDB) *Checker {
 	checker := NewChecker(config, controlDB)
 	c.AddFunc("CheckAlarmsOfNewReadings", "@every 5s", func(ctx context.Context) error { return checker.Check(ctx, false) })
-	c.AddFunc("CheckAlarms", "@every 60s", func(ctx context.Context) error { return checker.Check(ctx, true) })
+	controlDB.CheckAlarms = func(ctx context.Context) error { return checker.Check(ctx, true) }
 	return checker
 }
 

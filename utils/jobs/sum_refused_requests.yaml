@@ -1,0 +1,44 @@
+name: sum_refused_requests
+version: 1
+description: >
+  The job that logs a summary of the requests refused before they signed in, which are each only a debug log. The
+  schedule starts one each minute, as a workflow of the server, with no site.
+start: start
+keep: 72h
+triggers:
+  schedule:
+    cron: "@every 1m"
+    label: Each minute
+events:
+  summed:
+    label: The refused requests are summed
+    description: The summary is logged
+  not_summed:
+    label: The sum failed
+    description: "The summary was not logged, {\"error\": why}"
+effects:
+  run:
+    description: Log one summary of the refused requests counted since the last one. It is tried one time, as the next run is the next try
+    tries: 1
+    sent: summed
+    failed: not_summed
+states:
+  start:
+    description: Ask for the summary
+    task: start
+    effects: [run]
+    next:
+      started: summing
+  summing:
+    description: The summary is logged. Wait until it ends
+    on:
+      summed: done
+      not_summed: failed
+    after: 5m
+    then: failed
+  done:
+    description: The refused requests are summed
+    end: true
+  failed:
+    description: The summary was not logged, or did not end in 5 minutes. The next run logs it, with these requests
+    end: true

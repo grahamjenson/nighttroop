@@ -27,6 +27,12 @@ var summariseJobs []byte
 //go:embed backup_sites.yaml
 var backupSites []byte
 
+//go:embed check_alarms.yaml
+var checkAlarms []byte
+
+//go:embed sum_refused_requests.yaml
+var sumRefusedRequests []byte
+
 // Job is the context of a job's workflow, which keeps nothing: the runner starts each one with an empty context
 type Job struct{}
 
@@ -47,6 +53,12 @@ func SummariseJobsMachine() (*workflow.Machine[Job], error) { return load(summar
 
 // BackupSitesMachine is the workflow of the site job, which backs up the sites
 func BackupSitesMachine() (*workflow.Machine[Job], error) { return load(backupSites) }
+
+// CheckAlarmsMachine is the workflow of the job that checks the alarms of every site that can have one
+func CheckAlarmsMachine() (*workflow.Machine[Job], error) { return load(checkAlarms) }
+
+// SumRefusedRequestsMachine is the workflow of the job that logs a summary of the requests refused before sign in
+func SumRefusedRequestsMachine() (*workflow.Machine[Job], error) { return load(sumRefusedRequests) }
 
 // load is a job's workflow with the task that each job starts by
 func load(yml []byte) (*workflow.Machine[Job], error) {

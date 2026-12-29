@@ -655,6 +655,8 @@ change them.
   - a refused Socket.IO authorize.
 - Each minute, and on shutdown, these refused requests get one `Unauthenticated requests refused` info log for each
   reason and status with any:
+  - the `sum_refused_requests` job logs it each minute. The job is a workflow that its schedule starts, as
+    `trim_logs`;
   - it is on the control logs page only (no site);
   - it has `reason`, `status`, `total`, `keys`, `other` and `top`;
   - `top` is the 10 most refused keys with their counts;
@@ -2542,8 +2544,10 @@ Each alarm of each identity is a state machine, and so is its snooze. See `docs/
   jobs run. Thus an alarm starts with the reading that sets it off. Many changes during a check make one more check.
 - A snooze moves the identity's alarms at once, with no check. Thus a snoozed alarm stops alerting on each client of
   the identity, and stops its pushes, at once.
-- Each minute, the `CheckAlarms` job checks those sites, each live site with an alarm on, and each site with an open
+- Each minute, the `check_alarms` job checks those sites, each live site with an alarm on, and each site with an open
   alarming workflow. It finds them with one query of the control DB and one of the workflow DB.
+  - The job is a workflow that its schedule starts, as `trim_logs`. A check that fails ends its workflow in `failed`,
+    so the Workflows page of the control site shows it. The next run checks again.
   - Thus a change of settings, and a rule that becomes true with no new data (no data), occur in at most 1 minute.
 - A repeat and the end of a snooze are waits of the alarming workflow. The `RunWorkflows` job moves them, each 5
   seconds.
