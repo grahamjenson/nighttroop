@@ -47,13 +47,32 @@ CLICK #workflow--failed-only
 CLICK #workflow--summary--trim_logs--link
 ASSERT_VISIBLE #controlWorkflowsTable td:text-is("trim_logs") >> nth=0
 
-// A click on a workflow shows what it is and its steps in words
+// A click on a workflow shows what it is, its numbers, the picture of its kind and its steps in words
 CLICK #controlWorkflowsTable tbody tr >> nth=0
 ASSERT_VISIBLE #control--workflow--details
 ASSERT_VISIBLE #workflow--description
+ASSERT_VISIBLE #workflow--summary--steps
+ASSERT_VISIBLE #workflow--summary--not-sent >> text=0
 ASSERT_TEXT_VISIBLE as the workflow started
-ASSERT_VISIBLE #workflow--effects
+// The effects are below the picture, so a person scrolls to them
+ASSERT_COUNT #workflow--effects 1
+
+// The picture has each state of the kind. The newest step is the current one, and where it ended is marked. No step
+// went through failed, so it is not marked as seen, and nothing is marked as an error.
+ASSERT_COUNT #workflow--picture svg .wf-state[data-state="trimming"] 1
+ASSERT_COUNT #workflow--steps [aria-current="step"] 1
+ASSERT_COUNT #workflow--picture .wf-state.wf-here 1
+ASSERT_COUNT #workflow--picture .wf-state.wf-seen[data-state="failed"] 0
+ASSERT_COUNT #workflow--picture .wf-error 0
 SCREENSHOT workflow_details
+
+// A press on the first step marks where it ended. Its lines are marked too, but a straight line down has no width,
+// so the test cannot count it as one a person sees.
+CLICK #workflow--step--1
+ASSERT_VISIBLE #workflow--step--1[aria-current="step"]
+ASSERT_COUNT #workflow--picture .wf-state.wf-here[data-state="trimming"] 1
+ASSERT_COUNT #workflow--picture .wf-state.wf-here 1
+SCREENSHOT workflow_first_step
 
 CLICK #control--workflow--details--close
 ASSERT_NOT_VISIBLE #control--workflow--details

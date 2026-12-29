@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/grahamjenson/nighttroop/modules/workflow"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
@@ -17,19 +18,34 @@ const workflowStoryRows = 100
 const effectParked = 253402300799999
 
 // WorkflowStory is what a page shows of one workflow for a person to follow it: what its kind is, its newest steps in
-// words and how its newest effects went, each the newest first. It has no context, payload or result, which can have
-// a person's data.
+// words and how its newest effects went, each the newest first, with the picture of its kind and its numbers. It has
+// no context, payload or result, which can have a person's data.
 type WorkflowStory struct {
 	Description string         `json:"description,omitempty"`
 	Steps       []*StoryStep   `json:"steps"`
 	Effects     []*StoryEffect `json:"effects"`
+	// Diagram is the workflow's kind as an SVG picture (workflow.SVG), for a page: it is not in the JSON
+	Diagram string `json:"-"`
+	// StepCount is every step the workflow made, which can be more than Steps has
+	StepCount int64 `json:"step_count"`
+	// Milliseconds is how long the workflow was open, or has been open at now
+	Milliseconds int64 `json:"milliseconds"`
+	// Sent, Waiting and NotSent count the Effects by their status
+	Sent    int `json:"sent"`
+	Waiting int `json:"waiting"`
+	NotSent int `json:"not_sent"`
 }
 
-// StoryStep is one step of a workflow in words: one line for each move and each effect it made
+// StoryStep is one step of a workflow in words: one line for each move and each effect it made. To is the state it
+// ended in, and Moves are its moves, each as "from>to", so a page can mark them in the picture. Failed is a step that
+// ended in the state failed, or that was refused.
 type StoryStep struct {
-	Seq   int64    `json:"seq"`
-	At    int64    `json:"at"`
-	Lines []string `json:"lines"`
+	Seq    int64    `json:"seq"`
+	At     int64    `json:"at"`
+	Lines  []string `json:"lines"`
+	To     string   `json:"to"`
+	Moves  []string `json:"moves"`
+	Failed bool     `json:"failed,omitempty"`
 }
 
 // StoryEffect is how one effect of a workflow went. Status is sent, waiting or failed.
@@ -43,36 +59,55 @@ type StoryEffect struct {
 }
 
 // WorkflowStory is the story of a workflow. The caller checks that the person can see the workflow.
-func (db *ControlDB) WorkflowStory(ctx context.Context, row *workflowdb.Workflow) (*WorkflowStory, error) {
-	story, definition := &WorkflowStory{}, db.WorkflowRunner.Definition(row.Kind, row.Version)
+func (db *ControlDB) WorkflowStory(ctx context.Context, row *workflowdb.Workflow, now time.Time) (*WorkflowStory, error) {
+	story, definition := &WorkflowStory{StepCount: row.Seq}, db.WorkflowRunner.Definition(row.Kind, row.Version)
 	if definition != nil {
-		story.Description = definition.Description
+		story.Description, story.Diagram = definition.Description, workflow.SVG(definition)
+	}
+	story.Milliseconds = now.UnixMilli() - row.StartedAt
+	if row.EndedAt != nil {
+		story.Milliseconds = *row.EndedAt - row.StartedAt
 	}
 	records, err := db.Workflows.Queries.WorkflowRecords(ctx, workflowdb.WorkflowRecordsParams{WorkflowID: row.ID, Limit: workflowStoryRows})
 	if err != nil {
 		return nil, err
 	}
 	for _, record := range records {
-		story.Steps = append(story.Steps, &StoryStep{Seq: record.Seq, At: record.OccurredAt, Lines: stepLines(definition, record)})
+		story.Steps = append(story.Steps, storyStep(definition, record))
 	}
 	effects, err := db.Workflows.Queries.WorkflowEffectsOf(ctx, workflowdb.WorkflowEffectsOfParams{WorkflowID: row.ID, Limit: workflowStoryRows})
 	if err != nil {
 		return nil, err
 	}
 	for _, effect := range effects {
-		story.Effects = append(story.Effects, storyEffect(effect))
+		effect := storyEffect(effect)
+		story.Effects = append(story.Effects, effect)
+		switch effect.Status {
+		case "sent":
+			story.Sent++
+		case "failed":
+			story.NotSent++
+		default:
+			story.Waiting++
+		}
 	}
 	return story, nil
 }
 
-// stepLines are a step in words, by the definition of its workflow (Explain). A step of a version that is not added,
-// or one that cannot be read, has only the states it moved from and to.
-func stepLines(definition *workflow.Definition, row *workflowdb.WorkflowRecord) []string {
+// storyStep is a step in words, by the definition of its workflow (Explain), with its moves. A step of a version
+// that is not added, or one that cannot be read, has only the states it moved from and to.
+func storyStep(definition *workflow.Definition, row *workflowdb.WorkflowRecord) *StoryStep {
+	step := &StoryStep{Seq: row.Seq, At: row.OccurredAt, To: row.ToState, Failed: row.ToState == "failed"}
 	var record workflow.Record
 	if definition == nil || json.Unmarshal([]byte(row.RecordJson), &record) != nil {
-		return []string{fmt.Sprintf("%s moved to %s", row.FromState, row.ToState)}
+		step.Lines, step.Moves = []string{fmt.Sprintf("%s moved to %s", row.FromState, row.ToState)}, []string{row.FromState + ">" + row.ToState}
+		return step
 	}
-	return definition.Explain(record)
+	step.Lines, step.Failed = definition.Explain(record), step.Failed || record.Refused != ""
+	for _, move := range record.Moves {
+		step.Moves = append(step.Moves, move.From+">"+move.To)
+	}
+	return step
 }
 
 func storyEffect(row *workflowdb.WorkflowEffect) *StoryEffect {

@@ -1,10 +1,12 @@
 package controlcollections
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -47,11 +49,11 @@ func TestWorkflowsAreSearchedAndFollowed(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, other, "the workflows of the server are not those of a site")
 
-	get := func(id string) *httptest.ResponseRecorder {
+	get := func(id string, accept ...string) *httptest.ResponseRecorder {
 		route := chi.NewRouteContext()
 		route.URLParams.Add("id", id)
 		r := httptest.NewRequest(http.MethodGet, "/workflows/"+id, nil).WithContext(context.WithValue(ctx, chi.RouteCtxKey, route))
-		r.Header.Set("Accept", "application/json")
+		r.Header.Set("Accept", cmp.Or(strings.Join(accept, ""), "application/json"))
 		w := httptest.NewRecorder()
 		s.PageHandler(w, r)
 		return w
@@ -70,6 +72,21 @@ func TestWorkflowsAreSearchedAndFollowed(t *testing.T) {
 	require.Contains(t, last.Lines[0], "as the workflow started")
 	require.NotEmpty(t, page.Effects)
 	require.Equal(t, "sent", page.Effects[0].Status)
+
+	// Its numbers, and each step with the state it ended in and its moves, for the page to mark them in the picture
+	require.Equal(t, trims[0].Workflow.Seq, page.StepCount)
+	require.Equal(t, len(page.Effects), page.Sent)
+	require.Zero(t, page.NotSent)
+	require.Equal(t, trims[0].Workflow.State, page.Steps[0].To, "the newest step ended where the workflow is")
+	require.Contains(t, last.Moves, "start>trimming")
+	require.NotContains(t, w.Body.String(), "<svg", "the picture is not in the JSON")
+
+	// The page has the picture of the kind, with each state by its name, and each step with its moves
+	html := get(trims[0].Workflow.ID, "text/html").Body.String()
+	for _, part := range []string{`id="workflow--picture"`, `class="wf-diagram" data-workflow="trim_logs"`, `data-state="trimming"`,
+		`data-wf-moves="&gt;start,start&gt;trimming"`, `id="workflow--summary--steps"`} {
+		require.Contains(t, html, part)
+	}
 }
 
 // The page has a summary of each kind: how many workflows it has, how many are open and how many failed. A workflow
