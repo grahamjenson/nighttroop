@@ -4193,6 +4193,8 @@ device statuses harder:
   `Content-Security-Policy` with `frame-ancestors 'none'; base-uri 'none'; object-src 'none'`,
   `Referrer-Policy: same-origin`, and `Cross-Origin-Opener-Policy: same-origin`.
 - With `HOST_PROTOCOL=https`, also `Strict-Transport-Security: max-age=31536000; includeSubDomains`.
+- If the request is to a signed in page or JSON of a site or the control site, the response has
+  `Cache-Control: no-store`. After a sign out, Back in the browser does not show the data again.
 
 ## Identity
 

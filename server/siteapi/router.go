@@ -55,6 +55,8 @@ func NewSiteRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Rou
 	})
 
 	r.Group(func(r chi.Router) {
+		// Nothing signed in is kept by the browser or a cache, so Back after a sign out shows no data
+		r.Use(httputils.NoStore)
 		r.Use(siteapiutils.JWTAuthMiddleware(controlDB, config)) // Checks for JWT Login and Token to Auth
 		// Checks read and write rates and makes sure not over limit, once the site's own identity has signed in
 		r.Use(httputils.SiteRateLimitMiddleware(config))
