@@ -50,7 +50,7 @@ ASSERT_VISIBLE #workflow--steps >> text=as the workflow started
 
 // The picture of the kind has its states. The newest step is the current one, and where it ended is marked.
 ASSERT_VISIBLE #workflow--summary--steps
-ASSERT_EXISTS #workflow--picture svg .wf-state[data-state="starting"]
+ASSERT_COUNT #workflow--picture svg .wf-state[data-state="starting"] 1
 ASSERT_COUNT #workflow--steps [aria-current="step"] 1
 ASSERT_COUNT #workflow--picture .wf-state.wf-here 1
 SCREENSHOT workflow_details

@@ -55,11 +55,11 @@ ASSERT_VISIBLE #workflow--summary--steps
 ASSERT_VISIBLE #workflow--summary--not-sent >> text=0
 ASSERT_TEXT_VISIBLE as the workflow started
 // The effects are below the picture, so a person scrolls to them
-ASSERT_EXISTS #workflow--effects li
+ASSERT_COUNT #workflow--effects 1
 
 // The picture has each state of the kind. The newest step is the current one, and where it ended is marked. No step
 // went through failed, so it is not marked as seen, and nothing is marked as an error.
-ASSERT_EXISTS #workflow--picture svg .wf-state[data-state="trimming"]
+ASSERT_COUNT #workflow--picture svg .wf-state[data-state="trimming"] 1
 ASSERT_COUNT #workflow--steps [aria-current="step"] 1
 ASSERT_COUNT #workflow--picture .wf-state.wf-here 1
 ASSERT_COUNT #workflow--picture .wf-state.wf-seen[data-state="failed"] 0
