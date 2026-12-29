@@ -30,9 +30,9 @@ type setting struct {
 // settingDocument is a setting as a document, changed and created when it was set
 func settingDocument(source *settings.SettingAnyType) nsutils.Document {
 	if source == nil {
-		return stored[setting]{}
+		return &stored[setting]{}
 	}
-	return stored[setting]{
+	return &stored[setting]{
 		meta:  meta{id: source.Identifier, srvCreated: source.CreatedAt, srvModified: source.CreatedAt, occurredAt: source.CreatedAt, subject: source.Subject},
 		model: setting{Identifier: source.Identifier, Value: source.Value, Type: source.TypeString},
 	}

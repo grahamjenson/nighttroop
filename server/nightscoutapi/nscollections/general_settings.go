@@ -57,7 +57,7 @@ func generalSettingDocument(row *sitedb.GeneralSetting) nsutils.Document {
 	if sent.UtcOffset != nil {
 		m.utcOffset = *sent.UtcOffset
 	}
-	return stored[json.RawMessage]{meta: m, model: json.RawMessage(row.ValueJson)}
+	return &stored[json.RawMessage]{meta: m, model: json.RawMessage(row.ValueJson)}
 }
 
 // saveGeneralSetting keeps the document under its key, replacing the one there, or with patch adding its fields to
