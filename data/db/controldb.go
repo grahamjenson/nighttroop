@@ -52,6 +52,9 @@ type ControlDB struct {
 	// BackupSites is the run of the site job (the workflow backup_sites), which the background manager gives before
 	// the jobs start (job_workflows.go)
 	BackupSites func(context.Context) error
+	// CheckAlarms is the run of the job that checks the alarms of every site (the workflow check_alarms), which the
+	// background manager gives before the jobs start (job_workflows.go)
+	CheckAlarms func(context.Context) error
 	// SiteEffects are what the site workflow's effects use that the server or a test sets (site_workflow.go)
 	SiteEffects SiteEffects
 	siteMachine *workflow.Machine[sitelife.Site]

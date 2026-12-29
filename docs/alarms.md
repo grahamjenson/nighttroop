@@ -261,7 +261,7 @@ A check checks one site on each CPU core at a time.
 |---|---|---|
 | `CheckAlarmsOfNewReadings` | 5 seconds | Each site with a new glucose reading or a new device status since the last check. |
 | `CheckAlarmsOfChanges` | Change | The same sites, at once after a reading or a device status. It is not a cron job. |
-| `CheckAlarms` | Minute | Those sites, each live site with an alarm on, and each site with an open alarming workflow. |
+| `check_alarms` | Minute | Those sites, each live site with an alarm on, and each site with an open alarming workflow. It is a workflow that its schedule starts ([workflows](workflows.md#check_alarms)), not a cron job. |
 
 - The event handler only marks the site, and the time of a new reading. It does not block the publisher. Many marks
   make one check.
@@ -274,10 +274,11 @@ A check checks one site on each CPU core at a time.
   other source does not change the alarms. Thus a difference between two sensors is not a rise or a drop.
 - The event also signals `CheckAlarmsOfChanges`. Many signals during a check make one more check.
 - `CheckAlarmsOfNewReadings` checks the same sites if `CheckAlarmsOfChanges` does not run, as in the tests.
-- `CheckAlarms` changes the alarms that wait on time in at most 1 minute: a rule that becomes true with no new data
+- `check_alarms` changes the alarms that wait on time in at most 1 minute: a rule that becomes true with no new data
   (no data), a change of settings, and an identity turned on or off. A repeat and the end of a snooze are waits of the
   workflow.
-- A check that fails is logged. The next check of the site tries again.
+- A check that fails is logged. The next check of the site tries again. If a check of `check_alarms` fails, its
+  workflow ends in `failed`, so the Workflows page of the control site shows it.
 - A busy server refuses uploads with 503, and an uploader can wait minutes before it sends again. A small upload of
   new glucose readings has its own share of the server, so bulk uploads do not delay its alarm
   ([Request load](config.md#request-load)).

@@ -11,6 +11,7 @@ import (
 	"github.com/grahamjenson/nighttroop/modules/workflow"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
+	"nighttroop.t1d.nz/utils/aslog"
 	"nighttroop.t1d.nz/utils/config"
 	utilerrors "nighttroop.t1d.nz/utils/errors"
 	"nighttroop.t1d.nz/utils/jobs"
@@ -23,7 +24,27 @@ import (
 // addJobWorkflows adds each job's workflow to the runner, with its run
 func (db *ControlDB) addJobWorkflows(config *config.ServerConfig) error {
 	return errors.Join(db.addDeleteExpiredNoticesJob(), db.addTrimWorkflowsJob(), db.addTrimLogsJob(config), db.addMeasureSitesJob(),
-		db.addSummariseJobsJob(config), db.addBackupSitesJob())
+		db.addSummariseJobsJob(config), db.addBackupSitesJob(), db.addCheckAlarmsJob(), db.addSumRefusedRequestsJob())
+}
+
+// addCheckAlarmsJob adds the job that checks the alarms of every site, whose run the server gives (CheckAlarms). A
+// server with no background jobs, as in a test, gives none: then the job does nothing.
+func (db *ControlDB) addCheckAlarmsJob() error {
+	return db.addJob(jobs.CheckAlarmsMachine, map[string]SendEffect{"run": func(ctx context.Context, _ WorkflowEffect) (any, error) {
+		if db.CheckAlarms == nil {
+			return nil, nil
+		}
+		return nil, db.CheckAlarms(ctx)
+	}})
+}
+
+// addSumRefusedRequestsJob adds the job that logs a summary of the requests refused before they signed in, which are
+// each only a debug log
+func (db *ControlDB) addSumRefusedRequestsJob() error {
+	return db.addJob(jobs.SumRefusedRequestsMachine, map[string]SendEffect{"run": func(ctx context.Context, _ WorkflowEffect) (any, error) {
+		aslog.RefusedRequests.Flush(ctx)
+		return nil, nil
+	}})
 }
 
 // addJob adds a job's workflow to the runner, with the sender of its run

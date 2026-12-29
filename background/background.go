@@ -11,7 +11,6 @@ import (
 	"nighttroop.t1d.nz/background/connectors"
 	"nighttroop.t1d.nz/background/cron"
 	"nighttroop.t1d.nz/background/run_workflows"
-	"nighttroop.t1d.nz/background/trim_logs"
 	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/utils/config"
 	"nighttroop.t1d.nz/utils/push"
@@ -45,9 +44,6 @@ func NewBackGroundManager(controlDB *db.ControlDB, config *config.ServerConfig, 
 	controlDB.RecordModelWrites(config.Events)
 	// The site job, a workflow of each minute: packages the sites written, and backs them up
 	controlDB.BackupSites = backupSiteJobManager.Run
-
-	// Sum the requests refused before they signed in
-	trim_logs.SetupCron(cron)
 
 	// Check each identity's alarms on new readings, and periodically
 	checker := check_alarms.SetupCron(cron, config, controlDB)

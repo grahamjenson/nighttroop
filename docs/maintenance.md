@@ -228,12 +228,12 @@ job (`BackupSiteJob`) also deletes sites never used (`DELETE_AFTER_INACTIVITY_MI
 | --- | --- | --- |
 | `ConnectorEntriesDue` | 5 seconds (`CONNECTOR_INTERVAL_IN_SECONDS`) | A Nightscout entry comes only at the next sync of its minute |
 | `CheckAlarmsOfNewReadings` | 5 seconds | Alarms start late |
-| `CheckAlarms` | Minute | No alarm, such as no data. No alarm push. |
 | `CheckResources` | 5 seconds, to sample the CPU. It checks the resources at each sixth run (30 seconds), first 10 seconds after start | No resource banner. No CPU value. A full disk is not found. |
-| `SumRefusedRequests` | Minute | No summary of requests refused before sign in |
 | `delete_expired_notices`, a workflow that `RunWorkflows` starts by its schedule ([workflows](workflows.md)) | 10 minutes | Expired notices stay |
 | `trim_workflows`, a workflow as `delete_expired_notices` | Minute | Workflow DB grows |
 | `trim_logs`, a workflow as `delete_expired_notices` | Minute | Logs DB grows |
+| `check_alarms`, a workflow as `delete_expired_notices` | Minute | No alarm, such as no data. No alarm push. |
+| `sum_refused_requests`, a workflow as `delete_expired_notices` | Minute | No summary of requests refused before sign in |
 | `measure_sites`, a workflow as `delete_expired_notices` | 5 minutes | Old DB sizes and abuse scores |
 | `summarise_jobs`, a workflow as `delete_expired_notices` | Minute | No daily stats. The `jobs` table of the workflow DB grows. |
 | `backup_sites`, a workflow as `delete_expired_notices` | Minute | No site backups. Site DBs grow. |

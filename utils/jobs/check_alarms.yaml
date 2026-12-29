@@ -1,0 +1,46 @@
+name: check_alarms
+version: 1
+description: >
+  The job that checks the alarms of every site that can have one: each site with a new reading, each live site with
+  an alarm on, and each site with an open alarming workflow. Thus a rule that becomes true with no new data, as no
+  data, and a change of settings, occur in at most 1 minute. The schedule starts one each minute, as a workflow of the
+  server, with no site.
+start: start
+keep: 72h
+triggers:
+  schedule:
+    cron: "@every 1m"
+    label: Each minute
+events:
+  checked:
+    label: The alarms are checked
+    description: The check ran
+  not_checked:
+    label: The check failed
+    description: "A site's check failed, {\"error\": why}"
+effects:
+  run:
+    description: Check the alarms of each site. It is tried one time, as the next run is the next try
+    tries: 1
+    sent: checked
+    failed: not_checked
+states:
+  start:
+    description: Ask for the check
+    task: start
+    effects: [run]
+    next:
+      started: checking
+  checking:
+    description: The check runs. Wait until it ends
+    on:
+      checked: done
+      not_checked: failed
+    after: 5m
+    then: failed
+  done:
+    description: The alarms are checked
+    end: true
+  failed:
+    description: The check did not run, a site's check failed, or it did not end in 5 minutes. The next run checks
+    end: true

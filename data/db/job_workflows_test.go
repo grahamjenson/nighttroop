@@ -3,6 +3,8 @@ package db_test
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"nighttroop.t1d.nz/utils/aslog"
 	"slices"
 	"strings"
 	"testing"
@@ -167,6 +169,64 @@ func TestSitesAreBackedUpByTheirSchedule(t *testing.T) {
 			require.Equal(t, test.run != nil, ran == 1)
 		})
 	}
+}
+
+// The runner starts the check of the alarms of every site each minute, with the run that the server gives. A server
+// that gives none, as one with no background jobs, runs a job that does nothing. A check that fails ends the
+// workflow in failed, so the Workflows page shows it, and the next run checks again
+func TestAlarmsAreCheckedByTheirSchedule(t *testing.T) {
+	for name, test := range map[string]struct {
+		run   func(context.Context) error
+		state string
+	}{"its run": {run: func(context.Context) error { return nil }, state: "done"},
+		"a check that fails": {run: func(context.Context) error { return errors.New("a site DB is closed") }, state: "failed"}, "no run": {state: "done"}} {
+		t.Run(name, func(t *testing.T) {
+			_, controlDB := testutils.NewControlDB(t)
+			ran := 0
+			if test.run != nil {
+				controlDB.CheckAlarms = func(ctx context.Context) error { ran++; return test.run(ctx) }
+			}
+			require.Equal(t, test.state, ranJob(t, controlDB, "check_alarms").State)
+			require.Equal(t, test.run != nil, ran == 1)
+		})
+	}
+}
+
+// logged keeps the messages logged, for a test to read
+type logged struct {
+	slog.Handler
+	messages *[]string
+}
+
+func (l logged) Enabled(context.Context, slog.Level) bool { return true }
+
+func (l logged) Handle(_ context.Context, r slog.Record) error {
+	*l.messages = append(*l.messages, r.Message)
+	return nil
+}
+
+// The runner starts the job that sums the refused requests each minute: the requests counted are one log, and the
+// count starts again
+func TestRefusedRequestsAreSummedByTheirSchedule(t *testing.T) {
+	_, controlDB := testutils.NewControlDB(t)
+	var messages []string
+	before := slog.Default()
+	slog.SetDefault(slog.New(logged{Handler: slog.DiscardHandler, messages: &messages}))
+	t.Cleanup(func() { slog.SetDefault(before) })
+	sums := func() (count int) {
+		for _, message := range messages {
+			if message == "Unauthenticated requests refused" {
+				count++
+			}
+		}
+		return count
+	}
+
+	aslog.RefusedRequests.Add("no token", 401, "/api/v1/entries")
+	require.Equal(t, "done", ranJob(t, controlDB, "sum_refused_requests").State)
+	require.Equal(t, 1, sums())
+	aslog.RefusedRequests.Flush(t.Context())
+	require.Equal(t, 1, sums(), "the job started the count again")
 }
 
 // The workflows that ended are in the daily stats, by their kind, with those of the cron jobs: how many

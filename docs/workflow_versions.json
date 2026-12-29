@@ -159,6 +159,27 @@
       "context": {}
     }
   },
+  "check_alarms": {
+    "1": {
+      "states": [
+        "checking",
+        "done",
+        "failed",
+        "start"
+      ],
+      "waits": [
+        "checking checked",
+        "checking not_checked"
+      ],
+      "timed": [
+        "checking"
+      ],
+      "effects": [
+        "run"
+      ],
+      "context": {}
+    }
+  },
   "connector_sync": {
     "1": {
       "states": [
@@ -334,6 +355,27 @@
         "since": "number",
         "state": "string"
       }
+    }
+  },
+  "sum_refused_requests": {
+    "1": {
+      "states": [
+        "done",
+        "failed",
+        "start",
+        "summing"
+      ],
+      "waits": [
+        "summing not_summed",
+        "summing summed"
+      ],
+      "timed": [
+        "summing"
+      ],
+      "effects": [
+        "run"
+      ],
+      "context": {}
     }
   },
   "summarise_jobs": {

@@ -18,6 +18,8 @@ In each table, a link opens the Go that runs: the task of a state, the timer of 
 | [delete_expired_notices](#delete_expired_notices) | [delete_expired_notices.yaml](../utils/jobs/delete_expired_notices.yaml) | The job that deletes the notices past the time they expire at. |
 | [trim_workflows](#trim_workflows) | [trim_workflows.yaml](../utils/jobs/trim_workflows.yaml) | The job that deletes the old workflows: each one that ended more than 90 days ago, and the records and effects that old of those still open. |
 | [trim_logs](#trim_logs) | [trim_logs.yaml](../utils/jobs/trim_logs.yaml) | The job that trims the logs DB: it keeps the newest rows of the logs, events and errors tables (LOGS_DB_MAX_ROWS_PER_TABLE), and deletes the rows older than LOGS_DB_MAX_DAYS days. |
+| [check_alarms](#check_alarms) | [check_alarms.yaml](../utils/jobs/check_alarms.yaml) | The job that checks the alarms of every site that can have one: each site with a new reading, each live site with an alarm on, and each site with an open alarming workflow. |
+| [sum_refused_requests](#sum_refused_requests) | [sum_refused_requests.yaml](../utils/jobs/sum_refused_requests.yaml) | The job that logs a summary of the requests refused before they signed in, which are each only a debug log. |
 | [measure_sites](#measure_sites) | [measure_sites.yaml](../utils/jobs/measure_sites.yaml) | The job that measures the sites: it keeps the size of each site DB and of each of its tables, scores each site for abuse, and measures the tables of the server's own DBs. |
 | [summarise_jobs](#summarise_jobs) | [summarise_jobs.yaml](../utils/jobs/summarise_jobs.yaml) | The job that summarises the runs of the cron jobs: it adds each run that ended more than a minute ago to the stats of its job and day, which the Job Stats page shows, and deletes the run. |
 | [backup_sites](#backup_sites) | [backup_sites.yaml](../utils/jobs/backup_sites.yaml) | The site job. |
@@ -460,23 +462,23 @@ flowchart TD
 
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
-| `start` | Task `start`: started | `deleting` | [jobs/jobs.go:57](../utils/jobs/jobs.go#L57) |
-| `deleting` | `deleted`: The expired notices are deleted | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:161](../data/db/job_workflows.go#L161)) |
-| `deleting` | `not_deleted`: The delete failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:161](../data/db/job_workflows.go#L161)) |
+| `start` | Task `start`: started | `deleting` | [jobs/jobs.go:69](../utils/jobs/jobs.go#L69) |
+| `deleting` | `deleted`: The expired notices are deleted | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:182](../data/db/job_workflows.go#L182)) |
+| `deleting` | `not_deleted`: The delete failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:182](../data/db/job_workflows.go#L182)) |
 | `deleting` | After 5 minutes | `failed` | The runner, at the time |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `deleted` | The delete ran, {"deleted": how many notices} | The runner, after it sends effect `run` ([db/job_workflows.go:161](../data/db/job_workflows.go#L161)) |
-| `not_deleted` | The control DB refused the delete, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:161](../data/db/job_workflows.go#L161)) |
+| `deleted` | The delete ran, {"deleted": how many notices} | The runner, after it sends effect `run` ([db/job_workflows.go:182](../data/db/job_workflows.go#L182)) |
+| `not_deleted` | The control DB refused the delete, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:182](../data/db/job_workflows.go#L182)) |
 
 ### Effects
 
 | Effect | What it does | Tries | Sender |
 | --- | --- | --- | --- |
-| `run` | Delete each notice past the time it expires at. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:161](../data/db/job_workflows.go#L161) |
+| `run` | Delete each notice past the time it expires at. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:182](../data/db/job_workflows.go#L182) |
 
 ## trim_workflows
 
@@ -503,23 +505,23 @@ flowchart TD
 
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
-| `start` | Task `start`: started | `trimming` | [jobs/jobs.go:57](../utils/jobs/jobs.go#L57) |
-| `trimming` | `not_trimmed`: The trim failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:166](../data/db/job_workflows.go#L166)) |
-| `trimming` | `trimmed`: The old workflows are deleted | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:166](../data/db/job_workflows.go#L166)) |
+| `start` | Task `start`: started | `trimming` | [jobs/jobs.go:69](../utils/jobs/jobs.go#L69) |
+| `trimming` | `not_trimmed`: The trim failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:187](../data/db/job_workflows.go#L187)) |
+| `trimming` | `trimmed`: The old workflows are deleted | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:187](../data/db/job_workflows.go#L187)) |
 | `trimming` | After 5 minutes | `failed` | The runner, at the time |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `not_trimmed` | The workflow DB refused a delete, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:166](../data/db/job_workflows.go#L166)) |
-| `trimmed` | The trim ran, {"deleted": how many rows} | The runner, after it sends effect `run` ([db/job_workflows.go:166](../data/db/job_workflows.go#L166)) |
+| `not_trimmed` | The workflow DB refused a delete, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:187](../data/db/job_workflows.go#L187)) |
+| `trimmed` | The trim ran, {"deleted": how many rows} | The runner, after it sends effect `run` ([db/job_workflows.go:187](../data/db/job_workflows.go#L187)) |
 
 ### Effects
 
 | Effect | What it does | Tries | Sender |
 | --- | --- | --- | --- |
-| `run` | Delete the old workflows, records and effects. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:166](../data/db/job_workflows.go#L166) |
+| `run` | Delete the old workflows, records and effects. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:187](../data/db/job_workflows.go#L187) |
 
 ## trim_logs
 
@@ -546,23 +548,109 @@ flowchart TD
 
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
-| `start` | Task `start`: started | `trimming` | [jobs/jobs.go:57](../utils/jobs/jobs.go#L57) |
-| `trimming` | `not_trimmed`: The trim failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:174](../data/db/job_workflows.go#L174)) |
-| `trimming` | `trimmed`: The logs DB is trimmed | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:174](../data/db/job_workflows.go#L174)) |
+| `start` | Task `start`: started | `trimming` | [jobs/jobs.go:69](../utils/jobs/jobs.go#L69) |
+| `trimming` | `not_trimmed`: The trim failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:195](../data/db/job_workflows.go#L195)) |
+| `trimming` | `trimmed`: The logs DB is trimmed | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:195](../data/db/job_workflows.go#L195)) |
 | `trimming` | After 5 minutes | `failed` | The runner, at the time |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `not_trimmed` | The logs DB refused a delete, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:174](../data/db/job_workflows.go#L174)) |
-| `trimmed` | The trim ran | The runner, after it sends effect `run` ([db/job_workflows.go:174](../data/db/job_workflows.go#L174)) |
+| `not_trimmed` | The logs DB refused a delete, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:195](../data/db/job_workflows.go#L195)) |
+| `trimmed` | The trim ran | The runner, after it sends effect `run` ([db/job_workflows.go:195](../data/db/job_workflows.go#L195)) |
 
 ### Effects
 
 | Effect | What it does | Tries | Sender |
 | --- | --- | --- | --- |
-| `run` | Trim the tables of the logs DB. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:174](../data/db/job_workflows.go#L174) |
+| `run` | Trim the tables of the logs DB. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:195](../data/db/job_workflows.go#L195) |
+
+## check_alarms
+
+[utils/jobs/check_alarms.yaml](../utils/jobs/check_alarms.yaml), version 1. The job that checks the alarms of every site that can have one: each site with a new reading, each live site with an alarm on, and each site with an open alarming workflow. Thus a rule that becomes true with no new data, as no data, and a change of settings, occur in at most 1 minute. The schedule starts one each minute, as a workflow of the server, with no site.
+
+A workflow that ended is kept for 72 hours (`keep`).
+
+```mermaid
+flowchart TD
+    classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
+    classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
+    start((" ")) -->|"Each minute"| s_start
+    s_start["`start
+*sends run*`"]:::task
+    s_start --> s_checking
+    s_checking("checking"):::wait
+    s_checking -->|"The alarms are checked"| s_done
+    s_checking -->|"The check failed or after 5 minutes"| s_failed
+    s_done((("done"))):::wait
+    s_failed((("failed"))):::wait
+```
+
+### State changes
+
+| From | By | To | The Go that runs |
+| --- | --- | --- | --- |
+| `start` | Task `start`: started | `checking` | [jobs/jobs.go:69](../utils/jobs/jobs.go#L69) |
+| `checking` | `checked`: The alarms are checked | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:33](../data/db/job_workflows.go#L33)) |
+| `checking` | `not_checked`: The check failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:33](../data/db/job_workflows.go#L33)) |
+| `checking` | After 5 minutes | `failed` | The runner, at the time |
+
+### Events
+
+| Event | What it is | Given by |
+| --- | --- | --- |
+| `checked` | The check ran | The runner, after it sends effect `run` ([db/job_workflows.go:33](../data/db/job_workflows.go#L33)) |
+| `not_checked` | A site's check failed, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:33](../data/db/job_workflows.go#L33)) |
+
+### Effects
+
+| Effect | What it does | Tries | Sender |
+| --- | --- | --- | --- |
+| `run` | Check the alarms of each site. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:33](../data/db/job_workflows.go#L33) |
+
+## sum_refused_requests
+
+[utils/jobs/sum_refused_requests.yaml](../utils/jobs/sum_refused_requests.yaml), version 1. The job that logs a summary of the requests refused before they signed in, which are each only a debug log. The schedule starts one each minute, as a workflow of the server, with no site.
+
+A workflow that ended is kept for 72 hours (`keep`).
+
+```mermaid
+flowchart TD
+    classDef task fill:#fde68a,stroke:#b45309,color:#1c1917
+    classDef wait fill:#ede9fe,stroke:#7c3aed,color:#1c1917
+    start((" ")) -->|"Each minute"| s_start
+    s_start["`start
+*sends run*`"]:::task
+    s_start --> s_summing
+    s_summing("summing"):::wait
+    s_summing -->|"The sum failed or after 5 minutes"| s_failed
+    s_summing -->|"The refused requests are summed"| s_done
+    s_failed((("failed"))):::wait
+    s_done((("done"))):::wait
+```
+
+### State changes
+
+| From | By | To | The Go that runs |
+| --- | --- | --- | --- |
+| `start` | Task `start`: started | `summing` | [jobs/jobs.go:69](../utils/jobs/jobs.go#L69) |
+| `summing` | `not_summed`: The sum failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:44](../data/db/job_workflows.go#L44)) |
+| `summing` | `summed`: The refused requests are summed | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:44](../data/db/job_workflows.go#L44)) |
+| `summing` | After 5 minutes | `failed` | The runner, at the time |
+
+### Events
+
+| Event | What it is | Given by |
+| --- | --- | --- |
+| `not_summed` | The summary was not logged, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:44](../data/db/job_workflows.go#L44)) |
+| `summed` | The summary is logged | The runner, after it sends effect `run` ([db/job_workflows.go:44](../data/db/job_workflows.go#L44)) |
+
+### Effects
+
+| Effect | What it does | Tries | Sender |
+| --- | --- | --- | --- |
+| `run` | Log one summary of the refused requests counted since the last one. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:44](../data/db/job_workflows.go#L44) |
 
 ## measure_sites
 
@@ -589,23 +677,23 @@ flowchart TD
 
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
-| `start` | Task `start`: started | `measuring` | [jobs/jobs.go:57](../utils/jobs/jobs.go#L57) |
-| `measuring` | `measured`: The sites are measured | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:139](../data/db/job_workflows.go#L139)) |
-| `measuring` | `not_measured`: The measure failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:139](../data/db/job_workflows.go#L139)) |
+| `start` | Task `start`: started | `measuring` | [jobs/jobs.go:69](../utils/jobs/jobs.go#L69) |
+| `measuring` | `measured`: The sites are measured | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:160](../data/db/job_workflows.go#L160)) |
+| `measuring` | `not_measured`: The measure failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:160](../data/db/job_workflows.go#L160)) |
 | `measuring` | After 5 minutes | `failed` | The runner, at the time |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `measured` | The measure ran | The runner, after it sends effect `run` ([db/job_workflows.go:139](../data/db/job_workflows.go#L139)) |
-| `not_measured` | A size or a score was not kept, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:139](../data/db/job_workflows.go#L139)) |
+| `measured` | The measure ran | The runner, after it sends effect `run` ([db/job_workflows.go:160](../data/db/job_workflows.go#L160)) |
+| `not_measured` | A size or a score was not kept, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:160](../data/db/job_workflows.go#L160)) |
 
 ### Effects
 
 | Effect | What it does | Tries | Sender |
 | --- | --- | --- | --- |
-| `run` | Measure each site and the server's DBs. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:139](../data/db/job_workflows.go#L139) |
+| `run` | Measure each site and the server's DBs. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:160](../data/db/job_workflows.go#L160) |
 
 ## summarise_jobs
 
@@ -632,23 +720,23 @@ flowchart TD
 
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
-| `start` | Task `start`: started | `summarising` | [jobs/jobs.go:57](../utils/jobs/jobs.go#L57) |
-| `summarising` | `not_summarised`: The summary failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:41](../data/db/job_workflows.go#L41)) |
-| `summarising` | `summarised`: The runs are summarised | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:41](../data/db/job_workflows.go#L41)) |
+| `start` | Task `start`: started | `summarising` | [jobs/jobs.go:69](../utils/jobs/jobs.go#L69) |
+| `summarising` | `not_summarised`: The summary failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:62](../data/db/job_workflows.go#L62)) |
+| `summarising` | `summarised`: The runs are summarised | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:62](../data/db/job_workflows.go#L62)) |
 | `summarising` | After 5 minutes | `failed` | The runner, at the time |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `not_summarised` | The workflow DB refused the summary, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:41](../data/db/job_workflows.go#L41)) |
-| `summarised` | The summary ran | The runner, after it sends effect `run` ([db/job_workflows.go:41](../data/db/job_workflows.go#L41)) |
+| `not_summarised` | The workflow DB refused the summary, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:62](../data/db/job_workflows.go#L62)) |
+| `summarised` | The summary ran | The runner, after it sends effect `run` ([db/job_workflows.go:62](../data/db/job_workflows.go#L62)) |
 
 ### Effects
 
 | Effect | What it does | Tries | Sender |
 | --- | --- | --- | --- |
-| `run` | Summarise the runs of the cron jobs. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:41](../data/db/job_workflows.go#L41) |
+| `run` | Summarise the runs of the cron jobs. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:62](../data/db/job_workflows.go#L62) |
 
 ## backup_sites
 
@@ -675,20 +763,20 @@ flowchart TD
 
 | From | By | To | The Go that runs |
 | --- | --- | --- | --- |
-| `start` | Task `start`: started | `backing_up` | [jobs/jobs.go:57](../utils/jobs/jobs.go#L57) |
-| `backing_up` | `backed_up`: The sites are backed up | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:61](../data/db/job_workflows.go#L61)) |
-| `backing_up` | `not_backed_up`: The backup failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:61](../data/db/job_workflows.go#L61)) |
+| `start` | Task `start`: started | `backing_up` | [jobs/jobs.go:69](../utils/jobs/jobs.go#L69) |
+| `backing_up` | `backed_up`: The sites are backed up | `done` | The runner, after it sends effect `run` ([db/job_workflows.go:82](../data/db/job_workflows.go#L82)) |
+| `backing_up` | `not_backed_up`: The backup failed | `failed` | The runner, after it sends effect `run` ([db/job_workflows.go:82](../data/db/job_workflows.go#L82)) |
 | `backing_up` | After 35 minutes | `failed` | The runner, at the time |
 
 ### Events
 
 | Event | What it is | Given by |
 | --- | --- | --- |
-| `backed_up` | The backup ran | The runner, after it sends effect `run` ([db/job_workflows.go:61](../data/db/job_workflows.go#L61)) |
-| `not_backed_up` | A site was not packaged or copied, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:61](../data/db/job_workflows.go#L61)) |
+| `backed_up` | The backup ran | The runner, after it sends effect `run` ([db/job_workflows.go:82](../data/db/job_workflows.go#L82)) |
+| `not_backed_up` | A site was not packaged or copied, {"error": why} | The runner, after it sends effect `run` ([db/job_workflows.go:82](../data/db/job_workflows.go#L82)) |
 
 ### Effects
 
 | Effect | What it does | Tries | Sender |
 | --- | --- | --- | --- |
-| `run` | Delete the sites never used, and back up the sites not uploaded and those written. It has 30 minutes. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:61](../data/db/job_workflows.go#L61) |
+| `run` | Delete the sites never used, and back up the sites not uploaded and those written. It has 30 minutes. It is tried one time, as the next run is the next try | 1 | [db/job_workflows.go:82](../data/db/job_workflows.go#L82) |
