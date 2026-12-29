@@ -89,15 +89,16 @@ func BenchmarkAppendJSONTreatment(b *testing.B) {
 	}
 }
 
-// A search's response takes few allocations for each of its documents to write: 4, where the 25 of API v1 and 31 of
-// API v3 took a third of the time it was written in (BenchmarkWriteRecordsV1Entries)
+// A search's response takes few allocations for each of its documents to write: 3, where the 25 of API v1 and 31 of
+// API v3 took a third of the time it was written in (BenchmarkWriteRecordsV1Entries). A document is not copied to be
+// written, and its units label is not quoted again.
 func TestWriteRecordsAllocatesLittle(t *testing.T) {
 	documents := dayOfEntries()
 	for name, write := range map[string]func(){
 		"v1": func() { nsutils.WriteRecordsV1(httptest.NewRecorder(), documents, nil) },
 		"v3": func() { nsutils.WriteRecordsV3(httptest.NewRecorder(), documents, nil) },
 	} {
-		require.Less(t, testing.AllocsPerRun(20, write)/float64(len(documents)), 10.0, name)
+		require.Less(t, testing.AllocsPerRun(20, write)/float64(len(documents)), 4.0, name)
 	}
 }
 
@@ -178,21 +179,21 @@ func testDocuments(t *testing.T) map[string]nsutils.Document {
 	deleted.deletedAt = new(int64(1_700_000_003_000))
 	return map[string]nsutils.Document{
 		"entry": dayOfEntries()[0],
-		"entry with every field": stored[nightscoutmodels.Entry]{meta: m, unitsLabels: nightscoutUnits, model: model[nightscoutmodels.Entry](t,
+		"entry with every field": &stored[nightscoutmodels.Entry]{meta: m, unitsLabels: nightscoutUnits, model: model[nightscoutmodels.Entry](t,
 			`{"_id":"x","identifier":"y","type":"mbg","sgv":120,"mbg":121,"direction":"Flat","trend":4,"delta":-1.5,"units":"mg/dL",`+
 				`"filtered":1000,"unfiltered":0,"rssi":-80,"noise":1,"isCalibration":true,"sensorMgdlAtPairing":118,`+
 				`"date":1700000000000,"utcOffset":60,"device":"<b>pump</b>","app":"AAPS","subject":"Tom & \u2028"}`)},
-		"labelled units": stored[nightscoutmodels.Treatment]{meta: m, unitsLabels: map[string]string{"mg/dL": "mg/dl"},
+		"labelled units": &stored[nightscoutmodels.Treatment]{meta: m, unitsLabels: map[string]string{"mg/dL": "mg/dl"},
 			model: model[nightscoutmodels.Treatment](t, `{"eventType":"BG Check","glucose":5.5,"units":"mg/dl","glucoseType":"Finger"}`)},
-		"treatment": stored[nightscoutmodels.Treatment]{meta: deleted, model: model[nightscoutmodels.Treatment](t,
+		"treatment": &stored[nightscoutmodels.Treatment]{meta: deleted, model: model[nightscoutmodels.Treatment](t,
 			`{"_id":"x","identifier":"y","eventType":"Meal Bolus","insulin":1.25,"carbs":30,"notes":"<b>pie</b> & \u2028\t\b chips","created_at":"2020-01-01T00:00:00Z","utcOffset":60}`)},
-		"device status": stored[nightscoutmodels.DeviceStatus]{meta: m, model: model[nightscoutmodels.DeviceStatus](t,
+		"device status": &stored[nightscoutmodels.DeviceStatus]{meta: m, model: model[nightscoutmodels.DeviceStatus](t,
 			`{"device":"openaps://phone","openaps":{"iob":{"iob":1.50,"time":1700000000000,"big":12345678901234567},"z":{"b":[1,2.0,3e2],"a":"<"}},"pump":{"battery":{"percent":80}}}`)},
-		"setting": stored[setting]{meta: m, model: setting{Identifier: "units", Value: map[string]any{"z": 1, "a": []any{1.5, "x"}}, Type: "json"}},
-		"empty":   stored[setting]{},
-		"general setting": stored[json.RawMessage]{meta: m, model: json.RawMessage("{\"a\":1.50,\"c\":1e21,\"d\":1e-7," +
+		"setting": &stored[setting]{meta: m, model: setting{Identifier: "units", Value: map[string]any{"z": 1, "a": []any{1.5, "x"}}, Type: "json"}},
+		"empty":   &stored[setting]{},
+		"general setting": &stored[json.RawMessage]{meta: m, model: json.RawMessage("{\"a\":1.50,\"c\":1e21,\"d\":1e-7," +
 			"\"e\":0.000001,\"f\":12345678901234567,\"h\":\"<\u2028>\",\"i\":1E2,\"k\":\"\\u0041\",\"Z\":0,\"value\":[2.50]}")},
-		"general setting with non-ASCII names": stored[json.RawMessage]{meta: m,
+		"general setting with non-ASCII names": &stored[json.RawMessage]{meta: m,
 			model: json.RawMessage("{\"\u00e9\":1,\"\u03a9\":2,\"\u2028\":\"\u00e9\",\"z\":true}")},
 	}
 }
@@ -242,16 +243,16 @@ func TestDocumentJSONIsItsFields(t *testing.T) {
 			for _, only := range [][]string{nil, {"_id", "identifier", "units", "notes", "date", "openaps", "value", "missing"}} {
 				var want map[string]any
 				switch s := document.(type) {
-				case stored[nightscoutmodels.Entry]:
-					want = mapFields(s, v3, only)
-				case stored[nightscoutmodels.Treatment]:
-					want = mapFields(s, v3, only)
-				case stored[nightscoutmodels.DeviceStatus]:
-					want = mapFields(s, v3, only)
-				case stored[setting]:
-					want = mapFields(s, v3, only)
-				case stored[json.RawMessage]:
-					want = mapFields(s, v3, only)
+				case *stored[nightscoutmodels.Entry]:
+					want = mapFields(*s, v3, only)
+				case *stored[nightscoutmodels.Treatment]:
+					want = mapFields(*s, v3, only)
+				case *stored[nightscoutmodels.DeviceStatus]:
+					want = mapFields(*s, v3, only)
+				case *stored[setting]:
+					want = mapFields(*s, v3, only)
+				case *stored[json.RawMessage]:
+					want = mapFields(*s, v3, only)
 				}
 				require.Equal(t, written(t, want), written(t, document.JSON(v3, only)), "%s v3=%v fields=%v", name, v3, only)
 				if only == nil {
@@ -266,7 +267,7 @@ func TestDocumentJSONIsItsFields(t *testing.T) {
 // -0 as 0 and its non-ASCII names and nested objects in order
 func TestDocumentJSONIsCanonical(t *testing.T) {
 	documents := testDocuments(t)
-	documents["negative zero"] = stored[json.RawMessage]{model: json.RawMessage(`{"b":-0,"j":-0.0,"n":{"y":-0,"x":1.0}}`)}
+	documents["negative zero"] = &stored[json.RawMessage]{model: json.RawMessage(`{"b":-0,"j":-0.0,"n":{"y":-0,"x":1.0}}`)}
 	for name, document := range documents {
 		for _, v3 := range []bool{false, true} {
 			written := document.JSON(v3, nil)

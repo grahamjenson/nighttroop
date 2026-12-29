@@ -51,7 +51,7 @@ func row[DM SharedDBFields](model *DM) meta {
 }
 
 // Fields is it as JSON fields, each value as JSON reads it
-func (s stored[NS]) Fields(v3 bool) map[string]any {
+func (s *stored[NS]) Fields(v3 bool) map[string]any {
 	out := map[string]any{}
 	_ = json.Unmarshal(s.JSON(v3, nil), &out)
 	return out
@@ -64,7 +64,7 @@ type field struct {
 }
 
 // JSON is it as a JSON object of its fields, or of only the given fields less _id when there are any
-func (s stored[NS]) JSON(v3 bool, only []string) json.RawMessage {
+func (s *stored[NS]) JSON(v3 bool, only []string) json.RawMessage {
 	return s.AppendJSON(nil, v3, only)
 }
 
@@ -79,8 +79,9 @@ var readers = sync.Pool{New: func() any { return new(reader) }}
 
 // AppendJSON appends its JSON to dst. As a search writes many, the model's fields are copied from its JSON rather than
 // read back into values, and the object is then written as its fields read back would be: names in order, numbers as
-// JSON reads them, strings as the API escapes them. Only the values not already written in that form are read again.
-func (s stored[NS]) AppendJSON(dst []byte, v3 bool, only []string) []byte {
+// JSON reads them, strings as the API escapes them. Only the values not already written in that form are read again. It
+// is a document's own, not a copy's, so that the model is marshalled where it is and not copied to the heap.
+func (s *stored[NS]) AppendJSON(dst []byte, v3 bool, only []string) []byte {
 	var model any = &s.model
 	if forV3, ok := model.(interface{ V3() any }); ok && v3 {
 		model = forV3.V3()
@@ -127,7 +128,7 @@ func (s stored[NS]) AppendJSON(dst []byte, v3 bool, only []string) []byte {
 					label = s.unitsLabels[units]
 				}
 				if label != "" {
-					value = quote(label)
+					value = quotedLabel(label)
 				}
 			}
 			if name == "store" && len(s.unitsLabels) > 0 {
@@ -329,6 +330,24 @@ func quote(s string) []byte {
 // knows only mg/dl and mmol, and xDrip4iOS reads a BG check's glucose as mg/dL only when its units are exactly mg/dl, so
 // it saw 110 come back as 1982 and uploaded it again every 15 seconds
 var nightscoutUnits = map[string]string{string(consts.UnitsMGDL): "mg/dl", string(consts.UnitsMMOLL): "mmol"}
+
+// quotedUnits are Nightscout's units labels as JSON, quoted once and not for each document a search writes. Nothing
+// writes to them, as a document's values are only copied.
+var quotedUnits = func() map[string][]byte {
+	quoted := map[string][]byte{}
+	for _, label := range nightscoutUnits {
+		quoted[label] = quote(label)
+	}
+	return quoted
+}()
+
+// quotedLabel is a units label as JSON
+func quotedLabel(label string) []byte {
+	if quoted, ok := quotedUnits[label]; ok {
+		return quoted
+	}
+	return quote(label)
+}
 
 // storeUnits is a profile store with the units of each of its profiles spelt by labels, as the document's own units
 // are: AAPS and T1D Carer read a profile's own units, and read every spelling but mmol as mg/dL, so a profile in mmol/L

@@ -227,7 +227,7 @@ func (c Collection[NS, DM]) documentBy(dbModel *DM, siteContext *httputils.SiteC
 	if (*dbModel).GetUtcOffsetMinutes() == nil {
 		m.utcOffset = siteUtcOffset(siteContext)(m.occurredAt)
 	}
-	return stored[NS]{meta: m, model: toNS(dbModel, siteContext), unitsLabels: unitsLabels(siteContext)}
+	return &stored[NS]{meta: m, model: toNS(dbModel, siteContext), unitsLabels: unitsLabels(siteContext)}
 }
 
 // Create stores the model sent, see createdModel, unless it has a duplicate, see duplicate. It returns the duplicate,
