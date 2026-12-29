@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/data/sql/controldb"
 	"nighttroop.t1d.nz/data/sql/workflowdb"
 	"nighttroop.t1d.nz/models/sitemodels"
@@ -24,8 +25,8 @@ func identityNames(ctx context.Context, siteContext *httputils.SiteContext) (map
 }
 
 // WorkflowsHandler is the workflows of the site, as the alarms of each identity and the syncs of each connector, for
-// its admins to look at: the one that started last first, and only those with the search in their ID, which starts
-// with their kind. The site is the one of the request's context, so it gives no workflow of another site.
+// its admins to look at: a summary of each kind, then the one that started last first, of one kind with the type, only
+// those with the search in their ID, and only those that failed with the order failed. The site is the one of the request's context, so it gives no workflow of another site.
 func WorkflowsHandler(w http.ResponseWriter, r *http.Request) {
 	siteContext := coldStorageAdmin(w, r)
 	if siteContext == nil {
@@ -36,20 +37,29 @@ func WorkflowsHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, siteContext.AcceptType, herr)
 		return
 	}
-	rows, err := siteContext.ControlDB.Workflows.Queries.SearchSiteWorkflows(r.Context(), workflowdb.SearchSiteWorkflowsParams{
-		SiteID: siteContext.SiteID, Search: query.Search, Skip: query.Skip, Limit: query.Limit})
+	params := workflowdb.SearchSiteWorkflowsParams{SiteID: siteContext.SiteID, Type: query.Type, Search: query.Search, Skip: query.Skip, Limit: query.Limit}
+	if query.Order != nil && *query.Order == db.FailedOrder {
+		params.Failed = 1
+	}
+	rows, err := siteContext.ControlDB.Workflows.Queries.SearchSiteWorkflows(r.Context(), params)
 	var names map[int64]string
 	if err == nil {
 		names, err = identityNames(r.Context(), siteContext)
 	}
-	workflows, herr := apiutils.Searched(rows, err, "workflows", func(row *workflowdb.Workflow) *sitemodels.Workflow {
-		return sitemodels.WorkflowFromDB(row, names)
+	var summaries []*db.WorkflowSummary
+	if err == nil {
+		summaries, err = siteContext.ControlDB.WorkflowSummaries(r.Context(), &siteContext.SiteID)
+	}
+	workflows, herr := apiutils.Searched(rows, err, "workflows", func(row *workflowdb.SearchSiteWorkflowsRow) *sitemodels.Workflow {
+		model := sitemodels.WorkflowFromDB(&row.Workflow, names)
+		model.FailedEffects = row.FailedEffects
+		return model
 	})
 	if herr != nil {
 		writeError(w, r, siteContext.AcceptType, herr)
 		return
 	}
-	WriteResponse(w, r, siteContext, http.StatusOK, workflows, site_data_templ.Workflows(workflows, query), true)
+	WriteResponse(w, r, siteContext, http.StatusOK, workflows, site_data_templ.Workflows(workflows, summaries, query), true)
 }
 
 // WorkflowHandler is one workflow of the site, in a modal, for its admins to follow: what its kind is, where it is,

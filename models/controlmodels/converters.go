@@ -36,10 +36,11 @@ type ControlConverter interface {
 	// goverter:useZeroValueOnPointerInconsistency
 	QueryToSearchJobs(source *apiquery.Query) workflowdb.SearchJobsParams
 
-	// goverter:ignore WorkflowStory
+	// goverter:ignore WorkflowStory FailedEffects
 	WorkflowFromDB(source *workflowdb.Workflow) *Workflow
 
 	// goverter:useZeroValueOnPointerInconsistency
+	// goverter:ignore Failed
 	QueryToSearchWorkflows(source *apiquery.Query) workflowdb.SearchWorkflowsParams
 
 	// goverter:enum no

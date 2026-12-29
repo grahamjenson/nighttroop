@@ -1093,26 +1093,40 @@ func (q *Queries) RetryWorkflowEffect(ctx context.Context, arg RetryWorkflowEffe
 }
 
 const searchSiteWorkflows = `-- name: SearchSiteWorkflows :many
-SELECT id, kind, version, site_id, identity_id, subject, state, context_json, seq, entered_at, wake_at, started_at, updated_at, ended_at FROM workflows
-WHERE site_id = CAST(?1 AS TEXT) AND site_id <> ''
-AND (CAST(?2 AS TEXT) IS NULL OR instr(id, ?2) > 0)
-ORDER BY started_at DESC, id DESC
-LIMIT CAST(?4 AS INTEGER) OFFSET CAST(?3 AS INTEGER)
+SELECT w.id, w.kind, w.version, w.site_id, w.identity_id, w.subject, w.state, w.context_json, w.seq, w.entered_at, w.wake_at, w.started_at, w.updated_at, w.ended_at, CAST((SELECT COUNT(*) FROM workflow_effects AS e WHERE e.workflow_id = w.id AND e.sent_at IS NULL
+        AND e.next_attempt_at = 253402300799999) AS INTEGER) AS failed_effects
+FROM workflows AS w
+WHERE w.site_id = CAST(?1 AS TEXT) AND w.site_id <> ''
+AND (CAST(?2 AS TEXT) IS NULL OR w.kind = ?2)
+AND (CAST(?3 AS TEXT) IS NULL OR instr(w.id, ?3) > 0)
+AND (CAST(?4 AS INTEGER) = 0 OR (w.ended_at IS NOT NULL AND w.state = 'failed') OR EXISTS (
+    SELECT 1 FROM workflow_effects AS f WHERE f.workflow_id = w.id AND f.sent_at IS NULL AND f.next_attempt_at = 253402300799999))
+ORDER BY w.started_at DESC, w.id DESC
+LIMIT CAST(?6 AS INTEGER) OFFSET CAST(?5 AS INTEGER)
 `
 
 type SearchSiteWorkflowsParams struct {
 	SiteID string
+	Type   *string
 	Search *string
+	Failed int64
 	Skip   int64
 	Limit  int64
 }
 
-// The workflows of one site, the one that started last first, for the site's own page: only those with Search in
-// their ID, which starts with their kind, when it is set. It gives no workflow of another site, nor of the server.
-func (q *Queries) SearchSiteWorkflows(ctx context.Context, arg SearchSiteWorkflowsParams) ([]*Workflow, error) {
+type SearchSiteWorkflowsRow struct {
+	Workflow      Workflow
+	FailedEffects int64
+}
+
+// The workflows of one site, the one that started last first, for the site's own page, as SearchWorkflows gives
+// them. It gives no workflow of another site, nor of the server.
+func (q *Queries) SearchSiteWorkflows(ctx context.Context, arg SearchSiteWorkflowsParams) ([]*SearchSiteWorkflowsRow, error) {
 	rows, err := q.query(ctx, q.searchSiteWorkflowsStmt, searchSiteWorkflows,
 		arg.SiteID,
+		arg.Type,
 		arg.Search,
+		arg.Failed,
 		arg.Skip,
 		arg.Limit,
 	)
@@ -1120,24 +1134,25 @@ func (q *Queries) SearchSiteWorkflows(ctx context.Context, arg SearchSiteWorkflo
 		return nil, err
 	}
 	defer rows.Close()
-	var items []*Workflow
+	var items []*SearchSiteWorkflowsRow
 	for rows.Next() {
-		var i Workflow
+		var i SearchSiteWorkflowsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.Kind,
-			&i.Version,
-			&i.SiteID,
-			&i.IdentityID,
-			&i.Subject,
-			&i.State,
-			&i.ContextJson,
-			&i.Seq,
-			&i.EnteredAt,
-			&i.WakeAt,
-			&i.StartedAt,
-			&i.UpdatedAt,
-			&i.EndedAt,
+			&i.Workflow.ID,
+			&i.Workflow.Kind,
+			&i.Workflow.Version,
+			&i.Workflow.SiteID,
+			&i.Workflow.IdentityID,
+			&i.Workflow.Subject,
+			&i.Workflow.State,
+			&i.Workflow.ContextJson,
+			&i.Workflow.Seq,
+			&i.Workflow.EnteredAt,
+			&i.Workflow.WakeAt,
+			&i.Workflow.StartedAt,
+			&i.Workflow.UpdatedAt,
+			&i.Workflow.EndedAt,
+			&i.FailedEffects,
 		); err != nil {
 			return nil, err
 		}
@@ -1153,26 +1168,42 @@ func (q *Queries) SearchSiteWorkflows(ctx context.Context, arg SearchSiteWorkflo
 }
 
 const searchWorkflows = `-- name: SearchWorkflows :many
-SELECT id, kind, version, site_id, identity_id, subject, state, context_json, seq, entered_at, wake_at, started_at, updated_at, ended_at FROM workflows
-WHERE (CAST(?1 AS TEXT) IS NULL OR site_id = ?1)
-AND (CAST(?2 AS TEXT) IS NULL OR instr(id, ?2) > 0)
-ORDER BY rowid DESC
-LIMIT CAST(?4 AS INTEGER) OFFSET CAST(?3 AS INTEGER)
+SELECT w.id, w.kind, w.version, w.site_id, w.identity_id, w.subject, w.state, w.context_json, w.seq, w.entered_at, w.wake_at, w.started_at, w.updated_at, w.ended_at, CAST((SELECT COUNT(*) FROM workflow_effects AS e WHERE e.workflow_id = w.id AND e.sent_at IS NULL
+        AND e.next_attempt_at = 253402300799999) AS INTEGER) AS failed_effects
+FROM workflows AS w
+WHERE (CAST(?1 AS TEXT) IS NULL OR w.site_id = ?1)
+AND (CAST(?2 AS TEXT) IS NULL OR w.kind = ?2)
+AND (CAST(?3 AS TEXT) IS NULL OR instr(w.id, ?3) > 0)
+AND (CAST(?4 AS INTEGER) = 0 OR (w.ended_at IS NOT NULL AND w.state = 'failed') OR EXISTS (
+    SELECT 1 FROM workflow_effects AS f WHERE f.workflow_id = w.id AND f.sent_at IS NULL AND f.next_attempt_at = 253402300799999))
+ORDER BY w.rowid DESC
+LIMIT CAST(?6 AS INTEGER) OFFSET CAST(?5 AS INTEGER)
 `
 
 type SearchWorkflowsParams struct {
 	SiteID *string
+	Type   *string
 	Search *string
+	Failed int64
 	Skip   int64
 	Limit  int64
 }
 
-// The workflows of every site, the one that started last first, for the control site: only the site's when SiteID is
-// set, and only those with Search in their ID, which starts with their kind, when it is set
-func (q *Queries) SearchWorkflows(ctx context.Context, arg SearchWorkflowsParams) ([]*Workflow, error) {
+type SearchWorkflowsRow struct {
+	Workflow      Workflow
+	FailedEffects int64
+}
+
+// The workflows of every site, the one that started last first, for the control site, each with how many of its
+// effects were not sent: only the site's when SiteID is set, only those of the kind when Type is set, only those with
+// Search in their ID when it is set, and with Failed only those that ended in the state failed or have an effect that
+// was not sent
+func (q *Queries) SearchWorkflows(ctx context.Context, arg SearchWorkflowsParams) ([]*SearchWorkflowsRow, error) {
 	rows, err := q.query(ctx, q.searchWorkflowsStmt, searchWorkflows,
 		arg.SiteID,
+		arg.Type,
 		arg.Search,
+		arg.Failed,
 		arg.Skip,
 		arg.Limit,
 	)
@@ -1180,24 +1211,25 @@ func (q *Queries) SearchWorkflows(ctx context.Context, arg SearchWorkflowsParams
 		return nil, err
 	}
 	defer rows.Close()
-	var items []*Workflow
+	var items []*SearchWorkflowsRow
 	for rows.Next() {
-		var i Workflow
+		var i SearchWorkflowsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.Kind,
-			&i.Version,
-			&i.SiteID,
-			&i.IdentityID,
-			&i.Subject,
-			&i.State,
-			&i.ContextJson,
-			&i.Seq,
-			&i.EnteredAt,
-			&i.WakeAt,
-			&i.StartedAt,
-			&i.UpdatedAt,
-			&i.EndedAt,
+			&i.Workflow.ID,
+			&i.Workflow.Kind,
+			&i.Workflow.Version,
+			&i.Workflow.SiteID,
+			&i.Workflow.IdentityID,
+			&i.Workflow.Subject,
+			&i.Workflow.State,
+			&i.Workflow.ContextJson,
+			&i.Workflow.Seq,
+			&i.Workflow.EnteredAt,
+			&i.Workflow.WakeAt,
+			&i.Workflow.StartedAt,
+			&i.Workflow.UpdatedAt,
+			&i.Workflow.EndedAt,
+			&i.FailedEffects,
 		); err != nil {
 			return nil, err
 		}
@@ -1806,6 +1838,59 @@ func (q *Queries) WorkflowStatsOfDays(ctx context.Context, arg WorkflowStatsOfDa
 			&i.Failed,
 			&i.DurationSum,
 			&i.DurationSquaredSum,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const workflowSummaries = `-- name: WorkflowSummaries :many
+SELECT w.kind, COUNT(*) AS total, CAST(COALESCE(SUM(w.ended_at IS NULL), 0) AS INTEGER) AS open,
+    CAST(COALESCE(SUM((w.ended_at IS NOT NULL AND w.state = 'failed') OR EXISTS (
+        SELECT 1 FROM workflow_effects AS f WHERE f.workflow_id = w.id AND f.sent_at IS NULL AND f.next_attempt_at = 253402300799999)), 0) AS INTEGER) AS failed,
+    CAST(MAX(w.started_at) AS INTEGER) AS last_started_at
+FROM workflows AS w
+WHERE (CAST(?1 AS TEXT) IS NULL OR w.site_id = ?1)
+GROUP BY w.kind ORDER BY w.kind LIMIT 200
+`
+
+type WorkflowSummariesParams struct {
+	SiteID *string
+}
+
+type WorkflowSummariesRow struct {
+	Kind          string
+	Total         int64
+	Open          int64
+	Failed        int64
+	LastStartedAt int64
+}
+
+// For each kind, its workflows of every site, or of one site with SiteID: how many, how many are open, how many
+// failed (they ended in the state failed, or have an effect that was not sent), and when the last one started
+func (q *Queries) WorkflowSummaries(ctx context.Context, arg WorkflowSummariesParams) ([]*WorkflowSummariesRow, error) {
+	rows, err := q.query(ctx, q.workflowSummariesStmt, workflowSummaries, arg.SiteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*WorkflowSummariesRow
+	for rows.Next() {
+		var i WorkflowSummariesRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.Total,
+			&i.Open,
+			&i.Failed,
+			&i.LastStartedAt,
 		); err != nil {
 			return nil, err
 		}

@@ -19,6 +19,9 @@ type Workflow struct {
 	UpdatedAt  int64  `json:"updated_at"`
 	EndedAt    *int64 `json:"ended_at"`
 
+	// FailedEffects is how many of its effects were not sent. Only a search gives it.
+	FailedEffects int64 `json:"failed_effects"`
+
 	// WorkflowStory is what the page of one workflow has more: what its kind is, its steps and its effects
 	*db.WorkflowStory
 }

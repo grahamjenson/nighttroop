@@ -22,6 +22,9 @@ type Workflow struct {
 	StartedAt    int64   `json:"started_at"`
 	EndedAt      *int64  `json:"ended_at"`
 
+	// FailedEffects is how many of its effects were not sent. Only a search gives it.
+	FailedEffects int64 `json:"failed_effects"`
+
 	*db.WorkflowStory
 }
 

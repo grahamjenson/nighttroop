@@ -207,6 +207,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.workflowStatsOfDaysStmt, err = db.PrepareContext(ctx, workflowStatsOfDays); err != nil {
 		return nil, fmt.Errorf("error preparing query WorkflowStatsOfDays: %w", err)
 	}
+	if q.workflowSummariesStmt, err = db.PrepareContext(ctx, workflowSummaries); err != nil {
+		return nil, fmt.Errorf("error preparing query WorkflowSummaries: %w", err)
+	}
 	return &q, nil
 }
 
@@ -517,6 +520,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing workflowStatsOfDaysStmt: %w", cerr)
 		}
 	}
+	if q.workflowSummariesStmt != nil {
+		if cerr := q.workflowSummariesStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing workflowSummariesStmt: %w", cerr)
+		}
+	}
 	return err
 }
 
@@ -617,6 +625,7 @@ type Queries struct {
 	workflowEventsStmt              *sql.Stmt
 	workflowRecordsStmt             *sql.Stmt
 	workflowStatsOfDaysStmt         *sql.Stmt
+	workflowSummariesStmt           *sql.Stmt
 }
 
 func (q *Queries) WithTx(tx *sql.Tx) *Queries {
@@ -684,5 +693,6 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		workflowEventsStmt:              q.workflowEventsStmt,
 		workflowRecordsStmt:             q.workflowRecordsStmt,
 		workflowStatsOfDaysStmt:         q.workflowStatsOfDaysStmt,
+		workflowSummariesStmt:           q.workflowSummariesStmt,
 	}
 }

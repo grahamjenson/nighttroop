@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"time"
 
+	"nighttroop.t1d.nz/data/db"
 	"nighttroop.t1d.nz/models/controlmodels"
 	"nighttroop.t1d.nz/server/components/filter"
 	"nighttroop.t1d.nz/server/components/listpage"
 	"nighttroop.t1d.nz/server/components/modal"
 	"nighttroop.t1d.nz/server/components/pager"
-	"nighttroop.t1d.nz/server/components/ui/badge"
 	"nighttroop.t1d.nz/server/components/ui/table"
 	"nighttroop.t1d.nz/server/components/workflowview"
 	"nighttroop.t1d.nz/utils/apiutils/apiquery"
@@ -43,13 +43,13 @@ func siteID(ctx context.Context, q *apiquery.Query) filter.ID {
 
 // WorkflowsTable shows one page of workflows, the one that started last first, with a search of their IDs, which
 // start with their kind, and buttons to the pages either side
-templ WorkflowsTable(workflows []*controlmodels.Workflow, q *apiquery.Query) {
+templ WorkflowsTable(workflows []*controlmodels.Workflow, summaries []*db.WorkflowSummary, q *apiquery.Query) {
 	@listpage.Page(listpage.Props{
 		ID:          "workflows_table",
 		Title:       i18n.T(ctx, "control.workflows.title"),
 		Description: i18n.T(ctx, "control.workflows.intro"),
 		Modal:       true,
-		Above:       filter.Filter(filter.Props{ID: "control--workflows--filter", Path: "/workflows", Search: q.Search, IDs: []filter.ID{siteID(ctx, q)}}),
+		Above:       workflowview.Above(summaries, "/workflows", q, "control--workflows--filter", siteID(ctx, q)),
 		Table: listpage.TableProps{
 			ID:     "controlWorkflowsTable",
 			Static: true,
@@ -60,10 +60,10 @@ templ WorkflowsTable(workflows []*controlmodels.Workflow, q *apiquery.Query) {
 				{Label: i18n.T(ctx, "control.workflows.steps"), Numeric: true}, {Label: i18n.T(ctx, "control.workflows.started")}, {Label: i18n.T(ctx, "control.workflows.ended")},
 			},
 		},
-		Pager: &pager.Props{ID: "control--workflows", Path: filter.PagePath("/workflows", nil, q.Search, siteID(ctx, q)), Count: len(workflows), Skip: q.Skip, Limit: q.Limit},
+		Pager: &pager.Props{ID: "control--workflows", Path: workflowview.PagerPath("/workflows", q, siteID(ctx, q)), Count: len(workflows), Skip: q.Skip, Limit: q.Limit},
 	}) {
 		for _, w := range workflows {
-			@table.ModalRow("control--workflow--"+w.ID, "/workflows/"+w.ID) {
+			@table.Row(workflowview.RowProps("control--workflow--"+w.ID, "/workflows/"+w.ID, workflowview.Failed(w.State, w.EndedAt == nil, w.FailedEffects))) {
 				@table.Cell() {
 					{ w.Kind }
 				}
@@ -71,9 +71,7 @@ templ WorkflowsTable(workflows []*controlmodels.Workflow, q *apiquery.Query) {
 					{ of(ctx, w) }
 				}
 				@table.Cell() {
-					@badge.Badge(badge.Props{ID: "control--workflow--" + w.ID + "--state", Variant: workflowview.StateVariant(w.State, w.EndedAt == nil)}) {
-						{ w.State }
-					}
+					@workflowview.State("control--workflow--"+w.ID+"--state", w.State, w.EndedAt == nil, w.FailedEffects)
 				}
 				@table.Cell(table.NumCell) {
 					{ fmt.Sprint(w.Seq) }

@@ -18,13 +18,34 @@ ASSERT_TEXT_VISIBLE Showing 1 to
 ASSERT_TEXT_VISIBLE trim_workflows
 // The state of each workflow is a badge
 ASSERT_VISIBLE #controlWorkflowsTable [id$="--state"] >> nth=0
+// Above the table, each kind has a card with its numbers: no job failed
+ASSERT_VISIBLE #workflow--summary--trim_logs >> text=/\d+ kept/
+ASSERT_VISIBLE #workflow--summary--trim_logs >> text="0 failed"
+ASSERT_VISIBLE #workflow--summary--trim_logs >> text=kept 72 h after it ends
 SCREENSHOT workflows
 
-// A search keeps only the workflows of one kind
+// A search keeps only the workflows with the text in their ID
 INPUT #control--workflows--filter--search trim_logs
 CLICK #control--workflows--filter--submit
 ASSERT_VISIBLE #controlWorkflowsTable td:text-is("trim_logs") >> nth=0
 ASSERT_NOT_VISIBLE #controlWorkflowsTable td:text-is("trim_workflows")
+CLICK #control--workflows--filter--clear
+ASSERT_VISIBLE #controlWorkflowsTable td:text-is("trim_workflows") >> nth=0
+
+// A click on the card of a kind keeps only the workflows of that kind, and marks the card
+CLICK #workflow--summary--trim_workflows--link
+ASSERT_VISIBLE #controlWorkflowsTable td:text-is("trim_workflows") >> nth=0
+ASSERT_NOT_VISIBLE #controlWorkflowsTable td:text-is("trim_logs")
+ASSERT_VISIBLE #workflow--summary--trim_workflows.border-primary
+
+// The switch keeps only the workflows that failed: no job did
+CLICK #workflow--failed-only
+ASSERT_TEXT_VISIBLE No workflows here.
+ASSERT_VISIBLE #workflow--failed-only >> text=Only failed
+SCREENSHOT workflows_failed_only
+CLICK #workflow--failed-only
+CLICK #workflow--summary--trim_logs--link
+ASSERT_VISIBLE #controlWorkflowsTable td:text-is("trim_logs") >> nth=0
 
 // A click on a workflow shows what it is and its steps in words
 CLICK #controlWorkflowsTable tbody tr >> nth=0
