@@ -248,6 +248,8 @@
        beside another. Find what the rig's `check` does not wait for, or if the runner sends an effect two times.
        On a machine of 4 cores they did not fail in about 900 runs (8 to 12 copies at one time, some beside 8
        processes that use all the CPU), at `main` or at the commit that added this item
+    1. P5: `server/shed_fresh_readings_test.go` sleeps 300 ms two times so the held requests wait for a place. Wait
+       for them as `utils/httputils/shed_test.go` does with `synctest.Wait`, if its site DBs can be made in the bubble
 
 
 1. Push notifications (the control DB's `push_credentials` and `push_registrations`):
