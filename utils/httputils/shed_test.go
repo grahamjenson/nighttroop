@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -16,7 +17,9 @@ import (
 
 // A busy server works on as many requests as it can, has a few more wait, and refuses the rest at once, though never
 // its health check or a live update
-func TestShedLoad(t *testing.T) {
+func TestShedLoad(t *testing.T) { synctest.Test(t, shedLoad) }
+
+func shedLoad(t *testing.T) {
 	release := make(chan struct{})
 	started := make(chan struct{}, 10)
 	handler := httputils.ShedLoad(1, 1, 300*time.Millisecond, httputils.LongLived)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -42,7 +45,7 @@ func TestShedLoad(t *testing.T) {
 	first := serve("/slow", "")
 	<-started
 	waiting := serve("/fast", "")
-	time.Sleep(50 * time.Millisecond)
+	synctest.Wait() // it waits for a place
 
 	// Past those it is refused at once, saying when to try again
 	refused := <-serve("/fast", "")
@@ -129,7 +132,9 @@ func TestLongLived(t *testing.T) {
 }
 
 // Uploads keep a share of a busy server to themselves, so they are worked on while page loads fill the rest
-func TestShedLoadReserving(t *testing.T) {
+func TestShedLoadReserving(t *testing.T) { synctest.Test(t, shedLoadReserving) }
+
+func shedLoadReserving(t *testing.T) {
 	release := make(chan struct{})
 	started := make(chan struct{}, 10)
 	upload := func(r *http.Request) bool { return r.Method == http.MethodPost }
@@ -167,7 +172,7 @@ func TestShedLoadReserving(t *testing.T) {
 	slowUpload := serve(http.MethodPost, "/slow")
 	<-started
 	waitingUpload := serve(http.MethodPost, "/fast")
-	time.Sleep(50 * time.Millisecond)
+	synctest.Wait() // it waits for a place
 	require.Equal(t, http.StatusServiceUnavailable, <-serve(http.MethodPost, "/fast"))
 
 	close(release)
@@ -178,7 +183,9 @@ func TestShedLoadReserving(t *testing.T) {
 
 // Urgent uploads, a site's new glucose readings, have a share before the other uploads, with one place in it for each
 // site, and past its queue are refused as the others are
-func TestShedLoadReservingUrgent(t *testing.T) {
+func TestShedLoadReservingUrgent(t *testing.T) { synctest.Test(t, shedLoadReservingUrgent) }
+
+func shedLoadReservingUrgent(t *testing.T) {
 	release := make(chan struct{})
 	started := make(chan struct{}, 10)
 	upload := func(r *http.Request) bool { return r.Method == http.MethodPost }
@@ -206,7 +213,7 @@ func TestShedLoadReservingUrgent(t *testing.T) {
 	<-started
 	<-started
 	held = append(held, serve("/fast"))
-	time.Sleep(50 * time.Millisecond)
+	synctest.Wait() // it waits for a place
 	require.Equal(t, http.StatusServiceUnavailable, (<-serve("/fast")).Code)
 
 	// A site's new readings are still worked on
@@ -221,7 +228,7 @@ func TestShedLoadReservingUrgent(t *testing.T) {
 	for _, site := range []string{"b", "c", "d", "e"} {
 		held = append(held, serve("/fast?site="+site))
 	}
-	time.Sleep(50 * time.Millisecond)
+	synctest.Wait() // it waits for a place
 	refused := <-serve("/fast?site=f")
 	require.Equal(t, http.StatusServiceUnavailable, refused.Code)
 	require.Equal(t, "5", refused.Header().Get("Retry-After"))
