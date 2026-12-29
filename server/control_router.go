@@ -36,6 +36,8 @@ func NewControlRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.
 	r.With(httputils.AllowedCountriesMiddleware(config)).Post("/login/recover/password", controlapi.POSTNewPassword(controlDB, config))
 
 	r.Group(func(r chi.Router) {
+		// Nothing signed in is kept by the browser or a cache, so Back after a sign out shows no site
+		r.Use(httputils.NoStore)
 		r.Use(controlapi.JWTAuthMiddleware(controlDB, config))
 		r.Use(httputils.CountRoutes(config.Usage, "control"))
 		r.Get("/", store.Collection("sites").Search) // The dashboard is the list of sites

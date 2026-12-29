@@ -32,3 +32,13 @@ func SecurityHeaders(https bool) func(http.Handler) http.Handler {
 		})
 	}
 }
+
+// NoStore tells the browser and every cache between not to keep a signed in response. Its pages and JSON have the
+// site's health data and personal details, which Back would show again from the cache after a sign out on a shared
+// computer. A handler can still set its own, as an event stream does.
+func NoStore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
+}
