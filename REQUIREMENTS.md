@@ -3451,6 +3451,7 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
 | `eventType` `Temporary Target Cancel` (careportal)                       | Temporary target of its duration        |
 | `eventType` `Temp Basal Start` (careportal)                              | Temp basal                              |
 | `eventType` `Temp Basal End` (careportal), no rate and no duration       | Temp basal of 0 U/hr for 0 minutes      |
+| AAPS `eventType` `Mbg` (a meter glucose)                                 | BG Check, with its glucose              |
 | `glucoseType` with the reading after a colon (e.g. `Finger: 6.7 mmol/L`) | Finger prick                            |
 | AAPS and iAPS `glucoseType` `Manual` (a finger prick typed in)           | Finger prick, returned as `Manual`      |
 | Another `glucoseType` (e.g. `Lab`)                                       | Kept as sent, at most 32 characters     |

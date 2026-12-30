@@ -1,0 +1,27 @@
+// AAPS names a meter glucose "Mbg" (TE.Type.NS_MBG), and Nightscout keeps a treatment of that eventType, but AAPS
+// reads none back. It is kept as a BG Check, which AAPS reads as a finger stick, not refused.
+INCLUDE steps/new_ns_site.steps
+INCLUDE steps/ns_units_mgdl.steps
+
+NAME add_mbg
+POST http://{{ site }}/api/v3/treatments
+H Authorization: Bearer {{ jwt }}
+B {
+    "app": "AAPS",
+    "date": {{ itime 1 }},
+    "enteredBy": "AndroidAPS",
+    "eventType": "Mbg",
+    "glucose": 110,
+    "isValid": true,
+    "units": "mg/dl",
+    "utcOffset": 720
+ }
+ASSERT_STATUS 201
+
+NAME get_mbg
+GET http://{{ site }}/api/v3/treatments/{{ .add_mbg.identifier }}
+H Authorization: Bearer {{ jwt }}
+ASSERT_STATUS 200
+ASSERT_EQUALS "BG Check" "@result.eventType"
+ASSERT_EQUALS 110 "@result.glucose"
+ASSERT_EQUALS "mg/dl" "@result.units"

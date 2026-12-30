@@ -447,6 +447,12 @@ func (t *TreatmentEventType) UnmarshalJSON(data []byte) error {
 		*t = TempBasal
 		return nil
 	}
+	// AAPS names a meter glucose "Mbg" (TE.Type.NS_MBG), but reads no treatment of that type: it reads finger sticks
+	// only from BG Checks
+	if strings.TrimSpace(s) == "Mbg" {
+		*t = BGCheck
+		return nil
+	}
 	for _, et := range TreatmentEventTypes {
 		if strings.TrimSpace(s) == string(et) {
 			*t = et
