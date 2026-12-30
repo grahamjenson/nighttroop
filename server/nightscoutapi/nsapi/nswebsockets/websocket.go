@@ -269,8 +269,11 @@ func (ws *Websocket) identity(socket *socketio.Socket, token, secret string) (co
 	r := socket.Request()
 	ctx := r.Context()
 	identity, err := ws.jwtIdentity(ws.config, ctx, token)
+	// Only an identity that signed in with its token, not a JWT, gets a new JWT in its status
+	setIdentity := httputils.SetIdentityModelInSiteContext
 	if err != nil {
 		identity, err = ws.tokenIdentity(ws.config, ctx, token)
+		setIdentity = httputils.SetTokenIdentityInSiteContext
 	}
 	if err != nil {
 		identity, err = ws.tokenIdentity(ws.config, ctx, secret)
@@ -292,7 +295,7 @@ func (ws *Websocket) identity(socket *socketio.Socket, token, secret string) (co
 		return ctx, nil
 	}
 	ws.watchIdentity(socket, identity)
-	return httputils.SetIdentityModelInSiteContext(ctx, identity), nsIdentity
+	return setIdentity(ctx, identity), nsIdentity
 }
 
 // watchIdentity disconnects the socket once identity, which it authorized as, is revoked, checking every

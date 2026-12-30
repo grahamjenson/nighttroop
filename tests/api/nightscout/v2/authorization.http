@@ -2,3 +2,18 @@ NAME jwtauth
 GET http://{{ site }}/api/v2/authorization/request/token={{ token }}
 ASSERT_STATUS 200
 ASSERT_EXISTS "@token"
+SET jwt {{ .jwtauth.token }}
+
+// Only a token gets a JWT, as in Nightscout: a JWT alone, as a sign in cookie's, gets no new one, so it cannot make one
+// that lasts past its hour
+NAME jwt_gets_no_jwt
+GET http://{{ site }}/api/v2/authorization/request/not-a-token
+H Authorization: Bearer {{ jwt }}
+ASSERT_STATUS 401
+
+// With a token in the path that works, the request gets the token's JWT, whatever JWT it also sends
+NAME jwt_and_token
+GET http://{{ site }}/api/v2/authorization/request/{{ token }}
+H Authorization: Bearer {{ jwt }}
+ASSERT_STATUS 200
+ASSERT_EXISTS "@token"

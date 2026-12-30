@@ -1,6 +1,7 @@
 package nsutils
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"time"
@@ -53,10 +54,17 @@ func NighttroopIdentityToNightscoutIdentity(identityName string, role consts.Ide
 	return &Identity{Name: identityName, Permissions: permissions}, nil
 }
 
+// errNoTokenNoJWT refuses a new JWT to an identity that did not sign in with its Nightscout token
+var errNoTokenNoJWT = errors.New("only a Nightscout token gets a JWT")
+
 // Authorization is the identity's JWT and permissions, as Nightscout gives them from /api/v2/authorization/request and
-// as status.json's authorized. LoopFollow takes an identity as one that can write only from an exact
-// api:treatments:create, not a wildcard, so that is listed when it has it
+// as status.json's authorized, only for an identity that signed in with its token (IdentityByToken). LoopFollow takes
+// an identity as one that can write only from an exact api:treatments:create, not a wildcard, so that is listed when it
+// has it
 func Authorization(siteContext *httputils.SiteContext) (map[string]any, error) {
+	if !siteContext.IdentityByToken() {
+		return nil, errNoTokenNoJWT
+	}
 	identity, err := NighttroopIdentityToNightscoutIdentity(siteContext.IdentityModel.Name, siteContext.IdentityModel.Role, siteContext.IdentityModel.Client)
 	if err != nil {
 		return nil, err
