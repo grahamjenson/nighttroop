@@ -4301,6 +4301,7 @@ device statuses harder:
 #### Password and TOTP
 
 - Admin: password, then TOTP code. Users: password.
+- While the password or the TOTP code is checked, its **Sign In** button is disabled. A second click sends nothing.
 - The TOTP step accepts only the pre-auth token from the same site's password step.
 - TOTP code fields (sign in, setup, a new site's code check) drop typed or pasted letters.
 - A screen reader reads a name for each box of a sign in or setup TOTP code, e.g. "Verification code, digit 1 of 6".

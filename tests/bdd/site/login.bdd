@@ -98,9 +98,14 @@ ASSERT_VISIBLE #site--login--password
 INPUT #site--login--name admin
 INPUT #site--login--password password
 
-
+// While the password is checked, Sign In is disabled, so a second click does not send it again. A click passes through
+// a disabled button, so it is checked as drawn, not as what a click hits.
+HOLD /login
 CLICK #site--login-button
-ASSERT_STATUS 200
+ASSERT_HELD /login
+ASSERT_DRAWN #site--login-button:disabled
+SCREENSHOT signing_in
+RELEASE /login
 ASSERT_VISIBLE #site--login--otp-1
 ASSERT_VISIBLE #site--login--otp-1[autocomplete="one-time-code"]
 ASSERT_VISIBLE #site--login--otp-1[aria-label="Verification code, digit 1 of 6"]
@@ -118,9 +123,14 @@ ASSERT_VISIBLE #site--login--otp-1[aria-invalid="true"]
 SCREENSHOT wrong_code
 
 // PUT IN THE CORRECT LOGIN
+// While the code is checked, its Sign In is disabled too
 ASSERT_VISIBLE #site--login-totp-button
+HOLD /login/totp
 TYPE #site--login--otp-1 123123
-ASSERT_NEW_URL
+ASSERT_HELD /login/totp
+ASSERT_DRAWN #site--login-totp-button:disabled
+SCREENSHOT checking_code
+RELEASE /login/totp
 ASSERT_VISIBLE "Nighttroop"
 ASSERT_VISIBLE #site--nav--logo
 ASSERT_PATH /

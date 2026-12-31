@@ -17,10 +17,11 @@ templ Login(name string) {
 		// It fills the window, so the form is in its middle with nothing to scroll
 		@authenticator.Page() {
 			@authenticator.Card("login-form-target", false) {
-				<!-- Form updated with POST method -->
+				// Sign In is disabled while the password is checked, so a second click does not send it again
 				<form
 					id="site--login--form"
 					hx-post="/login"
+					hx-disable="#site--login-button"
 					hx-target="closest .login-form-target"
 					hx-swap="outerHTML"
 					hx-status:4xx="target:#toaster swap:beforeend"
@@ -99,10 +100,11 @@ templ loginHelp() {
 // LoginTOTP is the login's second step, which takes the place of its first's form, so it stays in the window's middle
 templ LoginTOTP() {
 	@authenticator.Card("login-form-target", false) {
-		<!-- Form updated with POST method -->
+		// Sign In is disabled while the code is checked, so a click after the code's last digit does not send it again
 		<form
 			id="otp"
 			hx-post="/login/totp"
+			hx-disable="#site--login-totp-button"
 			hx-target="body"
 			hx-swap="outerHTML"
 			hx-status:4xx="target:#toaster swap:beforeend"
