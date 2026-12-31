@@ -19,7 +19,8 @@ templ RecoverSite() {
 				<span class="text-3xl font-extrabold tracking-tight text-slate-900">Nighttroop</span>
 			</a>
 			<div id="panel-content" class="mt-6 w-full max-w-3xl">
-				<form id="public--recover--form" class="panel mx-auto max-w-md space-y-4 p-6" hx-post="/recover" hx-target="#panel-content" hx-status:4xx="target:#error-container" hx-status:5xx="target:#error-container">
+				// The button is disabled while the key is checked, so a second click does not send the key the first used up
+				<form id="public--recover--form" class="panel mx-auto max-w-md space-y-4 p-6" hx-post="/recover" hx-disable="#public--recover--submit" hx-target="#panel-content" hx-status:4xx="target:#error-container" hx-status:5xx="target:#error-container">
 					<h1 class="text-xl font-semibold text-slate-900">{ i18n.T(ctx, "public.recover_site.title") }</h1>
 					<p class="text-sm text-slate-500">
 						{ i18n.T(ctx, "public.recover_site.intro") }

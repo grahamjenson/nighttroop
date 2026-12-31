@@ -1126,6 +1126,7 @@ change them.
 - If the admin `admin` is deleted, a recovery makes it again. It first deletes an identity of that name that is not an
   admin, so that identity cannot stop the recovery.
 - A key works one time. A wrong key is refused with no reason.
+- While the key is checked, the **Recover** button is disabled, so a second click does not send the used key again.
 - Rate limited for each IP, and for each site from all IPs at a much higher limit.
 - It opens `/welcome` on the site's address with the new credentials, as for a new site, less the phone and read only
   device tokens. These do not change, and the recover page never shows them.
