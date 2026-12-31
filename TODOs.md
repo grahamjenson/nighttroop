@@ -24,6 +24,8 @@
 1. Security
     1. P2: Add a `script-src` Content-Security-Policy with nonces, as only `frame-ancestors` is set now: the templ and
        htmx pages use inline scripts and handlers (`onclick`, `hx-on`) that would need auditing
+    1. P4: A sign out refuses its JWT only on the server that has it in memory, until a restart: keep the sign outs
+       in the control DB if a JWT that is signed out must stay refused after a deploy
     1. P3: All sites share one limit of email links (`SITE_EMAIL_PER_MINUTE_*`), so many sites made to use it up hold
        back the links of other sites: give a new site, or one flagged for abuse, a smaller share
     1. Abuse levels: the score and level (`controldb.AbuseLevel`) are shown to control admins only. Check the levels

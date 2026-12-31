@@ -36,6 +36,10 @@ type LoginRequest struct {
 
 func POSTLogoutHandler(config *config.ServerConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// The cookie's JWT is refused from now, so a copy of it stops working too
+		if token, err := security.GetUserTokenFromRequest(r); err == nil {
+			config.Security.SignOut(httputils.GetSiteContext(r.Context()).SiteID, token)
+		}
 		config.Security.ClearUserLoginCookie(w)
 
 		// 3. Redirect the user to the login page

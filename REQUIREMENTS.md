@@ -4357,6 +4357,11 @@ device statuses harder:
 - The server checks the signature of a site JWT one time, then remembers the result until the JWT expires.
   - Each request still reads the identity: a disabled or deleted identity, or one with new credentials, is refused.
   - A JWT that is not valid is checked each time.
+- A sign out, on a site or control, ends that sign in on the server. Its JWT gets 401 after, as a cookie or a Bearer
+  token, until it expires.
+  - Other sign ins of the same identity, and its devices' JWTs, still work.
+  - The server keeps the 100 newest sign outs of each site, so one site cannot remove another site's sign outs.
+  - The server keeps sign outs in memory: after a restart, a JWT signed out works again until it expires.
 
 #### End of sessions
 

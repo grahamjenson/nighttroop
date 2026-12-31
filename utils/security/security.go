@@ -66,6 +66,9 @@ type SecurityConfig struct {
 	// passkeySessions are the passkey ceremonies begun and not finished yet
 	passkeySessions *passkeySessions
 
+	// signedOut are the JWTs signed out before they expire, see SignOut
+	signedOut *signedOutJWTs
+
 	/////
 	// Dangerous Dev Only Configs
 	/////
@@ -83,6 +86,7 @@ func NewSecurityConfig(keysRaw string, mode consts.ServerMode, hostname string, 
 		HTTPS:            https,
 		passwordVerifier: NewPasswordVerifier(),
 		passkeySessions:  newPasskeySessions(),
+		signedOut:        newSignedOutJWTs(),
 		totpUsedSteps:    expirable.NewLRU[string, uint64](10_000, nil, 2*time.Minute),
 	}
 
