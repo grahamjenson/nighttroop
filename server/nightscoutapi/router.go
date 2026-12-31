@@ -70,6 +70,8 @@ func NewNightscoutRouter(controlDB *db.ControlDB, config *config.ServerConfig) c
 	return r
 }
 
+// NightscoutAuthRoute gives the JWT of the token in its path, as Nightscout does. A request signed in with a JWT gets
+// one only for a token in its path that works too, so a JWT cannot make a new JWT.
 func NightscoutAuthRoute(w http.ResponseWriter, r *http.Request) {
 	siteContext := httputils.GetSiteContext(r.Context())
 	if siteContext.IdentityModel == nil {
@@ -82,6 +84,15 @@ func NightscoutAuthRoute(w http.ResponseWriter, r *http.Request) {
 	if _, err := nsutils.NighttroopIdentityToNightscoutIdentity(siteContext.IdentityModel.Name, siteContext.IdentityModel.Role, siteContext.IdentityModel.Client); err != nil {
 		http.Error(w, "Forbidden: this identity cannot use the Nightscout API", http.StatusForbidden)
 		return
+	}
+	if !siteContext.IdentityByToken() {
+		identity, err := legacyTokenIdentity(siteContext.Config, r.Context(), chi.URLParam(r, "token"))
+		if err != nil {
+			aslog.Refuse(r.Context(), http.StatusUnauthorized, "", "A JWT asked for a JWT without a token", "error", err.Error())
+			nsutils.WriteError(w, nsutils.ErrMissingCredentials)
+			return
+		}
+		siteContext = httputils.GetSiteContext(httputils.SetTokenIdentityInSiteContext(r.Context(), identity))
 	}
 	// The user should have already been verified
 	response, err := nsutils.Authorization(siteContext)

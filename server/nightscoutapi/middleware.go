@@ -52,7 +52,7 @@ func NightscoutAuthMiddleware(cfg *config.ServerConfig) func(http.Handler) http.
 			if err == nil {
 				// A JWT is got with a token, so this is where each client authenticates
 				httputils.RecordAuthClient(r, identityModel)
-				ctx = httputils.SetIdentityModelInSiteContext(ctx, identityModel)
+				ctx = httputils.SetTokenIdentityInSiteContext(ctx, identityModel)
 				next.ServeHTTP(w, r.WithContext(ctx))
 				return
 			}

@@ -2991,6 +2991,11 @@ registrations".
   Loop). After a password reset, the old token's SHA1 does not work.
 - v1 status `authorized`: a JWT and the token's permissions, with `api:treatments:create` for a token that can write.
   LoopFollow shows a read token as "Read", a write token as "Read & Write".
+- Only a Nightscout token gets a JWT, as in Nightscout. A JWT cannot get a new JWT, so a sign in cookie ends after its
+  hour:
+  - `/api/v2/authorization/request/<token>` gives the JWT of the token in its path. If the token is not valid, it
+    returns 401, also with a valid JWT in the `Authorization` header.
+  - If a request or a socket signs in with a JWT, v1 status and the socket's status have no `authorized`.
 - v3 status: what the token can do to each collection (e.g. `crud` for an uploader, `r` for read only). AAPS uploads
   only with a token that can write.
 - v3 version: needs no token.

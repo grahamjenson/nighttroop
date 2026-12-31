@@ -41,6 +41,7 @@
       "get": {
         "operationId": "NsV2Authorize", "tags": ["Nightscout"],
         "summary": "Exchanges a device's Nightscout token for a JWT",
+        "description": "Only the token in the path gets a JWT, as in Nightscout. A JWT in the Authorization header gets none: if the token is not valid, the answer is 401.",
         "security": [],
         "parameters": [{ "name": "token", "in": "path", "required": true, "schema": { "type": "string" } }],
         "responses": { "200": { "description": "A JWT", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NsAuthorization" } } } }, "default": { "$ref": "#/components/responses/NsError" } }
@@ -51,6 +52,7 @@
       "get": {
         "operationId": "NsV3Authorize", "tags": ["Nightscout"],
         "summary": "Exchanges a device's Nightscout token for a JWT",
+        "description": "Only the token in the path gets a JWT, as in Nightscout. A JWT in the Authorization header gets none: if the token is not valid, the answer is 401.",
         "security": [],
         "parameters": [{ "name": "token", "in": "path", "required": true, "schema": { "type": "string" } }],
         "responses": { "200": { "description": "A JWT", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NsAuthorization" } } } }, "default": { "$ref": "#/components/responses/NsError" } }

@@ -41,6 +41,28 @@ WAIT dataUpdate
 ASSERT_EQUALS "ok" "@status.status"
 ASSERT_EQUALS true "@status.apiEnabled"
 ASSERT_EXISTS "@status.settings"
+ASSERT_EXISTS "@status.authorized.token"
+
+# Only a token gets a JWT: a socket that authorizes with a JWT has a status with no authorized, so a JWT cannot make a
+# new one that lasts longer. Its 6 fields are those of status_data but authorized.
+NAME read_jwt
+GET http://{{ site }}/api/v2/authorization/request/{{ read_token }}
+ASSERT_STATUS 200
+SET read_jwt {{ .read_jwt.token }}
+
+NAME connect_jwt_status
+CONNECT http://{{ site }}/socket.io/?EIO=4
+
+NAME authorize_jwt_status
+EMIT authorize
+B {"client":"follower","token":"{{ read_jwt }}","status":true}
+ACK
+ASSERT_EQUALS true "@read"
+
+NAME jwt_status_data
+WAIT dataUpdate
+ASSERT_EQUALS "ok" "@status.status"
+ASSERT_LENGTH 6 "@status"
 
 # A wrong secret is still answered and connected, but joins no data
 NAME connect_wrong

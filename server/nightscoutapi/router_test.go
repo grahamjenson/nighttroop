@@ -2,6 +2,7 @@ package nightscoutapi
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -61,7 +62,7 @@ func TestAuthenticatedRequestsDoNotSpendTheUnauthenticatedLimit(t *testing.T) {
 	router := NewNightscoutRouter(controlDB, cfg)
 
 	get := func(token string) int {
-		req := httptest.NewRequest(http.MethodGet, "/api/v2/authorization/request/token", nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/verifyauth", nil)
 		req.Header.Set("Authorization", "Bearer "+token)
 		ctx := httputils.CreateSiteContext(context.Background(), cfg, controlDB, nil, nil, subdomain, "10.0.0.1", httputils.HTTPActionRead, httputils.AcceptTypeJSON, httputils.ContentTypeJSON)
 		rec := httptest.NewRecorder()
@@ -79,4 +80,50 @@ func TestAuthenticatedRequestsDoNotSpendTheUnauthenticatedLimit(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, get("not-a-jwt"))
 	require.Equal(t, http.StatusUnauthorized, get("not-a-jwt"))
 	require.Equal(t, http.StatusTooManyRequests, get("not-a-jwt"))
+}
+
+// Only a Nightscout token gets a JWT, as in Nightscout: a JWT, as a sign in cookie's, gets no new one from the
+// authorization request or v1 status, so it cannot be made to last past its hour. With a token in the path that works,
+// the request gets that token's JWT, as AAPS asks for it.
+func TestAJWTGetsNoNewJWT(t *testing.T) {
+	cfg := testConfig
+	controlDB, err := db.NewControlDB(t.Context(), cfg)
+	require.NoError(t, err)
+	site, err := controlDB.CreateSite(t.Context())
+	require.NoError(t, err)
+	subdomain := site.SiteDB.Subdomain
+	// A user who signs in to the website, whose sign in cookie is the JWT, of its own so no other test spent its limit
+	_, err = controlDB.CreateSiteIdentity(t.Context(), controlDB.Queries, subdomain, "carer", consts.IdentityRoleUser, nil)
+	require.NoError(t, err)
+	identity, err := controlDB.Queries.GetSiteIdentity(t.Context(), controldb.GetSiteIdentityParams{SiteID: subdomain, Name: "carer"})
+	require.NoError(t, err)
+	jwt, _, err := cfg.Security.GenerateUserJWTToken(subdomain, identity.Name, string(identity.Role), identity.CredentialsChangedAt)
+	require.NoError(t, err)
+	router := NewNightscoutRouter(controlDB, cfg)
+
+	get := func(path, jwt string) (int, map[string]any) {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		if jwt != "" {
+			req.Header.Set("Authorization", "Bearer "+jwt)
+		}
+		ctx := httputils.CreateSiteContext(context.Background(), cfg, controlDB, site.SiteDB, nil, subdomain, "10.0.0.1", httputils.HTTPActionRead, httputils.AcceptTypeJSON, httputils.ContentTypeJSON)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req.WithContext(ctx))
+		body := map[string]any{}
+		_ = json.Unmarshal(rec.Body.Bytes(), &body)
+		return rec.Code, body
+	}
+
+	status, _ := get("/api/v2/authorization/request/not-a-token", jwt)
+	require.Equal(t, http.StatusUnauthorized, status)
+	status, body := get("/api/v1/status.json", jwt)
+	require.Equal(t, http.StatusOK, status)
+	require.NotContains(t, body, "authorized")
+
+	status, body = get("/api/v2/authorization/request/"+site.PwdNSToken, jwt)
+	require.Equal(t, http.StatusOK, status)
+	require.Equal(t, consts.FIRST_PWD_NAME, body["sub"])
+	status, body = get("/api/v1/status.json?token="+site.PwdNSToken, "")
+	require.Equal(t, http.StatusOK, status)
+	require.Contains(t, body, "authorized")
 }

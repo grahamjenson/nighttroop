@@ -27,6 +27,8 @@ type SiteContext struct {
 	SiteModel *controldb.Site
 
 	IdentityModel *controldb.SiteIdentity
+	// byToken is whether IdentityModel signed in with its Nightscout token, not a JWT (SetTokenIdentityInSiteContext)
+	byToken bool
 
 	SiteID    string
 	IPAddress string
@@ -152,12 +154,26 @@ func (s *SiteContext) publishHeld() {
 // //
 func SetIdentityModelInSiteContext(ctx context.Context, identityModel *controldb.SiteIdentity) context.Context {
 	siteContext := GetSiteContext(ctx)
-	siteContext.IdentityModel = identityModel
+	siteContext.IdentityModel, siteContext.byToken = identityModel, false
 	siteContext.settings, siteContext.mgdlSettings = nil, nil
 	if identityModel != nil {
 		aslog.AddAttrs(ctx, slog.Int64("identity_id", identityModel.ID), slog.String("identity_name", identityModel.Name), slog.String("role", string(identityModel.Role)))
 	}
 	return context.WithValue(ctx, siteContextKey, siteContext)
+}
+
+// SetTokenIdentityInSiteContext is SetIdentityModelInSiteContext for an identity that signed in with its Nightscout
+// token (or its SHA1), not a JWT
+func SetTokenIdentityInSiteContext(ctx context.Context, identityModel *controldb.SiteIdentity) context.Context {
+	ctx = SetIdentityModelInSiteContext(ctx, identityModel)
+	GetSiteContext(ctx).byToken = true
+	return ctx
+}
+
+// IdentityByToken is whether the identity signed in with its Nightscout token, not a JWT. Only a token gets a new JWT,
+// as in Nightscout, so a JWT, as a sign in cookie's, ends at its time and cannot make one that lasts longer.
+func (sc *SiteContext) IdentityByToken() bool {
+	return sc.IdentityModel != nil && sc.byToken
 }
 
 // /////
