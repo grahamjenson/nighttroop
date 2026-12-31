@@ -49,6 +49,9 @@ func TestControlWritesReachItsReplica(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// syncEvery is how often the replicas of the tests that wait for Litestream's own sync read and send their DB
+const syncEvery = 20 * time.Millisecond
+
 // Replicating logs none of Litestream's routine logs, such as each second's sync, which the server's logs would be full of
 func TestReplicatingLogsNoRoutineLogs(t *testing.T) {
 	cfg, s3 := testutils.ReplicatedConfig(t)
@@ -60,12 +63,13 @@ func TestReplicatingLogsNoRoutineLogs(t *testing.T) {
 	before := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	t.Cleanup(func() { slog.SetDefault(before) })
+	replica.SyncEvery(t, syncEvery)
 	r := replica.New(cfg, s3)
 	require.NoError(t, r.Start(t.Context(), control.Path))
 	_, err = control.Queries.CreateSite(t.Context(), controldb.CreateSiteParams{ID: "quietsit", BackupKeyHash: "hash"})
 	require.NoError(t, err)
-	// Litestream's own sync, each second, sends it
-	require.Eventually(t, func() bool { return len(testutils.ControlReplicaFiles(t, cfg, s3)) > 0 }, 10*time.Second, 100*time.Millisecond)
+	// Litestream's own sync sends it
+	require.Eventually(t, func() bool { return len(testutils.ControlReplicaFiles(t, cfg, s3)) > 0 }, 10*time.Second, syncEvery/2)
 	require.NoError(t, r.Close(context.Background()))
 	require.NotContains(t, logs.String(), "system=store")
 }
@@ -118,19 +122,22 @@ func TestAbandonSendsNothingMore(t *testing.T) {
 	control, err := controldb.NewDB(t.Context(), cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { control.Close() })
+	replica.SyncEvery(t, syncEvery)
 	r := replica.New(cfg, s3)
 	require.NoError(t, r.Start(t.Context(), control.Path))
 	_, err = control.Queries.CreateSite(t.Context(), controldb.CreateSiteParams{ID: "replicat", BackupKeyHash: "hash"})
 	require.NoError(t, err)
-	require.Eventually(t, func() bool { return len(testutils.ControlReplicaFiles(t, cfg, s3)) > 0 }, 10*time.Second, 100*time.Millisecond)
+	require.Eventually(t, func() bool { return len(testutils.ControlReplicaFiles(t, cfg, s3)) > 0 }, 10*time.Second, syncEvery/2)
 
 	_, err = control.Queries.CreateSite(t.Context(), controldb.CreateSiteParams{ID: "notsent1", BackupKeyHash: "hash"})
 	require.NoError(t, err)
 	r.Abandon()
+	// An upload that had reached S3 as the replica was abandoned is kept by S3, though the replica no longer waits for it
+	time.Sleep(syncEvery)
 	sent := testutils.ControlReplicaFiles(t, cfg, s3)
 	_, err = control.Queries.CreateSite(t.Context(), controldb.CreateSiteParams{ID: "notsent2", BackupKeyHash: "hash"})
 	require.NoError(t, err)
-	time.Sleep(2 * time.Second) // two of Litestream's syncs
+	time.Sleep(5 * syncEvery) // five of Litestream's syncs
 	require.NoError(t, r.Close(context.Background()))
 	require.Equal(t, sent, testutils.ControlReplicaFiles(t, cfg, s3))
 
