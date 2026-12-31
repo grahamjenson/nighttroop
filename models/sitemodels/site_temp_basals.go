@@ -1,11 +1,13 @@
 package sitemodels
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"time"
 
 	"nighttroop.t1d.nz/data/sql/sitedb"
+	"nighttroop.t1d.nz/models/nightscoutmodels"
 	"nighttroop.t1d.nz/utils/consts"
 )
 
@@ -40,6 +42,9 @@ type SiteTempBasal struct {
 
 	// ScheduledBasal is the profile's basal in U/hr at its start, read only: nil when no profile has a basal then
 	ScheduledBasal *float64 `json:"scheduled_basal"`
+	// ResumedAt is when the pump resumed, of a suspended pump of 0 minutes: the first Resume Pump event after its start,
+	// see EndSuspends. It is nil when no Resume Pump is read.
+	ResumedAt *int64 `json:"-"`
 }
 
 // Suspend is whether it is a suspended pump, of the type PUMP_SUSPEND
@@ -48,10 +53,44 @@ func (b *SiteTempBasal) Suspend() bool {
 }
 
 // Running is whether it is in force at ms, from its start for its duration. A suspended pump of 0 minutes has not
-// resumed yet, so it runs until a newer temp basal replaces it. Any other temp basal of 0 minutes, such as a cancel,
-// ends at once.
+// resumed yet, so it runs until its ResumedAt, or until a newer temp basal replaces it. Any other temp basal of 0
+// minutes, such as a cancel, ends at once.
 func (b *SiteTempBasal) Running(ms int64) bool {
-	return ms < b.OccurredAt+b.DurationMinutes*60_000 || (b.DurationMinutes == 0 && b.Suspend())
+	return ms < b.OccurredAt+b.DurationMinutes*60_000 ||
+		(b.DurationMinutes == 0 && b.Suspend() && (b.ResumedAt == nil || ms < *b.ResumedAt))
+}
+
+// resumeRows is the most Resume Pump events read at once to end the suspended pumps of 0 minutes
+const resumeRows = 1000
+
+// EndSuspends sets the ResumedAt of each suspended pump of 0 minutes to the first Resume Pump event after its start,
+// until until. Loop and Trio send a Resume Pump event, and a Loop can resume a pump with no new suspend of its duration.
+// Of more Resume Pump events than are read at once, the oldest are not read.
+func EndSuspends(ctx context.Context, q *sitedb.Queries, until int64, basals []*SiteTempBasal) error {
+	var suspends []*SiteTempBasal
+	for _, b := range basals {
+		if b.DurationMinutes == 0 && b.Suspend() {
+			suspends = append(suspends, b)
+		}
+	}
+	if len(suspends) == 0 {
+		return nil
+	}
+	since := slices.MinFunc(suspends, func(a, b *SiteTempBasal) int { return cmp.Compare(a.OccurredAt, b.OccurredAt) }).OccurredAt
+	resumes, err := q.SearchEventGroups(ctx, sitedb.SearchEventGroupsParams{TypeEq: new(nightscoutmodels.ResumePump.String()),
+		DateGT: &since, DateLTE: &until, Limit: resumeRows})
+	if err != nil {
+		return err
+	}
+	for _, b := range suspends {
+		// The resumes are newest first, so the last after the suspend's start is the first
+		for _, resume := range resumes {
+			if resume.EventGroup.OccurredAt > b.OccurredAt {
+				b.ResumedAt = new(resume.EventGroup.OccurredAt)
+			}
+		}
+	}
+	return nil
 }
 
 // RateAt is the U/hr it gives at a time the profile's basal is scheduled: its rate, or its multiplier times the

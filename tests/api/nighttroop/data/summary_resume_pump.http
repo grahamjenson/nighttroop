@@ -1,0 +1,36 @@
+INCLUDE steps/new_site_admin.steps
+
+// A suspended pump of 0 minutes ends at the first Resume Pump event after it, for a Loop that does not send the
+// suspend again with its duration. Each minute is since + its index in minutes, so index 0 is 6 hours ago and 360 now.
+
+// The default profile, uploaded two days ago: a basal of 0.5
+NAME summary_resume_default_profile
+POST http://{{ .ns_site }}/api/v1/profiles?token={{ token }}
+B {"defaultProfile": "Default", "startDate": "{{ time 2880 }}", "created_at": "{{ time 2880 }}", "units": "mg/dL", "store": {"Default": {"dia": 5, "units": "mg/dL", "timezone": "UTC", "sens": [{"time": "00:00", "timeAsSeconds": 0, "value": 50}], "carbratio": [{"time": "00:00", "timeAsSeconds": 0, "value": 10}], "basal": [{"time": "00:00", "timeAsSeconds": 0, "value": 0.5}], "target_low": [{"time": "00:00", "timeAsSeconds": 0, "value": 100}], "target_high": [{"time": "00:00", "timeAsSeconds": 0, "value": 120}]}}}
+ASSERT_STATUS 200
+
+// Loop suspends the pump 30 minutes ago (index 330), and it resumes 20 minutes ago (index 340). Loop suspends it again
+// 10 minutes ago (index 350), with no resume.
+NAME summary_resume_loop_treatments
+POST http://{{ .ns_site }}/api/v1/treatments
+H api-secret: {{ sha1 token }}
+B [{"eventType": "Temp Basal", "reason": "suspend", "rate": 0, "absolute": 0, "temp": "absolute", "duration": 0, "created_at": "{{ time 30 }}", "timestamp": "{{ time 30 }}", "enteredBy": "loop://iPhone", "syncIdentifier": "resume-pump-suspend-1"},
+   {"eventType": "Resume Pump", "created_at": "{{ time 20 }}", "timestamp": "{{ time 20 }}", "enteredBy": "loop://iPhone", "syncIdentifier": "resume-pump-resume-1"},
+   {"eventType": "Temp Basal", "reason": "suspend", "rate": 0, "absolute": 0, "temp": "absolute", "duration": 0, "created_at": "{{ time 10 }}", "timestamp": "{{ time 10 }}", "enteredBy": "loop://iPhone", "syncIdentifier": "resume-pump-suspend-2"}]
+ASSERT_STATUS 200
+ASSERT_EQUALS "PUMP_SUSPEND" "@0.type"
+ASSERT_EQUALS "PUMP_SUSPEND" "@2.type"
+
+NAME summary_resume_summary
+GET http://{{ site }}/summary?hours=6
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+ASSERT_LENGTH 361 "@result.items.0.minutes"
+ASSERT_EQUALS 0.5 "@result.items.0.minutes.325.basal"
+// The first suspend is a basal of 0 until the Resume Pump event, then the default's basal
+ASSERT_EQUALS 0 "@result.items.0.minutes.335.basal"
+ASSERT_EQUALS 0.5 "@result.items.0.minutes.345.basal"
+// The second suspend has no resume after it, so it is a basal of 0 to now
+ASSERT_EQUALS 0 "@result.items.0.minutes.355.basal"
+ASSERT_EQUALS 0 "@result.items.0.minutes.360.basal"

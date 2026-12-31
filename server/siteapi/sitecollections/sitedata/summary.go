@@ -292,7 +292,7 @@ func addMinutes(ctx context.Context, q *sitedb.Queries, summary *sitemodels.Summ
 // profiles, profile switches, temp targets and temp basals in force through it. The temp targets and basals from since
 // are given. Of those that started before it only the newest of each is looked up, as it replaced the ones before it,
 // so a loop's week of temp basals is not read for one of them; without a site context only the basal is wanted, so an
-// earlier temp target is not. Each temp basal given gets its ScheduledBasal.
+// earlier temp target is not. Each temp basal given gets its ScheduledBasal, and a suspend of 0 minutes its ResumedAt.
 func summaryMinutes(ctx context.Context, q *sitedb.Queries, since, until int64, units *consts.Units, location *time.Location, siteContext *httputils.SiteContext, targets []*sitemodels.SiteTempTarget, basals []*sitemodels.SiteTempBasal) ([]sitemodels.SummaryMinute, *apiutils.HTTPError) {
 	excludeDeleted := false
 	defaults, switches, err := q.SummaryProfiles(ctx, sitedb.SummaryProfilesParams{Since: since, Until: until, Limit: maxRows})
@@ -319,7 +319,12 @@ func summaryMinutes(ctx context.Context, q *sitedb.Queries, since, until int64, 
 	for _, b := range basals {
 		b.ScheduledBasal = profiles.BasalAt(b.OccurredAt)
 	}
-	return profiles.Minutes(since, until, units, append(earlier, targets...), append(earlierBasal, basals...)), nil
+	allBasals := append(earlierBasal, basals...)
+	if err := sitemodels.EndSuspends(ctx, q, until, allBasals); err != nil {
+		slog.ErrorContext(ctx, "Error searching summary Resume Pump events", "error", err)
+		return nil, apiutils.ErrInternalServerError
+	}
+	return profiles.Minutes(since, until, units, append(earlier, targets...), allBasals), nil
 }
 
 // addDays is today so far, yesterday, last week and last month, as days from midnight in the site's timezone: today

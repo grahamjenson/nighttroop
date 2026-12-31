@@ -167,11 +167,6 @@
        let the control site's Push Credentials (`POST /push-credentials`) add one with no `site_id`, which it refuses
        until then
 
-1. Nightscout API:
-    1. P4: A suspended pump (`PUMP_SUSPEND`) of 0 minutes is a basal of 0 in the summaries until the next temp basal;
-       also end it at a `Resume Pump` event, kept as an event group, for a Loop that does not send the suspend again
-       with its duration
-
 1. Backups:
     1. P2: Keep a dated daily copy of each written site (`<host>/sites/<site>/daily/<date>`), so the hourly versions
        of its backup can be kept a day or two
