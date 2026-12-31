@@ -225,6 +225,9 @@ func TestSocketFailedAuthorizesSpendTheIPsBudgetNotTheSites(t *testing.T) {
 // API secret, or none, is answered that it can do nothing. Either way, once a socket has been refused, a token at
 // once and otherwise maxAuthorizeAttempts times, its session is closed, rather than held until authorizeWithin.
 func TestSocketAuthorizeWithABadTokenDisconnects(t *testing.T) {
+	closeAfter := refusedCloseAfter
+	refusedCloseAfter = 20 * time.Millisecond
+	t.Cleanup(func() { refusedCloseAfter = closeAfter })
 	ts := ipSocketServer(t, nil, fmt.Sprint("site", runs.Add(1)), noIdentity)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -237,14 +240,12 @@ func TestSocketAuthorizeWithABadTokenDisconnects(t *testing.T) {
 			attempts = 1
 		}
 		for range attempts {
-			short, cancelShort := context.WithTimeout(ctx, 500*time.Millisecond)
-			reply, err := client.EmitWithAck(short, socketio.DefaultNamespace, "authorize", message)
-			cancelShort()
+			reply, err := client.EmitWithAck(ctx, socketio.DefaultNamespace, "authorize", message)
 			if message["token"] == nil {
 				require.NoError(t, err)
 				require.JSONEq(t, `{"read":false,"write":false,"write_treatment":false}`, string(reply[0]))
 			} else {
-				require.ErrorIs(t, err, context.DeadlineExceeded)
+				require.ErrorIs(t, err, engineio.ErrClosed, "the session is closed with the authorize unanswered")
 				require.False(t, client.Connected(socketio.DefaultNamespace))
 			}
 		}
