@@ -35,14 +35,19 @@
        uploads that way
     1. P3: Measure what xDrip+, AAPS, Loop and Trio do with a 503 and its `Retry-After` on a phone: none is known to
        read the header, so each sends again at its next upload, which can be 5 minutes later
-    1. P4: A Nightscout search of a day of entries (288) spends nearly half its time reading the rows, as
-       `SearchGlucoseReadings` and `AllGlucoseReadings` read all 25 columns of each: read only the columns the API
-       writes, and measure with `BenchmarkSearchDayOfEntries` in `nscollections`
+    1. P5: A Nightscout search of a day of entries (288) spends nearly half its time reading the rows, as
+       `SearchGlucoseReadings` and `AllGlucoseReadings` read all 26 columns of each. Queries of only the 19 columns an
+       entry is written from, copied to `GlucoseReading`, read the rows about a fifth faster, but the search was only
+       about 2% faster, which is noise, and took 11% more bytes for the row structs sqlc makes
+       (`BenchmarkSearchDayOfEntries` in `nscollections`)
     1. P5: `AppendJSON` in `nscollections` sorts the fields of every model but `Entry`, which declares them in the order
        of their JSON names (`sortFields`): if a search of treatments or device statuses is slow, declare theirs so too
-    1. P5: `AppendJSON` in `nscollections` makes 3 allocations for each entry: its model's JSON, the copy of that JSON
-       that it cuts the names from, and its server fields' buffer; and `json.Marshal` of the model is about a third of
-       its time (`BenchmarkWriteRecordsV1Entries`)
+    1. P5: `AppendJSON` in `nscollections` makes 2 allocations for each entry: the copy of its model's JSON that it
+       cuts the names from, and its server fields' buffer; and marshalling the model is about a third of its time
+       (`BenchmarkWriteRecordsV1Entries`)
+    1. P5: `DBModelToEntry` makes about 1.5 allocations more than it needs for each entry in a search: `GetUnitsAndValue`
+       makes both the units and the glucose value for `UnitsToValue` and `SGVGlucoseReadingTypeToValue`, which each
+       keep only one (`BenchmarkSearchDayOfEntries`)
     1. P4: A small Nightscout request (`/api/v1/entries.json?count=1`) spends about a fifth of its CPU reading its
        site's row from the control DB (`ControlDB.GetSite` in `serveSite`), and as much again on its request log:
        decide whether a site's row can be kept in memory for a few seconds

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"math"
 	"slices"
 	"strconv"
@@ -68,10 +69,24 @@ func (s *stored[NS]) JSON(v3 bool, only []string) json.RawMessage {
 	return s.AppendJSON(nil, v3, only)
 }
 
-// reader is a decoder of a document's model's JSON, and the buffer it reads
+// reader is a decoder of a document's model's JSON, and the buffer it reads, with the encoder that writes that JSON
+// and the buffer it writes to
 type reader struct {
 	decoder jsontext.Decoder
 	input   bytes.Buffer
+	encoder jsontext.Encoder
+	output  bytes.Buffer
+}
+
+// marshal is the model's JSON as json.Marshal writes it, or nil when it cannot be, written to the reader's buffer so
+// that it is not allocated for each document: it is read only until the reader is put back
+func (r *reader) marshal(model any) []byte {
+	r.output.Reset()
+	r.encoder.Reset(&r.output, json.DefaultOptionsV1())
+	if jsonv2.MarshalEncode(&r.encoder, model) != nil {
+		return nil
+	}
+	return bytes.TrimSuffix(r.output.Bytes(), []byte{'\n'})
 }
 
 // readers read the documents' models' JSON, one kept for the next document, as a search writes many
@@ -90,7 +105,9 @@ func (s *stored[NS]) AppendJSON(dst []byte, v3 bool, only []string) []byte {
 	if value, ok := model.(interface{ JSONValue() any }); ok {
 		model = value.JSONValue()
 	}
-	raw, _ := json.Marshal(model)
+	read := readers.Get().(*reader)
+	defer readers.Put(read)
+	raw := read.marshal(model)
 	// The fields are kept on the stack, to be written once they are sorted
 	var room [32]field
 	var serverRoom [16]field
@@ -104,7 +121,6 @@ func (s *stored[NS]) AppendJSON(dst []byte, v3 bool, only []string) []byte {
 	// The names are cut from one copy of the model's JSON, so that each is not copied. The decoder reads the JSON
 	// from the buffer kept with the decoder, so that neither is allocated.
 	text := string(raw)
-	read := readers.Get().(*reader)
 	read.input = *bytes.NewBuffer(raw)
 	decoder := &read.decoder
 	decoder.Reset(&read.input, jsontext.AllowDuplicateNames(true))
@@ -139,8 +155,6 @@ func (s *stored[NS]) AppendJSON(dst []byte, v3 bool, only []string) []byte {
 			}
 		}
 	}
-	read.input = bytes.Buffer{}
-	readers.Put(read)
 	fromModel := len(fields)
 	for _, f := range server {
 		add(f.name, f.value)

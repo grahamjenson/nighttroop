@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	"maps"
+	"math"
 	"net/http/httptest"
 	"reflect"
 	"slices"
@@ -89,16 +90,51 @@ func BenchmarkAppendJSONTreatment(b *testing.B) {
 	}
 }
 
-// A search's response takes few allocations for each of its documents to write: 3, where the 25 of API v1 and 31 of
+// A search's response takes few allocations for each of its documents to write: 2, where the 25 of API v1 and 31 of
 // API v3 took a third of the time it was written in (BenchmarkWriteRecordsV1Entries). A document is not copied to be
-// written, and its units label is not quoted again.
+// written, its units label is not quoted again, and its model's JSON is written to a buffer used again.
 func TestWriteRecordsAllocatesLittle(t *testing.T) {
 	documents := dayOfEntries()
 	for name, write := range map[string]func(){
 		"v1": func() { nsutils.WriteRecordsV1(httptest.NewRecorder(), documents, nil) },
 		"v3": func() { nsutils.WriteRecordsV3(httptest.NewRecorder(), documents, nil) },
 	} {
-		require.Less(t, testing.AllocsPerRun(20, write)/float64(len(documents)), 4.0, name)
+		require.Less(t, testing.AllocsPerRun(20, write)/float64(len(documents)), 3.0, name)
+	}
+}
+
+// A model's JSON, as a reader writes it to its buffer, is the bytes json.Marshal writes, and nil when json.Marshal
+// cannot write it: the same reader writes each model, so a model written after another has none of the other's JSON
+func TestReaderMarshalIsJSONMarshal(t *testing.T) {
+	models := []any{nil, math.Inf(1), map[string]any{"a": func() {}}, "<\u2028>"}
+	for _, document := range testDocuments(t) {
+		var model any
+		switch s := document.(type) {
+		case *stored[nightscoutmodels.Entry]:
+			model = &s.model
+		case *stored[nightscoutmodels.Treatment]:
+			model = &s.model
+		case *stored[nightscoutmodels.DeviceStatus]:
+			model = &s.model
+		case *stored[setting]:
+			model = &s.model
+		case *stored[json.RawMessage]:
+			model = &s.model
+		}
+		if forV3, ok := model.(interface{ V3() any }); ok {
+			models = append(models, forV3.V3())
+		}
+		if value, ok := model.(interface{ JSONValue() any }); ok {
+			models = append(models, value.JSONValue())
+		}
+		models = append(models, model)
+	}
+	read := new(reader)
+	for _, model := range append(models, models...) {
+		want, err := json.Marshal(model)
+		got := read.marshal(model)
+		require.Equal(t, string(want), string(got), "%#v", model)
+		require.Equal(t, err != nil, got == nil, "%#v", model)
 	}
 }
 
