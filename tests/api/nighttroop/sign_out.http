@@ -1,0 +1,73 @@
+INCLUDE steps/control_login.steps
+INCLUDE steps/new_site_admin.steps
+
+// A sign out ends the sign in on the server: its cookie's JWT is refused after, so a copy of it does not work for the
+// rest of its hour. Another sign in of the same identity still works.
+NAME signed_in
+GET http://{{ site }}/settings/account
+H Cookie: user_token={{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+
+NAME other_login
+POST http://{{ site }}/login
+H Accept: application/json
+B {"name": "admin", "password": "{{ .create_new_site.api_key }}", "totp": "123123"}
+ASSERT_STATUS 200
+SET other_jwt {{ .other_login.token }}
+
+NAME sign_out
+POST http://{{ site }}/logout
+H Cookie: user_token={{ jwt }}
+ASSERT_STATUS 200
+
+NAME signed_out_cookie_refused
+GET http://{{ site }}/settings/account
+H Cookie: user_token={{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 401
+
+NAME signed_out_bearer_refused
+GET http://{{ site }}/settings/account
+H Authorization: Bearer {{ jwt }}
+H Accept: application/json
+ASSERT_STATUS 401
+
+NAME other_sign_in_still_works
+GET http://{{ site }}/settings/account
+H Authorization: Bearer {{ .other_jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+
+// A control admin's sign out ends its sign in too
+NAME add_admin
+POST http://control.localhost/admins
+H Authorization: Bearer {{ .control_jwt }}
+H Accept: application/json
+H Content-Type: application/json
+B {"name": "api_sign_out", "role": "read"}
+ASSERT_STATUS 201
+
+NAME control_login_read
+POST http://control.localhost/login
+H Accept: application/json
+B {"name": "api_sign_out", "password": "{{ .add_admin.result.password }}", "totp": "123123"}
+ASSERT_STATUS 200
+SET read_jwt {{ .control_login_read.token }}
+
+NAME control_signed_in
+GET http://control.localhost/account
+H Cookie: control_token={{ .read_jwt }}
+H Accept: application/json
+ASSERT_STATUS 200
+
+NAME control_sign_out
+POST http://control.localhost/logout
+H Cookie: control_token={{ .read_jwt }}
+ASSERT_STATUS 303
+
+NAME control_signed_out_refused
+GET http://control.localhost/account
+H Cookie: control_token={{ .read_jwt }}
+H Accept: application/json
+ASSERT_STATUS 401

@@ -2,6 +2,7 @@ package security
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -26,6 +27,9 @@ type verifiedUserJWT struct {
 // IssuedAtMsClaim is when a control, user or pre-auth JWT was issued, in milliseconds, as iat only has seconds and a JWT
 // issued before its identity's credentials changed is refused
 const IssuedAtMsClaim = "iat_ms"
+
+// errSignedOut is a JWT its owner signed out, see SignOut
+var errSignedOut = errors.New("the JWT was signed out")
 
 // AUDIENCE STRINGS
 var ControlAudience = "control"
@@ -127,6 +131,9 @@ func (config *SecurityConfig) VerifyControlJWTToken(tokenStr string) (string, st
 	if err != nil {
 		return "", "", 0, err
 	}
+	if config.isSignedOut("", sha256.Sum256([]byte(tokenStr))) {
+		return "", "", 0, errSignedOut
+	}
 
 	subject, err := verifiedJWT.Subject()
 	if err != nil {
@@ -171,6 +178,9 @@ func (config *SecurityConfig) GenerateUserJWTToken(subdomain string, identityNam
 func (config *SecurityConfig) VerifyUserJWTToken(tokenStr string) (string, string, string, int64, error) {
 	k, key := config.keys.Load(), sha256.Sum256([]byte(tokenStr))
 	if kept, ok := k.verifiedUserJWTs.Get(key); ok && time.Now().Before(kept.expiresAt) {
+		if config.isSignedOut(kept.subdomain, key) {
+			return "", "", "", 0, errSignedOut
+		}
 		return kept.subdomain, kept.identityName, kept.role, kept.issuedAtMs, nil
 	}
 
@@ -193,6 +203,9 @@ func (config *SecurityConfig) VerifyUserJWTToken(tokenStr string) (string, strin
 	subdomain, err := verifiedJWT.Issuer()
 	if err != nil {
 		return "", "", "", 0, err
+	}
+	if config.isSignedOut(subdomain, key) {
+		return "", "", "", 0, errSignedOut
 	}
 
 	issuedAtMs, err := verifiedJWT.NumberClaim(IssuedAtMsClaim)
