@@ -2,7 +2,6 @@ package config
 
 import (
 	"crypto/sha256"
-	"encoding/hex"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -19,34 +18,34 @@ type RateLimiters struct {
 	// rates are each rate limit's rate, from the env unless a control admin set it
 	rates *rateSettings
 
-	userLoginRateLimiters *lru.Cache[string, *rate.Limiter]
-	ipLoginRateLimiters   *lru.Cache[string, *rate.Limiter]
+	userLoginRateLimiters *limiterCache
+	ipLoginRateLimiters   *limiterCache
 
-	siteUnauthRateLimiters *lru.Cache[string, *rate.Limiter]
+	siteUnauthRateLimiters *limiterCache
 
-	identityGETRateLimiters *lru.Cache[string, *rate.Limiter]
-	siteGETRateLimiters     *lru.Cache[string, *rate.Limiter]
+	identityGETRateLimiters *limiterCache
+	siteGETRateLimiters     *limiterCache
 
-	identityPOSTRateLimiters *lru.Cache[string, *rate.Limiter]
-	sitePOSTRateLimiters     *lru.Cache[string, *rate.Limiter]
+	identityPOSTRateLimiters *limiterCache
+	sitePOSTRateLimiters     *limiterCache
 	// siteFlaggedPOSTRateLimiters are the far lower write limits of sites flagged for abuse, spent as well as their own
-	siteFlaggedPOSTRateLimiters *lru.Cache[string, *rate.Limiter]
+	siteFlaggedPOSTRateLimiters *limiterCache
 
-	siteUpdateConnectorsRateLimiters *lru.Cache[string, *rate.Limiter]
-	siteIdentityCreateRateLimiters   *lru.Cache[string, *rate.Limiter]
-	siteDownloadRateLimiters         *lru.Cache[string, *rate.Limiter]
-	siteReportPrintRateLimiters      *lru.Cache[string, *rate.Limiter]
-	siteBackfillRateLimiters         *lru.Cache[string, *rate.Limiter]
-	sitePushRateLimiters             *lru.Cache[string, *rate.Limiter]
-	connectorSyncRateLimiters        *lru.Cache[string, *rate.Limiter]
+	siteUpdateConnectorsRateLimiters *limiterCache
+	siteIdentityCreateRateLimiters   *limiterCache
+	siteDownloadRateLimiters         *limiterCache
+	siteReportPrintRateLimiters      *limiterCache
+	siteBackfillRateLimiters         *limiterCache
+	sitePushRateLimiters             *limiterCache
+	connectorSyncRateLimiters        *limiterCache
 
 	SiteCreateLimiter   *rate.Limiter
-	siteCreateIpLimiter *lru.Cache[string, *rate.Limiter]
+	siteCreateIpLimiter *limiterCache
 	// SiteEmailLimiter is the emails of every site together, as anyone can make many sites, and each sends one an hour
 	SiteEmailLimiter *rate.Limiter
 
 	GlobalRateLimiter    *rate.Limiter // Limiter for all requestes everywhere
-	globalIPRateLimiters *lru.Cache[string, *rate.Limiter]
+	globalIPRateLimiters *limiterCache
 	// ControlRateLimiter is the control site's own limit at the global rate, for those not signed in to it, such as
 	// its login, so a site using up the global limit cannot stop a control admin signing in to fix it
 	ControlRateLimiter *rate.Limiter
@@ -103,8 +102,12 @@ func NewRateLimiters(config ServerConfig) *RateLimiters {
 // admin and some to spare
 const cachedIdentitiesPerSite = 20
 
-func lruMust(maxEntries int) *lru.Cache[string, *rate.Limiter] {
-	cache, err := lru.New[string, *rate.Limiter](maxEntries)
+// limiterCache keeps each key's limiter by the key's sha256, as keys come from user input (e.g. a login name): each
+// entry is a fixed size, and a lookup hashes the key with no allocation
+type limiterCache = lru.Cache[[sha256.Size]byte, *rate.Limiter]
+
+func lruMust(maxEntries int) *limiterCache {
+	cache, err := lru.New[[sha256.Size]byte, *rate.Limiter](maxEntries)
 	if err != nil {
 		panic(err)
 	}
@@ -112,7 +115,7 @@ func lruMust(maxEntries int) *lru.Cache[string, *rate.Limiter] {
 	return cache
 }
 
-func (r *RateLimiters) getOrCreateLimiter(limiters *lru.Cache[string, *rate.Limiter], key string, name string) *rate.Limiter {
+func (r *RateLimiters) getOrCreateLimiter(limiters *limiterCache, key string, name string) *rate.Limiter {
 	return r.getOrCreateScaledLimiter(limiters, key, name, 1)
 }
 
@@ -122,16 +125,14 @@ func (r *RateLimiters) getOrCreateLimiter(limiters *lru.Cache[string, *rate.Limi
 const SiteIdentitiesShare = 4
 
 // getOrCreateScaledLimiter is the key's limiter, limited by scale times the named rate
-func (r *RateLimiters) getOrCreateScaledLimiter(limiters *lru.Cache[string, *rate.Limiter], key string, name string, scale int) *rate.Limiter {
-	// Keys come from user input (e.g. a login name), so hash them to keep every entry a fixed size
+func (r *RateLimiters) getOrCreateScaledLimiter(limiters *limiterCache, key string, name string, scale int) *rate.Limiter {
 	sum := sha256.Sum256([]byte(key))
-	key = hex.EncodeToString(sum[:])
-	limiter, exists := limiters.Get(key)
+	limiter, exists := limiters.Get(sum)
 	if !exists {
 		// Many requests can first use a key at the same time: only the first adds its limiter, and the others use it, as
 		// each limiter made and replaced would let its request spend a full burst
 		made := r.rate(name).scaled(scale).limiter()
-		if limiter, exists, _ = limiters.PeekOrAdd(key, made); !exists {
+		if limiter, exists, _ = limiters.PeekOrAdd(sum, made); !exists {
 			limiter = made
 		}
 	}

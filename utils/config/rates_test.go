@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/sha256"
 	"strconv"
 	"strings"
 	"testing"
@@ -38,10 +39,8 @@ func TestSiteLoginAllowKeysAreFixedSize(t *testing.T) {
 	require.True(t, allowed)
 
 	keys := append(limiters.userLoginRateLimiters.Keys(), limiters.ipLoginRateLimiters.Keys()...)
-	require.Len(t, keys, 2)
-	for _, key := range keys {
-		require.Len(t, key, 64, "limiter keys are a sha256 hex digest, not the input")
-	}
+	require.Equal(t, [][sha256.Size]byte{sha256.Sum256([]byte("site:" + huge)), sha256.Sum256([]byte(huge))}, keys,
+		"limiter keys are the sha256 digest of the input, not the input")
 }
 
 // An IP using up its own login attempts at a name, as one locking its owner out would, does not stop another IP
@@ -239,5 +238,31 @@ func TestALimiterUsedFirstByManyAtOnceIsOne(t *testing.T) {
 		for range cap(got) - 1 {
 			require.Same(t, first, <-got, "site %d", site)
 		}
+	}
+}
+
+// Each request looks up several limiters, so finding a site's limiter that is kept allocates nothing: its key is the
+// digest of the site, not a string made from it
+func TestAKeptLimiterIsFoundWithNoAllocation(t *testing.T) {
+	limiters := NewRateLimiters(ServerConfig{MaxSites: 10, MaxIdentitiesPerSite: 10, SiteGETPerMinuteLimit: 60, SiteGETPerMinuteBurst: 60})
+	kept := limiters.SiteGETLimiter("somesite")
+	require.Zero(t, testing.AllocsPerRun(100, func() {
+		if limiters.SiteGETLimiter("somesite") != kept {
+			t.Fatal("the site's kept limiter was not found")
+		}
+	}))
+	require.NotSame(t, kept, limiters.SiteGETLimiter("othersite"))
+}
+
+// BenchmarkNightscoutGETLimiters is the limiters a Nightscout GET with a token is checked against: its IP's across the
+// server, its IP's on the site before it authenticates, and its site's and identity's reads
+// Run with go test -run XXX -bench NightscoutGETLimiters -benchmem ./utils/config
+func BenchmarkNightscoutGETLimiters(b *testing.B) {
+	limiters := NewRateLimiters(ServerConfig{MaxSites: 1000, MaxIdentitiesPerSite: 10})
+	for b.Loop() {
+		limiters.GetGlobalIPRateLimiter("203.0.113.7")
+		limiters.SiteUnauthLimiter("somesite", "203.0.113.7")
+		limiters.SiteGETLimiter("somesite")
+		limiters.IdentityGETLimiter(1234)
 	}
 }
