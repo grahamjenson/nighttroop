@@ -480,7 +480,7 @@ var treatments = nscollections.NewTreatmentCollection().(interface {
 var maxTempBasalMs = func() int64 { limit, _ := limits.Of("temp_basals.DurationMinutes"); return int64(*limit.Max) * 60_000 }()
 
 // GetBasal is the profile's basal now, and the newest Temp Basal treatment if it runs now, as the summary reads them: a
-// percent is of the basal now, and a suspended pump of 0 minutes runs until the next. It is nil when no profile has a
+// percent is of the basal now, and a suspended pump of 0 minutes runs until a Resume Pump event or the next. It is nil when no profile has a
 // basal now.
 func GetBasal(ctx context.Context, q *sitedb.Queries, now time.Time) any {
 	siteContext, at := httputils.GetSiteContext(ctx), now.UnixMilli()
@@ -493,7 +493,8 @@ func GetBasal(ctx context.Context, q *sitedb.Queries, now time.Time) any {
 		DateGTE: new(at - maxTempBasalMs), DateLTE: &at, Limit: 1})
 	if err == nil && len(newest) > 0 {
 		bundle := sitedb.GetEventGroupToEventGroupsBundle(sitedb.GetEventGroupRow(*newest[0]))
-		if tempBasal := sitemodels.TempBasalFromDB(bundle.TempBasal); tempBasal != nil && tempBasal.Running(at) {
+		tempBasal := sitemodels.TempBasalFromDB(bundle.TempBasal)
+		if tempBasal != nil && sitemodels.EndSuspends(ctx, q, at, []*sitemodels.SiteTempBasal{tempBasal}) == nil && tempBasal.Running(at) {
 			treatment, _ := treatments.Record(&bundle, siteContext)
 			current.Treatment, current.TempBasal = treatment.JSON(false, nil), *tempBasal.RateAt(basals[at])
 		}

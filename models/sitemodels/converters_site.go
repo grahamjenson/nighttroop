@@ -162,7 +162,8 @@ type SiteConverter interface {
 	// goverter:map Notes | StripTags
 	// goverter:map Reason | StripTags
 	// Its scheduled basal is read from the profiles, see FillScheduledBasals
-	// goverter:ignore ScheduledBasal
+	// Its resume is read from the Resume Pump events, see EndSuspends
+	// goverter:ignore ScheduledBasal ResumedAt
 	TempBasalFromDB(source *sitedb.TempBasal) *SiteTempBasal
 
 	// goverter:context siteContext

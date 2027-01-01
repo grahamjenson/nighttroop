@@ -2965,7 +2965,8 @@ registrations".
 - `basal` (watch faces): the basal in force now. If no profile has a basal now, `basal` is not in the properties.
   - `current.basal`: the profile's basal now, with the profile switch's percent and timeshift.
   - `current.treatment`: the newest Temp Basal treatment, as v1 `treatments` gives it, if it runs now.
-  - A suspended pump of 0 minutes runs until the next temp basal. A cancel (0 minutes) ends the temp basal.
+  - A suspended pump of 0 minutes runs until the first `Resume Pump` after it, or the next temp basal. A cancel (0
+    minutes) ends the temp basal.
   - `current.tempbasal` and `current.totalbasal`: the U/hr of that temp basal, else the profile's basal.
   - A temp basal sent as a percent is that percent of the profile's basal now.
   - `display`: `totalbasal` to 3 decimals and `U`, with `T: ` first if a temp basal runs (e.g. `T: 1.200U`).
@@ -3433,7 +3434,8 @@ v1 and v3 return these as sent. For the fields marked \*, an update without them
 - A suspended pump: a temp basal of `type` `PUMP_SUSPEND`, as AAPS sends it.
   - From any client, a temp basal sent with `rate` 0 and `reason` `suspend`, and no `type`, is kept with `type`
     `PUMP_SUSPEND`. Loop sends a suspend so with `duration` 0, then again with its `duration` when the pump resumes.
-  - Summary: if its duration is 0, the pump has not resumed. The basal is 0 until the next temp basal, or until now.
+  - Summary: if its duration is 0, the basal is 0 until the first `Resume Pump` after it, the next temp basal, or now.
+    Loop and Trio send `Resume Pump` when the pump resumes.
 - Any other temp basal of duration 0 is a cancel. It ends the running temp basal (careportal: no `rate`; Trio: `rate`
   0).
 

@@ -179,6 +179,14 @@ func TestSummaryMinutes(t *testing.T) {
 			want:     []want{{199, new(100.0), new(160.0), new(0.8)}, {200, new(100.0), new(160.0), new(0.0)}, {240, new(100.0), new(160.0), new(0.0)}},
 		},
 		{
+			// Loop and Trio send a Resume Pump event, see EndSuspends
+			name:     "a suspend of no duration that resumed is a basal of 0 until it resumed",
+			units:    &mgdl,
+			defaults: []*sitedb.ProfilePreset{defaultProfile},
+			basals:   []*SiteTempBasal{{OccurredAt: minute(10), Rate: new(0.0), Type: str(PumpSuspendType), ResumedAt: new(minute(25))}},
+			want:     []want{{10, new(100.0), new(160.0), new(0.0)}, {24, new(100.0), new(160.0), new(0.0)}, {25, new(100.0), new(160.0), new(0.5)}},
+		},
+		{
 			// Loop sends the suspend again with its duration once the pump resumes, as AAPS ends one
 			name:     "a suspend with a duration ends after it",
 			units:    &mgdl,

@@ -1,0 +1,34 @@
+INCLUDE steps/new_ns_site.steps
+
+// A suspended pump of 0 minutes runs until the first Resume Pump event after it, so the basal is the profile's again
+
+// The default profile, a basal of 0.8 U/hr all day
+NAME resume_basal_profile_v1
+POST http://{{ site }}/api/v1/profile?token={{ token }}
+B {"defaultProfile": "Base", "startDate": "{{ time 2880 }}", "created_at": "{{ time 2880 }}", "units": "mg/dL", "store": {"Base": {"dia": 5, "units": "mg/dL", "timezone": "UTC", "sens": [{"time": "00:00", "timeAsSeconds": 0, "value": 50}], "carbratio": [{"time": "00:00", "timeAsSeconds": 0, "value": 10}], "basal": [{"time": "00:00", "timeAsSeconds": 0, "value": 0.8}], "target_low": [{"time": "00:00", "timeAsSeconds": 0, "value": 100}], "target_high": [{"time": "00:00", "timeAsSeconds": 0, "value": 100}]}}}
+ASSERT_STATUS 200
+
+// Loop suspends the pump 10 minutes ago
+NAME resume_basal_suspend_v1
+POST http://{{ site }}/api/v1/treatments?token={{ token }}
+B [{"eventType": "Temp Basal", "reason": "suspend", "rate": 0, "absolute": 0, "temp": "absolute", "duration": 0, "created_at": "{{ time 10 }}", "timestamp": "{{ time 10 }}", "enteredBy": "loop://iPhone", "syncIdentifier": "properties-resume-suspend"}]
+ASSERT_STATUS 200
+
+NAME resume_basal_suspended_v2
+GET http://{{ site }}/api/v2/properties/basal?token={{ token }}
+ASSERT_STATUS 200
+ASSERT_EQUALS "T: 0.000U" "@basal.display"
+ASSERT_EQUALS "PUMP_SUSPEND" "@basal.current.treatment.type"
+
+// The pump resumes 5 minutes ago
+NAME resume_basal_resume_v1
+POST http://{{ site }}/api/v1/treatments?token={{ token }}
+B [{"eventType": "Resume Pump", "created_at": "{{ time 5 }}", "timestamp": "{{ time 5 }}", "enteredBy": "loop://iPhone", "syncIdentifier": "properties-resume-resume"}]
+ASSERT_STATUS 200
+
+NAME resume_basal_resumed_v2
+GET http://{{ site }}/api/v2/properties/basal?token={{ token }}
+ASSERT_STATUS 200
+ASSERT_EQUALS "0.800U" "@basal.display"
+ASSERT_EQUALS 0.8 "@basal.current.tempbasal"
+ASSERT_LENGTH 3 "@basal.current"
