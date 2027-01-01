@@ -24,6 +24,9 @@ import (
 // Name is the name of the control DB's replica, under the bucket's replica prefix
 const Name = "control"
 
+// syncInterval is how often Litestream reads the control DB and sends what it has to S3: its default, a second
+var syncInterval = litestream.DefaultMonitorInterval
+
 // Replica is the control DB's replica. Nil, as when S3 is off, replicates and restores nothing.
 type Replica struct {
 	cfg    *config.ServerConfig
@@ -193,6 +196,7 @@ func (r *Replica) Start(ctx context.Context, path string) error {
 		}
 	}
 	db.Replica = litestream.NewReplicaWithClient(db, client)
+	db.MonitorInterval, db.Replica.SyncInterval = syncInterval, syncInterval
 	if err := r.own(path); err != nil {
 		return err
 	}
