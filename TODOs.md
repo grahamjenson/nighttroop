@@ -77,7 +77,7 @@
     1. P2: Page when a background job stops or fails again and again: only Job Stats shows it
     1. P3: A larger `RETENTION_HOT_DAYS` leaves the days whose rows are deleted not read: keep the start of the hot
        days, as a larger number of hot days of one site does (`retention_cold_before`)
-    1. P3: Run `govulncheck` in CI, and propose dependency and base image updates
+    1. P3: Propose dependency and base image updates, as CI runs `govulncheck` but nothing proposes them
     1. P3: Measure a restore of many large sites from a real S3 store
     1. P3: A deleted site keeps its connectors, with their encrypted credentials, and its email in the control DB
 

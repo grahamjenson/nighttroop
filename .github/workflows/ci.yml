@@ -57,6 +57,27 @@ jobs:
           git add -N .
           git diff --exit-code || { echo "::error::go generate ./... changed files; run it and commit"; exit 1; }
 
+  # Fails when the code calls a function with a known vulnerability, in a module or in Go itself: update it as
+  # docs/maintenance.md says. Its own job, so the tests still run and a new report does not hide their result
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        with:
+          path: ~/go/pkg/mod/cache/download
+          key: gomod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: gomod-${{ runner.os }}-
+
+      - name: Check for known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
   # A migration added must be numbered after the last on the base branch, as DBs past that number would never run it.
   # Once the migrations are frozen, at the first production deploy, a migration on the base branch has run on DBs, so a
   # change to it would only reach new ones; see docs/migrations.md
