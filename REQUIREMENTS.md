@@ -4133,6 +4133,15 @@ device statuses harder:
 - Each router makes its middleware from a list of that file, in the order of the file.
 - The server does not start if the code of a router gives a step that its list does not have, or if the list has a
   step that the code does not give.
+#### Events
+
+- One file, `data/events/events.yml`, has each named event of the server, with whether it is kept in the events
+  table, and each listener, with the events it hears. [docs/events.md](docs/events.md) draws who hears what.
+- `go generate` makes the Go names of the events and the listeners from that file. Code can publish only an event of
+  the file, and can listen only as a listener of the file.
+- A listener hears only the events of its `on` list. A listener that the file does not have hears nothing.
+- A change of one of a site's rows is an event with the name of the model and the action, for example
+  `glucose_reading.created`. It is not kept.
 
 #### Abuse levels
 

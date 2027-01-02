@@ -226,7 +226,7 @@ func TestEventsArePublishedAndKept(t *testing.T) {
 	cfg, controlDB := testutils.NewControlDB(t)
 	ctx, site := t.Context(), "publishedsite"
 	var published []events.Event
-	unsubscribe := cfg.Events.Subscribe(site, func(event events.Event) { published = append(published, event) })
+	unsubscribe := cfg.Events.Listen(events.Tests, site, func(event events.Event) { published = append(published, event) })
 	defer unsubscribe()
 
 	controlDB.Logs.SiteDisabledEvent(ctx, site, "admin")

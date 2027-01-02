@@ -122,11 +122,11 @@ func TestEventsHandlerStreamsTheCollectionsChanges(t *testing.T) {
 			require.Equal(t, "text/event-stream", resp.Header.Get("Content-Type"))
 
 			// Only the site's own model changes are streamed, not its other events
-			bus.Publish("site-b", events.Event{SiteID: "site-b", Action: events.Created, Model: &eventRow{ID: "other site"}})
+			bus.Publish("site-b", events.ModelChange("site-b", events.Created, &eventRow{ID: "other site"}))
 			bus.Publish("site-a", events.Event{SiteID: "site-a", Name: events.SiteDisabled, Attributes: map[string]any{"by": "admin"}})
-			bus.Publish("site-a", events.Event{SiteID: "site-a", Action: events.Created, Model: &eventRow{ID: "1"}})
-			bus.Publish("site-a", events.Event{SiteID: "site-a", Action: events.Updated, Model: &struct{}{}})
-			bus.Publish("site-a", events.Event{SiteID: "site-a", Action: events.Deleted, Model: &eventRow{ID: "2"}})
+			bus.Publish("site-a", events.ModelChange("site-a", events.Created, &eventRow{ID: "1"}))
+			bus.Publish("site-a", events.ModelChange("site-a", events.Updated, &struct{}{}))
+			bus.Publish("site-a", events.ModelChange("site-a", events.Deleted, &eventRow{ID: "2"}))
 			for _, want := range test.want {
 				require.Equal(t, want, nextEvent(t, stream))
 			}
@@ -233,8 +233,8 @@ func TestEventsHandlerStreamsAnIdentitysOwnRowsToItAlone(t *testing.T) {
 	bus := streams.bus
 	// The stream's identity has ID 0
 	_, stream := eventStream(t, streams, "site-a", consts.IdentityRoleUser, EventsHandler[ownedRow, ownedRow](ownedCollection{}))
-	bus.Publish("site-a", events.Event{SiteID: "site-a", Action: events.Created, Model: &ownedRow{IdentityID: 7}})
-	bus.Publish("site-a", events.Event{SiteID: "site-a", Action: events.Updated, Model: &ownedRow{IdentityID: 0}})
+	bus.Publish("site-a", events.ModelChange("site-a", events.Created, &ownedRow{IdentityID: 7}))
+	bus.Publish("site-a", events.ModelChange("site-a", events.Updated, &ownedRow{IdentityID: 0}))
 	require.Equal(t, "event: updated\ndata: {\"IdentityID\":0}\n", nextEvent(t, stream))
 }
 
@@ -268,7 +268,7 @@ func TestEventsHandlerStreamsSettingsToWhoseTheyAre(t *testing.T) {
 			resp, stream := eventStream(t, streams, "site-a", test.role, EventsHandler(test.collection))
 			require.Equal(t, http.StatusOK, resp.StatusCode)
 			for _, change := range test.published {
-				streams.bus.Publish("site-a", events.Event{SiteID: "site-a", Action: events.Updated, Model: changes[change]})
+				streams.bus.Publish("site-a", events.ModelChange("site-a", events.Updated, changes[change]))
 			}
 			for _, want := range test.want {
 				if want == "{}" {
@@ -300,7 +300,7 @@ func TestEventsHandlerStreamsLoopSettingsWithoutDeviceTokens(t *testing.T) {
 			token := "secret-apns-token"
 			deleted := &sitemodels.SiteLoopSettings{ID: "1", App: "loop", Settings: []byte(`{"deviceToken":"` + token + `","bundleIdentifier":"loop"}`),
 				Changes: []*sitemodels.LoopSettingsChange{{Field: "deviceToken", New: &token}, {Field: "bundleIdentifier", New: new("loop")}}}
-			streams.bus.Publish("site-a", events.Event{SiteID: "site-a", Action: events.Deleted, Model: deleted})
+			streams.bus.Publish("site-a", events.ModelChange("site-a", events.Deleted, deleted))
 			event := nextEvent(t, stream)
 			require.Contains(t, event, "bundleIdentifier")
 			require.Equal(t, test.shown, strings.Contains(event, token), event)

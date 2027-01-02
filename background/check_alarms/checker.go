@@ -102,12 +102,7 @@ func NewChecker(config *config.ServerConfig, controlDB *db.ControlDB) *Checker {
 	checker.StopPushRetries = sync.OnceFunc(func() { close(checker.stopping) })
 	controlDB.AlarmEffects = db.AlarmEffects{Push: checker.sendPush}
 	// A handler must not block its publisher, so it only notes the site, and signals CheckChanges
-	config.Events.SubscribeAll(func(event events.Event) {
-		switch event.Model.(type) {
-		case *sitedb.GlucoseReading, *sitedb.DeviceReport:
-		default:
-			return
-		}
+	config.Events.ListenAll(events.AlarmCheck, func(event events.Event) {
 		checker.pendingLock.Lock()
 		checker.pending[event.SiteID] = true
 		if _, reading := event.Model.(*sitedb.GlucoseReading); reading {

@@ -1,6 +1,9 @@
 package events
 
+//go:generate go run ./gen
+
 import (
+	"path"
 	"reflect"
 	"slices"
 	"strings"
@@ -14,69 +17,6 @@ import (
 
 // Name is what happened in an event
 type Name string
-
-const (
-	SiteCreated  Name = "site_created"
-	SiteDisabled Name = "site_disabled"
-	SiteEnabled  Name = "site_enabled"
-	SiteDeleted  Name = "site_deleted"
-	SiteArchived Name = "site_archived"
-	SiteHydrated Name = "site_hydrated"
-	// SitePackaged is the site job run for a site now, by a control admin: its days packaged and its device statuses
-	// thinned. SiteThinned is a site far over its DB size limit having its device statuses thinned harder.
-	SitePackaged Name = "site_packaged"
-	SiteThinned  Name = "site_thinned"
-	// SiteEmailed is a control admin sending one of the pre-built emails to a site's verified email
-	SiteEmailed Name = "site_emailed"
-	// SiteDBMadeEmpty is a control admin making an unavailable site's DB again, empty
-	SiteDBMadeEmpty Name = "site_db_made_empty"
-	SiteDBUploaded  Name = "site_db_uploaded"
-	// SiteVersionRestored is a control admin restoring an unavailable site from a version of its backup they picked
-	SiteVersionRestored Name = "site_version_restored"
-	SitesBackedUp       Name = "sites_backed_up"
-	ConnectorTurnedOff  Name = "connector_turned_off"
-	// SiteDBMissing is a live site's DB file missing at start, restored from its backup or left out
-	SiteDBMissing Name = "site_db_missing"
-	// SiteAdminRecovered is the site's backup key being used to give its admin new credentials
-	SiteAdminRecovered    Name = "site_admin_recovered"
-	ConnectorBackfilled   Name = "connector_backfilled"
-	ConnectorRecordsAdded Name = "connector_records_added"
-	// SiteTimezoneChanged is a site's own timezone changing, its Attributes the timezone it was and is
-	SiteTimezoneChanged Name = "site_timezone_changed"
-	// SiteWeekStartChanged is a site's own week start day changing, its Attributes the day it was and is
-	SiteWeekStartChanged Name = "site_week_start_changed"
-	// Alarm is an identity's alarms after a check that changed them, its Attributes an alarms.Checked
-	Alarm Name = "alarm"
-	// AlarmCreated, AlarmSnoozed and AlarmDeleted are an identity's alarm becoming active, being snoozed, and stopping
-	// being active, kept so when each happened can be seen, as the live DB's alarms are not
-	AlarmCreated Name = "alarm_created"
-	AlarmSnoozed Name = "alarm_snoozed"
-	AlarmDeleted Name = "alarm_deleted"
-	// IdentityCredentialsChanged is an identity getting a new password or TOTP, which refuses its JWTs issued before
-	IdentityCredentialsChanged Name = "identity_credentials_changed"
-	// SignedIn and SignInFailed are a sign in to a site, or to the control site, and one refused, with where from
-	SignedIn     Name = "signed_in"
-	SignInFailed Name = "sign_in_failed"
-	// SignedInByControl is a control admin signing in to a site as one of its identities, from the site's details
-	SignedInByControl Name = "signed_in_by_control"
-	// SiteDBDownloadedByControl is a control admin downloading a copy of a site's DB, from the site's page
-	SiteDBDownloadedByControl Name = "site_db_downloaded_by_control"
-	// ResourceHigh and ResourceRecovered are one of the server's resources going over its alert level and coming
-	// back under it, their Attributes a config.ResourceLevel
-	ResourceHigh      Name = "resource_high"
-	ResourceRecovered Name = "resource_recovered"
-	// KeySetPromoted is a control admin making a generation of keys the primary, its Attributes the one it was and is
-	KeySetPromoted Name = "key_set_promoted"
-	// SiteControlSettingsChanged is a control admin changing a site's control settings, its Attributes those before and after
-	SiteControlSettingsChanged Name = "site_control_settings_changed"
-	// KeySetMigrated is a move of the stored secrets to the primary generation of keys ending, its Attributes a
-	// security.KeyMigration
-	KeySetMigrated Name = "key_set_migrated"
-)
-
-// Persisted are the events kept in the logs DB. A model change is not, as the site's DB row is its record.
-var Persisted = []Name{SiteCreated, SiteDisabled, SiteEnabled, SiteDeleted, SiteArchived, SiteHydrated, SitePackaged, SiteThinned, SiteEmailed, SiteDBMadeEmpty, SiteDBUploaded, SiteVersionRestored, SiteDBMissing, SitesBackedUp,
-	SiteAdminRecovered, IdentityCredentialsChanged, ConnectorTurnedOff, ConnectorBackfilled, ConnectorRecordsAdded, SiteTimezoneChanged, SiteWeekStartChanged, AlarmCreated, AlarmSnoozed, AlarmDeleted, SignedIn, SignInFailed, SignedInByControl, SiteDBDownloadedByControl, ResourceHigh, ResourceRecovered, KeySetPromoted, KeySetMigrated, SiteControlSettingsChanged}
 
 // PersistedNames are the persisted events' names, to pick from
 func PersistedNames() []string {
@@ -141,7 +81,44 @@ func snakeCase(name string) string {
 	return b.String()
 }
 
-// SiteBus is every event, subscribed to by site ID
-type SiteBus = Bus[string, Event]
+// SiteBus is every event, listened to by site ID
+type SiteBus struct{ bus *Bus[string, Event] }
 
-func NewSiteBus() *SiteBus { return NewBus[string, Event]() }
+func NewSiteBus() *SiteBus { return &SiteBus{bus: NewBus[string, Event]()} }
+
+// Publish sends the event to each listener of the site, and to each listener of every site, that is on its name
+func (b *SiteBus) Publish(siteID string, event Event) { b.bus.Publish(siteID, event) }
+
+// Listen calls handler with each event of the site that the listener is on, until unsubscribe is called
+func (b *SiteBus) Listen(as Listener, siteID string, handler func(Event)) (unsubscribe func()) {
+	return b.bus.Subscribe(siteID, as.only(handler))
+}
+
+// ListenAll calls handler with each event of every site that the listener is on, until unsubscribe is called
+func (b *SiteBus) ListenAll(as Listener, handler func(Event)) (unsubscribe func()) {
+	return b.bus.SubscribeAll(as.only(handler))
+}
+
+// Listener is code that hears events: one of events.yml's listeners, which hears only the events of its `on` list
+type Listener string
+
+// Tests is the listener of a test, which hears every event. No code of the server may listen as it.
+const Tests Listener = "tests"
+
+// Hears is whether the listener is on the name: a named event, or `<model>.*` for each change of a model
+func (l Listener) Hears(name Name) bool {
+	for _, pattern := range hears[l] {
+		if ok, _ := path.Match(pattern, string(name)); ok {
+			return true
+		}
+	}
+	return l == Tests
+}
+
+func (l Listener) only(handler func(Event)) func(Event) {
+	return func(event Event) {
+		if l.Hears(event.Name) {
+			handler(event)
+		}
+	}
+}

@@ -530,8 +530,8 @@ func TestSocketServerIsFreedOnceItHasNoSessions(t *testing.T) {
 				return client, announced
 			}
 			announce := func(announced chan struct{}) {
-				testConfig.Events.Publish(identity.SiteID, events.Event{SiteID: identity.SiteID, Action: events.Created,
-					Model: &sitedb.EventGroupsBundle{NotificationEvent: &sitedb.NotificationEvent{NotificationType: "announcement", Title: "Hello"}}})
+				testConfig.Events.Publish(identity.SiteID, events.ModelChange(identity.SiteID, events.Created,
+					&sitedb.EventGroupsBundle{NotificationEvent: &sitedb.NotificationEvent{NotificationType: "announcement", Title: "Hello"}}))
 				select {
 				case <-announced:
 				case <-time.After(2 * time.Second):

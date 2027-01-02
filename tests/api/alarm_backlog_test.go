@@ -206,7 +206,7 @@ func TestABatchOfReadingsIsCheckedAsOneChange(t *testing.T) {
 			checker := check_alarms.NewChecker(s.config, s.controlDB)
 			// seen is how many readings the site had as each reading was published
 			var seen []int
-			s.config.Events.Subscribe(site.id, func(event events.Event) {
+			s.config.Events.Listen(events.Tests, site.id, func(event events.Event) {
 				if _, is := event.Model.(*sitedb.GlucoseReading); is {
 					rows, err := site.db.SearchGlucoseReadings(context.Background(), sitedb.SearchGlucoseReadingsParams{Limit: 100})
 					require.NoError(t, err)

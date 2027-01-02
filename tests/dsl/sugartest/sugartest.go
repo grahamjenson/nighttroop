@@ -167,7 +167,7 @@ func newRunner(t *testing.T) *runner {
 		now: time.Now().UTC().Truncate(24 * time.Hour).Add(-24 * time.Hour), settings: map[string]*settings.Settings{}}
 	r.startApple()
 	r.restart()
-	cfg.Events.Subscribe(site.SiteDB.Subdomain, func(event events.Event) {
+	cfg.Events.Listen(events.Tests, site.SiteDB.Subdomain, func(event events.Event) {
 		if checked, ok := event.Attributes.(alarms.Checked); ok && event.Name == events.Alarm && r.checking {
 			r.sent[checked.IdentityID] = checked
 		}
