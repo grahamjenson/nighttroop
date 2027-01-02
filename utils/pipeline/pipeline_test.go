@@ -38,6 +38,10 @@ func TestOfRefusesStepsThatAreNotThoseOfTheList(t *testing.T) {
 		func() { Of("nightscout.open", Steps{}) })
 	require.Panics(t, func() { Of("nightscout.open", Steps{"site_unauth_rate_limit": pass, "no_store": pass}) })
 	require.Panics(t, func() { Of("not_a_list", Steps{}) })
+	// The code says which lists follow, and they are the `then` of the list
+	require.Panics(t, func() { Of("nightscout.open", Steps{"site_unauth_rate_limit": pass}, "nightscout.token") })
+	require.Panics(t, func() { Of("site_host", Steps{"site_lookup": pass}, "site") }, "nightscout follows too")
+	require.Len(t, Of("site_host", Steps{"site_lookup": pass}, "nightscout", "site"), 1)
 
 	require.NotNil(t, Some("site.open", "allowed_countries", pass))
 	require.Panics(t, func() { Some("site.open", "admin_only", pass) }, "it is not in the list's `some`")
@@ -79,4 +83,20 @@ func TestTheFileKeepsTheOrderThatIsSafe(t *testing.T) {
 			require.NotEmpty(t, All.Steps[name].Does+All.lists[name].Says, "%s says what it does", name)
 		}
 	}
+}
+
+// A journey is each list from the first to one that answers, with every step in order
+func TestJourneysAreEachWayThroughTheLists(t *testing.T) {
+	to := map[string]Journey{}
+	for _, journey := range All.Journeys() {
+		to[journey.Lists[len(journey.Lists)-1]] = journey
+	}
+	require.Len(t, to, 8, "setup, control and its signed in, public, and the two groups of a site and of its Nightscout API")
+	signedIn := to["site.signed_in"]
+	require.Equal(t, []string{"every_request", "site_host", "site", "site.signed_in"}, signedIn.Lists)
+	require.Equal(t, "count_requests", signedIn.Steps[0])
+	require.Equal(t, "site_lookup", signedIn.Steps[len(All.Expand("every_request"))])
+	require.Equal(t, "clinician_report_only", signedIn.Steps[len(signedIn.Steps)-1])
+	require.Equal(t, []string{"refuse_writes_over_storage"}, signedIn.Some)
+	require.Equal(t, []string{"allowed_countries"}, to["control"].Some, "a list with routes of its own and lists after it")
 }

@@ -92,12 +92,15 @@ func (f *File) Expand(list string) (names []string) {
 }
 
 // Of is the steps of the list in the order of pipeline.yml, without those that are off, for a router to use. The
-// steps given must be those of the list, no more and no fewer: if not it panics, so a step cannot be in the code and
-// not in the file, or in the file and not in the code.
-func Of(list string, steps Steps) []Step {
+// steps given must be those of the list, no more and no fewer, and then must be the lists that the code sends a
+// request to after it, which are the `then` of the list: if not it panics, so the code and the file cannot differ.
+func Of(list string, steps Steps, then ...string) []Step {
 	names := All.Expand(list)
 	if given := slices.Sorted(maps.Keys(steps)); !slices.Equal(given, slices.Sorted(slices.Values(names))) {
 		panic(fmt.Sprintf("pipeline: the list %s is %v in pipeline.yml, and the code gives %v", list, names, given))
+	}
+	if want := All.lists[list].Then; !slices.Equal(slices.Sorted(slices.Values(then)), slices.Sorted(slices.Values(want))) {
+		panic(fmt.Sprintf("pipeline: after the list %s is %v in pipeline.yml, and %v in the code", list, want, then))
 	}
 	chain := make([]Step, 0, len(names))
 	for _, name := range names {
@@ -108,13 +111,39 @@ func Of(list string, steps Steps) []Step {
 	return chain
 }
 
-// Handler is the handler behind the steps of the list: the first step of the list gets the request first
-func Handler(list string, steps Steps, handler http.Handler) http.Handler {
-	chain := Of(list, steps)
-	for _, step := range slices.Backward(chain) {
+// Handler is the handler behind the steps of the list: the first step of the list gets the request first. The handler
+// sends the request to one of the lists of then.
+func Handler(list string, steps Steps, handler http.Handler, then ...string) http.Handler {
+	for _, step := range slices.Backward(Of(list, steps, then...)) {
 		handler = step(handler)
 	}
 	return handler
+}
+
+// Journey is one way of a request through the lists, from the first list to one where a handler answers it
+type Journey struct {
+	// Lists are the lists of the journey, in order
+	Lists []string
+	// Steps are the steps of each list, in order, and Some the steps that only some routes of the journey have
+	Steps, Some []string
+}
+
+// Journeys is each way of a request from the first list to a list with no `then`, or with steps of its own routes
+// (`some`), in the order of the file
+func (f *File) Journeys() (journeys []Journey) {
+	var walk func(Journey, string)
+	walk = func(to Journey, name string) {
+		list := f.lists[name]
+		to = Journey{append(slices.Clone(to.Lists), name), append(slices.Clone(to.Steps), f.Expand(name)...), to.Some}
+		if len(list.Then) == 0 || len(list.Some) > 0 {
+			journeys = append(journeys, Journey{to.Lists, to.Steps, list.Some})
+		}
+		for _, next := range list.Then {
+			walk(to, next)
+		}
+	}
+	walk(Journey{}, f.Lists[0].Name)
+	return journeys
 }
 
 // Some is the step, for the routes of the list that have it. It panics if the step is not in the `some` of the list.

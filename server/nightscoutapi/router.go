@@ -25,7 +25,7 @@ func NewNightscoutRouter(controlDB *db.ControlDB, config *config.ServerConfig) c
 	// Nightscout's clients read glucose as mg/dL whatever its units, so the API always reads and writes mg/dL
 	steps := httputils.StandardSteps(config, controlDB)
 	steps["mgdl"] = httputils.MgdlUnitsMiddleware
-	r.Use(pipeline.Of("nightscout", steps)...)
+	r.Use(pipeline.Of("nightscout", steps, "nightscout.open", "nightscout.token")...)
 	// Requests with no token are limited by their IP, so an IP spamming them cannot spend the site's own limit; requests
 	// with one spend it only if their auth fails, so a device's uploads are not limited as if it had no token
 	r.Group(func(r chi.Router) {

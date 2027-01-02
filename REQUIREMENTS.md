@@ -4131,6 +4131,10 @@ device statuses harder:
   status it answers when it refuses, and each list of steps in order: those of every request, those of each router,
   and those of each group of routes. [docs/pipeline.md](docs/pipeline.md) draws them.
 - Each router makes its middleware from a list of that file, in the order of the file.
+- The code of a router also says which lists follow a list. The server does not start if they are not those of the
+  file.
+- `docs/pipeline.md` also draws each journey of a request: the lists from the first to the handler, with each step
+  numbered in the order that it is done.
 - The server does not start if the code of a router gives a step that its list does not have, or if the list has a
   step that the code does not give.
 
