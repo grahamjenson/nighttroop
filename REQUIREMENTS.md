@@ -4133,6 +4133,7 @@ device statuses harder:
 - Each router makes its middleware from a list of that file, in the order of the file.
 - The server does not start if the code of a router gives a step that its list does not have, or if the list has a
   step that the code does not give.
+
 #### Events
 
 - One file, `data/events/events.yml`, has each named event of the server, with whether it is kept in the events
