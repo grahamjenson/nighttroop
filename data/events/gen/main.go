@@ -5,9 +5,12 @@ package main
 import (
 	"fmt"
 	"go/format"
+	"io/fs"
 	"log"
 	"os"
 	"path"
+	"path/filepath"
+	"regexp"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -52,7 +55,7 @@ func main() {
 		}
 	}
 	g.WriteString(")\n\n// Persisted are the events kept in the logs DB (`keep: true`). A model change is not, as the site's DB row is its record.\n")
-	fmt.Fprintf(&g, "var Persisted = []Name{%s}\n\n// Each listener of the server (events.yml)\nconst (\n", kept.String())
+	fmt.Fprintf(&g, "var Persisted = []Name{%s}\n\n// Each listener of the server (events.yml)\nvar (\n", kept.String())
 	for _, name := range heard {
 		l := listeners[name]
 		for _, pattern := range l.On {
@@ -63,7 +66,7 @@ func main() {
 		if l.Sites != "all" && l.Sites != "one" {
 			log.Fatalf("events.yml: the listener %s needs `sites` of all or one", name)
 		}
-		fmt.Fprintf(&g, "// %s: %s\n%s Listener = %q\n", goName(name), strings.Join(strings.Fields(l.Does), " "), goName(name), name)
+		fmt.Fprintf(&g, "// %s: %s\n%s = Listener{%q}\n", goName(name), strings.Join(strings.Fields(l.Does), " "), goName(name), name)
 		fmt.Fprintf(&on, "%s: {%q},\n", goName(name), l.On)
 	}
 	fmt.Fprintf(&g, ")\n\n// hears is the `on` list of each listener\nvar hears = map[Listener][]string{\n%s}\n", strings.ReplaceAll(on.String(), `" "`, `", "`))
@@ -104,7 +107,22 @@ func main() {
 	}
 	fmt.Fprintf(&d, "\n## Model changes\n\n%s The name is the model and the action: `%s`. No model change is kept.\n",
 		strings.Join(strings.Fields(f.Models.Says), " "), strings.Join(f.Models.Actions, "`, `"))
-	d.WriteString("\n## Named events\n\n| Event | Kept | What it is | Heard by |\n| --- | --- | --- | --- |\n")
+	from := publishers(names)
+	d.WriteString("\n## Where each named event comes from\n\nThe files whose code publishes each named event, found in the code by `go generate`.\n\n```mermaid\nflowchart LR\n")
+	files := map[string]string{}
+	for _, name := range names {
+		if len(from[name]) == 0 {
+			log.Fatalf("events.yml: no code publishes the event %s: remove it from the file", name)
+		}
+		for _, file := range from[name] {
+			if files[file] == "" {
+				files[file] = fmt.Sprintf("f%d", len(files))
+				fmt.Fprintf(&d, "    %s([\"%s\"])\n", files[file], file)
+			}
+			fmt.Fprintf(&d, "    %s --> %s[\"%s\"]\n", files[file], name, name)
+		}
+	}
+	d.WriteString("```\n\n## Named events\n\n| Event | Kept | What it is | Published from | Heard by |\n| --- | --- | --- | --- | --- |\n")
 	for _, name := range names {
 		var by []string
 		for _, l := range heard {
@@ -114,9 +132,30 @@ func main() {
 				}
 			}
 		}
-		fmt.Fprintf(&d, "| `%s` | %s | %s | %s |\n", name, map[bool]string{true: "Yes", false: "No"}[events[name].Keep], events[name].Says, strings.Join(by, ", "))
+		fmt.Fprintf(&d, "| `%s` | %s | %s | `%s` | %s |\n", name, map[bool]string{true: "Yes", false: "No"}[events[name].Keep], events[name].Says, strings.Join(from[name], "`, `"), strings.Join(by, ", "))
 	}
 	check(os.WriteFile("../../docs/events.md", []byte(d.String()), 0o644))
+}
+
+// publishers is the files of the server whose code publishes each named event: those that call the logs DB's func of
+// the event, as SiteCreatedEvent, or that make the event by its name, as events.Alarm
+func publishers(names []string) map[string][]string {
+	from := map[string][]string{}
+	check(filepath.WalkDir("../..", func(path string, entry fs.DirEntry, err error) error {
+		file := strings.TrimPrefix(filepath.ToSlash(path), "../../")
+		if err != nil || entry.IsDir() || !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") ||
+			strings.HasPrefix(file, "tests/") || strings.HasPrefix(file, "data/events/") || file == "data/db/logs_records.go" {
+			return err
+		}
+		source, err := os.ReadFile(path)
+		for _, name := range names {
+			if regexp.MustCompile(`\.` + goName(name) + `Event\(|Name: events\.` + goName(name) + `\b`).Match(source) {
+				from[name] = append(from[name], file)
+			}
+		}
+		return err
+	}))
+	return from
 }
 
 // ordered is a YAML map's keys in the order of the file, and its values

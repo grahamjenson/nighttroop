@@ -47,41 +47,111 @@ flowchart LR
 
 A change of one of a site's rows, such as a glucose reading, a treatment, a setting, a connector or an identity's alarm. The name is the model and the action: `created`, `updated`, `deleted`. No model change is kept.
 
+## Where each named event comes from
+
+The files whose code publishes each named event, found in the code by `go generate`.
+
+```mermaid
+flowchart LR
+    f0(["data/db/site_lifecycle.go"])
+    f0 --> site_created["site_created"]
+    f1(["data/db/site_workflow.go"])
+    f1 --> site_disabled["site_disabled"]
+    f1 --> site_enabled["site_enabled"]
+    f1 --> site_deleted["site_deleted"]
+    f1 --> site_archived["site_archived"]
+    f1 --> site_hydrated["site_hydrated"]
+    f2(["server/controlapi/controlcollections/sites.go"])
+    f2 --> site_packaged["site_packaged"]
+    f3(["data/db/site_job.go"])
+    f3 --> site_thinned["site_thinned"]
+    f4(["server/controlapi/site_emails.go"])
+    f4 --> site_emailed["site_emailed"]
+    f2 --> site_db_made_empty["site_db_made_empty"]
+    f2 --> site_db_uploaded["site_db_uploaded"]
+    f2 --> site_version_restored["site_version_restored"]
+    f0 --> site_db_missing["site_db_missing"]
+    f5(["background/backup_sites/job.go"])
+    f5 --> sites_backed_up["sites_backed_up"]
+    f6(["data/db/site_recovery.go"])
+    f6 --> site_admin_recovered["site_admin_recovered"]
+    f7(["server/siteapi/sitecollections/sitesettings/settings.go"])
+    f7 --> site_timezone_changed["site_timezone_changed"]
+    f7 --> site_week_start_changed["site_week_start_changed"]
+    f8(["server/controlapi/controlcollections/site_control_settings.go"])
+    f8 --> site_control_settings_changed["site_control_settings_changed"]
+    f2 --> site_db_downloaded_by_control["site_db_downloaded_by_control"]
+    f9(["data/db/connector_syncs.go"])
+    f9 --> connector_turned_off["connector_turned_off"]
+    f10(["background/connectors/backfill.go"])
+    f10 --> connector_backfilled["connector_backfilled"]
+    f11(["background/connectors/connectors.go"])
+    f11 --> connector_records_added["connector_records_added"]
+    f12(["data/db/alarms.go"])
+    f12 --> alarm["alarm"]
+    f12 --> alarm_created["alarm_created"]
+    f12 --> alarm_snoozed["alarm_snoozed"]
+    f12 --> alarm_deleted["alarm_deleted"]
+    f13(["data/db/identities.go"])
+    f13 --> identity_credentials_changed["identity_credentials_changed"]
+    f6 --> identity_credentials_changed["identity_credentials_changed"]
+    f14(["server/controlapi/login.go"])
+    f14 --> signed_in["signed_in"]
+    f15(["server/controlapi/passkey.go"])
+    f15 --> signed_in["signed_in"]
+    f16(["server/siteapi/sitecollections/report_link.go"])
+    f16 --> signed_in["signed_in"]
+    f17(["server/siteapi/sitelogin/login.go"])
+    f17 --> signed_in["signed_in"]
+    f14 --> sign_in_failed["sign_in_failed"]
+    f15 --> sign_in_failed["sign_in_failed"]
+    f17 --> sign_in_failed["sign_in_failed"]
+    f18(["server/siteapi/sitelogin/assume.go"])
+    f18 --> signed_in_by_control["signed_in_by_control"]
+    f19(["data/db/resources.go"])
+    f19 --> resource_high["resource_high"]
+    f19 --> resource_recovered["resource_recovered"]
+    f20(["data/db/server_settings.go"])
+    f20 --> key_set_promoted["key_set_promoted"]
+    f21(["data/db/key_roll.go"])
+    f21 --> key_set_migrated["key_set_migrated"]
+```
+
 ## Named events
 
-| Event | Kept | What it is | Heard by |
-| --- | --- | --- | --- |
-| `site_created` | Yes | A site is made. |  |
-| `site_disabled` | Yes | A control admin disables a site. It is no longer served. | `nightscout_socket` |
-| `site_enabled` | Yes | A control admin enables a site again. |  |
-| `site_deleted` | Yes | A site is deleted. It is no longer served. | `nightscout_socket` |
-| `site_archived` | Yes | A control admin archives a site. |  |
-| `site_hydrated` | Yes | A control admin brings an archived site back. |  |
-| `site_packaged` | Yes | A control admin runs the site job for a site now: its days are packaged and its device statuses thinned. |  |
-| `site_thinned` | Yes | A site far over its DB size limit has its device statuses thinned harder. |  |
-| `site_emailed` | Yes | A control admin sends one of the pre-built emails to a site's verified email. |  |
-| `site_db_made_empty` | Yes | A control admin makes the DB of an unavailable site again, empty. |  |
-| `site_db_uploaded` | Yes | A control admin uploads a DB for an unavailable site. |  |
-| `site_version_restored` | Yes | A control admin restores an unavailable site from a version of its backup. |  |
-| `site_db_missing` | Yes | The DB file of a live site is missing at start. It is restored from its backup or left out. |  |
-| `sites_backed_up` | Yes | The written sites are backed up to S3. |  |
-| `site_admin_recovered` | Yes | The backup key of a site is used to give its admin new credentials. |  |
-| `site_timezone_changed` | Yes | The timezone of a site changes. Its attributes are the timezone it was and is. |  |
-| `site_week_start_changed` | Yes | The week start day of a site changes. Its attributes are the day it was and is. |  |
-| `site_control_settings_changed` | Yes | A control admin changes the control settings of a site. Its attributes are those before and after. |  |
-| `site_db_downloaded_by_control` | Yes | A control admin downloads a copy of the DB of a site. |  |
-| `connector_turned_off` | Yes | A connector of a site is turned off because its first sync failed. |  |
-| `connector_backfilled` | Yes | A backfill of a connector ends, with the records it added. |  |
-| `connector_records_added` | Yes | A sync of a connector adds records. |  |
-| `alarm` | No | The alarms of an identity after a check that changed them. Its attributes are an alarms.Checked. | `nightscout_socket` |
-| `alarm_created` | Yes | An alarm of an identity becomes active. It is kept so that the time can be seen, as the alarms of the live DB are not kept. |  |
-| `alarm_snoozed` | Yes | An alarm of an identity is snoozed. |  |
-| `alarm_deleted` | Yes | An alarm of an identity stops being active. |  |
-| `identity_credentials_changed` | Yes | An identity gets a new password or TOTP. Its JWTs issued before are refused. |  |
-| `signed_in` | Yes | A sign in to a site, or to the control site, with where from. |  |
-| `sign_in_failed` | Yes | A sign in that is refused, with where from. |  |
-| `signed_in_by_control` | Yes | A control admin signs in to a site as one of its identities. |  |
-| `resource_high` | Yes | One of the resources of the server goes over its alert level. Its attributes are a config.ResourceLevel. |  |
-| `resource_recovered` | Yes | One of the resources of the server comes back under its alert level. |  |
-| `key_set_promoted` | Yes | A control admin makes a generation of keys the primary. Its attributes are the one it was and is. |  |
-| `key_set_migrated` | Yes | A move of the stored secrets to the primary generation of keys ends. Its attributes are a security.KeyMigration. |  |
+| Event | Kept | What it is | Published from | Heard by |
+| --- | --- | --- | --- | --- |
+| `site_created` | Yes | A site is made. | `data/db/site_lifecycle.go` |  |
+| `site_disabled` | Yes | A control admin disables a site. It is no longer served. | `data/db/site_workflow.go` | `nightscout_socket` |
+| `site_enabled` | Yes | A control admin enables a site again. | `data/db/site_workflow.go` |  |
+| `site_deleted` | Yes | A site is deleted. It is no longer served. | `data/db/site_workflow.go` | `nightscout_socket` |
+| `site_archived` | Yes | A control admin archives a site. | `data/db/site_workflow.go` |  |
+| `site_hydrated` | Yes | A control admin brings an archived site back. | `data/db/site_workflow.go` |  |
+| `site_packaged` | Yes | A control admin runs the site job for a site now: its days are packaged and its device statuses thinned. | `server/controlapi/controlcollections/sites.go` |  |
+| `site_thinned` | Yes | A site far over its DB size limit has its device statuses thinned harder. | `data/db/site_job.go` |  |
+| `site_emailed` | Yes | A control admin sends one of the pre-built emails to a site's verified email. | `server/controlapi/site_emails.go` |  |
+| `site_db_made_empty` | Yes | A control admin makes the DB of an unavailable site again, empty. | `server/controlapi/controlcollections/sites.go` |  |
+| `site_db_uploaded` | Yes | A control admin uploads a DB for an unavailable site. | `server/controlapi/controlcollections/sites.go` |  |
+| `site_version_restored` | Yes | A control admin restores an unavailable site from a version of its backup. | `server/controlapi/controlcollections/sites.go` |  |
+| `site_db_missing` | Yes | The DB file of a live site is missing at start. It is restored from its backup or left out. | `data/db/site_lifecycle.go` |  |
+| `sites_backed_up` | Yes | The written sites are backed up to S3. | `background/backup_sites/job.go` |  |
+| `site_admin_recovered` | Yes | The backup key of a site is used to give its admin new credentials. | `data/db/site_recovery.go` |  |
+| `site_timezone_changed` | Yes | The timezone of a site changes. Its attributes are the timezone it was and is. | `server/siteapi/sitecollections/sitesettings/settings.go` |  |
+| `site_week_start_changed` | Yes | The week start day of a site changes. Its attributes are the day it was and is. | `server/siteapi/sitecollections/sitesettings/settings.go` |  |
+| `site_control_settings_changed` | Yes | A control admin changes the control settings of a site. Its attributes are those before and after. | `server/controlapi/controlcollections/site_control_settings.go` |  |
+| `site_db_downloaded_by_control` | Yes | A control admin downloads a copy of the DB of a site. | `server/controlapi/controlcollections/sites.go` |  |
+| `connector_turned_off` | Yes | A connector of a site is turned off because its first sync failed. | `data/db/connector_syncs.go` |  |
+| `connector_backfilled` | Yes | A backfill of a connector ends, with the records it added. | `background/connectors/backfill.go` |  |
+| `connector_records_added` | Yes | A sync of a connector adds records. | `background/connectors/connectors.go` |  |
+| `alarm` | No | The alarms of an identity after a check that changed them. Its attributes are an alarms.Checked. | `data/db/alarms.go` | `nightscout_socket` |
+| `alarm_created` | Yes | An alarm of an identity becomes active. It is kept so that the time can be seen, as the alarms of the live DB are not kept. | `data/db/alarms.go` |  |
+| `alarm_snoozed` | Yes | An alarm of an identity is snoozed. | `data/db/alarms.go` |  |
+| `alarm_deleted` | Yes | An alarm of an identity stops being active. | `data/db/alarms.go` |  |
+| `identity_credentials_changed` | Yes | An identity gets a new password or TOTP. Its JWTs issued before are refused. | `data/db/identities.go`, `data/db/site_recovery.go` |  |
+| `signed_in` | Yes | A sign in to a site, or to the control site, with where from. | `server/controlapi/login.go`, `server/controlapi/passkey.go`, `server/siteapi/sitecollections/report_link.go`, `server/siteapi/sitelogin/login.go` |  |
+| `sign_in_failed` | Yes | A sign in that is refused, with where from. | `server/controlapi/login.go`, `server/controlapi/passkey.go`, `server/siteapi/sitelogin/login.go` |  |
+| `signed_in_by_control` | Yes | A control admin signs in to a site as one of its identities. | `server/siteapi/sitelogin/assume.go` |  |
+| `resource_high` | Yes | One of the resources of the server goes over its alert level. Its attributes are a config.ResourceLevel. | `data/db/resources.go` |  |
+| `resource_recovered` | Yes | One of the resources of the server comes back under its alert level. | `data/db/resources.go` |  |
+| `key_set_promoted` | Yes | A control admin makes a generation of keys the primary. Its attributes are the one it was and is. | `data/db/server_settings.go` |  |
+| `key_set_migrated` | Yes | A move of the stored secrets to the primary generation of keys ends. Its attributes are a security.KeyMigration. | `data/db/key_roll.go` |  |

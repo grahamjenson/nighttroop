@@ -17,7 +17,8 @@ func TestAListenerHearsOnlyTheEventsItIsOn(t *testing.T) {
 	for _, listener := range []Listener{AlarmCheck, SiteWrites} {
 		bus.ListenAll(listener, func(event Event) { heard[listener] = append(heard[listener], event.Name) })
 	}
-	for _, listener := range []Listener{LiveUpdates, NightscoutSocket, Tests, "not_in_the_file"} {
+	notInTheFile := Listener{"not_in_the_file"}
+	for _, listener := range []Listener{LiveUpdates, NightscoutSocket, Tests, notInTheFile, {}} {
 		bus.Listen(listener, "site-a", func(event Event) { heard[listener] = append(heard[listener], event.Name) })
 	}
 	type GlucoseReading struct{}
@@ -33,7 +34,8 @@ func TestAListenerHearsOnlyTheEventsItIsOn(t *testing.T) {
 	require.Equal(t, []Name{"glucose_reading.created", "treatment.deleted"}, heard[LiveUpdates], "it hears only its site")
 	require.Equal(t, []Name{"glucose_reading.created", "treatment.deleted", Alarm}, heard[NightscoutSocket])
 	require.Equal(t, []Name{"glucose_reading.created", "treatment.deleted", Alarm, SiteEmailed}, heard[Tests])
-	require.Empty(t, heard["not_in_the_file"], "a listener that events.yml does not have hears nothing")
+	require.Empty(t, heard[notInTheFile], "a listener that events.yml does not have hears nothing")
+	require.Empty(t, heard[Listener{}], "the zero listener, which is all that other code can make, hears nothing")
 }
 
 // Only tests listen as Tests, so each listener of the server is in events.yml

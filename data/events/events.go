@@ -99,11 +99,13 @@ func (b *SiteBus) ListenAll(as Listener, handler func(Event)) (unsubscribe func(
 	return b.bus.SubscribeAll(as.only(handler))
 }
 
-// Listener is code that hears events: one of events.yml's listeners, which hears only the events of its `on` list
-type Listener string
+// Listener is code that hears events: one of events.yml's listeners, which hears only the events of its `on` list.
+// Only this package makes one, from events.yml, so no other code can listen as a listener that the file does not have:
+// the zero Listener hears nothing.
+type Listener struct{ name string }
 
 // Tests is the listener of a test, which hears every event. No code of the server may listen as it.
-const Tests Listener = "tests"
+var Tests = Listener{"tests"}
 
 // Hears is whether the listener is on the name: a named event, or `<model>.*` for each change of a model
 func (l Listener) Hears(name Name) bool {
