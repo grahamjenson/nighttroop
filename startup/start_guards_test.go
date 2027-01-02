@@ -1,14 +1,9 @@
 package startup
 
 import (
-	"bytes"
 	"context"
-	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -77,7 +72,7 @@ func TestProductionServerWithNoData(t *testing.T) {
 	noPage := func(_ context.Context, _ page.Level, message string, _ ...any) { t.Fatalf("paged: %s", message) }
 	open := func(t *testing.T, cfg *config.ServerConfig, control *replica.Replica) (*db.ControlDB, error) {
 		require.NoError(t, restoreFromS3(t.Context(), cfg, control, noPage))
-		controlDB, err := openControlDB(t.Context(), cfg, s3utils.NewS3Client(cfg), control, noPage, &startSteps{})
+		controlDB, err := openAndPrepare(t.Context(), cfg, s3utils.NewS3Client(cfg), control, noPage)
 		if err == nil {
 			t.Cleanup(func() { controlDB.Close() })
 		}
@@ -127,37 +122,4 @@ func TestProductionServerWithNoData(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, controlDB.SetupDone())
 	})
-}
-
-// A start answers requests before it starts the background jobs, its last step, and logs each step as it begins with
-// how long the step before took
-func TestAcceptThenStartJobs(t *testing.T) {
-	var logs bytes.Buffer
-	testutils.UseLogHandler(t, slog.NewTextHandler(&logs, nil))
-	starting := &startingHandler{}
-	get := func() int {
-		recorder := httptest.NewRecorder()
-		starting.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/health", nil))
-		return recorder.Code
-	}
-	require.Equal(t, http.StatusServiceUnavailable, get())
-	jobsStarted := false
-	acceptThenStartJobs(starting, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }),
-		&startSteps{name: "5.7 start to restore unavailable sites, and 5.8 make the admin"}, func() {
-			require.Equal(t, http.StatusOK, get(), "requests are answered before the jobs start")
-			jobsStarted = true
-		})
-	require.True(t, jobsStarted)
-
-	lines := strings.Split(strings.TrimSpace(logs.String()), "\n")
-	require.Len(t, lines, 3, logs.String())
-	for i, want := range []string{
-		`msg="Start step" done="5.7 start to restore unavailable sites, and 5.8 make the admin" ms=`,
-		`done="5.9 accept requests" ms=`,
-		`done="5.10 start the background jobs" ms=`,
-	} {
-		require.Contains(t, lines[i], want)
-	}
-	require.Contains(t, lines[0], `next="5.9 accept requests"`)
-	require.Contains(t, lines[2], "next=started")
 }

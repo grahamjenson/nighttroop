@@ -77,7 +77,7 @@ func TestStartRefusesAMissingPrimaryGeneration(t *testing.T) {
 	generations := testutils.KeyGenerations(t, "2027A")
 	noPage := func(_ context.Context, _ page.Level, message string, _ ...any) { t.Fatalf("paged: %s", message) }
 	open := func() (*db.ControlDB, error) {
-		return openControlDB(t.Context(), cfg, s3utils.NewS3Client(cfg), nil, noPage, &startSteps{})
+		return openAndPrepare(t.Context(), cfg, s3utils.NewS3Client(cfg), nil, noPage)
 	}
 
 	// KEY_SET_2027A is added: the server starts, and KEY_SETS is still the primary

@@ -90,6 +90,11 @@ Nighttroop runs as one server: one process on one machine for each environment. 
 - Until every DB is open, each request, `/health` too, gets 503 with `Retry-After: 5` and `{"status":"starting"}`. A button or form on a page (an htmx request) gets an error toast instead: "The server is starting. Try again in a few seconds."
 
 - The server logs `Start step` as each step of a start begins: the step done, its time in ms, and the next step.
+- One file, `startup/lifecycle.yml`, has each step of a start and of a stop, in order, and what a started server waits
+  for. The server does the steps from that file. [docs/lifecycle.md](docs/lifecycle.md) draws them.
+- The server does not start if a step of the file has no code, or if code for a step is not in the file.
+- After a start that fails, the server does only the `always` steps of a stop. It logs `Stop step` as each step of a
+  stop begins.
 - The background jobs start last, after the server answers requests. A start that fails ran no job.
 
 #### Readiness check

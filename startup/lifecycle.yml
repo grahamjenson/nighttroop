@@ -1,0 +1,82 @@
+# The order in which the server starts and stops. startup.Run does each step, by its name, in the order of this file:
+# lifecycle.go has one Go func for each name, and the server does not start if a step has no func or a func no step.
+# docs/lifecycle.md draws it. docs/deploy.md (Step 5) says what can go wrong in each start step, by the number in `log`.
+
+# start is each step of a start. The first step that fails stops the start, and the `always` steps of stop are done.
+# `log` is the step's name in the "Start step" log lines.
+start:
+  - step: settings
+    log: 5.1 read the settings
+    does: Read the settings. Set up Sentry and the pager of the admin. Listen for SIGTERM and SIGINT.
+  - step: listen
+    log: 5.1 listen on the ports
+    does: Listen on the HTTP port, and on the metrics port. Each request is answered 503 "starting" until `accept`.
+  - step: s3
+    log: 5.2 start S3 and take its lock
+    does: Test S3, and take the server's lock in the bucket. With a control DB here, the server starts without S3.
+  - step: disk
+    log: 5.3 make room on the disk
+    does: Make sure the disk has 100 MB free. Remove the local backup copies, then the logs DB, if it does not.
+  - step: restore_control
+    log: 5.4 restore the control DB if missing
+    does: Restore the control DB from its replica in S3, if it is missing or does not open.
+  - step: open_dbs
+    log: 5.5 open the control, jobs, logs and live DBs, and 5.6 every site
+    does: Open each DB and run its migrations. Refuse a new control DB that has site DBs beside it.
+  - step: prepare
+    log: 5.7 start to restore unavailable sites, and 5.8 make the admin
+    does: >-
+      Replicate the control DB. Check the stored secrets. Start to restore each unavailable site, in the background.
+      Make the admin of development or staging, or print the setup code.
+  - step: accept
+    log: 5.9 accept requests
+    does: Answer requests with the routers.
+  - step: jobs
+    log: 5.10 start the background jobs
+    does: Start the cron jobs and the workflow runner. No start that fails has run a job.
+
+# until is what a started server waits for. The first that happens stops the server, with its `exit`.
+until:
+  - event: signal
+    does: SIGTERM or SIGINT, as a deploy sends.
+    exit: No error.
+  - event: http_failed
+    does: The HTTP server cannot serve.
+    exit: An error. The admin is paged.
+  - event: s3_lock_lost
+    does: Another server took this server's lock in S3. Replication stops at once.
+    exit: An error. The admin is paged. The machine restarts, and waits for the lock.
+  - event: s3_back
+    does: S3 works again after a start without it.
+    exit: A restart, to restore, replicate and back up with S3. No page.
+
+# stop is each step of a stop, in order. `when: started` steps are done only by a server that started; `when: always`
+# steps are done also after a start that failed.
+stop:
+  - step: http
+    when: started
+    does: Take no new requests. Wait at most 5 seconds for the requests in progress.
+  - step: refused_requests
+    when: started
+    does: Write the count of refused requests to the logs DB.
+  - step: jobs
+    when: started
+    does: Stop the cron jobs and the workflow runner, and wait for those that run.
+  - step: final_backup
+    when: started
+    does: Back up each written site to S3 a last time.
+  - step: dbs
+    when: started
+    does: Close the DBs. The control DB sends its last writes to its replica.
+  - step: s3_lock
+    when: always
+    does: Delete the server's lock in S3, so a different server can back up to the bucket.
+  - step: ports
+    when: always
+    does: Close the HTTP port and the metrics port. Stop listening for signals.
+  - step: page
+    when: always
+    does: Page the admin, if the start failed or the server stopped with an error.
+  - step: sentry
+    when: always
+    does: Wait at most 2 seconds for Sentry to get the last errors.

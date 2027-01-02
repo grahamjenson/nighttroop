@@ -106,6 +106,7 @@ starts the server.
 
 ### Step 5: Start the new version
 
+- [lifecycle.md](lifecycle.md) draws the steps of a start and of a stop, from `startup/lifecycle.yml`.
 - From 5.1 to 5.9 the server listens on port 3000. It answers each request, also `/health`, with 503,
   `Retry-After: 5` and `{"status":"starting"}`.
 - Each step logs `Start step`, with the step `done`, its `ms` and the `next` step. If a start does not finish, the
