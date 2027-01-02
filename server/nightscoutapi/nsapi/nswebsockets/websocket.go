@@ -113,7 +113,7 @@ func (ws *Websocket) siteServer(siteID string, create bool) *siteSockets {
 	server.Of("/storage").OnConnection(ws.onStorageConnect)
 	alarm := server.Of("/alarm")
 	alarm.OnConnection(ws.onAlarmConnect)
-	unsubscribe := ws.config.Events.Subscribe(siteID, func(event events.Event) {
+	unsubscribe := ws.config.Events.Listen(events.NightscoutSocket, siteID, func(event events.Event) {
 		// Model changes are sent to the site's sockets, its announcements and an identity's alarms to its /alarm sockets
 		if event.Model != nil {
 			ws.broadcastChange(main, alarm, event)

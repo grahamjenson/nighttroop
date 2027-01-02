@@ -1,0 +1,74 @@
+# Every event of the server, and every listener. go generate (data/events/gen) writes from this file the Go names
+# (z_events.gen.go), so code can publish only an event that is here and listen only as a listener that is here, and
+# docs/events.md, which draws who hears what.
+#
+# An event goes through one bus, under its site's ID ("" when it is about no one site). A listener hears only the
+# events of its `on` list, also when it listens to every site.
+
+# models is the change of one of a site's rows, published after it is committed. Its name is the model and the
+# action, as `glucose_reading.created`. It is not kept: the site's DB row is its record.
+models:
+  actions: [created, updated, deleted]
+  says: >-
+    A change of one of a site's rows, such as a glucose reading, a treatment, a setting, a connector or an
+    identity's alarm.
+
+# events are the named events. `keep: true` events are also kept in the events table of the logs DB, which the
+# control site's Events page shows.
+events:
+  site_created: {keep: true, says: A site is made.}
+  site_disabled: {keep: true, says: A control admin disables a site. It is no longer served.}
+  site_enabled: {keep: true, says: A control admin enables a site again.}
+  site_deleted: {keep: true, says: A site is deleted. It is no longer served.}
+  site_archived: {keep: true, says: A control admin archives a site.}
+  site_hydrated: {keep: true, says: A control admin brings an archived site back.}
+  site_packaged: {keep: true, says: "A control admin runs the site job for a site now: its days are packaged and its device statuses thinned."}
+  site_thinned: {keep: true, says: A site far over its DB size limit has its device statuses thinned harder.}
+  site_emailed: {keep: true, says: A control admin sends one of the pre-built emails to a site's verified email.}
+  site_db_made_empty: {keep: true, says: "A control admin makes the DB of an unavailable site again, empty."}
+  site_db_uploaded: {keep: true, says: A control admin uploads a DB for an unavailable site.}
+  site_version_restored: {keep: true, says: A control admin restores an unavailable site from a version of its backup.}
+  site_db_missing: {keep: true, says: "The DB file of a live site is missing at start. It is restored from its backup or left out."}
+  sites_backed_up: {keep: true, says: The written sites are backed up to S3.}
+  site_admin_recovered: {keep: true, says: The backup key of a site is used to give its admin new credentials.}
+  site_timezone_changed: {keep: true, says: The timezone of a site changes. Its attributes are the timezone it was and is.}
+  site_week_start_changed: {keep: true, says: The week start day of a site changes. Its attributes are the day it was and is.}
+  site_control_settings_changed: {keep: true, says: A control admin changes the control settings of a site. Its attributes are those before and after.}
+  site_db_downloaded_by_control: {keep: true, says: A control admin downloads a copy of the DB of a site.}
+  connector_turned_off: {keep: true, says: A connector of a site is turned off because its first sync failed.}
+  connector_backfilled: {keep: true, says: "A backfill of a connector ends, with the records it added."}
+  connector_records_added: {keep: true, says: A sync of a connector adds records.}
+  alarm: {keep: false, says: "The alarms of an identity after a check that changed them. Its attributes are an alarms.Checked."}
+  alarm_created: {keep: true, says: "An alarm of an identity becomes active. It is kept so that the time can be seen, as the alarms of the live DB are not kept."}
+  alarm_snoozed: {keep: true, says: An alarm of an identity is snoozed.}
+  alarm_deleted: {keep: true, says: An alarm of an identity stops being active.}
+  identity_credentials_changed: {keep: true, says: "An identity gets a new password or TOTP. Its JWTs issued before are refused."}
+  signed_in: {keep: true, says: "A sign in to a site, or to the control site, with where from."}
+  sign_in_failed: {keep: true, says: "A sign in that is refused, with where from."}
+  signed_in_by_control: {keep: true, says: A control admin signs in to a site as one of its identities.}
+  resource_high: {keep: true, says: One of the resources of the server goes over its alert level. Its attributes are a config.ResourceLevel.}
+  resource_recovered: {keep: true, says: One of the resources of the server comes back under its alert level.}
+  key_set_promoted: {keep: true, says: A control admin makes a generation of keys the primary. Its attributes are the one it was and is.}
+  key_set_migrated: {keep: true, says: A move of the stored secrets to the primary generation of keys ends. Its attributes are a security.KeyMigration.}
+
+# listeners are the code that hears events. `on` is the names it hears: a name, `<model>.*` for each change of a model,
+# `*.*` for each change of each model. `sites: all` hears every site, `sites: one` only the site it listens to.
+listeners:
+  alarm_check:
+    sites: all
+    on: [glucose_reading.*, device_report.*]
+    does: Notes the site, so its alarms are checked at once and not at the next 5 seconds (background/check_alarms).
+  site_writes:
+    sites: all
+    on: ["*.*"]
+    does: Records the site as written, at most each 10 minutes, so the site backup job backs it up (data/db/site_writes.go).
+  live_updates:
+    sites: one
+    on: ["*.*"]
+    does: Streams the changes that a collection watches to a page or an API client, as server-sent events (server/siteapi/sitecollections).
+  nightscout_socket:
+    sites: one
+    on: ["*.*", alarm, site_deleted, site_disabled]
+    does: >-
+      Sends each change, announcement and alarm to the Nightscout sockets of the site, and closes them when the site
+      is deleted or disabled (server/nightscoutapi/nsapi/nswebsockets).

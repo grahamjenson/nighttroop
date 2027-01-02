@@ -15,7 +15,7 @@ func TestHeldModelChangesArePublishedTogether(t *testing.T) {
 	bus := events.NewSiteBus()
 	site := &SiteContext{SiteID: "site", Config: &config.ServerConfig{Events: bus}}
 	var published []int
-	defer bus.Subscribe("site", func(event events.Event) {
+	defer bus.Listen(events.Tests, "site", func(event events.Event) {
 		require.Equal(t, events.Created, event.Action)
 		published = append(published, *event.Model.(*int))
 	})()

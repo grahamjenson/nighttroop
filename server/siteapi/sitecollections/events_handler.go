@@ -127,7 +127,7 @@ func openEventStreamConnection(ctx context.Context, siteContext *httputils.SiteC
 func subscribeToChanges(siteContext *httputils.SiteContext, watches func(events.Event, *httputils.SiteContext) bool) (changes <-chan events.Event, overflowed <-chan struct{}, unsubscribe func()) {
 	// The bus calls this in the publisher's goroutine, so it must not wait for a slow client
 	buffer, full, overflow := make(chan events.Event, eventStreamBuffer), make(chan struct{}), sync.Once{}
-	unsubscribe = siteContext.Config.Events.Subscribe(siteContext.SiteID, func(event events.Event) {
+	unsubscribe = siteContext.Config.Events.Listen(events.LiveUpdates, siteContext.SiteID, func(event events.Event) {
 		// A row an identity owns, as its alarms, is streamed to it alone
 		owned, isOwned := event.Model.(interface{ GetIdentityID() int64 })
 		if !watches(event, siteContext) || (isOwned && owned.GetIdentityID() != siteContext.IdentityModel.ID) {
