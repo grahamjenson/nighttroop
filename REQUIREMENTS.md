@@ -4140,7 +4140,9 @@ device statuses harder:
   table, and each listener, with the events it hears. [docs/events.md](docs/events.md) draws who hears what.
 - `go generate` makes the Go names of the events and the listeners from that file. Code can publish only an event of
   the file, and can listen only as a listener of the file.
-- A listener hears only the events of its `on` list. A listener that the file does not have hears nothing.
+- A listener hears only the events of its `on` list. Code cannot make a listener that the file does not have.
+- `docs/events.md` also draws the files whose code publishes each named event. `go generate` finds them in the code,
+  and fails for an event that no code publishes.
 - A change of one of a site's rows is an event with the name of the model and the action, for example
   `glucose_reading.created`. It is not kept.
 

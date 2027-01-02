@@ -78,15 +78,15 @@ const (
 var Persisted = []Name{SiteCreated, SiteDisabled, SiteEnabled, SiteDeleted, SiteArchived, SiteHydrated, SitePackaged, SiteThinned, SiteEmailed, SiteDBMadeEmpty, SiteDBUploaded, SiteVersionRestored, SiteDBMissing, SitesBackedUp, SiteAdminRecovered, SiteTimezoneChanged, SiteWeekStartChanged, SiteControlSettingsChanged, SiteDBDownloadedByControl, ConnectorTurnedOff, ConnectorBackfilled, ConnectorRecordsAdded, AlarmCreated, AlarmSnoozed, AlarmDeleted, IdentityCredentialsChanged, SignedIn, SignInFailed, SignedInByControl, ResourceHigh, ResourceRecovered, KeySetPromoted, KeySetMigrated}
 
 // Each listener of the server (events.yml)
-const (
+var (
 	// AlarmCheck: Notes the site, so its alarms are checked at once and not at the next 5 seconds (background/check_alarms).
-	AlarmCheck Listener = "alarm_check"
+	AlarmCheck = Listener{"alarm_check"}
 	// SiteWrites: Records the site as written, at most each 10 minutes, so the site backup job backs it up (data/db/site_writes.go).
-	SiteWrites Listener = "site_writes"
+	SiteWrites = Listener{"site_writes"}
 	// LiveUpdates: Streams the changes that a collection watches to a page or an API client, as server-sent events (server/siteapi/sitecollections).
-	LiveUpdates Listener = "live_updates"
+	LiveUpdates = Listener{"live_updates"}
 	// NightscoutSocket: Sends each change, announcement and alarm to the Nightscout sockets of the site, and closes them when the site is deleted or disabled (server/nightscoutapi/nsapi/nswebsockets).
-	NightscoutSocket Listener = "nightscout_socket"
+	NightscoutSocket = Listener{"nightscout_socket"}
 )
 
 // hears is the `on` list of each listener
