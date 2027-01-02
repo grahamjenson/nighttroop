@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"nighttroop.t1d.nz/utils/pipeline"
 	"regexp"
 	"runtime"
 	"strings"
@@ -51,63 +52,132 @@ func GetMainHandler(controlDB *db.ControlDB, config *config.ServerConfig) http.H
 	newReadings := func(r *http.Request) string { return newReadingsSite(r, validHostnames) }
 	shed := httputils.ShedLoadReserving(config.RequestsInFlightPerCPU*cpus, config.RequestsBacklogPerCPU*cpus, 5*time.Second, httputils.LongLived, upload, newReadings)
 
-	secure := httputils.SecurityHeaders(config.IsHTTPS())
-	oneSlash := nightscoutOneSlash(validHostnames)
-	return countRequests(validHostnames, secure(oneSlash(shed(httputils.ClientIP(config.TrustedProxies)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Global IP Address Rate Limit, which every request has, the control site's too
-		ipAddress := httputils.GetIPFromHTTPContext(r.Context())
-		allowed := httputils.GlobalIPWithinRateLimit(config, ipAddress)
-		if !allowed {
-			w.WriteHeader(http.StatusTooManyRequests)
-			aslog.Refuse(r.Context(), http.StatusTooManyRequests, "", "Global IP rate limit exceeded", "ip", ipAddress)
-			return
-		}
-		// Text is in the browser's language, until a site's identity signs in with one of its own
-		ctx := i18n.WithLanguages(r.Context(), r.Header.Get("Accept-Language"))
-		host, _, err := net.SplitHostPort(r.Host)
-		if err != nil {
-			host = r.Host
-		}
-		routeTarget, siteSubdomain, err := GetRouteTargetFromSubdomain(host, validHostnames)
-		if err != nil {
-			aslog.Refuse(r.Context(), http.StatusNotFound, host, "Main router 404 for host header", "host", host, "error", err)
-			http.NotFound(w, r)
-			return
-		}
-		if !httputils.LimitRequestBody(w, r, bodyLimit(config, routeTarget, r)) {
-			slog.InfoContext(r.Context(), "Request body too large", "ip", ipAddress, "bytes", r.ContentLength)
-			return
-		}
-
-		// Global Rate Limit
-		if !globalWithinRateLimit(config, routeTarget, r) {
-			w.WriteHeader(http.StatusTooManyRequests)
-			aslog.Refuse(r.Context(), http.StatusTooManyRequests, "", "Global rate limit exceeded", "route_target", routeTarget)
-			return
-		}
-
-		// Until its control admin is made, a new server is only its setup page
-		if !controlDB.SetupDone() {
-			serveSetup(w, r.WithContext(ctx), config, routeTarget, setupRouter, public)
-			return
-		}
-
-		switch routeTarget {
+	// The steps of every request, in the order of pipeline.yml's `every_request`
+	steps := pipeline.Steps{
+		"count_requests":    func(next http.Handler) http.Handler { return countRequests(validHostnames, next) },
+		"security_headers":  httputils.SecurityHeaders(config.IsHTTPS()),
+		"one_slash":         nightscoutOneSlash(validHostnames),
+		"shed_load":         shed,
+		"client_ip":         httputils.ClientIP(config.TrustedProxies),
+		"ip_rate_limit":     ipRateLimit(config),
+		"language":          language,
+		"host":              routeByHost(validHostnames),
+		"body_limit":        limitBody(config),
+		"global_rate_limit": globalRateLimit(config),
+		"setup":             untilSetup(controlDB, config, setupRouter, public),
+	}
+	// A site's host, and its Nightscout host, are served with the site's context: pipeline.yml's `site_host`
+	site := pipeline.Handler("site_host", pipeline.Steps{"site_lookup": siteLookup(config, controlDB, http.StatusNotFound)}, siteRouter)
+	// so <siteid>.ns.domain routes to the nightscout compatible API
+	nightscout := pipeline.Handler("site_host", pipeline.Steps{"site_lookup": siteLookup(config, controlDB, http.StatusGone)}, nightscoutRouter)
+	return pipeline.Handler("every_request", steps, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch to := routedOf(r); to.target {
 		case RouteTargetControl:
-			controlRouter.ServeHTTP(w, r.WithContext(httputils.CreateControlContext(ctx, controlDB, ipAddress, httputils.GetHTTPAction(r))))
+			ipAddress := httputils.GetIPFromHTTPContext(r.Context())
+			controlRouter.ServeHTTP(w, r.WithContext(httputils.CreateControlContext(r.Context(), controlDB, ipAddress, httputils.GetHTTPAction(r))))
 		case RouteTargetPublic:
-			public.ServeHTTP(w, r.WithContext(ctx))
+			public.ServeHTTP(w, r)
 		case RouteTargetNightscout:
-			// so <siteid>.ns.domain routes to the nightscout compatible API
-			serveSite(ctx, w, r, nightscoutRouter, config, controlDB, siteSubdomain, ipAddress, http.StatusGone)
+			nightscout.ServeHTTP(w, r)
 		case RouteTargetSite:
-			serveSite(ctx, w, r, siteRouter, config, controlDB, siteSubdomain, ipAddress, http.StatusNotFound)
+			site.ServeHTTP(w, r)
 		default:
-			slog.InfoContext(r.Context(), "Main router 404 for subdomain", "host", r.Host, "siteSubdomain", siteSubdomain, "routeTarget", routeTarget)
+			slog.InfoContext(r.Context(), "Main router 404 for subdomain", "host", r.Host, "siteSubdomain", to.subdomain, "routeTarget", to.target)
 			http.NotFound(w, r)
 		}
-	}))))))
+	}))
+}
 
+// routed is the router that a request's host is for, and the site's subdomain: the host step keeps it for the steps
+// after it
+type routed struct {
+	target    RouteTarget
+	subdomain string
+}
+
+type routedKey struct{}
+
+func routedOf(r *http.Request) routed {
+	to, _ := r.Context().Value(routedKey{}).(routed)
+	return to
+}
+
+// ipRateLimit is the global IP address rate limit, which every request has, the control site's too
+func ipRateLimit(config *config.ServerConfig) pipeline.Step {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if ipAddress := httputils.GetIPFromHTTPContext(r.Context()); !httputils.GlobalIPWithinRateLimit(config, ipAddress) {
+				w.WriteHeader(http.StatusTooManyRequests)
+				aslog.Refuse(r.Context(), http.StatusTooManyRequests, "", "Global IP rate limit exceeded", "ip", ipAddress)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// language: text is in the browser's language, until a site's identity signs in with one of its own
+func language(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(i18n.WithLanguages(r.Context(), r.Header.Get("Accept-Language"))))
+	})
+}
+
+// routeByHost finds the router of the request from its host, and refuses a host that is none of the server's
+func routeByHost(validHostnames []string) pipeline.Step {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			host, _, err := net.SplitHostPort(r.Host)
+			if err != nil {
+				host = r.Host
+			}
+			target, subdomain, err := GetRouteTargetFromSubdomain(host, validHostnames)
+			if err != nil {
+				aslog.Refuse(r.Context(), http.StatusNotFound, host, "Main router 404 for host header", "host", host, "error", err)
+				http.NotFound(w, r)
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), routedKey{}, routed{target, subdomain})))
+		})
+	}
+}
+
+func limitBody(config *config.ServerConfig) pipeline.Step {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !httputils.LimitRequestBody(w, r, bodyLimit(config, routedOf(r).target, r)) {
+				slog.InfoContext(r.Context(), "Request body too large", "ip", httputils.GetIPFromHTTPContext(r.Context()), "bytes", r.ContentLength)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func globalRateLimit(config *config.ServerConfig) pipeline.Step {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if target := routedOf(r).target; !globalWithinRateLimit(config, target, r) {
+				w.WriteHeader(http.StatusTooManyRequests)
+				aslog.Refuse(r.Context(), http.StatusTooManyRequests, "", "Global rate limit exceeded", "route_target", target)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// untilSetup: until its control admin is made, a new server is only its setup page
+func untilSetup(controlDB *db.ControlDB, config *config.ServerConfig, setupRouter, public http.Handler) pipeline.Step {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !controlDB.SetupDone() {
+				serveSetup(w, r, config, routedOf(r).target, setupRouter, public)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 // routerNames are the routers' names in the metrics
@@ -220,27 +290,32 @@ func globalWithinRateLimit(config *config.ServerConfig, routeTarget RouteTarget,
 	return controlapi.SignedIn(config, r) || config.RateLimiters.ControlRateLimiter.Allow()
 }
 
-// serveSite serves a request for a site with its context: missingStatus for a site there is not, but 503 when it cannot
+// siteLookup serves a request for a site with its context: missingStatus for a site there is not, but 503 when it cannot
 // be looked up, as when the server is too busy to answer in time, so an uploader tries again rather than take its URL as
 // wrong. The missing site's answer says, in JSON as Nightscout's errors are, that the site does not exist, so an app can
 // tell its user rather than take it for a wrong path: the Nightscout API's is 410 Gone, so an uploader can tell it from
 // a route there is not. A disabled, archived or deleted site is answered just as one that never was, so the answer
 // tells nothing about it.
-func serveSite(ctx context.Context, w http.ResponseWriter, r *http.Request, router http.Handler, config *config.ServerConfig, controlDB *db.ControlDB, subdomain string, ipAddress string, missingStatus int) {
-	siteDB, siteModel, err := controlDB.GetSite(ctx, subdomain)
-	if errors.Is(err, db.ErrSiteNotFound) {
-		aslog.Refuse(ctx, missingStatus, subdomain, "Main router site does not exist", "subdomain", subdomain, "status", missingStatus, "error", err)
-		apiutils.WriteJSON(w, missingStatus, map[string]any{"status": missingStatus, "message": "site does not exist"})
-		return
+func siteLookup(config *config.ServerConfig, controlDB *db.ControlDB, missingStatus int) pipeline.Step {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx, subdomain, ipAddress := r.Context(), routedOf(r).subdomain, httputils.GetIPFromHTTPContext(r.Context())
+			siteDB, siteModel, err := controlDB.GetSite(ctx, subdomain)
+			if errors.Is(err, db.ErrSiteNotFound) {
+				aslog.Refuse(ctx, missingStatus, subdomain, "Main router site does not exist", "subdomain", subdomain, "status", missingStatus, "error", err)
+				apiutils.WriteJSON(w, missingStatus, map[string]any{"status": missingStatus, "message": "site does not exist"})
+				return
+			}
+			// A site whose DB is being restored, or could not be, is refused for now, as one too busy is, so its uploaders
+			// try again rather than take it as gone
+			if err != nil {
+				httputils.RefuseBusy(w, r, "cannot look up the site: "+err.Error())
+				return
+			}
+			ctx = httputils.CreateSiteContext(ctx, config, controlDB, siteDB, siteModel, subdomain, ipAddress, httputils.GetHTTPAction(r), httputils.GetAcceptType(r), httputils.GetContentType(r))
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
 	}
-	// A site whose DB is being restored, or could not be, is refused for now, as one too busy is, so its uploaders try
-	// again rather than take it as gone
-	if err != nil {
-		httputils.RefuseBusy(w, r.WithContext(ctx), "cannot look up the site: "+err.Error())
-		return
-	}
-	ctx = httputils.CreateSiteContext(ctx, config, controlDB, siteDB, siteModel, subdomain, ipAddress, httputils.GetHTTPAction(r), httputils.GetAcceptType(r), httputils.GetContentType(r))
-	router.ServeHTTP(w, r.WithContext(ctx))
 }
 
 type RouteTarget int

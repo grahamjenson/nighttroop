@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"nighttroop.t1d.nz/utils/pipeline"
 	"strconv"
 	"time"
 
@@ -44,40 +45,39 @@ func requestID(next http.Handler) http.Handler {
 	})
 }
 
-// AddStandardMiddleware adds what every router has, recording its server errors in the logs DB when there is one
+// AddStandardMiddleware adds what every router has: the `router` list of pipeline.yml
 func AddStandardMiddleware(router chi.Router, config *config.ServerConfig, controlDB *db.ControlDB) {
-	router.Use(requestID)
-	router.Use(withRequestLogAttrs)
-	// Outside the errors' records, so a request that fails is recorded with what it sent
-	router.Use(KeepErrorRequestBodies)
-	if controlDB != nil {
+	router.Use(pipeline.Of("router", StandardSteps(config, controlDB))...)
+}
+
+// StandardSteps are the steps of the `router` list of pipeline.yml, which every router has, recording its errors in
+// the logs DB when there is one. A router adds its own steps to them for a list that has `router` in it.
+func StandardSteps(config *config.ServerConfig, controlDB *db.ControlDB) pipeline.Steps {
+	steps := pipeline.Steps{
+		"request_id": requestID, "log_attributes": withRequestLogAttrs,
+		// Outside the errors' records, so a request that fails is recorded with what it sent
+		"keep_error_bodies": KeepErrorRequestBodies,
 		// Before the recoverer, so a panic's 500 is recorded too
-		router.Use(RecordServerErrors(controlDB.Logs))
+		"record_server_errors": nil, "sentry": nil, "report_error_bodies": nil,
+		"access_log": NewLogger(nil), "recover": middleware.Recoverer,
+		// The body is not limited here: the main router limits it, with LimitRequestBody, before any router has the
+		// request. Responses are not compressed here: the proxy in front, Fly's, compresses them
+		"timeout": timeoutUnlessLongLived, "record_client_errors": nil,
+		"page_settings": func(next http.Handler) http.Handler {
+			return withSupportEmail(config.SupportEmail)(withFeedbackURL(config.FeedbackURL)(withTestSite(config.TestSite)(withDBIPCredit(next))))
+		},
+		"capture_requests": nil,
 	}
-
-	if config.SentryDSN != "" {
-		sentryMiddleware := sentryhttp.New(sentryhttp.Options{
-			Repanic: true,
-		})
-		router.Use(sentryMiddleware.Handle)
-		router.Use(reportErrorRequestBodies)
-	}
-
-	router.Use(NewLogger(nil))
-	router.Use(middleware.Recoverer)
-	// The body is not limited here: the main router limits it, with LimitRequestBody, before any router has the request
-	router.Use(timeoutUnlessLongLived)
-	// Responses are not compressed here: the proxy in front, Fly's, compresses them
 	if controlDB != nil {
-		router.Use(RecordClientErrors(controlDB.Logs))
+		steps["record_server_errors"], steps["record_client_errors"] = RecordServerErrors(controlDB.Logs), RecordClientErrors(controlDB.Logs)
+		if config.CaptureRequests {
+			steps["capture_requests"] = CaptureRequests(controlDB.Logs)
+		}
 	}
-	router.Use(withSupportEmail(config.SupportEmail))
-	router.Use(withFeedbackURL(config.FeedbackURL))
-	router.Use(withTestSite(config.TestSite))
-	router.Use(withDBIPCredit)
-	if controlDB != nil && config.CaptureRequests {
-		router.Use(CaptureRequests(controlDB.Logs))
+	if config.SentryDSN != "" {
+		steps["sentry"], steps["report_error_bodies"] = sentryhttp.New(sentryhttp.Options{Repanic: true}).Handle, reportErrorRequestBodies
 	}
+	return steps
 }
 
 // withRequestLogAttrs logs the request's ID, and its site's, with everything logged with its context; the identity is

@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"nighttroop.t1d.nz/utils/pipeline"
 
 	"github.com/go-chi/chi/v5"
 	"nighttroop.t1d.nz/data/db"
@@ -13,7 +14,7 @@ import (
 
 func NewPublicRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Router {
 	r := chi.NewRouter()
-	httputils.AddStandardMiddleware(r, config, controlDB)
+	r.Use(pipeline.Of("public", httputils.StandardSteps(config, controlDB))...)
 
 	static.AddStaticRoutes(r)
 
@@ -23,12 +24,13 @@ func NewPublicRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.R
 	publicapi.FooterRoutes(r, config)
 
 	// Creating a site, signing in and recovering are limited to the server's ALLOWED_COUNTRIES
-	createSite := httputils.AllowedCountriesMiddleware(config)(publicapi.POSTCreateSiteHandler(controlDB, config))
+	countries := pipeline.Some("public", "allowed_countries", httputils.AllowedCountriesMiddleware(config))
+	createSite := countries(publicapi.POSTCreateSiteHandler(controlDB, config))
 	r.Method(http.MethodPost, "/site", createSite)
 	r.Mount(publicV1, newPublicV1Router(createSite))
 	r.Post("/site/totp", publicapi.POSTCheckTOTPHandler(config))
 	r.Get("/recover", publicapi.GETRecoverSitePageHandler())
-	r.With(httputils.AllowedCountriesMiddleware(config)).Post("/recover", publicapi.POSTRecoverSiteHandler(controlDB, config))
+	r.With(countries).Post("/recover", publicapi.POSTRecoverSiteHandler(controlDB, config))
 
 	// Not served here yet: documentation pages, and pages for search engines beyond robots.txt
 	return r
@@ -45,7 +47,7 @@ const publicV1 = "/api/v1"
 // host's later v1 endpoints here.
 func newPublicV1Router(createSite http.Handler) chi.Router {
 	r := chi.NewRouter()
-	r.Use(answerJSON)
+	r.Use(pipeline.Some("public", "answer_json", answerJSON))
 	r.Method(http.MethodPost, "/site", createSite)
 	return r
 }

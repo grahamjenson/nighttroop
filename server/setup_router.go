@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"nighttroop.t1d.nz/utils/pipeline"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -15,7 +16,7 @@ import (
 // NewSetupRouter is the control site of a server that is not set up yet: its setup page, and everything else sent there
 func NewSetupRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Router {
 	r := chi.NewRouter()
-	httputils.AddStandardMiddleware(r, config, controlDB)
+	r.Use(pipeline.Of("setup_site", httputils.StandardSteps(config, controlDB))...)
 	static.AddStaticRoutes(r)
 	r.Get("/setup", controlapi.GETSetupPageHandler())
 	r.Post("/setup", controlapi.POSTSetupHandler(controlDB, config))
