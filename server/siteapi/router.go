@@ -21,7 +21,7 @@ import (
 
 func NewSiteRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Router {
 	r := chi.NewRouter()
-	r.Use(pipeline.Of("site", httputils.StandardSteps(config, controlDB))...)
+	r.Use(pipeline.Of("site", httputils.StandardSteps(config, controlDB), "site.open", "site.signed_in")...)
 
 	// Static files are embedded and cheap, so like the public and control sites only the global limits cover them
 	static.AddStaticRoutes(r)

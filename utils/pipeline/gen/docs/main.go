@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"slices"
 	"strings"
 
 	"nighttroop.t1d.nz/utils/pipeline"
@@ -49,9 +50,33 @@ func main() {
 			fmt.Fprintf(&b, "    %s --> %s\n", id(list.Name), id(next))
 		}
 	}
-	b.WriteString("```\n")
+	b.WriteString("```\n\n## Journeys\n\nEach way of a request through the lists. A box is a list, with its steps numbered in the order that they are done, and the status of a step that can refuse the request.\n")
+	for _, journey := range f.Journeys() {
+		last := journey.Lists[len(journey.Lists)-1]
+		fmt.Fprintf(&b, "\n### To %s\n\n%s\n\n```mermaid\nflowchart LR\n", last,
+			f.Lists[slices.IndexFunc(f.Lists, func(l pipeline.List) bool { return l.Name == last })].Says)
+		// The picture: a box for each list of the journey, with its steps numbered in the order that they are done
+		n := 0
+		for i, name := range journey.Lists {
+			label := "<b>" + name + "</b>"
+			for _, step := range f.Expand(name) {
+				n++
+				if label += fmt.Sprintf("<br/>%d %s", n, step); f.Steps[step].Refuses != "" {
+					label += " · " + f.Steps[step].Refuses
+				}
+			}
+			if fmt.Fprintf(&b, "    l%d[\"%s\"]\n", i, label); i > 0 {
+				fmt.Fprintf(&b, "    l%d --> l%d\n", i-1, i)
+			}
+		}
+		fmt.Fprintf(&b, "    l%d --> handler([\"%d The handler<br/>of the route\"])\n```\n", len(journey.Lists)-1, n+1)
+		if len(journey.Some) > 0 {
+			fmt.Fprintf(&b, "\nSome routes also have: `%s`.\n", strings.Join(journey.Some, "`, `"))
+		}
+	}
+	b.WriteString("\n## Lists\n")
 	for _, list := range f.Lists {
-		fmt.Fprintf(&b, "\n## %s\n\n%s\n\n| # | Step | What it does | Refuses with |\n| --- | --- | --- | --- |\n", list.Name, list.Says)
+		fmt.Fprintf(&b, "\n### %s\n\n%s\n\n| # | Step | What it does | Refuses with |\n| --- | --- | --- | --- |\n", list.Name, list.Says)
 		row := func(n, name string) {
 			about, isStep := f.Steps[name]
 			if !isStep {

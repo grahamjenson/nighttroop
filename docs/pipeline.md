@@ -155,7 +155,137 @@ flowchart TD
     nightscout --> nightscout_token
 ```
 
-## every_request
+## Journeys
+
+Each way of a request through the lists. A box is a list, with its steps numbered in the order that they are done, and the status of a step that can refuse the request.
+
+### To setup_site
+
+A server with no control admin: its setup page (server/setup_router.go).
+
+```mermaid
+flowchart LR
+    l0["<b>every_request</b><br/>1 count_requests<br/>2 security_headers<br/>3 one_slash<br/>4 shed_load · 503<br/>5 client_ip<br/>6 ip_rate_limit · 429<br/>7 language<br/>8 host · 404<br/>9 body_limit · 413<br/>10 global_rate_limit · 429<br/>11 setup · 503"]
+    l1["<b>setup_site</b><br/>12 request_id<br/>13 log_attributes<br/>14 keep_error_bodies<br/>15 record_server_errors<br/>16 sentry<br/>17 report_error_bodies<br/>18 access_log<br/>19 recover · 500<br/>20 timeout · 504<br/>21 record_client_errors<br/>22 page_settings<br/>23 capture_requests"]
+    l0 --> l1
+    l1 --> handler(["24 The handler<br/>of the route"])
+```
+
+### To control
+
+The control site, `control.<host>` (server/control_router.go). Sign in, recover and static files.
+
+```mermaid
+flowchart LR
+    l0["<b>every_request</b><br/>1 count_requests<br/>2 security_headers<br/>3 one_slash<br/>4 shed_load · 503<br/>5 client_ip<br/>6 ip_rate_limit · 429<br/>7 language<br/>8 host · 404<br/>9 body_limit · 413<br/>10 global_rate_limit · 429<br/>11 setup · 503"]
+    l1["<b>control</b><br/>12 request_id<br/>13 log_attributes<br/>14 keep_error_bodies<br/>15 record_server_errors<br/>16 sentry<br/>17 report_error_bodies<br/>18 access_log<br/>19 recover · 500<br/>20 timeout · 504<br/>21 record_client_errors<br/>22 page_settings<br/>23 capture_requests"]
+    l0 --> l1
+    l1 --> handler(["24 The handler<br/>of the route"])
+```
+
+Some routes also have: `allowed_countries`.
+
+### To control.signed_in
+
+Each other page and API of the control site.
+
+```mermaid
+flowchart LR
+    l0["<b>every_request</b><br/>1 count_requests<br/>2 security_headers<br/>3 one_slash<br/>4 shed_load · 503<br/>5 client_ip<br/>6 ip_rate_limit · 429<br/>7 language<br/>8 host · 404<br/>9 body_limit · 413<br/>10 global_rate_limit · 429<br/>11 setup · 503"]
+    l1["<b>control</b><br/>12 request_id<br/>13 log_attributes<br/>14 keep_error_bodies<br/>15 record_server_errors<br/>16 sentry<br/>17 report_error_bodies<br/>18 access_log<br/>19 recover · 500<br/>20 timeout · 504<br/>21 record_client_errors<br/>22 page_settings<br/>23 capture_requests"]
+    l0 --> l1
+    l2["<b>control.signed_in</b><br/>24 no_store<br/>25 control_sign_in · 401<br/>26 count_routes"]
+    l1 --> l2
+    l2 --> handler(["27 The handler<br/>of the route"])
+```
+
+Some routes also have: `admin_only`.
+
+### To public
+
+The public site, `<host>` (server/public_router.go): home, create a site, recover, `/health`, `/ready`.
+
+```mermaid
+flowchart LR
+    l0["<b>every_request</b><br/>1 count_requests<br/>2 security_headers<br/>3 one_slash<br/>4 shed_load · 503<br/>5 client_ip<br/>6 ip_rate_limit · 429<br/>7 language<br/>8 host · 404<br/>9 body_limit · 413<br/>10 global_rate_limit · 429<br/>11 setup · 503"]
+    l1["<b>public</b><br/>12 request_id<br/>13 log_attributes<br/>14 keep_error_bodies<br/>15 record_server_errors<br/>16 sentry<br/>17 report_error_bodies<br/>18 access_log<br/>19 recover · 500<br/>20 timeout · 504<br/>21 record_client_errors<br/>22 page_settings<br/>23 capture_requests"]
+    l0 --> l1
+    l1 --> handler(["24 The handler<br/>of the route"])
+```
+
+Some routes also have: `allowed_countries`, `answer_json`.
+
+### To site.open
+
+Before a sign in: sign in, welcome, recover, the report link of a clinician.
+
+```mermaid
+flowchart LR
+    l0["<b>every_request</b><br/>1 count_requests<br/>2 security_headers<br/>3 one_slash<br/>4 shed_load · 503<br/>5 client_ip<br/>6 ip_rate_limit · 429<br/>7 language<br/>8 host · 404<br/>9 body_limit · 413<br/>10 global_rate_limit · 429<br/>11 setup · 503"]
+    l1["<b>site_host</b><br/>12 site_lookup · 404, 410, 503"]
+    l0 --> l1
+    l2["<b>site</b><br/>13 request_id<br/>14 log_attributes<br/>15 keep_error_bodies<br/>16 record_server_errors<br/>17 sentry<br/>18 report_error_bodies<br/>19 access_log<br/>20 recover · 500<br/>21 timeout · 504<br/>22 record_client_errors<br/>23 page_settings<br/>24 capture_requests"]
+    l1 --> l2
+    l3["<b>site.open</b><br/>25 site_unauth_rate_limit · 429"]
+    l2 --> l3
+    l3 --> handler(["26 The handler<br/>of the route"])
+```
+
+Some routes also have: `allowed_countries`.
+
+### To site.signed_in
+
+Each other page and API of the site.
+
+```mermaid
+flowchart LR
+    l0["<b>every_request</b><br/>1 count_requests<br/>2 security_headers<br/>3 one_slash<br/>4 shed_load · 503<br/>5 client_ip<br/>6 ip_rate_limit · 429<br/>7 language<br/>8 host · 404<br/>9 body_limit · 413<br/>10 global_rate_limit · 429<br/>11 setup · 503"]
+    l1["<b>site_host</b><br/>12 site_lookup · 404, 410, 503"]
+    l0 --> l1
+    l2["<b>site</b><br/>13 request_id<br/>14 log_attributes<br/>15 keep_error_bodies<br/>16 record_server_errors<br/>17 sentry<br/>18 report_error_bodies<br/>19 access_log<br/>20 recover · 500<br/>21 timeout · 504<br/>22 record_client_errors<br/>23 page_settings<br/>24 capture_requests"]
+    l1 --> l2
+    l3["<b>site.signed_in</b><br/>25 no_store<br/>26 site_sign_in · 401, 429<br/>27 site_rate_limit · 429<br/>28 seen<br/>29 count_routes<br/>30 clinician_report_only · 303"]
+    l2 --> l3
+    l3 --> handler(["31 The handler<br/>of the route"])
+```
+
+Some routes also have: `refuse_writes_over_storage`.
+
+### To nightscout.open
+
+With no token: the socket, which authorizes by an event, the v3 version, and `/`.
+
+```mermaid
+flowchart LR
+    l0["<b>every_request</b><br/>1 count_requests<br/>2 security_headers<br/>3 one_slash<br/>4 shed_load · 503<br/>5 client_ip<br/>6 ip_rate_limit · 429<br/>7 language<br/>8 host · 404<br/>9 body_limit · 413<br/>10 global_rate_limit · 429<br/>11 setup · 503"]
+    l1["<b>site_host</b><br/>12 site_lookup · 404, 410, 503"]
+    l0 --> l1
+    l2["<b>nightscout</b><br/>13 request_id<br/>14 log_attributes<br/>15 keep_error_bodies<br/>16 record_server_errors<br/>17 sentry<br/>18 report_error_bodies<br/>19 access_log<br/>20 recover · 500<br/>21 timeout · 504<br/>22 record_client_errors<br/>23 page_settings<br/>24 capture_requests<br/>25 mgdl"]
+    l1 --> l2
+    l3["<b>nightscout.open</b><br/>26 site_unauth_rate_limit · 429"]
+    l2 --> l3
+    l3 --> handler(["27 The handler<br/>of the route"])
+```
+
+### To nightscout.token
+
+Each other path of the Nightscout API.
+
+```mermaid
+flowchart LR
+    l0["<b>every_request</b><br/>1 count_requests<br/>2 security_headers<br/>3 one_slash<br/>4 shed_load · 503<br/>5 client_ip<br/>6 ip_rate_limit · 429<br/>7 language<br/>8 host · 404<br/>9 body_limit · 413<br/>10 global_rate_limit · 429<br/>11 setup · 503"]
+    l1["<b>site_host</b><br/>12 site_lookup · 404, 410, 503"]
+    l0 --> l1
+    l2["<b>nightscout</b><br/>13 request_id<br/>14 log_attributes<br/>15 keep_error_bodies<br/>16 record_server_errors<br/>17 sentry<br/>18 report_error_bodies<br/>19 access_log<br/>20 recover · 500<br/>21 timeout · 504<br/>22 record_client_errors<br/>23 page_settings<br/>24 capture_requests<br/>25 mgdl"]
+    l1 --> l2
+    l3["<b>nightscout.token</b><br/>26 nightscout_auth · 401, 429<br/>27 site_rate_limit · 429<br/>28 refuse_writes_over_storage · 429<br/>29 seen<br/>30 count_routes"]
+    l2 --> l3
+    l3 --> handler(["31 The handler<br/>of the route"])
+```
+
+## Lists
+
+### every_request
 
 Every request, before the server knows whose it is (server/main_router.go).
 
@@ -175,7 +305,7 @@ Every request, before the server knows whose it is (server/main_router.go).
 
 Then: `setup_site`, `control`, `public`, `site_host`.
 
-## router
+### router
 
 The first steps of each router (utils/httputils/middleware.go).
 
@@ -194,7 +324,7 @@ The first steps of each router (utils/httputils/middleware.go).
 | 11 | `page_settings` | Give the pages the support email, the feedback URL, the test site and the DB-IP credit of the server. |  |
 | 12 | `capture_requests` | Keep each request and its answer in the logs DB. Only with `CAPTURE_REQUESTS`. |  |
 
-## setup_site
+### setup_site
 
 A server with no control admin: its setup page (server/setup_router.go).
 
@@ -202,7 +332,7 @@ A server with no control admin: its setup page (server/setup_router.go).
 | --- | --- | --- | --- |
 | 1 | `router` | The steps of [router](#router). |  |
 
-## control
+### control
 
 The control site, `control.<host>` (server/control_router.go). Sign in, recover and static files.
 
@@ -213,7 +343,7 @@ The control site, `control.<host>` (server/control_router.go). Sign in, recover 
 
 Then: `control.signed_in`.
 
-## control.signed_in
+### control.signed_in
 
 Each other page and API of the control site.
 
@@ -224,7 +354,7 @@ Each other page and API of the control site.
 | 3 | `count_routes` | Count the request by the pattern of its route, for the usage of the control site. |  |
 | Some routes | `admin_only` | Refuse a read-only control identity. | 403 |
 
-## public
+### public
 
 The public site, `<host>` (server/public_router.go): home, create a site, recover, `/health`, `/ready`.
 
@@ -234,7 +364,7 @@ The public site, `<host>` (server/public_router.go): home, create a site, recove
 | Some routes | `allowed_countries` | Refuse a request from a country that is not in `ALLOWED_COUNTRIES`. | 403 |
 | Some routes | `answer_json` | Answer as to a client that accepts JSON. |  |
 
-## site_host
+### site_host
 
 A host of a site: `<site>.<host>` or `<site>.ns.<host>` (server/main_router.go).
 
@@ -244,7 +374,7 @@ A host of a site: `<site>.<host>` or `<site>.ns.<host>` (server/main_router.go).
 
 Then: `site`, `nightscout`.
 
-## site
+### site
 
 The pages and API of a site, `<site>.<host>` (server/siteapi/router.go). Static files.
 
@@ -254,7 +384,7 @@ The pages and API of a site, `<site>.<host>` (server/siteapi/router.go). Static 
 
 Then: `site.open`, `site.signed_in`.
 
-## site.open
+### site.open
 
 Before a sign in: sign in, welcome, recover, the report link of a clinician.
 
@@ -263,7 +393,7 @@ Before a sign in: sign in, welcome, recover, the report link of a clinician.
 | 1 | `site_unauth_rate_limit` | The limit of one IP address on one site, before a sign in, so that the IP cannot use the limit of the site. | 429 |
 | Some routes | `allowed_countries` | Refuse a request from a country that is not in `ALLOWED_COUNTRIES`. | 403 |
 
-## site.signed_in
+### site.signed_in
 
 Each other page and API of the site.
 
@@ -277,7 +407,7 @@ Each other page and API of the site.
 | 6 | `clinician_report_only` | Keep a clinician to the printable report. | 303 |
 | Some routes | `refuse_writes_over_storage` | Refuse a write that adds to the DB of a site far over its storage, or when the disk is nearly full. A delete is served. | 429 |
 
-## nightscout
+### nightscout
 
 The Nightscout API of a site, `<site>.ns.<host>` (server/nightscoutapi/router.go).
 
@@ -288,7 +418,7 @@ The Nightscout API of a site, `<site>.ns.<host>` (server/nightscoutapi/router.go
 
 Then: `nightscout.open`, `nightscout.token`.
 
-## nightscout.open
+### nightscout.open
 
 With no token: the socket, which authorizes by an event, the v3 version, and `/`.
 
@@ -296,7 +426,7 @@ With no token: the socket, which authorizes by an event, the v3 version, and `/`
 | --- | --- | --- | --- |
 | 1 | `site_unauth_rate_limit` | The limit of one IP address on one site, before a sign in, so that the IP cannot use the limit of the site. | 429 |
 
-## nightscout.token
+### nightscout.token
 
 Each other path of the Nightscout API.
 

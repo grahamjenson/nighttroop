@@ -17,7 +17,7 @@ import (
 func NewControlRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Router {
 	r := chi.NewRouter()
 	store := controlcollections.NewControlStore()
-	r.Use(pipeline.Of("control", httputils.StandardSteps(config, controlDB))...)
+	r.Use(pipeline.Of("control", httputils.StandardSteps(config, controlDB), "control.signed_in")...)
 	// Signing in and recovering are limited to the server's ALLOWED_COUNTRIES
 	countries := pipeline.Some("control", "allowed_countries", httputils.AllowedCountriesMiddleware(config))
 

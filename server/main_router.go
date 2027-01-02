@@ -67,9 +67,9 @@ func GetMainHandler(controlDB *db.ControlDB, config *config.ServerConfig) http.H
 		"setup":             untilSetup(controlDB, config, setupRouter, public),
 	}
 	// A site's host, and its Nightscout host, are served with the site's context: pipeline.yml's `site_host`
-	site := pipeline.Handler("site_host", pipeline.Steps{"site_lookup": siteLookup(config, controlDB, http.StatusNotFound)}, siteRouter)
+	site := pipeline.Handler("site_host", pipeline.Steps{"site_lookup": siteLookup(config, controlDB, http.StatusNotFound)}, siteRouter, "site", "nightscout")
 	// so <siteid>.ns.domain routes to the nightscout compatible API
-	nightscout := pipeline.Handler("site_host", pipeline.Steps{"site_lookup": siteLookup(config, controlDB, http.StatusGone)}, nightscoutRouter)
+	nightscout := pipeline.Handler("site_host", pipeline.Steps{"site_lookup": siteLookup(config, controlDB, http.StatusGone)}, nightscoutRouter, "site", "nightscout")
 	return pipeline.Handler("every_request", steps, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch to := routedOf(r); to.target {
 		case RouteTargetControl:
@@ -85,7 +85,7 @@ func GetMainHandler(controlDB *db.ControlDB, config *config.ServerConfig) http.H
 			slog.InfoContext(r.Context(), "Main router 404 for subdomain", "host", r.Host, "siteSubdomain", to.subdomain, "routeTarget", to.target)
 			http.NotFound(w, r)
 		}
-	}))
+	}), "setup_site", "control", "public", "site_host")
 }
 
 // routed is the router that a request's host is for, and the site's subdomain: the host step keeps it for the steps
