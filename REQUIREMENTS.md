@@ -4125,6 +4125,16 @@ device statuses harder:
   - Behind a trusted proxy (`TRUSTED_PROXIES`): the hop before it in `X-Forwarded-For`, or on Fly.io `Fly-Client-IP`.
   - Any other peer that sets these headers keeps its own IP's limits.
 
+#### Events
+
+- One file, `data/events/events.yml`, has each named event of the server, with whether it is kept in the events
+  table, and each listener, with the events it hears. [docs/events.md](docs/events.md) draws who hears what.
+- `go generate` makes the Go names of the events and the listeners from that file. Code can publish only an event of
+  the file, and can listen only as a listener of the file.
+- A listener hears only the events of its `on` list. A listener that the file does not have hears nothing.
+- A change of one of a site's rows is an event with the name of the model and the action, for example
+  `glucose_reading.created`. It is not kept.
+
 #### Abuse levels
 
 - One file, `utils/levels/levels.yml`, has the score at which each abuse level starts (`site_abuse`), and the size at

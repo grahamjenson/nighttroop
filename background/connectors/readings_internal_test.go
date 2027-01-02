@@ -25,7 +25,7 @@ func TestKeepReadingsKeepsOnlyNewOnes(t *testing.T) {
 	require.NoError(t, err)
 	site := &ConnectorSite{SiteModel: siteModel, SiteDB: siteDB, ControlDB: controlDB, Config: cfg}
 	published := 0
-	defer cfg.Events.Subscribe(siteModel.ID, func(event events.Event) {
+	defer cfg.Events.Listen(events.Tests, siteModel.ID, func(event events.Event) {
 		if _, ok := event.Model.(*sitedb.GlucoseReading); ok {
 			published++
 		}

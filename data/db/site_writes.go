@@ -16,10 +16,10 @@ import (
 func (db *ControlDB) RecordModelWrites(bus *events.SiteBus) {
 	var mu sync.Mutex
 	recorded := map[string]int64{}
-	bus.SubscribeAll(func(event events.Event) {
+	bus.ListenAll(events.SiteWrites, func(event events.Event) {
 		now := time.Now().UnixMilli()
 		mu.Lock()
-		due := event.Action != "" && now > recorded[event.SiteID]+(10*time.Minute).Milliseconds()
+		due := now > recorded[event.SiteID]+(10*time.Minute).Milliseconds()
 		if due {
 			recorded[event.SiteID] = now
 		}

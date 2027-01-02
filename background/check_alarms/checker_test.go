@@ -46,7 +46,7 @@ func newRig(t *testing.T) *rig {
 	r.checker.now = func() time.Time { return r.now }
 	// A push that failed is sent again soon, so no test waits the server's seconds
 	r.checker.pushWaits = []time.Duration{10 * time.Millisecond, 30 * time.Millisecond}
-	cfg.Events.Subscribe(r.site, func(event events.Event) {
+	cfg.Events.Listen(events.Tests, r.site, func(event events.Event) {
 		if event.Name == events.Alarm {
 			r.sent = append(r.sent, event.Attributes.(alarms.Checked))
 		}
@@ -93,7 +93,7 @@ func TestAChangeIsCheckedAtOnce(t *testing.T) {
 	identities := r.identities()
 	snoozer := identities[0].ID
 	checked := make(chan alarms.Checked, 10)
-	r.cfg.Events.Subscribe(r.site, func(event events.Event) {
+	r.cfg.Events.Listen(events.Tests, r.site, func(event events.Event) {
 		if event.Name == events.Alarm {
 			checked <- event.Attributes.(alarms.Checked)
 		}
@@ -212,7 +212,7 @@ func TestEachChangeToAnActiveAlarmIsPublished(t *testing.T) {
 	identity := r.identities()[0]
 	require.NoError(t, r.control.UpdateSiteIdentitySettings(t.Context(), controldb.UpdateSiteIdentitySettingsParams{ID: identity.ID, SiteID: r.site, SettingsJson: settings.StoredOf(settings.Settings{Alarms: settings.Alarms{UrgentLow: settings.Alarm{Enabled: new(true)}}})}))
 	var changes []string
-	r.checker.events.Subscribe(r.site, func(event events.Event) {
+	r.checker.events.Listen(events.Tests, r.site, func(event events.Event) {
 		if row, ok := event.Model.(*db.IdentityAlarm); ok {
 			changes = append(changes, fmt.Sprintf("%s %s %s snoozed:%v", event.Action, row.Type, row.State, row.SnoozedUntil != nil))
 		}
@@ -357,7 +357,7 @@ func TestManySitesAreCheckedAtOnce(t *testing.T) {
 	var sentLock sync.Mutex
 	sent := map[string]int{}
 	for _, site := range sites {
-		cfg.Events.Subscribe(site.SiteDB.Subdomain, func(event events.Event) {
+		cfg.Events.Listen(events.Tests, site.SiteDB.Subdomain, func(event events.Event) {
 			if event.Name == events.Alarm {
 				sentLock.Lock()
 				defer sentLock.Unlock()

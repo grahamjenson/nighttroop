@@ -66,7 +66,7 @@ func TestASyncOfManyReadingsIsCheckedAsOneChange(t *testing.T) {
 			checker := check_alarms.NewChecker(cfg, controlDB)
 			// seen is how many readings the site had as each reading was published
 			var seen []int
-			defer cfg.Events.Subscribe(siteID, func(event events.Event) {
+			defer cfg.Events.Listen(events.Tests, siteID, func(event events.Event) {
 				if _, is := event.Model.(*sitedb.GlucoseReading); is {
 					rows, err := siteDB.Queries().SearchGlucoseReadings(context.Background(), sitedb.SearchGlucoseReadingsParams{Limit: 100})
 					require.NoError(t, err)

@@ -29,7 +29,7 @@ func TestSyncPublishesItsSourceChanging(t *testing.T) {
 
 	var lock sync.Mutex
 	published := []consts.ConnectorType{}
-	unsubscribe := cfg.Events.Subscribe(siteID, func(event events.Event) {
+	unsubscribe := cfg.Events.Listen(events.Tests, siteID, func(event events.Event) {
 		if source, ok := event.Model.(*sitemodels.Connector); ok && event.Action == events.Updated {
 			lock.Lock()
 			defer lock.Unlock()
