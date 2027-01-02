@@ -3,6 +3,7 @@ package nightscoutapi
 import (
 	"encoding/json"
 	"net/http"
+	"nighttroop.t1d.nz/utils/pipeline"
 
 	"github.com/go-chi/chi/v5"
 	"nighttroop.t1d.nz/data/db"
@@ -21,13 +22,14 @@ func NewNightscoutRouter(controlDB *db.ControlDB, config *config.ServerConfig) c
 	store := NewNightTroopAPIStore()
 
 	r := chi.NewRouter()
-	httputils.AddStandardMiddleware(r, config, controlDB)
 	// Nightscout's clients read glucose as mg/dL whatever its units, so the API always reads and writes mg/dL
-	r.Use(httputils.MgdlUnitsMiddleware)
+	steps := httputils.StandardSteps(config, controlDB)
+	steps["mgdl"] = httputils.MgdlUnitsMiddleware
+	r.Use(pipeline.Of("nightscout", steps)...)
 	// Requests with no token are limited by their IP, so an IP spamming them cannot spend the site's own limit; requests
 	// with one spend it only if their auth fails, so a device's uploads are not limited as if it had no token
 	r.Group(func(r chi.Router) {
-		r.Use(httputils.SiteUnauthRateLimitMiddleware(config))
+		r.Use(pipeline.Of("nightscout.open", pipeline.Steps{"site_unauth_rate_limit": httputils.SiteUnauthRateLimitMiddleware(config)})...)
 		// Socket.IO clients authorize with an event, not on each request
 		r.Handle("/socket.io/", websocket)
 		// As in Nightscout, v3's version needs no token: Nightguard asks it without one to see if v3 is there
@@ -41,12 +43,14 @@ func NewNightscoutRouter(controlDB *db.ControlDB, config *config.ServerConfig) c
 	// make sure to check auth for JWT/token param/token URL param
 
 	r.Group(func(r chi.Router) {
-		r.Use(NightscoutAuthMiddleware(config))
-		r.Use(httputils.SiteRateLimitMiddleware(config))
-		// Every write here is to the site's DB, so one that adds to it is refused while it is far over its storage
-		r.Use(httputils.RefuseWritesOverStorage)
-		r.Use(httputils.SiteIdentitySeenFlagsUpdateMiddleware(controlDB)) // Updates user/identity flags
-		r.Use(httputils.CountRoutes(config.Usage, "nightscout"))
+		r.Use(pipeline.Of("nightscout.token", pipeline.Steps{
+			"nightscout_auth": NightscoutAuthMiddleware(config),
+			"site_rate_limit": httputils.SiteRateLimitMiddleware(config),
+			// Every write here is to the site's DB, so one that adds to it is refused while it is far over its storage
+			"refuse_writes_over_storage": httputils.RefuseWritesOverStorage,
+			"seen":                       httputils.SiteIdentitySeenFlagsUpdateMiddleware(controlDB), // Updates user/identity flags
+			"count_routes":               httputils.CountRoutes(config.Usage, "nightscout"),
+		})...)
 
 		r.Get("/api/v2/authorization/request/token={token}", NightscoutAuthRoute)
 		r.Get("/api/v2/authorization/request/{token}", NightscoutAuthRoute)

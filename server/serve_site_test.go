@@ -69,7 +69,8 @@ func TestServeSite(t *testing.T) {
 	}
 	for _, tt := range tests {
 		w := httptest.NewRecorder()
-		serveSite(tt.ctx, w, httptest.NewRequest(http.MethodGet, "/", nil), router, config, controlDB, tt.subdomain, "192.0.2.1", tt.missingStatus)
+		r := httptest.NewRequest(http.MethodGet, "/", nil).WithContext(context.WithValue(tt.ctx, routedKey{}, routed{subdomain: tt.subdomain}))
+		siteLookup(config, controlDB, tt.missingStatus)(router).ServeHTTP(w, r)
 		assert.Equal(t, tt.status, w.Code, tt.name)
 		assert.Equal(t, tt.body, w.Body.String(), tt.name)
 	}

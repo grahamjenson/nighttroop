@@ -4125,6 +4125,15 @@ device statuses harder:
   - Behind a trusted proxy (`TRUSTED_PROXIES`): the hop before it in `X-Forwarded-For`, or on Fly.io `Fly-Client-IP`.
   - Any other peer that sets these headers keeps its own IP's limits.
 
+#### The steps of a request
+
+- One file, `utils/pipeline/pipeline.yml`, has each step that a request goes through before its handler, with the
+  status it answers when it refuses, and each list of steps in order: those of every request, those of each router,
+  and those of each group of routes. [docs/pipeline.md](docs/pipeline.md) draws them.
+- Each router makes its middleware from a list of that file, in the order of the file.
+- The server does not start if the code of a router gives a step that its list does not have, or if the list has a
+  step that the code does not give.
+
 #### Events
 
 - One file, `data/events/events.yml`, has each named event of the server, with whether it is kept in the events

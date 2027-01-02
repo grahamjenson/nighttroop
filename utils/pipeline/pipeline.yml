@@ -1,0 +1,97 @@
+# The steps that a request goes through before its handler, in order. Each router builds its chain of middleware from
+# a list of this file, by name (pipeline.Of): the server does not start if a list names a step that the router does not
+# give, or the router gives a step that the list does not name. docs/pipeline.md draws it.
+
+# steps is each step, one time: what it does, and the status it answers when it refuses a request.
+steps:
+  count_requests: {does: Count the request in the metrics, with its status and its time.}
+  security_headers: {does: "Set the security headers of each response (frame, content type, referrer, HTTPS)."}
+  one_slash: {does: "Make each run of slashes in a path of a Nightscout host one slash, as a client asks for `//api/v1/entries` when its URL was typed with a `/` at the end."}
+  shed_load: {does: "Refuse a request when the server has too many in progress. Uploads to the Nightscout API, and the new glucose readings of a site, keep a share.", refuses: 503}
+  client_ip: {does: "Find the IP address of the client, from the trusted proxies only."}
+  ip_rate_limit: {does: The limit of all requests of one IP address., refuses: 429}
+  language: {does: "Set the language of the text from `Accept-Language`, until an identity signs in with its own."}
+  host: {does: "Find the router from the host: control, public, a site, or the Nightscout API of a site.", refuses: 404}
+  body_limit: {does: "Refuse a body larger than `MAX_REQUEST_BODY_BYTES` (512 MB for a site DB uploaded to the control site).", refuses: 413}
+  global_rate_limit: {does: "The limit of all requests to the server together. The control site has its own, and a signed-in control admin has none.", refuses: 429}
+  setup: {does: "Until the server has its control admin, send each request to the setup page. `/health` and `/ready` are served.", refuses: 503}
+  site_lookup: {does: "Find the site of the subdomain, and open its DB. A site that does not exist, or is disabled, archived or deleted, is refused (410 on the Nightscout API). A site that cannot be looked up is 503.", refuses: "404, 410, 503"}
+  request_id: {does: Give the request an ID for the logs.}
+  log_attributes: {does: "Add the ID of the request and of its site to each log line of the request."}
+  keep_error_bodies: {does: "Keep what the request sent, so a request that fails is recorded with it."}
+  record_server_errors: {does: "Record each 5xx in the logs DB, also the 500 of a panic."}
+  sentry: {does: "Report a panic to Sentry, with the request body of an error. Only with `SENTRY_DSN`."}
+  report_error_bodies: {does: "Add the request body of an error to its Sentry report. Only with `SENTRY_DSN`."}
+  access_log: {does: Log the request.}
+  recover: {does: Answer a panic with 500 and do not stop the server., refuses: 500}
+  timeout: {does: "Stop a request that takes too long. Streams and sockets have no timeout.", refuses: 504}
+  record_client_errors: {does: Record each 4xx in the logs DB.}
+  page_settings: {does: "Give the pages the support email, the feedback URL, the test site and the DB-IP credit of the server."}
+  capture_requests: {does: "Keep each request and its answer in the logs DB. Only with `CAPTURE_REQUESTS`."}
+  mgdl: {does: "Read and write glucose in mg/dL, as Nightscout clients do, whatever the units of the site."}
+  allowed_countries: {does: "Refuse a request from a country that is not in `ALLOWED_COUNTRIES`.", refuses: 403}
+  answer_json: {does: Answer as to a client that accepts JSON.}
+  no_store: {does: "Tell the browser and each cache not to keep the response, so Back after a sign out shows no data."}
+  control_sign_in: {does: "Check the sign in of a control admin (JWT). A page goes to the sign in page.", refuses: 401}
+  admin_only: {does: Refuse a read-only control identity., refuses: 403}
+  site_unauth_rate_limit: {does: "The limit of one IP address on one site, before a sign in, so that the IP cannot use the limit of the site.", refuses: 429}
+  site_sign_in: {does: "Check the sign in of an identity of the site (JWT or token). A page goes to the sign in page. A sign in that fails uses the limit of the IP address.", refuses: "401, 429"}
+  nightscout_auth: {does: "Check the token, API secret or JWT of the request, as Nightscout does. An auth that fails uses the limit of the IP address.", refuses: "401, 429"}
+  site_rate_limit: {does: The read and write limits of the site and of the identity together., refuses: 429}
+  seen: {does: Record that the identity and the site were used.}
+  count_routes: {does: "Count the request by the pattern of its route, for the usage of the control site."}
+  clinician_report_only: {does: "Keep a clinician to the printable report.", refuses: 303}
+  refuse_writes_over_storage: {does: "Refuse a write that adds to the DB of a site far over its storage, or when the disk is nearly full. A delete is served.", refuses: 429}
+
+# lists is each list of steps, in the order a request goes through them. A step that is the name of a list is the steps
+# of that list at that place. `some` steps are only on some routes of the list. `then` is the lists that can follow.
+lists:
+  every_request:
+    says: Every request, before the server knows whose it is (server/main_router.go).
+    steps: [count_requests, security_headers, one_slash, shed_load, client_ip, ip_rate_limit, language, host, body_limit, global_rate_limit, setup]
+    then: [setup_site, control, public, site_host]
+  router:
+    says: The first steps of each router (utils/httputils/middleware.go).
+    steps: [request_id, log_attributes, keep_error_bodies, record_server_errors, sentry, report_error_bodies, access_log, recover, timeout, record_client_errors, page_settings, capture_requests]
+  setup_site:
+    says: "A server with no control admin: its setup page (server/setup_router.go)."
+    steps: [router]
+  control:
+    says: "The control site, `control.<host>` (server/control_router.go). Sign in, recover and static files."
+    steps: [router]
+    some: [allowed_countries]
+    then: [control.signed_in]
+  control.signed_in:
+    says: Each other page and API of the control site.
+    steps: [no_store, control_sign_in, count_routes]
+    some: [admin_only]
+  public:
+    says: "The public site, `<host>` (server/public_router.go): home, create a site, recover, `/health`, `/ready`."
+    steps: [router]
+    some: [allowed_countries, answer_json]
+  site_host:
+    says: "A host of a site: `<site>.<host>` or `<site>.ns.<host>` (server/main_router.go)."
+    steps: [site_lookup]
+    then: [site, nightscout]
+  site:
+    says: "The pages and API of a site, `<site>.<host>` (server/siteapi/router.go). Static files."
+    steps: [router]
+    then: [site.open, site.signed_in]
+  site.open:
+    says: "Before a sign in: sign in, welcome, recover, the report link of a clinician."
+    steps: [site_unauth_rate_limit]
+    some: [allowed_countries]
+  site.signed_in:
+    says: Each other page and API of the site.
+    steps: [no_store, site_sign_in, site_rate_limit, seen, count_routes, clinician_report_only]
+    some: [refuse_writes_over_storage]
+  nightscout:
+    says: "The Nightscout API of a site, `<site>.ns.<host>` (server/nightscoutapi/router.go)."
+    steps: [router, mgdl]
+    then: [nightscout.open, nightscout.token]
+  nightscout.open:
+    says: "With no token: the socket, which authorizes by an event, the v3 version, and `/`."
+    steps: [site_unauth_rate_limit]
+  nightscout.token:
+    says: Each other path of the Nightscout API.
+    steps: [nightscout_auth, site_rate_limit, refuse_writes_over_storage, seen, count_routes]

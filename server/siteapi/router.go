@@ -3,6 +3,7 @@ package siteapi
 import (
 	"net/http"
 	"net/url"
+	"nighttroop.t1d.nz/utils/pipeline"
 
 	"github.com/go-chi/chi/v5"
 	"nighttroop.t1d.nz/data/db"
@@ -20,7 +21,7 @@ import (
 
 func NewSiteRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Router {
 	r := chi.NewRouter()
-	httputils.AddStandardMiddleware(r, config, controlDB)
+	r.Use(pipeline.Of("site", httputils.StandardSteps(config, controlDB))...)
 
 	// Static files are embedded and cheap, so like the public and control sites only the global limits cover them
 	static.AddStaticRoutes(r)
@@ -30,7 +31,9 @@ func NewSiteRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Rou
 	// Publically available (if the person knows the subdomain) endpoints
 	r.Group(func(r chi.Router) {
 		// Before sign in only the IP is known, so an IP spamming logins cannot spend the site's own limit
-		r.Use(httputils.SiteUnauthRateLimitMiddleware(config))
+		r.Use(pipeline.Of("site.open", pipeline.Steps{"site_unauth_rate_limit": httputils.SiteUnauthRateLimitMiddleware(config)})...)
+		// Signing in and recovering are limited to the server's ALLOWED_COUNTRIES
+		countries := pipeline.Some("site.open", "allowed_countries", httputils.AllowedCountriesMiddleware(config))
 		r.Get("/login", sitelogin.GETLoginPageHandler())
 		// A new or recovered site's credentials are shown once on its own address, which checks the admin's TOTP code too
 		r.Get("/welcome", publicapi.GETWelcomeHandler())
@@ -38,31 +41,33 @@ func NewSiteRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Rou
 		r.Post("/welcome", publicapi.POSTWelcomeHandler(config))
 		r.Post("/site/totp", publicapi.POSTCheckTOTPHandler(config))
 		// The browser shown them adds the admin a passkey, and signs in with it
-		r.With(httputils.AllowedCountriesMiddleware(config)).Post("/welcome/passkey/begin", sitelogin.POSTWelcomePasskeyBegin(controlDB, config))
-		r.With(httputils.AllowedCountriesMiddleware(config)).Post("/welcome/passkey/finish", sitelogin.POSTWelcomePasskeyFinish(controlDB, config))
+		r.With(countries).Post("/welcome/passkey/begin", sitelogin.POSTWelcomePasskeyBegin(controlDB, config))
+		r.With(countries).Post("/welcome/passkey/finish", sitelogin.POSTWelcomePasskeyFinish(controlDB, config))
 		publicapi.FooterRoutes(r, config)
-		r.With(httputils.AllowedCountriesMiddleware(config)).Post("/login", sitelogin.POSTLogin(controlDB, config))
-		r.With(httputils.AllowedCountriesMiddleware(config)).Post("/login/totp", sitelogin.POSTLoginTOTP(controlDB, config))
+		r.With(countries).Post("/login", sitelogin.POSTLogin(controlDB, config))
+		r.With(countries).Post("/login/totp", sitelogin.POSTLoginTOTP(controlDB, config))
 		// A passkey signs an identity in on its own; an identity adds its passkeys on its My Account page
-		r.With(httputils.AllowedCountriesMiddleware(config)).Post("/login/passkey/begin", sitelogin.POSTPasskeyLoginBegin(config))
-		r.With(httputils.AllowedCountriesMiddleware(config)).Post("/login/passkey/finish", sitelogin.POSTPasskeyLoginFinish(controlDB, config))
+		r.With(countries).Post("/login/passkey/begin", sitelogin.POSTPasskeyLoginBegin(config))
+		r.With(countries).Post("/login/passkey/finish", sitelogin.POSTPasskeyLoginFinish(controlDB, config))
 		// A link from control signs a control admin in as one of the site's identities, once
 		r.Get("/login/assume", sitelogin.GETAssume(controlDB, config))
 		// A clinician's report link opens the printable report with no sign in, until the clinician's credentials change
 		r.Get("/report", sitecollections.ReportLinkHandler)
 		// The backup key proves ownership, giving the site's admin new credentials
-		r.With(httputils.AllowedCountriesMiddleware(config)).Post("/recover", sitelogin.POSTRecover(controlDB, config))
+		r.With(countries).Post("/recover", sitelogin.POSTRecover(controlDB, config))
 	})
 
 	r.Group(func(r chi.Router) {
 		// Nothing signed in is kept by the browser or a cache, so Back after a sign out shows no data
-		r.Use(httputils.NoStore)
-		r.Use(siteapiutils.JWTAuthMiddleware(controlDB, config)) // Checks for JWT Login and Token to Auth
-		// Checks read and write rates and makes sure not over limit, once the site's own identity has signed in
-		r.Use(httputils.SiteRateLimitMiddleware(config))
-		r.Use(httputils.SiteIdentitySeenFlagsUpdateMiddleware(controlDB)) // Updates user/identity flags
-		r.Use(httputils.CountRoutes(config.Usage, "site"))
-		r.Use(clinicianReportOnly)
+		r.Use(pipeline.Of("site.signed_in", pipeline.Steps{
+			"no_store":     httputils.NoStore,
+			"site_sign_in": siteapiutils.JWTAuthMiddleware(controlDB, config), // Checks for JWT Login and Token to Auth
+			// Checks read and write rates and makes sure not over limit, once the site's own identity has signed in
+			"site_rate_limit":       httputils.SiteRateLimitMiddleware(config),
+			"seen":                  httputils.SiteIdentitySeenFlagsUpdateMiddleware(controlDB), // Updates user/identity flags
+			"count_routes":          httputils.CountRoutes(config.Usage, "site"),
+			"clinician_report_only": clinicianReportOnly,
+		})...)
 
 		// The summary is the home page
 		r.Get("/", store.Collection("data", "summary").Search)
@@ -100,7 +105,7 @@ func NewSiteRouter(controlDB *db.ControlDB, config *config.ServerConfig) chi.Rou
 			// storage. The settings and logs are in the control and logs DBs, so a site over it can still be managed.
 			writes := r.With()
 			if section == "data" || section == "presets" {
-				writes = r.With(httputils.RefuseWritesOverStorage)
+				writes = r.With(pipeline.Some("site.signed_in", "refuse_writes_over_storage", httputils.RefuseWritesOverStorage))
 			}
 			r.Get("/"+section+"/{collection}", routes.Search)
 			r.Get("/"+section+"/{collection}/events", routes.Events)
