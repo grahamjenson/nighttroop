@@ -177,7 +177,7 @@ A wildcard certificate renews only while its `_acme-challenge` DNS record stays
 
 ## Dependency and base image updates
 
-1. Each month, run `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`.
+1. Each month, run `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`. The `govulncheck` job of CI also runs it.
 2. Update each module that it reports ([parts](#parts-to-update)).
 3. Run `go generate ./...` and `go test ./...`.
 4. Release a version ([deploy.md](deploy.md), production deploy), also if no code changed.
@@ -186,7 +186,8 @@ A wildcard certificate renews only while its `_acme-challenge` DNS record stays
 
 - **Warning:** After an update of `github.com/benbjohnson/litestream` or `modernc.org/sqlite`, run
   `go test ./startup ./data/replica ./data/db ./background/backup_sites`. These modules write the DBs and the backups.
-- **Gap:** CI does not run `govulncheck`, and nothing proposes updates.
+- **Warning:** If the `govulncheck` job fails, update the module or Go version that it reports. Each pull request fails it until then.
+- **Gap:** Nothing proposes updates.
 
 ## The DB-IP databases
 
